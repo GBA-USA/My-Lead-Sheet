@@ -16,7 +16,7 @@ function check(ok: boolean, message: string) {
   if (!ok) {
     failures += 1;
     console.error(`FAIL ${message}`);
-  }
+  } else if (/^[DP]\d/.test(message)) console.log(`ok   ${message}`);
 }
 const near = (a: number, b: number, tolerance = 0.5) => Math.abs(a - b) <= tolerance;
 
@@ -116,7 +116,7 @@ function playJittered(seconds: number, each: () => void) {
   }
 }
 
-function scroller(app: App, start: Parameters<App["runScroll"]>[1]["current"], at = 0, time?: (frameMs: number) => number) {
+function scroller(app: App, start: Parameters<App["runScroll"]>[1]["current"], at = 0, time?: (frameMs: number) => number, band?: Parameters<App["runScroll"]>[7]) {
   const sheet = new Sheet();
   sheet.top = at;
   const motion = { current: start };
@@ -125,9 +125,9 @@ function scroller(app: App, start: Parameters<App["runScroll"]>[1]["current"], a
   const cancel = app.runScroll(sheet, motion, () => SECTION, clock, (reason) => {
     stops.push({ reason, at: now / 1000 });
     cancel();
-  }, time);
+  }, time, undefined, band);
   const startedAt = now / 1000;
-  return { sheet, motion, clock, stops, startedAt, elapsed: () => now / 1000 - startedAt };
+  return { sheet, motion, clock, stops, startedAt, cancel, elapsed: () => now / 1000 - startedAt };
 }
 
 const app = await loadApp(seed);
@@ -215,14 +215,49 @@ check(chain.officialRuntimeSec === 197 && chain.tempo === 78, "Chain Breaker has
   play(1);
   check(near(run.clock.current, 197 / 2 + 1, 0.05), `Scroll On mid-chart resumes from that spot (clock ${run.clock.current.toFixed(2)})`);
   run.sheet.listeners.get("pointerdown")?.();
-  check(run.stops.length === 1 && run.stops[0].reason === "user", "grabbing the sheet still pauses");
+  const grabbed = run.sheet.scrollTop;
+  play(1);
+  const underFinger = run.sheet.scrollTop;
+  run.sheet.listeners.get("pointerup")?.();
+  play(1);
+  const after = run.sheet.scrollTop - grabbed;
+  check(
+    run.stops.length === 0 && underFinger === grabbed && near(after, DISTANCE / 197, 0.05),
+    `D2 grabbing the sheet without moving it keeps Scroll on: the place holds under the finger and goes on from there on release (stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}, held ${(underFinger - grabbed).toFixed(2)} px, then ${after.toFixed(2)} px in 1 s, want ${(DISTANCE / 197).toFixed(2)})`,
+  );
 }
 
 {
   const run = scroller(app, app.scrollMotion(chain, null, null, 78, 100), 1500);
   play(1);
   run.sheet.scrollTop = 200;
-  check(run.stops.length === 1 && run.stops[0].reason === "user", "a manual scroll still pauses");
+  play(1);
+  const fromAbove = run.sheet.scrollTop - 200;
+  run.sheet.scrollTop = 2600;
+  play(0.01);
+  const clockAt = run.clock.current;
+  const before = now;
+  play(1);
+  const fromInside = run.sheet.scrollTop - 2600;
+  const inside = ((DISTANCE / 197) * (now - before)) / 1000 + DISTANCE / 197 / 60;
+  check(
+    run.stops.length === 0 && near(fromAbove, DISTANCE / 197, 0.05) && near(clockAt, (197 * 1600) / DISTANCE + 1 / 60, 0.02) && near(fromInside, inside, 0.05),
+    `D3 a manual scroll keeps Scroll on and goes on from the new top, above the chart and inside it (stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}, from 200 moved ${fromAbove.toFixed(2)} px in 1 s, want ${(DISTANCE / 197).toFixed(2)}; from 2600 the clock reads ${clockAt.toFixed(2)} s and moved ${fromInside.toFixed(2)} px, want ${inside.toFixed(2)})`,
+  );
+}
+
+{
+  const even = app.evenPlan(chain)!;
+  const grab = scroller(app, app.scrollMotion(chain, null, app.startTake(even, 78), 78, 100), SECTION.start);
+  play(3);
+  grab.sheet.listeners.get("pointerdown")?.();
+  const wheel = scroller(app, app.scrollMotion(chain, null, app.startTake(even, 78), 78, 100), SECTION.start);
+  play(3);
+  wheel.sheet.scrollTop = wheel.sheet.scrollTop + 300;
+  check(
+    grab.stops.length === 1 && grab.stops[0].reason === "user" && wheel.stops.length === 1 && wheel.stops[0].reason === "user",
+    `D7 a teach take still stops when the sheet is grabbed or scrolled by hand (grab ${JSON.stringify(grab.stops.map((stop) => stop.reason))}, scroll ${JSON.stringify(wheel.stops.map((stop) => stop.reason))})`,
+  );
 }
 
 for (const missing of [take, half]) {
@@ -300,6 +335,67 @@ let saved: ReturnType<App["finishTake"]>;
   const top = scroller(app, app.scrollMotion(chain, { name: "Intro", bpm: 78, marks: [{ at: 0, progress: 0 }, { at: 15, progress: 0 }, { at: 30, progress: 1 }] }, null, 78, 100), SECTION.start + 0.4);
   play(1);
   check(near(top.sheet.scrollTop, SECTION.start, 0.01), "Scroll On at the top still plays a held intro");
+}
+
+{
+  // Seeded inputs: a sheet dragged or scrolled to a new top goes on from the progress at that top, and a band step puts
+  // the clock on its fromSec, held until its startAt, then on at the song's pace. The model is the even plan's straight
+  // line: 197 s from the chord section's top to its end.
+  const SEED = 20261128;
+  const COUNT = 500;
+  let state = SEED;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+  const topAt = (sec: number) => SECTION.start + DISTANCE * Math.min(1, sec / 197);
+  let worst = 0;
+  let wrong = "";
+  let drags = 0;
+  let steps = 0;
+  for (let i = 0; i < COUNT; i += 1) {
+    const from = SECTION.start + random() * DISTANCE * 0.9;
+    if (i % 2 === 0) {
+      drags += 1;
+      const run = scroller(app, app.scrollMotion(chain, null, null, 78, 100), from);
+      play(0.1 + random() * 2);
+      const to = Math.round(SECTION.start + random() * (DISTANCE - 40));
+      const byFinger = random() < 0.5;
+      if (byFinger) run.sheet.listeners.get("pointerdown")?.();
+      run.sheet.scrollTop = to;
+      if (byFinger) {
+        play(random() * 0.5);
+        run.sheet.listeners.get("pointerup")?.();
+      }
+      const clockWant = (197 * (to - SECTION.start)) / DISTANCE;
+      const clockOff = Math.abs(run.clock.current - clockWant);
+      const before = now;
+      play(0.2 + random() * 2);
+      const topOff = Math.abs(run.sheet.scrollTop - topAt(clockWant + (now - before) / 1000));
+      worst = Math.max(worst, topOff);
+      if (!wrong && (clockOff > 1e-6 || topOff > 0.01 || run.stops.length)) wrong = `drag ${i}: to ${to}, clock off ${clockOff.toExponential(2)} s, top off ${topOff.toFixed(4)} px, stops ${run.stops.length}`;
+      run.cancel();
+    } else {
+      steps += 1;
+      let step: { key: string; fromSec: number; startAt: number } | null = null;
+      const band = { step: () => step };
+      const run = scroller(app, app.scrollMotion(chain, null, null, 78, 100), from, (perfMs) => perfMs, band);
+      play(0.1 + random());
+      const fromSec = Math.round(random() * 1900) / 10;
+      const wait = 50 + random() * 2000;
+      step = { key: `step ${i}`, fromSec, startAt: now + wait };
+      play(Math.max(1 / 60, (wait * random()) / 1000));
+      const heldOff = now < step.startAt ? Math.abs(run.clock.current - fromSec) : 0;
+      play(wait / 1000 + 0.2 + random());
+      const clockWant = fromSec + (now - step.startAt) / 1000;
+      const clockOff = Math.abs(run.clock.current - clockWant);
+      const topOff = Math.abs(run.sheet.scrollTop - topAt(clockWant));
+      worst = Math.max(worst, topOff);
+      if (!wrong && (heldOff > 1e-9 || clockOff > 1e-6 || topOff > 0.01 || run.stops.length)) wrong = `step ${i}: fromSec ${fromSec}, held off ${heldOff.toExponential(2)}, clock off ${clockOff.toExponential(2)} s, top off ${topOff.toFixed(4)} px, stops ${run.stops.length}`;
+      run.cancel();
+    }
+  }
+  check(!wrong, `P1 seeded loop, seed ${SEED}, ${COUNT} inputs (${drags} drag or scroll offsets, ${steps} band fromSec steps): the clock is the progress at the new top, or fromSec held to startAt, and the next top follows from there (worst ${worst.toFixed(4)} px${wrong ? `; first wrong: ${wrong}` : ""})`);
 }
 
 {

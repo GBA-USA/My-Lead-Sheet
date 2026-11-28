@@ -437,6 +437,32 @@ try {
     expect((await fontOf(802)) === PX[2], `after a reload song 802 opened at ${await sheetFont()}, not its stored 18.4px`);
     expect((await fontOf(801)) === PX[2], `after a reload song 801 opened at ${await sheetFont()}, though nothing of it was kept`);
   });
+  await check("S17 a deleted song's refused size is never saved later", async () => {
+    await freshPhone();
+    await ev(`(() => {
+      window.__refuseSizes = true;
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (window.__refuseSizes && String(key) === ${js(KEY)}) throw new DOMException("full", "QuotaExceededError");
+        return real.call(this, key, value);
+      };
+      return true;
+    })()`);
+    await openSong(803);
+    await larger(1);
+    await ev(`document.querySelector('.shell-header [aria-label="More"]').click()`);
+    await until(`!!document.querySelector("[role=menu]")`, "the More menu");
+    await tap(`document.querySelector("[role=menu]")`, "Delete");
+    await until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question");
+    await tap(`document.querySelector("[role=alertdialog]")`, "Delete");
+    await until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, "My Songs after deleting 803");
+    await ev(`window.__refuseSizes = false`);
+    await openSong(805);
+    await larger(1);
+    const own = (await sizesStored())[""] ?? {};
+    expect(own["805"] === 2, `once the browser takes writes again, song 805's A+ was not stored (${await stored(KEY)})`);
+    expect(!("803" in own), `the deleted song 803's refused size was saved with the next write (${await stored(KEY)})`);
+  });
   await check("S9 write refused, Settings words (guard)", async () => {
     await freshPhone();
     await ev(`(() => {

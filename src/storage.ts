@@ -731,13 +731,20 @@ export const SONG_TEXT_SIZE_KEY = "leadSheetsSongTextSize";
 
 export const songSizeKey = (ref: SongRef) => refKey(ref);
 
+/** Each account's sizes the browser refused to store, so every read in this visit still sees them. */
+const unsavedSizes: Record<string, Record<string, number>> = {};
+
 export function loadSongTextSizes(): Record<string, unknown> {
-  return readObject(SONG_TEXT_SIZE_KEY);
+  return { ...readObject(SONG_TEXT_SIZE_KEY), ...unsavedSizes };
 }
 
 /** One account's sizes, written over what is stored now so another tab's accounts are kept. */
 export function saveSongTextSizes(owner: string | null, sizes: Record<string, number>): boolean {
-  return writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify({ ...readObject(SONG_TEXT_SIZE_KEY), [owner ?? ""]: sizes }));
+  const who = owner ?? "";
+  const saved = writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify({ ...readObject(SONG_TEXT_SIZE_KEY), [who]: sizes }));
+  if (saved) delete unsavedSizes[who];
+  else unsavedSizes[who] = { ...sizes };
+  return saved;
 }
 
 export function clearSongTextSizes(owner: string | null): boolean {
@@ -748,7 +755,7 @@ export function clearSongTextSizes(owner: string | null): boolean {
 function removeSongTextSize(key: string) {
   const all = readObject(SONG_TEXT_SIZE_KEY);
   const holding = Object.values(all).filter((sizes): sizes is Record<string, unknown> => !!sizes && typeof sizes === "object" && Object.hasOwn(sizes, key));
-  for (const sizes of holding) delete sizes[key];
+  for (const sizes of [...holding, ...Object.values(unsavedSizes)]) delete sizes[key];
   if (holding.length) writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify(all));
 }
 

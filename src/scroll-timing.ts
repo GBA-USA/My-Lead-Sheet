@@ -649,7 +649,7 @@ export function runScroll(
   let held = false;
   let moved = false;
   let settling: ReturnType<typeof setTimeout> | undefined;
-  let seen = band?.step()?.key ?? null;
+  let seen: string | null = null;
 
   const takes = () => motion.current.kind === "timed" && motion.current.take === true;
   const stop = () => onStop("user");

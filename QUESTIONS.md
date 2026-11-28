@@ -1,3 +1,38 @@
+# p4-song-text-size: 2026-11-28: check:gig-corners C3 asserts the old one-value rule; may its line 482 be amended?
+
+The brief says `check:gig-corners` "stays green, so the corner pair writes the same value". It does not stay green.
+At 8244aaf (`.verify-logs/gig-corners.log`) one line fails:
+`FAIL three taps up from the smallest is 20.8 px, stored as step 3 (20.8px)`.
+
+Line 482 checks the sheet font *and* `localStorage.getItem("leadSheetsTextScale") === "3"`. This cook's decided rule is
+that a size change on a song never writes the phone's base, so the second half of that line cannot hold.
+
+Every other C3 line passes:
+- the 16 → 27.2 → 13.6 px steps;
+- the corner buttons are off at both ends;
+- line 485, where the leader's sheet is still 20.8 px after a reload, so the corner size is kept.
+
+The brief lets this cook edit only `check-ux-shell-settings.ts` (and `check-personal-settings.ts` if needed), and the
+judge treats any other check edit as P0. So line 482 is unchanged.
+
+**Proposed one-line change:** keep `sheetFont() === "20.8px"` and replace the stored half with "the gig song's entry in
+`leadSheetsSongTextSize` is 3 and `leadSheetsTextScale` is still `"1"`".
+
+**Asking (yes/no):** may line 482 of `scripts/check-gig-corners.ts` be amended that way, in this cook?
+
+# p4-song-text-size: 2026-11-28: S6 taps Save in the song editor without scrolling it into view; may that one tap scroll?
+
+S6 makes a song through the real editor at 360 x 740. Save is the last control in the editor form (`src/song-editor.tsx:642`,
+after the chart preview), so it sits below the fold. S6 calls `tap(editor, "Save")` without the `into` flag that the
+Settings taps use. The tap helper then finds no element under Save's centre and reports `Save is covered at #/songs`
+(`.verify-logs/impl1.log`). A real finger scrolls first.
+
+- On commit 1 (4fc1cc7), S6 fails earlier, for the stated reason: `with X at 27.2px and Y at 18.4px song Z opened at 18.4px, not 24px`.
+- On 8244aaf, an untracked scratch copy that changes only that call to `tap(editor, "Save", true)` passes S6 and every
+  other case (`.verify-logs/s6-probe.log`, exit 0). No assertion changes.
+
+**Asking (yes/no):** may line `await tap(editor, "Save");` in S6 become `await tap(editor, "Save", true);`? Kept to the brief:
+the case is unchanged, so `check:song-text-size` exits 1 on S6 alone, and the cook does not claim a PASS.
 # p4-gig-corners: 2026-11-28: may case C6 be amended? The Opus judge fails the cook on C6 as written in commit 1
 
 Judge round 4 (54e4b38, `.verify-logs/judge/verdict-54e4b38.md`) is `VERDICT: FAIL` on two P2s, both about case C6,

@@ -12,7 +12,7 @@ MODEL: Opus 5.5, high. The first attempt stopped with cook exit 7 (G1-goal-impos
 - audited each retired case against the model (table below)
 - fixed this report
 
-Fable was not used. Why the first attempt stopped: three items in the brief cannot be met from this session, listed in the next three bullets. None of them is a gap in the model.
+Fable was not used. No exit note from the first attempt was found under briefs, so its reason is inferred: the likely cause is the three brief items below that no session can meet. None of them is a gap in the model.
 DEVIATIONS (the three items this session cannot meet):
 - **The registry PR is not merged.** The check-registry PR (#99) is still OPEN (`gh pr view 99`: state OPEN, mergedAt null, Nov 28). The brief says this step starts after it merges, so this step began before it landed. The check uses the discovery the repo has today: `scripts/check-save-model.ts` plus one `check:save-model` line in package.json, which `verify.sh` and `ci-shard.mjs` pick up. Under #99 every check gets a one-line shim, `scripts/checks/<name>.check.ts`, that holds `import "../check-<name>.ts";`, and the check file stays where it is. When #99 lands, this check needs `scripts/checks/save-model.check.ts` with `import "../check-save-model.ts";` in place of the package.json line. `check-save-model.ts` itself needs no change.
 - **The skill was refused.** The brief opens with `/pstack:poteto-mode`. The Skill tool refused it in both sessions ("disable-model-invocation: ask the user to run it"), so the work ran without it.
@@ -44,14 +44,14 @@ Each pre-fix commit is the tests-first commit right before that bug's fix in PR 
 
 | Bug | Pre-fix commit | Model at pre-fix (exit) | The bug's own trace at pre-fix | Fix commit | Trace at fix |
 |---|---|---|---|---|---|
-| R021 offline open hid the account's draft and wrote to the signed-out entry | 79c19e2 | FAIL (1), 174 lines | `[mark A, A draft 2] open`: shown should be 2, app has 0. `[mark A] open → up`: signed-out draft should be none, app has 1 | d802ab3 | gone, both |
-| R015 one key for every account's drafts, Revert came back on a full phone | f8a46e3 | FAIL (1), 92 lines | `[signed-out 2, A 2] open → full drafts → revert`: signed-out draft should be none, app has 2 (also `→ pick 0`) | 65abe1e | gone |
+| R021 offline open hid the account's draft and wrote to the signed-out entry | 79c19e2 | FAIL (1), 175 FAIL lines (174 traces + summary) | `[mark A, A draft 2] open`: shown should be 2, app has 0. `[mark A] open → up`: signed-out draft should be none, app has 1 | d802ab3 | gone, both |
+| R015 one key for every account's drafts, Revert came back on a full phone | f8a46e3 | FAIL (1), 91 FAIL lines (90 + summary) | `[signed-out 2, A 2] open → full drafts → revert`: signed-out draft should be none, app has 2 (also `→ pick 0`) | 65abe1e | gone |
 | R016 the song line kept its own "refused", Couldn't save after Revert | f8a46e3 | (same run) | `open → pick 0 → up → full versions → save to version → revert`: refusal should be false, app has true | 65abe1e | gone |
 | R017 older-build change in a second holder vanished when /api/me named the account | f8a46e3 | (same run) | `[mark 1] open → up → me answers A`: shown should be 1, app has 0 | 65abe1e | gone |
-| R018 Couldn't save stayed after a 401 sign-out with no draft | c206676 | FAIL (1), 29 lines | `[mark A] open → pick 0 → up → full versions → save to version → me answers 401`: refusal should be false, app has true | 7186e7c | gone |
-| R019 Save as outlived its draft after a 401 | 2318ba3 | FAIL (1), 27 lines | `[mark A, A 2, 1 version] open → save as → me answers 401`: dialog should be false, app has true | 50ef73b | gone |
-| R020 Save as stayed open after a 401 over a different signed-out draft | 417ff13 | FAIL (1), 10 lines | `[mark A, signed-out 2, A 2] open → save as → me answers 401`: dialog should be false, app has true | 00e51bc | gone |
-| R022 Save as outlived a 401 on a change made before the account was named | 8fb6b10 | FAIL (1), 9 lines | `[mark 1] open → up → save as → me answers 401`: dialog should be false, app has true | f1599c6 | gone, and the model PASSES (0) |
+| R018 Couldn't save stayed after a 401 sign-out with no draft | c206676 | FAIL (1), 28 FAIL lines (27 + summary) | `[mark A] open → pick 0 → up → full versions → save to version → me answers 401`: refusal should be false, app has true | 7186e7c | gone |
+| R019 Save as outlived its draft after a 401 | 2318ba3 | FAIL (1), 26 FAIL lines (25 + summary) | `[mark A, A 2, 1 version] open → save as → me answers 401`: dialog should be false, app has true | 50ef73b | gone |
+| R020 Save as stayed open after a 401 over a different signed-out draft | 417ff13 | FAIL (1), 9 FAIL lines (8 + summary) | `[mark A, signed-out 2, A 2] open → save as → me answers 401`: dialog should be false, app has true | 00e51bc | gone |
+| R022 Save as outlived a 401 on a change made before the account was named | 8fb6b10 | FAIL (1), 8 FAIL lines (7 + summary) | `[mark 1] open → up → save as → me answers 401`: dialog should be false, app has true | f1599c6 | gone, and the model PASSES (0) |
 | mls-int | 02b9c87 (merged into this branch's HEAD) | **PASS (0)** | none | | |
 
 The REGRESSIONS.md rows R015-R022 do not name a bad commit: each reads "installed on merge 4c49c7a". The pre-fix commits above come from the PR #60 / #61 history, one per fix.
@@ -60,7 +60,16 @@ R014 (the Has timing chip) is outside the model's scope: it is a Songs-tab filte
 
 ## Which checks were retired
 
-The R0xx `.sh` files the ledger names (`tools/regression-checks/R015…R022`) live on the old ux-cycle box, not in this repo. In this repo their guards are cases in `scripts/check-ux-sheet-controls-save.ts`. The model has proven itself against each bug below, so these cases are removed (222 lines, with the helpers only they used: `gatedApi`, `signOutWithSaveAsOpen`, `signedOutDraft`, `FULL_PHONE`):
+The R0xx `.sh` files the ledger names (`tools/regression-checks/R015…R022`) live on the old ux-cycle box, not in this repo. In this repo their guards are cases in `scripts/check-ux-sheet-controls-save.ts`. The model has proven itself against each bug below, so these cases are removed (222 lines, with the helpers only they used: `gatedApi`, `signOutWithSaveAsOpen`, `signedOutDraft`, `FULL_PHONE`).
+
+**Every retired bug was fixed only in code the probe mounts.** `git show --stat <fix> -- src/` per fix:
+- 65abe1e (R015, R016, R017): `song-version.ts`, `storage.ts`, `teach.tsx`
+- 7186e7c (R018): `song-version.ts`
+- 50ef73b (R019): `song-version.ts`, `teach.tsx`
+- 00e51bc (R020): `song-version.ts`, `teach.tsx`
+- f1599c6 (R022): `song-version.ts`
+
+So no retired case was the only guard on App wiring. The one fix that touched `App.tsx` is d802ab3 (R021), and R021's Chrome case is kept.
 
 Each row names what the case asserted, and the model observable and seed path that assert the same thing. The model checks every observable after every move, not only at the end.
 
@@ -95,6 +104,7 @@ Re-run on Nov 28 by the retry session, after merging mls-int 02b9c87:
 - `npm run lint`: there is no lint script in package.json.
 - `npm run check:save-model` on HEAD: exit 0 (output below).
 - All 12 replays: the same exit codes and FAIL counts as the first session (output below).
+- Merge seam (both sides added a package.json check line): `check:ci-shard`, `check:one-copy`, `check:portable` and `check:storage` each exit 0 on the merged HEAD, with no FAIL lines.
 - `check:ux-sheet-controls-save`:
   - First run: 1 FAIL, "a take's Done and a learn review's Save … timed out waiting for the Review". That case is kept and this branch does not touch it. The run shared the CPU with the 12 replays.
   - One rerun, alone: exit 0, 38 ok, including the R017/R021 cases, "the draft is per account on a shared phone" and "no page errors". So it was a load timeout (CLAUDE.md rule 5).

@@ -524,7 +524,7 @@ try {
       expect(set, `no ${label} field in the editor`);
       await settle(150);
     }
-    await tap(editor, "Save");
+    await tap(editor, "Save", true);
     await until(`/^#\\/song\\/\\d+$/.test(location.hash) && !document.querySelector(".song-editor") && !!document.querySelector("article.sheet")`, "the new song's page");
     await settle(300);
     const made = Number((await ev<string>("location.hash")).split("/").pop());
@@ -657,7 +657,7 @@ await check("S10 privacy line", () => {
   expect(privacyText.includes(PRIVACY_ROW), `the built privacy page does not say ${js(PRIVACY_ROW)}`);
   const run = spawnSync(process.execPath, ["--experimental-strip-types", join("scripts", "check-privacy.ts")], { cwd: root, encoding: "utf8", env: process.env });
   const lines = `${run.stdout}\n${run.stderr}`.split("\n").filter((line) => line.startsWith("FAIL"));
-  expect(run.status === 0, `check:privacy exited ${run.status}: ${lines[0] ?? "no FAIL line"}`);
+  expect(run.status === 0, `check:privacy exited ${run.status}: ${lines[0] ?? `no FAIL line; last stderr: ${run.stderr.trim().split("\n").at(-1) ?? ""}`}`);
 });
 
 // ---------------------------------------------------------------------------------------------- S13

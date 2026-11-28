@@ -1,5 +1,7 @@
 # p4-song-text-size: 2026-11-28: check:gig-corners C3 asserts the old one-value rule; may its line 482 be amended?
 
+**ANSWERED - CoS ruling, 2026-11-28 5:30 PM ET: YES.** Amend line 482 as proposed: keep `sheetFont() === "20.8px"`; the gig song's entry in `leadSheetsSongTextSize` is 3 AND `leadSheetsTextScale` is still `"1"`. Reason: a song size change never writes the phone base; the old half asserts the retired rule. Recorded in DECISIONS.md.
+
 The brief says `check:gig-corners` "stays green, so the corner pair writes the same value". It does not stay green.
 At 8244aaf (`.verify-logs/gig-corners.log`) one line fails:
 `FAIL three taps up from the smallest is 20.8 px, stored as step 3 (20.8px)`.
@@ -22,6 +24,8 @@ judge treats any other check edit as P0. So line 482 is unchanged.
 
 # p4-song-text-size: 2026-11-28: S6 taps Save in the song editor without scrolling it into view; may that one tap scroll?
 
+**ANSWERED - CoS ruling, 2026-11-28 5:30 PM ET: YES** to both asks. S6: `tap(editor, "Save")` becomes `tap(editor, "Save", true)` (a real finger scrolls; no assertion changes). S10: the message may add the child's last stderr line when there is no FAIL line (diagnostic only). Recorded in DECISIONS.md.
+
 S6 makes a song through the real editor at 360 x 740. Save is the last control in the editor form (`src/song-editor.tsx:642`,
 after the chart preview), so it sits below the fold. S6 calls `tap(editor, "Save")` without the `into` flag that the
 Settings taps use. The tap helper then finds no element under Save's centre and reports `Save is covered at #/songs`
@@ -36,6 +40,8 @@ Also, in S10: once in about 46 runs the `check:privacy` child exited 1 with no F
 **Asking (yes/no):** may line `await tap(editor, "Save");` in S6 become `await tap(editor, "Save", true);`? Kept to the brief:
 the case is unchanged, so `check:song-text-size` exits 1 on S6 alone, and the cook does not claim a PASS.
 # p4-gig-corners: 2026-11-28: may case C6 be amended? The Opus judge fails the cook on C6 as written in commit 1
+
+**STALE / answered-by-merge - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137 (https://github.com/GBA-USA/My-Lead-Sheet/pull/137, merged 2026-11-28 3:09 PM ET). This question is not for the p4-song-text-size cook.
 
 Judge round 4 (54e4b38, `.verify-logs/judge/verdict-54e4b38.md`) is `VERDICT: FAIL` on two P2s, both about case C6,
 which the brief locks after commit 1 ("do not edit or weaken a case"):
@@ -66,6 +72,8 @@ unchanged, and the cook stops here without a PASS.
 
 # p4-gig-corners: 2026-11-28: UI rule 11, the gig top line still reads `~96 bpm`
 
+**STALE / follow-up, not this cook - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. Ownership of `tempoText` for UI rule 11 (exact `96 bpm` everywhere) is a follow-up item, noted on the queue, not this cook.
+
 The gig sheet's top line, `3 of 12 · A major · ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
 `src/storage.ts`, and `tempoText` writes the `~`. This cook does not draw that line: the brief lets it add one prop to
 App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts` is on its do-not-touch list. The same
@@ -73,6 +81,8 @@ App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts
 Kept to the brief: the line is unchanged. **Asking:** which cook owns `tempoText` for rule 11 (exact `96 bpm` everywhere)?
 
 # p4-gig-corners: 2026-11-28: UI rule 3 and the corner buttons at their ends
+
+**STALE / answered-by-merge - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. This question is not for the p4-song-text-size cook.
 
 Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has A− off and dim at the smallest
 text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's A− A+ and the song

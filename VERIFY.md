@@ -1,3 +1,14 @@
+VERDICT: PASS
+P3 | CLASS=accounts | src/App.tsx:161 | `useSongTextSize(owner ?? null, …)` reads and writes the signed-out "" entry while the phone is signed in but `owner` is still undefined. In that window a signed-in player's song sizes are saved under the signed-out entry. `savePersonal` uses the same `owner ?? null` pattern, so this is not new behaviour.
+P3 | CLASS=silent-fallback | src/song-text-size.ts:39 | The scale context defaults to the base (`TEXT_SCALES[loadTextScaleIndex()]`). Only the #/songs list is wrapped in `<SongScales>`, so a later `GigSong` mounted anywhere else would quietly open at the base. That is the S12 mutation, and only the #/songs search path is covered.
+P3 | CLASS=stale-entry | src/song-text-size.ts:53 | `keep` always keeps keys that contain "/" (band songs). A band song that leaves the library, or a band the player has left, still counts in the average and in the Settings count. Only Clear song sizes removes it.
+P3 | CLASS=test-shaped-code | src/song-text-size.ts:38 | The context is created lazily (`scales ??= createContext(…)`) only so the S13/S14 bundle, which empties every import, can load the module without React. The product code is shaped by the check harness. It works, but it is unusual.
+P3 | CLASS=duplicate-guard | src/storage.ts:749 | `removeSongTextSize` writes its own inline object test (`!!sizes && typeof sizes === "object"`) next to `isRecord` in src/song-text-size.ts, so the same guard lives in two places. `check:one-copy` does not list it, so this is style only.
+P3 | CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 message prints the child's last stderr line. For an uncaught throw that line is Node's version line, so a repeat of the flake would not show the error. It matches the ruling's wording, and the follow-up is in QUESTIONS.md.
+P3 | CLASS=a11y | src/personal-settings.tsx:69 | Clear song sizes removes itself when tapped, so keyboard focus falls back to the document. The status line above it does announce the change.
+
+Opus judge (claude-opus-5-5, fresh `claude -p` session with no tools, given only `git diff origin/mls-int-20261113...HEAD` at 0cc2e26, the pass conditions, and the CoS 2026-11-28 5:30 PM ET paragraph that the three check edits are authorized and not P0). Prompt and reply are in `.verify-logs/judge/prompt2.txt` and `verdict-0cc2e26.md`. Nothing at P0 to P2 remains. The P3s are left for follow-up.
+
 # p4-song-text-size self-check pass 2 (Nov 28 2026, head 460810f, after the CoS ruling)
 
 The CoS ruling of 2026-11-28 5:30 PM ET (DECISIONS.md) answers the three QUESTIONS.md asks YES. 460810f makes exactly those three check edits and nothing else in a check. Logs are in `.verify-logs/final-460810f/` and `.verify-logs/mutate-482/` (gitignored); the evidence is copied below so it travels with the diff.

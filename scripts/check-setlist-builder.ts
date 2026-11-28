@@ -2471,6 +2471,10 @@ try {
     await check("B41 leaving the tab while the builder waits on a deploy calls the reload off", async () => {
       const [a, b] = built;
       assert.ok(a && b && (await runningIndex()) === asset(b, "index"), "B36 left the page on the second deploy");
+      // B36 opened the builder, so its script is in this page already. A reload starts the page with none loaded.
+      await s.send("Page.reload");
+      await app.until(`document.querySelectorAll("section.setlist").length > 0 && !!navigator.serviceWorker?.controller`, "the second deploy's Setlists screen, its worker in control");
+      await phone360();
       // The first deploy is published again, so this page runs a version whose builder script is gone, as in B36.
       await deployUnder(b, a);
       const DELAY_MS = 3000;

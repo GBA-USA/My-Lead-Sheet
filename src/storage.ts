@@ -670,6 +670,7 @@ export function removeOwnSong(id: number): boolean {
   const draft = `${SONG_DRAFT_KEY}.${id}`;
   const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => key === draft || key.startsWith(`${draft}.`))];
   for (const key of keys) removeRaw(key);
+  removeSongTextSize(String(id));
   storageChanged();
   return true;
 }
@@ -723,6 +724,32 @@ export function loadTextScaleIndex(): number {
 
 export function saveTextScaleIndex(index: number): boolean {
   return writeRaw(TEXT_SCALE_KEY, String(index));
+}
+
+/** Each song's own text size, one object per account on this phone and "" for signed out: `{ <account>: { <ref key>: <step> } }`. Never backed up. */
+export const SONG_TEXT_SIZE_KEY = "leadSheetsSongTextSize";
+
+export const songSizeKey = (ref: SongRef) => refKey(ref);
+
+export function loadSongTextSizes(): Record<string, unknown> {
+  return readObject(SONG_TEXT_SIZE_KEY);
+}
+
+/** One account's sizes, written over what is stored now so another tab's accounts are kept. */
+export function saveSongTextSizes(owner: string | null, sizes: Record<string, number>): boolean {
+  return writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify({ ...readObject(SONG_TEXT_SIZE_KEY), [owner ?? ""]: sizes }));
+}
+
+export function clearSongTextSizes(owner: string | null): boolean {
+  return saveSongTextSizes(owner, {});
+}
+
+/** A deleted song's size leaves every account on this phone. */
+function removeSongTextSize(key: string) {
+  const all = readObject(SONG_TEXT_SIZE_KEY);
+  const holding = Object.values(all).filter((sizes): sizes is Record<string, unknown> => !!sizes && typeof sizes === "object" && Object.hasOwn(sizes, key));
+  for (const sizes of holding) delete sizes[key];
+  if (holding.length) writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify(all));
 }
 
 /** The Chords and Transpose defaults from Settings, one entry per account on this phone and "" for signed out. */

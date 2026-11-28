@@ -45,8 +45,7 @@ export function GearIcon() {
 export function SettingsScreen({
   account,
   backup,
-  textIndex,
-  onTextIndex,
+  text,
   personal,
   onPersonal,
   metronome,
@@ -56,8 +55,7 @@ export function SettingsScreen({
 }: {
   account: Account | null;
   backup: BackupResult | null;
-  textIndex: number;
-  onTextIndex: (index: number) => boolean;
+  text: { base: number; setBase: (index: number) => boolean; sized: number; clear: () => boolean };
   personal: PersonalDefaults;
   onPersonal: (next: PersonalDefaults) => boolean;
   metronome: { prefs: MetronomePrefs; setPrefs: (patch: Partial<MetronomePrefs>) => void };
@@ -107,8 +105,7 @@ export function SettingsScreen({
       <YourSettings
         click={metronome.prefs}
         onClick={metronome.setPrefs}
-        textIndex={textIndex}
-        onTextIndex={(index) => saved(onTextIndex(index))}
+        textSize={{ index: text.base, sized: text.sized, onChange: (index) => saved(text.setBase(index)), onClear: () => saved(text.clear()) }}
         personal={personal}
         onPersonal={(next) => saved(onPersonal(next))}
       />

@@ -9,6 +9,7 @@ import { localNow } from "./links/wire";
 import type { ClickPrefs } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { ROUTE_WORDS } from "./routes";
+import type { BandStep } from "./scroll-timing";
 
 /** No answer from the leader on any route for this long: "isn't answering" (PLAN.md 7.13). */
 export const LEADER_QUIET_MS = LOST_AFTER_MS;
@@ -25,6 +26,31 @@ export function mayTakeOver(state: GigState, me: UserId, heard: LeaderHeard): bo
 }
 
 export const scrollsWithLeader = (state: GigState) => state.scrollAlong;
+
+/**
+ * The band's latest scroll step when it moves the band to a new place, as the leader's drag does: null while the band's
+ * scroll is stopped, for the step that starts it, and for a tempo change, which carries the place on from the step before.
+ */
+export function bandStep(state: GigState | null): BandStep | null {
+  const steps = state?.scroll ?? [];
+  const next = steps[steps.length - 1]?.value;
+  const before = steps[steps.length - 2]?.value;
+  if (!next || !before) return null;
+  const carried = before.fromSec + (before.rate * (next.startAt - before.startAt)) / 1000;
+  if (Math.abs(carried - next.fromSec) < 1e-6) return null;
+  return { key: JSON.stringify(next), fromSec: next.fromSec, startAt: next.startAt };
+}
+
+/**
+ * The place the leader dragged the chart to, `fromSec` plan seconds in, becomes the band's: its running scroll starts
+ * again from there. Nothing is sent from any other phone, with Scroll with the leader off, or while the band's scroll is stopped.
+ */
+export function scrollFrom(session: Pick<LiveGig, "view" | "tap">, fromSec: number): void {
+  const { state, leading } = session.view();
+  const running = state?.scroll[state.scroll.length - 1]?.value;
+  if (!leading || !state || !scrollsWithLeader(state) || !running) return;
+  session.tap({ kind: "scrollStart", version: running.version, rate: running.rate, fromSec });
+}
 
 /** Unread messages for the gear badge. While a gig is live every band thread is quiet on stage, and DMs still count (PLAN.md 8.3). */
 export function unreadOnStage(chats: readonly ChatEntry[], now: number, liveGigBand: string | null): number {

@@ -67,6 +67,7 @@
                     "check:portable":  "node --experimental-strip-types scripts/check-portable.ts",
                     "check:privacy":  "node --experimental-strip-types scripts/check-privacy.ts",
                     "check:routes":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-routes.ts",
+                    "check:save-model":  "node --experimental-strip-types scripts/check-save-model.ts",
                     "check:screens":  "node --experimental-strip-types scripts/check-screens.ts",
                     "check:scroll":  "node --experimental-strip-types scripts/check-scroll.ts",
                     "check:scroll-sync":  "node --experimental-strip-types scripts/check-scroll-sync.ts",

@@ -934,6 +934,22 @@ async function browserCases(): Promise<number> {
         near(rejoined.top, leeNow.top, 2) && rejoined.tag === null && rejoined.stops.length === 0 && rejoined.rev === samBack.rev,
         `D5 at ${width} px, a phone that opens the gig again after the leader's drag lands on the leader's place (Sam ${rejoined.top.toFixed(1)}, leader ${leeNow.top.toFixed(1)}, tag ${JSON.stringify(rejoined.tag)}, band rev ${samBack.rev} then ${rejoined.rev})`,
       );
+
+      // The leader's finger rests on the sheet while band time moves 5 s, then lifts without having moved it.
+      const leeTaps = (at: { taps: { by: string; kind: string }[] }) => at.taps.filter((tap) => tap.by === "lee" && tap.kind === "scrollStart").length;
+      const restFrom = await phoneSeen(0);
+      await fingerAt(0)("touchStart", 700);
+      await frames(4);
+      await bandTo(56);
+      await fingerAt(0)("touchEnd");
+      await frames(4);
+      await bandTo(61);
+      const leeRested = await phoneSeen(0);
+      const samRested = await phoneSeen(1);
+      check(
+        near(leeRested.top, samRested.top, 2) && leeRested.top - restFrom.top > 20 && leeTaps(leeRested) === leeTaps(restFrom) && leeRested.tag === null && leeRested.stops.length === 0 && samRested.stops.length === 0,
+        `D4 at ${width} px, a leader's touch that does not move the sheet keeps the leader with the band and sends no new place (leader ${leeRested.top.toFixed(1)}, Sam ${samRested.top.toFixed(1)}, leader moved ${(leeRested.top - restFrom.top).toFixed(1)} px over 10 s of band time, scrollStart ${leeTaps(restFrom)} then ${leeTaps(leeRested)}, stops ${JSON.stringify(leeRested.stops)})`,
+      );
     }
   } catch (error) {
     check(false, `the look-ahead page could not run: ${error instanceof Error ? error.message : String(error)}`);

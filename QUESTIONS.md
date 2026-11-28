@@ -11,7 +11,7 @@ scripts/check-scroll.ts and scripts/check-fit.ts, so both now run on Windows wit
 Terry's rule 1 (t755u) says a drag, a click that does not move the sheet, or a manual scroll outside a gig keeps Scroll
 on and scrolls on from the new spot. The brief names two check:scroll cases to rewrite for that ("grabbing the sheet
 still pauses", "a manual scroll still pauses", now D2 and D3). Two more cases assert the same old rule, and the brief
-says not to edit any other case, so both are red at 9147655 and at 545acd7 and left as they were:
+says not to edit any other case, so round 1 left both as they were (red at 9147655 and at 545acd7):
 
 1. `check:look-ahead` "outside a gig a touch still stops the scroll" (scripts/check-look-ahead.ts, the last case before
    D1). A touchstart and touchend with no move, solo, expects `stops ["user"]`. Rule 1 and D2 make it `stops []`.
@@ -22,7 +22,7 @@ says not to edit any other case, so both are red at 9147655 and at 545acd7 and l
 
 Both are the browser or scrollChart twin of D2 and D3. Proposed ruling: rewrite each to the resume rule the way D2 and
 D3 were (keep the case, change only the expectation: no stop, and the sheet goes on from the new top). No product
-change is needed either way. The cook did not edit either case.
+change is needed either way. Round 1 did not edit either case; round 2 rewrote both under the ruling above.
 
 # p6-update-now: 2026-11-27: where the brief and the Groovist UI rules disagree (kept to the rules)
 

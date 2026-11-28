@@ -577,7 +577,8 @@ const SETTLE_MS = 150;
  * wheel or a scroll other code writes, the run carries on from: the clock is re-read from that top. A Learn take, whose
  * clock is the player's own playing, stops with "user" instead. Reaching the end stops with "end".
  * In a gig `band` gives the band's scroll: each new step puts the clock on its `fromSec`, held there until its
- * `startAt`, and `band.moved` hears the place the player settles on.
+ * `startAt`, and `band.moved` hears the place the player settles on. A finger that never moves the sheet keeps band time
+ * running under it, so on the lift the sheet rejoins the band instead of falling behind it.
  * `motion` and `section` are read every frame, so a BPM, percent or text size change applies at once.
  * The timed clock is written to `clock` for teach taps. It moves with `time`, so in a gig every frame lands where
  * band time puts it however late the frame is.
@@ -693,6 +694,7 @@ export function runScroll(
     if (!held) return;
     held = false;
     touching = false;
+    if (band && !moved) return;
     resync();
     if (moved) settle();
   };
@@ -728,6 +730,8 @@ export function runScroll(
     const dt = (now - last) / 1000;
     last = now;
     if (held) {
+      const kept = band ? track(motion.current) : null;
+      if (kept) clock.current += dt * kept.rate;
       frame = requestAnimationFrame(tick);
       return;
     }

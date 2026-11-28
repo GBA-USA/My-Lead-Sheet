@@ -1,3 +1,7 @@
+# p4-song-text-size: 2026-11-28: the S10 diagnostic's "last stderr line" is Node's version line on an uncaught throw
+
+Not blocking. The cook keeps the CoS wording as committed in 460810f. When the `check:privacy` child dies on an uncaught throw (every failing path in `scripts/check-privacy.ts` prints a `FAIL` line first, so a bare exit 1 means a throw), Node's last stderr line is `Node.js v24.19.0`. A repeat of the once-in-46 flake would then print the Node version, not the error. **Asking (follow-up, any cook):** may the message print the last stderr line that does not start with `Node.js v`?
+
 # p4-song-text-size: 2026-11-28: check:gig-corners C3 asserts the old one-value rule; may its line 482 be amended?
 
 **ANSWERED - CoS ruling, 2026-11-28 5:30 PM ET: YES.** Amend line 482 as proposed: keep `sheetFont() === "20.8px"`; the gig song's entry in `leadSheetsSongTextSize` is 3 AND `leadSheetsTextScale` is still `"1"`. Reason: a song size change never writes the phone base; the old half asserts the retired rule. Recorded in DECISIONS.md.

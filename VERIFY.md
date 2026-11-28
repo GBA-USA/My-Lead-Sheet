@@ -1,3 +1,110 @@
+# p4-song-text-size self-check pass 2 (Nov 28 2026, head 460810f, after the CoS ruling)
+
+The CoS ruling of 2026-11-28 5:30 PM ET (DECISIONS.md) answers the three QUESTIONS.md asks YES. 460810f makes exactly those three check edits and nothing else in a check. Logs are in `.verify-logs/final-460810f/` and `.verify-logs/mutate-482/` (gitignored); the evidence is copied below so it travels with the diff.
+
+P3 | CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 diagnostic adds the child's last stderr line. For an uncaught throw, Node's last stderr line is `Node.js v24.19.0` (probe: a top-level throw in a child, last line read back), so a repeat of the once-in-46 flake would name the Node version, not the error. Kept to the ruling's wording; QUESTIONS.md asks whether it may print the last line that is not the version line.
+P3 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | The S10 flake (child exit 1, no FAIL line, once in about 46 runs before this pass) did not recur: S10 ok in 3 of 3 runs here, and check:privacy alone exits 0 ("60 stored keys described"). Every failing path in scripts/check-privacy.ts prints a `FAIL` line first (lines 17, 23, 204), so that exit was an uncaught throw. The likely sources are the two `mkdtempSync`/`rmSync` temp folders and the vite `build` (lines 128-143, 191-201) on Windows. Not proven, and it is a harness flake, not a product path.
+P3 | carried | src/App.tsx:161, src/song-text-size.ts:39, src/song-text-size.ts:53, src/personal-settings.tsx:69 | The four P3s of the judge at 2c03c21 stand unchanged (unnamed-owner window, context default outside `<SongScales>`, band keys kept in the average, focus after Clear).
+
+**The three authorized edits, as committed (460810f):**
+- `scripts/check-gig-corners.ts:482` keeps `(await sheetFont()) === "20.8px"`. The stored half is now `JSON.parse(localStorage.getItem("leadSheetsSongTextSize") ?? "{}").terry?.["band_corners/s_1"] ?? null) === 3 && localStorage.getItem("leadSheetsTextScale") === "1"`. The leader is terry, and the gig opens at order index 0, song `s_1` of band `band_corners`, whose ref is `bandSongRef(bandId, songId)` = `band_corners/s_1`. That is the gig song's own entry, not "some song is 3". An untracked scratch had the looser `.some(... includes(3))`; it was tightened before the commit.
+- S6: `await tap(editor, "Save", true);`. No assertion changed.
+- S10: when there is no FAIL line, the message reads `no FAIL line; last stderr: <the child's last stderr line>`. The asserted condition `run.status === 0` is unchanged.
+
+**Line 482 proven by mutation** (`.verify-logs/mutate-482/run.sh`, `CHECK_GIG_CORNERS_ONLY=C3`, src restored from git after each):
+
+| Run | Exit | Red line |
+|---|---|---|
+| baseline (460810f) | 0 | none, `ok   C3 text` |
+| MA: the song A+ also writes the base (`saveTextScaleIndex(step)` after the save) | 1 | `FAIL three taps up from the smallest is 20.8 px, stored as step 3 on the gig song (terry, band_corners/s_1) with the phone base still 1 (20.8px)` |
+| MB: the size is saved under the signed-out entry (`saveSongTextSizes(null, own)`) | 1 | the same line. The screen still shows 20.8px. The loose "some song is 3" form would have passed this one. |
+
+**Gates at 460810f** (`.verify-logs/final-460810f/summary.tsv`, laptop Edge, run in this order):
+
+| Run | Exit | Time |
+|---|---|---|
+| build | 0 | 6s ("built in 2.21s") |
+| check:song-text-size run 1 | 0 | 102s (18 ok, S13 seed 610945291) |
+| check:song-text-size run 2 | 0 | 102s (18 ok, S13 seed 611047643) |
+| check:song-text-size run 3 | 0 | 102s (18 ok, S13 seed 611149871) |
+| check:gig-corners | 0 | 319s (27 ok, C1-C13, T1-T5, H1-H8, G1) |
+| check:portable | 0 | 2s |
+| check:one-copy | 0 | 1s |
+| check:ux-shell-settings, personal-settings, storage, new-song, privacy, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens, backup | 0 each | backup alone, nothing else running |
+
+Each of the three check:song-text-size runs prints, in order: `ok` for S1, S2 (guard), S3 (guard), S5, S8, S9, S9 Settings words (guard), S14, S15, S4, S6, S7, S12, S11 (guard), S10, S13, G1, then `check:song-text-size passed`.
+
+**Tests-only commit 4fc1cc7** (`.verify-logs/c1d.log`). Every FAIL is the missing behavior:
+
+```
+FAIL S1 remembered: song A came back at 18.4px, not 20.8px
+ok   S2 upgrade (guard)
+ok   S3 not an edit (guard)
+FAIL S5 two items, same chart: the first copy came back at 13.6px, not 24px
+FAIL S8 unreadable values: with garbage stored, the next A+ stored garbage
+FAIL S9 write refused: the refused size went to storage anyway (null, base 2)
+ok   S9 write refused, Settings words (guard)
+FAIL S14 the average: the size model does not exist yet
+FAIL S15 one value, every control: on #/live song 801 opened at 13.6px, not 20.8px
+FAIL S4 accounts: signed out, song 10 opened at Ana's 24px
+FAIL S6 delete and ids: with X at 27.2px and Y at 18.4px song Z opened at 18.4px, not 24px
+FAIL S7 Clear song sizes: with no song sized Settings says ""
+FAIL S12 gig plan preview: the base is 0
+ok   S11 nothing is sent (guard)
+FAIL S10 privacy line: the built privacy page does not say "For each account on this phone, the text size you picked for each song. Never backed up."
+FAIL S13 property loop: the size model does not exist yet
+ok   G1 guard
+```
+
+Guards: S2, S3, S9's Settings part, S11 and G1, each proven by its mutation below (G1 has none).
+
+**Mutation column** (`.verify-logs/mutate.mjs`, one edit each, restored after; `.verify-logs/mutate/summary.tsv`):
+
+| Mutation | Red cases |
+|---|---|
+| S1 write the size to the one phone value | S1, S5, S8, S9, S14, S15, S4, S6, S7, S12 |
+| S2 ignore the stored base | S2, S11 |
+| S3 put the size in a `leadSheetsSongDraft.<id>` key | S3 |
+| S4 key by song only | S4, S6 |
+| S5 key by the song's title | S5, S8, S14, S4 |
+| S6 leave the entry behind on delete | S6 |
+| S7 clear only the signed-out entry | S7 |
+| S8 trust stored values | S8, S13 |
+| S9 let the setItem exception escape | S9 |
+| S10 remove the privacy row | S10 |
+| S11 add the key to `BACKUP_KINDS` | S11 |
+| S12 read the base in `GigSong` | S12 |
+| S13 round the mean down | S14, S6, S13 |
+| S14 use the last size picked | S14, S6, S13 |
+| S15 give `#/live` its own state | S15 |
+
+These ran before the ruling, against an untracked copy with only the S6 Save tap changed. That copy is the same edit 460810f commits, so the case text is identical.
+
+**Demo run** (`.verify-logs/demo.ts`, signed out, 360 x 740, real taps; `C:\Users\order\cooks\reports\p4-song-text-size\demo.log`):
+
+```
+song A Chain Breaker opens at 16px
+song A after A+ A+ A+: 24px
+song B East to West opens at 24px (the average of the one sized song)
+song B after A- A- A-: 16px
+back to song A Chain Breaker: 24px (kept)
+never-sized song C To The Table opens at 20.8px
+Settings line: 2 songs have their own size. Other songs open near your usual size. | Clear song sizes shown: true
+after Clear song sizes: Every song opens at this size until you give it its own. | Clear song sizes shown: false
+song A Chain Breaker after the clear: 16px
+song B East to West after the clear: 16px
+song C after the clear: 16px
+stored: {"":{}} base 1
+```
+
+Song A keeps its size. C opens at the step nearest the mean of 1.5 and 1.0 (1.25, so step 1.3, 20.8px). Clear song sizes puts both back on the base.
+
+Screenshots of the Settings row at 360 px (page 360 px wide, Clear song sizes 48 px tall): `C:\Users\order\cooks\reports\p4-song-text-size\settings-text-size-360-light.png` (day) and `C:\Users\order\cooks\reports\p4-song-text-size\settings-text-size-360-dark.png` (stage).
+
+**Blast radius.** A size change never touches the song, its version draft or the backup. S3 (ok 3 of 3) and S11 (ok 3 of 3) prove it.
+
+**Scope.** `git diff --stat origin/mls-int-20261113...HEAD` lists only owned files plus the cook's DECISIONS.md, QUESTIONS.md and VERIFY.md and the authorized `scripts/check-gig-corners.ts` line. `src/App.tsx` is 488 lines (494 on the base). The base is unchanged at 02b9c87, 0 commits behind.
+
 VERDICT: FAIL
 P1 | CLASS=done-not-met | scripts/check-gig-corners.ts:482 | DONE MEANS requires check:gig-corners to exit 0, and S15 relies on it staying green. The cook's own VERIFY.md and QUESTIONS.md entries say it is red at 8244aaf: "FAIL three taps up from the smallest is 20.8 px, stored as step 3". The diff does not resolve this. It only asks permission in QUESTIONS.md, so a listed check still fails.
 P1 | CLASS=done-not-met | scripts/check-song-text-size.ts:527 | S6 calls `await tap(editor, "Save")` without `into=true`. Save is below the 740 px fold, so the tap throws "Save is covered at #/songs". The cook says check:song-text-size "exits 1 on S6 alone". That means S1 to S15 do not all print ok and the three runs in a row cannot be green. The case is locked after commit 1, so this branch cannot pass as it stands.

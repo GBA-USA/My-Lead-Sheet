@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import type { Motion, Section } from "../src/scroll-timing.ts";
@@ -30,7 +30,7 @@ check(!/\.chart\s*\{[^}]*overflow-x/.test(read("src/styles.css")), "the chart no
 
 async function bundle(contents: string): Promise<Record<string, unknown>> {
   const result = await build({
-    stdin: { contents, resolveDir: root.pathname, loader: "ts" },
+    stdin: { contents, resolveDir: fileURLToPath(root), loader: "ts" },
     bundle: true,
     write: false,
     format: "esm",
@@ -274,8 +274,15 @@ for (const [name, change, at] of [
 {
   const run = scroll(app.scrollMotion(chain, null, null, 78, 100));
   play(20);
-  run.page.scrollTop = run.page.top - 300;
-  check(run.stops[0]?.reason === "user", "a manual scroll with no layout change still pauses");
+  const moved = run.page.top - 300;
+  run.page.scrollTop = moved;
+  const held = run.page.top;
+  play(1);
+  const after = run.page.top - moved;
+  check(
+    run.stops.length === 0 && held === moved && near(after, 1900 / 197, 0.3),
+    `a manual scroll with no layout change keeps scrolling from the new top (stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}, moved ${after.toFixed(2)} px in 1 s, want ${(1900 / 197).toFixed(2)})`,
+  );
 }
 {
   const page = new Page();

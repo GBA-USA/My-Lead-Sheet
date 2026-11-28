@@ -730,12 +730,20 @@ async function browserCases(): Promise<number> {
 
     await evaluate(`window.__mount(${JSON.stringify(song)}, false)`);
     await frames(30);
+    const touchedAt = (await seen()).top;
     await touch("touchStart", 600);
     await frames(2);
     await touch("touchEnd");
     await frames(4);
     s = await seen();
-    check(s.stops.length === 1 && s.stops[0] === "user" && s.tag === null, `outside a gig a touch still stops the scroll (stops ${JSON.stringify(s.stops)}, tag ${JSON.stringify(s.tag)})`);
+    const releasedAt = s.top;
+    const releasedTag = s.tag;
+    await pause(2500);
+    const touchLater = await seen();
+    check(
+      s.stops.length === 0 && releasedTag === null && releasedAt - touchedAt >= -1 && touchLater.stops.length === 0 && touchLater.tag === null && touchLater.top > releasedAt + 2,
+      `outside a gig a touch keeps scrolling from where the sheet was (stops ${JSON.stringify(touchLater.stops)}, tag ${JSON.stringify(releasedTag)}, top ${touchedAt.toFixed(1)} at the touch, ${releasedAt.toFixed(1)} at the lift, ${touchLater.top.toFixed(1)} 2.5 s later)`,
+    );
 
     // A made-up chart with the same sections and chords, so the drag cases carry no real lyrics.
     const WORDS = ["paper", "lantern", "river", "slow", "copper", "morning", "window", "road", "summer", "train"];

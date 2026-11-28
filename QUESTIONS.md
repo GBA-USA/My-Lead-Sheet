@@ -1,4 +1,12 @@
-# scroll-drag-follow: 2026-11-28: two more checks still assert the old pause-on-grab rule (cook stopped, needs a ruling)
+# scroll-drag-follow: 2026-11-28: two more checks still assert the old pause-on-grab rule (RESOLVED 2026-11-28)
+
+**RESOLVED.** CoS ruling, 2026-11-28 4:05 PM ET, under Terry's locked rule 1 (t755u): rewrite both cases to the resume
+rule the same way D2 and D3 were. Each case keeps its meaning. Only the expectation changes (no "user" stop; the sheet
+stays and scrolls on from the new top), and each title now says it keeps scrolling. Done in round 2:
+`check:look-ahead` "outside a gig a touch keeps scrolling from where the sheet was" and `check:fit` "a manual scroll
+with no layout change keeps scrolling from the new top". Both are ok on the round-2 head and red under M1 (the old stop),
+with `stops ["user"]`. Round 2 also swaps `.pathname` for `fileURLToPath` in the esbuild `resolveDir` of
+scripts/check-scroll.ts and scripts/check-fit.ts, so both now run on Windows without the path shim.
 
 Terry's rule 1 (t755u) says a drag, a click that does not move the sheet, or a manual scroll outside a gig keeps Scroll
 on and scrolls on from the new spot. The brief names two check:scroll cases to rewrite for that ("grabbing the sheet

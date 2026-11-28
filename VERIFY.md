@@ -5,6 +5,27 @@ P3 | CLASS=other | src/setlist-builder-model.ts:67 | Carried from pass 8, unchan
 P3 | CLASS=other | src/library-lists.tsx (the Suspense around SetlistBuilder) | The fallback is null, so a builder script that hangs (it neither loads nor fails) shows nothing after the tap until the browser gives up. Only a first open with the script missing from the cache and a stalled network can hit this; offline, the cache serves the script (B34).
 P3 | CLASS=other | src/library-lists.tsx (MESSAGES.notLoaded) | "The setlist builder couldn't load" uses the words "setlist builder", which the player sees nowhere else. B33 pins the sentence.
 
+# p6-setlist-builder deep fix (answers the verify FAIL at 999b286, Opus 5.5, Nov 28 2026)
+Laptop Edge. Logs are in `.verify-logs/deep136/`, which is gitignored.
+- P2 state-machine, src/lazy-sheet.tsx:22, fixed.
+  - Cause: lazySheet kept one AbortController per sheet kind, and only the Close wrapper it handed to `Waiting` and `Unloaded` aborted it. Any other way out (Back, another tab, a tap before the 400 ms note, an account change) left the reload armed.
+  - Fix: each try is one `Attempt` (lazy component, AbortController, `loaded`). The open `LazySheet` owns it. Its unmount, whatever the cause, aborts a try that has not loaded and starts a fresh one. That replaces the Close wrapper, because Close unmounts the sheet too. The abort waits one microtask, so StrictMode's dev remount does not end a try.
+  - `Waiting` is now required. Import files has "Opening Import files…" with a Close, and it shares `ImportNote` with its couldn't-load words.
+- Test first, committed before the fix (42d5a42, 68ed8ba).
+  - check:setlist-builder B41 shares B36's two builds. It reloads the page, publishes the first deploy again under it, and slows build.json to 3 s. Then it taps a setlist name and leaves for My Songs, once with the note showing and once before it shows. Each time it waits 6 s, and then it needs a next tap that still reloads onto the published deploy.
+  - At 999b286's src, B41 is red: "with the note showing: My Songs stays as the player left it, with no reload under them", 40 other cases ok (`red2-setlist-builder.log`). The first draft went red for a wrong reason (B36 had already loaded the builder script into the page), so 68ed8ba reloads first (`red-setlist-builder.log`).
+  - check:song-import adds "when the sheet's code is slow to arrive". It holds song-import-*.js with Fetch, then needs "Opening Import files…", a Close back to My Songs, and the sheet on the next tap. At 999b286 it is red: "timed out waiting for a note that Import files is on its way" (`red-song-import.log`).
+- After the fix (29ddd76):
+  - check:setlist-builder exits 0 with 41 ok (`green-setlist-builder.log`, `green2-setlist-builder.log`).
+  - check:song-import: both Import note cases pass, 57 ok. Its one FAIL is perf 2 (11170 ms at 4x CPU), which is red at 999b286 too (11640 ms) and is a known laptop-only slowness. CI passed it at 999b286.
+  - Mutant: deleting `attempt.stop.abort()` turns B41 red with the same words (`mutant-no-abort.log`). Restored.
+- P2 ledger: EC-38 in C:\Users\guard\cooks\EDGE-CASES.md, "a lazily loaded chunk deleted by a deploy under an open page". It names B36, B41 and this P2. The copy from before the row is `EDGE-CASES.md.bak-p6-setlist-builder-deepfix-20261128`.
+- P3 test-gap, check-setlist-code.ts:400, fixed. The private-copy assertion waits for `.setlist-builder[role=dialog]`, so it cannot pass on the couldn't-load sheet.
+- P3 left as they are:
+  - After the reload the tapped sheet does not reopen. That would need the target carried across a reload, and nothing is lost.
+  - `publishedBuild()` has no timeout. That is pre-existing, in src/app-build.ts, which p6-update-now owns. It now makes only the wait longer, never a stray reload, since leaving aborts.
+  - The QUESTIONS.md duplicate-tick mutation and the real-touch gap are carried, still open.
+
 Corrective retry at f97ffd4 (Deep verify run 46170184729 red on check:song-import; Opus 5.5 on the laptop, Edge; logs in .verify-logs/ci-retry/, gitignored).
 - The red line, both CI attempts: "FAIL perf 1. the main script stays within 15 KB gzipped of the branch point: 242.38 KB is within 242.3 KB". The laptop build at f97ffd4 gives the same 242.38 KB; check:song-import exit 1 here with that one FAIL and 56 ok. The builder sat in the main script, and the merge with mls-int-20261113 took the shared budget 0.08 KB over.
 - Test first: check:setlist-builder B33 (added, no existing case edited) reads the served main script, blocks the builder script with the service worker bypassed, and taps + New setlist twice. At f97ffd4 it is red for the right reason: "the main script index-DD8g3Rfw.js holds the builder's words", with the other 32 cases ok.

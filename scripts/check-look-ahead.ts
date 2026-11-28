@@ -315,10 +315,14 @@ const HARNESS = `
       </div>
     );
   }
+  let phone = null;
   w.__mountPhone = (song, me) => {
+    phone?.unmount();
+    document.getElementById("root").replaceChildren();
     w.__stops = [];
     w.__prefs = [];
-    createRoot(document.getElementById("root")).render(<Phone song={song} me={me} />);
+    phone = createRoot(document.getElementById("root"));
+    phone.render(<Phone song={song} me={me} />);
   };
   w.__sent = 0;
   const count = (owner, name) => {
@@ -733,11 +737,30 @@ async function browserCases(): Promise<number> {
     s = await seen();
     check(s.stops.length === 1 && s.stops[0] === "user" && s.tag === null, `outside a gig a touch still stops the scroll (stops ${JSON.stringify(s.stops)}, tag ${JSON.stringify(s.tag)})`);
 
+    // A made-up chart with the same sections and chords, so the drag cases carry no real lyrics.
+    const WORDS = ["paper", "lantern", "river", "slow", "copper", "morning", "window", "road", "summer", "train"];
+    const madeLine = (length: number, seed: number) => {
+      let line = "";
+      for (let i = seed; line.length < length; i++) line += (line ? " " : "") + WORDS[i % WORDS.length];
+      return line.slice(0, length).trimEnd();
+    };
+    const madeUp = {
+      ...song,
+      id: "made-up-drag",
+      title: "Paper Lanterns",
+      artist: "Test Band",
+      body: (song.body as { heading: string; lines: Record<string, string>[] }[]).map((section, s) => ({
+        ...section,
+        lines: section.lines.map((line, l) =>
+          line.lyrics !== undefined ? { ...line, lyrics: madeLine(line.lyrics.length, s + l) } : line.note !== undefined ? { note: "Instrumental, made up for the check" } : line,
+        ),
+      })),
+    };
     // Rule 1, solo: a drag leaves the sheet where the finger put it and the scroll goes on from there, at 390 and 360.
     const speedOf = (at: Seen) => (at.end - at.start) / RUNTIME_S;
     for (const width of [390, 360]) {
       await send("Emulation.setDeviceMetricsOverride", { ...PHONE, width });
-      await evaluate(`window.__mount(${JSON.stringify(song)}, false)`);
+      await evaluate(`window.__mount(${JSON.stringify(madeUp)}, false)`);
       await frames(30);
       await dragUp();
       const during = await seen();
@@ -785,7 +808,7 @@ async function browserCases(): Promise<number> {
           const code = doc.createElement("script");
           code.textContent = window.__bundle;
           doc.body.append(code);
-          frame.contentWindow.__mountPhone(${JSON.stringify(song)}, me);
+          frame.contentWindow.__mountPhone(${JSON.stringify(madeUp)}, me);
         });
       })()`);
       await frames(10);
@@ -892,6 +915,16 @@ async function browserCases(): Promise<number> {
       check(
         samDuring.tag === "Looking ahead" && samDuring.top - leeWhile.top > 100 && near(leeWhile.top, samOn.top, 2) && landedBack !== null && landedBack <= 450 && samBack.tag === null && near(samBack.top, leeAfter.top, 2) && samBack.rev === revBefore && samBack.taps.length === tapsBefore && samBack.sent === 0 && near(leeAfter.top, leeOn.top, 2),
         `D6 at ${width} px, Sam's drag looks ahead on Sam's phone only and glides back to the leader in 400 ms, with no band move (tag ${JSON.stringify(samDuring.tag)}, ahead ${(samDuring.top - leeWhile.top).toFixed(1)} px, back in ${landedBack?.toFixed(0)} ms, band rev ${revBefore} then ${samBack.rev}, taps ${tapsBefore} then ${samBack.taps.length}, sent ${samBack.sent}, leader at ${leeAfter.top.toFixed(1)} against ${leeOn.top.toFixed(1)})`,
+      );
+
+      // A phone that drops out and opens the gig again starts on a fresh sheet at the top.
+      await evaluate(`document.querySelectorAll("iframe")[1].contentWindow.__mountPhone(${JSON.stringify(madeUp)}, "sam")`);
+      await frames(10);
+      const rejoined = await phoneSeen(1);
+      const leeNow = await phoneSeen(0);
+      check(
+        near(rejoined.top, leeNow.top, 2) && rejoined.tag === null && rejoined.stops.length === 0 && rejoined.rev === samBack.rev,
+        `D5 at ${width} px, a phone that opens the gig again after the leader's drag lands on the leader's place (Sam ${rejoined.top.toFixed(1)}, leader ${leeNow.top.toFixed(1)}, tag ${JSON.stringify(rejoined.tag)}, band rev ${samBack.rev} then ${rejoined.rev})`,
       );
     }
   } catch (error) {

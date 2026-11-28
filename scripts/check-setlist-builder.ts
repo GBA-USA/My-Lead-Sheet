@@ -348,6 +348,7 @@ const BROWSER_CASES = [
   "B37 a builder load that stalls says so, and Close leaves",
   "B38 the couldn't-load sheet closes with the builder's own mark",
   "B36 a deploy under an open page reloads onto it, so the builder opens",
+  "B41 leaving the tab while the builder waits on a deploy calls the reload off",
 ] as const;
 
 let apiBase = "";
@@ -2374,34 +2375,59 @@ try {
     await reloadToNewSetlist();
   });
 
-  // ---------------------------------------------------------------------------------------------- B36 (last: it moves the tab to a site of its own)
-  await check("B36 a deploy under an open page reloads onto it, so the builder opens", async () => {
-    const scratch = mkdtempSync(join(tmpdir(), "check-setlist-builder-deploy-"));
-    const live = join(scratch, "live");
-    const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
-    const server = createServer((request, response) => {
-      const path = new URL(request.url ?? "/", "http://localhost").pathname;
-      const file = join(live, path === "/" ? "index.html" : path);
-      try {
-        const body = readFileSync(file);
-        response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-        response.end(body);
-      } catch {
-        response.writeHead(404);
-        response.end();
-      }
-    });
-    const publish = (from: string) => {
-      rmSync(live, { recursive: true, force: true });
-      cpSync(from, live, { recursive: true });
-    };
-    const asset = (dir: string, stem: string) => readdirSync(join(dir, "assets")).find((name) => name.startsWith(`${stem}-`) && name.endsWith(".js")) ?? "";
-    const inCache = (file: string) =>
-      `(async () => { for (const key of await caches.keys()) for (const req of await (await caches.open(key)).keys()) if (req.url.endsWith(${js(`/assets/${file}`)})) return true; return false; })()`;
-    const tapFirstName = () => s.evaluate<boolean>(`(() => { const b = document.querySelector("section.setlist .setlist-head button"); b?.click(); return !!b; })()`);
+  // ---------------------------------------------------------------------------------------------- B36, B41 (last: they move the tab to a site of their own)
+  const scratch = mkdtempSync(join(tmpdir(), "check-setlist-builder-deploy-"));
+  const live = join(scratch, "live");
+  const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+  /** How long build.json takes to answer, so B41 can leave while the page still asks which version is published. */
+  let buildJsonDelay = 0;
+  const server = createServer(async (request, response) => {
+    const path = new URL(request.url ?? "/", "http://localhost").pathname;
+    if (path.endsWith("/build.json") && buildJsonDelay > 0) await sleep(buildJsonDelay);
+    const file = join(live, path === "/" ? "index.html" : path);
     try {
+      const body = readFileSync(file);
+      response.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
+      response.end(body);
+    } catch {
+      response.writeHead(404);
+      response.end();
+    }
+  });
+  const publish = (from: string) => {
+    rmSync(live, { recursive: true, force: true });
+    cpSync(from, live, { recursive: true });
+  };
+  const asset = (dir: string, stem: string) => readdirSync(join(dir, "assets")).find((name) => name.startsWith(`${stem}-`) && name.endsWith(".js")) ?? "";
+  const inCache = (file: string) =>
+    `(async () => { for (const key of await caches.keys()) for (const req of await (await caches.open(key)).keys()) if (req.url.endsWith(${js(`/assets/${file}`)})) return true; return false; })()`;
+  const tapFirstName = () => s.evaluate<boolean>(`(() => { const b = document.querySelector("section.setlist .setlist-head button"); b?.click(); return !!b; })()`);
+  const runningIndex = () => s.evaluate<string>(`document.querySelector('script[type=module][src*="/assets/index-"]')?.src.split("/").pop() ?? ""`);
+  /** Publishes `next` and waits until its worker is in charge with its files alone in the cache, as a deploy does under an open page. */
+  const deployUnder = async (prior: string, next: string) => {
+    publish(next);
+    await s.evaluate(`navigator.serviceWorker.getRegistration().then((r) => r?.update()).then(() => true)`);
+    const [gone, come] = [asset(prior, "setlist-builder"), asset(next, "setlist-builder")];
+    await app.until(`(async () => (await ${inCache(come)}) && !(await ${inCache(gone)}))()`, "the new deploy's worker in charge, with its files alone in the cache", 30000);
+    await s.evaluate(`window.__priorDeployPage = true`);
+  };
+  /** After a tap on a setlist name: the couldn't-load sheet, a reload onto another version, or still loading after `ms`. */
+  const outcomeOfTap = async (ms: number) => {
+    let seen = "loading";
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) {
+      seen = await s
+        .evaluate<string>(
+          `document.querySelector("[role=alertdialog]") ? "couldn't-load sheet" : window.__priorDeployPage ? "loading" : document.querySelectorAll("section.setlist").length > 0 ? "reloaded" : "loading"`,
+        )
+        .catch(() => "loading");
+      if (seen !== "loading") break;
+    }
+    return seen;
+  };
+  const built: string[] = [];
+  try {
+    await check("B36 a deploy under an open page reloads onto it, so the builder opens", async () => {
       const before = process.env.MLS_BUILD_ID;
-      const built: string[] = [];
       try {
         for (const id of ["setlist-deploy-a", "setlist-deploy-b"]) {
           process.env.MLS_BUILD_ID = id;
@@ -2428,35 +2454,60 @@ try {
       await app.until(`!!navigator.serviceWorker?.controller`, "the first deploy's worker in control", 15000);
       await app.until(inCache(chunkA), "the first deploy's builder script in the phone's cache", 15000);
 
-      publish(b);
-      await s.evaluate(`navigator.serviceWorker.getRegistration().then((r) => r?.update()).then(() => true)`);
-      await app.until(`(async () => (await ${inCache(chunkB)}) && !(await ${inCache(chunkA)}))()`, "the second deploy's worker in charge, with its files alone in the cache", 30000);
-
-      await s.evaluate(`window.__firstDeployPage = true`);
+      await deployUnder(a, b);
       assert.ok(await tapFirstName(), "a setlist name to tap");
-      let seen = "loading";
-      for (const end = Date.now() + 30000; Date.now() < end; await sleep(100)) {
-        seen = await s
-          .evaluate<string>(
-            `document.querySelector("[role=alertdialog]") ? "couldn't-load sheet" : window.__firstDeployPage ? "loading" : document.querySelectorAll("section.setlist").length > 0 ? "reloaded" : "loading"`,
-          )
-          .catch(() => "loading");
-        if (seen !== "loading") break;
-      }
+      const seen = await outcomeOfTap(30000);
       assert.equal(seen, "reloaded", `the tap reloads onto the published deploy instead of offering a retry that cannot work (saw ${seen})`);
-      const running = await s.evaluate<string>(`document.querySelector('script[type=module][src*="/assets/index-"]')?.src.split("/").pop() ?? ""`);
-      assert.equal(running, asset(b, "index"), "the page now runs the second deploy");
+      assert.equal(await runningIndex(), asset(b, "index"), "the page now runs the second deploy");
       await phone360();
       assert.ok(await tapFirstName(), "the setlist name to tap again");
       await app.until(`!!document.querySelector(".setlist-builder[role=dialog]")`, "the builder on the new deploy", 15000);
       await closeBuilder();
       const errors = await app.errors();
       assert.deepEqual(errors, [], `page raised no errors (${js(errors)})`);
-    } finally {
-      server.close();
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
+    });
+
+    // ---------------------------------------------------------------------------------------------- B41
+    await check("B41 leaving the tab while the builder waits on a deploy calls the reload off", async () => {
+      const [a, b] = built;
+      assert.ok(a && b && (await runningIndex()) === asset(b, "index"), "B36 left the page on the second deploy");
+      // The first deploy is published again, so this page runs a version whose builder script is gone, as in B36.
+      await deployUnder(b, a);
+      const DELAY_MS = 3000;
+      buildJsonDelay = DELAY_MS;
+      try {
+        for (const [when, waitForNote] of [
+          ["with the note showing", true],
+          ["before the note shows", false],
+        ] as const) {
+          await s.evaluate(`location.hash = "#/setlists"`);
+          await app.until(`document.querySelectorAll("section.setlist").length > 0`, `${when}: the Setlists screen`);
+          assert.ok(await tapFirstName(), `${when}: a setlist name to tap`);
+          if (waitForNote) await app.until(`!!document.querySelector(".setlist-builder-wait")`, `${when}: the note that the builder is on its way`, 5000);
+          else await sleep(100);
+          await s.evaluate(`location.hash = "#/songs"`);
+          // The page asks build.json, waits DELAY_MS for it, and would reload just after; this waits well past that.
+          await sleep(DELAY_MS + 3000);
+          const after = await s.evaluate<{ same: boolean; hash: string }>(`({ same: window.__priorDeployPage === true, hash: location.hash })`).catch(() => ({ same: false, hash: "" }));
+          assert.deepEqual(after, { same: true, hash: "#/songs" }, `${when}: My Songs stays as the player left it, with no reload under them`);
+        }
+      } finally {
+        buildJsonDelay = 0;
+      }
+      // Leaving called that attempt off, so the next tap loads again and reaches the published version.
+      await s.evaluate(`location.hash = "#/setlists"`);
+      await app.until(`document.querySelectorAll("section.setlist").length > 0`, "the Setlists screen again");
+      assert.ok(await tapFirstName(), "a setlist name to tap again");
+      const seen = await outcomeOfTap(30000);
+      assert.equal(seen, "reloaded", `a tap after leaving still reloads onto the published deploy (saw ${seen})`);
+      assert.equal(await runningIndex(), asset(a, "index"), "the page now runs the published deploy");
+      const errors = await app.errors();
+      assert.deepEqual(errors, [], `page raised no errors (${js(errors)})`);
+    });
+  } finally {
+    server.close();
+    rmSync(scratch, { recursive: true, force: true });
+  }
 } finally {
   await site.close();
   await worker.dispose();

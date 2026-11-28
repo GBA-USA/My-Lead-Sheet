@@ -398,8 +398,8 @@ try {
     await topTab("setlists");
     await app.until(`!!document.querySelector("section.setlist[aria-label='Secret set']")`, "Sam's Secret set");
     await app.click("Secret set", `document.querySelector("section.setlist[aria-label='Secret set']")`);
-    await app.until(`!!document.querySelector(".setlist-builder")`, "the Secret set builder");
-    assert.ok(!(await buttonsIn(`document.querySelector(".setlist-builder")`)).includes("Show code"), "Sam's Private copy has no Show code");
+    await app.until(`!!document.querySelector(".setlist-builder[role=dialog]")`, "the Secret set builder");
+    assert.ok(!(await buttonsIn(`document.querySelector(".setlist-builder[role=dialog]")`)).includes("Show code"), "Sam's Private copy has no Show code");
     await closeSheets();
     const library = await stored();
     const held = library.setlists.find((setlist) => setlist.name === "Secret set");

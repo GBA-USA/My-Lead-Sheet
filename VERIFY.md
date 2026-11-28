@@ -18,7 +18,10 @@ Laptop Edge. Logs are in `.verify-logs/deep136/`, which is gitignored.
 - After the fix (29ddd76):
   - check:setlist-builder exits 0 with 41 ok (`green-setlist-builder.log`, `green2-setlist-builder.log`).
   - check:song-import: both Import note cases pass, 57 ok. Its one FAIL is perf 2 (11170 ms at 4x CPU), which is red at 999b286 too (11640 ms) and is a known laptop-only slowness. CI passed it at 999b286.
-  - Mutant: deleting `attempt.stop.abort()` turns B41 red with the same words (`mutant-no-abort.log`). Restored.
+  - Mutant: deleting `attempt.stop.abort()` turns B41 red with the same words (`mutant-no-abort.log`). Run again with B41's two variants swapped, it is red on "before the note shows" too (`mutant-swapped.log`, 40 ok). Restored.
+  - check:setlist-code exits 0 with 11 ok, through a temp copy that swaps `.pathname` for `fileURLToPath`, since the stock check cannot run on Windows. The copy is deleted. check:chordpro-phone (18 ok), check:join-links (14 ok), check:one-copy, check:portable and check:ci-shard each exit 0.
+  - Not measured: no browser case for Import files leaving while a reload waits. It shares the `LazySheet` unmount path B41 covers, so that is inferred. The microtask wait for StrictMode is inferred too, since the checks run production builds.
+  - check:setlist-builder took 2 m 44 s here, against 2 m 26 s at 999b286. The CI weight stays at 91 s.
 - P2 ledger: EC-38 in C:\Users\guard\cooks\EDGE-CASES.md, "a lazily loaded chunk deleted by a deploy under an open page". It names B36, B41 and this P2. The copy from before the row is `EDGE-CASES.md.bak-p6-setlist-builder-deepfix-20261128`.
 - P3 test-gap, check-setlist-code.ts:400, fixed. The private-copy assertion waits for `.setlist-builder[role=dialog]`, so it cannot pass on the couldn't-load sheet.
 - P3 left as they are:

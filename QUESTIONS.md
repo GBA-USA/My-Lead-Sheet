@@ -1,3 +1,21 @@
+# scroll-drag-follow: 2026-11-28: two more checks still assert the old pause-on-grab rule (cook stopped, needs a ruling)
+
+Terry's rule 1 (t755u) says a drag, a click that does not move the sheet, or a manual scroll outside a gig keeps Scroll
+on and scrolls on from the new spot. The brief names two check:scroll cases to rewrite for that ("grabbing the sheet
+still pauses", "a manual scroll still pauses", now D2 and D3). Two more cases assert the same old rule, and the brief
+says not to edit any other case, so both are red at 9147655 and at 545acd7 and left as they were:
+
+1. `check:look-ahead` "outside a gig a touch still stops the scroll" (scripts/check-look-ahead.ts, the last case before
+   D1). A touchstart and touchend with no move, solo, expects `stops ["user"]`. Rule 1 and D2 make it `stops []`.
+   Red: `FAIL outside a gig a touch still stops the scroll (stops [], tag null)`. This file is owned by the cook.
+2. `check:fit` "a manual scroll with no layout change still pauses" (scripts/check-fit.ts:278). A scrollTop moved 300 px
+   by hand, solo, through scrollChart, expects a "user" stop. Rule 1 and D3 make it scroll on from there. The case
+   next to it (a re-layout keeps the same progress) still passes. This file is not owned by the cook.
+
+Both are the browser or scrollChart twin of D2 and D3. Proposed ruling: rewrite each to the resume rule the way D2 and
+D3 were (keep the case, change only the expectation: no stop, and the sheet goes on from the new top). No product
+change is needed either way. The cook did not edit either case.
+
 # p6-update-now: 2026-11-27: where the brief and the Groovist UI rules disagree (kept to the rules)
 
 **Rule 3, no dead controls.** In "Empty and error states", the brief says that when only phones from before this cook

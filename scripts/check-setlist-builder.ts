@@ -314,6 +314,7 @@ const BROWSER_CASES = [
   "B1 new setlist",
   "B2 open and close",
   "B3 hold and drag",
+  "B42 reduced motion: rows do not slide",
   "B4 a swipe is not a drag",
   "B5 keyboard and cancel",
   "B6 add from My Songs",
@@ -623,6 +624,50 @@ try {
     const lib = await readStoredLibrary();
     const set = lib.setlists.find((entry) => entry.name === "Drag Trio");
     assert.deepEqual(set?.songRefs, ["local/803", "local/801", "local/802"], "new order holds through the real reader");
+  });
+
+  // ---------------------------------------------------------------------------------------------- B42 reduced motion: rows do not slide
+  await check("B42 reduced motion: rows do not slide", async () => {
+    const order = ["Evening Ferry", "Lantern Road", "Copper Kettle"];
+    const rowMotion = () =>
+      s.evaluate<{ durations: string[]; lifted: string[] }>(`(() => {
+        const rows = [...document.querySelectorAll(".setlist-builder [data-builder-row]")];
+        return {
+          durations: rows.map((el) => getComputedStyle(el).transitionDuration),
+          lifted: rows.filter((el) => el.classList.contains("is-dragging")).map((el) => getComputedStyle(el).transform),
+        };
+      })()`);
+    await s.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    try {
+      assert.equal(await s.evaluate<boolean>(`matchMedia("(prefers-reduced-motion: reduce)").matches`), true, "the page sees reduced motion");
+      await openBuilderFor("Drag Trio");
+      assert.deepEqual(await builderTitles(), order);
+      const resting = await rowMotion();
+      assert.deepEqual(resting.durations, order.map(() => "0s"), "every row has no transition at rest");
+
+      const first = await rowCenter(0);
+      const lifted = await rowCenter(2);
+      await touchStart(lifted.x, lifted.y);
+      try {
+        await sleep(600);
+        for (let step = 1; step <= 5; step += 1) {
+          await touchMove(lifted.x, lifted.y + ((first.top - 10 - lifted.y) * step) / 10);
+          await sleep(20);
+        }
+        const held = await rowMotion();
+        assert.deepEqual(held.lifted, ["none"], "the lifted row does not grow while it is held");
+        assert.deepEqual(held.durations, order.map(() => "0s"), "every row has no transition while one is held");
+      } finally {
+        await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+        await settle(120);
+        await touchEnd();
+        await settle(150);
+      }
+      assert.deepEqual(await builderTitles(), order, "Escape put the held song back");
+      await closeBuilder();
+    } finally {
+      await s.send("Emulation.setEmulatedMedia", { features: [] });
+    }
   });
 
   // ---------------------------------------------------------------------------------------------- B4 a swipe is not a drag

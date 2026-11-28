@@ -1,0 +1,682 @@
+## HANDOFF
+GOAL: Replace the single-path fixes for Save / draft / sign-out with one formal model that replays every past bug in that area.
+DECIDED: Opus, high (MODEL-RULES.md). Terry yes at 5:26 PM ET Nov 21 (t130s642). Batch-end hardening step 2 of 3. Starts after the check-registry PR merges. Runs in CI as a normal check file.
+REJECTED: another single-path regression check; deleting any R015-R022 check before the model is proven to fail on that check's original bug; Fable unless a step is stuck (call it out in REPORT.md).
+DONE MEANS: a small state model (drafts, Save, Save as, 401 sign-out, offline open, older-build handoff, account named after open) runs as a check; it FAILS on each of the R015-R022 original bugs (pre-fix commits) and PASSES on mls-int; only the R015-R022 checks the model provably covers are retired, the rest stay; REPORT.md starts with this filled HANDOFF and has a table of bug, pre-fix commit, model result.
+SOURCE: REGRESSIONS.md rows R014-R022 in briefs\reports\optim-refs; the Save model code in src; existing check files for the sheet controls and save path.
+NEEDS TERRY: none for this step. One small open question about current behavior is under "Open" below.
+STATUS: Done on cook/model-save-signout, not pushed. `check:save-model` FAILS on all six pre-fix commits (the eight bugs R015-R022). For every bug, that bug's own trace is present at its pre-fix commit and gone at its fix commit. The model PASSES on mls-int (e0e0402) and on the PR #61 head. 11 Chrome cases are retired from `check:ux-sheet-controls-save` (R015, R016, R018, R019, R020, R022). The 3 cases for R017 and R021 stay. `npm run build` exits 0. There is no lint script.
+MODEL: Opus 5.5, high, the whole way. Fable was not used: no step got stuck.
+DEVIATIONS:
+- The check-registry PR (#99) is still open and unmerged, so this step began before it landed. The check uses the discovery the repo has today: `scripts/check-save-model.ts` plus one `check:save-model` line in package.json, which `verify.sh` and `ci-shard.mjs` pick up. When #99 lands, the file moves to `scripts/checks/save-model.check.ts` like every other check, with no code change.
+- The brief opens with `/pstack:poteto-mode`. The Skill tool refused it ("disable-model-invocation: ask the user to run it"), so this session ran without it.
+- Nothing was pushed and no PR was opened: the session goal says "Never push". The PR body is drafted at the end of this report for the push step.
+
+## What the model is
+
+`scripts/check-save-model.ts`, one file of about 480 lines, hand-written, with no new dependency (esbuild and fake-dom already serve check:teach).
+
+- **The model** is a pure function, `next(state)`. It covers:
+  - who owns the song visit: an answered account; the account the signed-in mark names (an offline or slow open); a mark `"1"` from an older build that names no account; or the signed-out player
+  - each owner's stored draft, and the held draft with its refusal and its Save as
+  - the song's versions and which one is picked
+  - a phone that refuses version writes or draft writes
+- **The moves:**
+  - the player's: transpose up and down, Revert, Save → Save as…, the dialog's Save and Cancel, Save to this version, and picking any version or Default
+  - the server's: /api/me answers with the account, answers 401, or the phone is offline
+  - the phone's: reload, and storage full for versions, full for drafts, or not full
+- **The explorer** runs breadth first from 36 seed phones: mark {none, "1", account} × signed-out draft {none, +2, 0} × account draft {none, +2} × {no versions, one settings-only version}. Within 6 moves it reaches 7,281 model states and 34,789 transitions. It replays every transition on the real code and compares every observable after the move: the key the sheet plays, Save, Revert, the Save as dialog, Couldn't save, both stored drafts (through `loadDraft`), the stored versions (through `loadScrollVersions`), the stored mark, and whether /api/me is still asked. Any difference prints `FAIL <rule> after <move> (mark …)` with the shortest move list that reaches it. About 28 s on this laptop.
+- **The real code:** a 20-line probe mounts the real `useAccount`, `useSongVersion` and `SongLine` in fake-dom. The probe is App's song screen cut down to the Save model. Taps go through SongLine's own buttons. Transpose goes through `state.set`, as App's key buttons do. /api/me goes through the real `api()` into a `fetch` the explorer answers. Nothing in src is mocked. The probe copies one line of App glue: before d802ab3, App named the owner as `account?.userId ?? null`; it has taken `useAccount().owner` since. The probe uses `owner` when `useAccount` returns one, so a past commit runs with its own App behavior.
+- **Replaying a past commit:**
+  1. `git archive <commit>` into a gitignored folder of this worktree. package-lock.json is byte-identical at every replayed commit, so this worktree's node_modules are exact.
+  2. Copy `scripts/check-save-model.ts` and `scripts/fake-dom.ts` into its `scripts/`.
+  3. Run it with `node --experimental-strip-types`.
+
+## Bug, pre-fix commit, model result
+
+Each pre-fix commit is the tests-first commit right before that bug's fix in PR #60 / #61 (`refs/pull/60/head`, `refs/pull/61/head`), so its src is the buggy tree. R015, R016 and R017 were fixed together in 65abe1e, so they share a pre-fix commit. "Gone at fix" means that exact trace line is missing from the model's output at the fix commit.
+
+| Bug | Pre-fix commit | Model at pre-fix (exit) | The bug's own trace at pre-fix | Fix commit | Trace at fix |
+|---|---|---|---|---|---|
+| R021 offline open hid the account's draft and wrote to the signed-out entry | 79c19e2 | FAIL (1), 174 lines | `[mark A, A draft 2] open`: shown should be 2, app has 0. `[mark A] open → up`: signed-out draft should be none, app has 1 | d802ab3 | gone, both |
+| R015 one key for every account's drafts, Revert came back on a full phone | f8a46e3 | FAIL (1), 92 lines | `[signed-out 2, A 2] open → full drafts → revert`: signed-out draft should be none, app has 2 (also `→ pick 0`) | 65abe1e | gone |
+| R016 the song line kept its own "refused", Couldn't save after Revert | f8a46e3 | (same run) | `open → pick 0 → up → full versions → save to version → revert`: refusal should be false, app has true | 65abe1e | gone |
+| R017 older-build change in a second holder vanished when /api/me named the account | f8a46e3 | (same run) | `[mark 1] open → up → me answers A`: shown should be 1, app has 0 | 65abe1e | gone |
+| R018 Couldn't save stayed after a 401 sign-out with no draft | c206676 | FAIL (1), 29 lines | `[mark A] open → pick 0 → up → full versions → save to version → me answers 401`: refusal should be false, app has true | 7186e7c | gone |
+| R019 Save as outlived its draft after a 401 | 2318ba3 | FAIL (1), 27 lines | `[mark A, A 2, 1 version] open → save as → me answers 401`: dialog should be false, app has true | 50ef73b | gone |
+| R020 Save as stayed open after a 401 over a different signed-out draft | 417ff13 | FAIL (1), 10 lines | `[mark A, signed-out 2, A 2] open → save as → me answers 401`: dialog should be false, app has true | 00e51bc | gone |
+| R022 Save as outlived a 401 on a change made before the account was named | 8fb6b10 | FAIL (1), 9 lines | `[mark 1] open → up → save as → me answers 401`: dialog should be false, app has true | f1599c6 | gone, and the model PASSES (0) |
+| mls-int | e0e0402 | **PASS (0)** | none | | |
+
+R014 (the Has timing chip) is outside the model's scope: it is a Songs-tab filter, not a Save state. Its case in `check:search` stays.
+
+## Which checks were retired
+
+The R0xx `.sh` files the ledger names (`tools/regression-checks/R015…R022`) live on the old ux-cycle box, not in this repo. In this repo their guards are cases in `scripts/check-ux-sheet-controls-save.ts`. The model has proven itself against each bug below, so these cases are removed (222 lines, with the helpers only they used: `gatedApi`, `signOutWithSaveAsOpen`, `signedOutDraft`, `FULL_PHONE`):
+
+| Bug | Retired case |
+|---|---|
+| R015 | a Revert on a full phone stays reverted after reload when another account has a draft for the song |
+| R015 | a pick on a full phone drops the stored draft when another account has one for the song |
+| R016 | after a refused Save, Revert clears Couldn't save |
+| R018 | after a refused Save, a 401 that signs the phone out on the same song takes Couldn't save away with the draft |
+| R019 | a 401 that signs the phone out while Save as is open leaves no Couldn't save without Save or Revert when the phone is full |
+| R019 | a 401 that signs the phone out while Save as is open saves no version other than the one the player opened Save as for |
+| R022 | a 401 sign-out with Save as open and no signed-out draft closes the dialog, writes nothing and shows the song's own key |
+| R022 | … and a signed-out draft that differs … |
+| R022 | … and a signed-out draft equal to the defaults … |
+| R022 | … on a change made before the phone could name its account … |
+| R020 | with a signed-out draft on the same song, a 401 while Save as is open closes the dialog and shows that draft with its own Save |
+
+**Kept, on purpose:**
+- **R021:** "signed in with /api/* unreachable at launch, the account's draft shows and nothing lands in the signed-out entry".
+- **R017:** "a phone signed in by an older build, with /api/* unreachable at launch, keeps its change off the signed-out entry" and "… keeps a change made before /api/me answers".
+
+The model fails on both bugs too, so it guards them. These cases still stay, for two reasons. First, they guard that one account's change never lands in the signed-out entry on a shared phone, which is the CLAUDE.md "nothing leaks between accounts" privacy rule the brief says never to weaken. Second, they run the real App with real network blocking and a real Worker, so they cover App's owner wiring, the one line the model's probe copies.
+
+**Suggested for the CoS:** retire the ledger rows' `.sh` checks for R015, R016, R018, R019, R020 and R022, and keep R017 and R021. I did not edit REGRESSIONS.md: it sits outside this repo and outside the brief's files.
+
+## Verification on this branch
+
+- `npm run build`: exit 0.
+- `npm run lint`: there is no lint script in package.json.
+- `npm run check:save-model` on HEAD: exit 0 (output below).
+- `check:ux-sheet-controls-save` after the trim: exit 0, every remaining case ok, including the R017/R021 cases and "no page errors". The stock file cannot run on Windows: `new URL(..).pathname` gives `/C:/…`, and `node_modules/.bin/tsc` is a shell shim. So I ran a temporary copy with `fileURLToPath` and `tsc -p worker` run first (exit 0), then deleted it. CHROME was Google Chrome.
+- `check:teach`: same Windows `.pathname` issue. A patched temp copy passes (62 ok, exit 0) and was deleted.
+- `check:storage`, `check:one-copy`, `check:ci-shard`, `check:portable`: exit 0.
+- `check:ci-deep`: 1 FAIL, "pages.yml is unchanged". That file is untouched: `git show HEAD:.github/workflows/pages.yml | sha256sum` is the expected `96f37f…`. Only this Windows checkout's CRLF copy (`core.autocrlf=true`) hashes differently. It is not from this change and should be green on the Linux runner.
+- I did not run the full `npm run verify` on this laptop: several checks cannot run on Windows (see memory note windows-pathname-checks). The Deep verify on the Linux runner is the full gate.
+
+## Open
+
+- **A Couldn't save with no Save and no Revert (current behavior, not one of R015-R022, not changed here).** Steps: change the key, fill the phone, then Save as → Save is refused. Cancel the dialog, then transpose back to the version's key. The draft is still held, so Couldn't save stays, but Save and Revert are gone because the draft no longer differs. The model encodes today's behavior, so it passes. Is this the behavior you want? If Couldn't save should go when the draft stops differing, change `settled` in the model and `useSongVersion` together.
+- The check is planned at ci-shard's DEFAULT_SECONDS (60 s) until the next timing refresh adds it to SECONDS. `check:ux-sheet-controls-save` should drop well below its recorded 135 s now that 11 Chrome cases are gone.
+- The spec prompt's batch-end step 6 (state/trusted-checks.json, PATTERN-BUFFER marks) is CoS state outside this repo. It is left for the CoS.
+
+## PR body (for the push step)
+
+Title: Formal model: Save / draft / sign-out (batch-end hardening step 2)
+
+`check:save-model` explores a state model of drafts, Save, Save as, 401 sign-out, offline open, older-build handoff and the account named after open. Within 6 moves of 36 seed phones that is 7,281 states and 34,789 transitions. It replays every transition on the real `useAccount` → `useSongVersion` → `SongLine` in fake-dom, and every observable must match. It FAILS on each pre-fix commit of R015-R022: 79c19e2, f8a46e3, c206676, 2318ba3, 417ff13, 8fb6b10. Each bug's own trace is gone at its fix commit. It PASSES on mls-int e0e0402. 11 Chrome cases it covers are retired from check:ux-sheet-controls-save. The R017/R021 privacy cases stay. Full outputs are in REPORT.md.
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+## Outputs
+
+### PASS on this branch (base mls-int e0e0402)
+
+```
+$ npm run check:save-model
+ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 27.7s
+check:save-model exit 0
+```
+
+### FAIL on each pre-fix commit, and the run at each fix commit
+
+Run as `node --experimental-strip-types scripts/check-save-model.ts` inside `git archive <commit>`, with this branch's check file and fake-dom.ts copied in. The last line of each block is the exit code.
+
+<details><summary>R021: pre-fix 79c19e2 (175 FAIL lines), fix d802ab3 (91 FAIL lines)</summary>
+
+```
+== 79c19e2 (pre-fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 42.0s
+FAIL the sheet plays the owner's draft after open (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → (no moves): shown should be 0, the app has 2
+FAIL the sheet plays the owner's draft after open (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → (no moves): shown should be 2, the app has 0
+FAIL one draft per owner, kept (signed out) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up: draftSignedOut should be null, the app has 1
+FAIL the mark names the account after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → me answers A: mark should be "A", the app has "1"
+FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up: shown should be 1, the app has 3
+FAIL the sheet plays the owner's draft after me offline (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → me offline: shown should be 0, the app has 2
+FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → reload: shown should be 0, the app has 2
+FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → full versions: shown should be 0, the app has 2
+FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → full drafts: shown should be 0, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → pick 0: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → pick default: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after up (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up: draftSignedOut should be null, the app has 1
+FAIL the mark names the account after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → me answers A: mark should be "A", the app has "1"
+FAIL the sheet plays the owner's draft after down (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → down: shown should be 1, the app has -1
+FAIL the control for the move is on screen after revert (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → revert: move should be "revert", the app has "no Revert to tap"
+FAIL the control for the move is on screen after save as (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as: move should be "save as", the app has "no the Save menu to tap"
+FAIL the sheet plays the owner's draft after me offline (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → me offline: shown should be 2, the app has 0
+FAIL the sheet plays the owner's draft after reload (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → reload: shown should be 2, the app has 0
+FAIL the sheet plays the owner's draft after full versions (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → full versions: shown should be 2, the app has 0
+FAIL the sheet plays the owner's draft after full drafts (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → full drafts: shown should be 2, the app has 0
+FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → pick 0: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → pick default: draftAccount should be null, the app has 2
+FAIL the sheet plays the owner's draft after up (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up: shown should be 1, the app has 3
+FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick default: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after down (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → down: draftSignedOut should be 2, the app has 1
+FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → revert: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down: draftSignedOut should be null, the app has 0
+FAIL one draft per owner, kept (signed out) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as: draftSignedOut should be null, the app has 1
+FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A: shown should be 1, the app has 0
+FAIL one draft per owner, kept (signed out) after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me offline: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (signed out) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → full versions: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (signed out) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → full drafts: draftSignedOut should be null, the app has 1
+FAIL the mark names the account after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → me answers A → up: mark should be "A", the app has "1"
+FAIL the mark names the account after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → me answers A → reload: mark should be "A", the app has "1"
+FAIL the mark names the account after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → me answers A → full versions: mark should be "A", the app has "1"
+FAIL the mark names the account after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → me answers A → full drafts: mark should be "A", the app has "1"
+FAIL the mark names the account after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → me answers A → pick 0: mark should be "A", the app has "1"
+FAIL the mark names the account after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → me answers A → pick default: mark should be "A", the app has "1"
+FAIL the mark names the account after down (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → me answers A → down: mark should be "A", the app has "1"
+FAIL the mark names the account after revert (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → me answers A → revert: mark should be "A", the app has "1"
+FAIL the mark names the account after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → me answers A → save as: mark should be "A", the app has "1"
+FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down: shown should be 0, the app has 2
+FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → revert: draftSignedOut should be 2, the app has null
+FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as: shown should be 1, the app has 3
+FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → me answers 401: shown should be 1, the app has 3
+FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → full versions → full none: shown should be 0, the app has 2
+FAIL one draft per owner, kept (signed out) after me answers A (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → pick 0 → me answers A: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after reload (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → pick 0 → reload: draftSignedOut should be 2, the app has null
+FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → full versions → pick 0: shown should be 0, the app has 2
+FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → full versions → pick default: shown should be 0, the app has 2
+FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out 0, A none, 1 version(s)] open → pick 0 → me answers 401: draftSignedOut should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after save as (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as: draftSignedOut should be null, the app has 1
+FAIL the sheet plays the owner's draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → me answers A: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → me answers 401: shown should be 0, the app has 1
+FAIL one draft per owner, kept (signed out) after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → me offline: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (signed out) after reload (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → reload: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (signed out) after full versions (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → full versions: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (signed out) after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → full drafts: draftSignedOut should be null, the app has 1
+FAIL the sheet plays the owner's draft after full none (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → full versions → full none: shown should be 2, the app has 0
+FAIL the sheet plays the owner's draft after pick 0 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → full versions → pick 0: shown should be 2, the app has 0
+FAIL the sheet plays the owner's draft after pick default (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → full versions → pick default: shown should be 2, the app has 0
+FAIL the sheet plays the owner's draft after save as (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as: shown should be 1, the app has 3
+FAIL one draft per owner, kept (signed out) after me answers A (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → me answers A: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → save in dialog: draftSignedOut should be 2, the app has null
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after down (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open → up → down: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after me answers 401 (mark A): [mark A, drafts signed out 0, A none, 1 version(s)] open → pick 0 → me answers 401: draftSignedOut should be 0, the app has null
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after cancel dialog (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → cancel dialog: draftSignedOut should be null, the app has 1
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → revert: move should be "revert", the app has "no Revert to tap"
+FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → save as: move should be "save as", the app has "no the Save menu to tap"
+FAIL one draft per owner, kept (signed out) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → full versions → full none: draftSignedOut should be null, the app has 1
+FAIL the mark names the account after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → me answers A → full versions → full none: mark should be "A", the app has "1"
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL the mark names the account after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → me answers A → save as → save in dialog: mark should be "A", the app has "1"
+FAIL the mark names the account after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → me answers A → save as → cancel dialog: mark should be "A", the app has "1"
+FAIL the mark names the account after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → me answers A → save to version: mark should be "A", the app has "1"
+FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog: shown should be 1, the app has 3
+FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → cancel dialog: shown should be 1, the app has 3
+FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → save to version: draftSignedOut should be 2, the app has null
+FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → pick 0 → me answers 401 → save to version: move should be "save to version", the app has "no the Save menu to tap"
+FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → full drafts → revert: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → full drafts → pick 0: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → full drafts → pick default: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 0, A none, 0 version(s)] open → up → save as → save in dialog: draftSignedOut should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after cancel dialog (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → cancel dialog: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (signed out) after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → full versions → full none: draftSignedOut should be null, the app has 1
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after me answers A (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after me answers 401 (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers 401: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog: shown should be 1, the app has 3
+FAIL the sheet plays the owner's draft after cancel dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as → cancel dialog: shown should be 1, the app has 3
+FAIL one draft per owner, kept (account) after up (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → up: draftAccount should be 2, the app has null
+FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → save to version: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → full drafts → save in dialog: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → pick 1: draftSignedOut should be 2, the app has null
+FAIL one draft per owner, kept (account) after me offline (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open → up → down → me offline: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after reload (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open → up → down → reload: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full versions (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open → up → down → full versions: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full drafts (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open → up → down → full drafts: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open → pick 0 → up → full drafts → save to version: draftSignedOut should be null, the app has 1
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → up → save as → me answers A: dialog should be false, the app has true
+FAIL the mark names the account after pick 1 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → me answers A → save as → save in dialog → pick 1: mark should be "A", the app has "1"
+FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A → full versions: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A → full drafts: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after pick 1 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → up → save as → save in dialog → pick 1: shown should be 1, the app has 3
+FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → save as → full drafts → save in dialog: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out 0, A none, 0 version(s)] open → up → down → me answers A → reload: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after pick 1 (mark 1): [mark 1, drafts signed out 0, A none, 1 version(s)] open → up → save as → save in dialog → pick 1: draftSignedOut should be 0, the app has null
+FAIL one draft per owner, kept (account) after save as (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers 401 → save as: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after pick 1 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → up → save as → save in dialog → pick 1: shown should be 1, the app has 3
+FAIL the sheet plays the owner's draft after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → me answers 401 → save to version: shown should be 2, the app has 1
+FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → me answers 401 → pick 1: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after full none (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open → up → down → full versions → full none: draftAccount should be 0, the app has null
+FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → full drafts → pick 1: draftSignedOut should be null, the app has 1
+FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → up → full drafts → me answers A → save to version: shown should be 1, the app has 2
+FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A → full versions → full none: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A → full drafts → up: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after revert (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → up → revert: shown should be 1, the app has 3
+FAIL Save shows while the draft differs after me answers A (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → up → up → save as → save in dialog → me answers A: save should be false, the app has true
+FAIL Save shows while the draft differs after down (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → up → save as → save in dialog → me answers A → down: save should be false, the app has true
+FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → me answers 401 → pick 0 → up → save to version: draftAccount should be 1, the app has null
+FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL one draft per owner, kept (account) after cancel dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers 401 → save as → cancel dialog: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → up → revert: shown should be 1, the app has 3
+FAIL the control for the move is on screen after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → down → me answers 401 → save to version: move should be "save to version", the app has "no the Save menu to tap"
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → full versions → save in dialog → cancel dialog → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A → full drafts → up → down: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → down → me answers A → full drafts → up → save as: draftAccount should be 0, the app has null
+FAIL Save shows while the draft differs after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → down → save to version → me answers 401: save should be true, the app has false
+FAIL save-what-you-see after pick default (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → down → me answers A → pick default: versions should be "[[1],null]", the app has "[[3],null]"
+FAIL save-what-you-see after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → pick default → up → up: versions should be "[[1],null]", the app has "[[3],null]"
+FAIL save-what-you-see after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → pick default → up → me answers 401: versions should be "[[1],null]", the app has "[[3],null]"
+FAIL save-what-you-see after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open → up → save as → save in dialog → down → me answers A → pick 0: versions should be "[[null,1],0]", the app has "[[null,3],0]"
+FAIL Save shows while the draft differs after full versions (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → up → up → save as → save in dialog → me answers A → full versions: save should be false, the app has true
+FAIL Save shows while the draft differs after full drafts (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → up → up → save as → save in dialog → me answers A → full drafts: save should be false, the app has true
+FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → save as → save in dialog → down → full drafts → save to version: draftAccount should be null, the app has 1
+FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → save as → save in dialog → down → full drafts → pick 1: draftAccount should be null, the app has 1
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL Save shows while the draft differs after me answers 401 (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → down → save to version → me answers 401: save should be true, the app has false
+FAIL Save shows while the draft differs after down (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → down → me answers 401 → down: save should be false, the app has true
+exit 1
+== d802ab3 (fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.8s
+FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers 401: shown should be 1, the app has 0
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftAccount should be null, the app has 2
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers 401: draftSignedOut should be 0, the app has null
+FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → up: shown should be 2, the app has 1
+FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → down: shown should be 0, the app has -1
+FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → revert: move should be "revert", the app has "no Revert to tap"
+FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → save as: move should be "save as", the app has "no the Save menu to tap"
+FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → reload: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → full versions: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → full drafts: shown should be 1, the app has 0
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → full drafts → revert: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → full drafts → pick 0: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → full drafts → pick default: draftAccount should be null, the app has 2
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → full drafts → save in dialog: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open → pick 0 → up → full drafts → save to version: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → reload: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full versions: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → full versions → full none: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → me answers A → full versions → pick 0: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → me answers A → full versions → pick default: shown should be 1, the app has 0
+FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → me answers A → save to version: move should be "save to version", the app has "no the Save menu to tap"
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → up → save as → me answers A: dialog should be false, the app has true
+FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → full drafts → me answers A → save as: shown should be 1, the app has 2
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → up → save as → me answers 401: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → save as → full drafts → save in dialog: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers A → full drafts → save to version: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → save to version: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → me answers 401 → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → up → me answers 401 → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → up → me answers 401 → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → full drafts → save to version: draftAccount should be null, the app has 1
+FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → full drafts → pick 1: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full versions → full none: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts → up: draftAccount should be 0, the app has null
+FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → full drafts → me answers A → save as → save in dialog: shown should be 1, the app has 2
+FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → full drafts → me answers A → save as → cancel dialog: shown should be 1, the app has 2
+FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → up → full drafts → me answers A → save to version: shown should be 1, the app has 2
+FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → me answers 401 → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → me answers 401 → full drafts → save to version: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → full drafts → pick 1: draftAccount should be null, the app has 1
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts → up → down: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts → up → save as: draftAccount should be 0, the app has null
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → me answers A → reload → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → up → save as → save in dialog → me answers A → full drafts → pick 1: draftAccount should be null, the app has 2
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → me answers 401 → full drafts → pick 1: draftSignedOut should be null, the app has 2
+exit 1
+```
+
+</details>
+
+<details><summary>R015,R016,R017: pre-fix f8a46e3 (91 FAIL lines), fix 65abe1e (28 FAIL lines)</summary>
+
+```
+== f8a46e3 (pre-fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.2s
+FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers 401: shown should be 1, the app has 0
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftAccount should be null, the app has 2
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers 401: draftSignedOut should be 0, the app has null
+FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → up: shown should be 2, the app has 1
+FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → down: shown should be 0, the app has -1
+FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → revert: move should be "revert", the app has "no Revert to tap"
+FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → save as: move should be "save as", the app has "no the Save menu to tap"
+FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → reload: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → full versions: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → full drafts: shown should be 1, the app has 0
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → full drafts → revert: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → full drafts → pick 0: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → me answers A → full drafts → pick default: draftAccount should be null, the app has 2
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → full drafts → save in dialog: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open → pick 0 → up → full drafts → save to version: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → reload: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full versions: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts: draftAccount should be 0, the app has null
+FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A → full versions → full none: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → me answers A → full versions → pick 0: shown should be 1, the app has 0
+FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → me answers A → full versions → pick default: shown should be 1, the app has 0
+FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → me answers A → save to version: move should be "save to version", the app has "no the Save menu to tap"
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → up → save as → me answers A: dialog should be false, the app has true
+FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → full drafts → me answers A → save as: shown should be 1, the app has 2
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → up → up → save as → me answers 401: dialog should be false, the app has true
+FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open → me answers A → save as → full drafts → save in dialog: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers A → full drafts → save to version: draftAccount should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → save to version: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → me answers 401 → full drafts → revert: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → up → me answers 401 → full drafts → pick 0: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → up → me answers 401 → full drafts → pick default: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → full drafts → save to version: draftAccount should be null, the app has 1
+FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → full drafts → pick 1: draftSignedOut should be null, the app has 1
+FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full versions → full none: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts → up: draftAccount should be 0, the app has null
+FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → full drafts → me answers A → save as → save in dialog: shown should be 1, the app has 2
+FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open → up → full drafts → me answers A → save as → cancel dialog: shown should be 1, the app has 2
+FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → up → full drafts → me answers A → save to version: shown should be 1, the app has 2
+FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → pick 0 → me answers 401 → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → me answers 401 → save as → full drafts → save in dialog: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open → pick 0 → up → me answers 401 → full drafts → save to version: draftSignedOut should be null, the app has 2
+FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → full drafts → pick 1: draftAccount should be null, the app has 1
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts → up → down: draftAccount should be 0, the app has null
+FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → down → me answers A → full drafts → up → save as: draftAccount should be 0, the app has null
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → me answers A → reload → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open → up → save as → save in dialog → me answers A → full drafts → pick 1: draftAccount should be null, the app has 2
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick 0: refusal should be false, the app has true
+FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → full none → pick default: refusal should be false, the app has true
+FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → me answers 401 → full drafts → pick 1: draftSignedOut should be null, the app has 2
+exit 1
+== 65abe1e (fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 51.1s
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → revert: dialog should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → me answers A → reload → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+exit 1
+```
+
+</details>
+
+<details><summary>R018: pre-fix c206676 (28 FAIL lines), fix 7186e7c (26 FAIL lines)</summary>
+
+```
+== c206676 (pre-fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.8s
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → pick 0 → up → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → revert: dialog should be false, the app has true
+FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open → pick 0 → me answers A → reload → full versions → save to version → me answers 401: refusal should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+exit 1
+== 7186e7c (fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.5s
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → revert: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+exit 1
+```
+
+</details>
+
+<details><summary>R019: pre-fix 2318ba3 (26 FAIL lines), fix 50ef73b (9 FAIL lines)</summary>
+
+```
+== 2318ba3 (pre-fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 39.1s
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → save in dialog → down → save as → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → revert: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → me offline: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → down → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
+exit 1
+== 50ef73b (fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 40.5s
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick default: dialog should be false, the app has true
+exit 1
+```
+
+</details>
+
+<details><summary>R020: pre-fix 417ff13 (9 FAIL lines), fix 00e51bc (8 FAIL lines)</summary>
+
+```
+== 417ff13 (pre-fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 37.3s
+FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick default: dialog should be false, the app has true
+exit 1
+== 00e51bc (fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 42.6s
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick default: dialog should be false, the app has true
+exit 1
+```
+
+</details>
+
+<details><summary>R022: pre-fix 8fb6b10 (8 FAIL lines), fix f1599c6 (0 FAIL lines)</summary>
+
+```
+== 8fb6b10 (pre-fix)
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 41.9s
+FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
+FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → up: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full none: dialog should be false, the app has true
+FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → full drafts: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick 0: dialog should be false, the app has true
+FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick default: dialog should be false, the app has true
+exit 1
+== f1599c6 (fix)
+ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 45.4s
+exit 0
+```
+
+</details>

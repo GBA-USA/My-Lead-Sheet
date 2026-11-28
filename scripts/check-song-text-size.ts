@@ -397,6 +397,46 @@ try {
     await reload("#/songs");
     expect((await fontOf(801)) === PX[1], `after a reload song 801 opened at ${await sheetFont()}, though nothing was kept`);
   });
+  // -------------------------------------------------------------------------------------------- S16
+  // Self-check fix pass 1 (judge at b444d0d, P2): "for this visit" must outlast any other storage write in the visit.
+  await check("S16 write refused, kept through other writes", async () => {
+    await freshPhone();
+    await openSong(802);
+    await larger(1);
+    expect((await sizesStored())[""]?.["802"] === 2, `song 802 at 18.4px was not stored (${await stored(KEY)})`);
+    await ev(`(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key) === ${js(KEY)}) throw new DOMException("full", "QuotaExceededError");
+        return real.call(this, key, value);
+      };
+      return true;
+    })()`);
+    await openSong(801);
+    await larger(1);
+    expect((await sheetFont()) === PX[3], `with the write refused, song 801 one step up from 18.4px shows ${await sheetFont()}`);
+    const deleteSong = async (id: number) => {
+      await openSong(id);
+      await ev(`document.querySelector('.shell-header [aria-label="More"]').click()`);
+      await until(`!!document.querySelector("[role=menu]")`, "the More menu");
+      await tap(`document.querySelector("[role=menu]")`, "Delete");
+      await until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question");
+      await tap(`document.querySelector("[role=alertdialog]")`, "Delete");
+      await until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, `My Songs after deleting ${id}`);
+    };
+    await deleteSong(803);
+    expect((await fontOf(801)) === PX[3], `after deleting another song in the same visit, song 801 shows ${await sheetFont()}, not its refused 20.8px`);
+    await openSettings();
+    await tap(SETTINGS, "Clear song sizes", true);
+    expect((await fontOf(801)) === PX[1] && (await fontOf(802)) === PX[1], `after a refused Clear song sizes song 801 or 802 opened at ${await sheetFont()}, not 16px`);
+    await deleteSong(804);
+    expect((await fontOf(802)) === PX[1], `after a refused Clear and another delete, song 802 came back at ${await sheetFont()}, not 16px`);
+    expect((await fontOf(801)) === PX[1], `after a refused Clear and another delete, song 801 came back at ${await sheetFont()}, not 16px`);
+    expect((await ev<string[]>("window.__errors")).length === 0, `the refused writes threw: ${(await ev<string[]>("window.__errors")).join("; ")}`);
+    await reload("#/songs");
+    expect((await fontOf(802)) === PX[2], `after a reload song 802 opened at ${await sheetFont()}, not its stored 18.4px`);
+    expect((await fontOf(801)) === PX[2], `after a reload song 801 opened at ${await sheetFont()}, though nothing of it was kept`);
+  });
   await check("S9 write refused, Settings words (guard)", async () => {
     await freshPhone();
     await ev(`(() => {

@@ -28,20 +28,31 @@ type ImportProps = { songs: Song[]; files: File[]; editor: (start: Draft, done: 
 const SongImport = lazySheet<ImportProps>(
   // @ts-expect-error TS5097: song-import.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
   () => import("./song-import.tsx").then((module: { SongImport: (props: ImportProps) => ReactNode }) => module.SongImport),
-  ImportUnloaded,
+  (props) => <ImportNote {...props} failed />,
+  (props) => <ImportNote {...props} failed={false} />,
 );
 
-const NOT_LOADED = "Import files couldn't load. Check your connection and try again.";
+const IMPORT_NOTE = {
+  notLoaded: "Import files couldn't load. Check your connection and try again.",
+  opening: "Opening Import files…",
+};
 
-function ImportUnloaded({ onClose }: ImportProps) {
+/** Stands where Import files will be: while its code is on its way, or `failed` once it cannot load. */
+function ImportNote({ onClose, failed }: ImportProps & { failed: boolean }) {
   const titleId = useId();
   useEscape(onClose);
   return (
     <div className="song-data-backdrop" onClick={onClose}>
-      <div className="song-data" role="alertdialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+      <div
+        className="song-data"
+        role={failed ? "alertdialog" : undefined}
+        aria-modal={failed || undefined}
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+      >
         <h2 id={titleId}>Import files</h2>
-        <p className="song-editor-problem" role="alert">
-          {NOT_LOADED}
+        <p className={failed ? "song-editor-problem" : undefined} role={failed ? "alert" : "status"}>
+          {failed ? IMPORT_NOTE.notLoaded : IMPORT_NOTE.opening}
         </p>
         <div className="song-data-actions">
           <button type="button" onClick={onClose}>

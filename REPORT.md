@@ -5,12 +5,18 @@ REJECTED: another single-path regression check; deleting any R015-R022 check bef
 DONE MEANS: a small state model (drafts, Save, Save as, 401 sign-out, offline open, older-build handoff, account named after open) runs as a check; it FAILS on each of the R015-R022 original bugs (pre-fix commits) and PASSES on mls-int; only the R015-R022 checks the model provably covers are retired, the rest stay; REPORT.md starts with this filled HANDOFF and has a table of bug, pre-fix commit, model result.
 SOURCE: REGRESSIONS.md rows R014-R022 in briefs\reports\optim-refs; the Save model code in src; existing check files for the sheet controls and save path.
 NEEDS TERRY: none for this step. One small open question about current behavior is under "Open" below.
-STATUS: Done on cook/model-save-signout, not pushed. `check:save-model` FAILS on all six pre-fix commits (the eight bugs R015-R022). For every bug, that bug's own trace is present at its pre-fix commit and gone at its fix commit. The model PASSES on mls-int (e0e0402) and on the PR #61 head. 11 Chrome cases are retired from `check:ux-sheet-controls-save` (R015, R016, R018, R019, R020, R022). The 3 cases for R017 and R021 stay. `npm run build` exits 0. There is no lint script.
-MODEL: Opus 5.5, high, the whole way. Fable was not used: no step got stuck.
-DEVIATIONS:
-- The check-registry PR (#99) is still open and unmerged, so this step began before it landed. The check uses the discovery the repo has today: `scripts/check-save-model.ts` plus one `check:save-model` line in package.json, which `verify.sh` and `ci-shard.mjs` pick up. When #99 lands, the file moves to `scripts/checks/save-model.check.ts` like every other check, with no code change.
-- The brief opens with `/pstack:poteto-mode`. The Skill tool refused it ("disable-model-invocation: ask the user to run it"), so this session ran without it.
-- Nothing was pushed and no PR was opened: the session goal says "Never push". The PR body is drafted at the end of this report for the push step.
+STATUS: Done on cook/model-save-signout, not pushed. `check:save-model` FAILS on all six pre-fix commits (the eight bugs R015-R022). For every bug, that bug's own trace is present at its pre-fix commit and gone at its fix commit. The model PASSES on mls-int: the branch now has mls-int 02b9c87 (PR #137) merged in, and `check:save-model` exits 0 there. 11 Chrome cases are retired from `check:ux-sheet-controls-save` (R015, R016, R018, R019, R020, R022). The 3 cases for R017 and R021 stay. `npm run build` exits 0. There is no lint script. Every number below was re-run in the Nov 28 retry session.
+MODEL: Opus 5.5, high. The first attempt stopped with cook exit 7 (G1-goal-impossible). The automatic step-up retry (Opus 5.5 again) found the work done, so it did not rebuild it. Instead it:
+- merged the new mls-int tip
+- re-ran build, the model on HEAD and all 12 replays
+- audited each retired case against the model (table below)
+- fixed this report
+
+Fable was not used. Why the first attempt stopped: three items in the brief cannot be met from this session, listed in the next three bullets. None of them is a gap in the model.
+DEVIATIONS (the three items this session cannot meet):
+- **The registry PR is not merged.** The check-registry PR (#99) is still OPEN (`gh pr view 99`: state OPEN, mergedAt null, Nov 28). The brief says this step starts after it merges, so this step began before it landed. The check uses the discovery the repo has today: `scripts/check-save-model.ts` plus one `check:save-model` line in package.json, which `verify.sh` and `ci-shard.mjs` pick up. Under #99 every check gets a one-line shim, `scripts/checks/<name>.check.ts`, that holds `import "../check-<name>.ts";`, and the check file stays where it is. When #99 lands, this check needs `scripts/checks/save-model.check.ts` with `import "../check-save-model.ts";` in place of the package.json line. `check-save-model.ts` itself needs no change.
+- **The skill was refused.** The brief opens with `/pstack:poteto-mode`. The Skill tool refused it in both sessions ("disable-model-invocation: ask the user to run it"), so the work ran without it.
+- **No push and no PR.** The escalated-retry instructions and the session goal both say do not push. The PR body is drafted at the end of this report for the push step.
 
 ## What the model is
 
@@ -46,7 +52,9 @@ Each pre-fix commit is the tests-first commit right before that bug's fix in PR 
 | R019 Save as outlived its draft after a 401 | 2318ba3 | FAIL (1), 27 lines | `[mark A, A 2, 1 version] open → save as → me answers 401`: dialog should be false, app has true | 50ef73b | gone |
 | R020 Save as stayed open after a 401 over a different signed-out draft | 417ff13 | FAIL (1), 10 lines | `[mark A, signed-out 2, A 2] open → save as → me answers 401`: dialog should be false, app has true | 00e51bc | gone |
 | R022 Save as outlived a 401 on a change made before the account was named | 8fb6b10 | FAIL (1), 9 lines | `[mark 1] open → up → save as → me answers 401`: dialog should be false, app has true | f1599c6 | gone, and the model PASSES (0) |
-| mls-int | e0e0402 | **PASS (0)** | none | | |
+| mls-int | 02b9c87 (merged into this branch's HEAD) | **PASS (0)** | none | | |
+
+The REGRESSIONS.md rows R015-R022 do not name a bad commit: each reads "installed on merge 4c49c7a". The pre-fix commits above come from the PR #60 / #61 history, one per fix.
 
 R014 (the Has timing chip) is outside the model's scope: it is a Songs-tab filter, not a Save state. Its case in `check:search` stays.
 
@@ -54,19 +62,23 @@ R014 (the Has timing chip) is outside the model's scope: it is a Songs-tab filte
 
 The R0xx `.sh` files the ledger names (`tools/regression-checks/R015…R022`) live on the old ux-cycle box, not in this repo. In this repo their guards are cases in `scripts/check-ux-sheet-controls-save.ts`. The model has proven itself against each bug below, so these cases are removed (222 lines, with the helpers only they used: `gatedApi`, `signOutWithSaveAsOpen`, `signedOutDraft`, `FULL_PHONE`):
 
-| Bug | Retired case |
-|---|---|
-| R015 | a Revert on a full phone stays reverted after reload when another account has a draft for the song |
-| R015 | a pick on a full phone drops the stored draft when another account has one for the song |
-| R016 | after a refused Save, Revert clears Couldn't save |
-| R018 | after a refused Save, a 401 that signs the phone out on the same song takes Couldn't save away with the draft |
-| R019 | a 401 that signs the phone out while Save as is open leaves no Couldn't save without Save or Revert when the phone is full |
-| R019 | a 401 that signs the phone out while Save as is open saves no version other than the one the player opened Save as for |
-| R022 | a 401 sign-out with Save as open and no signed-out draft closes the dialog, writes nothing and shows the song's own key |
-| R022 | … and a signed-out draft that differs … |
-| R022 | … and a signed-out draft equal to the defaults … |
-| R022 | … on a change made before the phone could name its account … |
-| R020 | with a signed-out draft on the same song, a 401 while Save as is open closes the dialog and shows that draft with its own Save |
+Each row names what the case asserted, and the model observable and seed path that assert the same thing. The model checks every observable after every move, not only at the end.
+
+| Bug | Retired case | Its assertions | Model observable and path that covers it |
+|---|---|---|---|
+| R015 | a Revert on a full phone stays reverted after reload when another account has a draft for the song | signed out shows no Save over the account's draft. On a full phone, Revert leaves the original key. After a reload it is still reverted. Back in the account, its draft shows | `shown`/`save` at open from `[mark none, A 2]`. `draftSignedOut` after `[signed-out 2, A 2] open → full drafts → revert`, and after the following `reload`. `draftAccount` stays 2 throughout. `shown` at open from `[mark A, A 2]` |
+| R015 | a pick on a full phone drops the stored draft when another account has one for the song | the chip moves, the key is the version's, and no Save shows. After a reload, the same | `versions`, `shown`, `save` and `draftSignedOut` after `[signed-out 2, A 2, 1 version] open → full drafts → pick 0`, then `reload` |
+| R016 | after a refused Save, Revert clears Couldn't save | no Couldn't save and no Save after Revert | `refusal`, `save` after `open → pick 0 → up → full versions → save to version → revert`, and after the dialog's refused Save, `cancel dialog`, `revert` |
+| R018 | after a refused Save, a 401 that signs the phone out on the same song takes Couldn't save away with the draft | no Save, no Revert and no Couldn't save once signed out | `refusal`, `save`, `revert`, `mark` after `[mark A] … save to version → me answers 401` |
+| R019 | a 401 that signs the phone out while Save as is open leaves no Couldn't save without Save or Revert when the phone is full | no Couldn't save without Save or Revert | `dialog`, `refusal`, `save` after `[mark A, A 2, 1 version] open → save as → me answers 401 → full versions` |
+| R019 | a 401 that signs the phone out while Save as is open saves no version other than the one the player opened Save as for | no version is written | `dialog` is false after the 401, so `save in dialog` is not a move. `versions` is checked after every move |
+| R022 | a 401 sign-out with Save as open and no signed-out draft closes the dialog, writes nothing and shows the song's own key | dialog gone, no version written, the song's own key, no Save, no stored draft | `dialog`, `versions`, `shown`, `save`, `draftSignedOut` after `[mark A] open → up → save as → me answers 401` |
+| R022 | … and a signed-out draft that differs … | dialog gone, nothing written, the signed-out draft shows with its Save | same, from `[mark A, signed-out 2]` |
+| R022 | … and a signed-out draft equal to the defaults … | dialog gone, nothing written, that draft shows with no Save | same, from `[mark A, signed-out 0]` |
+| R022 | … on a change made before the phone could name its account … | dialog gone, nothing written, the change is kept as the signed-out draft with its Save | `dialog`, `versions`, `shown`, `save`, `draftSignedOut` after `[mark 1] open → up → save as → me answers 401` (R022's own trace) |
+| R020 | with a signed-out draft on the same song, a 401 while Save as is open closes the dialog and shows that draft with its own Save | dialog gone, any write holds the account's draft, the signed-out draft shows with its Save | `dialog`, `versions`, `shown`, `save` after `[mark A, signed-out 2, A 2] open → save as → me answers 401` (R020's own trace) |
+
+**Account isolation is still guarded in Chrome.** The R015 case also asserted, through the real App and Worker, that a signed-out phone does not show the account's draft. The kept case "the draft is per account on a shared phone" (`scripts/check-ux-sheet-controls-save.ts:351`) still asserts that through the real App ("a signed-out phone shows another account's draft"), so no privacy guard is removed.
 
 **Kept, on purpose:**
 - **R021:** "signed in with /api/* unreachable at launch, the account's draft shows and nothing lands in the signed-out entry".
@@ -78,9 +90,16 @@ The model fails on both bugs too, so it guards them. These cases still stay, for
 
 ## Verification on this branch
 
+Re-run on Nov 28 by the retry session, after merging mls-int 02b9c87:
 - `npm run build`: exit 0.
 - `npm run lint`: there is no lint script in package.json.
 - `npm run check:save-model` on HEAD: exit 0 (output below).
+- All 12 replays: the same exit codes and FAIL counts as the first session (output below).
+- `check:ux-sheet-controls-save`:
+  - First run: 1 FAIL, "a take's Done and a learn review's Save … timed out waiting for the Review". That case is kept and this branch does not touch it. The run shared the CPU with the 12 replays.
+  - One rerun, alone: exit 0, 38 ok, including the R017/R021 cases, "the draft is per account on a shared phone" and "no page errors". So it was a load timeout (CLAUDE.md rule 5).
+
+From the first session, on e0e0402:
 - `check:ux-sheet-controls-save` after the trim: exit 0, every remaining case ok, including the R017/R021 cases and "no page errors". The stock file cannot run on Windows: `new URL(..).pathname` gives `/C:/…`, and `node_modules/.bin/tsc` is a shell shim. So I ran a temporary copy with `fileURLToPath` and `tsc -p worker` run first (exit 0), then deleted it. CHROME was Google Chrome.
 - `check:teach`: same Windows `.pathname` issue. A patched temp copy passes (62 ok, exit 0) and was deleted.
 - `check:storage`, `check:one-copy`, `check:ci-shard`, `check:portable`: exit 0.
@@ -97,19 +116,55 @@ The model fails on both bugs too, so it guards them. These cases still stay, for
 
 Title: Formal model: Save / draft / sign-out (batch-end hardening step 2)
 
-`check:save-model` explores a state model of drafts, Save, Save as, 401 sign-out, offline open, older-build handoff and the account named after open. Within 6 moves of 36 seed phones that is 7,281 states and 34,789 transitions. It replays every transition on the real `useAccount` → `useSongVersion` → `SongLine` in fake-dom, and every observable must match. It FAILS on each pre-fix commit of R015-R022: 79c19e2, f8a46e3, c206676, 2318ba3, 417ff13, 8fb6b10. Each bug's own trace is gone at its fix commit. It PASSES on mls-int e0e0402. 11 Chrome cases it covers are retired from check:ux-sheet-controls-save. The R017/R021 privacy cases stay. Full outputs are in REPORT.md.
+`check:save-model` explores a state model of drafts, Save, Save as, 401 sign-out, offline open, older-build handoff and the account named after open. Within 6 moves of 36 seed phones that is 7,281 states and 34,789 transitions. It replays every transition on the real `useAccount` → `useSongVersion` → `SongLine` in fake-dom, and every observable must match. It FAILS on each pre-fix commit of R015-R022: 79c19e2, f8a46e3, c206676, 2318ba3, 417ff13, 8fb6b10. Each bug's own trace is gone at its fix commit. It PASSES on mls-int 02b9c87, which is merged into this branch. 11 Chrome cases it covers are retired from check:ux-sheet-controls-save. The R017/R021 privacy cases stay, and so does "the draft is per account on a shared phone". Full outputs are in REPORT.md.
+
+PASS on this branch:
+```
+ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 54.1s
+check:save-model exit 0
+```
+
+FAIL at each pre-fix commit. Exit codes: 79c19e2 1, f8a46e3 1, c206676 1, 2318ba3 1, 417ff13 1, 8fb6b10 1. Each bug's own FAIL line, present at pre-fix and gone at fix:
+```
+R021 79c19e2: FAIL … [mark A, drafts signed out none, A 2, 0 version(s)] open → (no moves): shown should be 2, the app has 0
+R015 f8a46e3: FAIL … [mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2
+R016 f8a46e3: FAIL … open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true
+R017 f8a46e3: FAIL … [mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A: shown should be 1, the app has 0
+R018 c206676: FAIL … open → pick 0 → up → full versions → save to version → me answers 401: refusal should be false, the app has true
+R019 2318ba3: FAIL … [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+R020 417ff13: FAIL … [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true
+R022 8fb6b10: FAIL … [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
+```
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 ## Outputs
 
-### PASS on this branch (base mls-int e0e0402)
+All of these were re-run in the Nov 28 retry session.
+
+### PASS on this branch (mls-int 02b9c87 merged in)
 
 ```
-$ npm run check:save-model
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 27.7s
+$ npm run check:save-model     (HEAD 2c8ad1c = 32655ea + merge of mls-int 02b9c87)
+ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 54.1s
 check:save-model exit 0
 ```
+
+### Each bug's trace: present at pre-fix, gone at fix
+
+Made by `grep -F` of the exact trace line in each commit's output.
+
+| Bug | Pre-fix | Model at pre-fix | Trace at pre-fix | Fix | Trace at fix | Trace |
+|---|---|---|---|---|---|---|
+| R021 | 79c19e2 | exit 1 | present | d802ab3 | gone | `[mark A, drafts signed out none, A 2, 0 version(s)] open → (no moves): shown should be 2, the app has 0` |
+| R021 | 79c19e2 | exit 1 | present | d802ab3 | gone | `[mark A, drafts signed out none, A none, 0 version(s)] open → up: draftSignedOut should be null, the app has 1` |
+| R015 | f8a46e3 | exit 1 | present | 65abe1e | gone | `[mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2` |
+| R016 | f8a46e3 | exit 1 | present | 65abe1e | gone | `open → pick 0 → up → full versions → save to version → revert: refusal should be false, the app has true` |
+| R017 | f8a46e3 | exit 1 | present | 65abe1e | gone | `[mark 1, drafts signed out none, A none, 0 version(s)] open → up → me answers A: shown should be 1, the app has 0` |
+| R018 | c206676 | exit 1 | present | 7186e7c | gone | `open → pick 0 → up → full versions → save to version → me answers 401: refusal should be false, the app has true` |
+| R019 | 2318ba3 | exit 1 | present | 50ef73b | gone | `[mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true` |
+| R020 | 417ff13 | exit 1 | present | 00e51bc | gone | `[mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true` |
+| R022 | 8fb6b10 | exit 1 | present | f1599c6 | gone | `[mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true` |
 
 ### FAIL on each pre-fix commit, and the run at each fix commit
 
@@ -119,7 +174,7 @@ Run as `node --experimental-strip-types scripts/check-save-model.ts` inside `git
 
 ```
 == 79c19e2 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 42.0s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 37.3s
 FAIL the sheet plays the owner's draft after open (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open → (no moves): shown should be 0, the app has 2
 FAIL the sheet plays the owner's draft after open (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open → (no moves): shown should be 2, the app has 0
 FAIL one draft per owner, kept (signed out) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up: draftSignedOut should be null, the app has 1
@@ -296,7 +351,7 @@ FAIL Save shows while the draft differs after me answers 401 (mark A): [mark A, 
 FAIL Save shows while the draft differs after down (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open → up → save as → save in dialog → down → me answers 401 → down: save should be false, the app has true
 exit 1
 == d802ab3 (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.8s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 56.9s
 FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2
 FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftSignedOut should be null, the app has 2
 FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftSignedOut should be null, the app has 2
@@ -396,7 +451,7 @@ exit 1
 
 ```
 == f8a46e3 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.2s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 58.0s
 FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open → full drafts → revert: draftSignedOut should be null, the app has 2
 FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick 0: draftSignedOut should be null, the app has 2
 FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open → full drafts → pick default: draftSignedOut should be null, the app has 2
@@ -489,7 +544,7 @@ FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out 
 FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open → save as → save in dialog → down → me answers 401 → full drafts → pick 1: draftSignedOut should be null, the app has 2
 exit 1
 == 65abe1e (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 51.1s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 56.4s
 FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
@@ -526,7 +581,7 @@ exit 1
 
 ```
 == c206676 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.8s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 47.4s
 FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
@@ -556,7 +611,7 @@ FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out non
 FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
 exit 1
 == 7186e7c (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.5s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 45.0s
 FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
@@ -591,7 +646,7 @@ exit 1
 
 ```
 == 2318ba3 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 39.1s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.5s
 FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open → up → save as → down: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
@@ -619,7 +674,7 @@ FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out non
 FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → down → pick default: dialog should be false, the app has true
 exit 1
 == 50ef73b (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 40.5s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.8s
 FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
@@ -637,7 +692,7 @@ exit 1
 
 ```
 == 417ff13 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 37.3s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.9s
 FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
@@ -648,7 +703,7 @@ FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out non
 FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick default: dialog should be false, the app has true
 exit 1
 == 00e51bc (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 42.6s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 36.6s
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → up: dialog should be false, the app has true
@@ -665,7 +720,7 @@ exit 1
 
 ```
 == 8fb6b10 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 41.9s
+FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 31.6s
 FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers A: dialog should be false, the app has true
 FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → me answers 401: dialog should be false, the app has true
 FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open → up → save as → full versions → save in dialog → me answers A → up: dialog should be false, the app has true
@@ -675,7 +730,7 @@ FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out non
 FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open → up → save as → full versions → save in dialog → me answers A → pick default: dialog should be false, the app has true
 exit 1
 == f1599c6 (fix)
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 45.4s
+ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 30.4s
 exit 0
 ```
 

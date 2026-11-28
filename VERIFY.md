@@ -1,3 +1,22 @@
+# p4-song-text-size self-check pass 1 (Nov 28 2026, head 2d61157)
+
+Assumed wrong and looked for it: S1 to S15, every read and write of `leadSheetsSongTextSize`, the delete path, account separation, the mutation column, the App line count, the named edit to `check-ux-shell-settings.ts`. Logs in `.verify-logs/` (gitignored).
+
+P2 | CLASS=check-conflict | scripts/check-gig-corners.ts:482 | `check:gig-corners` C3 is red at 8244aaf on this one line: it asserts the corner A+ writes `leadSheetsTextScale` = "3", the old one-value rule this cook replaces. The brief says the check "stays green". The cook may not edit this file, so QUESTIONS.md asks for a one-line amendment. Every other C3 line passes, and so does every other gig-corners case (`.verify-logs/gig-corners.log`).
+P2 | CLASS=test-harness | scripts/check-song-text-size.ts:527 | S6 taps the editor's Save without scrolling it into view. Save sits below the 740 px fold, so the tap finds nothing at its centre and S6 fails with "Save is covered". The case is locked after commit 1, so QUESTIONS.md asks whether the tap may scroll. With that one argument added in an untracked scratch copy, S6 and every other case pass (`.verify-logs/s6-probe.log`, `.verify-logs/three/probe-*.log`). No assertion changes.
+P2 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | S10 runs `check:privacy` as a child. Once in about 46 runs (`.verify-logs/three/committed-3.log`) the child exited 1 with no FAIL line, so the case printed `check:privacy exited 1: no FAIL line` and the cause was lost. Not reproduced in 17 solo runs or in 6 runs after a site and Worker close (`.verify-logs/three/privacy-*.log`, `privacy-after.log`). Logged to PATTERN-BUFFER. QUESTIONS.md asks to add the child's last stderr line to the message.
+P3 | CLASS=a11y | src/personal-settings.tsx:69 | After Clear song sizes the button is removed, so keyboard focus falls back to the page. The line above it is a status region and announces the change.
+P3 | CLASS=accounts | src/App.tsx:161 | While a phone is signed in but the account is not yet named (`owner` undefined), sizes read and write the signed-out entry. `savePersonal` uses the same pattern (`owner ?? null`). No other account's sizes are read.
+P3 | CLASS=merge-seam | src/storage.ts | `ab-gemini-p6-setlist-builder` is not merged into `origin/mls-int-20261113` (head 02b9c87), although the brief expected it. Both branches change `src/storage.ts` in separate regions. After that merge, rerun `check:song-text-size`, `check:storage` and `check:backup`.
+P3 | CLASS=refused-write | src/song-text-size.ts:64 | When the browser refuses the write, the size is held only in memory. A sync that rewrites storage during the same visit re-reads it, so the refused size drops back to the stored one. That still meets the brief ("for this visit"), with no error.
+
+Checked and clean:
+- **Write paths.** The key has exactly three: the hook's `onChange`, `clear`, and `removeSongTextSize` inside `removeOwnSong`.
+- **Accounts.** Each write reads the stored object fresh and replaces only this account's entry. `accountEntry` falls back only to `""`, never to another account. S4 covers this with real sign-ins.
+- **Nothing sent.** `BACKUP_KINDS` and the backup files are untouched, and S11 shows no request body carries the key.
+- **Line count.** `src/App.tsx` is 488 lines (494 at base).
+- **Mutations.** All 15 are red on their own case (`.verify-logs/mutate/summary.tsv`).
+- **Named edit.** The `check-ux-shell-settings.ts` change is limited to the one test, and that check passes.
 # p4-gig-corners self-check fix pass 1 (Nov 28 2026)
 
 Goal: answer the judge block below. Its two P2s are merge mojibake from b2edfbc. Logs are in `.verify-logs/fix1/` (gitignored). No product code changed.

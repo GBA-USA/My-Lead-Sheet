@@ -31,6 +31,8 @@ Settings taps use. The tap helper then finds no element under Save's centre and 
 - On 8244aaf, an untracked scratch copy that changes only that call to `tap(editor, "Save", true)` passes S6 and every
   other case (`.verify-logs/s6-probe.log`, exit 0). No assertion changes.
 
+Also, in S10: once in about 46 runs the `check:privacy` child exited 1 with no FAIL line, so the case printed `no FAIL line` and the crash text was lost (logged to PATTERN-BUFFER; not reproduced in 23 targeted runs). **Second ask (yes/no):** may S10's message add the child's last stderr line when it has no FAIL line? Diagnostic only; nothing it asserts changes.
+
 **Asking (yes/no):** may line `await tap(editor, "Save");` in S6 become `await tap(editor, "Save", true);`? Kept to the brief:
 the case is unchanged, so `check:song-text-size` exits 1 on S6 alone, and the cook does not claim a PASS.
 # p4-gig-corners: 2026-11-28: may case C6 be amended? The Opus judge fails the cook on C6 as written in commit 1

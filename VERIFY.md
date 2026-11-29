@@ -1,3 +1,48 @@
+# p5-settings-panel self-check fix pass 2 of 2 (answers judge pass 6 FAIL at 8c328ec, Opus, Nov 29 2026)
+
+Head fe8cc42 (fix) on d099afc (test only) on 8c328ec. Logs are in `.verify-logs/fix-esc2/` (gitignored). Laptop Edge as CHROME. This is the cook's account, not a verdict. The judge decides.
+
+- **P2-1 state-machine, fixed.**
+  - The case is P18 in check:settings-panel, extended in d099afc. No assert was removed. The panel is open over a half-typed band note. The case opens the Connection, Account and Friends sheets from the panel in turn and presses a real Escape on each. After each Escape it asserts that the sheet closed, the panel stayed open, and the note box still holds the draft. One more Escape then closes the panel, and the case asserts the address and the draft again.
+  - Red at d099afc with 8c328ec's src (`red-test-only.log`): exit 1, 30 ok, 1 FAIL, `Escape that closed the Connection sheet left the note box holding null, not the half-typed note`. That is the judge's probe result, now a committed case.
+  - Fix fe8cc42, in `src/settings.tsx` only. The panel's capture listener no longer steps aside while a sheet is open. It always calls `stopPropagation`, so no `useEscape` on the document hears the key. With a `[role=dialog][aria-modal=true]` sheet open, the listener clicks the Close of the topmost sheet. With no sheet open, it closes the panel. If the topmost sheet has no Close, Escape goes through as before. Every modal sheet that can sit over the panel has a Close button, the same button its own `useEscape(onClose)` calls. The three with no Close (learn-song, song-import, teach) are full-cover layers, as judge pass 6 found. No sheet file changed, so the brief's "the Connection sheet itself does not change" holds.
+  - Green at fe8cc42: `green-1`, `green-2` and `green-3` each exit 0 with 31 ok and 0 FAIL.
+  - Mutations of `src/settings.tsx` (`mutate.py`, `mutate.log`). The file was restored byte for byte after each (`restored: True`). Each gives 30 ok and 1 FAIL, all in P18:
+    - F1, the fix pass 1 guard put back (let Escape through while a sheet is open): `Escape that closed the Connection sheet left the note box holding null`.
+    - F2, no `stopPropagation`: `Escape that closed Settings left the note box holding null`.
+    - F3, close the panel instead of the open sheet: `the panel stays open after Escape closed the Connection sheet`.
+    - F4, bubble phase: `Escape that closed Settings left the note box holding null`.
+  - Account and Friends are now in the case. At 8c328ec the case stops at Connection, so they did not run there. Judge pass 6 measured them keeping the draft by luck. With the fix they keep it by design, since nothing under the panel hears the key. That closes the P3 at src/hooks.ts:358 for every sheet the panel opens.
+  - EDGE-CASES.md EC-35, appended with bash `>>`. The old file is a byte prefix of the new one, with no CR. The copy from before is `EDGE-CASES.before.md`.
+  - QUESTIONS.md: the top entry now opens with this fix. Its `useEscape` topmost-only ask stays, for screens that mount two callers with no panel between them.
+- **Related checks at fe8cc42** (`list/summary.tsv`, run one at a time). Each exits 0:
+  - build, portable, one-copy 33, routes 30, screens, account 32, new-song 36, song-start 11.
+  - teach-screen 23, ux-shell-settings 13, ux-theme-sweep 10, view-pill 16, bar 43, song-info 26, song-notes 14.
+  - check:account is in the auth family. It ran alone, with no other check of mine running.
+  - ux-sheet-controls-save (2 FAIL) and ux-metronome-sheet (1 FAIL) exit 1. Their FAIL lines are the same as at ba16352 (`.verify-logs/fix-esc/list`): the Windows font x pin, 112.00 against 109.59. They are red at base on this laptop, and Linux is their gate.
+- **P2-2 check-red, still owner-blocked.** check:song-import fails only perf 1: `243.77 KB is within 242.3 KB` (60 ok, 1 FAIL). It read 243.72 KB at 8c328ec, so this fix adds 0.05 KB. DECISIONS.md has no ruling and the check is not edited.
+- **P3s:**
+  - New, state-machine. The Bandmate sheet opens from the Connection sheet inside the panel. Over it, one Escape now closes only the Bandmate sheet. Before, both sheets' `useEscape` fired and both closed. This is read from the code, not run. No case drives it, because the Bandmate sheet needs a sync-check landing.
+  - src/settings.tsx inline capture listener (judge pass 6 P3). It is still the panel-layer exception to "use useEscape", for the reason given in fix pass 1. The lasting home is the QUESTIONS.md ask.
+  - Carried with no change: settings.css:450 forced-colors, settings.css:449 gig-corners T4 margin, check-gig-corners.ts:775 `clean`, App.tsx:301 "10/12", check-settings-panel.ts:280 no stored text size, settings.tsx:29 the `pushed` history flag.
+
+# Previous verdict (judge pass 6 at 8c328ec)
+
+VERDICT: FAIL
+P2 | CLASS=state-machine | src/settings.tsx:137 | The fix still loses a half-typed band note when Escape closes the Connection sheet opened from the panel. The panel's capture listener lets Escape through whenever any `[role=dialog][aria-modal=true]` is open, so NoteForm's `useEscape(onCancel)` (src/song-notes.tsx:162) hears it too. Repro, real taps and keys in headless Edge at 360 px, P18's own setup run alone, 2 of 2 runs (.verify-logs/p5-judge6/probe-judge6.ts, probe-1.log, probe-2.log): Sam, band song Harbor Lights, Song info, Add a note, type "Half-typed: bridge goes to the four", door, Connection, Escape. The sheet closes, the panel stays, and the note box reads `null`. P18 does this exact step and asserts only that the panel stayed open, so no check reads the draft there. The base could not lose it, because `#/settings` unmounted the screen, so this is not PRE-EXISTING. The cook's guess that Account and Friends behave the same is wrong as measured: in the same runs both kept the draft (it depends on listener order), so the loss is the Connection sheet's alone, and connection-setting.tsx is an owned file. An owner ruling on the QUESTIONS.md top entry clears this line.
+P2 | CLASS=check-red | scripts/check-song-import.ts:930 | Carried, still unruled. At 8c328ec the built main script `assets/index-CuZoEY7G.js` gzips to 238.01 KiB, which is 243.72 KB in the check's /1000 units. That is over the 242.3 KB cap of perf 1, the same number as .verify-logs/fix-esc/list. origin/mls-int-20261113 is still f7a4716 and DECISIONS.md has no ruling. A ruling that needs no code change clears this line with no reruns.
+Nits:
+P3 | CLASS=other | src/settings.tsx:135 | The panel's Escape is now an inline document keydown effect, which CLAUDE.md lists as an obsolete pattern ("Use useEscape"). The reason holds (a bubble `useEscape` added in mount order cannot go first), but the brief does not name this exception. The lasting home is a capture or topmost option on `useEscape` in src/hooks.ts, which is the QUESTIONS.md ask.
+P3 | CLASS=state-machine | src/hooks.ts:358 | That Account and Friends keep the draft comes from luck, not design. `useEscape` re-adds its listener whenever `onClose` changes identity, so which handler runs first depends on render order. Measured keep, 2 of 2 runs.
+P3 | CLASS=a11y | src/settings.css:450 | Carried. `color: transparent` on the cut song-header title, and there is no `forced-colors` rule in src.
+P3 | CLASS=ci-margin | src/settings.css:449 | Carried. check:gig-corners T4 taps an 11 px `.shell-title` at 360 px signed out. Only Linux fonts can confirm the margin.
+P3 | CLASS=test-gap | scripts/check-gig-corners.ts:775 | Carried. No run has shown the 360 px `clean` assert red on its own.
+P3 | CLASS=a11y | src/App.tsx:301 | Carried. Below 390 px the gig title "10/12" is spoken "ten slash twelve". Ruling 2 allows the bare title.
+P3 | CLASS=seam-coverage | scripts/check-settings-panel.ts:280 | Carried. No case opens the panel with no stored text size (115% default since #141).
+P3 | CLASS=history | src/settings.tsx:29 | Carried. The module `pushed` flag clears on unmount, so door, Messages, Back, Close leaves the screen under the panel in history twice.
+
+(p5-settings-panel, Opus judge claude-opus-5-5, fresh session, pass 6 at 8c328ec, tier deep. Base is still f7a4716. Since c15e7e5 the code diff is src/settings.tsx (capture-phase Escape with stopPropagation, the modal guard unchanged) and check-settings-panel.ts (P17 message only, P18 added). Neither loosens a check. Pass 5 P2-1 is fixed. P18 is green 2 of 2 in the probe, and the cook's E1-E4 mutations each turn it red, 1 FAIL and 30 ok (.verify-logs/fix-esc/summary.txt). Pass 5's P17-message P3 is fixed. EDGE-CASES.md EC-34 is present (cooks/EDGE-CASES.md:40). The guard was checked against every `aria-modal` in src. Learn, Teach SaveAs and Tempo are full-cover layers, so none can sit under the panel and stop it from closing. Hands-on: the probe above, `npm run build` exit 0 and `tsc -p worker` exit 0 at HEAD. The temp probe script was deleted from scripts/, and its copy is in .verify-logs/p5-judge6/. No other check was rerun.)
+
 # p5-settings-panel self-check fix pass 1 of 2 (answers judge pass 5 FAIL at c15e7e5, Opus, Nov 29 2026)
 
 Head ba16352 (fix) on 559f1e1 (test only) on 58b07e4. Logs are in `.verify-logs/fix-esc/` (gitignored). Laptop Edge as CHROME. This is the cook's account, not a verdict. The judge decides.

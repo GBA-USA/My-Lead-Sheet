@@ -1,5 +1,12 @@
 # p5-settings-panel: 2026-11-29: Escape on a sheet opened from Settings also cancels an inline form under the panel
 
+**Fix pass 2 (judge pass 6 P2): the panel's own sheets are fixed in `src/settings.tsx`, so this no longer blocks the PR.**
+The panel still stops every Escape in the capture phase. When a sheet is open over it, that Escape now clicks the topmost
+sheet's Close, so the sheet closes and no listener under the panel hears it. P18 now reads the note draft after Escape on
+the Connection, Account and Friends sheets. It was red at 8c328ec on Connection (`note box holding null`), as the judge
+measured, and is green with the fix. The general ask below stays open for screens that mount two `useEscape` callers with
+no panel between them. The text below is from fix pass 1 and is kept as written.
+
 **Not blocking this PR. A P3, for the owner of `src/hooks.ts` `useEscape`.** Since ba16352 the Settings panel hears Escape
 first, in the capture phase, and stops it, so a half-typed band note or stage panel draft under the panel stays (P18). One
 shape is left. When the panel opens the Connection, Account or Friends sheet, the panel lets Escape through so that sheet can

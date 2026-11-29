@@ -37,7 +37,8 @@ import { SongEditors, type SongEdit } from "./song-editor";
 import { BandSongNotes } from "./song-notes";
 import { useSongVersion } from "./song-version";
 import { GigStageBar, stageSetOf } from "./stage-bar";
-import { TEXT_SCALES, loadLibrary, loadPersonal, loadSongData, loadTextScaleIndex, localRef, madeHere, savePersonal, saveSongData, saveTextScaleIndex, songByRef, tempoText, withSongData } from "./storage";
+import { SongScales, useSongTextSize } from "./song-text-size";
+import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, saveSongData, songByRef, tempoText, withSongData } from "./storage";
 import { SongLine, TakeBar, taughtPlan, useFollowTempo, type LineMenu } from "./teach";
 import type { Library, Setlist, Song, SongData, SongRef } from "./types";
 
@@ -65,7 +66,6 @@ export function App() {
   const [dropped, setDropped] = useState<File[]>([]);
   const [teaching, setTeaching] = useState<Teaching | null>(null);
   const [hash, setHash] = useState(() => window.location.hash);
-  const [textIndex, setTextIndex] = useStored(loadTextScaleIndex);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
   const { account, setAccount, checking, owner } = useAccount();
@@ -158,6 +158,7 @@ export function App() {
   const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const activeSong = route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song;
+  const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs);
 
   const performance = useScrolling(activeSong?.ref ?? null);
   const songVersion = useSongVersion(activeSong ?? null, owner, personal);
@@ -234,12 +235,6 @@ export function App() {
     window.location.replace(to);
   };
 
-  const changeText = (index: number) => {
-    const next = Math.max(0, Math.min(TEXT_SCALES.length - 1, index));
-    setTextIndex(next);
-    return saveTextScaleIndex(next);
-  };
-
   const changePersonal = (next: PersonalDefaults) => {
     setPersonal(next);
     return savePersonal(owner ?? null, next);
@@ -296,7 +291,7 @@ export function App() {
           ) : (
             <h1 className="shell-title">{SCREEN_TITLES[route.name] ?? APP_NAME}</h1>
           )}
-          {activeSong ? <TextSizeButtons index={textIndex} count={TEXT_SCALES.length} onChange={changeText} /> : null}
+          {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {activeSong ? (
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={bandRoute || gigRoute ? undefined : () => setEditing("timing")} {...((route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
               {bandRoute || gigRoute ? null : sendSong.item(activeSong, closeMenu)}
@@ -416,14 +411,13 @@ export function App() {
         {performance.scrolling && learned && motion.kind === "learned" ? (
           <LearnedCues learned={learned} clock={clock} rate={motion.rate} metronomeOn={metronome.playing} />
         ) : null}
-        {route.name === "songs" ? <SongList songs={library.songs} userId={account?.userId ?? null} onAdd={account ? () => setEditing("new") : undefined} onImport={account ? (files) => { if (editing && editing !== "import") return; setDropped(files); setEditing("import"); } : undefined} /> : null}
+        {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onAdd={account ? () => setEditing("new") : undefined} onImport={account ? (files) => { if (editing && editing !== "import") return; setDropped(files); setEditing("import"); } : undefined} /></SongScales> : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} /> : null}
         {route.name === "settings" ? (
           <SettingsScreen
             account={account}
             backup={backup}
-            textIndex={textIndex}
-            onTextIndex={changeText}
+            text={text}
             personal={personal}
             onPersonal={changePersonal}
             metronome={metronome}
@@ -450,7 +444,7 @@ export function App() {
           <SongBody
             library={shownLibrary}
             songRef={localRef(route.id)}
-            scale={TEXT_SCALES[textIndex]}
+            scale={text.scale}
             semitones={draft?.semitones ?? 0}
             notation={draft?.notation ?? "notes"}
             metronome={metronome}
@@ -465,7 +459,7 @@ export function App() {
             <LeadSheet
               notes={<BandSongNotes route={route} me={owner ?? null} pack={pack} />}
               song={shownSong}
-              scale={TEXT_SCALES[textIndex]}
+              scale={text.scale}
               semitones={draft?.semitones ?? 0}
               notation={draft?.notation ?? "notes"}
               metronome={metronome}
@@ -486,7 +480,7 @@ export function App() {
       </div>
 
       {stage && stage.count > 0 && (activeSong || stageCanMove) ? (
-        <GigStageBar gig={following && owner ? { session: following.session, me: owner, names: live.names } : null} set={stage} canMove={stageCanMove} bpm={metronome.bpm} song={activeSong ?? null} text={{ index: textIndex, count: TEXT_SCALES.length, onChange: changeText }}
+        <GigStageBar gig={following && owner ? { session: following.session, me: owner, names: live.names } : null} set={stage} canMove={stageCanMove} bpm={metronome.bpm} song={activeSong ?? null} text={text.steps}
           scroll={activeSong ? { on: performance.scrolling, toggle: () => (take ? stopTake(take) : performance.setScrolling((on) => !on)) } : undefined} />
       ) : null}
     </div>

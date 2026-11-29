@@ -114,6 +114,218 @@ Proof, case by case (Windows Edge, 360 and 390 px, real CDP touch events on #she
 - D7: ok on the base and on 545acd7 (grab ["user"], scroll ["user"]). Red under M5.
 - P1: seed 20261128, 500 inputs (250 offsets, 250 fromSec steps), worst 0.0000 px. Red on 0436931 and under M1.
 - No App.tsx diff. scrollStart is still leader-only (gig-state.ts MAY, untouched). Only a phone with `leading` gets `moved`. A member's run gets no `moved`, so a member drag never moves the band (D6 sent and taps unchanged, M2 and M4).
+
+Nits: P3 CLASS=accounts | src/App.tsx:161 | `useSongTextSize(owner ?? null, …)` reads and writes the signed-out "" entry while the phone is signed in but `owner` is still undefined. In that window a signed-in player's A+ is saved under the signed-out entry. This is the same `owner ?? null` pattern `savePersonal` uses. || P3 CLASS=silent-fallback | src/song-text-size.ts:39 | The scale context defaults to the base (`TEXT_SCALES[loadTextScaleIndex()]`), and only the #/songs list is wrapped in `<SongScales>`. A `GigSong` mounted anywhere else would quietly open at the base, which is the S12 mutation. Only the #/songs search path is covered. || P3 CLASS=stale-entry | src/song-text-size.ts:53 | `keep` always keeps keys that contain "/". A band song that leaves the band library, or a band the player has left, still counts in the average and in the Settings count until Clear song sizes. `removeOwnSong` strips only local ids. || P3 CLASS=refused-write | src/storage.ts:739 | `unsavedSizes` is module state that `loadSongTextSizes` spreads over the stored object. A size that was refused and then written by another tab is hidden in this tab for the rest of the visit, and this tab's next good write overwrites it. || P3 CLASS=refused-write | src/storage.ts:757 | `removeSongTextSize` ignores the `writeRaw` result. A refused delete-strip leaves the deleted id stored. `keep` drops it from the average and the count only while no song has that id. || P3 CLASS=duplicate-guard | src/storage.ts:755 | The inline `!!sizes && typeof sizes === "object"` repeats `isRecord` from src/song-text-size.ts:9, and unlike `isRecord` it does not exclude arrays. Style only; `check:one-copy` does not list this helper. || P3 CLASS=a11y | src/personal-settings.tsx:69 | Clear song sizes unmounts itself when tapped, so keyboard focus falls back to the document. The `role="status"` line above it does announce the change. || P3 CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 message prints the child's last stderr line, which is `Node.js v…` on an uncaught throw. A repeat of the check:privacy flake (2 in about 52 runs) would still not name the error. The edit matches the ruling's wording, and the follow-up is asked in QUESTIONS.md. || P3 CLASS=test-setup | scripts/check-song-text-size.ts:585 | S12 joins the band with a raw page `fetch` that sends `x-song-shape`, not through the app's join flow. This is test setup only. || P3 CLASS=missing-evidence | VERIFY.md:1 | After merge 5049459 the reported runs are build, portable, song-text-size x3, one-copy, gig-corners, privacy, mirror and save-model. ux-shell-settings (a check this diff edits), personal-settings, storage, new-song, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens and backup rest on CI deep verify at a3f3855 (same src tree, only check:mirror red) and on the 2835c1f gates. None of them was rerun locally on the merged scripts. || P3 CLASS=stale-doc | QUESTIONS.md:79 | The answered S6 entry still ends "the cook does not claim a PASS" and still says the check "exits 1 on S6 alone". It is marked ANSWERED above, but the body reads as current. || P3 CLASS=coverage | scripts/check-song-text-size.ts | No case covers a size changed in another tab (it is heard only on a storage bump, since `useStored` has no `storage` listener). No case has a gig follower moving between songs; that path is exercised only through S12 and S15. The 15-row mutation column was run before 2835c1f's storage.ts change and not rerun on the current product code (only S16 and S17 were).
+
+Opus judge (claude-opus-5-5, effort high), fresh session, diff only (`git diff origin/mls-int-20261113...HEAD`) plus the pass conditions and the CoS authorization paragraph, head 8b257fd, after merge 5049459 of int (93496e7 check:mirror date fix, #138). Verdict PASS with P3s only (`.verify-logs/judge/verdict-8b257fd.md`, prompt `prompt3.txt`). Gates at 8b257fd on laptop Edge with the Windows path shim: `npm run build` 0, check:portable 0, check:song-text-size 0 / 0 / 0 in a row (19 ok each) (`.verify-logs/esc-mirror/final-8b257fd/`); check:one-copy, gig-corners (27 ok), ux-shell-settings, personal-settings, storage, new-song, privacy, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens and backup all 0 (`.verify-logs/esc-mirror/list-8b257fd/summary.tsv`). At 952b396 (same code): check:mirror 0, check:save-model 0.
+
+Previous verdict, head 3f1e6f2:
+VERDICT: PASS
+Nits: P3 src/storage.ts:739 a refused entry held in memory overrides that account's stored entry for the rest of the visit, so a later good write for the same account from another tab is hidden here and overwritten by this tab's next good write (a refusal is per origin, so both tabs are usually refused together) | P3 src/storage.ts:757 removeSongTextSize's own write can be refused, which leaves the deleted song's entry stored; `keep` drops it from the average and the count only while no song holds that id | P3 PRE-EXISTING src/song-text-size.ts:51 a refused base write (leadSheetsTextScale) is held only in useStored and goes back on the next storage bump, same as at the base | P3 carried from b444d0d: src/App.tsx:161 the owner-undefined window writes to "", src/song-text-size.ts:39 the context default is the base outside <SongScales>, src/song-text-size.ts:53 band "/" keys count after the band is left, src/personal-settings.tsx:69 focus after Clear song sizes, scripts/check-song-text-size.ts:660 the S10 diagnostic names the Node version line, scripts/check-song-text-size.ts:585 S12 raw-fetch join, another tab's size is heard only on a storage bump, no dedicated gig-follower song-change case
+
+Opus judge, in-cook self-check, deep tier, head 3f1e6f2 (2835c1f tree plus VERIFY.md). The b444d0d P2 is fixed: `saveSongTextSizes` holds a refused entry per account and `loadSongTextSizes` merges it into every read, so a `storageChanged` reread keeps it. S16 is red at bf66cc4 on the stated reason (`.verify-logs/fix1/red.log`), green at 2835c1f, and the no-hold mutation turns it red. S17 guards the delete strip, and the no-strip mutation turns it red. The fix round changed no existing case (`git diff e7b39c0 3f1e6f2 -- scripts` has no removed line), and EDGE-CASES.md EC-29 records it. Gates at 2835c1f: build, check:song-text-size x3, storage, privacy, personal-settings, one-copy, portable, new-song, routes and gig-corners exit 0. backup, ux-shell-settings and gig-plan exit 0 with the Windows path shim. The diff has no SQL, no Worker route and no new request. The three check edits match DECISIONS.md, and check-ux-shell-settings matches the brief's named change. Hands-on run of the riskiest new path at 360 px in headless Edge (`.verify-logs/judge-3f1e6f2/probe.log`, exit 0). D: u-a holds a refused size, then a late 401 signs the phone out mid-visit; the signed-out sheet, average, Settings count and storage show none of u-a's held size, and a refused Clear holds. E: once writes land, the next change saves the held sizes exactly once, and they survive a reload.
+
+Escalated retry note (Nov 29 2026 00:40 UTC, not a verdict): Deep verify at a3f3855 failed only check:mirror "ended", a calendar fault in the fixture shared with int (the gig was planned on "2026-11-27", outside `/gig/live`'s since-yesterday UTC window from Nov 29 00:00 UTC). Commit 90f6202 changes that one fixture line in `scripts/check-mirror.ts` to today's UTC date. The new head's app and product tree equal the judged 3f1e6f2, plus that line. Red at a3f3855 (`.verify-logs/esc-mirror/head-mirror.log`, exit 1), green after (`fixed-mirror.log`, exit 0). Int then landed the same line as 93496e7. Merge 5049459 brings it (and #138's save model) in, so `scripts/check-mirror.ts` equals int and is not in the PR diff. The only change against the judged 3f1e6f2 tree is the int merge. EDGE-CASES.md EC-30 records the fault.
+
+# p4-song-text-size self-check fix pass 1 (Nov 28 2026, fix 2835c1f)
+
+Goal: answer the judge's P2 at b444d0d. A size the browser refuses to store must stay on screen for the whole visit, through any other storage write. Logs are in `.verify-logs/fix1/` (gitignored), laptop Edge.
+
+**The P2, test first.** bf66cc4 adds only S16. With `leadSheetsSongTextSize` refused, the case gives song 801 one step up, deletes 803 through More > Delete, and opens 801 again. It also taps Clear song sizes while refused, deletes 804, and reloads. On the unchanged product code (`red.log`) it fails:
+
+```
+FAIL S16 write refused, kept through other writes: after deleting another song in the same visit, song 801 shows 18.4px, not its refused 20.8px
+```
+
+Every other case is ok in that run.
+
+**Root cause.** A refused size lived only in `useStored`'s held value. The delete calls `storageChanged()`, `useStored` rereads `loadSongTextSizes()` from storage, and the refused entry is gone. The fault is in the storage layer, which claims to be this phone's sizes but forgot what it was asked to keep.
+
+**Fix (2835c1f, src/storage.ts only).** `saveSongTextSizes` keeps an account's entry in memory when the write is refused, and drops it once a write for that account lands. `loadSongTextSizes` merges those entries into every read. `removeSongTextSize` also strips a deleted song from them. A refused Clear song sizes holds the same way, because it is a refused save of `{}`. Nothing new is stored or sent.
+
+**Guard for the fix's own side effect.** S17: refuse the write, size 803, delete it, let writes through, then A+ on 805. The stored entry must hold 805 and not 803. S17 passes before the fix, since nothing was held then, so it is proven by mutation.
+
+| Run (`.verify-logs/fix1/`) | Exit | Red lines |
+|---|---|---|
+| `red.log`, bf66cc4 product code | 1 | S16 only (line above) |
+| `green-1.log`, 2835c1f | 0 | none, 19 ok |
+| `mut-no-hold.log`, drop the in-memory hold | 1 | `FAIL S16 ... song 801 shows 18.4px, not its refused 20.8px` |
+| `mut-no-strip.log`, drop the delete strip | 1 | `FAIL S17 ... the deleted song 803's refused size was saved with the next write ({"":{"803":2,"805":2}})`, plus S10 (below) |
+
+**Gates at 2835c1f** (`.verify-logs/fix1/gates/summary.tsv`, in this order, nothing else running):
+
+| Run | Exit | Time |
+|---|---|---|
+| build | 0 | |
+| check:song-text-size x3 | 0, 0, 0 | 115s, 113s, 115s, 19 ok each (seeds 613525370, 613638773, 613753171) |
+| check:storage, privacy (60 stored keys described), personal-settings, one-copy, portable, new-song, routes | 0 each | |
+| check:gig-corners | 0 | 319s, 27 ok |
+| check:backup, ux-shell-settings, gig-plan | 1 each in 3s on the Windows `/C:/` root (`Could not resolve "./src/backup.ts"`, `C:\C:\...\data\library.json`), then 0 each with the u8-v2 path shim (`*-shim.log`) | |
+
+P3 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | The S10 flake came back once, in the `mut-no-strip` run: `FAIL S10 privacy line: check:privacy exited 1: no FAIL line; last stderr: Node.js v24.19.0`. As pass 2 predicted, the authorized diagnostic names only the Node version line, so the cause is still unknown. That makes 2 in about 52 runs, both in the spawned child, and both with every other case ok. The mutation touched only removeSongTextSize, which check:privacy does not run. check:privacy alone passed in this pass's gates. The QUESTIONS.md ask (print the last line that is not the version line) stands, and it would make the next sighting name the error.
+P3 | PRE-EXISTING | CLASS=stale-ui | src/song-text-size.ts:51 | The Settings base has the same shape. A refused `leadSheetsTextScale` write is held only in `useStored`, so a storage bump puts the base back, though Settings says "It lasts until you close the app". It was the same at the base (`src/App.tsx:68` at 02b9c87, `useStored(loadTextScaleIndex)`). The judge did not raise it, and `loadTextScaleIndex` is not this brief's code. A fix would use the same in-memory hold in `saveTextScaleIndex`. Left for the owner.
+P3 | carried | src/App.tsx:161, src/song-text-size.ts:39, src/song-text-size.ts:53, src/personal-settings.tsx:69, scripts/check-song-text-size.ts:585 | Unchanged from the judge at b444d0d: the unnamed-owner window, the context default outside `<SongScales>`, band keys kept in the average, focus after Clear, and S12's raw-fetch join. Another tab's size is still heard only on a storage bump, and no case covers a gig follower moving between songs.
+
+EDGE-CASES.md EC-29 records this class (a refused write kept only in one screen's state, lost on the next reread). That file is in no git repo.
+
+VERDICT: FAIL
+P2 | CLASS=stale-ui | src/song-text-size.ts:52 | refuse setItem for leadSheetsSongTextSize, open 801, tap A+ (18.4px), open 803 and delete it through More > Delete (any other storage write in the visit does it), open 801 again: 16px. useStored reloads the entry on the storageChanged bump, so the refused size is gone, against brief line 144 "the size changes on screen for this visit". S9 navigates only with no bump. Probe .verify-logs/judge-b444d0d/probe.ts case C2
+Nits: P3 src/App.tsx:161 the signed-in phone writes sizes to the signed-out "" entry while owner is still undefined | P3 src/song-text-size.ts:39 the scale context default is the base outside <SongScales>, only the #/songs path is covered | P3 src/song-text-size.ts:53 band "/" keys count in the average and in the Settings count after the band is left | P3 src/personal-settings.tsx:69 focus falls to the document after Clear song sizes | P3 scripts/check-song-text-size.ts:660 the S10 last-stderr diagnostic names the Node version line on an uncaught throw | P3 scripts/check-song-text-size.ts:585 S12 joins the band with a raw page fetch (test setup only, it sends X-Song-Shape) | P3 src/song-text-size.ts:52 a size changed in another tab is not heard until a storage bump (useStored has no storage listener) | P3 no dedicated case for a gig follower moving between songs (the path is shared with S12 and S15)
+
+Opus judge, in-cook self-check, deep tier, head b444d0d (same tree as 0cc2e26 plus VERIFY.md). Walked DONE MEANS: S1-S15 and G1 ok in 3 runs at 460810f, mutation column 15/15 red, guards named, 360/390 and the 44 px Clear in S7, privacy row in S10, on-screen words match the brief, the three check edits match DECISIONS.md (CoS 2026-11-28 5:30 PM ET) and check-ux-shell-settings matches the brief's named change, so no P0. No SQL or Worker route in the diff. Hands-on probe at 360 px in headless Edge (.verify-logs/judge-b444d0d/probe.log): A1-A8 inherit, Clear and sign-out ok; B1-B4 an inheriting account sizes a song and leaves "" untouched ok; C1 ok, C2 is the P2 above.
+
+VERDICT: PASS
+P3 | CLASS=accounts | src/App.tsx:161 | `useSongTextSize(owner ?? null, …)` reads and writes the signed-out "" entry while the phone is signed in but `owner` is still undefined. In that window a signed-in player's song sizes are saved under the signed-out entry. `savePersonal` uses the same `owner ?? null` pattern, so this is not new behaviour.
+P3 | CLASS=silent-fallback | src/song-text-size.ts:39 | The scale context defaults to the base (`TEXT_SCALES[loadTextScaleIndex()]`). Only the #/songs list is wrapped in `<SongScales>`, so a later `GigSong` mounted anywhere else would quietly open at the base. That is the S12 mutation, and only the #/songs search path is covered.
+P3 | CLASS=stale-entry | src/song-text-size.ts:53 | `keep` always keeps keys that contain "/" (band songs). A band song that leaves the library, or a band the player has left, still counts in the average and in the Settings count. Only Clear song sizes removes it.
+P3 | CLASS=test-shaped-code | src/song-text-size.ts:38 | The context is created lazily (`scales ??= createContext(…)`) only so the S13/S14 bundle, which empties every import, can load the module without React. The product code is shaped by the check harness. It works, but it is unusual.
+P3 | CLASS=duplicate-guard | src/storage.ts:749 | `removeSongTextSize` writes its own inline object test (`!!sizes && typeof sizes === "object"`) next to `isRecord` in src/song-text-size.ts, so the same guard lives in two places. `check:one-copy` does not list it, so this is style only.
+P3 | CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 message prints the child's last stderr line. For an uncaught throw that line is Node's version line, so a repeat of the flake would not show the error. It matches the ruling's wording, and the follow-up is in QUESTIONS.md.
+P3 | CLASS=a11y | src/personal-settings.tsx:69 | Clear song sizes removes itself when tapped, so keyboard focus falls back to the document. The status line above it does announce the change.
+
+Opus judge (claude-opus-5-5, fresh `claude -p` session with no tools, given only `git diff origin/mls-int-20261113...HEAD` at 0cc2e26, the pass conditions, and the CoS 2026-11-28 5:30 PM ET paragraph that the three check edits are authorized and not P0). Prompt and reply are in `.verify-logs/judge/prompt2.txt` and `verdict-0cc2e26.md`. Nothing at P0 to P2 remains. The P3s are left for follow-up.
+
+# p4-song-text-size self-check pass 2 (Nov 28 2026, head 460810f, after the CoS ruling)
+
+The CoS ruling of 2026-11-28 5:30 PM ET (DECISIONS.md) answers the three QUESTIONS.md asks YES. 460810f makes exactly those three check edits and nothing else in a check. Logs are in `.verify-logs/final-460810f/` and `.verify-logs/mutate-482/` (gitignored); the evidence is copied below so it travels with the diff.
+
+P3 | CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 diagnostic adds the child's last stderr line. For an uncaught throw, Node's last stderr line is `Node.js v24.19.0` (probe: a top-level throw in a child, last line read back), so a repeat of the once-in-46 flake would name the Node version, not the error. Kept to the ruling's wording; QUESTIONS.md asks whether it may print the last line that is not the version line.
+P3 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | The S10 flake (child exit 1, no FAIL line, once in about 46 runs before this pass) did not recur: S10 ok in 3 of 3 runs here, and check:privacy alone exits 0 ("60 stored keys described"). Every failing path in scripts/check-privacy.ts prints a `FAIL` line first (lines 17, 23, 204), so that exit was an uncaught throw. The likely sources are the two `mkdtempSync`/`rmSync` temp folders and the vite `build` (lines 128-143, 191-201) on Windows. Not proven, and it is a harness flake, not a product path.
+P3 | carried | src/App.tsx:161, src/song-text-size.ts:39, src/song-text-size.ts:53, src/personal-settings.tsx:69 | The four P3s of the judge at 2c03c21 stand unchanged (unnamed-owner window, context default outside `<SongScales>`, band keys kept in the average, focus after Clear).
+
+**The three authorized edits, as committed (460810f):**
+- `scripts/check-gig-corners.ts:482` keeps `(await sheetFont()) === "20.8px"`. The stored half is now `JSON.parse(localStorage.getItem("leadSheetsSongTextSize") ?? "{}").terry?.["band_corners/s_1"] ?? null) === 3 && localStorage.getItem("leadSheetsTextScale") === "1"`. The leader is terry, and the gig opens at order index 0, song `s_1` of band `band_corners`, whose ref is `bandSongRef(bandId, songId)` = `band_corners/s_1`. That is the gig song's own entry, not "some song is 3". An untracked scratch had the looser `.some(... includes(3))`; it was tightened before the commit.
+- S6: `await tap(editor, "Save", true);`. No assertion changed.
+- S10: when there is no FAIL line, the message reads `no FAIL line; last stderr: <the child's last stderr line>`. The asserted condition `run.status === 0` is unchanged.
+
+**Line 482 proven by mutation** (`.verify-logs/mutate-482/run.sh`, `CHECK_GIG_CORNERS_ONLY=C3`, src restored from git after each):
+
+| Run | Exit | Red line |
+|---|---|---|
+| baseline (460810f) | 0 | none, `ok   C3 text` |
+| MA: the song A+ also writes the base (`saveTextScaleIndex(step)` after the save) | 1 | `FAIL three taps up from the smallest is 20.8 px, stored as step 3 on the gig song (terry, band_corners/s_1) with the phone base still 1 (20.8px)` |
+| MB: the size is saved under the signed-out entry (`saveSongTextSizes(null, own)`) | 1 | the same line. The screen still shows 20.8px. The loose "some song is 3" form would have passed this one. |
+
+**Gates at 460810f** (`.verify-logs/final-460810f/summary.tsv`, laptop Edge, run in this order):
+
+| Run | Exit | Time |
+|---|---|---|
+| build | 0 | 6s ("built in 2.21s") |
+| check:song-text-size run 1 | 0 | 102s (18 ok, S13 seed 610945291) |
+| check:song-text-size run 2 | 0 | 102s (18 ok, S13 seed 611047643) |
+| check:song-text-size run 3 | 0 | 102s (18 ok, S13 seed 611149871) |
+| check:gig-corners | 0 | 319s (27 ok, C1-C13, T1-T5, H1-H8, G1) |
+| check:portable | 0 | 2s |
+| check:one-copy | 0 | 1s |
+| check:ux-shell-settings, personal-settings, storage, new-song, privacy, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens, backup | 0 each | backup alone, nothing else running |
+
+Each of the three check:song-text-size runs prints, in order: `ok` for S1, S2 (guard), S3 (guard), S5, S8, S9, S9 Settings words (guard), S14, S15, S4, S6, S7, S12, S11 (guard), S10, S13, G1, then `check:song-text-size passed`.
+
+**Tests-only commit 4fc1cc7** (`.verify-logs/c1d.log`). Every FAIL is the missing behavior:
+
+```
+FAIL S1 remembered: song A came back at 18.4px, not 20.8px
+ok   S2 upgrade (guard)
+ok   S3 not an edit (guard)
+FAIL S5 two items, same chart: the first copy came back at 13.6px, not 24px
+FAIL S8 unreadable values: with garbage stored, the next A+ stored garbage
+FAIL S9 write refused: the refused size went to storage anyway (null, base 2)
+ok   S9 write refused, Settings words (guard)
+FAIL S14 the average: the size model does not exist yet
+FAIL S15 one value, every control: on #/live song 801 opened at 13.6px, not 20.8px
+FAIL S4 accounts: signed out, song 10 opened at Ana's 24px
+FAIL S6 delete and ids: with X at 27.2px and Y at 18.4px song Z opened at 18.4px, not 24px
+FAIL S7 Clear song sizes: with no song sized Settings says ""
+FAIL S12 gig plan preview: the base is 0
+ok   S11 nothing is sent (guard)
+FAIL S10 privacy line: the built privacy page does not say "For each account on this phone, the text size you picked for each song. Never backed up."
+FAIL S13 property loop: the size model does not exist yet
+ok   G1 guard
+```
+
+Guards: S2, S3, S9's Settings part, S11 and G1, each proven by its mutation below (G1 has none).
+
+**Mutation column** (`.verify-logs/mutate.mjs`, one edit each, restored after; `.verify-logs/mutate/summary.tsv`):
+
+| Mutation | Red cases |
+|---|---|
+| S1 write the size to the one phone value | S1, S5, S8, S9, S14, S15, S4, S6, S7, S12 |
+| S2 ignore the stored base | S2, S11 |
+| S3 put the size in a `leadSheetsSongDraft.<id>` key | S3 |
+| S4 key by song only | S4, S6 |
+| S5 key by the song's title | S5, S8, S14, S4 |
+| S6 leave the entry behind on delete | S6 |
+| S7 clear only the signed-out entry | S7 |
+| S8 trust stored values | S8, S13 |
+| S9 let the setItem exception escape | S9 |
+| S10 remove the privacy row | S10 |
+| S11 add the key to `BACKUP_KINDS` | S11 |
+| S12 read the base in `GigSong` | S12 |
+| S13 round the mean down | S14, S6, S13 |
+| S14 use the last size picked | S14, S6, S13 |
+| S15 give `#/live` its own state | S15 |
+
+These ran before the ruling, against an untracked copy with only the S6 Save tap changed. That copy is the same edit 460810f commits, so the case text is identical.
+
+**Demo run** (`.verify-logs/demo.ts`, signed out, 360 x 740, real taps; `C:\Users\order\cooks\reports\p4-song-text-size\demo.log`):
+
+```
+song A Chain Breaker opens at 16px
+song A after A+ A+ A+: 24px
+song B East to West opens at 24px (the average of the one sized song)
+song B after A- A- A-: 16px
+back to song A Chain Breaker: 24px (kept)
+never-sized song C To The Table opens at 20.8px
+Settings line: 2 songs have their own size. Other songs open near your usual size. | Clear song sizes shown: true
+after Clear song sizes: Every song opens at this size until you give it its own. | Clear song sizes shown: false
+song A Chain Breaker after the clear: 16px
+song B East to West after the clear: 16px
+song C after the clear: 16px
+stored: {"":{}} base 1
+```
+
+Song A keeps its size. C opens at the step nearest the mean of 1.5 and 1.0 (1.25, so step 1.3, 20.8px). Clear song sizes puts both back on the base.
+
+Screenshots of the Settings row at 360 px (page 360 px wide, Clear song sizes 48 px tall): `C:\Users\order\cooks\reports\p4-song-text-size\settings-text-size-360-light.png` (day) and `C:\Users\order\cooks\reports\p4-song-text-size\settings-text-size-360-dark.png` (stage).
+
+**Blast radius.** A size change never touches the song, its version draft or the backup. S3 (ok 3 of 3) and S11 (ok 3 of 3) prove it.
+
+**Scope.** `git diff --stat origin/mls-int-20261113...HEAD` lists only owned files plus the cook's DECISIONS.md, QUESTIONS.md and VERIFY.md and the authorized `scripts/check-gig-corners.ts` line. `src/App.tsx` is 488 lines (494 on the base). The base is unchanged at 02b9c87, 0 commits behind.
+
+VERDICT: FAIL
+P1 | CLASS=done-not-met | scripts/check-gig-corners.ts:482 | DONE MEANS requires check:gig-corners to exit 0, and S15 relies on it staying green. The cook's own VERIFY.md and QUESTIONS.md entries say it is red at 8244aaf: "FAIL three taps up from the smallest is 20.8 px, stored as step 3". The diff does not resolve this. It only asks permission in QUESTIONS.md, so a listed check still fails.
+P1 | CLASS=done-not-met | scripts/check-song-text-size.ts:527 | S6 calls `await tap(editor, "Save")` without `into=true`. Save is below the 740 px fold, so the tap throws "Save is covered at #/songs". The cook says check:song-text-size "exits 1 on S6 alone". That means S1 to S15 do not all print ok and the three runs in a row cannot be green. The case is locked after commit 1, so this branch cannot pass as it stands.
+P2 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | VERIFY.md says S10's spawned check:privacy child exited 1 with no FAIL line about once in 46 runs, and the cause was not found. DONE MEANS needs three runs in a row of check:song-text-size; a known unexplained red in a case is not cleared.
+P2 | CLASS=missing-evidence | VERIFY.md:1 | Line 1 is a self-check heading, not "VERDICT: PASS". The report does not show the required run: song A keeps its size, a new song opens at the average, and Clear song sizes resets both. It has no 360 px light and dark screenshots of the Settings row. The run-and-shown mutation column is only a reference to the gitignored `.verify-logs/mutate/summary.tsv`. Nothing shows each case's FAIL reason on the tests-only commit, apart from the S6 line in QUESTIONS.md.
+P3 | CLASS=accounts | src/App.tsx:161 | `useSongTextSize(owner ?? null, ...)` reads and writes the signed-out "" entry while a phone is signed in but `owner` is still undefined. In that window a signed-in player's sizes go into the signed-out entry, against "account id ("" when signed out)".
+P3 | CLASS=silent-fallback | src/song-text-size.ts:39 | The default value of the scale context is `TEXT_SCALES[loadTextScaleIndex()]`, the base. A `GigSong` rendered outside `<SongScales>` (which only wraps the #/songs list) quietly opens at the base, which is the S12 mutation. Only the #/songs search path is covered.
+P3 | CLASS=stale-entry | src/song-text-size.ts:53 | `keep` always keeps band keys (`key.includes("/")`). A band song that leaves the library stays in the average and in the Settings count with no way to remove it except Clear song sizes.
+P3 | CLASS=a11y | src/personal-settings.tsx:69 | When Clear song sizes is tapped, the button unmounts and focus falls back to the document.
+
+Opus judge (claude-opus-5-5, fresh `claude -p` session given only `git diff origin/mls-int-20261113...HEAD` at 2c03c21 and the pass conditions; prompt and reply in `.verify-logs/judge/`). The two P1s are the open QUESTIONS.md asks; the cook may not edit either line without a ruling.
+
+# p4-song-text-size self-check pass 1 (Nov 28 2026, head 2d61157)
+
+Assumed wrong and looked for it: S1 to S15, every read and write of `leadSheetsSongTextSize`, the delete path, account separation, the mutation column, the App line count, the named edit to `check-ux-shell-settings.ts`. Logs in `.verify-logs/` (gitignored).
+
+P2 | CLASS=check-conflict | scripts/check-gig-corners.ts:482 | `check:gig-corners` C3 is red at 8244aaf on this one line: it asserts the corner A+ writes `leadSheetsTextScale` = "3", the old one-value rule this cook replaces. The brief says the check "stays green". The cook may not edit this file, so QUESTIONS.md asks for a one-line amendment. Every other C3 line passes, and so does every other gig-corners case (`.verify-logs/gig-corners.log`).
+P2 | CLASS=test-harness | scripts/check-song-text-size.ts:527 | S6 taps the editor's Save without scrolling it into view. Save sits below the 740 px fold, so the tap finds nothing at its centre and S6 fails with "Save is covered". The case is locked after commit 1, so QUESTIONS.md asks whether the tap may scroll. With that one argument added in an untracked scratch copy, S6 and every other case pass (`.verify-logs/s6-probe.log`, `.verify-logs/three/probe-*.log`). No assertion changes.
+P2 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | S10 runs `check:privacy` as a child. Once in about 46 runs (`.verify-logs/three/committed-3.log`) the child exited 1 with no FAIL line, so the case printed `check:privacy exited 1: no FAIL line` and the cause was lost. Not reproduced in 17 solo runs or in 6 runs after a site and Worker close (`.verify-logs/three/privacy-*.log`, `privacy-after.log`). Logged to PATTERN-BUFFER. QUESTIONS.md asks to add the child's last stderr line to the message.
+P3 | CLASS=a11y | src/personal-settings.tsx:69 | After Clear song sizes the button is removed, so keyboard focus falls back to the page. The line above it is a status region and announces the change.
+P3 | CLASS=accounts | src/App.tsx:161 | While a phone is signed in but the account is not yet named (`owner` undefined), sizes read and write the signed-out entry. `savePersonal` uses the same pattern (`owner ?? null`). No other account's sizes are read.
+P3 | CLASS=merge-seam | src/storage.ts | `ab-gemini-p6-setlist-builder` is not merged into `origin/mls-int-20261113` (head 02b9c87), although the brief expected it. Both branches change `src/storage.ts` in separate regions. After that merge, rerun `check:song-text-size`, `check:storage` and `check:backup`.
+P3 | CLASS=refused-write | src/song-text-size.ts:64 | When the browser refuses the write, the size is held only in memory. A sync that rewrites storage during the same visit re-reads it, so the refused size drops back to the stored one. That still meets the brief ("for this visit"), with no error.
+
+Checked and clean:
+- **Write paths.** The key has exactly three: the hook's `onChange`, `clear`, and `removeSongTextSize` inside `removeOwnSong`.
+- **Accounts.** Each write reads the stored object fresh and replaces only this account's entry. `accountEntry` falls back only to `""`, never to another account. S4 covers this with real sign-ins.
+- **Nothing sent.** `BACKUP_KINDS` and the backup files are untouched, and S11 shows no request body carries the key.
+- **Line count.** `src/App.tsx` is 488 lines (494 at base).
+- **Mutations.** All 15 are red on their own case (`.verify-logs/mutate/summary.tsv`).
+- **Named edit.** The `check-ux-shell-settings.ts` change is limited to the one test, and that check passes.
+
+# p6-setlist-builder (merged from origin/mls-int-20261113), previous verdict:
+VERDICT: PASS
 Nits:
 P3 | CLASS=other | scripts/ci-check-seconds.json | Carried from pass 9, unchanged. No check:setlist-builder entry (grep count 0), so the shard plan uses the 60 s default for a multi-minute check. The brief leaves the weight to CoS.
 P3 | CLASS=other | src/setlist-builder-model.ts:67 | Carried from pass 8, unchanged. dragHoldReady is exported and never called; the component's own setTimeout starts the drag. No behavior differs.
@@ -392,6 +604,7 @@ Self-review after c2e83d2 (assume it is wrong, look for it). Four more bugs foun
 Results on the merged tree (959051b plus this round): build, check:portable, check:one-copy, check:privacy, check:legal-audit exit 0; check:setlist-builder exits 0 three runs in a row (65 s, 66 s, 67 s). Before the merge, also exit 0: check:storage, check:setlist-code, check:library-consistency, check:chordpro-phone, check:join-links, check:phone-layout, check:search, check:screens, check:backup. All 16 brief mutations plus N1-N6 turn their cases red (`.verify-logs/fix/mutations.txt`). Live run signed out at 360 px: drag held after a reload, both songs still in My Songs, no page errors.
 
 ---
+
 # p4-gig-corners self-check fix pass 1 (Nov 28 2026)
 
 Goal: answer the judge block below. Its two P2s are merge mojibake from b2edfbc. Logs are in `.verify-logs/fix1/` (gitignored). No product code changed.

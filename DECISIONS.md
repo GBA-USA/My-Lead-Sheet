@@ -1,0 +1,19 @@
+# p4-song-text-size DECISIONS
+
+## 2026-11-28 5:30 PM ET  -  CoS ruling
+
+Recorded in this file 2026-11-28 5:35 PM ET. CoS decides cook plan questions and correctives himself (standing rule). Check-integrity is preserved: no assertion is weakened, and each change matches an already-decided product rule (a size change on a song never writes the phone's base).
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| Q1 | May line 482 of `scripts/check-gig-corners.ts` be amended as proposed? | YES. Keep `sheetFont() === "20.8px"`. Replace the stored half with: the gig song's entry in `leadSheetsSongTextSize` is 3 AND `leadSheetsTextScale` is still `"1"`. | The decided rule says a song size change never writes the phone base. The old half (`leadSheetsTextScale === "3"`) asserts the retired one-value rule. |
+| Q2 | May S6's `tap(editor, "Save")` become `tap(editor, "Save", true)`? | YES. | A real finger scrolls the Save control into view first. No assertion changes. |
+| Q3 | May S10's message add the child's last stderr line when there is no FAIL line? | YES. Diagnostic only. | Nothing the case asserts changes. |
+
+These three check edits are authorized for this cook. The Opus judge must not treat them as P0.
+
+### p4-gig-corners questions in this worktree's QUESTIONS.md
+
+PR #137 (`p4-gig-corners`) merged into `mls-int-20261113` on 2026-11-28 at 3:09 PM ET (https://github.com/GBA-USA/My-Lead-Sheet/pull/137). The p4-gig-corners questions in QUESTIONS.md are stale / answered-by-merge and are not for this cook.
+
+The `tempoText` / UI rule 11 ownership question (exact `96 bpm` everywhere; `src/storage.ts` `tempoText` still writes `~`) is a follow-up item, not this cook. Noted on the GBA queue notes.

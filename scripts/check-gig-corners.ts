@@ -479,7 +479,7 @@ async function run(site: Site, script: string, css: string) {
     check(js(down) === js(SHEET_FONTS.slice(0, 5).reverse()), `Smaller text steps it back 24 → … → 13.6 px (saw ${js(down)})`);
     check(await page<boolean>(`document.querySelector(${js(C_SMALLER)}).disabled`), "Smaller text is off at the smallest size");
     for (let i = 0; i < 3; i += 1) await tap(C_LARGER);
-    check((await sheetFont()) === "20.8px" && (await page<string | null>(`localStorage.getItem("leadSheetsTextScale")`)) === "3", `three taps up from the smallest is 20.8 px, stored as step 3 (${await sheetFont()})`);
+    check((await sheetFont()) === "20.8px" && (await page<number | null>(`JSON.parse(localStorage.getItem("leadSheetsSongTextSize") ?? "{}").terry?.["band_corners/s_1"] ?? null`)) === 3 && (await page<string | null>(`localStorage.getItem("leadSheetsTextScale")`)) === "1", `three taps up from the smallest is 20.8 px, stored as step 3 on the gig song (terry, band_corners/s_1) with the phone base still 1 (${await sheetFont()})`);
     await load();
     await joinAs("terry", { keepStorage: true });
     check((await sheetFont()) === "20.8px", `after a reload the leader's gig sheet is still 20.8 px (${await sheetFont()})`);

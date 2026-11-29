@@ -27,15 +27,13 @@ const signed = (semitones: number) => (semitones > 0 ? `+${semitones}` : semiton
 export function YourSettings({
   click,
   onClick,
-  textIndex,
-  onTextIndex,
+  textSize,
   personal,
   onPersonal,
 }: {
   click: ClickPrefs;
   onClick: (patch: Partial<ClickPrefs>) => void;
-  textIndex: number;
-  onTextIndex: (index: number) => void;
+  textSize: { index: number; sized: number; onChange: (index: number) => void; onClear: () => void };
   personal: PersonalDefaults;
   onPersonal: (next: PersonalDefaults) => void;
 }) {
@@ -59,11 +57,19 @@ export function YourSettings({
       <div className="settings-field">
         <h3>Text size</h3>
         <div className="settings-step" role="group" aria-label="Text size">
-          <TextSizeButtons index={textIndex} count={TEXT_SCALES.length} onChange={onTextIndex} />
-          <p className="settings-text-sample" aria-label="Text size sample" style={{ fontSize: `calc(16px * ${TEXT_SCALES[textIndex]})` }}>
+          <TextSizeButtons index={textSize.index} count={TEXT_SCALES.length} onChange={textSize.onChange} />
+          <p className="settings-text-sample" aria-label="Text size sample" style={{ fontSize: `calc(16px * ${TEXT_SCALES[textSize.index]})` }}>
             Harbor lights
           </p>
         </div>
+        <p className="settings-line" role="status">
+          {textSize.sized === 0 ? "Every song opens at this size until you give it its own." : `${textSize.sized === 1 ? "1 song has its own size." : `${textSize.sized} songs have their own size.`} Other songs open near your usual size.`}
+        </p>
+        {textSize.sized > 0 ? (
+          <button type="button" className="settings-row settings-clear" onClick={textSize.onClear}>
+            Clear song sizes
+          </button>
+        ) : null}
       </div>
       <div className="settings-field">
         <h3>Transpose</h3>

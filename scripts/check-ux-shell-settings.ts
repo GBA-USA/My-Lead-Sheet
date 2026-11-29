@@ -169,7 +169,7 @@ try {
     await tap("Stage", `document.querySelector(".settings [role=group][aria-label=Theme]")`);
   });
 
-  await test("Text size in Settings and A− A+ on a song move the same value", async () => {
+  await test("Text size in Settings sets the base the song opens at, and A− A+ on a song leave the base alone", async () => {
     await freshPhone("#/songs");
     await openSettings();
     await tap("Larger text", SETTINGS);
@@ -181,13 +181,14 @@ try {
     expect(songLarger === settingsLarger && songLarger !== "16px", `the song shows ${songLarger} after Settings showed ${settingsLarger}`);
     await tap("Smaller text", `document.querySelector(".shell-header")`);
     await tap("Smaller text", `document.querySelector(".shell-header")`);
-    expect((await stored("leadSheetsTextScale")) === "0", `the song's A− stored ${await stored("leadSheetsTextScale")}`);
+    expect((await stored("leadSheetsTextScale")) === "2", `after the song's A− the base is ${await stored("leadSheetsTextScale")}, not still 2`);
     const songSmaller = await sheetFont();
+    expect(songSmaller === "13.6px", `two A− on the song show ${songSmaller}, not two steps below ${songLarger}`);
     await evaluate(`history.back()`);
     await openSettingsIfNeeded();
-    const settingsSmaller = await evaluate<string>(`getComputedStyle(document.querySelector(".settings [aria-label='Text size sample']")).fontSize`);
-    expect(settingsSmaller === songSmaller, `Settings shows ${settingsSmaller} after the song went to ${songSmaller}`);
-    expect(await evaluate<boolean>(`!!document.querySelector(".settings [aria-label='Smaller text']")?.disabled`), "Settings A− is not off at the smallest size");
+    const settingsAfter = await evaluate<string>(`getComputedStyle(document.querySelector(".settings [aria-label='Text size sample']")).fontSize`);
+    expect(settingsAfter === settingsLarger, `Settings shows ${settingsAfter} after the song went to ${songSmaller}, not the base ${settingsLarger}`);
+    expect(await evaluate<boolean>(`document.querySelector(".settings [aria-label='Smaller text']")?.disabled === false`), "Settings A− is off though the base is not the smallest size");
   });
 
   await test("Chords default applies to a song never switched and not to one that was", async () => {

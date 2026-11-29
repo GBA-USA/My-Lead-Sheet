@@ -1,3 +1,135 @@
+# VERIFY: song-paste-regression, self-check fix pass 1 (head 0b8ddb3), after judge pass 4 FAIL at 3c2ce83
+
+Every finding got its case first. The case was run red, then the code or the row changed, then the same case ran green.
+Logs are in `.verify-logs/fix1/` (gitignored).
+
+## P2 two, the f9c8ca2 `rowLines` fix had no committed case
+- Case: check:song-paste R16 (a237ada). The paste `G / Harbor lamps / burning low / Every night / C / Carry me / home`, bare
+  and under `Verse 1`, must stay one section of three whole lines, with G over Harbor and C over Carry. It is checked before
+  Save and after a ChordPro reload, for LF, CRLF, no-break spaces and tabs.
+- Red: R16 against the c9e5308 reader fails on `bare: one section, not a stanza split at Every night`
+  (`r16-pre-f9c8ca2.log`). At head the fix was already in, so R16 is green from a237ada on.
+- Mutation M2 (`rows.flatMap(pieceRow)` put back) reds R16 and R17.
+
+## P2 three, no seeded property loop over `readPaste`
+- Case: check:song-paste R17 (a237ada, shape tally 62254d5). It runs 600 mulberry32 pastes (seed 20261129) of 1 to 3
+  stanzas, with labels, split `VERSE / 2:` labels, bare sparse stanzas, uncorded lines and three title forms (plain,
+  `Title:`, `X Chords by Y`). Each must keep every pasted word and chord in order in the chart and in `asPasted`. It must
+  also keep the title and artist, one section per stanza holding that stanza's words, the same chart for CRLF, no-break
+  spaces and tabs, and a chart that reads back as itself. Each shape must appear at least 40 times. Measured counts:
+  `{"plainTitle":67,"namedTitle":68,"chordsBy":65,"splitLabel":202,"bareStanza":325,"uncorded":428}`.
+- Red at the 62254d5 reader on run 25 (`red-head.log`, 48 ok, 1 FAIL). A plain title line above a sparse app copy with no
+  label was the first loose piece, so `mend` sang it into the first line and the title never filled.
+- Fix 0b8ddb3: `rejoin` keeps the paste's first line out of the loose run when it is a title line (`TITLE_LINE`,
+  `NAMED_TITLE` or `titleShaped`) with a blank under it. R17 is green after the fix.
+- R17 also catches the f9c8ca2 class: it is red on run 0 against the c9e5308 reader (`one section per stanza`).
+
+## P2 one, no EDGE-CASES.md row
+- Row check `.verify-logs/fix1/ec/edge-row.mjs` is red before the rows (`red.log`, 3 FAIL, EC-32 and EC-33 missing, judge
+  grep finds no new row). It is green after them (`green.log`, 25 ok).
+- EC-32 is the sparse uncorded line (f9c8ca2, R16). EC-33 is word-shape heuristics with no property loop and the title
+  swallow (b17d849, f9c8ca2, 0b8ddb3, R17). Both rows were appended with bash `>>`. The old file is a byte-for-byte prefix,
+  with no BOM or CR, and it ends in `|` plus LF.
+- Row mutations, all red (`ec/mutate-rows.log`). Drop EC-33, drop both rows, empty the EC-32 Trigger, CRLF endings, edit
+  an old row, a duplicate id, the test column naming no R16, the test column naming no R17.
+
+## Reader mutations (`mutate.py`, `mutate.log`, Chrome off, src restored from HEAD after each, `git diff --quiet src` true)
+| id | mutation | red |
+| M1 | title guard off in `rejoin` | R17 |
+| M2 | `rowLines` reverted | R16, R17 |
+| M3 | `labels` off | R14, R17 |
+| M4 | `titleShaped` always false | R8, R15, R17 |
+| M5 | loose run gap `>= 1` | R3, R17 |
+| M6 | `fragment` at 2 words | 12c, R17 |
+| M7 | `sparseOf` never opens a new line | R3, R14, R16 |
+| M8 | `labels` blank skip off | R14, R17 |
+
+## Gates (laptop Edge as CHROME)
+- check:song-paste exits 0 in 3 runs in a row, 80 ok and 0 FAIL each (78 before, plus R16 and R17).
+- A 4th run (`full-final.log`) failed only case P, the 4x CPU paste-timing case (157 ms against 34 ms typed). Case P is
+  bimodal on laptop Edge. Three reruns at the same head exit 0 with 80 ok each (`full-rerun-1..3.log`), so it is a flake
+  by the one-rerun rule. The fix adds one index compare per block.
+- check:song-import exits 0 with 61 ok. check:new-song exits 0 with 36 ok. check:one-copy exits 0 with 33 ok.
+  check:portable exits 0. `npm run build` exits 0. package.json is unchanged. There is no lint script.
+
+## Nits (P3)
+P3 | CLASS=data-shape | src/song-paste.ts:444 | `Chorus
+10` still reads as heading `CHORUS 10`. Not changed: a sung line that is only a number is rare, and the judge rated it a nit
+P3 | CLASS=heuristic | src/song-paste.ts:361 | `titleShaped` probes held (judge). Carried
+P3 | CLASS=heuristic | src/song-paste.ts | a title line above a lyrics-only paste with no chord and no label is sung as the first line and fills no title (`.verify-logs/fix1/probe/lyrics-title.log`). The base reader at origin/mls-int-20261113 does the same (`lyrics-title-base.log`), so it predates this cook. With no chord, a Title Case first line looks the same as a sung line
+P3 | CLASS=other | scripts/check-song-paste.ts:1960 | R3s matches the CoS ruling (judge). No change
+
+VERDICT: PASS (self-check, pending the judge)
+
+VERDICT: FAIL
+P2 | CLASS=other | C:\Users\order\cooks\EDGE-CASES.md:22 | fix round f9c8ca2 (judge pass 2 P2-1, sparse uncorded lyric line split the stanza) and fix b17d849 added no EDGE-CASES.md row (REVIEW.md "A fix round that added no EDGE-CASES.md row"); the last rows are EC-16/EC-17 privacy, and a grep for `paste|sparse|R3s|song-paste` finds no row for this cook
+P2 | CLASS=data-shape | src/song-paste.ts:514 | the f9c8ca2 `rowLines` fix has no committed case: paste `G\n\nHarbor lamps\n\nburning low\n\nEvery night\n\nC\n\nCarry me\n\nhome` with `rowLines` reverted and it splits into Verse 1 / Verse 2, yet no committed case pins it (pass 3 VERIFY and QUESTIONS.md:1 say so; only the uncommitted probe .verify-logs/r3s/probe/p2-1.mjs goes red); the resume brief's "no new cases" predates this fix and does not name it, so it needs a CoS ruling or the case proposed in QUESTIONS.md:1
+P2 | CLASS=data-shape | src/song-paste.ts:441 | new parse heuristics (`labels` :441, `sparseOf` :492, `titleShaped` :361, the `loose` run join in `mend`) have no seeded random property loop of 500+ inputs (REVIEW.md); grep for Math.imul/seeded in scripts/check-song-paste.ts finds none, and check-new-song.ts:236 fuzzes `parseSheet`, not `readPaste`; e.g. no loop asserts that the rejoined chart and `asPasted` keep every pasted word in order
+Nits: P3 CLASS=data-shape src/song-paste.ts:444 `labels` joins a section word with a bare number line under it, so `Chorus\n10\nG\nten more miles` reads as heading `CHORUS 10` (judge probe .verify-logs/judge4/probe2.mjs); a lyric line that is only a number is rare | P3 CLASS=other src/song-paste.ts:361 `titleShaped` held in probes: a Title Case sung line under a heading or chord row, and a word-first sparse app copy, give no title (.verify-logs/judge4/probe.mjs, probe2.mjs); carried from pass 3 | P3 CLASS=other scripts/check-song-paste.ts:1960 R3s edit matches the CoS ruling word for word (heading plus whole text, chorded count, no L.A., section count, sameMeaning kept), so it is not a P0
+
+# VERIFY: song-paste-regression, Opus judge pass 4 (light, head 3c2ce83), read of brief + resume brief + diff
+Checked and holding: B1-B3 and title paths read through `readPaste`/`headerFacts`, the one reader (pageCopy and chordpro.ts untouched); `asPasted` feeds only the raw view; package.json unchanged; numstat shows 0 deletions in both check scripts except the authorized R3s lines (b61f16c, 4 lines); no SQL, worker or fetch in the diff. No checks rerun (the diff since pass 3 is VERIFY.md only).
+
+VERDICT: PASS
+# VERIFY: song-paste-regression, fresh Opus judge pass 3 (head 3858b18), after the CoS R3s ruling
+
+The judge was a fresh headless `claude -p --model claude-opus-5-5 --effort high` session with read-only tools. It was told
+that the R3s edit (b61f16c) is authorized by the CoS ruling of 2026-11-29 5:30 AM ET. Its prompt and output are in
+`.verify-logs/r3s/judge-prompt-3.md` and `judge-3.md`. Pass 2 (`judge-1.md`, head c9e5308) gave FAIL on two P2s, both closed:
+- **P2-1, fixed in f9c8ca2.** `sparseOf` wrote a sparse lyric line with no chord of its own as an empty chord row, which split the
+  stanza. The line now goes alone. Probe `.verify-logs/r3s/probe/p2-1.mjs`: one section of 3 lines after the fix
+  (`p2-1-after.log`), and Verse 1 / Verse 2 with `rowLines` reverted (`p2-1-mutated.log`). The brief allows no new cases, so the
+  committed case is a proposal in QUESTIONS.md (3858b18, not blocking).
+- **P2-2, closed by this entry.** VERIFY.md still held pass 1.
+
+## Guard on B1 (CoS ruling)
+`sameMeaning(storedSong)` already pins B1 exactly, so no extra assert was added. `said` (scripts/check-song-paste.ts:560)
+gives one entry per stored lyric line, and `B1_READS` (:884) expects `said: ["Harbor lamps burning low tonight"]`,
+chords `[["G","C","D"]]` and one `places` row. A stored song that holds the line as two lines fails that deepEqual. The
+judge confirmed this from the code.
+
+## Evidence (logs in `.verify-logs/r3s/fix/`, head f9c8ca2, same code as 3858b18)
+- check:song-paste exits 0 in 3 runs in a row, 78 ok and 0 FAIL each, R3s ok.
+- check:song-import exits 0 in 3 runs in a row, 61 ok and 0 FAIL each.
+- check:new-song (36 ok), check:portable and check:one-copy (33 ok) exit 0, and `npm run build` exits 0. There is no lint script.
+- Raw-view mutation M1 (revert `asPasted` in src/song-editor.tsx `shown`): only R14s red. Restored.
+- R3s bite proof M2 (base readPaste, src/song-paste.ts from origin/mls-int-20261113): R3s red, with R3, R4, R8, R13, R14, R15,
+  R14s and R8s. Restored.
+- M3 (`.verify-logs/r3s/mutate-b1.sh`, base readPaste, R3s running only its B1 row): R3s red on
+  `DataMuse B1 by Paste a sheet: no section per fragment (6 sections)`.
+  This shows the edited B1 row bites on its own.
+
+## Nits (P3, not blocking)
+P3 | CLASS=test-gap | src/song-paste.ts:514 | no committed case pins the f9c8ca2 `rowLines` fix; the case is proposed in QUESTIONS.md for a CoS ruling (the resume brief bans new cases, and CLAUDE.md's "ships with a check" rule conflicts with that)
+P3 | CLASS=heuristic | src/song-paste.ts:361 | `titleShaped` can take a short or Title Case first line, or an artist-only first line, above the first section as the title; the field stays editable, and R8's "no title" forms stay green
+P3 | CLASS=format | QUESTIONS.md:54 | missing blank line before the next cook's heading (fixed alongside this entry)
+
+# VERIFY: song-paste-regression self-check, pass 1 (head b17d849 + QUESTIONS 4ea9e4e)
+
+## Open
+- **P2-1 (blocking, test defect).** `check:song-paste` R3s, the DataMuse B1 row, fails at 360 px:
+  - drawn: `['Harbor lamps burning low', 'tonight']`; expected: `['Harbor lamps burning low tonight']`;
+  - the reader joins B1 into one line; R13, R13i and R10s pass, before Save and after a ChordPro reload;
+  - the sheet wraps any line longer than its column count by design (src/sheet.tsx:110, :229), and the R3s helper counts each wrapped `.pair` as a sung line;
+  - the brief forbids editing committed tests, so the fix waits on a CoS ruling (QUESTIONS.md, top entry).
+
+## Checked and holding
+- New cases failed on 262daee for the missing behavior (9 paste, 3 import). Old cases were green there (`.verify-logs/before/`).
+- At b17d849 every new case passes except P2-1. Also passing:
+  - 12k–12r, 13, 14b, 14c and 31–36;
+  - X11;
+  - R14s "Use it as pasted".
+- The check drives `readPaste`, as `takePaste` calls it, then `ownSong`, `songToChordPro`, `normalizeChordPro` and `chordProToSong` (R7 pins the import).
+- Title fill uses the existing `facts.title` → `formWithPaste` / `open("title")` → `draftOf` path. The only change is `headerFacts`; there is no second filler.
+- One paste reader: the new logic lives in `readPaste`'s `rejoin` path. `pageCopy` and `chordpro.ts` are untouched.
+- check:song-paste and check:song-import are still package.json check lines, and package.json is unchanged.
+- check:new-song, check:portable, check:one-copy and the build exit 0. There is no lint script.
+
+## Not done (waits on P2-1)
+- 3 green runs in a row.
+- The raw-view mutation (revert `asPasted ??` in src/song-editor.tsx; R14s should go red).
+- Pass 2.
+
 VERDICT: FAIL
 P2 | CLASS=other | C:\Users\order\cooks\EDGE-CASES.md:36 | fix round f591703 (after Opus judge pass 1 FAIL at c85c4d0, P1 song-info setup-line placement) added no EDGE-CASES.md row (REVIEW.md "A fix round that added no EDGE-CASES.md row"); the last row is EC-30 (check:mirror), and a grep for `text-default|setup line|addScriptToEvaluateOnNewDocument|fresh phone|default step` finds 0 hits
 Nits: P3 CLASS=stale-ui scripts/check-song-info.ts:180 at 1.15 the Key / Time / Tempo meta line wraps at 360 px (I13), and the allowed pin hides it from every check; F5 measures chart rows only, so it is Terry's call (carried) | P3 CLASS=missing-evidence scripts/check-ux-metronome-sheet.ts:149, scripts/check-ux-sheet-controls-save.ts:183 these checks are never shown exiting 0: on Windows they fail at base on the font x pin, their output is byte-identical to base, and the Linux deep verify is their gate (carried) | P3 CLASS=layout-width scripts/check-text-default.ts:200 F5's sideways test reads only documentElement; the probe found no inner overflow-x scroller wider than its box on any of 15 built-in songs at 360 and 390 at 18.4px, so this is a test gap with no bug behind it | P3 CLASS=other scripts/check-text-default.ts:216 F1 asserts the Settings sample but not "two steps of A− below the base" (What the player sees 2); in the probe Settings goes 18.4→16→13.6px, stores "1" then "0", and then turns A− off; A+ from the default stores "3" | P3 CLASS=other scripts/check-text-default.ts no case for "the browser refuses storage altogether" (brief Empty and error states); in the probe, with every localStorage get/set throwing, song 10 opens at 18.4px and Settings A− shows 16px for the visit; this is the same readRaw null path F1 covers | P3 CLASS=data-shape src/storage.ts:760 a stored empty or all-space value used to read as step 0 and now reads as step 2, as F3 requires; the app never writes one | P3 CLASS=other scripts/check-ux-metronome-sheet.ts:640 its second `localStorage.clear()` path gets no setup line; the run is byte-identical to base, so it is not needed | P3 CLASS=other package.json:97 one space after the colon where neighbours use two

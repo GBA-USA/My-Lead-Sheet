@@ -33,7 +33,7 @@ import { GearIcon, SettingsScreen } from "./settings";
 import { LeadSheet } from "./sheet";
 import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
-import { SongEditors, type SongEdit } from "./song-editor";
+import { SongEditors, type SongEdit } from "./song-editor-loader";
 import { BandSongNotes } from "./song-notes";
 import { useSongVersion } from "./song-version";
 import { GigStageBar, stageSetOf } from "./stage-bar";

@@ -11,6 +11,7 @@ import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
 import { LeadSheet } from "./sheet";
 import { BpmField, parseBpm, SongDataEditor } from "./song-data-editor";
+import { LoadNote } from "./song-editor-loader";
 // The half with no screen is "./song-search.js", as it is in song-search.tsx.
 import { chordsSearchUrl, lengthText, pasteLookup, type CatalogSong, type Lookup } from "./song-search.js";
 // @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
@@ -20,7 +21,6 @@ import { CAPO_VIEW, capoNote, readPaste, type CapoView, type LeftOut, type Paste
 import { KEY_ROOTS, ownSong, parseSheet, sectionsToText, sheetProblem, type SongFacts, type SongMeta } from "./song-text";
 import { addOwnSong, loadLibrary, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
 import type { ChartSection, Song, SongData, SongRef } from "./types";
-import "./song-editor.css";
 
 /** Which song sheet is open over the page: timing, a new song, the open song's chart, the Delete question, Import files, or a paste from the start panel. */
 export type SongEdit = "timing" | "new" | "chart" | "delete" | "import" | { paste: string };
@@ -30,41 +30,14 @@ type ImportProps = { songs: Song[]; files: File[]; editor: (start: Draft, done: 
 const SongImport = lazySheet<ImportProps>(
   // @ts-expect-error TS5097: song-import.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
   () => import("./song-import.tsx").then((module: { SongImport: (props: ImportProps) => ReactNode }) => module.SongImport),
-  (props) => <ImportNote {...props} failed />,
-  (props) => <ImportNote {...props} failed={false} />,
+  (props) => <LoadNote title="Import files" words={IMPORT_NOTE} failed onClose={props.onClose} />,
+  (props) => <LoadNote title="Import files" words={IMPORT_NOTE} failed={false} onClose={props.onClose} />,
 );
 
 const IMPORT_NOTE = {
   notLoaded: "Import files couldn't load. Check your connection and try again.",
   opening: "Opening Import files…",
 };
-
-/** Stands where Import files will be: while its code is on its way, or `failed` once it cannot load. */
-function ImportNote({ onClose, failed }: ImportProps & { failed: boolean }) {
-  const titleId = useId();
-  useEscape(onClose);
-  return (
-    <div className="song-data-backdrop" onClick={onClose}>
-      <div
-        className="song-data"
-        role={failed ? "alertdialog" : undefined}
-        aria-modal={failed || undefined}
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h2 id={titleId}>Import files</h2>
-        <p className={failed ? "song-editor-problem" : undefined} role={failed ? "alert" : "status"}>
-          {failed ? IMPORT_NOTE.notLoaded : IMPORT_NOTE.opening}
-        </p>
-        <div className="song-data-actions">
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const NOT_SAVED = "This phone couldn't save the song. Free some space and try again.";
 const BAD_BPM = "BPM must be a whole number the metronome can play";

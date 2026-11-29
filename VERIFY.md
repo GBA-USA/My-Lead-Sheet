@@ -1,3 +1,21 @@
+# p5-settings-panel resume 2 fix pass 1 (answers judge pass 8 FAIL at 02cfa74), cook's account, not a verdict
+
+Head 8e2b9e6 (fix and its test lines in one commit) on 2a6cf10 (judge pass 8 block). Logs in `.verify-logs/split/done3/` and `split/fix-mutate/`.
+
+- P2-1 layout-width (src/learn-sheet.tsx:37): the note's Close now takes `style={{ minHeight: 44 }}`; min-height wins over
+  `.song-data-actions button { height: 40px }`, so the shared rule and the Import files note are untouched (that one stays the
+  judge's pre-existing P3). Main script 238.30 KB gzipped (+0.01).
+- P2-2 test gap: P19 and P20 now measure Close at 360 and 390 px (at least 44 x 44) and press a real Escape on each note
+  (back to the song, then the note again on the next tap, then Close).
+- Mutations (`split/mutate.mjs`, source restored from memory): green exit 0 (P19, P20 ok); A drop minHeight, exit 1, P19 and
+  P20 FAIL "Close on the note is 67 x 40 at 360 px, under the 44 px hit box"; B drop `useEscape(onClose)`, exit 1, P19 and P20
+  FAIL "timed out waiting for Escape to leave the note for the song".
+- Checks at 8e2b9e6 (exit codes, `done3/summary.tsv`): check:settings-panel 0, 0 (with the mutate green run, three in a row,
+  33 ok); check:song-import 0 (perf 1 ok at 238.30 KB, X12 ok); check:portable 0; check:one-copy 0; check:screens 0;
+  check:routes 0; check:new-song 0; check:bar 0; check:heard 0. npm run build 0. `split/precache.mjs` exit 0, the new
+  `learn-song-*.js` chunk is in `dist/sw.js` BUILD.files.
+- EDGE-CASES.md EC-37 appended with bash `>>` (byte prefix kept, no CR, `split/EDGE-CASES.before-ec37.md`).
+
 VERDICT: FAIL
 P2 | CLASS=layout-width | src/learn-sheet.tsx:37 | Close on the new Learn this song note (both the opening and the couldn't-load forms) is a 67 x 40 px target at 360 and 390 px, under the 44 px hit box. It inherits `.song-data-actions button { height: 40px }` (src/song-data-editor.css:61), a fixed height, so this is not a font pin. Repro: song 901, block or hold `*learn-song-*.js`, Scroll settings, Learn this song, Learn by listen, then measure Close (.verify-logs/p5-judge8/probe-2.log "SMALL Close 67x40 at 360/390").
 P2 | CLASS=state-machine | scripts/check-settings-panel.ts:1112 | Test gap. Escape on the new notes (`useEscape(onClose)`, src/learn-sheet.tsx:23) has no case. P19 and P20 close only by a Close tap, so deleting that line keeps every check green. The behavior is right today: probe J2 and J3 press a real Escape on each note at 360 and 390, and the song comes back.

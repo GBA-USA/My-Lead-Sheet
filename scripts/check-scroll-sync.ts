@@ -552,28 +552,35 @@ test("a hand scroll, a still press and a drag keep a sung or learned scroll on, 
   };
 
   const lines = expectedLines(FIRE_AWAY);
-  const sungMotion = app.scrollMotion(fireAway, null, null, 116, 100);
-  assert(sungMotion.kind === "timed" && sungMotion.sung, "Fire Away plays its sung pace");
-  const sung = perform(app, sungMotion, fireAway, clientHeight);
-  sung.run(10);
-  const midOf = (i: number) => {
-    const box = sung.chart.boxes.find((each) => each.section === lines[i].section && each.line === lines[i].line)!;
-    return (box.top + box.bottom) / 2;
-  };
-  const sungFrom = (label: string, i: number, move: () => void) => {
-    move();
-    const want = lines[i + 1].mid - lines[i].mid;
-    const took = until(sung, center, midOf(i + 1), want + 5);
-    if (Math.abs(took - want) > beat) wrong.push(`sung ${label}: the next line reached the middle after ${took.toFixed(2)} s, want ${want.toFixed(2)} s`);
-  };
-  sungFrom("hand scroll", 9, () => sung.sheet.handScroll(midOf(9) - center));
-  sungFrom("still press", 10, () => {
-    sung.sheet.handScroll(midOf(10) - center);
-    still(sung, "sung");
-  });
-  sungFrom("drag", 3, () => drag(sung, "sung", midOf(3) - center));
-  if (sung.stops.length) wrong.push(`sung stops ${JSON.stringify(sung.stops)}`);
-  sung.cancel();
+  const noRuntime = { ...fireAway, officialRuntimeSec: null };
+  const sungKinds: { label: string; motion: ReturnType<typeof app.scrollMotion>; kind: string; speed: number }[] = [
+    { label: "sung", motion: app.scrollMotion(fireAway, null, null, 116, 100), kind: "timed", speed: 1 },
+    { label: "sung at 110%", motion: app.atSpeed(app.scrollMotion(fireAway, null, null, 116, 100), 1.1), kind: "timed", speed: 1.1 },
+    { label: "sung on page speed (no runtime)", motion: app.scrollMotion(noRuntime, null, null, 116, 100), kind: "pace", speed: 1 },
+  ];
+  for (const { label, motion, kind, speed } of sungKinds) {
+    assert(motion.kind === kind && "sung" in motion && motion.sung, `Fire Away ${label} plays its sung pace on the ${kind} motion (got ${motion.kind})`);
+    const sung = perform(app, motion, fireAway, clientHeight);
+    sung.run(10);
+    const midOf = (i: number) => {
+      const box = sung.chart.boxes.find((each) => each.section === lines[i].section && each.line === lines[i].line)!;
+      return (box.top + box.bottom) / 2;
+    };
+    const sungFrom = (move: string, i: number, act: () => void) => {
+      act();
+      const want = (lines[i + 1].mid - lines[i].mid) / speed;
+      const took = until(sung, center, midOf(i + 1), want + 5);
+      if (Math.abs(took - want) > beat) wrong.push(`${label} ${move}: the next line reached the middle after ${took.toFixed(2)} s, want ${want.toFixed(2)} s`);
+    };
+    sungFrom("hand scroll", 9, () => sung.sheet.handScroll(midOf(9) - center));
+    sungFrom("still press", 10, () => {
+      sung.sheet.handScroll(midOf(10) - center);
+      still(sung, label);
+    });
+    sungFrom("drag", 3, () => drag(sung, label, midOf(3) - center));
+    if (sung.stops.length) wrong.push(`${label} stops ${JSON.stringify(sung.stops)}`);
+    sung.cancel();
+  }
 
   const sectionsAt = [3, 15, 27, 39, 64, 76, 88, 120];
   const version = {

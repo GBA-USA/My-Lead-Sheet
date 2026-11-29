@@ -303,6 +303,44 @@ check(app.scrollMotion(noRuntime, null, null, 78, 100).kind === "pace", "a song 
   );
 }
 
+{
+  const taught = { name: "Taught", bpm: 78, marks: [{ at: 0, progress: 0 }, { at: 60, progress: 0.5 }, { at: 100, progress: 1 }] };
+  const kinds = [
+    { label: "a taught version", motion: app.scrollMotion(chain, taught, null, 78, 100), pxPerSec: (top: number) => (top - SECTION.start < DISTANCE / 2 ? DISTANCE / 120 : DISTANCE / 80) },
+    { label: "even pace at 110%", motion: app.atSpeed(app.scrollMotion(chain, null, null, 78, 100), 1.1), pxPerSec: () => (DISTANCE / 197) * 1.1 },
+  ];
+  const wrong: string[] = [];
+  for (const { label, motion, pxPerSec } of kinds) {
+    const run = scroller(app, motion, SECTION.start + DISTANCE / 10);
+    const onFor = (move: string, from: number) => {
+      play(1);
+      const moved = run.sheet.scrollTop - from;
+      const want = pxPerSec(from);
+      if (!near(moved, want, want / 60 + 0.05)) wrong.push(`${label} ${move}: moved ${moved.toFixed(2)} px in 1 s, want ${want.toFixed(2)}`);
+    };
+    play(1);
+    const hand = SECTION.start + DISTANCE * 0.25;
+    run.sheet.scrollTop = hand;
+    onFor("from the hand-scrolled top", hand);
+    run.sheet.listeners.get("pointerdown")?.();
+    const grabbed = run.sheet.scrollTop;
+    play(1);
+    if (run.sheet.scrollTop !== grabbed) wrong.push(`${label}: a still press moved it ${(run.sheet.scrollTop - grabbed).toFixed(2)} px`);
+    run.sheet.listeners.get("pointerup")?.();
+    onFor("after the still press", grabbed);
+    const dragged = SECTION.start + DISTANCE * 0.75;
+    run.sheet.listeners.get("pointerdown")?.();
+    run.sheet.scrollTop = dragged;
+    play(0.5);
+    if (run.sheet.scrollTop !== dragged) wrong.push(`${label}: under the finger it sat at ${run.sheet.scrollTop.toFixed(2)}, want ${dragged}`);
+    run.sheet.listeners.get("pointerup")?.();
+    onFor("after the drag and lift", dragged);
+    if (run.stops.length) wrong.push(`${label} stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}`);
+    run.cancel();
+  }
+  check(wrong.length === 0, `D9 a taught version and even pace at 110% keep Scroll on through a hand scroll, a still press and a drag, and go on from the new top at their own pace${wrong.length ? ` (${wrong.join("; ")})` : ""}`);
+}
+
 let saved: ReturnType<App["finishTake"]>;
 {
   const even = app.evenPlan(chain)!;

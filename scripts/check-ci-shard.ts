@@ -27,13 +27,13 @@ const check = (problems: string[], message: string) => {
 
 const realSeconds = (s: Shard) => s.names.reduce((t, n) => t + (recorded[n] ?? UNRECORDED), 0);
 
-function balance(shards: Shard[]): { problems: string[]; line: string } {
-  if (shards.length !== SHARDS) return { problems: [`the plan has ${shards.length} shards, want ${SHARDS}`], line: "" };
+function balance(shards: Shard[]): { problems: string[]; line: string; ratio: number } {
+  if (shards.length !== SHARDS) return { problems: [`the plan has ${shards.length} shards, want ${SHARDS}`], line: "", ratio: NaN };
   const secs = shards.map(realSeconds);
   const mean = secs.reduce((a, b) => a + b, 0) / secs.length;
   const max = Math.max(...secs);
   const line = `recorded shard seconds ${secs.join(" / ")}, largest ${max} is ${(max / mean).toFixed(3)} x the mean ${mean.toFixed(1)}`;
-  return { problems: max <= BOUND * mean ? [] : [`${line}, want at most ${BOUND} x`], line };
+  return { problems: max <= BOUND * mean ? [] : [`${line}, want at most ${BOUND} x`], line, ratio: max / mean };
 }
 
 function coverage(shards: Shard[]): string[] {
@@ -93,15 +93,30 @@ check(
   `4a the exported plan(${SHARDS}) is the plan the command line prints`,
 );
 
+// Case 4b plans with stale seconds: the heaviest recorded checks, one at a time in descending order, back at
+// STALE s, until the mutant plan is clearly over BOUND or MAX_STALE checks are stale. Built from the table, so
+// a new check cannot quietly rebalance a hand-picked mutant back under BOUND.
+const STALE = 20;
+const MAX_STALE = 8;
+const CLEARLY_OVER = BOUND + 0.05;
+const heaviest = Object.entries(recorded)
+  .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+  .map(([n]) => n);
+const stale: string[] = [];
 let mutantLine = "";
 check(
   run("4b", () => {
-    const table = { ...splitter.SECONDS, "check:guest": 20, "check:learn-songs": 20 };
-    const mutant = balance(splitter.plan(SHARDS, table).map((s) => ({ shard: s.shard, names: s.names })));
+    let mutant = balance([]);
+    for (const name of heaviest.slice(0, MAX_STALE)) {
+      stale.push(name);
+      const table = { ...splitter.SECONDS, ...Object.fromEntries(stale.map((n) => [n, STALE])) };
+      mutant = balance(splitter.plan(SHARDS, table).map((s) => ({ shard: s.shard, names: s.names })));
+      if (mutant.ratio > CLEARLY_OVER) break;
+    }
     mutantLine = mutant.line;
-    return mutant.problems.length ? [] : [`case 2 stays green when the plan thinks check:guest and check:learn-songs take 20 s (${mutant.line})`];
+    return mutant.problems.length ? [] : [`case 2 stays green when the plan thinks ${stale.join(", ")} take ${STALE} s (${mutant.line})`];
   }),
-  `4b case 2 goes red with check:guest and check:learn-songs back at 20 s (${mutantLine || "no plan"})`,
+  `4b case 2 goes red with ${stale.join(", ") || "no checks"} back at ${STALE} s (${mutantLine || "no plan"})`,
 );
 
 check(

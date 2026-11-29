@@ -1,3 +1,18 @@
+# p4-song-text-size: 2026-11-29: check:mirror's gig date expired; one fixture line changed (fourth check edit, needs a CoS yes)
+
+Deep verify at a3f3855 (https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/46204972891, shard 4, 00:19 UTC Nov 29) failed only
+`FAIL ended: /gig/live lists a gig ended today for its lineup` (`+ []`), twice. Cause: `scripts/check-mirror.ts:238` plans the gig
+on the literal date `"2026-11-27"`, and `worker/room-gig.ts:519` lists an ended gig only while `gig.date >=` the UTC day 24 h ago.
+From 2026-11-29 00:00 UTC that is false on every branch. Both files are byte-identical to `origin/mls-int-20261113` (aa84fa3), so int
+is red on this case too, and no open PR or branch had fixed it.
+
+Commit 90f6202 changes that one line to `date: new Date().toISOString().slice(0, 10)` (the clock the Worker reads). No assert line
+changes. Line 1091 (the fake-clock part, which never reaches the Worker) is left alone. Red at a3f3855 locally (exit 1), green after
+(exit 0, 39 ok). Precedent: the c21 check:mirror test-fault patch (queue.log, Nov 23).
+
+**Asking (yes/no):** may this fixture fix ride in this PR? If not, revert 90f6202 and land the same line on int first; until then
+check:mirror is red for every branch.
+
 # p4-song-text-size: 2026-11-28: the S10 diagnostic's "last stderr line" is Node's version line on an uncaught throw
 
 Not blocking. The cook keeps the CoS wording as committed in 460810f. When the `check:privacy` child dies on an uncaught throw (every failing path in `scripts/check-privacy.ts` prints a `FAIL` line first, so a bare exit 1 means a throw), Node's last stderr line is `Node.js v24.19.0`. A repeat of the once-in-46 flake would then print the Node version, not the error. **Asking (follow-up, any cook):** may the message print the last stderr line that does not start with `Node.js v`?

@@ -22,6 +22,8 @@ authorized by the CoS ruling). Chrome is the laptop's `CHROME` (Edge, headless) 
 | --- | --- |
 | B4 fails on the head for silent loss | base `src/` with the de946a3 test: `FAIL 1 ... after a reload with no Save the song page says the change isn't saved (on the head the change is gone with no word)`; also 2, 5 (`signed in: the change is kept`), 6 (`a kept change shows the note`), 7 FAIL. 7 FAIL, exit 1 (`.verify-logs/ueg/bite.log`) |
 | B5 fails on the head for silent overwrite | same run: `FAIL 3a ... tab B's Save does not overwrite tab A's save with no word (on the head the last Save wins)`, `FAIL 3b ... tab B says the song is open in another tab` |
+| Bite proof, as the resume brief words it | On f3dde5e, `git revert --no-commit d78db00 d3943e2` (the only commits that touch `src/` since the base) and the check: exit 1, FAIL 1, 2, 3a, 3b, 5 (`the change is kept`), 6 (`a kept change shows the note`), 7; ok 4 and 8 (`.verify-logs/ueg/bite2.log`). Then `git revert --abort`, tree clean. |
+| `src/song-editor.css` | With only that file at base the check still exits 0 (`.verify-logs/ueg/no-css.log`): no check depends on it. It is the editor's own stylesheet and gives the new note its place (fixed at the foot of the song page) and look; no other screen's style changes. |
 | Both pass after the fix | HEAD: 9 ok, 0 FAIL, exit 0, three runs in a row |
 | No false warn on a clean reload | case 4 passes on the head and on HEAD: no note, no editor, saved song unchanged |
 | The p3 version dialog is unchanged | `git diff origin/mls-int-20261113...HEAD -- src/song-version.ts src/version-exit.tsx src/teach.tsx` is empty |

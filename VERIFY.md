@@ -46,6 +46,9 @@ Logs are in `.verify-logs/fix1/` (gitignored).
 
 ## Gates (laptop Edge as CHROME)
 - check:song-paste exits 0 in 3 runs in a row, 80 ok and 0 FAIL each (78 before, plus R16 and R17).
+- A 4th run (`full-final.log`) failed only case P, the 4x CPU paste-timing case (157 ms against 34 ms typed). Case P is
+  bimodal on laptop Edge. Three reruns at the same head exit 0 with 80 ok each (`full-rerun-1..3.log`), so it is a flake
+  by the one-rerun rule. The fix adds one index compare per block.
 - check:song-import exits 0 with 61 ok. check:new-song exits 0 with 36 ok. check:one-copy exits 0 with 33 ok.
   check:portable exits 0. `npm run build` exits 0. package.json is unchanged. There is no lint script.
 

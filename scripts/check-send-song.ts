@@ -35,7 +35,7 @@ type SongMessage = { song: SongContent; versions: ScrollVersion[]; data: SongDat
 type StoredSong = Song & { copy?: { id: string; canSendOn: boolean; from?: { name: string } } };
 type Reply = { status: number; body: Record<string, any> };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const codecBundle = await build({
   entryPoints: [join(fileURLToPath(new URL("..", import.meta.url)), "src/chordpro.ts")],
   bundle: true,

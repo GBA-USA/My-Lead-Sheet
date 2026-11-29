@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
@@ -15,7 +16,7 @@ import { openSite } from "./chrome.ts";
 type Box = { l: number; t: number; r: number; b: number; w: number; h: number };
 type Size = { name: string; width: number; height: number; top: number; bottom: number; mobile: boolean };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const PHONE: Size = { name: "390", width: 390, height: 844, top: 47, bottom: 34, mobile: true };
 const DESK: Size = { name: "1280", width: 1280, height: 800, top: 0, bottom: 0, mobile: false };
 const PLAIN_390: Size = { name: "390 plain", width: 390, height: 844, top: 0, bottom: 0, mobile: true };

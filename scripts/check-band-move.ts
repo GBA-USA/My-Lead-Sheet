@@ -11,7 +11,7 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle } from "./app-
 import { downloadBandFile, importBandFile, moveBand, type Admin } from "./band-move.ts";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const codecBundle = await build({
   entryPoints: [join(fileURLToPath(new URL("..", import.meta.url)), "src/chordpro.ts")],
   bundle: true,

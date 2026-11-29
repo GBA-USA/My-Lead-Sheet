@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
@@ -10,7 +11,7 @@ const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const NO_HALF_STEPPIN = 13;
 const TRUTH = 8;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
 const original = JSON.parse(readFileSync(join(root, "docs/handoff/lead-sheets-data-export.json"), "utf8")) as LibraryFile;
 const modules = await bundle({

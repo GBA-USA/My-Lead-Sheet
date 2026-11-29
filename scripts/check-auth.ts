@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { Phone, SoftAuthenticator, TEST_ORIGIN, TEST_SECRET, startApi } from "./api-session.ts";
 
 async function workerSessionModule(): Promise<typeof import("../worker/session.ts")> {
-  const result = await build({ entryPoints: [new URL("../worker/session.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "neutral" });
+  const result = await build({ entryPoints: [fileURLToPath(new URL("../worker/session.ts", import.meta.url))], bundle: true, write: false, format: "esm", platform: "neutral" });
   const dir = mkdtempSync(join(tmpdir(), "check-auth-"));
   const file = join(dir, "session.mjs");
   writeFileSync(file, result.outputFiles[0].text);

@@ -6,7 +6,7 @@ import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const WIDTH = 390;
 let failures = 0;
 

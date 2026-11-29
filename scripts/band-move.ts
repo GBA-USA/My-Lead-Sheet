@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import type { BandFile, Imported } from "../worker/room-export.ts";
 
 /** One signed-in admin on one deployment: the API's base URL, the app origin it trusts, and the session cookie. */
@@ -27,7 +28,7 @@ export async function moveBand(from: Admin, fromBandId: string, to: Admin, toBan
   return importBandFile(to, toBandId, JSON.stringify(file.body));
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [fromBase, fromBandId, toBase, toBandId] = process.argv.slice(2);
   const { MLS_FROM_COOKIE, MLS_TO_COOKIE, MLS_TO_ORIGIN } = process.env;
   if (!fromBase || !fromBandId || !toBase || !toBandId || !MLS_FROM_COOKIE || !MLS_TO_COOKIE || !MLS_TO_ORIGIN) {

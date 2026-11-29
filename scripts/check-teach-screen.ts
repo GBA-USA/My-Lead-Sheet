@@ -1,9 +1,10 @@
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { openSite } from "./chrome.ts";
 
 /** Set SHOTS to a folder to save the chooser, the teach bar and the tempo sheet at phone size. */
 const shots = process.env.SHOTS;
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 let failures = 0;
 const check = (ok: boolean, message: string) => {
   if (!ok) failures += 1;

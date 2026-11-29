@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { openSite } from "./chrome.ts";
 
@@ -10,7 +11,7 @@ const CHAIN_BREAKER = 10;
 const TAKE_ME_OUT = 5;
 const EAST_TO_WEST = 11;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const modules = await bundle({
   stdin: { contents: 'export * from "./src/storage.ts";', resolveDir: root, loader: "ts" },
   bundle: true,

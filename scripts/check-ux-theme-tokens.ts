@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const THEMES = ["stage", "day", "cb-rg", "cb-by", "contrast"] as const;
 type Theme = (typeof THEMES)[number];
 const DARK_MARK_THEMES: Theme[] = ["cb-rg", "cb-by", "contrast"];

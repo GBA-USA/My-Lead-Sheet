@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
@@ -25,7 +26,7 @@ import { openSite } from "./chrome.ts";
 type Reply = { status: number; body: Record<string, any> };
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
 const refusal = (reply: Reply) => [reply.status, reply.body.error];

@@ -10,9 +10,9 @@ export const DEFAULT_SECONDS = 60;
 // numbers as scripts/ci-check-seconds.json (check:ci-shard keeps the two equal). Largest first. A check with no
 // entry is planned at DEFAULT_SECONDS; the merge step summary lists those with their measured time.
 export const SECONDS = {
-  "check:learn": 319, "check:guest": 219, "check:learn-songs": 204, "check:gig-check-in": 177,
+  "check:learn": 319, "check:guest": 219, "check:learn-songs": 204, "check:gig-check-in": 177, "check:update-now": 177,
   "check:ux-collapse-everywhere": 172, "check:links": 167, "check:ux-theme-sweep": 150,
-  "check:ux-sheet-controls-save": 135, "check:mirror": 115, "check:stage": 114, "check:update-now": 98,
+  "check:ux-sheet-controls-save": 135, "check:mirror": 115, "check:stage": 114,
   "check:ux-band-status": 94, "check:ux-layout-fix": 94, "check:heard": 92, "check:setlist-builder": 91, "check:ux-metronome-sheet": 88,
   "check:song-info": 67, "check:ux-invite-links": 66, "check:bands": 66, "check:join-links": 61,
   "check:ux-gig-view": 56, "check:new-song": 54, "check:ux-chords-only": 52, "check:song-paste": 52,
@@ -31,7 +31,7 @@ export const SECONDS = {
   "check:sync-check": 5, "check:ux-datamuse-fix": 5, "check:sql-audit": 5, "check:beat-red": 4,
   "check:ux-scroll-sync": 4, "check:api": 3, "check:bpm": 1, "check:fit": 1, "check:metronome": 1, "check:teach": 1,
   "check:scroll-sync": 1, "check:screens": 1, "check:chordpro": 1, "check:learn-local": 1, "check:music": 1,
-  "check:portable": 1, "check:one-copy": 1, "check:bulk-import-plan": 0, "check:personal-settings": 0,
+  "check:portable": 1, "check:one-copy": 1, "check:update-now-wait": 2, "check:update-now-rule": 1, "check:bulk-import-plan": 0, "check:personal-settings": 0,
   "check:ci-deep": 0, "check:gig": 0, "check:share-guard": 0, "check:share-rule": 0, "check:spend-guard": 0,
   "check:chord-grab-plan": 0, "check:legal-audit": 0, "check:scroll": 0, "check:ux-settings-only-old-build": 0,
   "check:data": 0, "check:storage": 0,

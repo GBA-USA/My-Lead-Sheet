@@ -60,18 +60,11 @@
   font-weight: 800;
 }
 
-.metronome-sheet :is(.metro-step, .metro-input) {
+.metronome-sheet .metro-input {
   min-height: 48px;
   border: var(--control-border);
   background: var(--surface);
   color: var(--text);
-}
-
-.metronome-sheet .metro-step {
-  width: 48px;
-}
-
-.metronome-sheet .metro-input {
   flex: none;
   width: 4.5em;
 }

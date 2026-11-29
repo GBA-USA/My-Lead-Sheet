@@ -352,7 +352,7 @@ export function MetronomeControl({ songTempo, metronome, focusSpeed = false }: {
   return (
     <div className="metronome" data-bpm={bpm ?? ""} data-playing={metronome.playing ? "true" : "false"}>
       <div className="metronome-controls">
-        <button type="button" className="step metro-step" aria-label="Slower metronome" disabled={bpm == null || bpm <= METRONOME_MIN} onClick={() => metronome.nudge(-1)}>
+        <button type="button" className="step" aria-label="Slower metronome" disabled={bpm == null || bpm <= METRONOME_MIN} onClick={() => metronome.nudge(-1)}>
           <StepIcon minus />
         </button>
         <input
@@ -398,7 +398,7 @@ export function MetronomeControl({ songTempo, metronome, focusSpeed = false }: {
             bpm
           </span>
         )}
-        <button type="button" className="step metro-step" aria-label="Faster metronome" disabled={bpm == null || bpm >= METRONOME_MAX} onClick={() => metronome.nudge(1)}>
+        <button type="button" className="step" aria-label="Faster metronome" disabled={bpm == null || bpm >= METRONOME_MAX} onClick={() => metronome.nudge(1)}>
           <StepIcon />
         </button>
       </div>
@@ -407,7 +407,7 @@ export function MetronomeControl({ songTempo, metronome, focusSpeed = false }: {
           <span className="metro-sync-label">Dot sync</span>
           <button
             type="button"
-            className="step metro-step"
+            className="step"
             aria-label="Dot earlier"
             disabled={offset <= SYNC_OFFSET_MIN_MS}
             onClick={() => setPrefs({ syncOffsetMs: clampSyncOffsetMs(offset - SYNC_OFFSET_STEP_MS) })}
@@ -419,7 +419,7 @@ export function MetronomeControl({ songTempo, metronome, focusSpeed = false }: {
           </output>
           <button
             type="button"
-            className="step metro-step"
+            className="step"
             aria-label="Dot later"
             disabled={offset >= SYNC_OFFSET_MAX_MS}
             onClick={() => setPrefs({ syncOffsetMs: clampSyncOffsetMs(offset + SYNC_OFFSET_STEP_MS) })}

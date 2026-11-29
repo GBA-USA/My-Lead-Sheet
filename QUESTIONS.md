@@ -1,4 +1,8 @@
-# p4-song-text-size: 2026-11-29: check:mirror's gig date expired; one fixture line changed (fourth check edit, needs a CoS yes)
+# p4-song-text-size: 2026-11-29: check:mirror's gig date expired
+
+**ANSWERED - by int, 2026-11-29: no CoS answer needed.** While the gates ran, `origin/mls-int-20261113` landed 93496e7 with the
+same line, byte for byte. Merge 5049459 brings it in, so `scripts/check-mirror.ts` is identical to int and is not in this PR's diff.
+This cook makes no fourth check edit. The text below is kept as the record.
 
 Deep verify at a3f3855 (https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/46204972891, shard 4, 00:19 UTC Nov 29) failed only
 `FAIL ended: /gig/live lists a gig ended today for its lineup` (`+ []`), twice. Cause: `scripts/check-mirror.ts:238` plans the gig

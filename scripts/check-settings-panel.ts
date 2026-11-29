@@ -1089,6 +1089,68 @@ try {
 
   const errors = await evaluate<string[]>("window.__errors ?? []");
   await check("no page errors", () => assert.deepEqual(errors, [], errors.join("; ")));
+
+  // Learn this song left the main script so check:song-import perf 1 holds with the panel in (CoS ruling, DECISIONS.md).
+  // Its code loads on the first tap of Learn by listen; these two cases stand where the sheet waits for it, as
+  // check:song-import does for Import files.
+  const LEARN = `document.querySelector(".learn[role=dialog]")`;
+  const LISTEN = `[...document.querySelectorAll("[role=dialog] .learn-row button")].find((b) => b.textContent.trim().startsWith("Learn by listen"))`;
+  const learnByListen = async () => {
+    await until(`!!document.querySelector("[aria-label='Scroll settings']")`, "the Scroll caret", 15000);
+    await evaluate(`document.querySelector("[aria-label='Scroll settings']").click()`);
+    await until(`!!__p5.button(document.querySelector("[role=dialog]"), "Learn this song")`, "the Scroll sheet");
+    await evaluate(`__p5.button(document.querySelector("[role=dialog]"), "Learn this song").click()`);
+    await until(`!!${LISTEN}`, "Learn by listen in the Learn chooser");
+    await evaluate(`${LISTEN}.click()`);
+  };
+  const learnOpens = async (what: string) => {
+    await until(`!!${LEARN}?.querySelector("button[aria-label='Listen with the mic']")`, what, 15000);
+    await evaluate(`__p5.button(${LEARN}, "Cancel").click()`);
+    await until(`!${LEARN}`, "Cancel to close Learn this song");
+  };
+
+  await check("P19 when Learn this song's code cannot load, it says why, Close returns to the song, and the next tap opens the sheet", async () => {
+    await fresh(SONG);
+    await site.send("Network.enable");
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await site.send("Network.setBlockedURLs", { urls: ["*learn-song-*.js"] });
+    try {
+      await load(SONG);
+      await until(onSong(), "the song");
+      await learnByListen();
+      const words = "Learn this song couldn't load. Check your connection and try again.";
+      await until(`(document.querySelector("[role=alertdialog]")?.textContent ?? "").includes(${js(words)})`, "the words for code that cannot load");
+      assert.equal(await evaluate<boolean>(`!!document.querySelector(".missing")`), false, "the page itself stays up");
+      await tap(`__p5.button(document.querySelector("[role=alertdialog]"), "Close")`, "Close on the note");
+      await until(`!document.querySelector("[role=alertdialog]") && location.hash === ${js(SONG)} && ${onSong()}`, "the song again");
+    } finally {
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
+    }
+    await learnByListen();
+    await learnOpens("Learn this song on the next tap");
+  });
+
+  await check("P20 when Learn this song's code is slow to arrive, it says it is opening, Close returns to the song, and the next tap opens the sheet", async () => {
+    await fresh(SONG);
+    await site.send("Network.enable");
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await site.send("Fetch.enable", { patterns: [{ urlPattern: "*learn-song-*.js", requestStage: "Request" }] });
+    try {
+      await load(SONG);
+      await until(onSong(), "the song");
+      await learnByListen();
+      await until(`(document.querySelector("[role=status]")?.textContent ?? "").includes("Opening Learn this song…")`, "a note that Learn this song is on its way");
+      assert.equal(await evaluate<boolean>(`!!${LEARN} || !!document.querySelector("[role=alertdialog]")`), false, "neither the sheet nor its couldn't-load words yet");
+      await tap(`__p5.button(document.querySelector(".song-data"), "Close")`, "Close on the note");
+      await until(`!document.querySelector(".song-data") && location.hash === ${js(SONG)} && ${onSong()}`, "the song again");
+    } finally {
+      await site.send("Fetch.disable");
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
+    }
+    await learnByListen();
+    await learnOpens("Learn this song once its code arrives");
+  });
 } finally {
   await site.close();
   await worker.dispose();

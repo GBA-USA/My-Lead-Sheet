@@ -25,7 +25,8 @@ const load = () =>
       throw error;
     },
   ));
-load();
+// A try that fails here is taken up by the first SongEditors that mounts.
+load().catch(() => undefined);
 
 /**
  * The song sheets load as their own script, so the main script keeps its size, and that script is asked for with the

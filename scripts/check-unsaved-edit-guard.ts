@@ -45,6 +45,7 @@ const CASES = [
   "7. the note fits at 360 px and 390 px: on screen, no sideways scroll, each button at least 44 px tall",
   "8. no page errors in tab A (tab B's own are checked at the end of 3a and 3b)",
   "9. the Edit sheet loads apart from the main script, so the main script keeps its size (check:song-import perf 1), and with no signal Edit still opens on the kept change",
+  "10. when the Edit sheet's script cannot load, Edit says so and Close leaves, and the next Edit once it can load opens the editor",
 ];
 
 const ACCOUNT = { userId: "u-unsaved-edit", name: "Robin Keys", handle: "robinkeys" };
@@ -452,6 +453,31 @@ if (site) {
         await cancel(A);
       } finally {
         await s.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        await s.send("Network.disable");
+      }
+    });
+
+    await check(CASES[10], async () => {
+      await openSong(id);
+      await s.send("Network.enable");
+      await s.send("Network.setBypassServiceWorker", { bypass: true });
+      await s.send("Network.setBlockedURLs", { urls: ["*/assets/song-editor-*"] });
+      try {
+        await reload(id);
+        await s.evaluate(`document.querySelector('.shell-header [aria-label="More"]').click()`);
+        await until(`!!document.querySelector("[role=menu]")`, "the More menu");
+        await tap(A, `document.querySelector("[role=menu]")`, "Edit");
+        await until(`/couldn.t load/i.test(document.querySelector("[role=alertdialog]")?.textContent ?? "")`, "the song editor's couldn't-load words");
+        assert.equal(await s.evaluate<boolean>(`!!${editor(A)}`), false, "no editor while its script cannot load");
+        await tap(A, `document.querySelector("[role=alertdialog]")`, "Close");
+        await until(`!document.querySelector("[role=alertdialog]")`, "Close leaves the couldn't-load sheet");
+        await s.send("Network.setBlockedURLs", { urls: [] });
+        await openEdit(A);
+        assert.equal(await value(A, "Title"), (await song(id)).title, "the next Edit opens the editor on the saved song");
+        await cancel(A);
+      } finally {
+        await s.send("Network.setBlockedURLs", { urls: [] });
+        await s.send("Network.setBypassServiceWorker", { bypass: false });
         await s.send("Network.disable");
       }
     });

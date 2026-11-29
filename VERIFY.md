@@ -1,6 +1,39 @@
-# VERIFY: paste-title-fallback, self-check pass 1 (head 57430c9, tests ab129c8, base f7a4716)
+# VERIFY: paste-title-fallback, self-check pass 2 (escalated retry, head 71b4e75)
 
-One pass. No P0, P1 or P2 is open. Logs are in `.verify-logs/` (gitignored).
+Pass 2 found one P2, now fixed. No P0, P1 or P2 is open. Logs are in `.verify-logs/` (gitignored).
+
+## Pass 2 finding P2-1 (fixed): the paste place's mark could not be seen
+
+- **What.** After Paste a sheet with a refused clipboard, the chart box's amber border was there in computed style (`rgb(225, 160, 30)`, 1 px). Chrome's focus ring (`outline: auto`, near black) is drawn over it, and the box always has focus in this state. A 360 px screenshot showed nothing new under the words. To the eye that is the ruled-out "a note plus focus on the chart". R20s passed because it reads `borderTopColor`, not pixels.
+- **Test first.** b424ad7 adds R21s (test only). It takes a real screenshot round the chart box before the tap, after the tap and after the paste is taken, at 360 and 390 px, with the clipboard refused and empty, and with a chart in the box and an empty box. It counts accent-coloured pixels. Red at cb75946: `0 accent pixels on an edge of 2408`.
+- **Measure corrected, thresholds unchanged.** 1c6f73b fixes two faults in R21s's own measure. The box is scrolled back on screen before the "ring goes" reading, because the taken paste scrolls the preview into view (box at y = -133). Only the 6 px band outside the box is counted, because LCD text antialiasing gave the chart's own letters 484 orange pixels. With the corrected measure and without the fix, R21s is still red: `0 accent pixels on an edge of 2408` (`t2-r21-red2.log`, 85 ok, 1 FAIL).
+- **Fix.** 71b4e75: while the box waits, an inline `outline: 2px solid var(--accent)` takes the focus ring's place (1d17bf5 dropped the 2 px offset; the ring still sits in the band outside the box). R21s, R20s, case 20 and `check:new-song` 2b are green.
+
+## Pass 2 finding P2-2 (fixed, caused by the P2-1 fix): perf 1 size budget
+
+- **What.** `check:song-import` perf 1 needs the main script within 15 KB gzipped of fcffb43, which is 242.3 KB. Base f7a4716 is 242.19 KB and pass 1's head was 242.300 KB, exactly at the line. 71b4e75's outline made it 242.327 KB: `FAIL perf 1 ... 242.33 KB is within 242.3 KB` (`cycle2-1-check:song-import.log`).
+- **Fix.** 1d17bf5 brings it to 242.299 KB. The ring loses its offset. The waiting box keeps the usual placeholder, because the bold words right above it say where to paste. The words now read "Paste your sheet into the box. The app could not read what you copied. Press Ctrl+V, or touch and hold the box." No check asserts the dropped words.
+- **Left for the runner.** The margin is about 1 byte. The base already uses 14.89 KB of the 15 KB, so the next cook that adds to the main script will trip perf 1 whatever it does.
+
+## Pass 2: three runs in a row at 1d17bf5 (`cycle3.tsv`)
+
+| check | run 1 | run 2 | run 3 |
+| build | 0 | 0 | 0 |
+| check:song-paste | 0 (86 ok) | 0 (86 ok) | 0 (86 ok) |
+| check:new-song | 0 | 0 | 0 |
+| check:song-import | 1 (perf 2 only, 11738 ms) | 1 (perf 2 only, 6874 ms) | 1 (perf 2 only, 8095 ms) |
+| check:portable | 0 | 0 | 0 |
+| check:one-copy | 0 | 0 | 0 |
+| check:song-start (extra) | 0 | 0 | 0 |
+
+In each song-import run, perf 1 is ok at 242.30 KB and 60 cases pass. There is no lint script in package.json.
+
+## Pass 2 re-checks of pass 1
+
+- **Title fallback edge cases** (`readPaste`, this pass): title plus artist with no blank gives `Harbor Lights` (the first left-out line wins). The C7 line over a section, and over an artist line and chords, gives `QA TEST C7R Paste Title`. `"   Song 42   "` over chords gives `Song 42`. A sung line, `Capo 2`, a chord row first and a section label first give no title. `{title: Real Name}` still wins over a title line.
+- **`check:song-import` perf 2, re-run in this pass.** Head 6857 ms. Base f7a4716 (both src files swapped back, then restored) 7248 ms, the same single FAIL, 60 ok. `readPaste` is called once per file (`draftOf` in the pile reducer, `src/song-import.ts:332`). 100 calls take 18.6 ms in Node, about 75 ms at 4x, so the files this cook owns cannot bring 6.9 s under 5 s. The machine: i7-8550U, on AC at 99%, Balanced plan, CPU load 11%. The memory notes record this case red on this laptop at a CI-green head (PR #136).
+
+# Pass 1 (head 57430c9, tests ab129c8, base f7a4716)
 
 ## Red on the base, green on this head
 

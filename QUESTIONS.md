@@ -1,4 +1,9 @@
-# unsaved-edit-guard: 2026-11-29: two files outside the brief's owned list (note for the owner, not blocking)
+# unsaved-edit-guard: 2026-11-29: one file outside the brief's owned list (note for the owner, not blocking)
+
+**Update.** Item 2 is gone: the note's style now lives in `src/song-editor.tsx` (owned) as inline styles, and
+`src/song-editor.css` is back to the base. Only item 1, `src/data-kinds.ts`, is still outside the list. The question is now
+only about that file.
+
 
 The brief owns `src/song-editor.tsx`, a helper next to it (`src/editor-draft.ts`), `src/storage.ts` for a key helper, the
 check and its `package.json` line, and allows a one-line hook in `src/App.tsx` (used: `owner={owner}` on the existing

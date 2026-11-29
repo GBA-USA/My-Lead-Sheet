@@ -4,7 +4,7 @@ DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/unsaved-edit-gu
 REJECTED: redoing `p3-save-on-exit` (version dialog untouched); a new cloud sync; merging two charts; `beforeunload` as the main guard; reading the account mark a second way inside the editor (App passes `owner` on its existing line instead).
 DONE MEANS: met. Against the base `src/`, B4 (1, 2, 5, 6, 7) fails on silent loss and B5 (3a, 3b) on a silent overwrite; on this head all 9 cases pass. No false warn (4) passes on both. `npm run build`, `check:unsaved-edit-guard`, `check:portable` and `check:one-copy` exit 0 three runs in a row; `check:song-paste`, `check:new-song`, `check:save-model`, `check:privacy` and `check:storage` exit 0. No lint script. VERIFY.md line 1 is `VERDICT: PASS` from a fresh Opus judge (pass 2, after d78db00 fixed pass 1's one P2: an account's edit copied to the signed-out key on an account change with Edit open). The only test edit after commit 1 is de946a3, authorized by the CoS ruling on cases 5 and 6 (DECISIONS.md).
 SOURCE: DataMuse report `mls-battery-chaos-datamuse-2026-11-29.md` (B4, B5, A9), Nov 29 2026; Terry t827u; `src/song-editor.tsx`; `src/song-version.ts` (pattern only); CoS ruling 2026-11-29 (`state/brief-unsaved-edit-guard-resume.md`).
-NEEDS TERRY: none. For the CoS, not blocking: QUESTIONS.md asks to keep `src/data-kinds.ts` (required by `check:privacy`) and `src/song-editor.css` (the note's style), which the brief's owned list does not name.
+NEEDS TERRY: none. For the CoS, not blocking: QUESTIONS.md asks to keep `src/data-kinds.ts` (one entry; `check:privacy` exits 1 without it), the one file outside the brief's owned list. The note's style moved into `src/song-editor.tsx` (4866b3f), so `src/song-editor.css` is unchanged.
 STATUS: Done on `cook/unsaved-edit-guard`, committed, not pushed. This session's goal forbids a push, so the resume brief's push and PR steps are left to the runner. The two judges ran as headless `claude -p --model claude-opus-5-5` sessions with read-only tools.
 
 ## unsaved-edit-guard: commits and results (Nov 29 2026)
@@ -24,7 +24,10 @@ STATUS: Done on `cook/unsaved-edit-guard`, committed, not pushed. This session's
 6. `76540b8` VERIFY.md (self-check) and this report.
 7. `d78db00` judge pass 1's P2: `useKeptEdit` pins the key it opened for, so an account change with Edit open never
    writes the edit under the new owner's key. Scratch Chrome probe in `.verify-logs/ueg/probe/` (not committed).
-8. The last commit: VERIFY.md (`VERDICT: PASS`, judge pass 2) and this report, HANDOFF in its body.
+8. `f3dde5e`, `4068325`, `de0291a` VERIFY.md (`VERDICT: PASS`, judge pass 2, the bite proof by revert) and this report.
+9. `4866b3f` the note's style moves from `src/song-editor.css` into `src/song-editor.tsx` (owned), same values; the
+   stylesheet is back to the base. Three green rounds after it.
+10. The last commit: QUESTIONS.md, VERIFY.md and this report, HANDOFF in its body.
 
 After d78db00: three more rounds of build, `check:unsaved-edit-guard` (9 ok), `check:portable`, `check:one-copy`, every
 one exit 0; `check:song-paste`, `check:new-song`, `check:save-model`, `check:privacy`, `check:storage` exit 0.

@@ -20,7 +20,11 @@ The panel cannot route one Escape to the sheet alone from `src/settings.tsx`: bo
 the rest do not), and should that be its own brief? It changes every screen that mounts two `useEscape` callers at once,
 such as a note form under the stage panel, so it needs its own check.
 
-# p5-settings-panel: 2026-11-29: check:song-import "perf 1", the main script cap, crossed by the Settings panel
+# p5-settings-panel: 2026-11-29: check:song-import "perf 1", the main script cap, crossed by the Settings panel (ANSWERED 2026-11-29 by CoS)
+
+**Answer (CoS, 2026-11-29 11:05 AM ET):** NO to moving the baseline, raising the 15 KB budget, or landing red. YES to
+code-splitting the app's main script, to at most 241.3 KB gzipped measured as perf 1 measures it. Applied in
+DECISIONS.md "perf 1": Learn this song now loads on the first tap of Learn by listen.
 
 **Blocks check:song-import, which is not on this brief's list. It will read red in the Linux deep verify.** The case reads
 `perf 1. the main script stays within 15 KB gzipped of the branch point: 243.67 KB is within 242.3 KB`. Its cap is fixed:

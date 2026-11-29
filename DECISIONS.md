@@ -1,5 +1,36 @@
 # p5-settings-panel DECISIONS
 
+## 2026-11-29 11:05 AM ET  -  CoS ruling on check:song-import "perf 1" (QUESTIONS.md, stamped ANSWERED 2026-11-29 by CoS)
+
+**Ruling.** NO to moving `MAIN_BASELINE_KB` (227.3), raising the +15 KB budget, or landing red. YES to code-splitting the
+app's main script. Target: the main script at most 241.3 KB gzipped (1 KB under the 242.3 KB cap), measured as perf 1
+measures it (`vite build`, the one `assets/index-*.js`, Node `gzipSync`). Pick the least risky split: first choice is
+code used only after a user action that is not the offline-open path; a lazy Settings panel only if P12 and every
+check:settings-panel case stay green.
+
+**How this cook applied it.**
+
+- Measured on this branch merged with origin/mls-int-20261113 5138f31 (merge f6f57bd): main 243.77 KB.
+- The ruling's example, the song-import readers, is already split: `src/import-read.ts` is imported only by
+  `src/song-import.tsx`, which `src/song-editor.tsx` loads through `lazySheet`, so the readers ship in the 11.3 KB
+  `song-import-*.js` chunk and moving them saves 0 KB.
+- Each module's exclusive share of main (what leaves main if only that module goes lazy), gzipped:
+  `qr-svg` 12.6 (three synchronous render sites in codes, guest-pass and sync-bandmate), `song-editor` 16.4 (mounted on
+  every song), `learn-song` 7.4, `settings` 5.0 (shares the door, its `pushed` flag and CSS with first paint; P12 opens it
+  offline right after load, P13 reads it the moment the door is tapped).
+- Chosen: `LearnSong` (Learn this song, opened only by Learn by listen). It has one mount (`src/App.tsx`), an `onClose`
+  that fits `lazySheet` as is, no effect that needs the tap's user gesture (the mic is asked by its own button), and no
+  check opens it offline. `learn.css` stays in main because `src/cues.tsx` imports it too.
+- New `src/learn-sheet.tsx` wraps it with `lazySheet`, with the same opening and couldn't-load note as Import files;
+  `src/App.tsx` changes one import line.
+- Result: main 238.29 KB (-5.48 KB), with a new `learn-song-*.js` chunk of 6.57 KB. `dist/sw.js` `BUILD.files` lists the
+  chunk, so the service worker precaches it with every other built file.
+- check:song-import is not edited (not an owned file; perf 1 and its numbers are unchanged). The new branches are
+  tested in this brief's own check, check:settings-panel, as P19 and P20, copying check:song-import's Import files
+  cases: P19 blocks `learn-song-*.js` and needs "Learn this song couldn't load…", Close back to the song, and the next
+  tap opening the real sheet; P20 holds the chunk and needs "Opening Learn this song…", Close back to the song, and the
+  real sheet once the code arrives.
+
 ## 2026-11-29 4:50 AM ET  -  CoS ruling on the four p5-settings-panel asks in QUESTIONS.md
 
 Recorded in this file 2026-11-29. Each matching QUESTIONS.md entry is stamped ANSWERED 2026-11-29 by CoS.

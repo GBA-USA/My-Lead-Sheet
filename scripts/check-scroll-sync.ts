@@ -142,8 +142,18 @@ class Sheet {
     this.clientHeight = clientHeight;
     this.scrollHeight = scrollHeight;
   }
-  addEventListener() {}
-  removeEventListener() {}
+  listeners = new Map<string, () => void>();
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, listener);
+  }
+  removeEventListener(type: string) {
+    this.listeners.delete(type);
+  }
+  /** The player moves the sheet: the browser sets scrollTop, then fires scroll. */
+  handScroll(top: number) {
+    this.scrollTop = top;
+    this.listeners.get("scroll")?.();
+  }
 }
 
 /** Runs the app's scroll over a laid-out chart and records where the reading line is, in chart px, every frame. */
@@ -161,7 +171,7 @@ function perform(app: App, motion: ReturnType<Timing["scrollMotion"]>, song: Son
     cancel();
   });
   const run = (seconds: number) => play(seconds, () => seen.push({ t: (now - started) / 1000, top: sheet.scrollTop, clock: clock.current }));
-  return { chart, sheet, ref, clock, stops, seen, run, cancel };
+  return { chart, sheet, ref, clock, stops, seen, run, cancel, elapsed: () => (now - started) / 1000 };
 }
 
 /** When the reading line (the sheet's middle) first reaches `y`, in seconds since Scroll On. */
@@ -512,6 +522,88 @@ test("a learned song (Learn timings) keeps following its learned marks", () => {
   const want = start + (end - start) * 0.3;
   assert(Math.abs(held.sheet.scrollTop - want) < 1, `a taught version with a tempo map holds where its marks hold (${held.sheet.scrollTop.toFixed(1)} px, want ${want.toFixed(1)} px)`);
   held.cancel();
+});
+
+test("a hand scroll, a still press and a drag keep a sung or learned scroll on, and it goes on from the new top at the song's pace", () => {
+  const clientHeight = 700;
+  const center = clientHeight / 2;
+  const wrong: string[] = [];
+  type Run = ReturnType<typeof perform>;
+  /** Seconds until the reading line, `line` px down the view, reaches chart px `y`. */
+  const until = (run: Run, line: number, y: number, seconds: number) => {
+    const at = run.elapsed();
+    run.run(seconds);
+    const frame = run.seen.find((each) => each.t > at && each.top + line >= y);
+    return frame ? frame.t - at : Infinity;
+  };
+  const still = (run: Run, label: string) => {
+    const grabbed = run.sheet.scrollTop;
+    run.sheet.listeners.get("pointerdown")?.();
+    run.run(1);
+    if (run.sheet.scrollTop !== grabbed) wrong.push(`${label}: a still press moved it ${(run.sheet.scrollTop - grabbed).toFixed(2)} px`);
+    run.sheet.listeners.get("pointerup")?.();
+  };
+  const drag = (run: Run, label: string, top: number) => {
+    run.sheet.listeners.get("pointerdown")?.();
+    run.sheet.handScroll(top);
+    run.run(1);
+    if (run.sheet.scrollTop !== top) wrong.push(`${label}: under the finger it sat at ${run.sheet.scrollTop.toFixed(1)}, want ${top.toFixed(1)}`);
+    run.sheet.listeners.get("pointerup")?.();
+  };
+
+  const lines = expectedLines(FIRE_AWAY);
+  const sungMotion = app.scrollMotion(fireAway, null, null, 116, 100);
+  assert(sungMotion.kind === "timed" && sungMotion.sung, "Fire Away plays its sung pace");
+  const sung = perform(app, sungMotion, fireAway, clientHeight);
+  sung.run(10);
+  const midOf = (i: number) => {
+    const box = sung.chart.boxes.find((each) => each.section === lines[i].section && each.line === lines[i].line)!;
+    return (box.top + box.bottom) / 2;
+  };
+  const sungFrom = (label: string, i: number, move: () => void) => {
+    move();
+    const want = lines[i + 1].mid - lines[i].mid;
+    const took = until(sung, center, midOf(i + 1), want + 5);
+    if (Math.abs(took - want) > beat) wrong.push(`sung ${label}: the next line reached the middle after ${took.toFixed(2)} s, want ${want.toFixed(2)} s`);
+  };
+  sungFrom("hand scroll", 9, () => sung.sheet.handScroll(midOf(9) - center));
+  sungFrom("still press", 10, () => {
+    sung.sheet.handScroll(midOf(10) - center);
+    still(sung, "sung");
+  });
+  sungFrom("drag", 3, () => drag(sung, "sung", midOf(3) - center));
+  if (sung.stops.length) wrong.push(`sung stops ${JSON.stringify(sung.stops)}`);
+  sung.cancel();
+
+  const sectionsAt = [3, 15, 27, 39, 64, 76, 88, 120];
+  const version = {
+    name: "V1",
+    bpm: 116,
+    marks: [{ at: 0, progress: 0 }, { at: 150, progress: 1 }],
+    learned: { beatsPerBar: 3, downbeat: 3 * beat, beats: [], sections: fireAway.body.map((section, i) => ({ heading: section.heading, at: sectionsAt[i] })), vocals: [] },
+  };
+  const learnedMotion = app.scrollMotion(fireAway, version, null, 116, 100);
+  assert(learnedMotion.kind === "learned", `a learned version plays by its headings (${learnedMotion.kind})`);
+  const chart = layOut(fireAway, 1200);
+  const headings = chart.laid.map((section) => section.heading.top);
+  const learned = perform(app, learnedMotion, fireAway, clientHeight, () => [...headings, chart.chartBottom].map((top) => top - app.READING_LINE));
+  learned.run(10);
+  const learnedFrom = (label: string, i: number, move: () => void) => {
+    move();
+    const want = sectionsAt[i + 1] - sectionsAt[i];
+    const took = until(learned, app.READING_LINE, headings[i + 1], want + 5);
+    if (Math.abs(took - want) > 0.1) wrong.push(`learned ${label}: the next heading reached the reading line after ${took.toFixed(2)} s, want ${want.toFixed(2)} s`);
+  };
+  learnedFrom("hand scroll", 4, () => learned.sheet.handScroll(headings[4] - app.READING_LINE));
+  learnedFrom("still press", 5, () => {
+    learned.sheet.handScroll(headings[5] - app.READING_LINE);
+    still(learned, "learned");
+  });
+  learnedFrom("drag", 1, () => drag(learned, "learned", headings[1] - app.READING_LINE));
+  if (learned.stops.length) wrong.push(`learned stops ${JSON.stringify(learned.stops)}`);
+  learned.cancel();
+
+  assert(wrong.length === 0, wrong.join("; "));
 });
 
 test("the live speed stays out of a Learn take: at 110%, a take's clock still runs on the song's time", () => {

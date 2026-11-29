@@ -273,6 +273,36 @@ for (const missing of [take, half]) {
 const noRuntime = { ...chain, officialRuntimeSec: null };
 check(app.scrollMotion(noRuntime, null, null, 78, 100).kind === "pace", "a song with a BPM but no runtime keeps the old page speed");
 
+{
+  const speed = app.scrollPixelsPerSecond(78, 100);
+  const run = scroller(app, app.scrollMotion(noRuntime, null, null, 78, 100), 1500);
+  const moves: string[] = [];
+  const onFor = (label: string, from: number) => {
+    play(1);
+    const moved = run.sheet.scrollTop - from;
+    if (!near(moved, speed, speed / 60 + 0.05)) moves.push(`${label} moved ${moved.toFixed(2)} px in 1 s`);
+  };
+  onFor("before the hand scroll", 1500);
+  run.sheet.scrollTop = 2600;
+  onFor("from the hand-scrolled top", 2600);
+  run.sheet.listeners.get("pointerdown")?.();
+  const grabbed = run.sheet.scrollTop;
+  play(1);
+  if (run.sheet.scrollTop !== grabbed) moves.push(`a still press moved it ${(run.sheet.scrollTop - grabbed).toFixed(2)} px`);
+  run.sheet.listeners.get("pointerup")?.();
+  onFor("after the still press", grabbed);
+  run.sheet.listeners.get("pointerdown")?.();
+  run.sheet.scrollTop = 600;
+  play(0.5);
+  if (run.sheet.scrollTop !== 600) moves.push(`under the finger it sat at ${run.sheet.scrollTop.toFixed(2)}, want 600`);
+  run.sheet.listeners.get("pointerup")?.();
+  onFor("after the drag and lift", 600);
+  check(
+    run.stops.length === 0 && moves.length === 0,
+    `D8 page speed (no runtime) keeps Scroll on through a hand scroll, a still press and a drag, and goes on from the new top at ${speed.toFixed(2)} px/s (stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}${moves.length ? `; ${moves.join("; ")}` : ""})`,
+  );
+}
+
 let saved: ReturnType<App["finishTake"]>;
 {
   const even = app.evenPlan(chain)!;

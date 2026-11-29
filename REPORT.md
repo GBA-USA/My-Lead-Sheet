@@ -48,6 +48,19 @@ Not done yet, waiting on the ruling: three green runs in a row and VERIFY.md sel
 The p3 version dialog is unchanged: no edit to `src/song-version.ts`, `src/version-exit.tsx` or `src/teach.tsx`.
 The pstack poteto-mode skill could not be loaded (it allows user invocation only), so this session followed the brief directly.
 
+### Escalated retry, Nov 29 2026 (after cook exit 7, G1-goal-impossible)
+
+The retry found the work done and committed at ff8c4b4, so it did not rebuild anything. The likely cause of exit 7 is the
+goal's "only files the brief needs" rule. `src/data-kinds.ts` (one entry) is outside the owned list. It is needed anyway:
+`check:privacy` exits 1 without it, and the brief says existing checks must still pass. The open QUESTIONS.md item about it
+does not block. The retry re-ran everything at ff8c4b4 (logs in `.verify-logs/ueg3/`):
+- Three rounds of `npm run build`, `check:unsaved-edit-guard` (9 ok), `check:portable` and `check:one-copy`. Every run exited 0.
+- Bite proof, with base `src/` and this head's check: exit 1. Cases 1, 2, 3a, 3b, 5, 6 and 7 FAIL. Cases 4 (no false warn)
+  and 8 pass. `src/` was then restored from HEAD.
+- `check:song-paste`, `check:save-model`, `check:new-song`, `check:privacy` and `check:storage`: each exited 0.
+- There is no diff in `src/version-exit.tsx`, `src/teach.tsx` or `src/song-version.ts`. `src/App.tsx` is 488 lines. There
+  is no lint script.
+
 ## HANDOFF
 GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.

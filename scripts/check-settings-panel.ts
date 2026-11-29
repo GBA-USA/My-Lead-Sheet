@@ -941,7 +941,7 @@ try {
       await until(`!!${gigView}?.querySelector(".gig-count")`, "tonight's set on Sam's phone", 15000);
     }
     await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Sam's strip", 40000);
+    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Sam's strip", 15000);
     await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Join gig").click()`);
     for (const end = Date.now() + 15000; Date.now() < end; await sleep(150)) {
       if (await evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);

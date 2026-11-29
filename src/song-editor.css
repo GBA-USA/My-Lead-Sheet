@@ -279,3 +279,34 @@
   font-weight: 700;
   font-size: 15px;
 }
+
+/* A change left in Edit and not saved, over the song page until the player keeps editing or discards it. */
+.song-kept {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 12px;
+  box-sizing: border-box;
+  border: var(--control-border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: 0 4px 16px var(--shadow);
+}
+
+.song-kept p {
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.song-kept .is-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}

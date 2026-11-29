@@ -707,8 +707,8 @@ export function removeOwnSong(id: number): boolean {
     if (entry.item.songIds.includes(id)) changes.set(key, JSON.stringify({ ...entry, item: { ...entry.item, songIds: entry.item.songIds.filter((each) => each !== id) } }));
   }
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return false;
-  const draft = `${SONG_DRAFT_KEY}.${id}`;
-  const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => key === draft || key.startsWith(`${draft}.`))];
+  const drafts = [`${SONG_DRAFT_KEY}.${id}`, `${EDIT_DRAFT_KEY}.${id}`];
+  const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => drafts.some((draft) => key === draft || key.startsWith(`${draft}.`)))];
   for (const key of keys) removeRaw(key);
   removeSongTextSize(String(id));
   storageChanged();
@@ -901,6 +901,10 @@ export const SONG_DATA_KEY = "leadSheetsSongData";
 export const SCROLL_VERSIONS_KEY = "leadSheetsScrollVersions";
 /** Per-song changes not yet saved: the signed-out player's under `leadSheetsSongDraft.<ref key>`, an account's under `leadSheetsSongDraft.<ref key>.<account id>`. */
 export const SONG_DRAFT_KEY = "leadSheetsSongDraft";
+/** An own song's Edit form not yet saved: the signed-out player's under `leadSheetsEditDraft.<song id>`, an account's under `leadSheetsEditDraft.<song id>.<account id>`. */
+export const EDIT_DRAFT_KEY = "leadSheetsEditDraft";
+
+export const editDraftKey = (owner: string | null, ref: SongRef) => `${EDIT_DRAFT_KEY}.${refKey(ref)}${owner === null ? "" : `.${owner}`}`;
 
 function isPositive(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;

@@ -361,7 +361,7 @@ export function App() {
         />
       ) : null}
 
-      <SongEditors editing={editing} song={activeSong} songs={stored.songs} userId={account?.userId ?? null} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
+      <SongEditors editing={editing} song={activeSong} songs={stored.songs} userId={account?.userId ?? null} owner={owner} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
 
       {accountOpen ? (
         <AccountSheet

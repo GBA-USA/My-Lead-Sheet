@@ -1,3 +1,42 @@
+# p5-settings-panel resume 2: perf 1 code split (CoS ruling 2026-11-29 11:05 AM ET), cook's account, not a verdict
+
+Heads: merge f6f57bd (origin/mls-int-20261113 5138f31 in, VERIFY.md resolved by keeping both sides, 0 lines in neither
+parent), b187462 (split), da94e7c (P19 and P20, check:song-import back to the base file), 77ed9a8 (QUESTIONS.md stamp and DECISIONS.md).
+Laptop Edge as CHROME. Logs in `.verify-logs/split/` (gitignored).
+
+**Main script, measured as perf 1 measures it** (`vite build`, the one `assets/index-*.js`, Node `gzipSync`, KB = bytes/1000):
+
+| Tree | Main script KB gzipped | perf 1 (cap 242.3, CoS target 241.3) |
+|---|---|---|
+| f6f57bd (merge, before the split) | 243.77 | FAIL `243.77 KB is within 242.3 KB` (`before/song-import.log`) |
+| 77ed9a8 (after) | 238.29 (-5.48) | ok (`done2/song-import.log`) |
+
+New chunk `assets/learn-song-*.js`, 6.57 KB gzipped. `MAIN_BASELINE_KB`, the +15 budget and perf 1 are unchanged:
+`git diff origin/mls-int-20261113 HEAD -- scripts/check-song-import.ts` is empty.
+
+**What moved, and why that one** (DECISIONS.md has the table): the ruling's example, the import readers, was already lazy
+(`src/import-read.ts` is imported only by the lazy `src/song-import.tsx`, 0 KB to gain). The exclusive share of main per
+module (`split/excl.mjs`) put Learn this song (`src/learn-song.tsx` + `learn-input.ts`, 7.4 KB) as the cut used only after a tap,
+with one mount, an `onClose`, no mount effect that needs the tap's gesture, and no check that opens it offline. The
+Settings panel was not split (P12 opens it offline right after load, P13 reads it on the tap). `src/learn-sheet.tsx`
+(new) wraps it with `lazySheet` and the Import files note shape; `src/App.tsx` changes one import (481 lines, base 488, G1 holds).
+
+**Precache:** `split/precache.mjs` reads `dist/sw.js` `BUILD.files` (53 files): all 6 built JS files, `learn-song-Zgv8vGOC.js`
+included, are precached, exit 0. `public/sw.js:36` serves from that cache first.
+
+**Checks at 77ed9a8 (exit codes):** npm run build 0; check:song-import 0 (61 ok: perf 1, X12); check:settings-panel 0, 0, 0 three
+runs in a row (33 ok each: P12, P19, P20); check:portable 0; check:one-copy 0; check:screens 0 (these three rerun at 77ed9a8); check:new-song 0; check:routes 0;
+check:bar 0; check:heard 0 (both open Learn by listen in the real app). check:ux-sheet-controls-save 1 under the path shim
+(36 ok), whose only FAILs are the two known Windows first-chord pins (112.00 against 109.59 at 390, 124.00 against 121.59 at
+1280) the brief names as red at base; its Learn by listen steps pass. No lint script in package.json.
+check:settings-panel ran before P19/P20 existed too (done1, exit 0); check:new-song, routes, screens, bar, heard ran at b187462, same src.
+
+**Fail before:** scratch tree = HEAD with only `src/App.tsx` back to `from "./learn-song"` (`before/`): P19 FAIL "timed out
+waiting for the words for code that cannot load", P20 FAIL "timed out waiting for a note that Learn this song is on its way",
+perf 1 FAIL at 243.77 KB. (R1 also fails there only because the scratch tree has no git for its `git show`.)
+
+**EDGE-CASES.md:** EC-36 appended with bash `>>`; the old file is a byte prefix of the new one, no CR (`split/EDGE-CASES.before.md`).
+
 VERDICT: FAIL
 P2 | CLASS=other | scripts/check-song-import.ts:930 | Carried, still unruled. dist/assets/index-BiVb2zwT.js was built after fe8cc42, and its src is the same as at 53f1168. It gzips to 243.77 KB, over perf 1's cap of 242.3 KB (MAIN_BASELINE_KB 227.3 + 15). origin/mls-int-20261113 is still f7a4716. DECISIONS.md, briefs/ref/DECISIONS-plan5.md and QUESTIONS.md:23 hold no ruling (the question there is still open). A ruling that needs no code change clears this line with no reruns.
 Nits:

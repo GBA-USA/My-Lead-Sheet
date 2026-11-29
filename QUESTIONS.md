@@ -1,3 +1,13 @@
+# song-paste-regression: 2026-11-29: a case for a sparse lyric line with no chord of its own (note, not blocking)
+
+Judge pass 2 (P2-1) found that `sparseOf` in src/song-paste.ts wrote a lyric line that opens with a capital and has no
+chord of its own (for example `G / Harbor lamps / burning low / Every night / C / Carry me / home`, with blank lines
+between) as an empty chord row over its words. The empty row read as a blank, so the stanza split into Verse 1 and
+Verse 2. f9c8ca2 fixes it: such a line now goes alone as a lyric line. The probe `.verify-logs/r3s/probe/p2-1.mjs` reads
+one section of 3 lines, and its re-read is stable. The resume brief allows no new cases beyond the R3s edit, so no
+committed case pins this. Proposed follow-up: a check:song-paste case with that paste, expecting one section,
+`said` `["Harbor lamps burning low", "Every night", "Carry me home"]`, with G over Harbor and C over Carry.
+
 # song-paste-regression: 2026-11-29: R3s reads a wrapped sung line as two lines (ANSWERED 2026-11-29 by CoS)
 
 **ANSWERED 2026-11-29 by CoS.** Ruling 5:30 AM ET: YES, apply the proposed test-only fix. Done in b61f16c. R3s now

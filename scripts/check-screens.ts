@@ -73,7 +73,7 @@ for (const hash of routes) {
   const html = render(hash);
   check(count(html, /<h1[ >]/) === 1, `${hash} has exactly one h1 (found ${count(html, /<h1[ >]/)})`);
   const tabs = attrs(html, /<a [^>]*role="tab"[^>]*>/g);
-  if (hash.startsWith("#/live") || hash.startsWith("#/gig") || hash.startsWith("#/settings") || hash.startsWith("#/messages")) {
+  if (hash.startsWith("#/live") || hash.startsWith("#/gig") || hash.startsWith("#/messages")) {
     check(tabs.length === 0, `${hash} shows no tabs`);
     continue;
   }

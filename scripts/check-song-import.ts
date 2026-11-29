@@ -1981,6 +1981,69 @@ if (site) {
       await app.until(`!!${sheet} && !!${button("Choose files", sheet)}`, "the sheet once its code arrives", 15000);
       await closeImport();
     });
+
+    // Learn this song is the other sheet whose code left the main script for perf 1: Learn by listen loads it.
+    const learn = `document.querySelector(".learn[role=dialog]")`;
+    const learnBy = `[...document.querySelectorAll("[role=dialog] .learn-row button")].find((b) => b.textContent.trim().startsWith("Learn by listen"))`;
+    const learnByListen = async () => {
+      await s.evaluate(`location.hash = "#/song/1"`);
+      await app.until(`!!document.querySelector("[aria-label='Scroll settings']")`, "the Scroll caret on Fire Away", 10000);
+      await s.evaluate(`document.querySelector("[aria-label='Scroll settings']").click()`);
+      await app.until(`!!${button("Learn this song", `document.querySelector("[role=dialog]")`)}`, "the Scroll sheet", 5000);
+      await s.evaluate(`${button("Learn this song", `document.querySelector("[role=dialog]")`)}.click()`);
+      await app.until(`!!${learnBy}`, "Learn by listen in the Learn chooser", 5000);
+      await s.evaluate(`${learnBy}.click()`);
+    };
+    const learnWays = async (what: string) => {
+      await app.until(`!!${learn}?.querySelector("button[aria-label='Listen with the mic']")`, what, 15000);
+      await s.evaluate(`${button("Cancel", learn)}.click()`);
+      await app.until(`!${learn}`, "Cancel closes Learn this song", 5000);
+    };
+
+    await check("screen. when Learn this song's code cannot load, it says why and Close returns to the song, and the next tap opens the sheet", async () => {
+      await s.send("Network.enable");
+      await s.send("Network.setBypassServiceWorker", { bypass: true });
+      await s.send("Network.setBlockedURLs", { urls: ["*learn-song-*.js"] });
+      try {
+        await s.evaluate(`location.hash = "#/songs"`);
+        await s.send("Page.reload");
+        await app.library();
+        await learnByListen();
+        const words = "Learn this song couldn't load. Check your connection and try again.";
+        await app.until(`(document.querySelector("[role=alertdialog]")?.textContent ?? "").includes(${js(words)})`, "the words for code that cannot load", 8000);
+        assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".missing")`), false, "the page itself stays up");
+        await s.evaluate(`${button("Close", `document.querySelector("[role=alertdialog]")`)}.click()`);
+        await app.until(`!document.querySelector("[role=alertdialog]") && location.hash === "#/song/1"`, "the song again", 5000);
+      } finally {
+        await s.send("Network.setBlockedURLs", { urls: [] });
+        await s.send("Network.setBypassServiceWorker", { bypass: false });
+      }
+      await learnByListen();
+      await learnWays("Learn this song on the next tap");
+    });
+
+    await check("screen. when Learn this song's code is slow to arrive, it says it is opening, Close returns to the song, and the next tap opens the sheet", async () => {
+      await s.send("Network.enable");
+      await s.send("Network.setBypassServiceWorker", { bypass: true });
+      await s.send("Fetch.enable", { patterns: [{ urlPattern: "*learn-song-*.js", requestStage: "Request" }] });
+      try {
+        await s.evaluate(`location.hash = "#/songs"`);
+        await s.send("Page.reload");
+        await app.library();
+        await learnByListen();
+        const words = "Opening Learn this song…";
+        await app.until(`(document.querySelector("[role=status]")?.textContent ?? "").includes(${js(words)})`, "a note that Learn this song is on its way", 5000);
+        assert.equal(await s.evaluate<boolean>(`!!${learn} || !!document.querySelector("[role=alertdialog]")`), false, "neither the sheet nor its couldn't-load words yet");
+        const close = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Close" && b.closest(".song-data"))`;
+        await s.evaluate(`${close}.click()`);
+        await app.until(`!document.querySelector(".song-data") && location.hash === "#/song/1"`, "Close leaves the note for the song", 5000);
+      } finally {
+        await s.send("Fetch.disable");
+        await s.send("Network.setBypassServiceWorker", { bypass: false });
+      }
+      await learnByListen();
+      await learnWays("Learn this song once its code arrives");
+    });
   } finally {
     await s.close();
   }

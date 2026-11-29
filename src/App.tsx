@@ -14,7 +14,7 @@ import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live.tsx";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestPassSheet } from "./guest-pass";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
-import { LearnSong } from "./learn-song";
+import { LearnSong } from "./learn-sheet";
 import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { initialMetronomeBpm } from "./metronome";

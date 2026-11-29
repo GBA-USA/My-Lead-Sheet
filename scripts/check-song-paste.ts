@@ -1914,6 +1914,10 @@ if (site) {
     /** Each section's heading and sung lines, as `reading` gives them. */
     const headsAndLines = (want: { heading: string; said: (string | undefined)[] }[]) => want.map((section) => ({ heading: section.heading, lines: section.said }));
     const asDrawn = (all: Shown[]) => all.map((section) => ({ heading: section.heading, lines: section.lines }));
+    /** Each section's heading and its whole sung text on single spaces: the sheet wraps a line past its columns by design (wrapAligned), so a drawn row is not one sung line. */
+    const oneSpaced = (text: string[]) => text.join(" ").replace(/\s+/g, " ").trim();
+    const drawnText = (all: Shown[]) => all.map((section) => ({ heading: section.heading, text: oneSpaced(section.lines) }));
+    const sungText = (want: { heading: string; said: (string | undefined)[] }[]) => want.map((section) => ({ heading: section.heading, text: oneSpaced(section.said.map((line) => line ?? "")) }));
     const sameMeaning = (all: Section[]) => all.map((section) => ({ heading: section.heading, said: said(section), chords: sung(section).map(tokens), places: places(rowsOf(section)) }));
 
     await check(SCREEN_CASES[24], async () => {
@@ -1953,15 +1957,16 @@ if (site) {
           const preview = await drawnSections(".song-editor-preview");
           assert.ok(!preview.some((section) => section.heading === "L.A."), `${what}: no L.A. heading (${js(preview.map((section) => section.heading))})`);
           assert.ok(preview.length <= want.length, `${what}: no section per fragment (${preview.length} sections)`);
-          assert.deepEqual(asDrawn(preview), headsAndLines(want), `${what}: the preview's whole lines`);
+          assert.deepEqual(drawnText(preview), sungText(want), `${what}: the preview's sections, their whole sung text`);
           assert.ok(preview.every((section) => section.chorded === section.lines.length), `${what}: every line under its chords (${js(preview)})`);
           const title = `${name} ${way}`;
           await fill("Title", title);
           const id = await saveNew();
-          assert.deepEqual(asDrawn(await drawnSections(".sheet")), headsAndLines(want), `${what}: the sheet after Save`);
+          assert.deepEqual(drawnText(await drawnSections(".sheet")), sungText(want), `${what}: the sheet after Save`);
           await reloadOn(id, title);
-          assert.deepEqual(asDrawn(await drawnSections(".sheet")), headsAndLines(want), `${what}: the sheet after a reload`);
-          assert.deepEqual(sameMeaning((await storedSong(id)).body), want, `${what}: the stored song, chords over their words`);
+          assert.deepEqual(drawnText(await drawnSections(".sheet")), sungText(want), `${what}: the sheet after a reload`);
+          // Pins whole lines: for B1 the stored song holds "Harbor lamps burning low tonight" as ONE line, G C D over it.
+          assert.deepEqual(sameMeaning((await storedSong(id)).body), want, `${what}: the stored song, whole lines and chords over their words`);
         }
       }
     });

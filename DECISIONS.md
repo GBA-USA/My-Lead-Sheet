@@ -16,6 +16,16 @@ Recorded in this file 2026-11-29. Each matching QUESTIONS.md entry is stamped AN
 - `scripts/check-settings-panel.ts` P16's `shown` also counts `color: transparent` as not shown. The cut song-header title now keeps its box and loses only its letters (`color: transparent`, not `visibility: hidden`), so `check:gig-corners` T4 can still find and tap `.shell-title` at 360 px. P16 stays a real check: M16 (both hide rules off) turns both P16 cases red.
 - `scripts/check-settings-panel.ts` `fresh()` stores `leadSheetsTextScale` = `"1"` right after its `localStorage.clear()`. This is the merge seam with p4-text-default (#141), under which a phone with no stored size opens at 1.15. It is the same setup line #141 added to `check:ux-metronome-sheet` and `check:song-info`. P5 and P14 keep every assertion word for word.
 
+# song-paste-regression DECISIONS
+
+## 2026-11-29 5:30 AM ET  -  CoS ruling on R3s
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| R3s | May R3s (`scripts/check-song-paste.ts` SCREEN_CASES[25], DataMuse B1 row) compare whole section text instead of one drawn `.pair` row per sung line? | YES, test-only. For each drawn section compare the heading exactly and `lines.join(" ")` against `said.join(" ")` (single spaces). Keep `chorded === lines.length`, the no-L.A.-heading check, the section count and the `sameMeaning(storedSong)` deepEqual. | The sheet wraps lines past its column count by design (`src/sheet.tsx` `wrapAligned`, `check:fit`), so at 360 px the 32-character B1 line draws as two rows. The stored-song deepEqual still pins it as one line. |
+
+Rejected: shortening the B1 line or fixture (it would hide the wrap), changing sheet.tsx wrapping, weakening any other case, a second parser, touching chordpro.ts. This is the only authorized change to a committed case in this cook. The Opus judge must not treat it as a P0. Applied in b61f16c.
+
 # p4-song-text-size DECISIONS
 
 ## 2026-11-28 5:30 PM ET  -  CoS ruling

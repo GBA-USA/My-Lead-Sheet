@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
 import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
@@ -391,4 +391,66 @@ export function useKeyboardInset() {
     };
   }, []);
   return inset;
+}
+
+export const HOLD_MS = 500;
+const HOLD_SLOP_PX = 10;
+/** Android fires its own long-press contextmenu near when the hold's timer does; one of the two opens. */
+const HOLD_ECHO_MS = 1000;
+
+/**
+ * A long press for a button whose tap does something else: `onHold` runs once when a press stays within 10 px for
+ * 500 ms, or on `contextmenu` (the menu key, Shift+F10, Android's long press), whose own menu it keeps shut. The click
+ * that ends a hold, or a press that moved, never reaches the button's onClick. Spread the handlers on the button.
+ */
+export function useHold<T extends HTMLElement>(onHold: () => void) {
+  const held = useRef(onHold);
+  held.current = onHold;
+  const timer = useRef(0);
+  const from = useRef<{ x: number; y: number } | null>(null);
+  const swallow = useRef(false);
+  const firedAt = useRef(-Infinity);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    timer.current = 0;
+    from.current = null;
+  };
+  const fire = () => {
+    cancel();
+    swallow.current = true;
+    firedAt.current = performance.now();
+    held.current();
+  };
+  return {
+    onPointerDown(event: ReactPointerEvent<T>) {
+      if (event.button !== 0 || from.current) return;
+      swallow.current = false;
+      from.current = { x: event.clientX, y: event.clientY };
+      timer.current = window.setTimeout(fire, HOLD_MS);
+    },
+    onPointerMove(event: ReactPointerEvent<T>) {
+      const start = from.current;
+      if (!start || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= HOLD_SLOP_PX) return;
+      cancel();
+      swallow.current = true;
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    onKeyDown() {
+      swallow.current = false;
+    },
+    onContextMenu(event: ReactMouseEvent<T>) {
+      event.preventDefault();
+      if (performance.now() - firedAt.current < HOLD_ECHO_MS) return;
+      fire();
+    },
+    onClickCapture(event: ReactMouseEvent<T>) {
+      if (!swallow.current) return;
+      swallow.current = false;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
 }

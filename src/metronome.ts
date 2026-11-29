@@ -64,20 +64,23 @@ export interface MetronomePrefs {
 
 export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound: true, syncMode: "auto", syncOffsetMs: 0, speakerDelayMs: 0 };
 
-/** Sound and Dot, the two switches Settings, the Metronome sheet and the beat pill share. Both may be off. */
+/** Metronome sound and Beat dot, the two switches Settings holds. Both may be off. */
 export type ClickPrefs = Pick<MetronomePrefs, "sound" | "indicator">;
 
-/** The beat pill's tap order (t162u): both on, sound only, dot only, both off, then round again. */
-const CLICK_CYCLE: readonly ClickPrefs[] = [
-  { sound: true, indicator: true },
-  { sound: true, indicator: false },
-  { sound: false, indicator: true },
-  { sound: false, indicator: false },
-];
+/** What the metronome on the sheet in view does. A tap moves it on in this order (Terry t494u), then round again. */
+export const METRONOME_MODES = ["off", "sound", "dot", "both"] as const;
+export type MetronomeMode = (typeof METRONOME_MODES)[number];
 
-export function nextClick({ sound, indicator }: ClickPrefs): ClickPrefs {
-  const at = CLICK_CYCLE.findIndex((each) => each.sound === sound && each.indicator === indicator);
-  return CLICK_CYCLE[(at + 1) % CLICK_CYCLE.length];
+export function nextMode(mode: MetronomeMode): MetronomeMode {
+  return METRONOME_MODES[(METRONOME_MODES.indexOf(mode) + 1) % METRONOME_MODES.length];
+}
+
+export function modeOf({ sound, indicator }: ClickPrefs): MetronomeMode {
+  return sound ? (indicator ? "both" : "sound") : indicator ? "dot" : "off";
+}
+
+export function clickOf(mode: MetronomeMode): ClickPrefs {
+  return { sound: mode === "sound" || mode === "both", indicator: mode === "dot" || mode === "both" };
 }
 
 /**

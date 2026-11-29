@@ -21,8 +21,31 @@ export type Route =
 
 const ID = "([\\w-]+)";
 
+const LAYER = "/settings";
+const layered = (raw: string) => raw.startsWith(`${LAYER}/`) && !/^\/?(\?|$)/.test(raw.slice(LAYER.length));
+
+/**
+ * The address of the screen under the Settings panel when `hash` opens it, else null. `#/settings/<address>` opens it
+ * over any screen; `#/settings` and `#/settings?from=<tab>` over that tab.
+ */
+export function underSettings(hash: string): string | null {
+  const raw = hash.replace(/^#/, "");
+  if (layered(raw)) return screenHash(`#${raw.slice(LAYER.length)}`);
+  const route = parseHash(hash);
+  return route.name === "settings" ? `#/${route.from}` : null;
+}
+
+export const screenHash = (hash: string): string => underSettings(hash) ?? hash;
+
+/** The address that opens Settings over the screen `hash` shows. */
+export function settingsOver(hash: string): string {
+  const screen = screenHash(hash).replace(/^#/, "");
+  return `#${LAYER}${layered(LAYER + screen) ? screen : "/songs"}`;
+}
+
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, "");
+  if (layered(raw)) return parseHash(`#${raw.slice(LAYER.length)}`);
   const path = (raw.split("?")[0] || "/songs").replace(/\/$/, "") || "/songs";
   const query = new URLSearchParams(raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : "");
   const gig = path.match(new RegExp(`^/gig/${ID}/${ID}(?:/(\\d+))?$`));

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AccountSheet, googleReturn, useAccount, usePreviewEntry } from "./account";
 import { backupOff, backupOn, syncBackup, type BackupResult } from "./backup";
 import { BandPlayMissing, useBandPlay } from "./band-setlist-view";
 import { BandPage, BandsSheet, BandsTab, PlanGigScreen, type BandLanding } from "./bands";
 import { goneWords, openDm, queueOwner, useInbox } from "./chat";
 import { readPayload, type CodeScreen } from "./code-link";
-import { ConnectionEntry, landSyncCheck } from "./connection-setting";
+import { landSyncCheck } from "./connection-setting";
 import { BackIcon, OverflowMenu, SongControls, TextSizeButtons } from "./controls";
 import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
@@ -14,7 +14,7 @@ import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live.tsx";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestPassSheet } from "./guest-pass";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
-import { LearnSong } from "./learn-song";
+import { LearnSong } from "./learn-sheet";
 import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { initialMetronomeBpm } from "./metronome";
@@ -23,13 +23,13 @@ import { useInvite } from "./pending-invite";
 import { useMetronome } from "./metronome-view";
 import { clampScrollPercent, displayKeyLabel } from "./music";
 import type { PersonalDefaults } from "./personal-settings-model";
-import { backHref, bandHref, messagesHref, parseHash, roomHref, settingsHref, type Route, type TabName } from "./route";
+import { backHref, bandHref, messagesHref, parseHash, roomHref, screenHash, type Route, type TabName } from "./route";
 import { Room } from "./room";
 import { READING_LINE, changeTempo, evenPlan, scrollMotion, startTake, toggleHold, type ScrollVersion, type Take } from "./scroll-timing";
 import { ScrollSheet } from "./scroll-sheet";
 import { FriendsSheet } from "./friends";
 import { MySetlistCodeSheet, SetlistCopySheet } from "./setlist-code";
-import { GearIcon, SettingsScreen } from "./settings";
+import { SettingsDoor, SettingsPanel } from "./settings";
 import { LeadSheet } from "./sheet";
 import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
@@ -51,7 +51,17 @@ type Teaching = { take: Take } | { learning: true };
 
 const BACKUP_EVERY_MS = 60_000;
 
-const SCREEN_TITLES: Partial<Record<Route["name"], string>> = { settings: "Settings", messages: "Messages", room: "Messages" };
+const SCREEN_TITLES: Partial<Record<Route["name"], string>> = { messages: "Messages", room: "Messages" };
+
+/** Below 390 px a gig sheet's title is the count alone ("10/12"), so it stays whole beside the door (CoS, 2026-11-29). */
+const NARROW = "(max-width: 389px)";
+const narrowQuery = () => (typeof matchMedia === "function" ? matchMedia(NARROW) : null);
+const watchNarrow = (changed: () => void) => {
+  const query = narrowQuery();
+  query?.addEventListener?.("change", changed);
+  return () => query?.removeEventListener?.("change", changed);
+};
+const isNarrow = () => narrowQuery()?.matches ?? false;
 
 const loadAllSongData = (library: Library): SongDataByRef => Object.fromEntries(library.songs.map((song) => [song.ref, loadSongData(song.ref)]));
 
@@ -65,6 +75,7 @@ export function App() {
   const [editing, setEditing] = useState<SongEdit | null>(null);
   const [dropped, setDropped] = useState<File[]>([]);
   const [teaching, setTeaching] = useState<Teaching | null>(null);
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
   const [hash, setHash] = useState(() => window.location.hash);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
@@ -132,13 +143,14 @@ export function App() {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const route = parseHash(hash);
+  const under = screenHash(hash);
+  const route = parseHash(under);
   const inbox = useInbox(owner ?? null, route.name, () => setAccount(null));
   const bandRoute = route.name === "band-song" || route.name === "band-live";
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;
   const liveRoute = route.name === "live" || route.name === "band-live";
-  const showTabs = !["live", "band-live", "gig", "settings", "messages", "room"].includes(route.name);
+  const showTabs = !["live", "band-live", "gig", "messages", "room"].includes(route.name);
   const tab: TabName =
     route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
   const entering = usePreviewEntry(tab === "bands" || invite !== null, owner, checking, onAccount);
@@ -152,7 +164,7 @@ export function App() {
     landings[invite.screen](invite.code);
   }, [invite, account, checking, entering, accountOpen]);
 
-  const back = backHref(route);
+  const back = backHref(route) ?? (under === hash ? null : under);
   const play = useBandPlay(route, owner ?? null);
   const { live, pack, position, following, sink, unread } = useGigStage({ me: owner ?? null, route: gigRoute, personal, setPersonal });
   const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position) : null;
@@ -172,7 +184,7 @@ export function App() {
   });
   const take = teaching && "take" in teaching ? teaching.take : null;
   const fold = FOLDS[route.name] ?? (activeSong ? "song" : undefined);
-  const chrome = useSongChrome(fold === "song" ? (activeSong?.ref ?? null) : fold ? hash : null, performance.scrolling, take != null, () => setMenu(null));
+  const chrome = useSongChrome(fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
   const bandTiming = gigRoute && pack?.scrollWithLeader ? (pack.songs[position.index]?.bandTiming ?? null) : null;
   const playing: ScrollVersion | null = bandTiming ?? (draft?.plan ? { name: "", ...draft.plan, ...(draft.learned ? { learned: draft.learned } : {}) } : null);
   const learned = take ? undefined : playing?.learned;
@@ -205,10 +217,9 @@ export function App() {
     // Import files closes itself on a change of page, asking first when rows are unsaved.
     setEditing((now) => (now === "import" ? now : null));
     setTeaching(null);
-    const now = parseHash(window.location.hash).name;
-    if (now !== "bands" && now !== "messages") setNotice("");
-    if (now !== "band") setLanding(null);
-  }, [hash]);
+    if (route.name !== "bands" && route.name !== "messages") setNotice("");
+    if (route.name !== "band") setLanding(null);
+  }, [under]);
 
   useEffect(() => {
     document.title = activeSong ? `${activeSong.title} — ${APP_NAME}` : APP_NAME;
@@ -287,7 +298,7 @@ export function App() {
             <BackIcon />
           </button>
           {activeSong ? (
-            <p className="shell-title">{gigRoute && stage && shownSong && draft ? `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}` : APP_NAME}</p>
+            <p className="shell-title">{gigRoute && stage && shownSong && draft ? (narrow ? `${stage.index + 1}/${stage.count}` : `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}`) : APP_NAME}</p>
           ) : (
             <h1 className="shell-title">{SCREEN_TITLES[route.name] ?? APP_NAME}</h1>
           )}
@@ -296,12 +307,8 @@ export function App() {
             <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={bandRoute || gigRoute ? undefined : () => setEditing("timing")} {...((route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
               {bandRoute || gigRoute ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
-          ) : route.name === "settings" ? null : (
-            <button type="button" className="icon-btn gear-btn" aria-label="Settings" onClick={() => (window.location.hash = settingsHref(tab))}>
-              <GearIcon />
-              {unread(inbox.chats, inbox.unread) > 0 ? <span className="chat-badge">{unread(inbox.chats, inbox.unread)}</span> : null}
-            </button>
-          )}
+          ) : null}
+          <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
 
@@ -413,22 +420,6 @@ export function App() {
         ) : null}
         {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onAdd={account ? () => setEditing("new") : undefined} onImport={account ? (files) => { if (editing && editing !== "import") return; setDropped(files); setEditing("import"); } : undefined} /></SongScales> : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} /> : null}
-        {route.name === "settings" ? (
-          <SettingsScreen
-            account={account}
-            backup={backup}
-            text={text}
-            personal={personal}
-            onPersonal={changePersonal}
-            metronome={metronome}
-            onAccount={() => setAccountOpen(true)}
-            onFriends={() => setFriends({})}
-            onMessages={() => (window.location.hash = messagesHref)}
-          />
-        ) : null}
-        {route.name === "settings" ? (
-          <div className="settings"><ConnectionEntry /></div>
-        ) : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
         {route.name === "bands" && !holding ? <BandsTab me={owner ?? null} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={() => setAccount(null)} /> : null}
         {route.name === "band" && !holding ? (
@@ -483,6 +474,8 @@ export function App() {
         <GigStageBar gig={following && owner ? { session: following.session, me: owner, names: live.names } : null} set={stage} canMove={stageCanMove} bpm={metronome.bpm} song={activeSong ?? null} text={text.steps}
           scroll={activeSong ? { on: performance.scrolling, toggle: () => (take ? stopTake(take) : performance.setScrolling((on) => !on)) } : undefined} />
       ) : null}
+      {under !== hash ? <SettingsPanel account={account} backup={backup} text={text} personal={personal} onPersonal={changePersonal} metronome={metronome}
+        onAccount={() => setAccountOpen(true)} onFriends={() => setFriends({})} onMessages={() => (window.location.hash = messagesHref)} /> : null}
     </div>
   );
 }

@@ -50,6 +50,147 @@ at the fix head, exit 0. The copy was deleted after the run and never committed.
 three `.replace("Hold the line, hold the line", ...)` targets to `.replace("Paper boats are drifting down the river", ...)`.
 Optional and stricter: assert after each `fill` that the chart box now holds the new words, so a no-op `.replace` can
 never pass or fail silently again. No assertion is loosened, and no timeout or case is dropped.
+# p5-settings-panel: 2026-11-29: Escape on a sheet opened from Settings also cancels an inline form under the panel
+
+**Fix pass 2 (judge pass 6 P2): the panel's own sheets are fixed in `src/settings.tsx`, so this no longer blocks the PR.**
+The panel still stops every Escape in the capture phase. When a sheet is open over it, that Escape now clicks the topmost
+sheet's Close, so the sheet closes and no listener under the panel hears it. P18 now reads the note draft after Escape on
+the Connection, Account and Friends sheets. It was red at 8c328ec on Connection (`note box holding null`), as the judge
+measured, and is green with the fix. The general ask below stays open for screens that mount two `useEscape` callers with
+no panel between them. The text below is from fix pass 1 and is kept as written.
+
+**Not blocking this PR. A P3, for the owner of `src/hooks.ts` `useEscape`.** Since ba16352 the Settings panel hears Escape
+first, in the capture phase, and stops it, so a half-typed band note or stage panel draft under the panel stays (P18). One
+shape is left. When the panel opens the Connection, Account or Friends sheet, the panel lets Escape through so that sheet can
+close. Each `useEscape` adds its own document bubble listener in mount order, so the note form under the panel hears the
+same Escape before the sheet does and throws its draft away. Measured with a temp probe (since deleted): band song, Add a
+note, type, door, Connection, Escape. The sheet closes, the panel stays, and the note box reads `null`. Account and Friends
+use the same `useEscape(onClose)` (account.tsx:246, friends.tsx:108), so inferred, not run, they behave the same.
+On the base this could not happen, because `#/settings` was a screen of its own and nothing stayed mounted under it.
+The panel cannot route one Escape to the sheet alone from `src/settings.tsx`: both listeners sit on the document.
+**Asking:** may a cook make `useEscape` topmost-only (a stack in `src/hooks.ts`, the last mounted handler hears Escape and
+the rest do not), and should that be its own brief? It changes every screen that mounts two `useEscape` callers at once,
+such as a note form under the stage panel, so it needs its own check.
+
+# p5-settings-panel: 2026-11-29: check:song-import "perf 1", the main script cap, crossed by the Settings panel (ANSWERED 2026-11-29 by CoS)
+
+**Answer (CoS, 2026-11-29 11:05 AM ET):** NO to moving the baseline, raising the 15 KB budget, or landing red. YES to
+code-splitting the app's main script, to at most 241.3 KB gzipped measured as perf 1 measures it. Applied in
+DECISIONS.md "perf 1": Learn this song now loads on the first tap of Learn by listen.
+
+**Blocks check:song-import, which is not on this brief's list. It will read red in the Linux deep verify.** The case reads
+`perf 1. the main script stays within 15 KB gzipped of the branch point: 243.67 KB is within 242.3 KB`. Its cap is fixed:
+`MAIN_BASELINE_KB = 227.3` (fcffb43, an old cook's branch point) plus 15 KB, so 242.3 KB gzipped. Measured on the laptop
+with `vite build` and gzip:
+
+| Tree | Main script, KB gzipped |
+|---|---|
+| 262daee (base before #143) | 241.40 |
+| f8545ef (this branch on 262daee) | 242.98 |
+| f7a4716 (base now, with #143) | 242.19 |
+| eb3b605 (this branch on f7a4716) | 243.67 |
+
+The Settings panel adds about 1.5 KB gzipped, and the base had 0.1 to 0.9 KB of room left, so this branch crosses the cap
+on either base. The check is not this cook's file, so it is not edited. The panel is not split or lazy-loaded: that is a
+redesign, and it would put the offline open (P12) at risk. Trimming 1.4 of the 1.5 KB would mean dropping the feature.
+Ways out, each for the owner of check:song-import or the CoS: move the baseline to the current base (the cap has measured
+from fcffb43 since that cook); raise the 15 KB budget; code-split the app's main script; or accept the red as known.
+**Asking:** which, and may this PR land with check:song-import perf 1 red until then?
+
+# p5-settings-panel: 2026-11-29: UI rules 5 and 13 against rule 7, the door on a song's folded control bar (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** YES, the folded bar keeps its own rule. While a song's control bar is folded the door is
+hidden, as More is, and it returns the moment the bar unfolds. Keep the title. Scroll and Metronome stay where they are. The
+gig stage keeps the door. No code change; see DECISIONS.md.
+
+**Blocks; the judge reads it as a broken rule (P1) until the owner answers.** Rules 5 and 13 put the door upper right on
+every screen. When a song's control bar folds on a scroll, its first row is Back, the title (the tap that unfolds it),
+Scroll and Metronome, and the second row is the key and the chord view (rule 7, two rows at most). Measured at 360 px on
+Windows Edge (`.verify-logs/p5/probe-fold.ts`): Back 48, title 66, Scroll 94, Metronome 104, with 8 px gaps in a 336 px
+row. A signed-in door (48 px) fits only if the title goes, and so the tap that unfolds the bar goes with it. The signed-out
+door with its word (93 px) needs 363 px even with no title. The folded bar hides the door today, as it hides More; on the
+gig stage, whose folded bar has no Scroll or Metronome, the door stays.
+Ways out, each a call for the owner of the song chrome: drop the title from the folded row and unfold only on a scroll
+back up (signed in fits, signed out still does not); move Scroll or Metronome to the second row (rule 7 budget);
+or let the folded bar keep its own rule: the door returns as soon as the bar unfolds.
+**Asking:** which, and may the folded song bar hide the door until then?
+
+# p5-settings-panel: 2026-11-29: UI rules 5, 8 and 13 against check:gig-corners T2, the member's gig sheet at 360 px (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** Below 390 px the gig sheet title is the count alone ("10/12"). At 390 px and up it stays
+"10 of 12". The title code in `src/App.tsx` changed for this. T2 now asserts that at 360 px "10/12" is fully shown with no
+ellipsis, and that at 390 px "10 of 12" is fully shown. No other T2 change. See DECISIONS.md.
+
+**Blocks one assertion; the rule is kept.** The door (the account indicator) sits upper right on every screen, the gig
+sheet included, as rules 5, 8 and 13 and the brief say. On a member's gig sheet the top bar holds Back, the title, A− A+,
+More and the door. At 360 px the content box is 336 px: Back 48 + A− A+ 104 + More 48 + door 48 + four 8 px gaps = 280,
+which leaves the title 56 px. `check:gig-corners` T2 asks for "10 of 12" and an ellipsis whole, which takes 81.5 px
+(measured on Windows Edge, `.verify-logs/p5/probe-gc3.log`). Before this cook the title had 112 px. At 390 px the title has
+86 px and T2 passes. So T2 reads FAIL once: `at 360 px "10 of 12" is fully shown in the member's top bar`. Nothing in this
+cook's files can give back 26 px without a target under 48 px or dropping a control the brief keeps (A− A+, More). The
+brief says not to fall back to a More-menu row, so there is none.
+Ways out, each outside this cook's files: the member's A− A+ goes to the gig corners as the leader's does (`src/stage-bar.tsx`,
+cook p4 gig-corners); More leaves the gig sheet, where it holds only a disabled Edit and Delete (rule 10, `src/controls.tsx`);
+or the title on a gig sheet drops to the count alone ("10/12") below 390 px.
+**Asking:** which of the three, or another, and may T2 at 360 px stay red until then?
+
+# p5-settings-panel: 2026-11-29: UI rule 13, a signed-in phone that has not heard its account (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** YES: the signed-in circle with a person mark until the account arrives, then the initial.
+
+A phone that is signed in but has no reply from the server yet (no signal, or the first second after launch) knows the
+account id and not the name. It showed Guest, which says the phone is signed out. The door now shows the signed-in circle
+with a person mark in place of the letter, and the letter as soon as the account arrives.
+**Asking:** is the person mark right for that moment, or should the circle stay empty?
+
+# p5-settings-panel: 2026-11-29: P8's leader was a bare socket that can never move a member (test harness, after commit 1) (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** YES, the harness repair is authorized after the fact. It is not a P0.
+
+**Done, asking for a yes after the fact.** In commit 1 (e731441), case P8 had Lee lead from a Node WebSocket that sent
+`gig-start` and `gig-op` by hand. A member's sheet follows the leader only once its band clock is measured over the link to
+the leader's phone (`src/gig-live.ts:357-365`). A bare socket never answers that, so Sam's strip read "Lee's phone isn't
+answering" and the sheet never moved. That was true with no panel at all: probe `.verify-logs/p5/probe-p8.log` (`NOPANEL=1`,
+the panel and the taps skipped) still timed out on the next song. A case that cannot pass for any app is not a test.
+The fix is in the implementation commit. Lee is now a second headless phone running the built app, the way
+`check-ux-metronome-sheet` and `check-update-now` do it. He starts with Hold to start the gig and moves with the stage bar's
+Next. The case's assertions are word for word the same: the panel stays open while the song changes, closing shows the new song,
+and none of Sound, Dot or Dot sync is in the member's frames, calls, or what the leader's account hears. The fix adds one assert:
+the leader's own stored metronome settings do not change. The rewritten P8 fails on the commit 1 app (see the report).
+**Asking:** is a harness repair like this acceptable, given the rule "after commit 1 do not edit a case"?
+
+# p5-settings-panel: 2026-11-29: UI rule 13, the unread count on the account indicator
+
+The door had a chat badge with the unread count, and `check:ux-chat-rooms` asserts it ("the gear counts the unread message").
+Rule 13 says the indicator shows exactly one of three forms, and P1 reads the signed-in door's text as the initial alone.
+Kept both. The count is drawn on the door from `data-count` with CSS, so it looks as it did. The door's text and its
+accessible name ("Settings") carry no count, as before, since `aria-label` already hid it. `check:ux-chat-rooms` reads the
+count from `data-count`.
+**Asking:** may the unread count stay on the account indicator under rule 13, or should it move?
+
+# p5-settings-panel: 2026-11-29: UI rule 13, the Lapsed form is not built
+
+The app has no subscription or payment state anywhere in `src/` or `worker/`. A signed-in account shows the Active form
+(the initial, no word). The brief says to build the Lapsed form (initial alternating with ⚠) only if the app already knows
+a lapsed subscription. It does not, so the form is not built.
+**Asking:** none until subscriptions exist.
+
+# p5-settings-panel: 2026-11-29: UI rule 4 and the Dot sync pill
+
+Rule 4 says no On / Off text pairs, and punch list item 6 names DOT SYNC with Beat dot and Sound. The brief (DECIDED, and P7)
+keeps Dot sync as the three-part pill Auto, On, Off: one value of three, stored as `syncMode`. A switch cannot hold Auto, and
+Auto is the default. Metronome sound and Beat dot are switches with no On or Off words. Dot sync is the plan 2 pill, as the brief says.
+**Asking:** is the three-part pill right for Dot sync under rule 4, or should Auto get its own word or icon?
+
+# p5-settings-panel: 2026-11-29: UI rules 3, 5 and 8, three things this cook kept as they were
+
+- Rule 3 (no dead controls): A− and A+ are off at the smallest and largest text size, and Transpose − and + at ±12. The brief
+  says "A− or A+ is off, and the percent still shows". The song's own A− and A+ do the same today.
+- Rule 5 (one settings door): the band page has its own "Settings" view button for band settings (`src/bands.tsx:575`). That
+  file is not owned by this cook.
+- Rule 8 (same place): while a song's control bar is folded on a scroll, the door hides with the rest of the header row, as
+  More does under 430 px. A tap on the folded title brings the header back. On the gig stage the folded bar keeps the door.
+**Asking:** none of these blocks; each is for the owner of that screen.
 
 # song-paste-regression: 2026-11-29: a case for a sparse lyric line with no chord of its own (ANSWERED 2026-11-29 by the self-check fix brief)
 
@@ -99,6 +240,8 @@ would hide the wrap, so it is not proposed.
 **State at b17d849.**
 - `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12kΓÇô12r, 13, 14b, 14c and 31ΓÇô36 pass, and so do
   R1ΓÇôR9, R13ΓÇôR15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
+- `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12k–12r, 13, 14b, 14c and 31–36 pass, and so do
+  R1–R9, R13–R15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
 - `check:song-import`: 61 ok, 0 FAIL, including X11, R10, R13i and R10s.
 - `check:new-song`, `check:portable` and `check:one-copy` exit 0. `npm run build` exits 0.
 - Logs are in `.verify-logs/after/`.
@@ -190,6 +333,7 @@ that a size change on a song never writes the phone's base, so the second half o
 
 Every other C3 line passes:
 - the 16 ΓåÆ 27.2 ΓåÆ 13.6 px steps;
+- the 16 → 27.2 → 13.6 px steps;
 - the corner buttons are off at both ends;
 - line 485, where the leader's sheet is still 20.8 px after a reload, so the corner size is kept.
 
@@ -267,6 +411,7 @@ Facts for the ruling:
 - C6's row says "the room received no gig message", and its counter counts exactly that.
 - Mutation C6a sends a `tempo` op on Scroll faster through the stage's own send path, the app's real way to send a tempo.
   It turns C6 red: room gig messages 4 ΓåÆ 12, gig rev 1 ΓåÆ 5, Sam's rate 1 ΓåÆ 1.033 (`.verify-logs/mutate/C6a.log`).
+  It turns C6 red: room gig messages 4 → 12, gig rev 1 → 5, Sam's rate 1 → 1.033 (`.verify-logs/mutate/C6a.log`).
 - Case H6 (added in 54e4b38) records every room send from the leader across the same taps, of any kind, and every
   network request in the page. Three mutations check it:
   - H6a, a `fetch` on Scroll faster, turns H6 red.
@@ -287,6 +432,7 @@ unchanged, and the cook stops here without a PASS.
 **STALE / follow-up, not this cook - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. Ownership of `tempoText` for UI rule 11 (exact `96 bpm` everywhere) is a follow-up item, noted on the queue, not this cook.
 
 The gig sheet's top line, `3 of 12 ┬╖ A major ┬╖ ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
+The gig sheet's top line, `3 of 12 · A major · ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
 `src/storage.ts`, and `tempoText` writes the `~`. This cook does not draw that line: the brief lets it add one prop to
 App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts` is on its do-not-touch list. The same
 `tempoText` writes the sheet's own `Tempo: ~96 bpm` meta line, so changing it is one change for every screen.
@@ -298,6 +444,8 @@ Kept to the brief: the line is unchanged. **Asking:** which cook owns `tempoText
 
 Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has AΓêÆ off and dim at the smallest
 text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's AΓêÆ A+ and the song
+Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has A− off and dim at the smallest
+text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's A− A+ and the song
 page's speed group already behave. Read here as no conflict: rule 3 is about controls that do not work, and a stepper at
 its end works and says where the end is (rule 9 asks every stepper to look and behave the same). Built as the brief says.
 **Asking:** only if Brian reads rule 3 as covering a stepper's end stop.
@@ -421,6 +569,12 @@ first build run K3 failed on exactly that line:
 
 ```
 FAIL K3 joins without a tap: ΓÇª SyntaxError: Failed to execute 'querySelector' on 'Document':
+expression `document.querySelector(".gig-view[data-gig=\"…\"]")`, which every other caller drops into `evaluate` or
+`until`. So `querySelector` throws `SyntaxError: … is not a valid selector` on every run, whatever the app does. On the
+first build run K3 failed on exactly that line:
+
+```
+FAIL K3 joins without a tap: … SyntaxError: Failed to execute 'querySelector' on 'Document':
 'document.querySelector(".gig-view[data-gig=\"gig_FMCF4Y8cK2sOWlQpIP3lJA\"]")' is not a valid selector.
 ```
 
@@ -547,6 +701,7 @@ If the Linux Deep verify fails the y line alone, the glyph's offset in its row i
 
 The brief asks every listed check to exit 0 before the push, and says pixel pins come from Linux. One case of
 check:ux-metronome-sheet ("the chart's first chord moves up by exactly the block's heightΓÇª", renamed in fix pass 2 to
+check:ux-metronome-sheet ("the chart's first chord moves up by exactly the block's height…", renamed in fix pass 2 to
 "with Song info closed, the chart's first chord and the card's blocks sit exactly at their pinned places") pins the first chord's x
 at 109.59 px at 390 px. On the laptop it reads 112.00, at this branch and on the untouched base 4d4ba74. The chart font
 is the app's own IBM Plex Mono file. Linux draws it at 7.8 px a character, and Windows Edge at a whole 8.0 px:
@@ -560,6 +715,7 @@ changed (src/styles.css, not this cook's file).
 
 What ships in PR #107: the faces strip and the Band status panel on the band page and the gig view. Before and after
 a gig, anyone in the band can open it and it reads the planned route, Downloaded Γ£ô or Not yet (from the pack receipts),
+a gig, anyone in the band can open it and it reads the planned route, Downloaded ✓ or Not yet (from the pack receipts),
 and "Sync and timing show during a live gig." During a live gig, only the band's admin and the gig's leader can open
 it. Members and the backup see the faces as pictures.
 
@@ -905,6 +1061,7 @@ The build (c8c061e) is committed. Under the queue rules I did not edit the commi
 case starts the band's click with `startClick()`, which holds Count in, so the page-side room records three ops from the
 leader: `countIn`, `goTo`, `section`. The assertion asks for exactly two, `[goTo, section]`, so it fails on correct
 behavior. Every other line in the case passes: the pending Next is kept, the chip says "On 4 Γû╕", and Sam's phone turns
+behavior. Every other line in the case passes: the pending Next is kept, the chip says "On 4 ▸", and Sam's phone turns
 the section and flips the song each at its own landing.
 
 **Fix (counter only):** count the ops after the click started. No requirement moves.
@@ -1010,6 +1167,7 @@ index c620867..8f59583 100644
        const droppedLog = dropped.strips.filter((s) => s.key === "dropped").pop()!;
        const droppedAfter = (droppedLog.local - droppedLog.heardAt!) / 1000;
        assert.equal(dropped.strip.words, `Mike's phone dropped ┬╖ still on ${songNumber}`);
+       assert.equal(dropped.strip.words, `Mike's phone dropped · still on ${songNumber}`);
 @@ -683,7 +684,7 @@ async function fakeClock() {
      const at = turned.last.at;
      room.push(turned, at - truth() + 200);
@@ -1036,6 +1194,11 @@ index c620867..8f59583 100644
 ```
 
 ---
+
+
+---
+
+<!-- merged from mls-int-20261113 (CoS 2026-11-29 2:05 PM ET, both sides kept) -->
 
 # song-text-size-persist: 2026-11-29: two old checks pin the averaging that A30 is about (ANSWERED 2026-11-29 by CoS)
 

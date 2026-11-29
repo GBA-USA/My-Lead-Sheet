@@ -1,3 +1,19 @@
+# unsaved-edit-guard: 2026-11-29: two files outside the brief's owned list (note for the owner, not blocking)
+
+The brief owns `src/song-editor.tsx`, a helper next to it (`src/editor-draft.ts`), `src/storage.ts` for a key helper, the
+check and its `package.json` line, and allows a one-line hook in `src/App.tsx` (used: `owner={owner}` on the existing
+SongEditors line, 488 lines; the editor cannot tell a signed-in offline phone from a signed-out one with `userId` alone).
+Two more files changed, and the brief names neither:
+
+1. `src/data-kinds.ts`, one entry for the new `leadSheetsEditDraft` key. Required: without it `check:privacy` exits 1
+   (`FAIL stored key "leadSheetsEditDraft" is described in src/data-kinds.ts`), and the privacy page lists what the phone keeps.
+2. `src/song-editor.css`, 31 lines for the new note (`.song-kept`): fixed at the foot of the song page, the app's
+   surface and accent colors. No check depends on it (the check exits 0 with the file at base). No app style fits a note
+   at the foot of a page; every other fixed style is a modal backdrop.
+
+**Asking (yes/no):** keep both in this PR? If not, (1) needs a ruling on `check:privacy`, and (2) can become a modal on
+an existing backdrop style, which changes what the player sees and needs a new judge pass.
+
 # unsaved-edit-guard: 2026-11-29: cases 5 and 6 edit a lyric line that case 3a already replaced (ANSWERED 2026-11-29 by CoS)
 
 **ANSWERED 2026-11-29 by CoS.** Ruling (`state/brief-unsaved-edit-guard-resume.md`): YES, apply the proposed test-only

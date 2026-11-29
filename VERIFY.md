@@ -1,3 +1,44 @@
+# p4-song-text-size self-check fix pass 1 (Nov 28 2026, fix 2835c1f)
+
+Goal: answer the judge's P2 at b444d0d. A size the browser refuses to store must stay on screen for the whole visit, through any other storage write. Logs are in `.verify-logs/fix1/` (gitignored), laptop Edge.
+
+**The P2, test first.** bf66cc4 adds only S16. With `leadSheetsSongTextSize` refused, the case gives song 801 one step up, deletes 803 through More > Delete, and opens 801 again. It also taps Clear song sizes while refused, deletes 804, and reloads. On the unchanged product code (`red.log`) it fails:
+
+```
+FAIL S16 write refused, kept through other writes: after deleting another song in the same visit, song 801 shows 18.4px, not its refused 20.8px
+```
+
+Every other case is ok in that run.
+
+**Root cause.** A refused size lived only in `useStored`'s held value. The delete calls `storageChanged()`, `useStored` rereads `loadSongTextSizes()` from storage, and the refused entry is gone. The fault is in the storage layer, which claims to be this phone's sizes but forgot what it was asked to keep.
+
+**Fix (2835c1f, src/storage.ts only).** `saveSongTextSizes` keeps an account's entry in memory when the write is refused, and drops it once a write for that account lands. `loadSongTextSizes` merges those entries into every read. `removeSongTextSize` also strips a deleted song from them. A refused Clear song sizes holds the same way, because it is a refused save of `{}`. Nothing new is stored or sent.
+
+**Guard for the fix's own side effect.** S17: refuse the write, size 803, delete it, let writes through, then A+ on 805. The stored entry must hold 805 and not 803. S17 passes before the fix, since nothing was held then, so it is proven by mutation.
+
+| Run (`.verify-logs/fix1/`) | Exit | Red lines |
+|---|---|---|
+| `red.log`, bf66cc4 product code | 1 | S16 only (line above) |
+| `green-1.log`, 2835c1f | 0 | none, 19 ok |
+| `mut-no-hold.log`, drop the in-memory hold | 1 | `FAIL S16 ... song 801 shows 18.4px, not its refused 20.8px` |
+| `mut-no-strip.log`, drop the delete strip | 1 | `FAIL S17 ... the deleted song 803's refused size was saved with the next write ({"":{"803":2,"805":2}})`, plus S10 (below) |
+
+**Gates at 2835c1f** (`.verify-logs/fix1/gates/summary.tsv`, in this order, nothing else running):
+
+| Run | Exit | Time |
+|---|---|---|
+| build | 0 | |
+| check:song-text-size x3 | 0, 0, 0 | 115s, 113s, 115s, 19 ok each (seeds 613525370, 613638773, 613753171) |
+| check:storage, privacy (60 stored keys described), personal-settings, one-copy, portable, new-song, routes | 0 each | |
+| check:gig-corners | 0 | 319s, 27 ok |
+| check:backup, ux-shell-settings, gig-plan | 1 each in 3s on the Windows `/C:/` root (`Could not resolve "./src/backup.ts"`, `C:\C:\...\data\library.json`), then 0 each with the u8-v2 path shim (`*-shim.log`) | |
+
+P3 | CLASS=flaky-check | scripts/check-song-text-size.ts:660 | The S10 flake came back once, in the `mut-no-strip` run: `FAIL S10 privacy line: check:privacy exited 1: no FAIL line; last stderr: Node.js v24.19.0`. As pass 2 predicted, the authorized diagnostic names only the Node version line, so the cause is still unknown. That makes 2 in about 52 runs, both in the spawned child, and both with every other case ok. The mutation touched only removeSongTextSize, which check:privacy does not run. check:privacy alone passed in this pass's gates. The QUESTIONS.md ask (print the last line that is not the version line) stands, and it would make the next sighting name the error.
+P3 | PRE-EXISTING | CLASS=stale-ui | src/song-text-size.ts:51 | The Settings base has the same shape. A refused `leadSheetsTextScale` write is held only in `useStored`, so a storage bump puts the base back, though Settings says "It lasts until you close the app". It was the same at the base (`src/App.tsx:68` at 02b9c87, `useStored(loadTextScaleIndex)`). The judge did not raise it, and `loadTextScaleIndex` is not this brief's code. A fix would use the same in-memory hold in `saveTextScaleIndex`. Left for the owner.
+P3 | carried | src/App.tsx:161, src/song-text-size.ts:39, src/song-text-size.ts:53, src/personal-settings.tsx:69, scripts/check-song-text-size.ts:585 | Unchanged from the judge at b444d0d: the unnamed-owner window, the context default outside `<SongScales>`, band keys kept in the average, focus after Clear, and S12's raw-fetch join. Another tab's size is still heard only on a storage bump, and no case covers a gig follower moving between songs.
+
+EDGE-CASES.md EC-29 records this class (a refused write kept only in one screen's state, lost on the next reread). That file is in no git repo.
+
 VERDICT: FAIL
 P2 | CLASS=stale-ui | src/song-text-size.ts:52 | refuse setItem for leadSheetsSongTextSize, open 801, tap A+ (18.4px), open 803 and delete it through More > Delete (any other storage write in the visit does it), open 801 again: 16px. useStored reloads the entry on the storageChanged bump, so the refused size is gone, against brief line 144 "the size changes on screen for this visit". S9 navigates only with no bump. Probe .verify-logs/judge-b444d0d/probe.ts case C2
 Nits: P3 src/App.tsx:161 the signed-in phone writes sizes to the signed-out "" entry while owner is still undefined | P3 src/song-text-size.ts:39 the scale context default is the base outside <SongScales>, only the #/songs path is covered | P3 src/song-text-size.ts:53 band "/" keys count in the average and in the Settings count after the band is left | P3 src/personal-settings.tsx:69 focus falls to the document after Clear song sizes | P3 scripts/check-song-text-size.ts:660 the S10 last-stderr diagnostic names the Node version line on an uncaught throw | P3 scripts/check-song-text-size.ts:585 S12 joins the band with a raw page fetch (test setup only, it sends X-Song-Shape) | P3 src/song-text-size.ts:52 a size changed in another tab is not heard until a storage bump (useStored has no storage listener) | P3 no dedicated case for a gig follower moving between songs (the path is shared with S12 and S15)

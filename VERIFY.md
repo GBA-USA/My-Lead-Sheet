@@ -1,8 +1,20 @@
-# VERIFY: unsaved-edit-guard, self-check pass 1 (tests 16a32b2 + de946a3, fix d3943e2), base origin/mls-int-20261113 5138f31
+VERDICT: PASS
 
-Self-check by the cook, not a fresh judge (this session has no subagent tool, so the resume brief's fresh Opus judge
-did not run). P0 to P2 are searched for. Pass 1 found none, so no pass 2 was needed. Chrome is the laptop's `CHROME`
-(Edge, headless) at 360 and 390 px.
+# VERIFY: unsaved-edit-guard (tests 16a32b2 + de946a3, fix d3943e2 + d78db00), base origin/mls-int-20261113 5138f31
+
+Two fresh Opus judges (`claude -p --model claude-opus-5-5`, read-only tools, each told the de946a3 test edit is
+authorized by the CoS ruling). Chrome is the laptop's `CHROME` (Edge, headless) at 360 and 390 px.
+
+- **Judge pass 1** (`.verify-logs/ueg/judge.md`): `VERDICT: FAIL`, one P2. `useKeptEdit` wrote the open form under
+  whatever key the current owner gave, so an account change while Edit was open (owner turns null) copied the account's
+  unsaved chart and title to the signed-out key. That broke "a draft is per account on this phone, never another account's".
+  **Fixed in d78db00:** the hook pins the key it opened for (or the first one named after an unnamed start). Under any
+  other key it writes and removes nothing and says the change is not kept, with the `beforeunload` guard. Proof: a
+  scratch Chrome probe (`.verify-logs/ueg/probe/`, not committed, since the brief forbids new cases) shows the old hook
+  writing `leadSheetsEditDraft.7` after the switch, and the fixed hook keeping only `leadSheetsEditDraft.7.u-a`.
+  No committed case covers this switch; case 5 signs out with Edit closed.
+- **Judge pass 2** (`.verify-logs/ueg/judge2.md`): `VERDICT: PASS`. No open P0 to P2. Its P3s: the logs were mid-run
+  when it read them (now done, below), and the leftover risks listed at the end of this section.
 
 ## Result: no open P0, P1 or P2
 
@@ -16,18 +28,22 @@ did not run). P0 to P2 are searched for. Pass 1 found none, so no pass 2 was nee
 | No weakened check | The only change to the test after commit 1 is de946a3, the CoS-authorized edit (DECISIONS.md): three `.replace` targets moved to a line case 3a leaves in place, plus three new asserts that the chart box holds the change. No assertion removed or loosened, no timeout changed, no case dropped. No other check changed. |
 | Signed out, per account | case 5: signed out, no sign-in wall, the account's kept edit is not shown, the signed-out edit is restored, and the account gets its own back after sign-in |
 | Empty chart, Cancel, Discard, empty title | case 6: a whitespace-only chart keeps nothing and adds no song; Cancel and Discard changes drop the kept edit and keep the saved song; an empty title is kept and Save still says Add a title |
-| Delete removes the kept edit | `removeOwnSong` removes `leadSheetsEditDraft.<id>` and its per-account keys (`refKey("local:<id>")` is `<id>`) |
+| Delete removes the kept edit | `removeOwnSong` removes `leadSheetsEditDraft.<id>` and its per-account keys (`refKey("local/<id>")` is `<id>`) |
+| An account change with Edit open leaks nothing | d78db00; probe `.verify-logs/ueg/probe/probe.log`: old hook leaks to `leadSheetsEditDraft.7`, fixed hook does not and says `not-kept`; an unnamed start still keeps under the named owner |
+| Out-of-list files are needed | `check:privacy` without the `leadSheetsEditDraft` entry in `src/data-kinds.ts`: exit 1, `FAIL stored key "leadSheetsEditDraft" is described in src/data-kinds.ts` (`.verify-logs/ueg/privacy-no-entry.log`). `src/song-editor.css` styles the note case 7 measures. `src/App.tsx`: one prop on the existing SongEditors line (the brief's one-line hook), 488 lines. |
 
-## Checks on HEAD, three runs in a row
+## Checks on d78db00, three runs in a row
 
-`npm run build`, `check:unsaved-edit-guard` (9 ok), `check:portable` and `check:one-copy` exit 0 in runs 1, 2 and 3.
-Once each: `check:song-paste` (80 ok), `check:new-song` (36 ok), `check:save-model`, `check:privacy` exit 0. No lint script.
+`npm run build`, `check:unsaved-edit-guard` (9 ok, 0 FAIL), `check:portable` and `check:one-copy` exit 0 in runs 1, 2
+and 3 (`.verify-logs/ueg/p2r*`). Once each after the fix: `check:song-paste`, `check:new-song`, `check:save-model`,
+`check:privacy`, `check:storage` exit 0. No lint script. The bite run (base `src/`, 7 FAIL) is unaffected: d78db00
+changes only `src/editor-draft.ts`, which the base does not have.
 
 ## Leftover risk (P3)
 
 - A Replace with mine after another tab deleted the song shows the existing "couldn't save" line, not a "deleted" word.
-- `src/data-kinds.ts` (one entry, required by `check:privacy`) and `src/song-editor.css` are outside the brief's named
-  files; `src/App.tsx` gets one prop on its existing SongEditors line (488 lines).
+- After an account change with Edit open, Cancel still drops the first account's kept edit (the player asked to throw
+  it away; judge pass 2 rates this acceptable).
 
 # VERIFY: setlist-reorder-drag, self-check pass 1 (head 8a7c8a5 fix, 356131f tests), base origin/mls-int-20261113 f7a4716
 

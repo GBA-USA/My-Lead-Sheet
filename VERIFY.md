@@ -81,6 +81,7 @@ Round 2 proof (Windows Edge, `.verify-logs/r2/all2.log`):
 - check:gig exits 0 under the shim (36 ok).
 - `m1b.log` shows M1 red in check:fit, check:scroll (D2 and D3) and check:look-ahead (the rewritten touch case).
 - `m78.log` shows M7 and M8 red, and `before-after.log` shows the new D4 case red at 9798722.
+- 2026-11-28: check:gig Windows resolve fix 3d99913 (CoS); all checks re-run ok.
 
 # scroll-drag-follow round 1 self-check (branch cook/scroll-drag-follow, Nov 28 2026)
 

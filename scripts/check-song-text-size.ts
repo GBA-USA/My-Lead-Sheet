@@ -10,10 +10,14 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts"
 import { openSite } from "./chrome.ts";
 
 /**
- * Each song opens at the text size this player last gave it (plan 4, cook p4-song-text-size), cases S1 to S15 and G1,
+ * Each song opens at the text size this player last gave it (plan 4, cook p4-song-text-size), cases S1 to S17 and G1,
  * in the built app at 360 x 740 with a local Worker for the cases that sign in. Every page stores
  * `leadSheetsTextScale` = 1 before its first load unless the case is about the base. Sheet font sizes are 16 px times
  * the step's scale, so they are arithmetic, not pins.
+ *
+ * Cook song-text-size-persist (DataMuse A30) adds P1 to P5: a tapped size is kept after a reload, and a song with no
+ * size of its own opens at the Settings base, never at an average of the sized songs. S6, S13, S14 and S16 asserted
+ * that average and now assert the base.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -52,7 +56,8 @@ type Sizes = Record<string, number>;
 type Model = {
   accountEntry(stored: unknown, owner: string): unknown;
   validSizes(entry: unknown, steps: number, keep?: (key: string) => boolean): Sizes;
-  songTextIndex(sizes: Sizes, key: string, base: number, scales: readonly number[]): number;
+  /** `scales` is what the size model took while it averaged; the fixed model ignores it, so the head fails on the rule, not on a missing argument. */
+  songTextIndex(sizes: Sizes, key: string, base: number, scales?: readonly number[]): number;
 };
 /** Every import of the model file becomes an empty module, so the bundle holds the model's own code and nothing else. */
 const alone: Plugin = {
@@ -223,13 +228,17 @@ async function seedSongs() {
     return true;
   })()`);
 }
-/** A signed-out phone with the made-up songs, the base at `base` and the size key as `sizes` (raw text) before the app reads it. */
-async function freshPhone({ base = "1", sizes }: { base?: string; sizes?: string } = {}) {
+/**
+ * A signed-out phone with the made-up songs, the base at `base` and the size key as `sizes` (raw text) before the app
+ * reads it. `base: null` stores no base at all, as on a player's phone that never opened Settings.
+ */
+async function freshPhone({ base = "1", sizes }: { base?: string | null; sizes?: string } = {}) {
+  const setBase = base === null ? `localStorage.removeItem(${js(BASE)});` : `localStorage.setItem(${js(BASE)}, ${js(base)});`;
   await reload("#/songs");
-  await ev(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem(${js(BASE)}, ${js(base)}); 0`);
+  await ev(`localStorage.clear(); sessionStorage.clear(); ${setBase} 0`);
   await reload("#/songs");
   await seedSongs();
-  await ev(`localStorage.setItem(${js(BASE)}, ${js(base)}); ${sizes === undefined ? "" : `localStorage.setItem(${js(KEY)}, ${js(sizes)});`} 0`);
+  await ev(`${setBase} ${sizes === undefined ? "" : `localStorage.setItem(${js(KEY)}, ${js(sizes)});`} 0`);
   await reload("#/songs");
 }
 /** The same phone, signed in as it is, with the made-up songs and the size key set to `sizes` before a reload. */
@@ -435,7 +444,7 @@ try {
     expect((await ev<string[]>("window.__errors")).length === 0, `the refused writes threw: ${(await ev<string[]>("window.__errors")).join("; ")}`);
     await reload("#/songs");
     expect((await fontOf(802)) === PX[2], `after a reload song 802 opened at ${await sheetFont()}, not its stored 18.4px`);
-    expect((await fontOf(801)) === PX[2], `after a reload song 801 opened at ${await sheetFont()}, though nothing of it was kept`);
+    expect((await fontOf(801)) === PX[1], `after a reload song 801 opened at ${await sheetFont()}, not the base 16px, though nothing of it was kept`);
   });
   await check("S17 a deleted song's refused size is never saved later", async () => {
     await freshPhone();
@@ -481,22 +490,25 @@ try {
   });
 
   // -------------------------------------------------------------------------------------------- S14
-  await check("S14 the average", async () => {
+  // Rule changed by cook song-text-size-persist (DataMuse A30): a song with no size of its own opens at the Settings base,
+  // never at an average of the sized songs, so sizing one song does not move another. Same songs and taps as before.
+  await check("S14 no average", async () => {
     const m = needModel();
-    expect(m.songTextIndex({ a: 4, b: 2 }, "c", 1, SCALES) === 3, `the model gives ${m.songTextIndex({ a: 4, b: 2 }, "c", 1, SCALES)} for 24px and 18.4px`);
-    expect(m.songTextIndex({ a: 4 }, "c", 1, SCALES) === 4, "the model does not give 24px for one song at 24px");
-    expect(m.songTextIndex({ a: 1, b: 2 }, "c", 1, SCALES) === 2, "the model does not take the larger step on a tie");
+    expect(m.songTextIndex({ a: 4, b: 2 }, "c", 1, SCALES) === 1, `the model gives ${m.songTextIndex({ a: 4, b: 2 }, "c", 1, SCALES)} for an unsized song beside 24px and 18.4px, not the base`);
+    expect(m.songTextIndex({ a: 4 }, "c", 1, SCALES) === 1, "the model does not give the base for an unsized song beside one at 24px");
+    expect(m.songTextIndex({ a: 1, b: 2 }, "b", 0, SCALES) === 2, "the model does not give a sized song its own step");
     await freshPhone();
     await openSong(801);
     await larger(3);
     await openSong(802);
-    await smaller(2);
+    expect((await sheetFont()) === PX[1], `song B opened at ${await sheetFont()} after A went to 24px, not the base 16px`);
+    await larger(1);
     expect((await sheetFont()) === PX[2], `song B is ${await sheetFont()}, not 18.4px`);
-    expect((await fontOf(803)) === PX[3], `with A at 24px and B at 18.4px a new song opened at ${await sheetFont()}, not 20.8px`);
+    expect((await fontOf(803)) === PX[1], `with A at 24px and B at 18.4px a new song opened at ${await sheetFont()}, not the base 16px`);
     await freshPhone();
     await openSong(801);
     await larger(3);
-    expect((await fontOf(803)) === PX[4], `with only A at 24px a new song opened at ${await sheetFont()}`);
+    expect((await fontOf(803)) === PX[1], `with only A at 24px a new song opened at ${await sheetFont()}, not the base 16px`);
     await freshPhone();
     await openSong(801);
     await larger(1);
@@ -504,7 +516,7 @@ try {
     await openSong(802);
     await larger(1);
     expect(JSON.parse((await stored(KEY)) ?? "{}")[""]?.["801"] === 1, `song A is not stored as sized at 16px (${await stored(KEY)})`);
-    expect((await fontOf(803)) === PX[2], `with A at 16px and B at 18.4px (a tie) a new song opened at ${await sheetFont()}, not 18.4px`);
+    expect((await fontOf(803)) === PX[1], `with A at 16px and B at 18.4px a new song opened at ${await sheetFont()}, not the base 16px`);
   });
 
   // -------------------------------------------------------------------------------------------- S15
@@ -523,6 +535,78 @@ try {
     expect((await sheetFont()) === PX[0], `the next song in Live opened at ${await sheetFont()}, not 13.6px`);
     expect((await fontOf(801)) === PX[4], `the change made on #/live shows ${await sheetFont()} on the song page`);
     expect((await fontOf(802)) === PX[0], `song 802 is ${await sheetFont()} on its page`);
+  });
+
+  // -------------------------------------------------------------------------------------------- P1 to P4 (cook song-text-size-persist, DataMuse A30)
+  // A size a player taps belongs to the open song only. Nothing is seeded under the size key: the taps write it, and every
+  // size is read again after a real reload. P1 and P2 start with no stored base, as on a phone that never opened Settings.
+  await check("P1 kept after a reload (A30)", async () => {
+    await freshPhone({ base: null });
+    await openSong(801);
+    const opened = await sheetFont();
+    expect(opened === PX[2], `with no stored base song A opened at ${opened}, not the default 18.4px`);
+    expect((await stored(KEY)) === null, `a size was stored before any tap (${await stored(KEY)})`);
+    await larger(2);
+    expect((await sheetFont()) === PX[4], `song A two steps up is ${await sheetFont()}`);
+    expect((await sizesStored())[""]?.["801"] === 4, `the two taps stored ${await stored(KEY)}, not song A at step 4`);
+    await reload("#/song/801");
+    expect((await fontOf(801)) === PX[4], `after a reload song A opened at ${await sheetFont()}, not the 24px it was given`);
+    await go("#/songs", `!!document.querySelector('input[aria-label="Search songs"]')`, "My Songs");
+    expect((await fontOf(801)) === PX[4], `after a reload and back to My Songs, song A opened at ${await sheetFont()}`);
+  });
+
+  await check("P2 one song's size is not every song's (A30)", async () => {
+    for (const width of [360, 390]) {
+      await atWidth(width);
+      await freshPhone({ base: null });
+      await openSong(801);
+      await larger(2);
+      expect((await sheetFont()) === PX[4], `at ${width} px song A two steps up is ${await sheetFont()}`);
+      const b = await fontOf(802);
+      expect(b === PX[2], `at ${width} px song B, with no size of its own, opened at ${b} after song A went to 24px, not the base 18.4px`);
+      expect(!("802" in ((await sizesStored())[""] ?? {})), `at ${width} px opening song B stored a size for it (${await stored(KEY)})`);
+      await reload("#/song/802");
+      expect((await fontOf(802)) === PX[2], `at ${width} px after a reload song B opened at ${await sheetFont()}, not the base 18.4px`);
+      expect((await fontOf(801)) === PX[4], `at ${width} px after a reload song A opened at ${await sheetFont()}, not 24px`);
+    }
+    await atWidth(WIDTH);
+  });
+
+  await check("P3 two sized songs keep their own", async () => {
+    await freshPhone();
+    await openSong(801);
+    await larger(2);
+    await openSong(802);
+    expect((await sheetFont()) === PX[1], `song B opened at ${await sheetFont()} after song A was sized, not the base 16px`);
+    await smaller(1);
+    expect((await sheetFont()) === PX[0], `song B one step down is ${await sheetFont()}`);
+    await reload("#/song/801");
+    expect((await fontOf(801)) === PX[3], `after a reload song A opened at ${await sheetFont()}, not 20.8px`);
+    await reload("#/song/802");
+    expect((await fontOf(802)) === PX[0], `after a reload song B opened at ${await sheetFont()}, not 13.6px`);
+    await openSong(801);
+    await larger(2);
+    expect((await sheetFont()) === PX[5], `song A two more steps up is ${await sheetFont()}`);
+    expect((await fontOf(802)) === PX[0], `after song A changed again song B opened at ${await sheetFont()}, not its own 13.6px`);
+    await reload("#/song/802");
+    expect((await fontOf(802)) === PX[0], `after a reload song B opened at ${await sheetFont()}, not 13.6px`);
+    expect((await fontOf(801)) === PX[5], `after a reload song A opened at ${await sheetFont()}, not 27.2px`);
+    expect((await stored(KEY)) === js({ "": { 801: 5, 802: 0 } }), `the size key holds ${await stored(KEY)}`);
+  });
+
+  await check("P4 the Settings base moves only songs with no size", async () => {
+    await freshPhone();
+    await openSong(801);
+    await larger(3);
+    expect((await sheetFont()) === PX[4], `song A three steps up is ${await sheetFont()}`);
+    await openSettings();
+    await tap(SETTINGS, "Larger text", true);
+    expect((await stored(BASE)) === "2", `Settings A+ stored the base ${await stored(BASE)}`);
+    expect((await fontOf(802)) === PX[2], `with the base at 18.4px song B, with no size of its own, opened at ${await sheetFont()}`);
+    expect((await fontOf(801)) === PX[4], `after the base changed song A opened at ${await sheetFont()}, not its own 24px`);
+    await reload("#/songs");
+    expect((await fontOf(802)) === PX[2], `after a reload song B opened at ${await sheetFont()}, not the base 18.4px`);
+    expect((await fontOf(801)) === PX[4], `after a reload song A opened at ${await sheetFont()}, not its own 24px`);
   });
 
   // -------------------------------------------------------------------------------------------- S4
@@ -552,6 +636,38 @@ try {
     expect(all[ana.userId]?.["10"] === 4, `Ana's sizes are ${js(all[ana.userId])}`);
   });
 
+  // -------------------------------------------------------------------------------------------- P5 (signed out, then two accounts)
+  await check("P5 signed out: kept, not global, never another account's", async () => {
+    if (!ana || !bo) throw new Error("the two accounts were not made");
+    if ((await stored("leadSheetsSignedIn")) !== null) await signOut();
+    await freshPhone();
+    await openSong(10);
+    await larger(2);
+    expect((await sheetFont()) === PX[3], `signed out, song 10 two steps up is ${await sheetFont()}`);
+    expect((await fontOf(11)) === PX[1], `signed out, song 11 opened at ${await sheetFont()} after song 10 was sized, not the base 16px`);
+    await reload("#/song/10");
+    expect((await fontOf(10)) === PX[3], `signed out, after a reload song 10 opened at ${await sheetFont()}, not 20.8px`);
+    await reload("#/song/11");
+    expect((await fontOf(11)) === PX[1], `signed out, after a reload song 11 opened at ${await sheetFont()}, not the base 16px`);
+    const before = await stored(KEY);
+    expect(before === js({ "": { 10: 3 } }), `signed out, the size key holds ${before}`);
+    await signIn(ana);
+    expect((await stored(KEY)) === before, `signing in changed the size key from ${before} to ${await stored(KEY)}`);
+    await openSong(3);
+    await larger(1);
+    expect((await sheetFont()) === PX[2], `Ana's song 3 one step up is ${await sheetFont()}`);
+    expect((await fontOf(11)) === PX[1], `after Ana sized song 3 her song 11 opened at ${await sheetFont()}, not the base 16px`);
+    const all = await sizesStored();
+    expect(js(all[""]) === js({ 10: 3 }), `after Ana sized song 3 the signed-out sizes are ${js(all[""])}`);
+    await signOut();
+    expect((await fontOf(3)) === PX[1], `signed out, song 3 opened at ${await sheetFont()}, Ana's size, not the base 16px`);
+    expect((await fontOf(10)) === PX[3], `signed out again, song 10 opened at ${await sheetFont()}, not 20.8px`);
+    await signIn(bo);
+    expect((await fontOf(3)) === PX[1], `Bo opened song 3 at ${await sheetFont()}, not the base 16px (Ana's is 18.4px)`);
+    expect(!(bo.userId in (await sizesStored())), `signing in as Bo stored sizes for Bo (${await stored(KEY)})`);
+    await signOut();
+  });
+
   // -------------------------------------------------------------------------------------------- S6 (Ana signed in)
   await check("S6 delete and ids", async () => {
     if (!ana) throw new Error("Ana was not made");
@@ -560,9 +676,10 @@ try {
     await openSong(803);
     await larger(4);
     await openSong(804);
-    await smaller(3);
+    expect((await sheetFont()) === PX[1], `song Y opened at ${await sheetFont()} after X went to 27.2px, not the base 16px (someone else's 13.6px is not Ana's)`);
+    await larger(1);
     expect((await sheetFont()) === PX[2], `song Y is ${await sheetFont()}`);
-    expect((await fontOf(805)) === PX[4], `with X at 27.2px and Y at 18.4px song Z opened at ${await sheetFont()}, not 24px`);
+    expect((await fontOf(805)) === PX[1], `with X at 27.2px and Y at 18.4px song Z opened at ${await sheetFont()}, not the base 16px`);
     await openSong(803);
     await ev(`document.querySelector('.shell-header [aria-label="More"]').click()`);
     await until(`!!document.querySelector("[role=menu]")`, "the More menu");
@@ -573,7 +690,8 @@ try {
     const all = await sizesStored();
     const left = Object.entries(all).filter(([, sizes]) => sizes && typeof sizes === "object" && "803" in sizes).map(([who]) => who || "signed out");
     expect(left.length === 0, `after the delete song X still has a size for ${left.join(", ")}`);
-    expect((await fontOf(805)) === PX[2], `after the delete song Z opened at ${await sheetFont()}, not 18.4px`);
+    expect((await fontOf(805)) === PX[1], `after the delete song Z opened at ${await sheetFont()}, not the base 16px`);
+    expect((await fontOf(804)) === PX[2], `after the delete song Y opened at ${await sheetFont()}, not its own 18.4px`);
     await go("#/songs", `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ Add a song")`, "+ Add a song");
     await tap("document", "+ Add a song");
     const editor = `document.querySelector(".song-editor[role=dialog]")`;
@@ -595,11 +713,11 @@ try {
     await settle(300);
     const made = Number((await ev<string>("location.hash")).split("/").pop());
     expect(made !== 803 && Number.isInteger(made), `the new song got id ${made}`);
-    expect((await sheetFont()) === PX[2], `the new song ${made} opened at ${await sheetFont()}, not the average 18.4px`);
+    expect((await sheetFont()) === PX[1], `the new song ${made} opened at ${await sheetFont()}, not the base 16px`);
     await ev(`(() => { const all = JSON.parse(localStorage.getItem(${js(KEY)})); all[${js(ana.userId)}]["7777"] = 5; localStorage.setItem(${js(KEY)}, JSON.stringify(all)); return true; })()`);
     await reload("#/songs");
     expect((await fontOf(804)) === PX[2], `with a size stored for an id that has no song, song Y opened at ${await sheetFont()}`);
-    expect((await fontOf(805)) === PX[2], `with a size stored for an id that has no song, song Z opened at ${await sheetFont()}`);
+    expect((await fontOf(805)) === PX[1], `with a size stored for an id that has no song, song Z opened at ${await sheetFont()}, not the base 16px`);
   });
 
   // -------------------------------------------------------------------------------------------- S7 (Ana signed in)
@@ -751,22 +869,14 @@ await check("S13 property loop", () => {
     const base = Math.floor(random() * 6);
     const answer = m.songTextIndex(m.validSizes(entry, SCALES.length), ref, base, SCALES);
     const valid = Object.entries(entry).filter(([, value]) => isStep(value)) as [string, number][];
-    let expected = base;
-    if (isStep(entry[ref])) expected = entry[ref] as number;
-    else if (valid.length > 0) {
-      const mean = valid.reduce((sum, [, step]) => sum + SCALES[step], 0) / valid.length;
-      expected = 0;
-      for (let step = 1; step < SCALES.length; step += 1) {
-        const gap = Math.abs(SCALES[step] - mean);
-        const best = Math.abs(SCALES[expected] - mean);
-        if (gap < best || Math.abs(gap - best) < 1e-9) expected = step;
-      }
-    }
+    // Rule changed by cook song-text-size-persist (DataMuse A30): the song's own valid step, else the base. No average.
+    const expected = isStep(entry[ref]) ? (entry[ref] as number) : base;
     const input = `seed ${seed} round ${round}: ref ${ref}, base ${base}, entries ${JSON.stringify(entry)}`;
     expect(isStep(answer), `the answer ${answer} is not a whole step 0 to 5 (${input})`);
     expect(answer === expected, `the model gives ${answer}, the reference ${expected} (${input})`);
     if (isStep(entry[ref])) expect(answer === entry[ref], `a valid own entry did not win (${input})`);
     if (valid.length === 0) expect(answer === base, `with no valid entry the answer is not the base (${input})`);
+    if (!isStep(entry[ref])) expect(answer === base, `a song with no valid size of its own did not get the base (${input})`);
   }
 });
 

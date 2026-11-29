@@ -6,6 +6,11 @@
  * gig through it on the server route, so "every phone flips" is read from a real follower's state.
  *
  * Every control is pressed with DevTools mouse events at its own box. A hold is 650 ms down, a tap 60 ms.
+ *
+ * Since Terry's t849u (Nov 29 2026, band-bar-revert) the leading phone has the slim pre-#106 `StageBar` again: Prev and Next
+ * are taps that call `set.go`, and a one-line row carries the landing chip, Undo and a note only while one shows. The
+ * cases for the leader's hold-Prev/Next hint and ring, Count in and Stop, − and +, Edit order, section chips, Stage lock
+ * and the leader's ••• were retired with those controls; REPORT-band-bar-revert.md lists each by name.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -292,54 +297,41 @@ async function run(site: Site, script: string, css: string) {
   const asLeader = (options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean } = {}) =>
     joinAs("terry", options).then(() => until("the stage bar", () => has("[data-stage-bar]"), Boolean));
 
-  /** Holds Count in with no click running, and waits until the band's click has started. */
+  /**
+   * Starts the band's click as the leader's own metronome does (`useBandFollow` sends this op when it starts on the leading
+   * phone), and waits until it has started. The leader's bar has no Count in since Terry's t849u revert.
+   */
   async function startClick() {
-    await hold('[data-stage="count-in"]');
+    await page(`window.__session().tap({ kind: "countIn", bpm: ${BPM}, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
     await until("the click to start", () => leaderState(), (state) => latestGrid(state) !== null);
     const grid = latestGrid(await leaderState())!;
     await until("the count-in to land", now, (t) => t > grid.startAt + 50);
     return grid;
   }
-  /** Waits for a band moment just after a bar line, so a hold that starts now lands on the next bar line, about a bar away. */
+  /** Waits for a band moment just after a bar line, so a tap that starts now lands on the next bar line, about a bar away. */
   async function afterBarLine(grid: { startAt: number }, plusMs = 30) {
     const t = await now();
     const into = (((t - grid.startAt) % BAR_MS) + BAR_MS) % BAR_MS;
     await sleep(BAR_MS - into + plusMs);
   }
+  const NEXT = '[data-stage-bar] [aria-label="Next song"]';
+  const PREV = '[data-stage-bar] [aria-label="Previous song"]';
 
   const cases: [string, () => Promise<void>][] = [];
   const it = (name: string, body: () => Promise<void>) => cases.push([name, body]);
 
-  it("a tap on hold-Next shows 'Hold to move the band' and moves nobody", async () => {
-    await asLeader();
-    const before = await title();
-    await tap('[data-stage="next"]');
-    const note = await until("the hint", () => text("[data-stage-note]"), (words) => words === "Hold to move the band", 2000).catch(() => text("[data-stage-note]"));
-    check(note === "Hold to move the band", `a 60 ms tap on Next says "Hold to move the band" (saw ${js(note)})`);
-    await sleep(LEAD_MS + 400);
-    check((await ops()).length === 0, `the tap sent no op (sent ${js(await ops())})`);
-    check((await title()) === before, `the leader's chart stays on its song (${js(before)} → ${js(await title())})`);
-    const follower = await followerAt(await now());
-    check(follower?.song.key === "s_bayou", `Sam's phone stays on song 1 (${js(follower?.song.key)})`);
-  });
-
-  it("a 0.5 s hold moves the band and the chip names the beat it lands on", async () => {
+  it("a tap on Next moves the band and the chip names the beat it lands on", async () => {
     await asLeader();
     const grid = await startClick();
     await afterBarLine(grid);
-    let ringRunning = false;
-    await hold('[data-stage="next"]', async () => {
-      await sleep(200);
-      ringRunning = await page<boolean>(`(() => { const el = document.querySelector('[data-stage="next"]'); return !!el && el.classList.contains("is-holding") && el.getAnimations({ subtree: true }).some((a) => a.playState === "running"); })()`);
-    });
-    check(ringRunning, "while held, hold-Next is marked is-holding and its ring is a running CSS animation");
-    const sent = await ops();
+    await tap(NEXT);
+    const sent = (await ops()).filter((op) => op.kind !== "countIn");
     const goTo = sent.filter((op) => op.kind === "goTo");
-    check(goTo.length === 1 && goTo[0].key === "s_brown", `the hold sent one goTo to song 2 (sent ${js(sent)})`);
+    check(goTo.length === 1 && goTo[0].key === "s_brown" && sent.length === 1, `the tap sent one goTo to song 2 (sent ${js(sent)})`);
     const state = await leaderState();
     const at = state.last?.at as number;
-    check(onBarLine(grid, at) && at - state.changedAt >= LEAD_MS && at - state.changedAt <= LEAD_MS + BAR_MS, `the move lands on the next bar line at least the lead ahead (lands ${at - state.changedAt} ms after the hold)`);
-    const chip = await text("[data-stage-chip]");
+    check(onBarLine(grid, at) && at - state.changedAt >= LEAD_MS && at - state.changedAt <= LEAD_MS + BAR_MS, `the move lands on the next bar line at least the lead ahead (lands ${at - state.changedAt} ms after the tap)`);
+    const chip = await until("the chip", () => text("[data-stage-chip]"), (words) => !!words, 1000).catch(() => text("[data-stage-chip]"));
     check(chip === "On 1 ▸", `the chip names the beat it lands on: "On 1 ▸" (saw ${js(chip)})`);
     check((await title())?.startsWith("1 of 3") ?? false, `before the landing the leader's chart is still song 1 (${js(await title())})`);
     const f = await until("Sam's phone to hear the move", () => followerState(), (s) => s?.rev === state.rev);
@@ -348,41 +340,44 @@ async function run(site: Site, script: string, css: string) {
     await until("the landing", now, (t) => t > at + 100);
     const after = await until("the leader's chart to flip", title, (words) => words?.startsWith("2 of 3") ?? false, 3000).catch(title);
     check(after?.startsWith("2 of 3") ?? false, `after the landing the leader's chart is song 2 (${js(after)})`);
+    await sleep(300);
+    check(!(await has("[data-stage-now]")), "once the move has landed and nothing is left to say, the bar has no note row");
   });
 
   it("every stage bar target is at least 56 px tall", async () => {
     await asLeader();
     await startClick();
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     const sizes = await page<{ name: string; height: number }[]>(
-      `[...document.querySelectorAll("[data-stage-bar] button")].filter((b) => b.getBoundingClientRect().height > 0).map((b) => ({ name: b.dataset.stage ?? b.textContent, height: b.getBoundingClientRect().height }))`,
+      `[...document.querySelectorAll("[data-stage-bar] button")].filter((b) => b.getBoundingClientRect().height > 0).map((b) => ({ name: b.dataset.stage ?? b.getAttribute("aria-label") ?? b.textContent, height: b.getBoundingClientRect().height }))`,
     );
     const names = sizes.map((s) => s.name);
-    for (const need of ["prev", "next", "count-in", "stop", "slower", "faster", "undo", "edit-order", "lock", "more", "section"]) check(names.includes(need), `the stage bar shows ${need}`);
+    for (const need of ["Previous song", "Next song", "Scroll: Off", "undo"]) check(names.includes(need), `the stage bar shows ${need}`);
     const small = sizes.filter((s) => s.height < 56);
-    check(sizes.length >= 11 && small.length === 0, `all ${sizes.length} stage bar targets are at least 56 px tall (too small: ${js(small)})`);
+    check(sizes.length >= 4 && small.length === 0, `all ${sizes.length} stage bar targets are at least 56 px tall (too small: ${js(small)})`);
     const bar = await box("[data-stage-bar]");
     check(!!bar && bar.y + bar.height <= PHONE.height + 0.5 && bar.y >= PHONE.height / 2, `the stage bar sits in the bottom half of the 844 px screen (${js(bar)})`);
   });
 
   it("Prev and Next show their whole label at 360 and 390 wide, with nothing pending and with a move pending", async () => {
     const cut = () =>
-      page<{ what: string; text: string; out: boolean; w: string; h: string }[]>(`[...document.querySelectorAll(".stage-move > button")].map((b) => {
+      page<{ what: string; text: string; out: boolean; w: string; h: string }[]>(`[...document.querySelectorAll("[data-stage-bar] .stage-step")].map((b) => {
         const r = b.getBoundingClientRect();
-        return { what: b.dataset.stage, text: b.textContent, out: r.left < -0.5 || r.right > innerWidth + 0.5, w: b.scrollWidth + "/" + b.clientWidth, h: b.scrollHeight + "/" + b.clientHeight, cut: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
+        return { what: b.getAttribute("aria-label"), text: b.textContent, out: r.left < -0.5 || r.right > innerWidth + 0.5, w: b.scrollWidth + "/" + b.clientWidth, h: b.scrollHeight + "/" + b.clientHeight, cut: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1 };
       }).filter((b) => b.cut || b.out)`);
+    const labels = () => page<string[]>(`[...document.querySelectorAll("[data-stage-bar] .stage-step")].map((b) => b.textContent)`);
     try {
       for (const [width, height] of [[360, 780], [390, 844]]) {
         await send("Emulation.setDeviceMetricsOverride", { ...PHONE, width, height });
         await asLeader();
         const idle = await cut();
-        check(idle.length === 0 && (await text('[data-stage="next"]')) === "Next: Brown Eyed Girl ▶", `at ${width} px, with nothing pending, Prev and "Next: Brown Eyed Girl ▶" are whole (cut: ${js(idle)})`);
+        check(idle.length === 0 && js(await labels()) === js(["Prev", "Next"]), `at ${width} px, with nothing pending, Prev and Next are whole (cut: ${js(idle)}, labels ${js(await labels())})`);
         const grid = await startClick();
         await afterBarLine(grid);
-        await hold('[data-stage="next"]');
-        check(await has('[data-stage="undo"]') && await has("[data-stage-chip]"), `at ${width} px the pending move shows its chip and Undo`);
+        await tap(NEXT);
+        check((await has('[data-stage="undo"]')) && (await has("[data-stage-chip]")), `at ${width} px the pending move shows its chip and Undo`);
         const pending = await cut();
-        check(pending.length === 0 && (await text('[data-stage="next"]')) === "Next: Give Me One Reason ▶", `at ${width} px, with Next pending, Prev and "Next: Give Me One Reason ▶" are whole (cut: ${js(pending)})`);
+        check(pending.length === 0 && js(await labels()) === js(["Prev", "Next"]), `at ${width} px, with Next pending, Prev and Next are whole (cut: ${js(pending)})`);
       }
     } finally {
       await send("Emulation.setDeviceMetricsOverride", PHONE);
@@ -393,11 +388,11 @@ async function run(site: Site, script: string, css: string) {
     await asLeader();
     const grid = await startClick();
     await afterBarLine(grid);
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     const moved = await leaderState();
     const at = moved.last.at as number;
-    const shown = await box('[data-stage="undo"]');
-    check(!!shown, "Undo shows after the hold");
+    const shown = await until("Undo", () => box('[data-stage="undo"]'), Boolean, 1000).catch(() => null);
+    check(!!shown, "Undo shows after the tap");
     await tap('[data-stage="undo"]');
     const sent = await ops();
     const undo = sent.find((op) => op.kind === "undo");
@@ -413,7 +408,7 @@ async function run(site: Site, script: string, css: string) {
 
   it("Undo shows for at most 5 s and is gone once the move has landed", async () => {
     await asLeader();
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     await sleep(LEAD_MS + 300);
     check(!(await box('[data-stage="undo"]')), "with no click the move lands after the lead, and Undo is gone after it lands");
     const { at } = (await leaderState()).last ?? { at: 0 };
@@ -421,174 +416,8 @@ async function run(site: Site, script: string, css: string) {
     check(!(await box('[data-stage="undo"]')) && (await now()) > at, "5 s on, no Undo is offered");
   });
 
-  it("Count in starts the click on the next bar and Stop ends click, dot and scroll at the next beat", async () => {
-    await asLeader();
-    await page("window.__chips = []");
-    await hold('[data-stage="count-in"]');
-    let state = await leaderState();
-    const first = latestGrid(state)!;
-    check(!!first && first.bpm === BPM && first.beatsPerBar === 4 && first.firstBar === -1, `Count in sends a one-bar count-in at the song's ${BPM} bpm in 4/4 (${js(first)})`);
-    check(first.startAt - state.changedAt >= LEAD_MS - 1 && first.startAt - state.changedAt <= LEAD_MS + 20, `with no click running it starts one lead after the hold (${first.startAt - state.changedAt} ms)`);
-    check((await chips()).includes("Now"), `with no click running the chip says "Now" (saw ${js(await chips())})`);
-    const f = await until("Sam's phone to hear the count-in", () => followerState(), (s) => s?.rev === state.rev);
-    check(js(latestGrid(f)) === js(first), "Sam's phone clicks the same grid");
-    await sleep(BEAT_MS * 1.3);
-    await hold('[data-stage="count-in"]');
-    state = await leaderState();
-    const again = latestGrid(state)!;
-    check(onBarLine(first, again.startAt) && again.startAt > state.changedAt, `Count in while the click runs starts on the next bar line (${again.startAt - first.startAt} ms into the first grid)`);
-    check((await text("[data-stage-chip]")) === "On 1 ▸", `its chip says "On 1 ▸" (${js(await text("[data-stage-chip]"))})`);
-    await until("the second count-in to land", now, (t) => t > again.startAt + 50);
-    await sleep(BEAT_MS * 0.4);
-    await hold('[data-stage="stop"]');
-    state = await leaderState();
-    const stopAt = state.last.at as number;
-    const beats = (stopAt - again.startAt) / BEAT_MS;
-    check(Math.abs(beats - Math.round(beats)) < 0.001 && stopAt - state.changedAt >= LEAD_MS && stopAt - state.changedAt <= LEAD_MS + BEAT_MS, `Stop lands on the next beat (${beats.toFixed(3)} beats into the grid, ${stopAt - state.changedAt} ms after the hold)`);
-    const beatNo = (((Math.round(beats) % 4) + 4) % 4) + 1;
-    check((await text("[data-stage-chip]")) === `On ${beatNo} ▸`, `Stop's chip names that beat: "On ${beatNo} ▸" (${js(await text("[data-stage-chip]"))})`);
-    const fs = await until("Sam's phone to hear Stop", () => followerState(), (s) => s?.rev === state.rev);
-    check(gridAt(fs, stopAt - 1) !== null && gridAt(fs, stopAt) === null, "on Sam's phone the click runs up to the beat and ends on it");
-    check((await page<any>(`window.__at(window.__followerState(), ${stopAt + 1})`)).beat === null && (await page<any>(`window.__at(window.__followerState(), ${stopAt + 1})`)).scroll === null, "Sam's dot and scroll have no beat after Stop lands");
-    await until("Stop to land", now, (t) => t > stopAt + 50);
-    const click = await page<any>("window.__session().click()");
-    check(click[click.length - 1].value === null, "the leader's own click ends too");
-  });
-
-  it("− and + change the tempo from the next bar line and a second tap before it lands is computed from the pending grid", async () => {
-    await asLeader();
-    const grid = await startClick();
-    check((await text("[data-stage-bpm]")) === String(BPM), `the stage bar shows ${BPM} bpm (${js(await text("[data-stage-bpm]"))})`);
-    await afterBarLine(grid);
-    await hold('[data-stage="faster"]');
-    const one = await leaderState();
-    const t1 = one.last.at as number;
-    check(onBarLine(grid, t1) && latestGrid(one)!.bpm === BPM + 1, `+ sends ${BPM + 1} bpm from the next bar line (${js(latestGrid(one))})`);
-    check((await text("[data-stage-chip]")) === "On 1 ▸", `its chip says "On 1 ▸" (${js(await text("[data-stage-chip]"))})`);
-    await hold('[data-stage="faster"]');
-    const two = await leaderState();
-    check((await now()) < t1, "the second + was held before the first landed");
-    const sent = (await ops()).filter((op) => op.kind === "tempo");
-    check(sent.length === 2 && sent[1].bpm === BPM + 2, `the second + is computed from the pending ${BPM + 1} bpm grid, so it asks ${BPM + 2} (sent ${js(sent)})`);
-    check(latestGrid(two)!.startAt === t1 && latestGrid(two)!.bpm === BPM + 2, `it lands on the same bar line as the first (${latestGrid(two)!.startAt - t1} ms apart)`);
-    check((await text("[data-stage-bpm]")) === String(BPM + 2), `the stage bar shows the pending ${BPM + 2} bpm (${js(await text("[data-stage-bpm]"))})`);
-    const f = await until("Sam's phone to hear both", () => followerState(), (s) => s?.rev === two.rev);
-    check(gridAt(f, t1 - 1)?.bpm === BPM && gridAt(f, t1)?.bpm === BPM + 2, `Sam's phone clicks ${BPM} up to the bar line and ${BPM + 2} from it`);
-    await until("the tempo to land", now, (t) => t > t1 + 50);
-    const g2 = latestGrid(two)!;
-    await sleep(100);
-    await hold('[data-stage="slower"]');
-    const three = await leaderState();
-    const t3 = three.last.at as number;
-    check(latestGrid(three)!.bpm === BPM + 1 && onBarLine(g2, t3), `− sends ${BPM + 1} bpm from the next bar line of the ${BPM + 2} grid (${js(latestGrid(three))})`);
-  });
-
-  it("Edit order applies on Done, never moves the current song and refuses an order that adds or drops songs", async () => {
-    await asLeader();
-    await tap('[data-stage="edit-order"]');
-    const rows = await until("the order list", () => page<string[]>(`[...document.querySelectorAll("[data-stage-order] li")].map((li) => li.dataset.song)`), (list) => list.length === 3);
-    check(js(rows) === js(["s_bayou", "s_brown", "s_reason"]), `Edit order lists tonight's order (${js(rows)})`);
-    await tap('[data-stage-order] li[data-song="s_reason"] [data-stage-move="up"]');
-    await tap('[data-stage-order] li[data-song="s_reason"] [data-stage-move="up"]');
-    const draft = await page<string[]>(`[...document.querySelectorAll("[data-stage-order] li")].map((li) => li.dataset.song)`);
-    check(js(draft) === js(["s_reason", "s_bayou", "s_brown"]), `the list moves Give Me One Reason to the top (${js(draft)})`);
-    check((await ops()).length === 0, "nothing reaches the band before Done");
-    await tap('[data-stage="done"]');
-    const sent = await ops();
-    check(sent.length === 1 && sent[0].kind === "reorder" && js(sent[0].order) === js(["s_reason", "s_bayou", "s_brown"]), `Done sends one reorder (${js(sent)})`);
-    const state = await leaderState();
-    const f = await until("Sam's phone to hear the order", () => followerState(), (s) => s?.rev === state.rev);
-    const t = (await now()) + 500;
-    const at = await page<any>(`window.__at(window.__followerState(), ${t})`);
-    check(at.song.key === "s_bayou" && at.song.index === 1, `the current song stays Born on the Bayou, now 2nd in the order (${js(at.song)})`);
-    check(f.current[f.current.length - 1].value === "s_bayou", "the reorder holds no song change");
-    check(!(await has("[data-stage-order]")), "the list closes on Done");
-    // The order under an open list changes (a take-over and back can do that): Done would drop a song, and the gig refuses it.
-    await tap('[data-stage="edit-order"]');
-    await until("the order list", () => has("[data-stage-order]"), Boolean);
-    await page(`(() => {
-      const s = window.__hub.held;
-      const order = s.order[s.order.length - 1].value.filter((key) => key !== "s_brown");
-      window.__hub.held = { ...s, rev: s.rev + 1, order: [...s.order, { at: s.changedAt, value: order }] };
-      window.__hub.rooms.get("terry").hear({ kind: "gig-state", state: window.__hub.held, at: s.changedAt });
-    })()`);
-    await until("the leader to hear the shorter order", () => leaderState(), (s) => s.order[s.order.length - 1].value.length === 2);
-    await tap('[data-stage-order] li[data-song="s_bayou"] [data-stage-move="up"]');
-    await tap('[data-stage="done"]');
-    const note = await until("the refusal", () => text("[data-stage-note]"), (words) => !!words, 2000).catch(() => text("[data-stage-note]"));
-    check(note === "That order adds or drops a song", `an order that drops a song is refused with "That order adds or drops a song" (saw ${js(note)})`);
-    check((await ops()).length === 1, "the refused order reaches nobody");
-    const pure = await page<string[]>(`(() => {
-      const { startGig, reduce } = window.__pure;
-      const s = startGig({ gigId: "g", order: ["a", "b", "c"], leader: "terry", admin: "ann", backup: null, lineup: ["terry"], route: "auto", scrollAlong: false, now: 1000 });
-      const tryOrder = (order, n) => { const out = reduce(s, { opId: "o" + n, epoch: 0, kind: "reorder", order }, { by: "terry", now: 2000, lead: 150 }); return out.ok ? "ok" : out.refused; };
-      return [tryOrder(["c", "a", "b"], 1), tryOrder(["c", "a", "b", "d"], 2), tryOrder(["c", "a"], 3), tryOrder(["c", "a", "a"], 4)];
-    })()`);
-    check(js(pure) === js(["ok", "changes-songs", "changes-songs", "changes-songs"]), `the gig refuses an added, a dropped and a doubled song (${js(pure)})`);
-  });
-
-  it("closing Edit order without Done sends nothing and leaves the order as it was", async () => {
-    await asLeader();
-    await tap('[data-stage="edit-order"]');
-    await until("the order list", () => has("[data-stage-order]"), Boolean);
-    await tap('[data-stage-order] li[data-song="s_reason"] [data-stage-move="up"]');
-    await tap('[data-stage="cancel"]');
-    check(!(await has("[data-stage-order]")), "the list closes");
-    check((await ops()).length === 0, "closing it sent nothing");
-    await tap('[data-stage="edit-order"]');
-    const rows = await until("the order list", () => page<string[]>(`[...document.querySelectorAll("[data-stage-order] li")].map((li) => li.dataset.song)`), (list) => list.length === 3);
-    check(js(rows) === js(["s_bayou", "s_brown", "s_reason"]), `opened again, it shows the band's order, not the closed draft (${js(rows)})`);
-  });
-
-  it("a section chip turns every chart one beat before the next bar line", async () => {
-    await asLeader();
-    const grid = await startClick();
-    const labels = await page<string[]>(`[...document.querySelectorAll('[data-stage="section"]')].map((b) => b.textContent)`);
-    check(labels.length === SONGS[0].song.body.length && labels[0] === "INTRO" && labels[1] === "VERSE 1", `the chips name the song's sections (${js(labels.slice(0, 4))}…)`);
-    await afterBarLine(grid);
-    const sheetTop = await page<number>(`document.getElementById("sheet-scroll").scrollTop`);
-    await hold('[data-stage="section"][data-index="5"]');
-    const state = await leaderState();
-    const at = state.last.at as number;
-    const fromBar = (((at + BEAT_MS - grid.startAt) % BAR_MS) + BAR_MS) % BAR_MS;
-    check(Math.min(fromBar, BAR_MS - fromBar) < 1 && at - state.changedAt >= LEAD_MS, `section 6 lands one beat before the next bar line (${at - state.changedAt} ms after the hold)`);
-    check((await text("[data-stage-chip]")) === "On 4 ▸", `its chip says "On 4 ▸" (${js(await text("[data-stage-chip]"))})`);
-    check((await page<number>(`document.getElementById("sheet-scroll").scrollTop`)) === sheetTop, "the leader's chart has not turned before the landing");
-    await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
-    check((await followerAt(at - 5))?.section === null && (await followerAt(at + 5))?.section === 5, "Sam's phone turns to section 6 at the landing, not before");
-    await until("the landing", now, (t) => t > at + 150);
-    const placed = await page<number>(`(() => { const sheet = document.getElementById("sheet-scroll"); const sec = document.querySelectorAll("#chord-section .chart-section")[5]; return sec.getBoundingClientRect().top - sheet.getBoundingClientRect().top; })()`);
-    check(Math.abs(placed) < 40, `after the landing the leader's chart shows section 6 at its top (${placed.toFixed(1)} px from the top)`);
-  });
-
-  it("two holds in flight: Next, then a section chip before Next lands, and both land", async () => {
-    await asLeader();
-    const grid = await startClick();
-    await afterBarLine(grid);
-    await hold('[data-stage="next"]');
-    const one = await leaderState();
-    const songAt = one.last.at as number;
-    await hold('[data-stage="section"][data-index="2"]');
-    const two = await leaderState();
-    const sectionAt = two.last.at as number;
-    check((await now()) < songAt, "the section chip was held before Next landed");
-    // The click this case started with Count in is not one of the two holds.
-    const sent = (await ops()).filter((op) => op.kind !== "countIn");
-    check(sent.length === 2 && sent[0].kind === "goTo" && sent[1].kind === "section", `both holds reached the band (sent ${js(sent.map((op) => op.kind))})`);
-    check(two.current[two.current.length - 1].at === songAt && two.current[two.current.length - 1].value === "s_brown", "the pending Next is kept, not erased by the section");
-    check((await text("[data-stage-chip]")) === "On 4 ▸", `the chip names the section's landing beat (${js(await text("[data-stage-chip]"))})`);
-    await until("Sam's phone to hear both", () => followerState(), (s) => s?.rev === two.rev);
-    check((await followerAt(sectionAt - 5))?.section !== 2 && (await followerAt(sectionAt + 5))?.section === 2, "Sam's phone turns the section at its landing");
-    check((await followerAt(songAt - 5))?.song.key === "s_bayou" && (await followerAt(songAt + 5))?.song.key === "s_brown", "and flips to song 2 at Next's landing");
-    const opened = await followerAt(songAt + 5);
-    check(opened?.section === null, `song 2 opens at its top on Sam's phone, not at song 1's section 3 (section ${js(opened?.section)})`);
-    await until("both landings", now, (t) => t > Math.max(songAt, sectionAt) + 150);
-    const after = await until("the leader's chart to flip", title, (words) => words?.startsWith("2 of 3") ?? false, 3000).catch(title);
-    check(after?.startsWith("2 of 3") ?? false, `the leader's chart is on song 2 (${js(after)})`);
-  });
-
-  it("a section chip held in the last beat before Next lands never turns song 2", async () => {
-    // Every moment a section hold can fire while Next is pending, on the real reducer: song 2 stays at its top a bar after it opens.
+  it("a section op held in the last beat before Next lands never turns song 2 (reducer sweep)", async () => {
+    // Every moment a section op can land while Next is pending, on the real reducer: song 2 stays at its top a bar after it opens.
     const sweep = await page<string[]>(`(() => {
       const { startGig, reduce, position } = window.__pure;
       let n = 0;
@@ -608,24 +437,7 @@ async function run(site: Site, script: string, css: string) {
       }
       return wrong;
     })()`);
-    check(sweep.length === 0, `no section hold before Next lands turns song 2 (${sweep.length} wrong${sweep.length ? ": " + sweep.slice(0, 3).join("; ") : ""})`);
-
-    await asLeader();
-    const grid = await startClick();
-    await afterBarLine(grid);
-    await hold('[data-stage="next"]');
-    const songAt = (await leaderState()).last.at as number;
-    await until("the last beat before Next lands", now, (t) => t >= songAt - BEAT_MS - 50, 2 * BAR_MS);
-    await hold('[data-stage="section"][data-index="2"]');
-    check((await now()) < songAt, "the section chip was held before Next landed");
-    const note = await until("the refusal", () => text("[data-stage-note]"), (words) => !!words, 2000).catch(() => text("[data-stage-note]"));
-    check(note === "The next song is on its way", `the leader reads "The next song is on its way" (saw ${js(note)})`);
-    const sent = (await ops()).filter((op) => op.kind !== "countIn");
-    check(sent.length === 1 && sent[0].kind === "goTo", `only Next reached the band (sent ${js(sent.map((op) => op.kind))})`);
-    const state = await leaderState();
-    await until("Sam's phone to hear the leader", () => followerState(), (s) => s?.rev === state.rev);
-    const seen = await Promise.all([5, BAR_MS + 5, 2 * BAR_MS + 5].map((d) => followerAt(songAt + d)));
-    check(seen.every((at) => at?.song.key === "s_brown" && at.section === null), `Sam's phone opens song 2 at its top and keeps it there for two bars (${js(seen.map((at) => at && [at.song.key, at.section]))})`);
+    check(sweep.length === 0, `no section op before Next lands turns song 2 (${sweep.length} wrong${sweep.length ? ": " + sweep.slice(0, 3).join("; ") : ""})`);
   });
 
   it("Hand off, Change backup and Take the lead appear only for the roles PLAN section 6 allows", async () => {
@@ -656,15 +468,7 @@ async function run(site: Site, script: string, css: string) {
       check(wrong.length === 0, `leader: Hand off and Change backup; admin: Change backup and Take the lead any time; backup: Take the lead once the leader dropped; member, guest, removed: none (${wrong.join("; ") || "all 19 rows"})`);
     }
     await asLeader();
-    await tap('[data-stage="more"]');
-    const leaderItems = await page<string[]>(`[...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)`);
-    check(leaderItems.includes("hand-off") && leaderItems.includes("change-backup") && !leaderItems.includes("take-lead"), `on screen the leader's ••• has Hand off and Change backup, no Take the lead (${js(leaderItems)})`);
-    await tap('[data-stage="hand-off"]');
-    await until("the hand-off list", () => has('[data-stage-to="mike"]'), Boolean);
-    check(!(await has('[data-stage-to="terry"]')), "Hand off never lists the leader");
-    await hold('[data-stage-to="mike"]');
-    const handOff = (await ops()).find((op) => op.kind === "handOff");
-    check(handOff?.to === "mike", `holding Mike hands him the lead (sent ${js(await ops())})`);
+    check(!(await has('[data-stage="more"]')), "the leading phone's slim bar has no ••• (Terry t849u)");
 
     await joinAs("ann", { follower: false });
     check(!(await has("[data-stage-bar]")), "the admin who isn't leading gets no stage bar");
@@ -676,40 +480,27 @@ async function run(site: Site, script: string, css: string) {
     check(!(await has('[data-stage="more"]')), "the backup gets no ••• while the leader is answering");
   });
 
-  it("Change backup sends the backup the leader taps and closes, and Escape closes an open panel", async () => {
-    await asLeader();
+  it("the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu", async () => {
+    await joinAs("ann", { follower: false });
+    await until("the admin's •••", () => has('[data-stage="more"]'), Boolean);
+    // As for Take the lead, the admin's phone sends an op once it has the band's clock.
+    await until("Ann's band clock", () => page<number | null>("window.__session().bandNow()"), (t) => t !== null, 20_000);
     await tap('[data-stage="more"]');
     await tap('[data-stage="change-backup"]');
     await until("the backup list", () => has('[data-stage-backup="sam"]'), Boolean);
     check(!(await has('[data-stage-backup="terry"]')) && (await has('[data-stage-backup=""]')), "the list offers the bandmates and No backup, not the leader");
     await tap('[data-stage-backup="sam"]');
-    const sent = await ops();
+    const sent = await ops("ann");
     check(sent.length === 1 && sent[0].kind === "setBackup" && sent[0].userId === "sam", `tapping Sam sends one setBackup to Sam (sent ${js(sent)})`);
     check(!(await has("[data-stage-panel]")) && !(await has("[data-stage-menu]")), "the list closes");
-    const state = await leaderState();
-    const f = await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
-    check(f.backup === "sam", `Sam's phone holds Sam as the backup (${js(f.backup)})`);
+    await until("the gig to hold Sam as the backup", () => leaderState(), (s) => s?.backup === "sam");
     await tap('[data-stage="more"]');
     check((await text('[data-stage="change-backup"]')) === "Change backup · Sam", `the menu names the new backup (${js(await text('[data-stage="change-backup"]'))})`);
-    await tap('[data-stage="change-backup"]');
-    await until("the backup list", () => has('[data-stage-backup="sam"]'), Boolean);
-    await tap('[data-stage-backup="sam"]');
-    check((await ops()).length === 1 && !(await has("[data-stage-panel]")), "tapping the backup already picked sends nothing and closes the list");
-    const escape = async () => {
-      await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-      await sleep(100);
-    };
-    await tap('[data-stage="more"]');
-    await until("the ••• menu", () => has("[data-stage-menu]"), Boolean);
-    await escape();
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await sleep(100);
     check(!(await has("[data-stage-menu]")), "Escape closes the ••• menu");
-    await tap('[data-stage="edit-order"]');
-    await until("the order list", () => has("[data-stage-order]"), Boolean);
-    await tap('[data-stage-order] li[data-song="s_reason"] [data-stage-move="up"]');
-    await escape();
-    check(!(await has("[data-stage-order]")), "Escape closes Edit order");
-    check((await ops()).length === 1, "and sends nothing");
+    check((await ops("ann")).length === 1, "and sends nothing");
   });
 
   it("the admin's Take the lead in ••• takes the lead only on a hold and closes the menu", async () => {
@@ -732,20 +523,6 @@ async function run(site: Site, script: string, css: string) {
     check(!!(await until("Ann's stage bar", () => has("[data-stage-bar]"), Boolean, 3000).catch(() => false)), "Ann's phone now has the stage bar");
   });
 
-  it("Stage lock hides everything except hold-Next, hold-Prev, Count in and Stop", async () => {
-    await asLeader();
-    const visible = () => page<string[]>(`[...document.querySelectorAll("[data-stage-bar] button, [data-stage-bar] [data-stage-chip]")].filter((el) => el.getBoundingClientRect().height > 0).map((el) => el.dataset.stage ?? "chip").sort()`);
-    const before = await visible();
-    await tap('[data-stage="lock"]');
-    const locked = await visible();
-    check(js(locked) === js(["count-in", "next", "prev", "stop", "unlock"]), `locked, the bar shows only Prev, Next, Count in and Stop, plus the hold to unlock (${js(locked)})`);
-    await tap('[data-stage="unlock"]');
-    check(js(await visible()) === js(locked), "a tap does not unlock");
-    await hold('[data-stage="unlock"]');
-    check(js(await visible()) === js(before), `a hold unlocks and every control is back (${js(await visible())})`);
-    check((await ops()).length === 0, "locking and unlocking send nothing to the band");
-  });
-
   it("a refused wake lock says 'Your screen may sleep' and a frame interval over 20 ms says 'Turn off Low Power Mode for tight timing'", async () => {
     const LOW = "Turn off Low Power Mode for tight timing";
     const words = () => page<string>("document.body.textContent");
@@ -763,42 +540,49 @@ async function run(site: Site, script: string, css: string) {
     await page("void (window.__slowRun = window.__slowFrames(28, 150))");
     await sleep(2500);
     check((await words()).includes(LOW), `a run of 30 ms frames says "${LOW}"`);
+    check((await text("[data-stage-bar] [data-stage-now] [data-stage-note]")) === LOW, `the note is on the bar's one-line row (${js(await text("[data-stage-bar] [data-stage-now] [data-stage-note]"))})`);
     await page("window.__slowRun");
     await sleep(2500);
     check(!(await words()).includes(LOW), "back at the normal frame rate the note goes away");
+    check(!(await has("[data-stage-now]")), "and the row goes with it");
     await asLeader({ wake: true });
     await sleep(500);
     check(!(await words()).includes("Your screen may sleep"), "a held wake lock says nothing");
   });
 
-  it("a gig with one song disables Next with 'Last song'", async () => {
+  it("a gig with one song disables Prev and Next", async () => {
     await asLeader({ songs: SONGS.slice(0, 1) });
-    const next = await page<{ disabled: boolean; text: string } | null>(`(() => { const b = document.querySelector('[data-stage="next"]'); return b && { disabled: b.disabled, text: b.textContent }; })()`);
-    check(!!next && next.disabled && next.text === "Last song", `Next is disabled and says "Last song" (${js(next)})`);
-    await hold('[data-stage="next"]');
-    check((await ops()).length === 0, "holding it sends nothing");
+    const both = await page<{ disabled: boolean; text: string }[]>(`[${js(PREV)}, ${js(NEXT)}].map((s) => document.querySelector(s)).filter(Boolean).map((b) => ({ disabled: b.disabled, text: b.textContent }))`);
+    check(both.length === 2 && both.every((b) => b.disabled), `Prev and Next are there and disabled (${js(both)})`);
+    await page(`document.querySelector(${js(NEXT)})?.click()`);
+    await sleep(LEAD_MS);
+    check((await ops()).length === 0, "a click on the disabled Next sends nothing");
   });
 
   it("no grid shows the chip as 'Now'", async () => {
     await asLeader();
     await page("window.__chips = []");
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     const state = await leaderState();
-    check(state.last.at - state.changedAt === LEAD_MS, `with the click stopped the move lands one lead (${LEAD_MS} ms) after the hold (${state.last.at - state.changedAt} ms)`);
+    check(state.last.at - state.changedAt === LEAD_MS, `with the click stopped the move lands one lead (${LEAD_MS} ms) after the tap (${state.last.at - state.changedAt} ms)`);
+    await sleep(LEAD_MS + 100);
     check((await chips()).includes("Now") && !(await chips()).some((c) => c?.startsWith("On ")), `the chip says "Now" (saw ${js(await chips())})`);
   });
 
   it("a leader who lost every route sees 'Your phone isn't reaching anyone', and the controls still move the leader's own chart", async () => {
     await asLeader();
+    await sleep(300);
+    check(!(await has("[data-stage-now]")), "with nothing to say the bar has no note row");
     await page(`window.__hub.rooms.get("terry").drop()`);
     const note = await until("the note", () => text("[data-stage-note]"), (words) => words === "Your phone isn't reaching anyone", 3000).catch(() => text("[data-stage-note]"));
     check(note === "Your phone isn't reaching anyone", `the stage bar says "Your phone isn't reaching anyone" (saw ${js(note)})`);
-    await hold('[data-stage="next"]');
+    check(await has("[data-stage-bar] [data-stage-now] [data-stage-note]"), "on the bar's one-line row");
+    await tap(NEXT);
     const after = await until("the leader's chart to flip", title, (words) => words?.startsWith("2 of 3") ?? false, 3000).catch(title);
     check(after?.startsWith("2 of 3") ?? false, `the leader's own chart moves to song 2 (${js(after)})`);
     check((await followerAt(await now()))?.song.key === "s_bayou", "Sam's phone, out of reach, stays on song 1");
     await sleep(300);
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     await until("the leader's chart to flip again", title, (words) => words?.startsWith("3 of 3") ?? false, 3000).catch(title);
     check((await ops()).length === 0, "nothing was sent while out of reach");
     // Re-tick during reconnect: two moves while out of reach, then the room comes back.
@@ -808,13 +592,14 @@ async function run(site: Site, script: string, css: string) {
     check(f?.song.key === "s_reason", `back in reach, Sam's phone shows song 3 (${js(f?.song)})`);
     const revs = await page<number[]>(`window.__hub.sends.filter((s) => s.me === "terry" && s.kind === "gig-op").map((s) => s.rev)`);
     check(new Set(revs).size === revs.length && revs.length >= 1, `the band got the latest state once, no duplicate (${js(revs)})`);
+    await sleep(300);
     check((await text("[data-stage-note]")) !== "Your phone isn't reaching anyone", "the note goes once the room is back");
   });
 
   it("a follower phone that drops out and comes back shows the band's song", async () => {
     await asLeader();
     await page(`window.__hub.rooms.get("sam").drop()`);
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     const state = await leaderState();
     await sleep(LEAD_MS + 100);
     check((await followerState()).rev < state.rev, "while out, Sam's phone does not have the move");
@@ -823,13 +608,17 @@ async function run(site: Site, script: string, css: string) {
     check(f?.rev === state.rev && (await followerAt(await now()))?.song.key === "s_brown", `back, Sam's phone is on song 2 (${js(f?.rev)} of ${state.rev})`);
   });
 
-  it("the gig stage bar shows only while this phone leads a live gig, and the band moves only by a hold", async () => {
+  it("the gig stage bar shows only while this phone leads a live gig, and it is the slim Prev · Scroll · Next bar", async () => {
     await page(`window.__boot(${js({ me: "terry", hash: "#/bands", songs: SONGS })})`);
     await sleep(300);
     check(!(await has("[data-stage-bar]")), "before joining, no stage bar");
     await asLeader();
     check(await has("[data-stage-bar]"), "leading the live gig, the stage bar is up");
-    check(!(await has('.live-nav [aria-label="Next song"]')), "the solo Next button is gone in the gig");
+    const bar = await page<{ nav: boolean; buttons: { label: string | null; text: string; height: number }[] } | null>(`(() => {
+      const bar = document.querySelector("[data-stage-bar]");
+      return bar && { nav: bar.matches("nav.live-nav"), buttons: [...bar.querySelectorAll("button")].map((b) => ({ label: b.getAttribute("aria-label"), text: b.textContent, height: Math.round(b.getBoundingClientRect().height) })) };
+    })()`);
+    check(!!bar?.nav && js(bar.buttons) === js([{ label: "Previous song", text: "Prev", height: 64 }, { label: null, text: "Scroll: Off", height: 64 }, { label: "Next song", text: "Next", height: 64 }]), `it is the StageBar: Prev, Scroll: Off and Next, each 64 px (${js(bar)})`);
     await page(`(() => { const s = window.__hub.held; window.__hub.held = { ...s, rev: s.rev + 1, status: "ended" }; window.__hub.rooms.get("terry").hear({ kind: "gig-state", state: window.__hub.held, at: s.changedAt }); })()`);
     await until("the gig to end", () => page<string>("document.body.textContent"), (all) => all.includes("That's the gig. Nice playing."), 4000).catch(() => "");
     check(!(await has("[data-stage-bar]")), "once the gig has ended, no stage bar");

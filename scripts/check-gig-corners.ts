@@ -734,18 +734,20 @@ async function run(site: Site, script: string, css: string) {
     try {
       for (const phone of PHONES) {
         await metrics(phone);
+        // CoS ruling 2026-11-29: below 390 px the gig title is the count alone ("10/12"), whole with no ellipsis.
+        const narrow = phone.width < 390;
         for (const who of ["leader", "member"]) {
           const open = async (at: number) => {
             await (who === "leader" ? asLeader({ at }) : joinAs("sam", { follower: false, at }));
-            await until(`the ${who}'s top bar to name song ${at + 1}`, () => text(".shell-title"), (words) => words?.startsWith(`${at + 1} of 12 ·`) ?? false, 20_000);
+            await until(`the ${who}'s top bar to name song ${at + 1}`, () => text(".shell-title"), (words) => (narrow ? words === `${at + 1}/12` : words?.startsWith(`${at + 1} of 12 ·`)) ?? false, 20_000);
             await settle();
           };
-          const read = () => page<{ text: string; lines: number; header: number; whole: boolean }>(`(() => {
+          const read = () => page<{ text: string; lines: number; header: number; whole: boolean; clean: boolean }>(`(() => {
             const title = document.querySelector(".shell-title");
             const node = title.firstChild;
             const range = document.createRange();
             range.setStart(node, 0);
-            range.setEnd(node, node.textContent.indexOf(" ·"));
+            range.setEnd(node, ${narrow} ? node.textContent.length : node.textContent.indexOf(" ·"));
             const probe = document.createElement("span");
             probe.textContent = "…";
             title.append(probe);
@@ -753,16 +755,18 @@ async function run(site: Site, script: string, css: string) {
             probe.remove();
             const cell = title.getBoundingClientRect();
             const pad = parseFloat(getComputedStyle(title).paddingRight) || 0;
-            return { text: title.textContent, lines: window.__look.lines(title), header: document.querySelector(".shell-header").getBoundingClientRect().height, whole: range.getBoundingClientRect().right + dots <= cell.right - pad + 0.5 };
+            return { text: title.textContent, lines: window.__look.lines(title), header: document.querySelector(".shell-header").getBoundingClientRect().height, whole: range.getBoundingClientRect().right + dots <= cell.right - pad + 0.5, clean: range.getBoundingClientRect().right <= cell.right - pad + 0.5 && title.scrollWidth <= title.clientWidth };
           })()`);
           await open(0);
           const first = await read();
           await open(9);
           const tenth = await read();
-          check(tenth.text.startsWith("10 of 12 · F# minor · ") && tenth.text.includes("128 bpm"), `at ${phone.width} px the ${who}'s top bar names song 10 of 12 in F# minor at 128 bpm (${js(tenth.text)})`);
+          if (narrow) check(tenth.text === "10/12", `at ${phone.width} px the ${who}'s top bar names song 10 of 12 as the count alone, "10/12" (${js(tenth.text)})`);
+          else check(tenth.text.startsWith("10 of 12 · F# minor · ") && tenth.text.includes("128 bpm"), `at ${phone.width} px the ${who}'s top bar names song 10 of 12 in F# minor at 128 bpm (${js(tenth.text)})`);
           check(tenth.lines === 1, `at ${phone.width} px the ${who}'s top bar title is one line on song 10 (${tenth.lines} lines)`);
           check(tenth.header === first.header, `at ${phone.width} px the ${who}'s top bar is as tall on song 10 as on song 1 (${first.header} → ${tenth.header})`);
-          check(tenth.whole, `at ${phone.width} px "10 of 12" is fully shown in the ${who}'s top bar`);
+          if (narrow) check(tenth.clean, `at ${phone.width} px "10/12" is fully shown with no ellipsis in the ${who}'s top bar`);
+          else check(tenth.whole, `at ${phone.width} px "10 of 12" is fully shown in the ${who}'s top bar`);
           await open(11);
           const last = await read();
           check(last.lines === 1 && last.header === first.header, `at ${phone.width} px the ${who}'s top bar is one line and as tall for song 12, a long key and no tempo (${last.lines} lines, ${last.header} px)`);

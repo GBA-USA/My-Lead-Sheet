@@ -3,7 +3,6 @@ import { backupLine } from "./account";
 import type { BackupResult } from "./backup";
 import { ConnectionEntry } from "./connection-setting";
 import { PRIVACY_HREF } from "./data-kinds";
-import { useEscape } from "./hooks";
 import { parseMetronomePrefs, type MetronomePrefs } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { YourSettings } from "./personal-settings";
@@ -130,9 +129,18 @@ export function SettingsPanel({
   const [error, setError] = useState("");
   const saved = (ok: boolean) => setError(ok ? "" : MESSAGES["not-saved"]);
 
-  useEscape(() => {
-    if (!document.querySelector("[role=dialog][aria-modal=true]")) closeSettings();
-  });
+  // The screen under the panel stays mounted, and its own useEscape handlers (a note form, a stage panel) listen on the
+  // document too. The panel hears Escape first, in the capture phase, and keeps it from them. A sheet opened from the
+  // panel takes its own Escape.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("[role=dialog][aria-modal=true]")) return;
+      event.stopPropagation();
+      closeSettings();
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, []);
 
   useEffect(() => {
     panel.current?.focus();

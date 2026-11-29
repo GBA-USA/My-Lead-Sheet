@@ -510,7 +510,9 @@ function rejoin(lines: string[]): string[] {
     const top = run[0].from - run[0].gap;
     const from = cells[top - 1] === "heading" ? top : run[0].from;
     for (let i = from; i <= run[run.length - 1].to; i += 1) skip.add(i);
-    put.set(from, rows.flatMap(pieceRow));
+    // A lyric line with no chord of its own goes alone: an empty chord row over it would read as a blank and end the stanza.
+    const rowLines = (row: Piece[]) => (row.length === 0 ? [] : row.some((piece) => "chord" in piece) ? pieceRow(row) : pieceRow(row).slice(-1));
+    put.set(from, rows.flatMap(rowLines));
   };
   /** The part a line is in: the name of the last heading above it. */
   const partAt = (at: number) => {

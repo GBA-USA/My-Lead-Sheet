@@ -1,4 +1,8 @@
-# p5-settings-panel: 2026-11-29: UI rules 5 and 13 against rule 7, the door on a song's folded control bar
+# p5-settings-panel: 2026-11-29: UI rules 5 and 13 against rule 7, the door on a song's folded control bar (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** YES, the folded bar keeps its own rule. While a song's control bar is folded the door is
+hidden, as More is, and it returns the moment the bar unfolds. Keep the title. Scroll and Metronome stay where they are. The
+gig stage keeps the door. No code change; see DECISIONS.md.
 
 **Blocks; the judge reads it as a broken rule (P1) until the owner answers.** Rules 5 and 13 put the door upper right on
 every screen. When a song's control bar folds on a scroll, its first row is Back, the title (the tap that unfolds it),
@@ -12,7 +16,11 @@ back up (signed in fits, signed out still does not); move Scroll or Metronome to
 or let the folded bar keep its own rule: the door returns as soon as the bar unfolds.
 **Asking:** which, and may the folded song bar hide the door until then?
 
-# p5-settings-panel: 2026-11-29: UI rules 5, 8 and 13 against check:gig-corners T2, the member's gig sheet at 360 px
+# p5-settings-panel: 2026-11-29: UI rules 5, 8 and 13 against check:gig-corners T2, the member's gig sheet at 360 px (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** Below 390 px the gig sheet title is the count alone ("10/12"). At 390 px and up it stays
+"10 of 12". The title code in `src/App.tsx` changed for this. T2 now asserts that at 360 px "10/12" is fully shown with no
+ellipsis, and that at 390 px "10 of 12" is fully shown. No other T2 change. See DECISIONS.md.
 
 **Blocks one assertion; the rule is kept.** The door (the account indicator) sits upper right on every screen, the gig
 sheet included, as rules 5, 8 and 13 and the brief say. On a member's gig sheet the top bar holds Back, the title, A− A+,
@@ -27,14 +35,18 @@ cook p4 gig-corners); More leaves the gig sheet, where it holds only a disabled 
 or the title on a gig sheet drops to the count alone ("10/12") below 390 px.
 **Asking:** which of the three, or another, and may T2 at 360 px stay red until then?
 
-# p5-settings-panel: 2026-11-29: UI rule 13, a signed-in phone that has not heard its account
+# p5-settings-panel: 2026-11-29: UI rule 13, a signed-in phone that has not heard its account (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** YES: the signed-in circle with a person mark until the account arrives, then the initial.
 
 A phone that is signed in but has no reply from the server yet (no signal, or the first second after launch) knows the
 account id and not the name. It showed Guest, which says the phone is signed out. The door now shows the signed-in circle
 with a person mark in place of the letter, and the letter as soon as the account arrives.
 **Asking:** is the person mark right for that moment, or should the circle stay empty?
 
-# p5-settings-panel: 2026-11-29: P8's leader was a bare socket that can never move a member (test harness, after commit 1)
+# p5-settings-panel: 2026-11-29: P8's leader was a bare socket that can never move a member (test harness, after commit 1) (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** YES, the harness repair is authorized after the fact. It is not a P0.
 
 **Done, asking for a yes after the fact.** In commit 1 (e731441), case P8 had Lee lead from a Node WebSocket that sent
 `gig-start` and `gig-op` by hand. A member's sheet follows the leader only once its band clock is measured over the link to

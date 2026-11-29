@@ -443,15 +443,17 @@ label.settings-line-row {
   white-space: nowrap;
 }
 
+/* Where the door leaves too little room, a cut title would read as a key ("G"), so its letters go. The title keeps its
+   box: it is still the grid cell and the tap that unfolds the bar. */
 @media (max-width: 439px) {
   .app:not(.gig-stage) .song-header:has(> .settings-door:not(.is-signed-in)) > .shell-title:not([data-folded] *) {
-    visibility: hidden;
+    color: transparent;
   }
 }
 
 @media (max-width: 389px) {
   .app:not(.gig-stage) .song-header > .shell-title:not([data-folded] *) {
-    visibility: hidden;
+    color: transparent;
   }
 }
 

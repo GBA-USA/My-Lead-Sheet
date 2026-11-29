@@ -276,7 +276,8 @@ async function fresh(next = "#/songs", setup = "") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: "{}" }).catch(() => 0)`);
-  await evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
+  // Since p4-text-default a phone with no stored size opens at 1.15; these cases start from the old base step, 100%.
+  await evaluate(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); 0`);
   await site.send("Page.reload");
   await ready();
   await evaluate(`(() => {
@@ -654,7 +655,7 @@ try {
       const title = await evaluate<{ text: string; shown: boolean; whole: boolean }>(`(() => {
         const title = document.querySelector(".song-header > .shell-title");
         const style = title && getComputedStyle(title);
-        return { text: title?.textContent ?? "", shown: !!title && title.getClientRects().length > 0 && style.visibility !== "hidden" && style.display !== "none", whole: !!title && title.scrollWidth <= title.clientWidth };
+        return { text: title?.textContent ?? "", shown: !!title && title.getClientRects().length > 0 && style.visibility !== "hidden" && style.display !== "none" && !["rgba(0, 0, 0, 0)", "transparent"].includes(style.color), whole: !!title && title.scrollWidth <= title.clientWidth };
       })()`);
       if (title.shown && !title.whole) cut.push(`${js(title.text)} cut at ${width} px`);
     }

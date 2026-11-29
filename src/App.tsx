@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AccountSheet, googleReturn, useAccount, usePreviewEntry } from "./account";
 import { backupOff, backupOn, syncBackup, type BackupResult } from "./backup";
 import { BandPlayMissing, useBandPlay } from "./band-setlist-view";
@@ -53,6 +53,16 @@ const BACKUP_EVERY_MS = 60_000;
 
 const SCREEN_TITLES: Partial<Record<Route["name"], string>> = { messages: "Messages", room: "Messages" };
 
+/** Below 390 px a gig sheet's title is the count alone ("10/12"), so it stays whole beside the door (CoS, 2026-11-29). */
+const NARROW = "(max-width: 389px)";
+const narrowQuery = () => (typeof matchMedia === "function" ? matchMedia(NARROW) : null);
+const watchNarrow = (changed: () => void) => {
+  const query = narrowQuery();
+  query?.addEventListener?.("change", changed);
+  return () => query?.removeEventListener?.("change", changed);
+};
+const isNarrow = () => narrowQuery()?.matches ?? false;
+
 const loadAllSongData = (library: Library): SongDataByRef => Object.fromEntries(library.songs.map((song) => [song.ref, loadSongData(song.ref)]));
 
 export function App() {
@@ -65,6 +75,7 @@ export function App() {
   const [editing, setEditing] = useState<SongEdit | null>(null);
   const [dropped, setDropped] = useState<File[]>([]);
   const [teaching, setTeaching] = useState<Teaching | null>(null);
+  const narrow = useSyncExternalStore(watchNarrow, isNarrow, () => false);
   const [hash, setHash] = useState(() => window.location.hash);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
@@ -287,7 +298,7 @@ export function App() {
             <BackIcon />
           </button>
           {activeSong ? (
-            <p className="shell-title">{gigRoute && stage && shownSong && draft ? `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}` : APP_NAME}</p>
+            <p className="shell-title">{gigRoute && stage && shownSong && draft ? (narrow ? `${stage.index + 1}/${stage.count}` : `${stage.index + 1} of ${stage.count} · ${displayKeyLabel(shownSong, draft.semitones)} · ${tempoText(shownSong.tempo)}`) : APP_NAME}</p>
           ) : (
             <h1 className="shell-title">{SCREEN_TITLES[route.name] ?? APP_NAME}</h1>
           )}

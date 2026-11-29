@@ -1,3 +1,29 @@
+# scroll-drag-follow: 2026-11-28: two more checks still assert the old pause-on-grab rule (RESOLVED 2026-11-28)
+
+**RESOLVED.** CoS ruling, 2026-11-28 4:05 PM ET, under Terry's locked rule 1 (t755u): rewrite both cases to the resume
+rule the same way D2 and D3 were. Each case keeps its meaning. Only the expectation changes (no "user" stop; the sheet
+stays and scrolls on from the new top), and each title now says it keeps scrolling. Done in round 2:
+`check:look-ahead` "outside a gig a touch keeps scrolling from where the sheet was" and `check:fit` "a manual scroll
+with no layout change keeps scrolling from the new top". Both are ok on the round-2 head and red under M1 (the old stop),
+with `stops ["user"]`. Round 2 also swaps `.pathname` for `fileURLToPath` in the esbuild `resolveDir` of
+scripts/check-scroll.ts and scripts/check-fit.ts, so both now run on Windows without the path shim.
+
+Terry's rule 1 (t755u) says a drag, a click that does not move the sheet, or a manual scroll outside a gig keeps Scroll
+on and scrolls on from the new spot. The brief names two check:scroll cases to rewrite for that ("grabbing the sheet
+still pauses", "a manual scroll still pauses", now D2 and D3). Two more cases assert the same old rule, and the brief
+says not to edit any other case, so round 1 left both as they were (red at 9147655 and at 545acd7):
+
+1. `check:look-ahead` "outside a gig a touch still stops the scroll" (scripts/check-look-ahead.ts, the last case before
+   D1). A touchstart and touchend with no move, solo, expects `stops ["user"]`. Rule 1 and D2 make it `stops []`.
+   Red: `FAIL outside a gig a touch still stops the scroll (stops [], tag null)`. This file is owned by the cook.
+2. `check:fit` "a manual scroll with no layout change still pauses" (scripts/check-fit.ts:278). A scrollTop moved 300 px
+   by hand, solo, through scrollChart, expects a "user" stop. Rule 1 and D3 make it scroll on from there. The case
+   next to it (a re-layout keeps the same progress) still passes. This file is not owned by the cook.
+
+Both are the browser or scrollChart twin of D2 and D3. Proposed ruling: rewrite each to the resume rule the way D2 and
+D3 were (keep the case, change only the expectation: no stop, and the sheet goes on from the new top). No product
+change is needed either way. Round 1 did not edit either case; round 2 rewrote both under the ruling above.
+
 # p4-song-text-size: 2026-11-29: check:privacy reads the privacy page before it has loaded (follow-up, any cook)
 
 Not blocking. At 952b396 one `check:song-text-size` run out of six failed S10 with the child's

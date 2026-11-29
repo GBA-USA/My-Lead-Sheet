@@ -20,6 +20,8 @@ import {
   CLICK_QUESTION,
   answerClick,
   asksClick,
+  bandStep,
+  scrollFrom,
   holdScreen,
   liveGig,
   scrollsWithLeader,
@@ -37,6 +39,7 @@ import { followBand, stopMetronome } from "./metronome-audio";
 import type { MetronomeState } from "./metronome-view";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { heldFor } from "./phone-db";
+import { useBandScroll } from "./hooks";
 import { gigHref, parseHash, type Route } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import { savePersonal } from "./storage";
@@ -519,7 +522,8 @@ export function useGigStage({ me, route, personal, setPersonal, deps }: { me: st
  * While this phone follows the gig on screen, the metronome clicks the band's grid on this phone's speaker delay, and
  * with Scroll with the leader on, the chart scrolls while the leader's song runs. On the leader's phone its own metronome
  * counts the band in and stops it. Call it after App's metronome, so a song change that stops the metronome hands the
- * click back to the band. Returns the band clock for the scroll, or undefined outside a gig.
+ * click back to the band. It hands the scroll the band's steps, and on the leader's phone a way to move the band to
+ * where the leader drags the chart. Returns the band clock for the scroll, or undefined outside a gig.
  */
 export function useBandFollow(following: Following | null, sink: PrefsSink, metronome: MetronomeState, song: Song | null, scroll: { setScrolling(on: boolean): void }) {
   sink.current = metronome.setPrefs;
@@ -548,6 +552,7 @@ export function useBandFollow(following: Following | null, sink: PrefsSink, metr
   useEffect(() => {
     if (state && scrollsWithLeader(state)) scroll.setScrolling(bandScrolls);
   }, [session, bandScrolls, song?.ref]);
+  useBandScroll(useMemo(() => (session ? { leading, step: () => bandStep(session.view().state), moved: (fromSec: number) => scrollFrom(session, fromSec) } : null), [session, leading]));
   return useMemo(() => (session ? () => session.bandNow() ?? 0 : undefined), [session]);
 }
 

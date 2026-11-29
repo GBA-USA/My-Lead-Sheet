@@ -225,8 +225,10 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const RUNTIME_S = 100;
 const HARNESS = `
-  import { useLayoutEffect, useState } from "react";
+  import { useEffect, useLayoutEffect, useReducer, useState } from "react";
   import { createRoot } from "react-dom/client";
+  import { useBandFollow } from "./src/gig-live.tsx";
+  import { reduce, startGig } from "./src/gig-state.ts";
   import { useAutoScroll } from "./src/hooks.ts";
   import { LeadSheet } from "./src/sheet.tsx";
   import { DEFAULT_METRONOME_PREFS } from "./src/metronome.ts";
@@ -259,6 +261,68 @@ const HARNESS = `
     w.__band = 0;
     mounted = createRoot(document.getElementById("root"));
     mounted.render(<Harness song={song} gig={gig} playing={playing} bare={bare} />);
+  };
+  w.__unmount = () => {
+    mounted?.unmount();
+    mounted = null;
+  };
+
+  // Two phones in one gig: each is an iframe running this bundle, and both read one gig state the page holds, moved
+  // only by the real reduce, so a tap from anyone but the leader is refused as it is on the band's phones.
+  w.__newGig = () => {
+    const gig = {
+      state: startGig({ gigId: "g-drag", order: ["s-one"], leader: "lee", admin: "lee", backup: null, lineup: ["lee", "sam"], route: "auto", scrollAlong: true, now: 0 }),
+      band: 0,
+      ops: 0,
+      taps: [],
+      listeners: new Set(),
+    };
+    gig.tap = (me, body) => {
+      gig.ops += 1;
+      const out = reduce(gig.state, { ...body, opId: me + "-" + gig.ops, epoch: gig.state.epoch }, { by: me, now: gig.band, lead: 150 });
+      gig.taps.push({ by: me, kind: body.kind, fromSec: body.fromSec ?? null, ok: out.ok });
+      if (out.ok) gig.state = out.state;
+      gig.listeners.forEach((listener) => listener());
+      return out;
+    };
+    gig.setBand = (ms) => {
+      gig.band = ms;
+      gig.listeners.forEach((listener) => listener());
+    };
+    w.__gig = gig;
+  };
+  function Phone({ song, me }) {
+    const gig = w.top.__gig;
+    const [, redraw] = useReducer((n) => n + 1, 0);
+    useEffect(() => {
+      gig.listeners.add(redraw);
+      return () => void gig.listeners.delete(redraw);
+    }, []);
+    const [session] = useState(() => ({
+      view: () => ({ state: gig.state, leading: gig.state.leader === me }),
+      bandNow: () => gig.band,
+      bandAt: () => gig.band,
+      click: () => null,
+      tap: (body) => gig.tap(me, body),
+    }));
+    const [on, setOn] = useState(false);
+    const metronome = { bpm: 96, playing: false, setBpm() {}, nudge() {}, toggle() {}, stop() {}, prefs: DEFAULT_METRONOME_PREFS, setPrefs() {} };
+    const time = useBandFollow({ pack: null, session }, { current: () => {} }, metronome, song, { setScrolling: setOn });
+    useAutoScroll(on, motion, "plan", (reason) => { w.__stops.push(reason); setOn(false); }, time);
+    return (
+      <div className="scroll" id="sheet-scroll" style={{ height: "100vh" }}>
+        <LeadSheet song={song} scale={1} semitones={0} notation="notes" metronome={metronome} />
+      </div>
+    );
+  }
+  let phone = null;
+  w.__mountPhone = (song, me) => {
+    phone?.unmount();
+    document.getElementById("root").replaceChildren();
+    w.__stops = [];
+    w.__prefs = [];
+    phone = createRoot(document.getElementById("root"));
+    phone.render(<Phone song={song} me={me} />);
   };
   w.__sent = 0;
   const count = (owner, name) => {
@@ -666,12 +730,227 @@ async function browserCases(): Promise<number> {
 
     await evaluate(`window.__mount(${JSON.stringify(song)}, false)`);
     await frames(30);
+    const touchedAt = (await seen()).top;
     await touch("touchStart", 600);
     await frames(2);
     await touch("touchEnd");
     await frames(4);
     s = await seen();
-    check(s.stops.length === 1 && s.stops[0] === "user" && s.tag === null, `outside a gig a touch still stops the scroll (stops ${JSON.stringify(s.stops)}, tag ${JSON.stringify(s.tag)})`);
+    const releasedAt = s.top;
+    const releasedTag = s.tag;
+    await pause(2500);
+    const touchLater = await seen();
+    check(
+      s.stops.length === 0 && releasedTag === null && releasedAt - touchedAt >= -1 && touchLater.stops.length === 0 && touchLater.tag === null && touchLater.top > releasedAt + 2,
+      `outside a gig a touch keeps scrolling from where the sheet was (stops ${JSON.stringify(touchLater.stops)}, tag ${JSON.stringify(releasedTag)}, top ${touchedAt.toFixed(1)} at the touch, ${releasedAt.toFixed(1)} at the lift, ${touchLater.top.toFixed(1)} 2.5 s later)`,
+    );
+
+    // A made-up chart with the same sections and chords, so the drag cases carry no real lyrics.
+    const WORDS = ["paper", "lantern", "river", "slow", "copper", "morning", "window", "road", "summer", "train"];
+    const madeLine = (length: number, seed: number) => {
+      let line = "";
+      for (let i = seed; line.length < length; i++) line += (line ? " " : "") + WORDS[i % WORDS.length];
+      return line.slice(0, length).trimEnd();
+    };
+    const madeUp = {
+      ...song,
+      id: "made-up-drag",
+      title: "Paper Lanterns",
+      artist: "Test Band",
+      body: (song.body as { heading: string; lines: Record<string, string>[] }[]).map((section, s) => ({
+        ...section,
+        lines: section.lines.map((line, l) =>
+          line.lyrics !== undefined ? { ...line, lyrics: madeLine(line.lyrics.length, s + l) } : line.note !== undefined ? { note: "Instrumental, made up for the check" } : line,
+        ),
+      })),
+    };
+    // Rule 1, solo: a drag leaves the sheet where the finger put it and the scroll goes on from there, at 390 and 360.
+    const speedOf = (at: Seen) => (at.end - at.start) / RUNTIME_S;
+    for (const width of [390, 360]) {
+      await send("Emulation.setDeviceMetricsOverride", { ...PHONE, width });
+      await evaluate(`window.__mount(${JSON.stringify(madeUp)}, false)`);
+      await frames(30);
+      await dragUp();
+      const during = await seen();
+      const stamp = `(() => ({ top: document.getElementById("sheet-scroll").scrollTop, at: performance.now() }))()`;
+      await evaluate(`addEventListener("touchend", () => (window.__lifted = ${stamp}), { capture: true, once: true })`);
+      await touch("touchEnd");
+      await frames(2);
+      const soon = await evaluate<{ top: number; at: number }>(stamp);
+      await pause(1000);
+      const later = await seen();
+      const last = await evaluate<{ top: number; at: number }>(stamp);
+      const lift = await evaluate<{ top: number; at: number }>("window.__lifted");
+      const speed = speedOf(later);
+      const moved = last.top - lift.top;
+      const want = (speed * (last.at - lift.at)) / 1000;
+      const soonMax = (speed * (soon.at - lift.at)) / 1000 + 2;
+      check(
+        during.stops.length === 0 && during.tag === null && near(lift.top, during.top, 1) && soon.top - lift.top >= -1 && soon.top - lift.top <= soonMax && later.stops.length === 0 && later.tag === null && near(moved, want, speed * 0.05 + 2),
+        `D1 at ${width} px, outside a gig a drag with Scroll on stays where the finger left it and scrolls on from there (stops ${JSON.stringify(later.stops)}, tag ${JSON.stringify(later.tag)}, top ${lift.top.toFixed(1)} at the lift, ${soon.top.toFixed(1)} ${(soon.at - lift.at).toFixed(0)} ms later, then moved ${moved.toFixed(1)} px in ${((last.at - lift.at) / 1000).toFixed(2)} s, want ${want.toFixed(1)})`,
+      );
+    }
+    await evaluate("window.__unmount()");
+
+    // Rules 2 and 3: two phones side by side, the leader on the left and Sam on the right, each with the real
+    // useBandFollow and useAutoScroll over one gig that the leader's scroll started at band time 0.
+    await evaluate(`window.__bundle = ${JSON.stringify(script)}; window.__css = ${JSON.stringify(css)}`);
+    for (const width of [360, 390]) {
+      await send("Emulation.setDeviceMetricsOverride", { ...PHONE, width: width * 2 });
+      await evaluate(`(() => {
+        document.querySelectorAll("iframe").forEach((frame) => frame.remove());
+        document.getElementById("root").style.display = "none";
+        window.__newGig();
+        window.__gig.tap("lee", { kind: "scrollStart", version: null, rate: 1, fromSec: 0 });
+        ["lee", "sam"].forEach((me, i) => {
+          const frame = document.createElement("iframe");
+          frame.style.cssText = "position:fixed;top:0;left:" + i * ${width} + "px;width:${width}px;height:844px;border:0";
+          document.body.append(frame);
+          const doc = frame.contentDocument;
+          doc.open();
+          doc.write('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div id="root"></div></body></html>');
+          doc.close();
+          const style = doc.createElement("style");
+          style.textContent = window.__css;
+          doc.head.append(style);
+          const code = doc.createElement("script");
+          code.textContent = window.__bundle;
+          doc.body.append(code);
+          frame.contentWindow.__mountPhone(${JSON.stringify(madeUp)}, me);
+        });
+      })()`);
+      await frames(10);
+      const phoneSeen = (i: number) =>
+        evaluate<Seen & { rev: number; taps: { by: string; kind: string; fromSec: number | null; ok: boolean }[]; startAt: number | null }>(`(() => {
+          const win = document.querySelectorAll("iframe")[${i}].contentWindow;
+          const el = win.document.getElementById("sheet-scroll");
+          const chart = win.document.getElementById("chord-section");
+          const start = chart.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+          const tag = win.document.querySelector("article.sheet .look-tag");
+          const steps = window.__gig.state.scroll;
+          return {
+            top: el.scrollTop,
+            start,
+            end: start + chart.offsetHeight - el.clientHeight,
+            chartHeight: chart.offsetHeight,
+            tag: tag && tag.getClientRects().length ? tag.innerText.trim() : null,
+            line: null,
+            stops: win.__stops,
+            sent: win.__sent,
+            prefs: 0,
+            bare: false,
+            rev: window.__gig.state.rev,
+            taps: window.__gig.taps,
+            startAt: steps[steps.length - 1].value?.startAt ?? null,
+          };
+        })()`);
+      const bandTo = async (second: number) => {
+        await evaluate(`window.__gig.setBand(${second * 1000})`);
+        await frames(8);
+      };
+      const fingerAt = (i: number) => async (type: "touchStart" | "touchMove" | "touchEnd", y = 0) =>
+        send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: i * width + width / 2, y }] });
+      const dragOn = async (i: number) => {
+        const finger = fingerAt(i);
+        await finger("touchStart", 700);
+        for (let y = 690; y >= 460; y -= 10) {
+          await finger("touchMove", y);
+          await frames(1);
+        }
+        await pause(150);
+        await finger("touchMove", 460);
+        await frames(4);
+      };
+
+      await bandTo(1);
+      await bandTo(31);
+      let lee = await phoneSeen(0);
+      let sam = await phoneSeen(1);
+      const onPlace = lee.top > lee.start && near(sam.top, lee.top, 2) && lee.stops.length === 0 && sam.stops.length === 0;
+      const leeBefore = lee;
+
+      await dragOn(0);
+      const leeDuring = await phoneSeen(0);
+      await fingerAt(0)("touchEnd");
+      await frames(2);
+      const leeLifted = await phoneSeen(0);
+      await pause(500);
+      lee = await phoneSeen(0);
+      sam = await phoneSeen(1);
+      const leeSent = lee.taps.filter((tap) => tap.by === "lee" && tap.kind === "scrollStart" && tap.ok).length - 1;
+      const dragged = leeLifted.top - leeBefore.top;
+      check(
+        onPlace && leeDuring.tag === null && near(leeLifted.top, leeDuring.top, 3) && near(lee.top, leeLifted.top, 2) && lee.tag === null && lee.stops.length === 0,
+        `D4 at ${width} px, the leader's drag stays where the leader left it: no 'Looking ahead', no glide back (both on the band first ${onPlace}, tag ${JSON.stringify(leeDuring.tag)} during and ${JSON.stringify(lee.tag)} after, top ${leeDuring.top.toFixed(1)} at the lift, ${leeLifted.top.toFixed(1)} just after, ${lee.top.toFixed(1)} 500 ms later, stops ${JSON.stringify(lee.stops)})`,
+      );
+      check(
+        dragged > 100 && leeSent === 1 && near(sam.top, lee.top, 2) && sam.tag === null && sam.stops.length === 0,
+        `D5 at ${width} px, on release the leader's place goes to the band once and Sam's phone goes there (dragged ${dragged.toFixed(1)} px, scrollStart sent ${leeSent}, Sam ${sam.top.toFixed(1)} against the leader's ${lee.top.toFixed(1)}, tag ${JSON.stringify(sam.tag)}, stops ${JSON.stringify(sam.stops)})`,
+      );
+
+      const startAt = lee.startAt ?? 0;
+      await bandTo(51);
+      const leeOn = await phoneSeen(0);
+      const samOn = await phoneSeen(1);
+      const wantOn = speedOf(leeOn) * ((51_000 - startAt) / 1000);
+      check(
+        near(leeOn.top - lee.top, wantOn, 2) && near(samOn.top - sam.top, wantOn, 2) && near(samOn.top, leeOn.top, 2) && leeOn.stops.length === 0 && samOn.stops.length === 0,
+        `D4/D5 at ${width} px, the band's scroll runs on from the leader's new place on both phones (leader moved ${(leeOn.top - lee.top).toFixed(1)} px, Sam ${(samOn.top - sam.top).toFixed(1)} px, want ${wantOn.toFixed(1)}; Sam ${samOn.top.toFixed(1)}, leader ${leeOn.top.toFixed(1)})`,
+      );
+
+      const revBefore = samOn.rev;
+      const tapsBefore = samOn.taps.length;
+      await dragOn(1);
+      const samDuring = await phoneSeen(1);
+      const leeWhile = await phoneSeen(0);
+      await evaluate(`(() => {
+        const win = document.querySelectorAll("iframe")[1].contentWindow;
+        const el = win.document.getElementById("sheet-scroll");
+        window.__landed = null;
+        window.__released = null;
+        win.addEventListener("touchend", () => (window.__released = win.performance.now()), { capture: true, once: true });
+        const watch = () => {
+          if (window.__released !== null && Math.abs(el.scrollTop - ${leeWhile.top}) < 2) return (window.__landed = win.performance.now() - window.__released);
+          win.requestAnimationFrame(watch);
+        };
+        win.requestAnimationFrame(watch);
+      })()`);
+      await fingerAt(1)("touchEnd");
+      await pause(700);
+      const landedBack = await evaluate<number | null>("window.__landed");
+      const samBack = await phoneSeen(1);
+      const leeAfter = await phoneSeen(0);
+      check(
+        samDuring.tag === "Looking ahead" && samDuring.top - leeWhile.top > 100 && near(leeWhile.top, samOn.top, 2) && landedBack !== null && landedBack <= 450 && samBack.tag === null && near(samBack.top, leeAfter.top, 2) && samBack.rev === revBefore && samBack.taps.length === tapsBefore && samBack.sent === 0 && near(leeAfter.top, leeOn.top, 2),
+        `D6 at ${width} px, Sam's drag looks ahead on Sam's phone only and glides back to the leader in 400 ms, with no band move (tag ${JSON.stringify(samDuring.tag)}, ahead ${(samDuring.top - leeWhile.top).toFixed(1)} px, back in ${landedBack?.toFixed(0)} ms, band rev ${revBefore} then ${samBack.rev}, taps ${tapsBefore} then ${samBack.taps.length}, sent ${samBack.sent}, leader at ${leeAfter.top.toFixed(1)} against ${leeOn.top.toFixed(1)})`,
+      );
+
+      // A phone that drops out and opens the gig again starts on a fresh sheet at the top.
+      await evaluate(`document.querySelectorAll("iframe")[1].contentWindow.__mountPhone(${JSON.stringify(madeUp)}, "sam")`);
+      await frames(10);
+      const rejoined = await phoneSeen(1);
+      const leeNow = await phoneSeen(0);
+      check(
+        near(rejoined.top, leeNow.top, 2) && rejoined.tag === null && rejoined.stops.length === 0 && rejoined.rev === samBack.rev,
+        `D5 at ${width} px, a phone that opens the gig again after the leader's drag lands on the leader's place (Sam ${rejoined.top.toFixed(1)}, leader ${leeNow.top.toFixed(1)}, tag ${JSON.stringify(rejoined.tag)}, band rev ${samBack.rev} then ${rejoined.rev})`,
+      );
+
+      // The leader's finger rests on the sheet while band time moves 5 s, then lifts without having moved it.
+      const leeTaps = (at: { taps: { by: string; kind: string }[] }) => at.taps.filter((tap) => tap.by === "lee" && tap.kind === "scrollStart").length;
+      const restFrom = await phoneSeen(0);
+      await fingerAt(0)("touchStart", 700);
+      await frames(4);
+      await bandTo(56);
+      await fingerAt(0)("touchEnd");
+      await frames(4);
+      await bandTo(61);
+      const leeRested = await phoneSeen(0);
+      const samRested = await phoneSeen(1);
+      check(
+        near(leeRested.top, samRested.top, 2) && leeRested.top - restFrom.top > 20 && leeTaps(leeRested) === leeTaps(restFrom) && leeRested.tag === null && leeRested.stops.length === 0 && samRested.stops.length === 0,
+        `D4 at ${width} px, a leader's touch that does not move the sheet keeps the leader with the band and sends no new place (leader ${leeRested.top.toFixed(1)}, Sam ${samRested.top.toFixed(1)}, leader moved ${(leeRested.top - restFrom.top).toFixed(1)} px over 10 s of band time, scrollStart ${leeTaps(restFrom)} then ${leeTaps(leeRested)}, stops ${JSON.stringify(leeRested.stops)})`,
+      );
+    }
   } catch (error) {
     check(false, `the look-ahead page could not run: ${error instanceof Error ? error.message : String(error)}`);
   } finally {

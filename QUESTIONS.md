@@ -1,4 +1,9 @@
-# unsaved-edit-guard: 2026-11-29: cases 5 and 6 edit a lyric line that case 3a already replaced (OPEN, needs a ruling)
+# unsaved-edit-guard: 2026-11-29: cases 5 and 6 edit a lyric line that case 3a already replaced (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** Ruling (`state/brief-unsaved-edit-guard-resume.md`): YES, apply the proposed test-only
+fix, including the stricter fill assert. Done in de946a3: the three `.replace` targets in cases 5 and 6 are now
+`"Paper boats are drifting down the river"`, and each chart fill there is followed by an assert that the Chart box holds
+the new words. No other assertion changed. See DECISIONS.md.
 
 The cook stopped here, as the brief says to when a committed test is wrong. Tests are in 16a32b2 (red on the head
 5138f31: 7 of 9 fail). The fix is committed on top of it (see `git log`). Nothing is pushed.

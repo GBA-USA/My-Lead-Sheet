@@ -1,3 +1,13 @@
+# unsaved-edit-guard DECISIONS
+
+## 2026-11-29  -  CoS ruling on check:unsaved-edit-guard cases 5 and 6
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| 5/6 | May cases 5 and 6 (`scripts/check-unsaved-edit-guard.ts`) change the lyric line they edit? | YES, test-only. The three `.replace("Hold the line, hold the line", ...)` targets become `"Paper boats are drifting down the river"`, and each chart fill in cases 5 and 6 is followed by an assert that the Chart box holds the new words. | Case 3a rightly ends with tab B's chart stored (the chorus reads `Tab B holds the line`), so those `.replace` calls were no-ops and the cases never made a chart change. |
+
+Rejected: reordering or isolating cases to dodge 3a's state, loosening any assertion, retries, longer timeouts, dropping a case, changing app code to make 5 and 6 pass. This is the only authorized change to the committed test. Applied in de946a3.
+
 # song-paste-regression DECISIONS
 
 ## 2026-11-29 5:30 AM ET  -  CoS ruling on R3s

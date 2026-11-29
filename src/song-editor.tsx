@@ -561,7 +561,8 @@ function SongEditor({
                 ref={chartRef}
                 className="song-editor-text"
                 aria-describedby={waiting ? `${ids.pasteHere} ${ids.hint}` : ids.hint}
-                style={waiting ? { borderColor: "var(--accent)" } : undefined}
+                // An accent ring, not only a border: the focus ring the browser draws on the box covers a border.
+                style={waiting ? { borderColor: "var(--accent)", outline: "2px solid var(--accent)", outlineOffset: "2px" } : undefined}
                 spellCheck={false}
                 autoCapitalize="off"
                 wrap="off"

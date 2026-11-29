@@ -150,7 +150,7 @@ type BarProps = { set: StageSet; canMove: boolean; scroll?: { on: boolean; toggl
 /**
  * The bar App mounts on a stage route. Outside a live gig it is `StageBar`, unchanged. In one, the phone that leads gets
  * that same slim bar, Prev · Scroll · Next, with the chart's corner A− A+ and Scroll slower/faster riding on its top edge
- * and a one-line row for the landing chip, Undo and a note only while one shows (Terry, Nov 29 2026). What the bar shows
+ * and a one-line row for the landing chip, Undo and a note only while one shows (band-bar-revert, Nov 29 2026). What the bar shows
  * is read back from the gig state, so the bar never works out a bar line of its own.
  */
 export function GigStageBar({ gig, ...bar }: BarProps & { gig: GigStage | null }) {

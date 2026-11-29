@@ -130,13 +130,18 @@ export function SettingsPanel({
   const saved = (ok: boolean) => setError(ok ? "" : MESSAGES["not-saved"]);
 
   // The screen under the panel stays mounted, and its own useEscape handlers (a note form, a stage panel) listen on the
-  // document too. The panel hears Escape first, in the capture phase, and keeps it from them. A sheet opened from the
-  // panel takes its own Escape.
+  // document too. The panel hears Escape first, in the capture phase, and keeps it from them. When a sheet is open over
+  // the panel, Escape does what that sheet's Close does, so only the topmost sheet closes.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector("[role=dialog][aria-modal=true]")) return;
+      if (event.key !== "Escape") return;
+      const sheets = document.querySelectorAll<HTMLElement>("[role=dialog][aria-modal=true]");
+      const top = sheets[sheets.length - 1];
+      const close = top?.querySelector<HTMLButtonElement>("[aria-label=Close]");
+      if (top && !close) return;
       event.stopPropagation();
-      closeSettings();
+      if (close) close.click();
+      else closeSettings();
     };
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);

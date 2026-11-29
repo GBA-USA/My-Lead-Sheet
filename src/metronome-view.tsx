@@ -73,13 +73,15 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   const playing = sheetMode !== "off";
   const click: ClickPrefs = onStage ? { sound: prefs.sound, indicator: prefs.indicator } : clickOf(sheetMode);
   const mode = onStage ? modeOf(prefs) : sheetMode;
+  /** The band's click plays through the same audio as this sheet's, so with the sheet's clock stopped it follows the default. */
+  const audible = sheetMode === "off" ? prefs.sound : click.sound;
   const unset = bpm == null;
 
   useEffect(() => {
     if (bpm != null) setMetronomeBpm(bpm);
   }, [bpm]);
 
-  useEffect(() => setMetronomeSound(click.sound), [click.sound]);
+  useEffect(() => setMetronomeSound(audible), [audible]);
 
   useEffect(() => {
     if (!playing || bpm == null) {
@@ -120,7 +122,7 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     const was = modeRef.current;
     modeRef.current = next;
     setSheetMode(next);
-    setMetronomeSound(clickOf(next).sound);
+    setMetronomeSound(next === "off" ? prefsRef.current.sound : clickOf(next).sound);
     if (was === "off" && next !== "off" && current != null) startMetronome(current, stop);
   };
 

@@ -5,6 +5,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
 /**
  * U4c: the top that folds on a My Songs lead sheet folds on every other scrolling screen with a big top. One case per
@@ -310,7 +311,7 @@ try {
         await toTop();
         const rest = await reach();
         if (screen.song) {
-          await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
+          await setMetronome(site, "both");
           await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
         }
         await scrollBy(600, 20);
@@ -325,8 +326,8 @@ try {
             return { underTop: !hit || !!hit.closest(".shell-header, .tabs, .controls, .song-chrome"), box: __look.box(dot), scroller: __look.box(document.getElementById("sheet-scroll")) };
           })()`);
           if (dot.underTop || dot.box.r > at.width || dot.box.t < dot.scroller.t - 0.5) wrong.push(`${where}: the four-state dot is not clear of the folded bar (${js(dot)})`);
-          await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-          await app.until(`document.querySelector(".controls .metronome-pill")?.textContent.trim() === "Metronome"`, "the metronome off");
+          await setMetronome(site, "off");
+          await app.until(`document.querySelector(".controls .metronome-pill")?.dataset.state === "off"`, "the metronome off");
         }
         const last = await lowest();
         await painted(4);

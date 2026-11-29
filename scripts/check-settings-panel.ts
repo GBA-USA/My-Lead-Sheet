@@ -159,7 +159,6 @@ const bundle = async (contents: string, name: string) => {
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`);
 };
 const storage = (await bundle(`export { songToStored } from "./src/storage.ts";`, "storage-entry.ts")) as { songToStored(song: Record<string, unknown>): { id: number; chordpro: string } };
-const gigState = (await bundle(`export { startGig, reduce } from "./src/gig-state.ts";`, "gig-entry.ts")) as typeof import("../src/gig-state.ts");
 type RouteMod = { parseHash(hash: string): unknown; screenHash?(hash: string): string; underSettings?(hash: string): string | null; settingsOver?(hash: string): string };
 const newRoute = (await bundle(`export * from "./src/route.ts";`, "route-new.ts")) as RouteMod;
 let oldRouteSource = "";
@@ -895,32 +894,67 @@ try {
     return sock;
   };
   let leeSock: Sock | null = null;
-  let live: ReturnType<typeof gigState.startGig> | null = null;
+  let leeSite: Awaited<ReturnType<typeof openSite>> | null = null;
+  let gigLive = false;
+  const onLee = <T>(expression: string) => leeSite!.evaluate<T>(expression);
+  const untilLee = async (expression: string, what: string, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) if (await onLee<boolean>(expression)) return;
+    throw new Error(`timed out waiting for ${what} on Lee's phone at ${await onLee<string>("location.hash")}`);
+  };
+  const stripWords = () => evaluate<string>(`document.querySelector(".gig-strip")?.textContent.trim() ?? ""`);
+  const gigView = `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
   try {
     assert.ok(!setupError, setupError);
-    const gigView = `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
+    // Lee leads from a second phone running the app, so the band clock and the move come from a real leader.
+    leeSite = await openSite(root, "check-settings-panel-leader", undefined, ["--autoplay-policy=no-user-gesture-required"]);
+    await leeSite.send("Page.enable");
+    await leeSite.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE });
+    await leeSite.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+    await leeSite.send("Page.navigate", { url: `${origin}/#/songs` });
+    await untilLee(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app");
+    const status = await onLee<number>(
+      `fetch("/api/auth/password/sign-in", { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: ${js(js({ handle: lee.handle, key: lee.key }))} }).then((r) => r.status)`,
+    );
+    assert.equal(status, 200, "Lee signs in on his phone");
+    await onLee(`localStorage.setItem("leadSheetsSignedIn", ${js(lee.userId)})`);
+    await leeSite.send("Page.reload");
+    await untilLee(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app after signing in");
+    await onLee(`location.hash = ${js(`#/gig/${bandId}/${gigId}`)}`);
+    await untilLee(`!!${gigView} && !${gigView}.textContent.includes("Loading")`, "the gig view");
+    if (await onLee<boolean>(`!!__p5.button(${gigView}, "Get ready")`)) {
+      await onLee(`__p5.button(${gigView}, "Get ready").click()`);
+      await untilLee(`!!${gigView}?.querySelector(".gig-count")`, "tonight's set");
+    }
+    await untilLee(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, "Hold to start");
+    await onLee(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Hold to start the gig").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`);
+    for (const end = Date.now() + 15000; Date.now() < end; await sleep(200)) {
+      if (await onLee<boolean>(`!!document.querySelector(".gig-question")`)) await onLee(`document.querySelectorAll(".gig-question button")[1].click()`);
+      if ((await lee.call("/api/bands/gig/open", { bandId, gigId })).body.gig?.status === "live") break;
+    }
+    assert.equal((await lee.call("/api/bands/gig/open", { bandId, gigId })).body.gig?.status, "live", "Lee's phone starts the gig");
+    await onLee(`location.hash = ${js(`#/gig/${bandId}/${gigId}/0`)}`);
+    await untilLee(onSong(TITLES[0]), "Lee's gig sheet");
+
     await go(`#/gig/${bandId}/${gigId}`, `!!${gigView} && !${gigView}.textContent.includes("Loading")`, "the gig view");
     if (await evaluate<boolean>(`!!__p5.button(${gigView}, "Get ready")`)) {
       await evaluate(`__p5.button(${gigView}, "Get ready").click()`);
       await until(`!!${gigView}?.querySelector(".gig-count")`, "tonight's set on Sam's phone", 15000);
     }
-    const view = ok(await lee.call("/api/bands/gig/open", { bandId, gigId }), "Lee reads the gig");
-    leeSock = await openSock(lee);
-    leeSock.ws.send(js({ kind: "join-gig", gigId }));
-    const now = Date.now();
-    live = gigState.startGig({ gigId, order: view.songIds, leader: lee.userId, admin: lee.userId, backup: null, lineup: planned.gig.lineup, route: planned.gig.route, scrollAlong: true, now: now as never });
-    leeSock.ws.send(js({ kind: "gig-start", state: live, at: now }));
-    for (const end = Date.now() + 8000; (await lee.call("/api/bands/gig/open", { bandId, gigId })).body.gig?.status !== "live" && Date.now() < end; ) await sleep(150);
     await evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Sam's strip", 15000);
+    await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on Sam's strip", 40000);
     await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Join gig").click()`);
     for (const end = Date.now() + 15000; Date.now() < end; await sleep(150)) {
       if (await evaluate<boolean>(`!!document.querySelector(".gig-question")`)) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
-      if (await evaluate<boolean>(`__sent.some((m) => m.includes('"join-gig"') && m.includes(${js(gigId)}))`)) break;
+      if (await evaluate<boolean>(`!!document.querySelector(".gig-strip") && ![...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig") && !document.querySelector(".gig-question")`)) break;
     }
     await go(`#/gig/${bandId}/${gigId}/0`, onSong(TITLES[0]), "the gig sheet at the first song");
+    for (const end = Date.now() + 40000; /Syncing|answering/.test(await stripWords()) && Date.now() < end; ) await sleep(250);
+    assert.ok(!/Syncing|answering/.test(await stripWords()), `Sam's phone never synced with Lee's (${await stripWords()})`);
+    leeSock = await openSock(lee);
+    leeSock.ws.send(js({ kind: "join-gig", gigId }));
+    gigLive = true;
   } catch (error) {
-    console.log(`     the gig did not start on Sam's phone: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+    console.log(`     the gig did not start: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
   }
 
   await check("P1 a door on the gig sheet", async () => {
@@ -929,20 +963,21 @@ try {
   });
 
   await check("P8 the band moves under it", async () => {
-    assert.ok(leeSock && live, "the gig is not live");
+    assert.ok(leeSock && leeSite && gigLive, "the gig is not live");
     assert.ok(await evaluate<boolean>(onSong(TITLES[0])), "the gig sheet is not on the first song");
     await openPanel("the gig sheet");
     await shot("panel-over-gig-sheet-signed-in");
     const heardFrom = leeSock.heard.length;
     const sentFrom = await evaluate<number>(`__sent.length`);
     const callsFrom = await evaluate<number>(`__calls.length`);
+    const leeKept = await onLee<string | null>(`localStorage.getItem("leadSheetsMetronome")`);
     await tap(`__p5.switchNamed("Metronome sound")`, "Metronome sound on the gig sheet");
     await tap(`__p5.radio("Dot sync", "On")`, "Dot sync On on the gig sheet");
-    const at = Date.now();
-    const op = { kind: "goTo" as const, key: songIds[1], opId: `p8-${at}`, epoch: live.epoch };
-    const moved = gigState.reduce(live, op as never, { by: lee.userId, now: at as never, lead: 0 });
-    assert.ok(moved.ok, `the leader's move is refused (${js(moved)})`);
-    leeSock.ws.send(js({ kind: "gig-op", op, state: moved.state, at }));
+    const next = `document.querySelector("[data-stage=next]")`;
+    await untilLee(`!!${next} && !${next}.disabled`, "Next on the stage bar");
+    await onLee(`${next}.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, isPrimary: true }))`);
+    await untilLee(onSong(TITLES[1]), "the next song on the leader's sheet", 5000);
+    await onLee(`${next}?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, isPrimary: true }))`);
     await until(onSong(TITLES[1]), "the next song under the panel", 10000);
     assert.ok(await panelOpen(), "the panel closed when the song under it changed");
     await sleep(800);
@@ -954,8 +989,10 @@ try {
     const sent = (await evaluate<string[]>(`__sent.slice(${sentFrom})`)).filter((m) => mine.test(m));
     const calls = (await evaluate<{ url: string; body: string }[]>(`__calls.slice(${callsFrom})`)).filter((c) => mine.test(c.body));
     assert.deepEqual([heard, sent, calls], [[], [], []], "the member's settings left the phone");
+    assert.equal(await onLee<string | null>(`localStorage.getItem("leadSheetsMetronome")`), leeKept, "the leader's own metronome settings changed");
   });
 
+  await leeSite?.close().catch(() => null);
   leeSock?.ws.close();
   if (!setupError) await lee.call("/api/bands/gig/end", { bandId, gigId }).catch(() => null);
 

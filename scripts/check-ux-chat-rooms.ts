@@ -145,7 +145,7 @@ try {
     await app.until(`!!${room(roomId)}.querySelector("[role=menu]")`, "the room's ••• menu");
     return app.texts(".room [role=menu] [role=menuitem]");
   };
-  const gearBadge = () => site.evaluate<string>(`document.querySelector(".shell-header [aria-label=Settings] .chat-badge")?.textContent.trim() ?? ""`);
+  const gearBadge = () => site.evaluate<string>(`document.querySelector(".shell-header [aria-label=Settings] .chat-badge")?.dataset.count ?? ""`);
   const back = () => site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
 
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");

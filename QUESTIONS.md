@@ -1,3 +1,72 @@
+# p5-settings-panel: 2026-11-29: UI rules 5, 8 and 13 against check:gig-corners T2, the member's gig sheet at 360 px
+
+**Blocks one assertion; the rule is kept.** The door (the account indicator) sits upper right on every screen, the gig
+sheet included, as rules 5, 8 and 13 and the brief say. On a member's gig sheet the top bar holds Back, the title, A− A+,
+More and the door. At 360 px the content box is 336 px: Back 48 + A− A+ 104 + More 48 + door 48 + four 8 px gaps = 280,
+which leaves the title 56 px. `check:gig-corners` T2 asks for "10 of 12" and an ellipsis whole, which takes 81.5 px
+(measured on Windows Edge, `.verify-logs/p5/probe-gc3.log`). Before this cook the title had 112 px. At 390 px the title has
+86 px and T2 passes. So T2 reads FAIL once: `at 360 px "10 of 12" is fully shown in the member's top bar`. Nothing in this
+cook's files can give back 26 px without a target under 48 px or dropping a control the brief keeps (A− A+, More). The
+brief says not to fall back to a More-menu row, so there is none.
+Ways out, each outside this cook's files: the member's A− A+ goes to the gig corners as the leader's does (`src/stage-bar.tsx`,
+cook p4 gig-corners); More leaves the gig sheet, where it holds only a disabled Edit and Delete (rule 10, `src/controls.tsx`);
+or the title on a gig sheet drops to the count alone ("10/12") below 390 px.
+**Asking:** which of the three, or another, and may T2 at 360 px stay red until then?
+
+# p5-settings-panel: 2026-11-29: UI rule 13, a signed-in phone that has not heard its account
+
+A phone that is signed in but has no reply from the server yet (no signal, or the first second after launch) knows the
+account id and not the name. It showed Guest, which says the phone is signed out. The door now shows the signed-in circle
+with a person mark in place of the letter, and the letter as soon as the account arrives.
+**Asking:** is the person mark right for that moment, or should the circle stay empty?
+
+# p5-settings-panel: 2026-11-29: P8's leader was a bare socket that can never move a member (test harness, after commit 1)
+
+**Done, asking for a yes after the fact.** In commit 1 (e731441), case P8 had Lee lead from a Node WebSocket that sent
+`gig-start` and `gig-op` by hand. A member's sheet follows the leader only once its band clock is measured over the link to
+the leader's phone (`src/gig-live.ts:357-365`). A bare socket never answers that, so Sam's strip read "Lee's phone isn't
+answering" and the sheet never moved. That was true with no panel at all: probe `.verify-logs/p5/probe-p8.log` (`NOPANEL=1`,
+the panel and the taps skipped) still timed out on the next song. A case that cannot pass for any app is not a test.
+The fix is in the implementation commit. Lee is now a second headless phone running the built app, the way
+`check-ux-metronome-sheet` and `check-update-now` do it. He starts with Hold to start the gig and moves with the stage bar's
+Next. The case's assertions are word for word the same: the panel stays open while the song changes, closing shows the new song,
+and none of Sound, Dot or Dot sync is in the member's frames, calls, or what the leader's account hears. The fix adds one assert:
+the leader's own stored metronome settings do not change. The rewritten P8 fails on the commit 1 app (see the report).
+**Asking:** is a harness repair like this acceptable, given the rule "after commit 1 do not edit a case"?
+
+# p5-settings-panel: 2026-11-29: UI rule 13, the unread count on the account indicator
+
+The door had a chat badge with the unread count, and `check:ux-chat-rooms` asserts it ("the gear counts the unread message").
+Rule 13 says the indicator shows exactly one of three forms, and P1 reads the signed-in door's text as the initial alone.
+Kept both. The count is drawn on the door from `data-count` with CSS, so it looks as it did. The door's text and its
+accessible name ("Settings") carry no count, as before, since `aria-label` already hid it. `check:ux-chat-rooms` reads the
+count from `data-count`.
+**Asking:** may the unread count stay on the account indicator under rule 13, or should it move?
+
+# p5-settings-panel: 2026-11-29: UI rule 13, the Lapsed form is not built
+
+The app has no subscription or payment state anywhere in `src/` or `worker/`. A signed-in account shows the Active form
+(the initial, no word). The brief says to build the Lapsed form (initial alternating with ⚠) only if the app already knows
+a lapsed subscription. It does not, so the form is not built.
+**Asking:** none until subscriptions exist.
+
+# p5-settings-panel: 2026-11-29: UI rule 4 and the Dot sync pill
+
+Rule 4 says no On / Off text pairs, and punch list item 6 names DOT SYNC with Beat dot and Sound. The brief (DECIDED, and P7)
+keeps Dot sync as the three-part pill Auto, On, Off: one value of three, stored as `syncMode`. A switch cannot hold Auto, and
+Auto is the default. Metronome sound and Beat dot are switches with no On or Off words. Dot sync is the plan 2 pill, as the brief says.
+**Asking:** is the three-part pill right for Dot sync under rule 4, or should Auto get its own word or icon?
+
+# p5-settings-panel: 2026-11-29: UI rules 3, 5 and 8, three things this cook kept as they were
+
+- Rule 3 (no dead controls): A− and A+ are off at the smallest and largest text size, and Transpose − and + at ±12. The brief
+  says "A− or A+ is off, and the percent still shows". The song's own A− and A+ do the same today.
+- Rule 5 (one settings door): the band page has its own "Settings" view button for band settings (`src/bands.tsx:575`). That
+  file is not owned by this cook.
+- Rule 8 (same place): while a song's control bar is folded on a scroll, the door hides with the rest of the header row, as
+  More does under 430 px. A tap on the folded title brings the header back. On the gig stage the folded bar keeps the door.
+**Asking:** none of these blocks; each is for the owner of that screen.
+
 # p4-song-text-size: 2026-11-29: check:privacy reads the privacy page before it has loaded (follow-up, any cook)
 
 Not blocking. At 952b396 one `check:song-text-size` run out of six failed S10 with the child's

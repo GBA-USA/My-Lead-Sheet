@@ -36,6 +36,66 @@ with every case ok: a teardown EPERM deleting the browser profile. The clean run
 
 ---
 
+VERDICT: PASS
+
+# song-text-size-persist VERIFY (2026-11-29, resume after CoS ruling, judged at 25383ba)
+
+Judge: a fresh headless `claude -p --model claude-opus-5-5 --effort high` session, Read/Grep/Glob only, given the branch
+diff for `src/` and `scripts/` against `origin/mls-int-20261113`, the brief, and the CoS 2026-11-29 ruling that the Q1 and
+Q2 check edits are authorized and not P0. Prompt and reply: `.verify-logs/judge-resume/`. One pass, PASS. No P0 to P2.
+
+Self-check items the brief asks for:
+- Click-then-reload (P1): passes on this head. On the head code it also passes (the save already worked); it goes red on
+  mutation M1 (tap never saved). The not-global half of A30 was the real bug.
+- Song B did not follow song A: P2 at 360 and 390 px ok on this head; on 19be7fa's `src/song-text-size.ts` P2 fails with
+  `song B, with no size of its own, opened at 24px after song A went to 24px, not the base 18.4px`.
+- Existing checks: `check:song-text-size` (24 cases ok) and `check:text-default` exit 0, three runs in a row, with only the
+  CoS-authorized edits (2fe80d2). On the head code both exit 1, each edited case at its new line for the averaging reason
+  (S4, S5, S7, S11, S12, S15, S16, F4 `never-sized song B opened at 24px, not the default 18.4px`).
+- No weakened check: every new line asserts an exact px; no skip, range or longer timeout.
+
+Gates at 25383ba, real headless Edge (`.verify-logs/resume/summary.txt`): `npm run build`, `check:song-text-size`,
+`check:text-default`, `check:portable`, `check:one-copy` exit 0 in runs 1, 2 and 3 (15 of 15). No lint script.
+
+## Judge reply (verbatim after its VERDICT line)
+
+
+The fix holds up. A song with no size of its own now opens at the Settings base, so sizing song A no longer moves song B. The check edits match the cases the CoS authorized, and the cases are no looser than before. I read the code and checks but did not run anything; the run results below are the cook's.
+
+**Code** (`src/song-text-size.ts:24-27`, `:46-47`)
+- `songTextIndex` now returns the song's own step, or the base, and nothing else. The average of sized songs that caused A30 is gone.
+- `sizes` is no longer filtered by `keep`. This changes nothing visible:
+  - The filter only ever affected the averaging.
+  - The open song was always kept anyway (the old `|| key === songSizeKey(ref)`).
+  - Band keys containing `/` are kept either way.
+  - `scaleOf` is only called for `library.songs`, which are all known.
+  - `sized` (`:74`) still uses `keep`, so the Settings count is unchanged.
+- The 4-argument `songTextIndex` has no other callers.
+- The save path is unchanged:
+  - `onChange` writes the open song's key under `SONG_TEXT_SIZE_KEY`. That matches the cook's finding that the "lost after a reload" half of A30 was not a head bug.
+  - No new storage key, no Live scroll-speed code touched, no hard-coded origins, no copied helper.
+
+**Checks against the brief**
+- **P1 (tap, reload):** taps from an empty size key, reads after a real reload, and asserts the stored step is 4. The brief allows red on a mutation, and the cook reports P1 red with the save dropped.
+- **P2 (not global):** runs at both 360 and 390 px. It asserts song B opens at the base, that B gets no stored size, and that both songs keep their sizes after a reload. It would be red on the averaging code for the right reason (B at 24px).
+- **P3 (two sized songs):** pins the exact key contents `{801:5, 802:0}` after a reload of each song and a second change to A.
+- **P4 (Settings base):** only unsized songs follow the new base, before and after a reload.
+- **P5 (signed out):** persist and not-global work while signed out, a sign-in leaves the key unchanged, and Bo never sees Ana's 18.4px for song 3.
+- **Authorized edits:** each one is in a case on the ruling's list:
+  - S5 at `:358`, S16 at `:423`, S14, S15, S4, S6, S7, S12 at `:781` and S11 at `:811` in `scripts/check-song-text-size.ts`.
+  - F4 at `scripts/check-text-default.ts:249`.
+
+  Each asserts an exact opening px, then taps to the same end size. S6 gains a stronger line (`:285`, Y keeps 18.4px after the delete). S13 now uses the new rule as its reference and adds an assertion. Nothing was skipped, no timeout was lengthened, and no assertion became a range.
+- **Files:** only owned files changed, plus `check-text-default.ts` under the ruling. `package.json` was not touched.
+
+**Findings**
+- **P3** `src/personal-settings.tsx:66` – The Settings line still says "Other songs open near your usual size." That describes the old averaging. "Your usual size" can be read as the base, so it isn't wrong. The file isn't owned by this brief and S7 pins the words through `NEAR`. The cook disclosed it in `REPORT.md:4` and `:51` as a follow-up for p5-settings-panel.
+- **P3** `src/song-text-size.ts:13-16` and `:54` – An account with no sizes yet shows the signed-out sizes, and copies them into its own entry on its first tap. This is old, deliberate behavior, pinned by S4 at `:634` ("Bo, with no sizes yet… the signed-out 20.8px"), and no other account's sizes ever show. But brief case 5 says "a later sign-in does not copy those sizes onto another account". P5 only checks that signing in leaves the key unchanged, not that Ana's entry stays without song 10's signed-out size after her first tap. That clause needs a ruling to settle what it means; it's not a regression from this branch.
+
+No P0-P2 findings.
+
+---
+
 # VERIFY: setlist-reorder-drag, self-check pass 1 (head 8a7c8a5 fix, 356131f tests), base origin/mls-int-20261113 f7a4716
 
 Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Pass 1 found no

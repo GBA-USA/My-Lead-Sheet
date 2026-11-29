@@ -24,6 +24,81 @@ Both are the browser or scrollChart twin of D2 and D3. Proposed ruling: rewrite 
 D3 were (keep the case, change only the expectation: no stop, and the sheet goes on from the new top). No product
 change is needed either way. Round 1 did not edit either case; round 2 rewrote both under the ruling above.
 
+# p6-setlist-builder self-check fix pass 1 (Nov 28 2026): a rename from another phone while you type (owner: Brian or Terry)
+
+Before this pass, when Phone B renamed a setlist while Phone A was typing a new name for it, Phone A's half-typed name
+was silently replaced by B's. Now the name box keeps what Phone A is typing, and leaving the box saves it over B's name
+(the last edit wins, as with every other setlist edit). While Phone A types, the sheet's heading already shows B's
+name. Escape or Close still throws Phone A's typing away and keeps B's name (B20). Case B30. Ask: is the last edit
+winning right here, or should Phone A see a line such as "Renamed on another phone to ..." before it saves?
+
+---
+
+# p6-setlist-builder fix round (Nov 28 2026): B6 stays green under "let a ticked duplicate through" (owner: CoS)
+
+The brief's mutation table says this mutation must turn B6 red. It does not, in either shape (no dedupe in `added`, or
+no double-tap guard and no dedupe). B6 ticks songs that are not yet in the setlist, and the picker never lets a listed
+song be ticked, so no duplicate can reach Add. Add also closes the picker, so a second quick tap lands on nothing. B6 is
+a commit-1 case and may not be edited. B25 builds the one real path, where a ticked song reaches the setlist by sync
+while the picker is open, and it turns red under both shapes. B19 turns red under the model shape. Ask: is B25 enough
+as this mutation's proof, or should B6 be rewritten to cover it?
+
+---
+
+# p6-setlist-builder fix round (Nov 28 2026): UI rules 1 and 3 against the brief's words (owner: Brian or Terry)
+
+- Rule 3 (no disabled or greyed control). The brief says a song already in the setlist "cannot be ticked", and cases
+  B6, B7 and B15 (commit 1, which may not change) assert that its checkbox is `disabled`. Kept to the rule as far as
+  those cases allow: the box is no longer greyed and reads as a filled tick beside "Already in this setlist", and the
+  picker's Add button appears only once a song is ticked instead of showing greyed. The input itself stays `disabled`.
+  Ask: is a filled, unchangeable tick acceptable, or should the box become a plain check icon (B6, B7, B15 would then
+  need to read the icon instead of `disabled`)?
+- Rule 1 (icons over words for add). The brief dictates the words "+ New setlist" and "+ Add songs", the same pattern
+  as the existing "+ New band". Kept as dictated. Ask: icon only, or keep the words?
+# p4-gig-corners: 2026-11-28: may case C6 be amended? The Opus judge fails the cook on C6 as written in commit 1
+
+Judge round 4 (54e4b38, `.verify-logs/judge/verdict-54e4b38.md`) is `VERDICT: FAIL` on two P2s, both about case C6,
+which the brief locks after commit 1 ("do not edit or weaken a case"):
+
+1. C6 counts only room messages whose kind starts with `gig` (`scripts/check-gig-corners.ts:191`), so a raw room kind
+   `tempo` would not be counted.
+2. "The follower's scroll rate" is read from Sam's gig state (`state.scroll[...].value.rate`), not measured on a drawn
+   follower sheet.
+
+Facts for the ruling:
+- C6's row says "the room received no gig message", and its counter counts exactly that.
+- Mutation C6a sends a `tempo` op on Scroll faster through the stage's own send path, the app's real way to send a tempo.
+  It turns C6 red: room gig messages 4 → 12, gig rev 1 → 5, Sam's rate 1 → 1.033 (`.verify-logs/mutate/C6a.log`).
+- Case H6 (added in 54e4b38) records every room send from the leader across the same taps, of any kind, and every
+  network request in the page. Three mutations check it:
+  - H6a, a `fetch` on Scroll faster, turns H6 red.
+  - H6c, a raw `{ kind: "speed" }` room message, turns H6 red and catches 4 sends. C6 stays green under it, which is
+    the judge's point.
+  - H6b, `askToLead`, is equivalent to no change: the leader's phone sends nothing.
+- The brief's harness has one page with the leader's App and Sam as a live session, with no drawn follower sheet. The
+  live speed store is module-level, so a second App in the same page would share it. A drawn follower needs a second
+  page.
+- Four fresh judges rated the gig-only counter P3, P3, P2 and P2.
+
+**Asking (yes/no):** may C6 be amended to count every non-ping room send and to measure a drawn follower's rate on a
+second page? If no, H6 and the state read stand and the judge's two P2s are ruled out. Kept to the brief: C6 is
+unchanged, and the cook stops here without a PASS.
+
+# p4-gig-corners: 2026-11-28: UI rule 11, the gig top line still reads `~96 bpm`
+
+The gig sheet's top line, `3 of 12 · A major · ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
+`src/storage.ts`, and `tempoText` writes the `~`. This cook does not draw that line: the brief lets it add one prop to
+App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts` is on its do-not-touch list. The same
+`tempoText` writes the sheet's own `Tempo: ~96 bpm` meta line, so changing it is one change for every screen.
+Kept to the brief: the line is unchanged. **Asking:** which cook owns `tempoText` for rule 11 (exact `96 bpm` everywhere)?
+
+# p4-gig-corners: 2026-11-28: UI rule 3 and the corner buttons at their ends
+
+Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has A− off and dim at the smallest
+text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's A− A+ and the song
+page's speed group already behave. Read here as no conflict: rule 3 is about controls that do not work, and a stepper at
+its end works and says where the end is (rule 9 asks every stepper to look and behave the same). Built as the brief says.
+**Asking:** only if Brian reads rule 3 as covering a stepper's end stop.
 # p6-update-now: 2026-11-27: where the brief and the Groovist UI rules disagree (kept to the rules)
 
 **Rule 3, no dead controls.** In "Empty and error states", the brief says that when only phones from before this cook

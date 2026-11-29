@@ -1849,6 +1849,31 @@ if (site) {
       await app.until(`!!${sheet} && !!${button("Choose files", sheet)}`, "the sheet on the next tap", 8000);
       await closeImport();
     });
+
+    await check("screen. when the sheet's code is slow to arrive, Import files says it is opening, Close returns to My Songs, and the next tap opens the sheet", async () => {
+      await s.send("Network.enable");
+      await s.send("Network.setBypassServiceWorker", { bypass: true });
+      await s.send("Fetch.enable", { patterns: [{ urlPattern: "*song-import-*.js", requestStage: "Request" }] });
+      try {
+        await s.evaluate(`location.hash = "#/songs"`);
+        await s.send("Page.reload");
+        await app.library();
+        await app.until(`!!${importButton}`, "the Import files button", 10000);
+        await s.evaluate(`${importButton}.click()`);
+        const words = "Opening Import files…";
+        await app.until(`(document.querySelector("[role=status]")?.textContent ?? "").includes(${js(words)})`, "a note that Import files is on its way", 5000);
+        assert.equal(await s.evaluate<boolean>(`!!${sheet} || !!document.querySelector("[role=alertdialog]")`), false, "neither the sheet nor its couldn't-load words yet");
+        const close = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Close" && b.closest(".song-data"))`;
+        await s.evaluate(`${close}.click()`);
+        await app.until(`!document.querySelector(".song-data") && !!${importButton}`, "Close leaves the note for My Songs", 5000);
+      } finally {
+        await s.send("Fetch.disable");
+        await s.send("Network.setBypassServiceWorker", { bypass: false });
+      }
+      await s.evaluate(`${importButton}.click()`);
+      await app.until(`!!${sheet} && !!${button("Choose files", sheet)}`, "the sheet once its code arrives", 15000);
+      await closeImport();
+    });
   } finally {
     await s.close();
   }

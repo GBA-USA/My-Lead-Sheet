@@ -235,7 +235,7 @@ async function realTabs() {
     }
     const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Elks set", songIds, tags: [], choice: "public", localId: null });
     const lineup = [terry, mike, sam].map((p) => p.userId);
-    const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at the Elks", date: "2026-11-27", lineup, leader: terry.userId, backup: mike.userId });
+    const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at the Elks", date: new Date().toISOString().slice(0, 10), lineup, leader: terry.userId, backup: mike.userId });
     assert.equal(planned.status, 200, `Terry plans the gig (${js(planned.body)})`);
     const gigId = planned.body.gig.gigId as string;
     const names = { [terry.userId]: "Terry", [mike.userId]: "Mike", [sam.userId]: "Sam", [ben.userId]: "Ben" };

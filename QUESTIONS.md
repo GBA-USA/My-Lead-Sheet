@@ -1,3 +1,95 @@
+# song-text-size-persist: 2026-11-29: two old checks pin the averaging that A30 is about (OPEN, blocking)
+
+The brief's rule (DataMuse A30, case 2): a song with no size of its own opens at the Settings base, never at song A's
+size. The fix (3c9c2b1, `src/song-text-size.ts`) does exactly that, and P1 to P5 pass with it. But some old
+assertions count their taps from the averaged size, or pin the average itself. No fix can pass them and P2 at once.
+The brief says: after commit 1, do not edit those tests; if one is wrong, write QUESTIONS.md, commit, and stop. So I
+stopped. Nothing under `scripts/` changed after commit 1 (19be7fa).
+
+## Q1. May I make these 7 tap-count edits in `scripts/check-song-text-size.ts`?
+
+S4, S5, S7, S11, S12, S15 and S16 open an unsized song, which used to open at the average of the sized songs, then tap
+N steps from there (S5: song 807 opened at 24px, then "four steps down"). With the fix the song opens at the base, so
+the 4th tap finds A− disabled (`no Smaller text to tap at #/song/807`) or the size lands short. Each edit below adds an
+exact "opened at the base" assertion, then taps from the base to the same end size, and keeps every later assertion
+unchanged. Nothing gets looser: every new line asserts an exact px.
+
+Proof, run with a throwaway copy (deleted afterwards), real headless Edge at 360 px:
+- on the fix (3c9c2b1): 25 ok, `check:song-text-size passed`, exit 0.
+- on the head code (19be7fa's `src/song-text-size.ts`): 14 FAIL. Each of the 7 fails at its new line for the averaging
+  reason, for example `S5 ... the second copy opened at 24px, not the base 16px` and `S11 ... song 4 opened at 24px, not
+  the base 18.4px`.
+
+```diff
+@@ -360,4 +360,5 @@ try {
+     await openSong(807);
+-    await smaller(4);
+-    expect((await sheetFont()) === PX[0], `the second copy is ${await sheetFont()} after four steps down`);
++    expect((await sheetFont()) === PX[1], `the second copy opened at ${await sheetFont()}, not the base 16px`);
++    await smaller(1);
++    expect((await sheetFont()) === PX[0], `the second copy is ${await sheetFont()} after one step down`);
+     expect((await fontOf(806)) === PX[4], `the first copy came back at ${await sheetFont()}, not 24px`);
+@@ -424,4 +425,5 @@ try {
+     await openSong(801);
+-    await larger(1);
+-    expect((await sheetFont()) === PX[3], `with the write refused, song 801 one step up from 18.4px shows ${await sheetFont()}`);
++    expect((await sheetFont()) === PX[1], `with song 802 sized, song 801 opened at ${await sheetFont()}, not the base 16px`);
++    await larger(2);
++    expect((await sheetFont()) === PX[3], `with the write refused, song 801 two steps up from 16px shows ${await sheetFont()}`);
+     const deleteSong = async (id: number) => {
+@@ -527,3 +529,4 @@ try {
+     await openSong(802);
+-    await smaller(3);
++    expect((await sheetFont()) === PX[1], `song 802 opened at ${await sheetFont()}, not the base 16px`);
++    await smaller(1);
+     expect((await sheetFont()) === PX[0], `song 802 is ${await sheetFont()}`);
+@@ -622,3 +625,4 @@ try {
+     await openSong(10);
+-    await larger(1);
++    expect((await sheetFont()) === PX[1], `Ana's song 10 opened at ${await sheetFont()}, not the base 16px`);
++    await larger(3);
+     const anas = await sheetFont();
+@@ -735,3 +739,4 @@ try {
+     await openSong(802);
+-    await larger(1);
++    expect((await sheetFont()) === PX[1], `song 802 opened at ${await sheetFont()}, not the base 16px`);
++    await larger(2);
+     expect((await sheetFont()) === PX[3], `song 802 is ${await sheetFont()}`);
+@@ -778,3 +783,4 @@ try {
+     await openSong(801);
+-    await smaller(4);
++    expect((await sheetFont()) === PX[1], `song 801 opened at ${await sheetFont()}, not the base 16px`);
++    await smaller(1);
+     expect((await sheetFont()) === PX[0], `song 801 is ${await sheetFont()}`);
+@@ -807,4 +813,5 @@ try {
+     await openSong(4);
+-    await larger(1);
+-    expect((await sheetFont()) === PX[5], `song 4 is ${await sheetFont()} after one step up`);
++    expect((await sheetFont()) === PX[2], `song 4 opened at ${await sheetFont()}, not the base 18.4px`);
++    await larger(3);
++    expect((await sheetFont()) === PX[5], `song 4 is ${await sheetFont()} after three steps up`);
+     const mark = (await sent()).length;
+```
+
+## Q2. May I change one line of `scripts/check-text-default.ts` F4 (not an owned file)?
+
+Line 249 (from PR #141) asserts the A30 bug itself: no stored base, song A sized to 24px, then the unsized song B must
+open at 24px "near song A". Brief case 2 asks for the opposite in the same scenario. On the head: F4 ok. On the fix:
+`FAIL F4 song sizes still win: never-sized song B opened at 18.4px, not 24px near song A` (3 runs of 3). The proposed
+line, run in a throwaway copy: on the fix 5 ok, exit 0; on the head code, `FAIL F4 ... never-sized song B opened at
+24px, not the default 18.4px, after song A went to 24px`. The other F4 lines stay as they are.
+
+```diff
+@@ -248,3 +248,3 @@ try {
+     expect((await fontOf(A)) === PX[4], `song A with its own 24px opened at ${await sheetFont()}`);
+-    expect((await fontOf(B)) === PX[4], `never-sized song B opened at ${await sheetFont()}, not 24px near song A`);
++    expect((await fontOf(B)) === DEFAULT_PX, `never-sized song B opened at ${await sheetFont()}, not the default ${DEFAULT_PX}, after song A went to 24px`);
+     expect((await stored(BASE)) === null, `after sizing song A ${BASE} is ${js(await stored(BASE))}, not absent`);
+```
+
+If both are YES, the next turn applies exactly these two diffs as one test-only commit, reruns all five checks three
+times, and writes VERIFY.md. Answered NO: the brief's case 2 would have to change, because the average is the cause.
+
 # song-paste-regression: 2026-11-29: a case for a sparse lyric line with no chord of its own (ANSWERED 2026-11-29 by the self-check fix brief)
 
 **ANSWERED 2026-11-29 by the self-check fix pass 1 brief.** It asks for a case per finding, so the proposed case is now

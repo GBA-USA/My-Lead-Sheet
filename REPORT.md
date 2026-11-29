@@ -1,4 +1,61 @@
 ## HANDOFF
+GOAL: The text size a player sets on a song is that song's size. It is still there after a reload. It does not change the size of other songs.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/song-text-size-persist` off `origin/mls-int-20261113` (5138f31). Cause proven: `songTextIndex` gave every song with no size of its own the step nearest the mean of the sized songs, so A+ on song A moved song B (P2, P3, P4, P5 red on the head with B at A's size). Fix (3c9c2b1, `src/song-text-size.ts` only): a song opens at its own stored size, else the Settings base. Same storage key, same helpers in `src/storage.ts`, no change to `src/App.tsx`, `src/controls.tsx` or Live. Disproved: the "lost after a reload" half of A30. P1 (no stored base, A+ twice with real taps, real reload) passes on the head; a tapped size was already written and read back. P1 goes red only on a mutation that drops the save. Most likely what DataMuse saw: an unsized song showed the average, then showed a different average once another song was sized.
+REJECTED: removing the Settings base; a new storage key (the current one is honest); touching Live scroll speed; rewording the Settings line "Other songs open near your usual size." (`src/personal-settings.tsx` is not owned here; it now means "at the base"; follow-up for p5-settings-panel).
+DONE MEANS: NOT MET, stopped on QUESTIONS.md as the brief says. P1 to P5 pass on the fix, and every case that should be red on the head is red there for the averaging reason. But 7 old `check:song-text-size` cases (S4, S5, S7, S11, S12, S15, S16) count taps from the averaged size, and `check:text-default` F4 line 249 asserts the averaged size itself. Both checks exit 1 on the fix. The proposed test-only diffs are in QUESTIONS.md (Q1, Q2), and both were proven with throwaway copies: green on the fix, red on the head for the right reason. `npm run build`, `check:portable` and `check:one-copy` exit 0 three runs in a row. There is no lint script. VERIFY.md is not written yet, because the self-check waits on the answer.
+SOURCE: DataMuse report (A30, D7), Nov 29 2026; Terry t827u; `src/song-text-size.ts`, `src/storage.ts` (`SONG_TEXT_SIZE_KEY`, `saveSongTextSizes`).
+NEEDS TERRY: yes. QUESTIONS.md Q1 (7 tap-count edits in check:song-text-size) and Q2 (one F4 line in check:text-default, not an owned file).
+STATUS: Stopped on QUESTIONS.md. Committed on `cook/song-text-size-persist`, not pushed.
+
+## Commits
+
+1. `19be7fa` check:song-text-size: P1-P5 (tests only). It also rewrites the S6, S13, S14 and S16 lines that asserted
+   the average to assert the base, with the same taps and exact px. On the head: P2, P3, P4, P5, S6, S13, S14 and S16
+   FAIL, P1 ok.
+2. `3c9c2b1` song text size: a song with no size of its own opens at the Settings base. `songTextIndex(sizes, key,
+   base)` is now `own ?? base`. The display path drops the known-songs filter, which only kept stray keys out of the
+   mean. `sized` (the Settings count) keeps it.
+3. The last commit: QUESTIONS.md and this report. The HANDOFF is in its body.
+
+## Evidence (real headless Edge, `CHROME` on this laptop, 360 x 740 unless stated)
+
+| run | result |
+| --- | --- |
+| stock check:song-text-size on the head 5138f31 | 19 ok, exit 0, 137 s (baseline) |
+| 19be7fa cases on the head code | 8 FAIL: P2 `at 360 px song B, with no size of its own, opened at 24px after song A went to 24px, not the base 18.4px`, P3, P4, P5, S6, S13, S14, S16. P1 ok |
+| 19be7fa cases on the fix 3c9c2b1 | P1 to P5, S6, S13, S14 ok. 7 FAIL in old untouched cases (S4, S5, S7, S11, S12, S15, S16), each from taps counted from the averaged size, for example `S5 no Smaller text to tap at #/song/807` |
+| Q1 copy (7 tap edits) on the fix | 25 ok, exit 0, 164 s |
+| Q1 copy on the head code | 14 FAIL, each of the 7 at its new "opened at the base" line, for the averaging reason |
+| mutation M1 (tap never saved) on the Q1 copy | P1 `the two taps stored null, not song A at step 4`, P3 and P5 red after the reload (16 FAIL) |
+| mutation M2 (only the tapped song saved) on the Q1 copy | P3 `after a reload song A opened at 16px, not 20.8px` (7 FAIL) |
+| check:text-default, head code | 5 ok, exit 0 |
+| check:text-default, fix | F4 FAIL `never-sized song B opened at 18.4px, not 24px near song A`, 3 runs of 3, exit 1 |
+| Q2 copy (one F4 line) on fix / head code | exit 0 / F4 FAIL `opened at 24px, not the default 18.4px` |
+| `npm run build`, `check:portable`, `check:one-copy` on the fix | exit 0, three runs in a row each |
+| `npm run lint` | there is no lint script in package.json |
+
+## Must handle
+
+- Signed out: P5 sizes song 10, song 11 stays at the base, and both survive a reload. Signing in as Ana leaves the size
+  key byte-for-byte unchanged.
+- Second account: Ana's song 3 is never shown signed out or to Bo, and Bo's sign-in stores nothing (P5). S4 still pins
+  the old rule that an account with no sizes yet starts from the signed-out ones. The first write copies them into that
+  account, so a song the player was already seeing does not jump.
+- Offline: S1's offline reload is unchanged and passes. Sizes stay on this phone and are never backed up (S10, S11).
+- 360 and 390 px: P2 runs at both. Deleting songs is unchanged (S6, S16, S17 pass on the Q1 copy).
+
+## Not done, on purpose
+
+- poteto-mode: the brief asks to load `pstack:poteto-mode` first. The Skill tool refused it ("disable-model-invocation";
+  only the user can run `/pstack:poteto-mode`), so this cook ran without it.
+- The Settings line "Other songs open near your usual size." (`src/personal-settings.tsx`, S7 pins it) is left as is.
+  "Near" is now really "at". A one-line wording change for p5-settings-panel.
+- Merge seam: any branch that still calls `songTextIndex` with four arguments keeps working, because the fourth is
+  ignored. Nothing else in `src/` calls it.
+
+---
+
+## HANDOFF
 GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.
 REJECTED: a new setlist screen; changes to Show code, Live Next/Prev or band setlists (no shared handle is involved and no case there went red); removing the keyboard path; treating a mouse drag as a stand-in for a finger (each has its own case); telling testers to hold still.

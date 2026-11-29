@@ -2448,8 +2448,13 @@ if (site) {
         );
         const shot: { data: string } = await s.send("Page.captureScreenshot", { format: "png", clip: { x: r.x - 6, y: r.y - 6, width: r.w + 12, height: r.h + 12, scale: 1 } });
         const image = pixels(Buffer.from(shot.data, "base64"));
+        // Only the 6 px band outside the box, where a ring sits: the text inside has coloured edges of its own.
+        const band = Math.floor((6 * image.width) / (r.w + 12));
         let accent = 0;
         for (let i = 0; i < image.data.length; i += image.bpp) {
+          const x = (i / image.bpp) % image.width;
+          const y = Math.floor(i / image.bpp / image.width);
+          if (x >= band && x < image.width - band && y >= band && y < image.height - band) continue;
           if (Math.abs(image.data[i] - 225) <= 30 && Math.abs(image.data[i + 1] - 160) <= 30 && Math.abs(image.data[i + 2] - 30) <= 40) accent += 1;
         }
         return { accent, edge: 2 * (image.width + image.height) };
@@ -2473,6 +2478,8 @@ if (site) {
             assert.ok(after.accent >= after.edge, `${what}: a screenshot shows an accent ring round the chart box (${after.accent} accent pixels on an edge of ${after.edge})`);
             assert.equal(await keyboard(WEB), true, `${what}: the app takes a keyboard paste into the box`);
             await app.until(`${field("Chart")}.value.includes("CHORUS")`, `${what}: the cleaned sheet in the box`);
+            // The taken paste brings the preview into view, which can take the box off screen; a screenshot must see it.
+            await s.evaluate(`${field("Chart")}.scrollIntoView({ block: "center" })`);
             await sleep(300);
             const gone = await ring();
             assert.ok(gone.accent < gone.edge / 10, `${what}: the ring goes once the paste is taken (${gone.accent} accent pixels)`);

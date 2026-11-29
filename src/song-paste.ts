@@ -362,6 +362,8 @@ const titleShaped = (text: string) => {
   const words = text.split(/\s+/);
   return words.length <= 8 && !/[:]/.test(text) && !/[,;.]$/.test(text) && /^[\p{Lu}\d]/u.test(text) && words.every((word) => word.length <= 3 || /^[\p{Lu}\d("'“‘]/u.test(word));
 };
+/** A line `headerFacts` can take the title from: a chord page's "X Chords by Y", a "Title:" line, or a title's shape. */
+const titleLine = (text: string) => TITLE_LINE.test(text) || NAMED_TITLE.test(text) || titleShaped(text);
 
 /**
  * The title and artist printed above a chart. A chord page's "X Chords by Y" comes first; else a "Title:" line;
@@ -523,11 +525,14 @@ function rejoin(lines: string[]): string[] {
     }
     return "";
   };
+  /** The paste's first line, when it is a title line with a blank under it: `headerFacts` reads it, so it is no piece. */
+  const top = lines.findIndex((line) => line.trim() !== "");
+  const titled = (block: Block) => block.from === top && block.to === top && block.kind === "line" && titleLine(lines[top].trim());
   const mend = (blocks: Block[]) => {
     const solid = blocks.filter((block) => block.kind !== "site");
     // An app's copy gives every chord, and every word or two under it, a line of its own with a blank line after
     // each, and two blank lines where a stanza ends. A run of such lines with a chord over words is one stanza.
-    const loose = (block: Block) => block.kind === "chord" || (block.kind === "line" && fragment(lines[block.from]));
+    const loose = (block: Block) => block.kind === "chord" || (block.kind === "line" && fragment(lines[block.from]) && !titled(block));
     const joined = new Set<Block>();
     for (let k = 0; k < blocks.length; ) {
       let end = k;

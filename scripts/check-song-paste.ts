@@ -1060,6 +1060,130 @@ await check("R15. DataMuse B3: a stray title line over a typed chart gives the t
   }
 });
 
+await check("R16. a sparse app copy whose capitalized line has no chord of its own (G, Harbor lamps, burning low, Every night, C, Carry me, home) stays one stanza of three whole lines, G over Harbor and C over Carry, bare and under Verse 1, before Save and after a reload, for LF, CRLF, no-break spaces and tabs", () => {
+  const bare = ["G", "", "Harbor lamps", "", "burning low", "", "Every night", "", "C", "", "Carry me", "", "home"].join("\n");
+  for (const [form, raw, heading] of [
+    ["bare", bare, "Verse 1"],
+    ["under Verse 1", `Verse 1\n\n${bare}`, "VERSE 1"],
+  ] as const) {
+    const want = [
+      {
+        heading,
+        said: ["Harbor lamps burning low", "Every night", "Carry me home"],
+        chords: [["G"], [], ["C"]],
+        places: places([{ chords: "G", lyrics: "Harbor lamps burning low" }, { chords: "C", lyrics: "Carry me home" }]),
+      },
+    ];
+    const got = livePaste(raw);
+    assert.equal(sections(got.box).length, 1, `${form}: one section, not a stanza split at Every night (${js(stanzasOf(got.box))})`);
+    readsBoth(got, want, `${form}, LF`);
+    for (const [what, text] of variants(raw)) {
+      const other = livePaste(text);
+      assert.equal(other.box, got.box, `${form}, ${what}: the box shows what the LF paste shows (${js(other.box)})`);
+      readsBoth(other, want, `${form}, ${what}`);
+    }
+    assert.equal(paste().readPaste(got.box).chart, got.box, `${form}: the joined chart reads back as itself`);
+  }
+});
+
+/** mulberry32: a seeded random, so a run gives the same inputs every time and a failure names its seed. */
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const PROPERTY_SEED = 20261129;
+const PROPERTY_RUNS = 600;
+/** Made-up words that read as no chord, section word, site line or repeat mark, and chords that read as themselves. */
+const PROPERTY_WORDS = ["harbor", "lamps", "burning", "tonight", "paper", "boats", "river", "carry", "home", "lanterns", "water", "nights", "winding", "road", "slow", "rain", "window", "morning", "float", "away", "boots", "wind", "lonely", "me", "on", "the"];
+const PROPERTY_CHORDS = ["G", "C", "D", "Em", "Am", "F", "Bm", "D7", "Cmaj7", "Gsus4"];
+const PROPERTY_LABELS = [["Verse 1"], ["VERSE"], ["[Chorus]"], ["CHORUS"], ["Bridge"], ["VERSE", "2:"], ["VERSE", "", "2:"]];
+type PropertyStanza = { label: string[]; cells: ({ chord: string } | { words: string })[] };
+/** One random app copy: stanzas of a chord or one to four words a line with one blank between, two blanks between stanzas. */
+/** A title line above it, in one of three forms: a plain title, Title: and a chord page's Chords by line. */
+type PropertyTitle = { line: string; title: string; artist?: string };
+function propertyPaste(next: () => number): { stanzas: PropertyStanza[]; title: PropertyTitle | null } {
+  const pick = <T,>(all: readonly T[]) => all[Math.floor(next() * all.length)];
+  const words = () => {
+    const count = 1 + Math.floor(next() * 4);
+    const out = Array.from({ length: count }, () => pick(PROPERTY_WORDS));
+    if (next() < 0.4) out[0] = out[0][0].toUpperCase() + out[0].slice(1);
+    if (next() < 0.15) out[out.length - 1] += ",";
+    return out.join(" ");
+  };
+  const stanzas: PropertyStanza[] = [];
+  const count = 1 + Math.floor(next() * 3);
+  for (let s = 0; s < count; s += 1) {
+    // The paste opens on a label or a chord, so no words sit above the chart.
+    const label = s === 0 || next() < 0.6 ? (s > 0 || next() < 0.7 ? pick(PROPERTY_LABELS) : []) : [];
+    const cells: PropertyStanza["cells"] = [];
+    if (s === 0 && label.length === 0) cells.push({ chord: pick(PROPERTY_CHORDS) });
+    const length = 3 + Math.floor(next() * 8);
+    while (cells.length < length) cells.push(next() < 0.4 ? { chord: pick(PROPERTY_CHORDS) } : { words: words() });
+    // A stanza the reader joins has a chord over words somewhere in it.
+    if (!cells.some((cell, k) => "chord" in cell && cells[k + 1] !== undefined && "words" in cells[k + 1]!)) cells.splice(Math.floor(next() * cells.length), 0, { chord: pick(PROPERTY_CHORDS) }, { words: words() });
+    stanzas.push({ label, cells });
+  }
+  const named = () => Array.from({ length: 1 + Math.floor(next() * 3) }, () => pick(PROPERTY_WORDS).replace(/^./, (first) => first.toUpperCase())).join(" ");
+  let title: PropertyTitle | null = null;
+  if (next() < 0.3) {
+    const name = named();
+    const form = Math.floor(next() * 3);
+    if (form === 0) title = { line: name, title: name };
+    else if (form === 1) title = { line: `Title: ${name}`, title: name };
+    else {
+      const artist = named();
+      title = { line: `${name} Chords by ${artist}`, title: name, artist };
+    }
+  }
+  return { stanzas, title };
+}
+const propertyText = ({ stanzas, title }: ReturnType<typeof propertyPaste>) =>
+  [
+    ...(title === null ? [] : [title.line, ""]),
+    ...stanzas.flatMap((stanza, s) => [
+      ...(s > 0 ? ["", ""] : []),
+      ...(stanza.label.length > 0 ? [...stanza.label, ""] : []),
+      ...stanza.cells.flatMap((cell, k) => [...(k > 0 ? [""] : []), "chord" in cell ? cell.chord : cell.words]),
+    ]),
+  ].join("\n");
+const vocab = new Set(PROPERTY_WORDS);
+const chordSet = new Set(PROPERTY_CHORDS);
+/** The made-up words of a text in order, and its chords in order; heading words are neither. */
+const wordsIn = (chart: string) => chart.split(/\s+/).filter((token) => vocab.has(token.replace(/,$/, "").toLowerCase()));
+const chordsIn = (chart: string) => chart.split(/\s+/).filter((token) => chordSet.has(token));
+
+await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_SEED}) of a chord or one to four words a line, with labels, split VERSE 2: labels and a plain, Title: or Chords by title line, each read with readPaste keep every pasted word and chord in order in the chart and in Use it as pasted, one section per stanza holding that stanza's words, the title line as the title and artist and no sung line, the same chart for CRLF, no-break spaces and tabs, and a chart that reads back as itself`, () => {
+  const next = seeded(PROPERTY_SEED);
+  let checked = 0;
+  for (let run = 0; run < PROPERTY_RUNS; run += 1) {
+    const input = propertyPaste(next);
+    const raw = propertyText(input);
+    const where = `run ${run} ${js(raw)}`;
+    const stanzaWords = (cells: PropertyStanza["cells"]) => cells.flatMap((cell) => ("words" in cell ? cell.words.split(" ") : []));
+    const words = input.stanzas.flatMap((stanza) => stanzaWords(stanza.cells));
+    const chords = input.stanzas.flatMap((stanza) => stanza.cells.flatMap((cell) => ("chord" in cell ? [cell.chord] : [])));
+    const got = paste().readPaste(raw) as Pasted & { asPasted?: string };
+    assert.deepEqual(wordsIn(got.chart), words, `${where}: the chart keeps every pasted word in order (${js(got.chart)})`);
+    assert.deepEqual(chordsIn(got.chart), chords, `${where}: the chart keeps every chord in order (${js(got.chart)})`);
+    assert.ok(got.asPasted !== undefined, `${where}: a joined copy offers Use it as pasted`);
+    assert.deepEqual(wordsIn(got.asPasted), [...wordsIn(input.title?.line ?? ""), ...words], `${where}: Use it as pasted keeps every pasted word in order (${js(got.asPasted)})`);
+    assert.deepEqual(chordsIn(got.asPasted), chords, `${where}: Use it as pasted keeps every chord in order`);
+    assert.equal(got.facts.title, input.title?.title, `${where}: the title (${js(got.facts)})`);
+    assert.equal(got.facts.artist, input.title?.artist, `${where}: the artist (${js(got.facts)})`);
+    const drawn = sections(got.chart);
+    assert.equal(drawn.length, input.stanzas.length, `${where}: one section per stanza (${js(stanzasOf(got.chart))})`);
+    for (const [s, stanza] of input.stanzas.entries()) {
+      assert.deepEqual(wordsIn(said(drawn[s]).join(" ")), stanzaWords(stanza.cells), `${where}: section ${s + 1} holds its stanza's words (${js(said(drawn[s]))})`);
+    }
+    for (const [what, text] of variants(raw)) assert.equal(paste().readPaste(text).chart, got.chart, `${where}: ${what} gives the same chart`);
+    assert.equal(paste().readPaste(got.chart).chart, got.chart, `${where}: the chart reads back as itself`);
+    checked += 1;
+  }
+  assert.equal(checked, PROPERTY_RUNS, "every input was checked");
+});
+
 // Screen cases.
 
 /** A chord chart as a site shows it: site lines, header facts, tab, and two odd spellings. */

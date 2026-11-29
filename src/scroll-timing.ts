@@ -556,8 +556,29 @@ interface Scroller {
   removeEventListener(type: string, listener: () => void): void;
 }
 
+/** A step of the band's scroll: from band ms `startAt` on, the chart is `fromSec` plan seconds in. `key` tells one step from another. */
+export interface BandStep {
+  key: string;
+  fromSec: number;
+  startAt: number;
+}
+
+/** The band's scroll as a gig phone's run reads it. `moved` hears where the player left the chart, in plan seconds. */
+export interface BandFollow {
+  step(): BandStep | null;
+  moved?(fromSec: number): void;
+}
+
+/** How long a sheet moved with no finger on it must sit still before its place goes to the band. */
+const SETTLE_MS = 150;
+
 /**
- * Drives `el` until `onStop`. Grabbing or a manual scroll stops with "user"; reaching the end stops with "end".
+ * Drives `el` until `onStop`. Grabbing the sheet holds it under the finger, and where the player leaves it, by finger,
+ * wheel or a scroll other code writes, the run carries on from: the clock is re-read from that top. A Learn take, whose
+ * clock is the player's own playing, stops with "user" instead. Reaching the end stops with "end".
+ * In a gig `band` gives the band's scroll: each new step puts the clock on its `fromSec`, held there until its
+ * `startAt`, and `band.moved` hears the place the player settles on. A finger that never moves the sheet keeps band time
+ * running under it, so on the lift the sheet rejoins the band instead of falling behind it.
  * `motion` and `section` are read every frame, so a BPM, percent or text size change applies at once.
  * The timed clock is written to `clock` for teach taps. It moves with `time`, so in a gig every frame lands where
  * band time puts it however late the frame is.
@@ -576,6 +597,7 @@ export function runScroll(
   onStop: (reason: "user" | "end") => void,
   time: TimeSource = frameClock(),
   onProgress?: (progress: number) => void,
+  band?: BandFollow,
 ): () => void {
   const limit = () => Math.max(0, el.scrollHeight - el.clientHeight);
   /** Where the chart starts as this run begins. */
@@ -617,23 +639,87 @@ export function runScroll(
     initial.holdOpening &&
     length > 2 &&
     [0.25, 0.5, 0.75].every((f) => Math.abs(initial.progressAt(length * f) - f) < 1e-6);
-  const hold = even && clock.current === 0 ? 2 : 0;
+  let hold = even && clock.current === 0 ? 2 : 0;
   const planTime = (at: number) => (hold ? (Math.max(0, at - hold) * length) / (length - hold) : at);
   let expected = position;
   let armed = false;
   let frame = 0;
   let last = time(performance.now());
+  /** Pixels above the chart's start a resume left the sheet at; it closes at the chart's own pace before the clock moves. */
+  let above = 0;
+  let held = false;
+  let moved = false;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  let seen: string | null = null;
 
+  const takes = () => motion.current.kind === "timed" && motion.current.take === true;
   const stop = () => onStop("user");
+  const resync = () => {
+    position = expected = el.scrollTop;
+    hold = 0;
+    above = 0;
+    // Where the player puts the sheet wins over a band step already on its way, such as the leader's own last place.
+    seen = band?.step()?.key ?? seen;
+    const path = track(motion.current);
+    if (!path) return;
+    const { start, end } = path;
+    if (position < start) above = position - start;
+    const progress = end > start ? Math.min(1, Math.max(0, (position - start) / (end - start))) : 0;
+    clock.current = path.startAt(progress, end > start ? 2 / (end - start) : 0);
+  };
+  const settle = () => {
+    clearTimeout(settling);
+    if (!band?.moved) return;
+    settling = setTimeout(() => {
+      if (held) return;
+      moved = false;
+      band.moved?.(clock.current);
+    }, SETTLE_MS);
+  };
   const onScroll = () => {
     if (!armed) return;
     if (Math.abs(el.scrollTop - expected) < 2) return;
-    stop();
+    if (takes()) return stop();
+    resync();
+    moved = true;
+    if (!held) settle();
   };
-
-  el.addEventListener("pointerdown", stop);
-  el.addEventListener("wheel", stop, { passive: true });
-  el.addEventListener("scroll", onScroll, { passive: true });
+  let touching = false;
+  const press = () => {
+    if (takes()) return stop();
+    held = true;
+    clearTimeout(settling);
+    // Solo, only a move under this press re-reads the clock on the lift. A band phone keeps its move until settle sends it.
+    if (!band) moved = false;
+  };
+  const lift = () => {
+    if (!held) return;
+    held = false;
+    touching = false;
+    if (!moved) return;
+    resync();
+    settle();
+  };
+  const touch = () => {
+    touching = true;
+    press();
+  };
+  // A touch pan cancels its pointer as the sheet starts to move, while the finger is still down.
+  const cancel = () => touching || lift();
+  const wheel = () => takes() && stop();
+  // A finger or button can come up off the sheet, so the page hears the lift when there is one.
+  const page: Pick<Scroller, "addEventListener" | "removeEventListener"> = typeof window === "undefined" ? el : window;
+  const listeners: [Pick<Scroller, "addEventListener" | "removeEventListener">, string, () => void][] = [
+    [el, "pointerdown", press],
+    [el, "touchstart", touch],
+    [page, "pointerup", lift],
+    [page, "pointercancel", cancel],
+    [page, "touchend", lift],
+    [page, "touchcancel", lift],
+    [el, "wheel", wheel],
+    [el, "scroll", onScroll],
+  ];
+  listeners.forEach(([target, type, listener]) => target.addEventListener(type, listener, { passive: true }));
 
   const place = (next: number) => {
     position = next;
@@ -645,12 +731,29 @@ export function runScroll(
     const now = time(frameMs);
     const dt = (now - last) / 1000;
     last = now;
+    if (held) {
+      const kept = band ? track(motion.current) : null;
+      if (kept) clock.current += dt * kept.rate;
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const current = motion.current;
     const path = track(current);
-    if (path) {
+    const step = band?.step() ?? null;
+    if (path && step && step.key !== seen) {
+      hold = 0;
+      above = 0;
+      clock.current = step.fromSec + (Math.max(0, now - step.startAt) / 1000) * path.rate;
+      if (now >= step.startAt) seen = step.key;
+    } else if (path && above < 0) {
+      const ends = path.startAt(1, 0);
+      above = Math.min(0, above + (ends > 0 ? ((path.end - path.start) / ends) * dt * path.rate : -above));
+    } else if (path) {
       clock.current += dt * path.rate;
+    }
+    if (path) {
       const progress = path.progressAt(planTime(clock.current));
-      place(path.start + (path.end - path.start) * progress);
+      place(path.start + above + (path.end - path.start) * progress);
       onProgress?.(progress);
       if (progress >= 1) return onStop("end");
     } else if (current.kind === "pace") {
@@ -668,8 +771,7 @@ export function runScroll(
 
   return () => {
     cancelAnimationFrame(frame);
-    el.removeEventListener("pointerdown", stop);
-    el.removeEventListener("wheel", stop);
-    el.removeEventListener("scroll", onScroll);
+    clearTimeout(settling);
+    listeners.forEach(([target, type, listener]) => target.removeEventListener(type, listener));
   };
 }

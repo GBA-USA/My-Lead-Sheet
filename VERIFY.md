@@ -134,6 +134,122 @@ No song scrolls sideways and no row is wider than the sheet.
 # Earlier entries (other cooks), kept verbatim
 
 VERDICT: PASS
+# scroll-drag-follow Opus judge pass 2 (fresh claude-opus-5-5 session, read-only, on c91c138, Nov 28 2026)
+
+The judge saw only the diff against origin/mls-int-20261113, both briefs, the base CLAUDE.md, and the check and mutation logs (`.verify-logs/r2/judge2/`). Its text, verbatim from line 2 on:
+
+Nits:
+P3 | CLASS=other | VERIFY.md:99 | The branch adds a whole p4-gig-corners block (lines 99-121) and seven P3 lines inside the ci-shard-balance block (lines 130-136, about stage-bar.tsx, gig-corners.ts and reading-row.ts). All of them show as `+` lines in the three-dot diff, so the merge base does not have them in that form. The self-check says they are "kept word for word again", but the diff contradicts that, at least against the merge base. Other cooks' nits now sit under the ci-shard-balance `VERDICT: PASS`. On merge into mls-int they will duplicate or conflict. Before merging, compare them with origin/mls-int's VERIFY.md and keep only lines that are in one parent.
+P3 | CLASS=state-machine | src/scroll-timing.ts:977 | The run frees `held` only on pointerup, pointercancel (touch-free only), touchend or touchcancel heard on `window`. If a mouse press never delivers a pointerup to the page, `held` stays true. Solo, the clock is then frozen; on the leader's phone, band time runs on but the sheet never moves (tick returns before `place`). That lasts until the next press and lift. On a phone touchend always comes, so the risk is small, and no case drives it.
+P3 | CLASS=test-gap | src/scroll-timing.ts:944 | After a solo lift, a momentum fling keeps firing scroll events. Each one resyncs the clock, while `place()` writes `scrollTop` every frame, so the run may fight the fling. CDP touch makes no fling (known from earlier verifies), so D1 cannot see this. It is untested, not shown to be wrong.
+P3 | CLASS=other | src/scroll-timing.ts:998 | While a finger is held on a band phone, the clock moves on even when `above < 0`. That skips the "close the gap above the chart at its own pace before the clock moves" rule, which applies in every other case. This only happens for a leader's still touch above the chart's start.
+P3 | CLASS=other | src/scroll-timing.ts:734 | The cook's own note: after a leader's still touch, the sheet steps forward on the lift by the band time it was held (about 66 px for 1 s) to rejoin the band.
+P3 | CLASS=test-gap | scripts/check-look-ahead.ts:281 | The rewritten solo touch case checks a direction (no step back, more than 2 px on in 2.5 s), not a pace. It is red under M1 (stops ["user"], 200.0 then 200.0), so it meets the brief. It is still looser than D2, its check:scroll twin.
+P3 | CLASS=test-gap | scripts/check-fit.ts:174 | `held === moved` reads the fake page's `scrollTop` right after setting it, so it is almost always true. The real test is `near(after, 1900/197, 0.3)`, which goes red under M1 ("moved 0.00 px in 1 s, want 9.64").
+P3 | CLASS=other | scripts/check-gig.ts:12 | This file is untouched and still uses a `.pathname` resolveDir, so without the path shim it dies on Windows (checks-round2.txt exit 1, 0 ok). Round 2 allows the fileURLToPath fix only in the three named checks, so leaving it alone is right. With the shim it passes, 36 ok (check-gig-with-path-shim.log:41 "check:gig passed").
+Checked:
+- **Judge pass 1's P2 fix (c91c138), traced in the code myself.**
+  - While held, `tick` adds `dt * kept.rate` to the clock only when `band` is set (scroll-timing.ts:998-1003). It does not call `place`, so the sheet stays under the finger.
+  - `lift` returns before `resync()` when `band && !moved` (:967). The band time added under the finger is therefore kept, and no `settle`/`scrollStart` goes out.
+  - A step that arrives while held is applied on the first tick after the lift, because `seen` does not change.
+  - Solo (`band` undefined) still freezes the clock under the finger and resyncs on the lift, which is what D2 asks for.
+  - A real leader drag sets `moved` in `onScroll`, so the lift still resyncs from the new top and settles into one `scrollStart`.
+  - New case "D4 at 360/390 px, a leader's touch that does not move the sheet…" (check-look-ahead.ts:475-489): 5 s of band time under a still finger, then 5 s more. It asserts the leader is within 2 px of Sam, the leader moved more than 20 px, the scrollStart count is unchanged and there are no stops.
+  - Red at 9798722: leader 4024 against Sam 4354 (new-case-before-after.txt). Ok on the head: 4353 = 4353 and 4259 = 4259 (run-look-ahead-3.log:59, 65).
+  - M7 (no clock while held) and M8 (the lift re-reads the clock from the top) each turn it red at both widths (mutations-M7-M8.txt), and the file was restored.
+- **No weakened check.** I accounted for every deleted line in numstat for the three check files:
+  - check-fit: 4 lines — the import becomes a superset, resolveDir, and the 2-line manual-scroll case.
+  - check-look-ahead: 2 lines — the react import becomes a superset, and the solo touch case.
+  - check-scroll: 8 lines — the import, `check()` (now also prints `ok` for D/P lines, output only), resolveDir, `scroller` (two additive params plus `cancel`), and D2/D3.
+  - package.json, CI and lint are not in numstat.
+- **The four allowed rewrites keep their meaning.** Each keeps its input:
+  - D2: a pointerdown with no move.
+  - D3: an assigned `scrollTop = 200`, plus a new 2600 leg.
+  - The look-ahead solo case: a touchStart and touchEnd with no move.
+  - The fit case: `scrollTop` 300 px up.
+  - Each changes only the expectation, to no stop plus scrolling on from the new top.
+  - Each title says it keeps scrolling or keeps Scroll on.
+  - All four are red under M1 with stops ["user"] (mutation-M1-round2.txt; round-1 M1 for D2/D3).
+- **fileURLToPath fix.** It is limited to `resolveDir` in check-scroll.ts:521 and check-fit.ts:158. check-look-ahead.ts:225 already used fileURLToPath. check:scroll ran 3/3 unshimmed (exit 0, D2, D3, D7, P1 ok), and check:fit ran unshimmed (exit 0).
+- **D1-D7 and P1 are present and pass on the head** (run-scroll-3.log, run-look-ahead-3.log), at both 360 and 390 px where required.
+  - P1: seed 20261128, 500 inputs (250 offsets, 250 steps), worst 0.0000 px.
+  - The mutation table covers the brief's three: M1 resume path, M2 leader scrollStart, M3 no-look-ahead-when-leading. M4-M8 are added on top. Every one turns its matching D case red.
+- **Protected files and permissions.**
+  - App.tsx, stage-bar.tsx, sheet.tsx, teach.tsx, quick-edit.* and worker/ are absent from numstat.
+  - gig-state.ts is untouched, so `scrollStart` is still leader-only in `reduce`.
+  - `scrollFrom` (gig-live.ts:700) returns early unless `leading`.
+  - `moved` is handed to `runScroll` only when `leads` (hooks.ts:844).
+  - Members stay on the `lookAhead` scroller, which hears no touch.
+  - D6 asserts band rev, taps and sent are unchanged, and M4 turns it red.
+- **Other checks on the head:** build 0, look-ahead 3/3 (61 ok), scroll-sync 13 ok, portable 0, one-copy 33 ok, stage 175 ok ("check:stage passed"), mirror 39 ok ("check:mirror passed").
+- **src/:** no new strings on screen. The comments describe current behavior, not history. No new request, route or SQL.
+- **QUESTIONS.md:** the entry is RESOLVED with the CoS ruling, 2026-11-28 4:05 PM ET. The stale "left as they were" wording now says round 1 left both cases and round 2 rewrote them.
+
+Cook note after pass 2: the first nit (VERIFY.md:99) is fixed in the commit that writes this block. VERIFY.md is now this cook's blocks prepended to the merge base (e0e0402) copy, byte for byte. The p4-gig-corners lines came from #137 merging into origin after the branch point. That commit changes only VERIFY.md, so the src and scripts trees are the ones judged.
+
+# scroll-drag-follow Opus judge pass 1 (on 9798722): VERDICT: FAIL
+
+P2 | CLASS=state-machine | src/scroll-timing.ts:730 | When the leader touches the sheet without moving it, the leader's phone falls behind the band for good, and no check covers this. Traced in the diff: `tick` sets `last = now` and then returns while `held`, so band time that passes under the finger is dropped. On release, `lift` calls `resync()`, which reads the clock back from the unchanged `scrollTop`, so the leader's clock is the one from before the touch. Because `moved` is false, `settle()` never runs and no `scrollStart` goes out. The members keep adding band `dt` (the step key equals `seen`, so the else branch runs), so after a 300 ms tap the leader is 300 ms behind every other phone until the next step or remount. This is a regression from the base: there the leader was on the look-ahead scroller, and a touch with no move did nothing. It only shows in a gig, because solo has no band to drift from, which is what D2 wants. D4 and D5 only drive a 230 px drag, and the D2 to D4 cases never use a leader touch with no move, so no case would see it. Fix: either the leader's run keeps the band clock while held and resyncs to band time on a lift with no move, or any leader lift sends its place. Add a two-phone case that drives a leader touchStart, waits about 500 ms with no move, then touchEnd, and asserts that Sam and the leader stay within 2 px at band +20 s.
+Fixed in c91c138 (see the round 2 self-check below).
+# scroll-drag-follow round 2 self-check (branch cook/scroll-drag-follow, Nov 28 2026)
+
+The CoS ruling (2026-11-28 4:05 PM ET) is applied. The two round-1 P1s are closed. Opus judge pass 1, on 9798722, found one P2, which is fixed below.
+Logs are in `.verify-logs/r2/` (gitignored). They come from Windows Edge with no path shim, except check:gig (see the nits).
+
+Fixed in round 2:
+P1 (fixed) | CLASS=blocked | scripts/check-look-ahead.ts:745 | The case is rewritten to the resume rule as `outside a gig a touch keeps scrolling from where the sheet was`. It is ok on the head, and red under M1 with stops ["user"].
+P1 (fixed) | CLASS=blocked | scripts/check-fit.ts:278 | The case is rewritten to the resume rule as `a manual scroll with no layout change keeps scrolling from the new top`. It is ok on the head, and red under M1 with stops ["user"], moved 0.00 px against 9.64.
+P2 (fixed) | CLASS=state-machine | src/scroll-timing.ts:734 | Found by judge pass 1. A leader's touch that did not move the sheet dropped the band time under the finger, and the lift re-read the clock from the unchanged top, so the leader ran 5 s behind Sam for good. On a band phone the clock now keeps band time while held (`:734`), and a lift with no move keeps that clock instead of re-reading the top (`:697`). A real drag still re-reads the top and settles into one scrollStart, and solo D2 still holds under the finger. The new case `D4 at 360/390 px, a leader's touch that does not move the sheet keeps the leader with the band and sends no new place` (scripts/check-look-ahead.ts:951) is red at 9798722 (leader 4024 against Sam 4354) and ok on the head (4353 against 4353, scrollStart 2 then 2). M7 drops `:734` and M8 drops `:697`, and each turns that case red at both widths.
+P3 (fixed) | CLASS=other | QUESTIONS.md:19 | The stale "left as they were" wording now says that round 1 left the cases and round 2 rewrote them.
+P3 (fixed) | CLASS=other | VERIFY.md | Round 1 had replaced the earlier VERIFY.md blocks. They are kept word for word again, below this cook's blocks.
+
+Nits:
+P3 | CLASS=other | scripts/check-gig.ts:12 | This file is untouched and has the same `.pathname` resolveDir, so with no shim it dies in esbuild on Windows before it runs a case. The ruling allows the fileURLToPath fix only in check-scroll.ts, check-look-ahead.ts and check-fit.ts, so it is left alone. With the laptop's usual path shim it exits 0 (36 ok). It runs unshimmed on Linux.
+P3 | CLASS=test-gap | scripts/check-look-ahead.ts:743 | The rewritten solo touch case asserts a direction (no step back, more than 2 px on in 2.5 s), not a pace. Its check:scroll twin, D2, pins the pace.
+P3 | CLASS=other | src/scroll-timing.ts:734 | After a leader's still touch, the sheet steps forward on the lift by the band time it held, to rejoin the band. That is about 66 px for 1 s on this chart.
+
+Round 2 proof (Windows Edge, `.verify-logs/r2/all2.log`):
+- build exits 0.
+- check:scroll exits 0 three times (D2, D3, D7 and P1 ok).
+- check:look-ahead exits 0 three times (61 ok, 0 FAIL).
+- check:fit, check:scroll-sync (13 ok), check:portable, check:one-copy (33 ok), check:stage (175 ok) and check:mirror (39 ok) exit 0.
+- check:gig exits 0 under the shim (36 ok).
+- `m1b.log` shows M1 red in check:fit, check:scroll (D2 and D3) and check:look-ahead (the rewritten touch case).
+- `m78.log` shows M7 and M8 red, and `before-after.log` shows the new D4 case red at 9798722.
+- 2026-11-28: check:gig Windows resolve fix 3d99913 (CoS); all checks re-run ok.
+
+# scroll-drag-follow round 1 self-check (branch cook/scroll-drag-follow, Nov 28 2026)
+
+Cook verdict: STOPPED on QUESTIONS.md, by the brief's rule "If an existing check other than the two rewritten cases is red after your change, do not edit it: write the case name and the reason in QUESTIONS.md, commit, and stop."
+There is 1 P1 open (the ruling). No P0 or P2 is open. Pass 1 found one P2, which is fixed in 4497d3b and 545acd7 (see below).
+Logs are in `.verify-logs/sdf/` (gitignored). Mutations are in `.verify-logs/sdf/mutate.mjs`, output `.verify-logs/sdf/mutate-final.log`.
+The run was on a Windows laptop with Edge and the path shim. Linux was not run.
+
+P1 | CLASS=blocked | scripts/check-look-ahead.ts:738 | `outside a gig a touch still stops the scroll` expects stops ["user"] on a solo touch with no move. Rule 1 and D2 make it stops []. It is red at 545acd7 in 3 of 3 runs, and green only under mutation M1 (the old stop). It was not edited, by the brief's rule. Needs Terry's ruling (QUESTIONS.md).
+P1 | CLASS=blocked | scripts/check-fit.ts:278 | `a manual scroll with no layout change still pauses` expects a "user" stop after a hand scroll through scrollChart. Rule 1 and D3 make it resume. The file is not owned by the cook and was not edited. Needs the same ruling (QUESTIONS.md).
+
+Fixed in pass 1:
+P2 (fixed) | CLASS=edge-case | src/scroll-timing.ts:652 | A member phone that opened the gig again after a leader drag started its sheet at the top: Sam was at 168 px while the leader was at 3788. A fresh run took the band's last step as already seen. The new case `D5 ... a phone that opens the gig again` failed on 9147655 at 360 and 390 px. It is fixed by starting `seen` at null, and M6 proves it. bandStep is null after a song change, a stop, or a tempo carry, so a fresh run never takes an old step into a new song.
+P2 (fixed) | CLASS=rules | scripts/check-look-ahead.ts:740 | The new drag cases first used the check's built-in library chart, which has real lyrics. D1 and D4 to D6 now run on a made-up chart with the same sections and chords.
+
+Nits:
+P3 | CLASS=other | src/scroll-timing.ts:740 | After release, the leader's sheet holds still until the new step's startAt, which is the 150 ms lead (more with a click running). Then it runs on with the band. D4 asserts that the leader stays where they let go, and D4/D5 asserts the run-on.
+P3 | CLASS=other | src/scroll-timing.ts:742 | A resume above the chart's start closes that gap at the chart's own pace before the clock moves. D3 pins the pace at 11.17 px in 1 s.
+P3 | CLASS=other | src/hooks.ts:198 | The leader's phone no longer sits on the look-ahead scroller. So any scroll written to the leader's sheet, by hand or by code such as a section jump that moves it, settles into one scrollStart from that place and no longer stops the scroll. check:stage is still green (175 ok, which includes the C22 section holds).
+P3 | CLASS=test-gap | src/gig-live.ts:51 | With Scroll with the leader off, scrollFrom sends nothing and the leader's phone resumes locally with no look-ahead. No browser case drives scrollAlong=false. The guard is one condition, and the server's reduce refuses scrollStart with "scroll-off" anyway.
+P3 | PRE-EXISTING | CLASS=rules | scripts/check-look-ahead.ts:351 | The base check reads `song.title` off a raw library record and runs its older cases on a built-in chart with real lyrics. This is untouched.
+P3 | PRE-EXISTING | CLASS=other | check:ux-metronome-sheet, check:ux-sheet-controls-save | The first-chord font baseline (x 112.00 against 109.59) fails only on Windows Edge, on an untouched base as well.
+
+Proof, case by case (Windows Edge, 360 and 390 px, real CDP touch events on #sheet-scroll):
+- D1: red on 0436931 (stops ["user"]), ok on 545acd7 at 390 and 360. Red under M1.
+- D2 and D3 (the rewritten check:scroll cases): red on 0436931 with stops ["user"], meaning scroll still stops. ok on 545acd7. Red under M1.
+- D4: red on 0436931 ("Looking ahead", glide back from 2437 to 2208). ok on 545acd7. Red under M1 and M3.
+- D5: red on 0436931 (0 scrollStart sent). ok on 545acd7 (1 sent, Sam within 2 px). Red under M1, M2 and M3. The reopen variant is red on 9147655 and under M6.
+- D6: ok on the base and on 545acd7 (looks ahead, back in about 332 ms, band rev, taps and sent unchanged). Red under M4. The 46 existing member cases are still green.
+- D7: ok on the base and on 545acd7 (grab ["user"], scroll ["user"]). Red under M5.
+- P1: seed 20261128, 500 inputs (250 offsets, 250 fromSec steps), worst 0.0000 px. Red on 0436931 and under M1.
+- No App.tsx diff. scrollStart is still leader-only (gig-state.ts MAY, untouched). Only a phone with `leading` gets `moved`. A member's run gets no `moved`, so a member drag never moves the band (D6 sent and taps unchanged, M2 and M4).
+
 Nits: P3 CLASS=accounts | src/App.tsx:161 | `useSongTextSize(owner ?? null, …)` reads and writes the signed-out "" entry while the phone is signed in but `owner` is still undefined. In that window a signed-in player's A+ is saved under the signed-out entry. This is the same `owner ?? null` pattern `savePersonal` uses. || P3 CLASS=silent-fallback | src/song-text-size.ts:39 | The scale context defaults to the base (`TEXT_SCALES[loadTextScaleIndex()]`), and only the #/songs list is wrapped in `<SongScales>`. A `GigSong` mounted anywhere else would quietly open at the base, which is the S12 mutation. Only the #/songs search path is covered. || P3 CLASS=stale-entry | src/song-text-size.ts:53 | `keep` always keeps keys that contain "/". A band song that leaves the band library, or a band the player has left, still counts in the average and in the Settings count until Clear song sizes. `removeOwnSong` strips only local ids. || P3 CLASS=refused-write | src/storage.ts:739 | `unsavedSizes` is module state that `loadSongTextSizes` spreads over the stored object. A size that was refused and then written by another tab is hidden in this tab for the rest of the visit, and this tab's next good write overwrites it. || P3 CLASS=refused-write | src/storage.ts:757 | `removeSongTextSize` ignores the `writeRaw` result. A refused delete-strip leaves the deleted id stored. `keep` drops it from the average and the count only while no song has that id. || P3 CLASS=duplicate-guard | src/storage.ts:755 | The inline `!!sizes && typeof sizes === "object"` repeats `isRecord` from src/song-text-size.ts:9, and unlike `isRecord` it does not exclude arrays. Style only; `check:one-copy` does not list this helper. || P3 CLASS=a11y | src/personal-settings.tsx:69 | Clear song sizes unmounts itself when tapped, so keyboard focus falls back to the document. The `role="status"` line above it does announce the change. || P3 CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 message prints the child's last stderr line, which is `Node.js v…` on an uncaught throw. A repeat of the check:privacy flake (2 in about 52 runs) would still not name the error. The edit matches the ruling's wording, and the follow-up is asked in QUESTIONS.md. || P3 CLASS=test-setup | scripts/check-song-text-size.ts:585 | S12 joins the band with a raw page `fetch` that sends `x-song-shape`, not through the app's join flow. This is test setup only. || P3 CLASS=missing-evidence | VERIFY.md:1 | After merge 5049459 the reported runs are build, portable, song-text-size x3, one-copy, gig-corners, privacy, mirror and save-model. ux-shell-settings (a check this diff edits), personal-settings, storage, new-song, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens and backup rest on CI deep verify at a3f3855 (same src tree, only check:mirror red) and on the 2835c1f gates. None of them was rerun locally on the merged scripts. || P3 CLASS=stale-doc | QUESTIONS.md:79 | The answered S6 entry still ends "the cook does not claim a PASS" and still says the check "exits 1 on S6 alone". It is marked ANSWERED above, but the body reads as current. || P3 CLASS=coverage | scripts/check-song-text-size.ts | No case covers a size changed in another tab (it is heard only on a storage bump, since `useStored` has no `storage` listener). No case has a gig follower moving between songs; that path is exercised only through S12 and S15. The 15-row mutation column was run before 2835c1f's storage.ts change and not rerun on the current product code (only S16 and S17 were).
 
 Opus judge (claude-opus-5-5, effort high), fresh session, diff only (`git diff origin/mls-int-20261113...HEAD`) plus the pass conditions and the CoS authorization paragraph, head 8b257fd, after merge 5049459 of int (93496e7 check:mirror date fix, #138). Verdict PASS with P3s only (`.verify-logs/judge/verdict-8b257fd.md`, prompt `prompt3.txt`). Gates at 8b257fd on laptop Edge with the Windows path shim: `npm run build` 0, check:portable 0, check:song-text-size 0 / 0 / 0 in a row (19 ok each) (`.verify-logs/esc-mirror/final-8b257fd/`); check:one-copy, gig-corners (27 ok), ux-shell-settings, personal-settings, storage, new-song, privacy, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens and backup all 0 (`.verify-logs/esc-mirror/list-8b257fd/summary.tsv`). At 952b396 (same code): check:mirror 0, check:save-model 0.

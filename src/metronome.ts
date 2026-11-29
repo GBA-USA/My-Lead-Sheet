@@ -67,7 +67,7 @@ export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound:
 /** Metronome sound and Beat dot, the two switches Settings holds. Both may be off. */
 export type ClickPrefs = Pick<MetronomePrefs, "sound" | "indicator">;
 
-/** What the metronome on the sheet in view does. A tap moves it on in this order (Terry t494u), then round again. */
+/** What the metronome on the sheet in view does. A tap moves it on in this order, then round again. */
 export const METRONOME_MODES = ["off", "sound", "dot", "both"] as const;
 export type MetronomeMode = (typeof METRONOME_MODES)[number];
 

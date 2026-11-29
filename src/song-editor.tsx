@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
@@ -730,12 +730,31 @@ function SongEditor({
 }
 
 /** On the song page: the player left Edit, by a reload or another page, with a change kept on this phone and not saved. */
+const KEPT_NOTE: CSSProperties = {
+  position: "fixed",
+  left: 12,
+  right: 12,
+  bottom: "calc(12px + env(safe-area-inset-bottom))",
+  zIndex: 20,
+  display: "grid",
+  gap: 8,
+  maxWidth: 560,
+  margin: "0 auto",
+  padding: 12,
+  boxSizing: "border-box",
+  border: "var(--control-border)",
+  borderRadius: 14,
+  background: "var(--surface-2)",
+  color: "var(--text)",
+  boxShadow: "0 4px 16px var(--shadow)",
+};
+
 function KeptNote({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
   return (
-    <div className="song-kept" role="status">
-      <p>{EDIT_WORDS.kept}</p>
+    <div className="song-kept" role="status" style={KEPT_NOTE}>
+      <p style={{ margin: 0, fontSize: 15, overflowWrap: "anywhere" }}>{EDIT_WORDS.kept}</p>
       <div className="song-editor-paste-actions">
-        <button type="button" className="is-primary" onClick={onKeep}>
+        <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={onKeep}>
           Keep editing
         </button>
         <button type="button" onClick={onDiscard}>

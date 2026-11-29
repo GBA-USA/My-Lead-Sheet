@@ -1,3 +1,12 @@
+# p4-song-text-size: 2026-11-29: check:privacy reads the privacy page before it has loaded (follow-up, any cook)
+
+Not blocking. At 952b396 one `check:song-text-size` run out of eight failed S10 with the child's
+`FAIL the link opens the built privacy page`. The next seven runs and `check:privacy` alone exit 0. Cause:
+`scripts/check-privacy.ts:176-185` stops waiting as soon as `location.pathname` ends in the privacy page, then reads
+`#contact` once. The new document may not be parsed yet, or the evaluate lands in the old context and `.catch(() => "")`
+gives `""`. The file is identical to int and is not owned by this cook, so it is unchanged.
+**Asking (follow-up, any cook):** may line 185 wait for `#contact` the way lines 176-183 wait for the path?
+
 # p4-song-text-size: 2026-11-29: check:mirror's gig date expired
 
 **ANSWERED - by int, 2026-11-29: no CoS answer needed.** While the gates ran, `origin/mls-int-20261113` landed 93496e7 with the

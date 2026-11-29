@@ -358,8 +358,9 @@ try {
     await larger(3);
     expect((await sheetFont()) === PX[4], `the first copy is ${await sheetFont()} after three steps up`);
     await openSong(807);
-    await smaller(4);
-    expect((await sheetFont()) === PX[0], `the second copy is ${await sheetFont()} after four steps down`);
+    expect((await sheetFont()) === PX[1], `the second copy opened at ${await sheetFont()}, not the base 16px`);
+    await smaller(1);
+    expect((await sheetFont()) === PX[0], `the second copy is ${await sheetFont()} after one step down`);
     expect((await fontOf(806)) === PX[4], `the first copy came back at ${await sheetFont()}, not 24px`);
     expect((await fontOf(807)) === PX[0], `the second copy came back at ${await sheetFont()}, not 13.6px`);
   });
@@ -422,8 +423,9 @@ try {
       return true;
     })()`);
     await openSong(801);
-    await larger(1);
-    expect((await sheetFont()) === PX[3], `with the write refused, song 801 one step up from 18.4px shows ${await sheetFont()}`);
+    expect((await sheetFont()) === PX[1], `with song 802 sized, song 801 opened at ${await sheetFont()}, not the base 16px`);
+    await larger(2);
+    expect((await sheetFont()) === PX[3], `with the write refused, song 801 two steps up from 16px shows ${await sheetFont()}`);
     const deleteSong = async (id: number) => {
       await openSong(id);
       await ev(`document.querySelector('.shell-header [aria-label="More"]').click()`);
@@ -525,7 +527,8 @@ try {
     await openSong(801);
     await larger(2);
     await openSong(802);
-    await smaller(3);
+    expect((await sheetFont()) === PX[1], `song 802 opened at ${await sheetFont()}, not the base 16px`);
+    await smaller(1);
     expect((await sheetFont()) === PX[0], `song 802 is ${await sheetFont()}`);
     await go("#/live/801/0", `document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES.get(801))}`, "the setlist's Live view");
     expect((await sheetFont()) === PX[3], `on #/live song 801 opened at ${await sheetFont()}, not 20.8px`);
@@ -620,7 +623,8 @@ try {
     expect((await sheetFont()) === PX[3], `signed out, song 11 is ${await sheetFont()}`);
     await signIn(ana);
     await openSong(10);
-    await larger(1);
+    expect((await sheetFont()) === PX[1], `Ana's song 10 opened at ${await sheetFont()}, not the base 16px`);
+    await larger(3);
     const anas = await sheetFont();
     expect(anas === PX[4], `Ana sized song 10 to ${anas}, not 24px`);
     await signOut();
@@ -733,7 +737,8 @@ try {
     await openSettings();
     expect((await settingsLine()) === `1 song has its own size. ${NEAR}`, `with one song sized Settings says ${js(await settingsLine())}`);
     await openSong(802);
-    await larger(1);
+    expect((await sheetFont()) === PX[1], `song 802 opened at ${await sheetFont()}, not the base 16px`);
+    await larger(2);
     expect((await sheetFont()) === PX[3], `song 802 is ${await sheetFont()}`);
     await openSettings();
     expect((await settingsLine()) === `2 songs have their own size. ${NEAR}`, `with two songs sized Settings says ${js(await settingsLine())}`);
@@ -776,7 +781,8 @@ try {
     await larger(3);
     expect((await sheetFont()) === PX[4], `the band song is ${await sheetFont()}`);
     await openSong(801);
-    await smaller(4);
+    expect((await sheetFont()) === PX[1], `song 801 opened at ${await sheetFont()}, not the base 16px`);
+    await smaller(1);
     expect((await sheetFont()) === PX[0], `song 801 is ${await sheetFont()}`);
     expect((await stored(BASE)) === "1", `the base is ${await stored(BASE)}`);
     await go("#/songs", `!!document.querySelector('input[aria-label="Search songs"]')`, "the search box");
@@ -805,8 +811,9 @@ try {
     await larger(2);
     expect((await sheetFont()) === PX[4], `song 3 is ${await sheetFont()} after two steps up from the base 18.4px`);
     await openSong(4);
-    await larger(1);
-    expect((await sheetFont()) === PX[5], `song 4 is ${await sheetFont()} after one step up`);
+    expect((await sheetFont()) === PX[2], `song 4 opened at ${await sheetFont()}, not the base 18.4px`);
+    await larger(3);
+    expect((await sheetFont()) === PX[5], `song 4 is ${await sheetFont()} after three steps up`);
     const mark = (await sent()).length;
     await reload("#/songs");
     await until(`JSON.parse(sessionStorage.getItem("__sent") || "[]").slice(${mark}).some((entry) => entry.url === "/api/backup" && entry.status === 200)`, "a backup run", 20000);

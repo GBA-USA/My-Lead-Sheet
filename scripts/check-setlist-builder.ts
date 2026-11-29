@@ -350,6 +350,8 @@ const BROWSER_CASES = [
   "B38 the couldn't-load sheet closes with the builder's own mark",
   "B36 a deploy under an open page reloads onto it, so the builder opens",
   "B41 leaving the tab while the builder waits on a deploy calls the reload off",
+  "B43 Enter in the name box saves the rename",
+  "B44 picker empty states",
 ] as const;
 
 let apiBase = "";
@@ -2213,6 +2215,89 @@ try {
       assert.equal(seen.setlists, 0, "no setlist sections");
     } finally {
       await s.evaluate(`window.__unmountEmptySetlists?.(); true`);
+    }
+  });
+
+  // ---------------------------------------------------------------------------------------------- B43 Enter in the name box saves the rename
+  await check("B43 Enter in the name box saves the rename", async () => {
+    const worship = seedFile.setlists[0];
+    assert.equal(worship.name, "Worship Set", "built-in setlist 1 is Worship Set");
+    await openBuilderFor("Worship Set");
+    await s.evaluate(`document.querySelector(${js(nameBox)}).select()`);
+    await s.send("Input.insertText", { text: "Enter Renamed" });
+    await settle(50);
+    await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: "\r" });
+    await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+    await settle(150);
+    assert.equal((await storedSetlist(worship.id))?.name, "Enter Renamed", "Enter saves the typed name");
+    assert.equal(await s.evaluate<boolean>(`document.activeElement === document.querySelector(${js(nameBox)})`), true, "the name box keeps focus after Enter");
+    await closeBuilder();
+    assert.ok(await s.evaluate<boolean>(`!!document.querySelector('section.setlist[aria-label="Enter Renamed"]')`), "the Setlists screen shows Enter Renamed");
+  });
+
+  // ---------------------------------------------------------------------------------------------- B44 picker empty states
+  await check("B44 picker empty states", async () => {
+    const pickerStatus = () => s.evaluate<string>(`document.querySelector(".setlist-picker [role=status]")?.textContent?.trim() ?? ""`);
+
+    // 1. A search that matches nothing in My Songs
+    await openNewBuilder();
+    await setInputValue(nameBox, "Empty States Set");
+    await app.click("Save", `document.querySelector(".setlist-builder")`);
+    await app.until(`document.querySelector(".setlist-builder h2")?.textContent?.trim() === "Empty States Set"`, "Empty States Set made");
+    await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
+    await app.until(`!!document.querySelector(".setlist-picker")`, "Add songs picker opens");
+    await setInputValue('.setlist-picker input[type="search"]', "zzqx no such song");
+    await settle(100);
+    assert.equal(await pickerStatus(), "No songs match.", "a search with no match says so");
+    assert.equal(await s.evaluate<number>(`document.querySelectorAll(".setlist-picker-row").length`), 0, "no song rows under a search with no match");
+    await pressEscape();
+    await closeBuilder();
+
+    // 2. An empty song library: the real Setlists screen and builder, given no songs (the stored library always holds the built-in songs)
+    const harness = await build({
+      stdin: {
+        contents: `
+          import { createElement } from "react";
+          import { createRoot } from "react-dom/client";
+          import { SetlistList } from "./src/library-lists.tsx";
+          window.__mountNoSongs = () => {
+            const host = document.createElement("div");
+            host.id = "no-songs-setlists";
+            host.className = "app";
+            document.body.append(host);
+            const reactRoot = createRoot(host);
+            reactRoot.render(createElement(SetlistList, { setlists: [{ id: 960, name: "No Songs Set", songRefs: [] }], songs: [] }));
+            window.__unmountNoSongs = () => {
+              reactRoot.unmount();
+              host.remove();
+            };
+          };`,
+        resolveDir: root,
+        loader: "tsx",
+      },
+      bundle: true,
+      write: false,
+      format: "iife",
+      platform: "browser",
+      jsx: "automatic",
+      logLevel: "silent",
+      loader: { ".css": "empty" },
+      define: { "process.env.NODE_ENV": '"production"' },
+    });
+    await s.evaluate(`${harness.outputFiles[0].text}; window.__mountNoSongs(); true`);
+    try {
+      await app.until(`!!document.querySelector('#no-songs-setlists section.setlist[aria-label="No Songs Set"] .setlist-head button')`, "the Setlists screen with no songs");
+      await s.evaluate(`document.querySelector('#no-songs-setlists section.setlist[aria-label="No Songs Set"] .setlist-head button').click()`);
+      await app.until(`document.querySelector(".setlist-builder h2")?.textContent?.trim() === "No Songs Set"`, "the builder for No Songs Set");
+      await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
+      await app.until(`!!document.querySelector(".setlist-picker")`, "Add songs picker opens with no songs");
+      assert.equal(
+        await s.evaluate<string>(`document.querySelector(".setlist-picker [role=status]")?.textContent?.trim() ?? ""`),
+        "My Songs has no songs yet.",
+        "an empty song library says so",
+      );
+    } finally {
+      await s.evaluate(`window.__unmountNoSongs?.(); true`);
     }
   });
 

@@ -1,3 +1,12 @@
+# p4-text-default: 2026-11-29: where check:song-info's setup line sits (note, not blocking)
+
+The brief puts the setup line "before its first page load: in its fresh-phone helper, or right after its
+`localStorage.clear()`". check:song-info has neither a helper nor a clear. The line sits in its page setup, next to its other
+`Page.addScriptToEvaluateOnNewDocument`, and stores `leadSheetsTextScale` = `1` only when the key is absent. That runs
+before the first load of the `localhost` origin the check uses. The check never clears storage and never sets the base, so
+the line never overwrites a value. If the CoS prefers the line in the seed block (the first version, 194386e), it is a
+one-line move. Asked because the Opus judge's pass 1 read the seed-block spot as outside named change 1.
+
 # p4-song-text-size: 2026-11-29: check:privacy reads the privacy page before it has loaded (follow-up, any cook)
 
 Not blocking. At 952b396 one `check:song-text-size` run out of six failed S10 with the child's

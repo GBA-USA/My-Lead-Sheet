@@ -177,6 +177,7 @@ try {
   const s = site;
   const app = await appPage(s);
   await s.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
+  await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.getItem("leadSheetsTextScale") ?? localStorage.setItem("leadSheetsTextScale", "1"); } catch {}` });
   await s.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 2, mobile: true });
 
   const SHEET = `document.querySelector("#sheet-scroll .sheet")`;
@@ -271,7 +272,6 @@ try {
     lib.setlists = (lib.setlists || []).filter((each) => each.id !== 901).concat([{ id: 901, name: "Info Check Set", songIds: [901, 906, 907] }]);
     lib.lastSongId = Math.max(lib.lastSongId || 0, 909);
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
-    localStorage.setItem("leadSheetsTextScale", "1");
   })()`);
   await s.send("Page.reload");
   await app.library();

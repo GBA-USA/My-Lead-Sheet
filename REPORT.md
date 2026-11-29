@@ -2,10 +2,10 @@
 GOAL: An unsaved chart or title edit is not silently thrown away. A reload brings the edit back, or the player is honestly warned. Two tabs editing the same song cannot silently overwrite each other.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/unsaved-edit-guard` off `origin/mls-int-20261113` (5138f31). Autosave of the open song's Edit form to `leadSheetsEditDraft.<song id>[.<account id>]` on this phone, per account like `leadSheetsSongDraft` (pattern only; `src/song-version.ts` untouched). After a reload or leaving the song, the song page shows "You have changes to this song that you haven't saved." with Keep editing and Discard changes, and More > Edit opens on the kept change too. Cancel / Escape / Discard throw it away; Save drops it. No draft is kept when the form matches the saved song, or when the chart is only spaces. Two tabs: Save compares the library's stored song with the one the edit began from; if another tab saved since, it says "This song changed since you opened it here…" and waits for Replace with mine. A tab whose stored change another tab wrote leaves it alone and says the song is open in another tab; while a change is not kept, `beforeunload` asks first (second guard only).
 REJECTED: redoing `p3-save-on-exit` (version dialog untouched); a new cloud sync; merging two charts; `beforeunload` as the main guard; reading the account mark a second way inside the editor (App passes `owner` on its existing line instead).
-DONE MEANS: NOT MET YET. Parked on QUESTIONS.md: committed cases 5 and 6 edit a lyric line that case 3a already replaced, so their `.replace` is a no-op. With only those three targets changed in a temporary uncommitted copy, all 9 cases pass. Waiting for a ruling before the test edit.
-SOURCE: DataMuse report `mls-battery-chaos-datamuse-2026-11-29.md` (B4, B5, A9), Nov 29 2026; Terry t827u; `src/song-editor.tsx`; `src/song-version.ts` (pattern only).
-NEEDS TERRY: none. Needs a CoS ruling on QUESTIONS.md (test-only fix to cases 5 and 6).
-STATUS: Parked per the brief ("If one is wrong, write QUESTIONS.md, commit, and stop"). Committed, not pushed.
+DONE MEANS: met. Against the base `src/`, B4 (1, 2, 5, 6, 7) fails on silent loss and B5 (3a, 3b) on a silent overwrite; on this head all 9 cases pass. No false warn (4) passes on both. `npm run build`, `check:unsaved-edit-guard`, `check:portable` and `check:one-copy` exit 0 three runs in a row; `check:song-paste`, `check:new-song`, `check:save-model` and `check:privacy` exit 0. No lint script. VERIFY.md has no open P0 to P2. The only test edit after commit 1 is de946a3, authorized by the CoS ruling on cases 5 and 6 (DECISIONS.md).
+SOURCE: DataMuse report `mls-battery-chaos-datamuse-2026-11-29.md` (B4, B5, A9), Nov 29 2026; Terry t827u; `src/song-editor.tsx`; `src/song-version.ts` (pattern only); CoS ruling 2026-11-29 (`state/brief-unsaved-edit-guard-resume.md`).
+NEEDS TERRY: none.
+STATUS: Done on `cook/unsaved-edit-guard`, committed, not pushed. This session's goal forbids a push, so the resume brief's push and PR steps are left to the runner. VERIFY.md is a cook self-check, not a fresh Opus judge (no subagent tool here).
 
 ## unsaved-edit-guard: commits and results (Nov 29 2026)
 
@@ -17,7 +17,18 @@ STATUS: Parked per the brief ("If one is wrong, write QUESTIONS.md, commit, and 
    (key helper; Delete also removes it), `src/data-kinds.ts` (one entry: check:privacy requires every stored key to be
    described, and the privacy page should say chart text is kept), `src/App.tsx` (`owner={owner}` added on the existing
    SongEditors line; still 488 lines).
-3. This commit: QUESTIONS.md (open) and this report.
+3. `1b6f30f` QUESTIONS.md (then open) and this report: parked on the case 5/6 test bug.
+4. `de946a3` the CoS-authorized test edit: cases 5 and 6 replace "Paper boats are drifting down the river" (a line
+   case 3a leaves in place), and each chart fill there asserts the box holds the new words. No other line changed.
+5. `4106fee` QUESTIONS.md stamped ANSWERED, DECISIONS.md entry.
+6. The last commit: VERIFY.md and this report, HANDOFF in its body.
+
+Resume results at HEAD (src unchanged since d3943e2): three rounds of build, `check:unsaved-edit-guard` (9 ok),
+`check:portable`, `check:one-copy`, every one exit 0. Bite proof: base `src/` with the edited test gives 7 FAIL
+(1, 2, 3a, 3b, 5, 6, 7), exit 1; 5 fails on `signed in: the change is kept` and 6 on `a kept change shows the note`.
+`check:song-paste` 80 ok, `check:new-song` 36 ok, `check:save-model` and `check:privacy` exit 0. Logs: `.verify-logs/ueg/`.
+
+The earlier state, kept as the record:
 
 At d3943e2 on this laptop (Edge via `CHROME`): `npm run build` 0, `check:portable` 0, `check:one-copy` 0,
 `check:privacy` 0 (61 keys), `check:file-urls` 0, `check:song-paste` 0 (80 ok), `check:save-model` 0,

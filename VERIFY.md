@@ -1,3 +1,34 @@
+# VERIFY: unsaved-edit-guard, self-check pass 1 (tests 16a32b2 + de946a3, fix d3943e2), base origin/mls-int-20261113 5138f31
+
+Self-check by the cook, not a fresh judge (this session has no subagent tool, so the resume brief's fresh Opus judge
+did not run). P0 to P2 are searched for. Pass 1 found none, so no pass 2 was needed. Chrome is the laptop's `CHROME`
+(Edge, headless) at 360 and 390 px.
+
+## Result: no open P0, P1 or P2
+
+| claim | evidence |
+| --- | --- |
+| B4 fails on the head for silent loss | base `src/` with the de946a3 test: `FAIL 1 ... after a reload with no Save the song page says the change isn't saved (on the head the change is gone with no word)`; also 2, 5 (`signed in: the change is kept`), 6 (`a kept change shows the note`), 7 FAIL. 7 FAIL, exit 1 (`.verify-logs/ueg/bite.log`) |
+| B5 fails on the head for silent overwrite | same run: `FAIL 3a ... tab B's Save does not overwrite tab A's save with no word (on the head the last Save wins)`, `FAIL 3b ... tab B says the song is open in another tab` |
+| Both pass after the fix | HEAD: 9 ok, 0 FAIL, exit 0, three runs in a row |
+| No false warn on a clean reload | case 4 passes on the head and on HEAD: no note, no editor, saved song unchanged |
+| The p3 version dialog is unchanged | `git diff origin/mls-int-20261113...HEAD -- src/song-version.ts src/version-exit.tsx src/teach.tsx` is empty |
+| No weakened check | The only change to the test after commit 1 is de946a3, the CoS-authorized edit (DECISIONS.md): three `.replace` targets moved to a line case 3a leaves in place, plus three new asserts that the chart box holds the change. No assertion removed or loosened, no timeout changed, no case dropped. No other check changed. |
+| Signed out, per account | case 5: signed out, no sign-in wall, the account's kept edit is not shown, the signed-out edit is restored, and the account gets its own back after sign-in |
+| Empty chart, Cancel, Discard, empty title | case 6: a whitespace-only chart keeps nothing and adds no song; Cancel and Discard changes drop the kept edit and keep the saved song; an empty title is kept and Save still says Add a title |
+| Delete removes the kept edit | `removeOwnSong` removes `leadSheetsEditDraft.<id>` and its per-account keys (`refKey("local:<id>")` is `<id>`) |
+
+## Checks on HEAD, three runs in a row
+
+`npm run build`, `check:unsaved-edit-guard` (9 ok), `check:portable` and `check:one-copy` exit 0 in runs 1, 2 and 3.
+Once each: `check:song-paste` (80 ok), `check:new-song` (36 ok), `check:save-model`, `check:privacy` exit 0. No lint script.
+
+## Leftover risk (P3)
+
+- A Replace with mine after another tab deleted the song shows the existing "couldn't save" line, not a "deleted" word.
+- `src/data-kinds.ts` (one entry, required by `check:privacy`) and `src/song-editor.css` are outside the brief's named
+  files; `src/App.tsx` gets one prop on its existing SongEditors line (488 lines).
+
 # VERIFY: setlist-reorder-drag, self-check pass 1 (head 8a7c8a5 fix, 356131f tests), base origin/mls-int-20261113 f7a4716
 
 Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Pass 1 found no

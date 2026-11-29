@@ -48,7 +48,8 @@ const CASES = [
   "10. when the Edit sheet's script cannot load, Edit says so and Close leaves, and the next Edit once it can load opens the editor",
 ];
 
-const ACCOUNT = { userId: "u-unsaved-edit", name: "Robin Keys", handle: "robinkeys" };
+/** The account the Worker's `/api/me` sends (`worker/directory-account.ts` `accountView`), so every screen reads it as it would a real one. */
+const ACCOUNT = { userId: "u-unsaved-edit", handle: "robinkeys", displayName: "Robin Keys", ways: [] };
 const TITLE = "Lantern Road";
 const ARTIST = "The Made Up Band";
 const OLD_LINE = "Lantern light is flickering on the water";

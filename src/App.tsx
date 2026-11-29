@@ -308,7 +308,7 @@ export function App() {
               {bandRoute || gigRoute ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
-          <SettingsDoor account={account} signedIn={!!owner} unread={unread(inbox.chats, inbox.unread)} />
+          <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />
           {activeSong && !onStage ? <SongLine key={activeSong.ref} state={songVersion} menu={menu} onToggleMenu={toggleMenu} onCloseMenu={closeMenu} /> : null}
         </header>
 

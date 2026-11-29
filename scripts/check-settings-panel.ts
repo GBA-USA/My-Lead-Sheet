@@ -715,6 +715,25 @@ try {
     await site.send("Network.setBlockedURLs", { urls: [] });
   });
 
+  await check("P21 a signed-in phone that has not heard its account shows the signed-in circle with the person mark (CoS ruling 3)", async () => {
+    for (const mark of ["u_probe123", "1"]) {
+      await fresh("#/songs");
+      await evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(mark)}); 0`);
+      await site.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
+      const probe = await evaluate<string>(`fetch("/api/me", { cache: "no-store" }).then(() => "reached", () => "blocked")`);
+      assert.equal(probe, "blocked", `the server is still reachable for mark ${js(mark)}`);
+      await load("#/songs");
+      await until(`!!${DOOR}?.getClientRects().length`, `the door with mark ${js(mark)}`, 8000);
+      await sleep(600);
+      const door = await evaluate<{ cls: string; text: string; person: boolean }>(`(() => {
+        const el = ${DOOR};
+        return { cls: el.className, text: el.textContent.trim(), person: !!el.querySelector(".settings-door-initial svg") };
+      })()`);
+      assert.ok(door.cls.split(" ").includes("is-signed-in") && door.person && door.text === "", `with leadSheetsSignedIn ${js(mark)} and no server the door is ${js(door)}, not the signed-in circle with the person mark`);
+      await site.send("Network.setBlockedURLs", { urls: [] });
+    }
+  });
+
   await check("P13 four ways out, and motion", async () => {
     await fresh(SONG);
     for (const way of ["Close", "Escape", "dimmed", "Back"] as const) {

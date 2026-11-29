@@ -1,3 +1,32 @@
+# p5-settings-panel PR #145 quick fix round (answers the independent verify FAIL at e17c419), cook's account, not a verdict
+
+Logs in `.verify-logs/fix145/` (gitignored). Laptop Edge as CHROME. `/pstack:poteto-mode` loaded this round.
+
+- P2 state-machine, src/App.tsx:311 and the src/settings.tsx:74 test gap. Case first: check:settings-panel P21. For
+  `leadSheetsSignedIn` "u_probe123" and then "1", `*/api/*` is blocked (a probe fetch proves it) and the page reloaded.
+  The door must carry `is-signed-in` and the person mark, with no word.
+  - Red at e17c419's src (`red.log`): exit 1, 33 ok, 1 FAIL, `with leadSheetsSignedIn "1" and no server the door is
+    {"cls":"icon-btn gear-btn settings-door","text":"Guest","person":false}`. That is the judge's repro.
+  - Fix: `SettingsDoor` takes `owner: Owner` in place of `signedIn: boolean` and decides `member = owner !== null`.
+    App passes `owner` as it is. `account !== null` already implies a string owner, so the old `account !== null ||`
+    clause goes. No call site can now coerce the unnamed mark to signed out.
+  - Green: `green-1`, `green-2`, `green-3` each exit 0, 34 ok.
+  - Mutations (`mutate.mjs`, src/settings.tsx restored byte for byte, `restored: true`). M1 `member = account !== null`
+    (the judge's mutant): exit 1, P21 red on "u_probe123". M2 `member = !!owner` (the old coercion): exit 1, P21 red on
+    "1". Under M1, `npm run build` also exits 2, because tsc refuses the unused `owner`. The check serves its own vite
+    build of src, so P21 still ran the mutant.
+- P2 other, EDGE-CASES.md. Appended EC-38 (a full page with `role="dialog"` and no `aria-modal` under a layer, 56c51a9,
+  P17), EC-39 (a title cut to a key-like letter, and `visibility: hidden` removing the box T4 taps, 56c51a9 and
+  4131839, P16, T4, T2) and EC-40 (this round, P21). Appended with bash `>>`. The old file is a byte prefix, with no CR
+  and no duplicate id. Row case `edge-rows.log`: 0 rows name 56c51a9, 4131839, a non-modal page dialog or a key-like
+  letter before, and 2/1/1/1 after.
+- Checks at the fix (`list/summary.tsv`, one at a time): npm run build 0; check:one-copy 0 (33 ok); check:portable 0;
+  check:screens 0; check:ux-chat-rooms 0 (14 ok); check:ux-shell-settings 0 (13 ok); check:gig-corners 0 (27 ok);
+  check:settings-panel 0 three times (34 ok).
+- P3s carried, none changed: the `pushed` history flag (settings.tsx:29), check:ux-chat-rooms reading `data-count`,
+  forced colors and "10/12" (settings.css:449, App.tsx:301), the "near your usual size" words (pre-existing, pinned by
+  check:song-text-size), the Import files 40 px Close (pre-existing), and the 400 ms blank before a slow Learn note.
+
 VERDICT: PASS
 Nits:
 P3 | PRE-EXISTING | CLASS=layout-width | src/song-editor.tsx:58 | The Import files note that learn-sheet.tsx copies still has a 40 px Close (`.song-data-actions button { height: 40px }`, src/song-data-editor.css:61). It mounts outside `.song-editor` (song-editor.tsx:197), so the 44 px override at song-editor.css:258 never reaches it. 8e2b9e6 fixes only the Learn note, inline, and leaves the shared rule alone.

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { backupLine } from "./account";
+import { backupLine, type Owner } from "./account";
 import type { BackupResult } from "./backup";
 import { ConnectionEntry } from "./connection-setting";
 import { PRIVACY_HREF } from "./data-kinds";
@@ -69,9 +69,9 @@ function PersonIcon() {
  * The one door to Settings, upper right on every screen. It is also the account indicator: ☰ and Guest, or the initial.
  * A phone that is signed in but has not heard its account yet, as with no signal, shows the circle without a letter.
  */
-export function SettingsDoor({ account, signedIn, unread }: { account: Account | null; signedIn: boolean; unread: number }) {
+export function SettingsDoor({ account, owner, unread }: { account: Account | null; owner: Owner; unread: number }) {
   const initial = account ? (Array.from(account.displayName.trim())[0] ?? Array.from(account.handle)[0] ?? "").toUpperCase() : "";
-  const member = account !== null || signedIn;
+  const member = owner !== null;
   return (
     <button
       type="button"

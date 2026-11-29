@@ -950,16 +950,23 @@ try {
     assert.equal(await hash(), where, "Escape with focus on the page leaves the address of the band song");
     const keptToo = await evaluate<string | null>(`${box}?.value ?? null`);
     assert.equal(keptToo, draft, `Escape with focus on the page left the note box holding ${js(keptToo)}, not the half-typed note`);
-    // A sheet opened from the panel still closes alone on Escape, and the panel waits for a second Escape.
-    await openPanel("a band song, for Connection");
-    await tap(`[...${PANEL}.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Connection"))`, "the Connection row");
-    const sheet = `document.querySelector(".settings-panel [role=dialog][aria-modal=true]")`;
-    await until(`!!${sheet}`, "the Connection sheet");
-    await key("Escape");
-    await until(`!${sheet}`, "the Connection sheet to close on Escape", 4000);
-    assert.ok(await panelOpen(), "the panel stays open after Escape closed the Connection sheet");
+    // A sheet opened from the panel still closes alone on Escape, the panel waits for a second Escape, and the note under
+    // both keeps its draft through each Escape.
+    await openPanel("a band song, for the sheets the panel opens");
+    const sheet = `document.querySelector("[role=dialog][aria-modal=true]")`;
+    for (const name of ["Connection", "Account", "Friends"]) {
+      await tap(`[...${PANEL}.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(${js(name)}))`, `the ${name} row`);
+      await until(`!!${sheet}`, `the ${name} sheet`);
+      await key("Escape");
+      await until(`!${sheet}`, `the ${name} sheet to close on Escape`, 4000);
+      assert.ok(await panelOpen(), `the panel stays open after Escape closed the ${name} sheet`);
+      const underSheet = await evaluate<string | null>(`${box}?.value ?? null`);
+      assert.equal(underSheet, draft, `Escape that closed the ${name} sheet left the note box holding ${js(underSheet)}, not the half-typed note`);
+    }
     await closeBy("Escape");
     assert.equal(await hash(), where, "the second Escape leaves the address of the band song");
+    const keptLast = await evaluate<string | null>(`${box}?.value ?? null`);
+    assert.equal(keptLast, draft, `the Escape after the sheets left the note box holding ${js(keptLast)}, not the half-typed note`);
   });
   await check("P1 a door on a band song", async () => {
     assert.ok(!setupError, setupError);

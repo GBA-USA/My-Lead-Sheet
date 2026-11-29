@@ -1,4 +1,34 @@
 ## HANDOFF
+GOAL: An unsaved chart or title edit is not silently thrown away. A reload brings the edit back, or the player is honestly warned. Two tabs editing the same song cannot silently overwrite each other.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/unsaved-edit-guard` off `origin/mls-int-20261113` (5138f31). Autosave of the open song's Edit form to `leadSheetsEditDraft.<song id>[.<account id>]` on this phone, per account like `leadSheetsSongDraft` (pattern only; `src/song-version.ts` untouched). After a reload or leaving the song, the song page shows "You have changes to this song that you haven't saved." with Keep editing and Discard changes, and More > Edit opens on the kept change too. Cancel / Escape / Discard throw it away; Save drops it. No draft is kept when the form matches the saved song, or when the chart is only spaces. Two tabs: Save compares the library's stored song with the one the edit began from; if another tab saved since, it says "This song changed since you opened it here…" and waits for Replace with mine. A tab whose stored change another tab wrote leaves it alone and says the song is open in another tab; while a change is not kept, `beforeunload` asks first (second guard only).
+REJECTED: redoing `p3-save-on-exit` (version dialog untouched); a new cloud sync; merging two charts; `beforeunload` as the main guard; reading the account mark a second way inside the editor (App passes `owner` on its existing line instead).
+DONE MEANS: NOT MET YET. Parked on QUESTIONS.md: committed cases 5 and 6 edit a lyric line that case 3a already replaced, so their `.replace` is a no-op. With only those three targets changed in a temporary uncommitted copy, all 9 cases pass. Waiting for a ruling before the test edit.
+SOURCE: DataMuse report `mls-battery-chaos-datamuse-2026-11-29.md` (B4, B5, A9), Nov 29 2026; Terry t827u; `src/song-editor.tsx`; `src/song-version.ts` (pattern only).
+NEEDS TERRY: none. Needs a CoS ruling on QUESTIONS.md (test-only fix to cases 5 and 6).
+STATUS: Parked per the brief ("If one is wrong, write QUESTIONS.md, commit, and stop"). Committed, not pushed.
+
+## unsaved-edit-guard: commits and results (Nov 29 2026)
+
+1. `16a32b2` check:unsaved-edit-guard, tests only, plus its one package.json line. Red on the head 5138f31: 7 of 9 FAIL
+   (1, 2, 3a, 3b, 5, 6, 7: after a reload with no Save there is no word and the change is gone; 3a: tab B's Save wins
+   over tab A's with no word). 4 (no false warn) and 8 (no page errors) pass on the head, as they should.
+   Log: `C:\Users\guard\cooks\reports\unsaved-edit-guard-red-on-head.log`.
+2. `d3943e2` the fix: `src/editor-draft.ts` (new), `src/song-editor.tsx`, `src/song-editor.css`, `src/storage.ts`
+   (key helper; Delete also removes it), `src/data-kinds.ts` (one entry: check:privacy requires every stored key to be
+   described, and the privacy page should say chart text is kept), `src/App.tsx` (`owner={owner}` added on the existing
+   SongEditors line; still 488 lines).
+3. This commit: QUESTIONS.md (open) and this report.
+
+At d3943e2 on this laptop (Edge via `CHROME`): `npm run build` 0, `check:portable` 0, `check:one-copy` 0,
+`check:privacy` 0 (61 keys), `check:file-urls` 0, `check:song-paste` 0 (80 ok), `check:save-model` 0,
+`check:storage` 0, `check:new-song` 0 (36 ok), `check:song-start` 0 (11 ok). No lint script.
+`check:unsaved-edit-guard` exits 1: 7 of 9 ok, 5 and 6 FAIL for the test bug described in QUESTIONS.md. A temporary
+copy with only the three `.replace` targets changed passed 9 of 9 (exit 0) and was deleted.
+Not done yet, waiting on the ruling: three green runs in a row and VERIFY.md self-check.
+The p3 version dialog is unchanged: no edit to `src/song-version.ts`, `src/version-exit.tsx` or `src/teach.tsx`.
+The pstack poteto-mode skill could not be loaded (it allows user invocation only), so this session followed the brief directly.
+
+## HANDOFF
 GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.
 REJECTED: a new setlist screen; changes to Show code, Live Next/Prev or band setlists (no shared handle is involved and no case there went red); removing the keyboard path; treating a mouse drag as a stand-in for a finger (each has its own case); telling testers to hold still.

@@ -1,3 +1,30 @@
+# unsaved-edit-guard: 2026-11-29: cases 5 and 6 edit a lyric line that case 3a already replaced (OPEN, needs a ruling)
+
+The cook stopped here, as the brief says to when a committed test is wrong. Tests are in 16a32b2 (red on the head
+5138f31: 7 of 9 fail). The fix is committed on top of it (see `git log`). Nothing is pushed.
+
+**The cases.** `check:unsaved-edit-guard` 5 (signed out) and 6 (empty chart, Cancel, Discard changes, empty title) fail
+at the fix head:
+
+    FAIL 5. ...: and the signed-out chart
+    FAIL 6. ...: a kept change shows the note
+
+**Why the test is wrong, not the app.** Both cases change the chart with
+`(await value(A, "Chart")).replace("Hold the line, hold the line", ...)` (scripts/check-unsaved-edit-guard.ts lines
+327, 360 and 366). Case 3a runs first and, as it should, ends with tab B's Replace with mine storing tab B's chart, where
+that chorus line reads `Tab B holds the line`. So in 5 and 6 the `.replace` finds nothing, the chart box gets the same
+text back, and there is no chart change to keep. Case 5 then misses the chart it never changed, and case 6's Discard
+part has no change at all (the note is rightly absent: no false warn).
+
+**Proof.** A temporary copy with only those three `.replace` targets changed to
+`"Paper boats are drifting down the river"` (a verse line every case before them leaves in place) passed all 9 cases
+at the fix head, exit 0. The copy was deleted after the run and never committed. No assertion was changed in it.
+
+**Proposed test-only fix (needs a ruling, since the brief forbids editing the committed tests).** In cases 5 and 6, change the
+three `.replace("Hold the line, hold the line", ...)` targets to `.replace("Paper boats are drifting down the river", ...)`.
+Optional and stricter: assert after each `fill` that the chart box now holds the new words, so a no-op `.replace` can
+never pass or fail silently again. No assertion is loosened, and no timeout or case is dropped.
+
 # song-paste-regression: 2026-11-29: a case for a sparse lyric line with no chord of its own (ANSWERED 2026-11-29 by the self-check fix brief)
 
 **ANSWERED 2026-11-29 by the self-check fix pass 1 brief.** It asks for a case per finding, so the proposed case is now

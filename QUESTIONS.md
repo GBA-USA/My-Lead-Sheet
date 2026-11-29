@@ -1,3 +1,78 @@
+# p4-song-text-size: 2026-11-29: check:privacy reads the privacy page before it has loaded (follow-up, any cook)
+
+Not blocking. At 952b396 one `check:song-text-size` run out of six failed S10 with the child's
+`FAIL the link opens the built privacy page`. The next five runs and `check:privacy` alone exit 0. Likely cause, read from
+the code and not reproduced:
+`scripts/check-privacy.ts:176-185` stops waiting as soon as `location.pathname` ends in the privacy page, then reads
+`#contact` once. The new document may not be parsed yet, or the evaluate lands in the old context and `.catch(() => "")`
+gives `""`. The file is identical to int and is not owned by this cook, so it is unchanged.
+**Asking (follow-up, any cook):** may line 185 wait for `#contact` the way lines 176-183 wait for the path?
+
+# p4-song-text-size: 2026-11-29: check:mirror's gig date expired
+
+**ANSWERED - by int, 2026-11-29: no CoS answer needed.** While the gates ran, `origin/mls-int-20261113` landed 93496e7 with the
+same line, byte for byte. Merge 5049459 brings it in, so `scripts/check-mirror.ts` is identical to int and is not in this PR's diff.
+This cook makes no fourth check edit. The text below is kept as the record.
+
+Deep verify at a3f3855 (https://github.com/GBA-USA/My-Lead-Sheet/actions/runs/46204972891, shard 4, 00:19 UTC Nov 29) failed only
+`FAIL ended: /gig/live lists a gig ended today for its lineup` (`+ []`), twice. Cause: `scripts/check-mirror.ts:238` plans the gig
+on the literal date `"2026-11-27"`, and `worker/room-gig.ts:519` lists an ended gig only while `gig.date >=` the UTC day 24 h ago.
+From 2026-11-29 00:00 UTC that is false on every branch. Both files are byte-identical to `origin/mls-int-20261113` (aa84fa3), so int
+is red on this case too, and no open PR or branch had fixed it.
+
+Commit 90f6202 changes that one line to `date: new Date().toISOString().slice(0, 10)` (the clock the Worker reads). No assert line
+changes. Line 1091 (the fake-clock part, which never reaches the Worker) is left alone. Red at a3f3855 locally (exit 1), green after
+(exit 0, 39 ok). Precedent: the c21 check:mirror test-fault patch (queue.log, Nov 23).
+
+**Asking (yes/no):** may this fixture fix ride in this PR? If not, revert 90f6202 and land the same line on int first; until then
+check:mirror is red for every branch.
+
+# p4-song-text-size: 2026-11-28: the S10 diagnostic's "last stderr line" is Node's version line on an uncaught throw
+
+Not blocking. The cook keeps the CoS wording as committed in 460810f. When the `check:privacy` child dies on an uncaught throw (every failing path in `scripts/check-privacy.ts` prints a `FAIL` line first, so a bare exit 1 means a throw), Node's last stderr line is `Node.js v24.19.0`. A repeat of the once-in-46 flake would then print the Node version, not the error. **Asking (follow-up, any cook):** may the message print the last stderr line that does not start with `Node.js v`?
+
+# p4-song-text-size: 2026-11-28: check:gig-corners C3 asserts the old one-value rule; may its line 482 be amended?
+
+**ANSWERED - CoS ruling, 2026-11-28 5:30 PM ET: YES.** Amend line 482 as proposed: keep `sheetFont() === "20.8px"`; the gig song's entry in `leadSheetsSongTextSize` is 3 AND `leadSheetsTextScale` is still `"1"`. Reason: a song size change never writes the phone base; the old half asserts the retired rule. Recorded in DECISIONS.md.
+
+The brief says `check:gig-corners` "stays green, so the corner pair writes the same value". It does not stay green.
+At 8244aaf (`.verify-logs/gig-corners.log`) one line fails:
+`FAIL three taps up from the smallest is 20.8 px, stored as step 3 (20.8px)`.
+
+Line 482 checks the sheet font *and* `localStorage.getItem("leadSheetsTextScale") === "3"`. This cook's decided rule is
+that a size change on a song never writes the phone's base, so the second half of that line cannot hold.
+
+Every other C3 line passes:
+- the 16 → 27.2 → 13.6 px steps;
+- the corner buttons are off at both ends;
+- line 485, where the leader's sheet is still 20.8 px after a reload, so the corner size is kept.
+
+The brief lets this cook edit only `check-ux-shell-settings.ts` (and `check-personal-settings.ts` if needed), and the
+judge treats any other check edit as P0. So line 482 is unchanged.
+
+**Proposed one-line change:** keep `sheetFont() === "20.8px"` and replace the stored half with "the gig song's entry in
+`leadSheetsSongTextSize` is 3 and `leadSheetsTextScale` is still `"1"`".
+
+**Asking (yes/no):** may line 482 of `scripts/check-gig-corners.ts` be amended that way, in this cook?
+
+# p4-song-text-size: 2026-11-28: S6 taps Save in the song editor without scrolling it into view; may that one tap scroll?
+
+**ANSWERED - CoS ruling, 2026-11-28 5:30 PM ET: YES** to both asks. S6: `tap(editor, "Save")` becomes `tap(editor, "Save", true)` (a real finger scrolls; no assertion changes). S10: the message may add the child's last stderr line when there is no FAIL line (diagnostic only). Recorded in DECISIONS.md.
+
+S6 makes a song through the real editor at 360 x 740. Save is the last control in the editor form (`src/song-editor.tsx:642`,
+after the chart preview), so it sits below the fold. S6 calls `tap(editor, "Save")` without the `into` flag that the
+Settings taps use. The tap helper then finds no element under Save's centre and reports `Save is covered at #/songs`
+(`.verify-logs/impl1.log`). A real finger scrolls first.
+
+- On commit 1 (4fc1cc7), S6 fails earlier, for the stated reason: `with X at 27.2px and Y at 18.4px song Z opened at 18.4px, not 24px`.
+- On 8244aaf, an untracked scratch copy that changes only that call to `tap(editor, "Save", true)` passes S6 and every
+  other case (`.verify-logs/s6-probe.log`, exit 0). No assertion changes.
+
+Also, in S10: once in about 46 runs the `check:privacy` child exited 1 with no FAIL line, so the case printed `no FAIL line` and the crash text was lost (logged to PATTERN-BUFFER; not reproduced in 23 targeted runs). **Second ask (yes/no):** may S10's message add the child's last stderr line when it has no FAIL line? Diagnostic only; nothing it asserts changes.
+
+**Asking (yes/no):** may line `await tap(editor, "Save");` in S6 become `await tap(editor, "Save", true);`? Kept to the brief:
+the case is unchanged, so `check:song-text-size` exits 1 on S6 alone, and the cook does not claim a PASS.
+
 # p6-setlist-builder self-check fix pass 1 (Nov 28 2026): a rename from another phone while you type (owner: Brian or Terry)
 
 Before this pass, when Phone B renamed a setlist while Phone A was typing a new name for it, Phone A's half-typed name
@@ -29,7 +104,10 @@ as this mutation's proof, or should B6 be rewritten to cover it?
   need to read the icon instead of `disabled`)?
 - Rule 1 (icons over words for add). The brief dictates the words "+ New setlist" and "+ Add songs", the same pattern
   as the existing "+ New band". Kept as dictated. Ask: icon only, or keep the words?
+
 # p4-gig-corners: 2026-11-28: may case C6 be amended? The Opus judge fails the cook on C6 as written in commit 1
+
+**STALE / answered-by-merge - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137 (https://github.com/GBA-USA/My-Lead-Sheet/pull/137, merged 2026-11-28 3:09 PM ET). This question is not for the p4-song-text-size cook.
 
 Judge round 4 (54e4b38, `.verify-logs/judge/verdict-54e4b38.md`) is `VERDICT: FAIL` on two P2s, both about case C6,
 which the brief locks after commit 1 ("do not edit or weaken a case"):
@@ -60,6 +138,8 @@ unchanged, and the cook stops here without a PASS.
 
 # p4-gig-corners: 2026-11-28: UI rule 11, the gig top line still reads `~96 bpm`
 
+**STALE / follow-up, not this cook - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. Ownership of `tempoText` for UI rule 11 (exact `96 bpm` everywhere) is a follow-up item, noted on the queue, not this cook.
+
 The gig sheet's top line, `3 of 12 · A major · ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
 `src/storage.ts`, and `tempoText` writes the `~`. This cook does not draw that line: the brief lets it add one prop to
 App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts` is on its do-not-touch list. The same
@@ -67,6 +147,8 @@ App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts
 Kept to the brief: the line is unchanged. **Asking:** which cook owns `tempoText` for rule 11 (exact `96 bpm` everywhere)?
 
 # p4-gig-corners: 2026-11-28: UI rule 3 and the corner buttons at their ends
+
+**STALE / answered-by-merge - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. This question is not for the p4-song-text-size cook.
 
 Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has A− off and dim at the smallest
 text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's A− A+ and the song

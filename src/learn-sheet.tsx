@@ -35,7 +35,8 @@ function LearnNote({ onClose, failed }: LearnProps & { failed: boolean }) {
           {failed ? MESSAGES.notLoaded : MESSAGES.opening}
         </p>
         <div className="song-data-actions">
-          <button type="button" onClick={onClose}>
+          {/* `.song-data-actions button` is 40 px high; min-height wins over it, so Close keeps the 44 px hit box. */}
+          <button type="button" style={{ minHeight: 44 }} onClick={onClose}>
             Close
           </button>
         </div>

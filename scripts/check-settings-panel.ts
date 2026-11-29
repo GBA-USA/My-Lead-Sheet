@@ -1108,8 +1108,17 @@ try {
     await evaluate(`__p5.button(${LEARN}, "Cancel").click()`);
     await until(`!${LEARN}`, "Cancel to close Learn this song");
   };
+  /** The note's Close keeps the 44 px hit box at both phone widths. */
+  const closeFits = async (scope: string) => {
+    for (const width of [360, 390]) {
+      await viewport(width);
+      const box = await boxOf(`__p5.button(${scope}, "Close")`);
+      assert.ok(box && box.width >= 44 && box.height >= 44, `Close on the note is ${box ? `${box.width} x ${box.height}` : "missing"} at ${width} px, under the 44 px hit box`);
+    }
+    await viewport(360);
+  };
 
-  await check("P19 when Learn this song's code cannot load, it says why, Close returns to the song, and the next tap opens the sheet", async () => {
+  await check("P19 when Learn this song's code cannot load, it says why, Escape and Close return to the song, and the next tap opens the sheet", async () => {
     await fresh(SONG);
     await site.send("Network.enable");
     await site.send("Network.setBypassServiceWorker", { bypass: true });
@@ -1121,6 +1130,11 @@ try {
       const words = "Learn this song couldn't load. Check your connection and try again.";
       await until(`(document.querySelector("[role=alertdialog]")?.textContent ?? "").includes(${js(words)})`, "the words for code that cannot load");
       assert.equal(await evaluate<boolean>(`!!document.querySelector(".missing")`), false, "the page itself stays up");
+      await closeFits(`document.querySelector("[role=alertdialog]")`);
+      await key("Escape");
+      await until(`!document.querySelector("[role=alertdialog]") && location.hash === ${js(SONG)} && ${onSong()}`, "Escape to leave the note for the song");
+      await learnByListen();
+      await until(`(document.querySelector("[role=alertdialog]")?.textContent ?? "").includes(${js(words)})`, "the words again on the next tap");
       await tap(`__p5.button(document.querySelector("[role=alertdialog]"), "Close")`, "Close on the note");
       await until(`!document.querySelector("[role=alertdialog]") && location.hash === ${js(SONG)} && ${onSong()}`, "the song again");
     } finally {
@@ -1131,7 +1145,7 @@ try {
     await learnOpens("Learn this song on the next tap");
   });
 
-  await check("P20 when Learn this song's code is slow to arrive, it says it is opening, Close returns to the song, and the next tap opens the sheet", async () => {
+  await check("P20 when Learn this song's code is slow to arrive, it says it is opening, Escape and Close return to the song, and the next tap opens the sheet", async () => {
     await fresh(SONG);
     await site.send("Network.enable");
     await site.send("Network.setBypassServiceWorker", { bypass: true });
@@ -1142,6 +1156,11 @@ try {
       await learnByListen();
       await until(`(document.querySelector("[role=status]")?.textContent ?? "").includes("Opening Learn this song…")`, "a note that Learn this song is on its way");
       assert.equal(await evaluate<boolean>(`!!${LEARN} || !!document.querySelector("[role=alertdialog]")`), false, "neither the sheet nor its couldn't-load words yet");
+      await closeFits(`document.querySelector(".song-data")`);
+      await key("Escape");
+      await until(`!document.querySelector(".song-data") && location.hash === ${js(SONG)} && ${onSong()}`, "Escape to leave the note for the song");
+      await learnByListen();
+      await until(`(document.querySelector("[role=status]")?.textContent ?? "").includes("Opening Learn this song…")`, "the opening note again on the next tap");
       await tap(`__p5.button(document.querySelector(".song-data"), "Close")`, "Close on the note");
       await until(`!document.querySelector(".song-data") && location.hash === ${js(SONG)} && ${onSong()}`, "the song again");
     } finally {

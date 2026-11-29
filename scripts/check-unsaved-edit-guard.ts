@@ -44,6 +44,7 @@ const CASES = [
   "6. an empty or whitespace-only chart keeps no change and invents no song; Cancel and Discard changes throw the change away and keep the saved song; an empty title still stops Save with Add a title",
   "7. the note fits at 360 px and 390 px: on screen, no sideways scroll, each button at least 44 px tall",
   "8. no page errors in tab A (tab B's own are checked at the end of 3a and 3b)",
+  "9. the Edit sheet loads apart from the main script, so the main script keeps its size (check:song-import perf 1), and with no signal Edit still opens on the kept change",
 ];
 
 const ACCOUNT = { userId: "u-unsaved-edit", name: "Robin Keys", handle: "robinkeys" };
@@ -415,6 +416,44 @@ if (site) {
 
     await check(CASES[8], async () => {
       assert.deepEqual(await app.errors(), [], "no page errors in tab A");
+    });
+
+    // After the page errors check: it reloads the page with no signal.
+    await check(CASES[9], async () => {
+      const main = await s.evaluate<{ src: string; text: string }>(`(async () => {
+        const src = document.querySelector('script[type=module][src*="/assets/index-"]')?.src ?? "";
+        return { src, text: src ? await (await fetch(src, { cache: "no-store" })).text() : "" };
+      })()`);
+      assert.ok(main.src && main.text.length > 0, "the page names one main script");
+      for (const words of ["Replace with mine", "BPM must be a whole number the metronome can play"]) {
+        assert.equal(main.text.includes(words), false, `the main script ${main.src.split("/").pop()} holds the Edit sheet's words "${words}"`);
+      }
+
+      await openSong(id);
+      await openEdit(A);
+      await fill(A, "Title", "Lantern Road with No Signal");
+      await until(`!!navigator.serviceWorker?.controller`, "the service worker in control", 15000);
+      await s.send("Network.enable");
+      await s.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      try {
+        const probe = () => s.evaluate<string>(`fetch("/api/no-such-route-" + Math.random(), { cache: "no-store" }).then((r) => "answered " + r.status, () => "no network")`);
+        assert.equal(await probe(), "no network", "the phone has no signal");
+        await reload(id);
+        assert.equal(await probe(), "no network", "still no signal after the reload");
+        assert.ok(await hasNote(A), "with no signal the song page says the change isn't saved");
+        await tap(A, note(A), "Keep editing");
+        await until(`!!${editor(A)}`, "the editor with no signal, opened from Keep editing");
+        assert.equal(await value(A, "Title"), "Lantern Road with No Signal", "Keep editing brings back the unsaved title with no signal");
+        assert.equal(await s.evaluate<boolean>(`!!document.querySelector("[role=alertdialog]")`), false, "no couldn't-load sheet");
+        await cancel(A);
+        assert.equal(await hasNote(A), false, "Cancel throws the change away with no signal");
+        await openEdit(A);
+        assert.equal(await value(A, "Title"), (await song(id)).title,"More > Edit opens with no signal, on the saved title");
+        await cancel(A);
+      } finally {
+        await s.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        await s.send("Network.disable");
+      }
     });
   } catch (error) {
     failed += 1;

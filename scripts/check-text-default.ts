@@ -246,7 +246,7 @@ try {
     expect((await sheetFont()) === PX[4], `song A did not reach 24px with Larger text (${await sheetFont()})`);
     await reload("#/songs");
     expect((await fontOf(A)) === PX[4], `song A with its own 24px opened at ${await sheetFont()}`);
-    expect((await fontOf(B)) === PX[4], `never-sized song B opened at ${await sheetFont()}, not 24px near song A`);
+    expect((await fontOf(B)) === DEFAULT_PX, `never-sized song B opened at ${await sheetFont()}, not the default ${DEFAULT_PX}, after song A went to 24px`);
     expect((await stored(BASE)) === null, `after sizing song A ${BASE} is ${js(await stored(BASE))}, not absent`);
     await openSettings();
     await tap(SETTINGS, "Clear song sizes", true);

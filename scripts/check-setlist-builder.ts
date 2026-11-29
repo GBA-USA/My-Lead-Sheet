@@ -352,6 +352,10 @@ const BROWSER_CASES = [
   "B41 leaving the tab while the builder waits on a deploy calls the reload off",
   "B43 Enter in the name box saves the rename",
   "B44 picker empty states",
+  "B45 a mouse drag moves the song and keeps it",
+  "B46 a held finger drags the song at 360 and 390 px and keeps it",
+  "B47 a short tap or click moves nothing",
+  "B48 arrow keys on the handle move the song both ways and keep it",
 ] as const;
 
 let apiBase = "";
@@ -2298,6 +2302,311 @@ try {
       );
     } finally {
       await s.evaluate(`window.__unmountNoSongs?.(); true`);
+    }
+  });
+
+  // ---------------------------------------------------------------------------------------------- B45 to B48 mouse, finger, tap and keys (DataMuse C6, D1, B5)
+  // Written from the brief, not read from the app: a touch lifts a row after a 500 ms still hold, and a move of 10 px or more
+  // inside that hold is a scroll. A mouse has no scroll to protect, so a mouse that moves 10 px is a drag.
+  const BRIEF_HOLD_MS = 500;
+  const BRIEF_MOVE_PX = 10;
+  const REORDER_SETS = [
+    { id: 971, name: "Mouse Set", songIds: [801, 802, 803, 804] },
+    { id: 972, name: "Thumb Set", songIds: [805, 806, 807] },
+    { id: 973, name: "Tap Set", songIds: [801, 802, 803] },
+    { id: 974, name: "Key Set", songIds: [806, 807, 808] },
+  ];
+  const TITLE_OF: Record<number, string> = Object.fromEntries(MADE_SONGS.map((song) => [song.id, song.title]));
+  const titlesOf = (ids: number[]) => ids.map((id) => TITLE_OF[id]);
+  const refsOf = (ids: number[]) => ids.map((id) => `local/${id}`);
+  /** The order a list takes when the row at `from` is put down at `to`, worked out here and not by the app. */
+  const expectMove = (ids: number[], from: number, to: number) => {
+    const copy = [...ids];
+    const [picked] = copy.splice(from, 1);
+    copy.splice(to, 0, picked);
+    return copy;
+  };
+  const isLifted = () => s.evaluate<boolean>(`!!document.querySelector('.setlist-builder [data-dragging="true"]')`);
+  /** Empties the page's list of network fetches; `fetchesSince` then counts the ones made after. */
+  const watchFetches = () => s.evaluate(`performance.clearResourceTimings(); performance.setResourceTimingBufferSize(1000); true`);
+  const fetchesSince = () => s.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name)`);
+  const watchPointers = () =>
+    s.evaluate(`(() => {
+      window.__pointerKinds = [];
+      if (!window.__pointerWatch) {
+        window.__pointerWatch = true;
+        addEventListener("pointerdown", (event) => window.__pointerKinds.push(event.pointerType), true);
+      }
+    })()`);
+  const pointerKinds = () => s.evaluate<string[]>(`window.__pointerKinds ?? []`);
+  const desktop = async () => {
+    await s.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await s.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+  };
+  const phoneAt = async (width: number, height: number) => {
+    await s.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await s.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+  };
+  const handleCenter = async (index: number) => {
+    const spot = await s.evaluate<{ x: number; y: number; hit: boolean } | null>(`(() => {
+      const handle = document.querySelectorAll(".setlist-builder [data-builder-row] .setlist-builder-handle")[${index}];
+      if (!handle) return null;
+      const r = handle.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      return { x, y, hit: handle.contains(document.elementFromPoint(x, y)) };
+    })()`);
+    assert.ok(spot, `the drag handle of row ${index} is there`);
+    assert.ok(spot.hit, `the middle of the handle of row ${index} is the handle, not something over it`);
+    return spot;
+  };
+  /** A spot on the song words of a row, away from the handle and the Remove button. */
+  const rowBodySpot = async (index: number) => {
+    const spot = await s.evaluate<{ x: number; y: number; hit: string } | null>(`(() => {
+      const row = document.querySelectorAll(".setlist-builder [data-builder-row]")[${index}];
+      const words = row?.querySelector(".setlist-builder-song");
+      if (!words) return null;
+      const r = words.getBoundingClientRect();
+      const x = r.left + Math.min(40, r.width / 3);
+      const y = r.top + r.height / 2;
+      const at = document.elementFromPoint(x, y);
+      return { x, y, hit: !row.contains(at) ? "outside" : at.closest(".setlist-builder-handle, .setlist-builder-remove") ? "button" : "words" };
+    })()`);
+    assert.ok(spot, `row ${index} has its song words`);
+    assert.equal(spot.hit, "words", `the press on row ${index} lands on its song words`);
+    return spot;
+  };
+  const mouseAt = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number, buttons: number) =>
+    s.send("Input.dispatchMouseEvent", {
+      type,
+      x: Math.round(x),
+      y: Math.round(y),
+      button: type === "mouseMoved" && buttons === 0 ? "none" : "left",
+      buttons,
+      clickCount: type === "mouseMoved" ? 0 : 1,
+    });
+  /** Presses the mouse, moves past 10 px at once (well inside the 500 ms hold), carries on to `targetY` and lets go. */
+  const mouseDrag = async (from: { x: number; y: number }, targetY: number, options: { cancelWithEscape?: boolean } = {}) => {
+    const pressedAt = Date.now();
+    await mouseAt("mousePressed", from.x, from.y, 1);
+    const steps = 8;
+    const firstY = from.y + (targetY - from.y) / steps;
+    assert.ok(Math.abs(firstY - from.y) >= BRIEF_MOVE_PX, `the first mouse step moves at least ${BRIEF_MOVE_PX} px (${Math.abs(firstY - from.y)})`);
+    await mouseAt("mouseMoved", from.x, firstY, 1);
+    await settle(30);
+    const liftedOnMove = await isLifted();
+    const liftCheckedAfterMs = Date.now() - pressedAt;
+    for (let step = 2; step <= steps; step += 1) {
+      await sleep(15);
+      await mouseAt("mouseMoved", from.x, from.y + ((targetY - from.y) * step) / steps, 1);
+    }
+    await settle(60);
+    const liftedBeforeDrop = await isLifted();
+    if (options.cancelWithEscape) await pressEscape();
+    await mouseAt("mouseReleased", from.x, targetY, 0);
+    await settle(150);
+    return { liftedOnMove, liftCheckedAfterMs, liftedBeforeDrop };
+  };
+  const touchHoldDrag = async (from: { x: number; y: number }, targetY: number) => {
+    await touchStart(from.x, from.y);
+    await sleep(BRIEF_HOLD_MS + 150);
+    const liftedAfterHold = await isLifted();
+    const steps = 10;
+    for (let step = 1; step <= steps; step += 1) {
+      await touchMove(from.x, from.y + ((targetY - from.y) * step) / steps);
+      await sleep(20);
+    }
+    const liftedBeforeLift = await isLifted();
+    await touchEnd();
+    await settle(150);
+    return { liftedAfterHold, liftedBeforeLift };
+  };
+  /** A y that drops the lifted row into slot `slot` (0 = top), between the middles of the rows around that slot. */
+  const dropYFor = async (slot: number, fromIndex: number) => {
+    const others = await s.evaluate<number[]>(`[...document.querySelectorAll(".setlist-builder [data-builder-row]")]
+      .filter((_, i) => i !== ${fromIndex})
+      .map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; })`);
+    if (slot <= 0) return others[0] - 14;
+    if (slot >= others.length) return others[others.length - 1] + 14;
+    return (others[slot - 1] + others[slot]) / 2;
+  };
+
+  await check("B45 a mouse drag moves the song and keeps it", async () => {
+    assert.equal(await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`), false, "this case runs signed out, after B13");
+    const before = await readStoredLibrary();
+    const taken = before.setlists.filter((set) => REORDER_SETS.some((made) => made.id === set.id)).map((set) => set.id);
+    assert.deepEqual(taken, [], "the ids these cases seed are free");
+    await seedOwnData(REORDER_SETS);
+    await reloadSetlists();
+    await desktop();
+    try {
+      let order = [801, 802, 803, 804];
+      await openBuilderFor("Mouse Set");
+      assert.deepEqual(await builderTitles(), titlesOf(order), "Mouse Set opens in its stored order");
+      await watchPointers();
+      await watchFetches();
+
+      // 1. Grab the handle of the first song with the mouse and drop it below the third.
+      const onHandle = await mouseDrag(await handleCenter(0), await dropYFor(2, 0));
+      assert.ok(
+        onHandle.liftedOnMove && onHandle.liftCheckedAfterMs < BRIEF_HOLD_MS,
+        `a mouse press on the handle that moves ${BRIEF_MOVE_PX} px lifts the row at once, not after a ${BRIEF_HOLD_MS} ms hold (lifted=${onHandle.liftedOnMove} after ${onHandle.liftCheckedAfterMs} ms)`,
+      );
+      assert.ok(onHandle.liftedBeforeDrop, "the row is still lifted as the mouse reaches the drop spot");
+      order = expectMove(order, 0, 2);
+      assert.deepEqual(await builderTitles(), titlesOf(order), "the mouse drag on the handle moved the first song to third");
+      assert.deepEqual((await storedSetlist(971))?.songRefs, refsOf(order), "the mouse drag on the handle is stored");
+
+      // 2. Grab the row itself, not the handle, and drag the last song to the top.
+      const onRow = await mouseDrag(await rowBodySpot(3), await dropYFor(0, 3));
+      assert.ok(onRow.liftedOnMove && onRow.liftCheckedAfterMs < BRIEF_HOLD_MS, `a mouse press on the row that moves lifts it at once (lifted=${onRow.liftedOnMove} after ${onRow.liftCheckedAfterMs} ms)`);
+      order = expectMove(order, 3, 0);
+      assert.deepEqual(await builderTitles(), titlesOf(order), "the mouse drag on the row moved the last song to the top");
+      assert.deepEqual((await storedSetlist(971))?.songRefs, refsOf(order), "the mouse drag on the row is stored");
+
+      // 3. Escape in the middle of a mouse drag puts the song back, and the mouse is not left holding anything.
+      const cancelled = await mouseDrag(await handleCenter(0), await dropYFor(3, 0), { cancelWithEscape: true });
+      assert.ok(cancelled.liftedBeforeDrop, "the row was lifted before Escape");
+      assert.equal(await isLifted(), false, "no row stays lifted after Escape and letting go");
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "Escape in a drag leaves the builder open");
+      assert.deepEqual(await builderTitles(), titlesOf(order), "Escape in a mouse drag moves nothing");
+      await mouseAt("mouseMoved", 640, 700, 0);
+      await settle(80);
+      assert.equal(await isLifted(), false, "moving the mouse after the drop lifts nothing");
+      assert.deepEqual((await storedSetlist(971))?.songRefs, refsOf(order), "Escape in a mouse drag stores nothing new");
+
+      const kinds = await pointerKinds();
+      assert.ok(kinds.length >= 3 && kinds.every((kind) => kind === "mouse"), `every press here was a mouse (${js(kinds)})`);
+      assert.deepEqual(await fetchesSince(), [], "the reorder asked the network for nothing; it used this phone's store");
+      await closeBuilder();
+      await reloadSetlists();
+      assert.deepEqual(await setlistScreenTitles("Mouse Set"), titlesOf(order), "the mouse order holds after a reload");
+      assert.deepEqual((await storedSetlist(971))?.songRefs, refsOf(order), "the mouse order holds through the real reader after a reload");
+      const songsAfter = (await readStoredLibrary()).songs.map((song) => song.id).sort((a, b) => a - b);
+      assert.deepEqual(songsAfter, before.songs.map((song) => song.id).sort((a, b) => a - b), "no song was lost, only the order changed");
+    } finally {
+      await phoneAt(WIDTH, HEIGHT);
+    }
+  });
+
+  await check("B46 a held finger drags the song at 360 and 390 px and keeps it", async () => {
+    let order = [805, 806, 807];
+    for (const [width, height] of [
+      [360, 800],
+      [390, 844],
+    ] as const) {
+      await phoneAt(width, height);
+      await openBuilderFor("Thumb Set");
+      assert.deepEqual(await builderTitles(), titlesOf(order), `${width} px: Thumb Set opens in its stored order`);
+      await watchPointers();
+      await watchFetches();
+      const moved = await touchHoldDrag(await handleCenter(2), await dropYFor(0, 2));
+      assert.ok(moved.liftedAfterHold, `${width} px: a still ${BRIEF_HOLD_MS} ms hold on the handle lifts the row`);
+      assert.ok(moved.liftedBeforeLift, `${width} px: the row stays lifted while the finger drags`);
+      order = expectMove(order, 2, 0);
+      assert.deepEqual(await builderTitles(), titlesOf(order), `${width} px: the held drag moved the last song to the top`);
+      assert.deepEqual((await storedSetlist(972))?.songRefs, refsOf(order), `${width} px: the held drag is stored`);
+      const kinds = await pointerKinds();
+      assert.ok(kinds.length >= 1 && kinds.every((kind) => kind === "touch"), `${width} px: the press was a finger (${js(kinds)})`);
+      assert.deepEqual(await fetchesSince(), [], `${width} px: the reorder asked the network for nothing`);
+      await closeBuilder();
+      await reloadSetlists();
+      assert.deepEqual(await setlistScreenTitles("Thumb Set"), titlesOf(order), `${width} px: the finger order holds after a reload`);
+    }
+    await phoneAt(WIDTH, HEIGHT);
+  });
+
+  await check("B47 a short tap or click moves nothing", async () => {
+    const order = [801, 802, 803];
+    const unchanged = async (what: string) => {
+      assert.equal(await isLifted(), false, `${what}: no row is lifted`);
+      assert.deepEqual(await builderTitles(), titlesOf(order), `${what}: the order on screen is the same`);
+      assert.deepEqual((await storedSetlist(973))?.songRefs, refsOf(order), `${what}: the stored order is the same`);
+    };
+
+    // A mouse click on the handle, a click on the row, and a click that wobbles less than 10 px.
+    await desktop();
+    try {
+      await openBuilderFor("Tap Set");
+      assert.deepEqual(await builderTitles(), titlesOf(order), "Tap Set opens in its stored order");
+      const grip = await handleCenter(0);
+      await mouseAt("mousePressed", grip.x, grip.y, 1);
+      await mouseAt("mouseReleased", grip.x, grip.y, 0);
+      await settle(BRIEF_HOLD_MS + 150);
+      await unchanged("a click on the handle");
+      const body = await rowBodySpot(1);
+      await mouseAt("mousePressed", body.x, body.y, 1);
+      await mouseAt("mouseReleased", body.x, body.y, 0);
+      await settle(BRIEF_HOLD_MS + 150);
+      await unchanged("a click on the row");
+      const wobble = await rowBodySpot(2);
+      await mouseAt("mousePressed", wobble.x, wobble.y, 1);
+      await mouseAt("mouseMoved", wobble.x + 2, wobble.y - 3, 1);
+      await mouseAt("mouseReleased", wobble.x + 2, wobble.y - 3, 0);
+      await settle(BRIEF_HOLD_MS + 150);
+      await unchanged("a click that wobbles 3 px");
+      await closeBuilder();
+    } finally {
+      await phoneAt(WIDTH, HEIGHT);
+    }
+
+    // A quick finger tap on the handle and on the row, then a wait past the hold time with the finger up.
+    await openBuilderFor("Tap Set");
+    const grip = await handleCenter(0);
+    await tapAt(grip.x, grip.y);
+    await sleep(BRIEF_HOLD_MS + 100);
+    await unchanged("a tap on the handle");
+    const body = await rowBodySpot(2);
+    await tapAt(body.x, body.y);
+    await sleep(BRIEF_HOLD_MS + 100);
+    await unchanged("a tap on the row");
+    await closeBuilder();
+    await reloadSetlists();
+    assert.deepEqual(await setlistScreenTitles("Tap Set"), titlesOf(order), "Tap Set is in its first order after a reload");
+  });
+
+  await check("B48 arrow keys on the handle move the song both ways and keep it", async () => {
+    const arrow = async (key: "ArrowDown" | "ArrowUp") => {
+      const code = key === "ArrowDown" ? 40 : 38;
+      await s.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+      await s.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
+      await settle(150);
+    };
+    const focusHandle = async (index: number) => {
+      await s.evaluate(`document.querySelectorAll(".setlist-builder .setlist-builder-handle")[${index}]?.focus()`);
+      assert.equal(await s.evaluate<number>(`[...document.querySelectorAll(".setlist-builder .setlist-builder-handle")].indexOf(document.activeElement)`), index, `handle ${index} has focus`);
+    };
+    const focusedLabel = () => s.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
+    let order = [806, 807, 808];
+    await desktop();
+    try {
+      await openBuilderFor("Key Set");
+      assert.deepEqual(await builderTitles(), titlesOf(order), "Key Set opens in its stored order");
+      await focusHandle(0);
+      await arrow("ArrowDown");
+      order = expectMove(order, 0, 1);
+      assert.deepEqual(await builderTitles(), titlesOf(order), "ArrowDown moved the first song down one place");
+      assert.deepEqual((await storedSetlist(974))?.songRefs, refsOf(order), "ArrowDown is stored");
+      assert.equal(await focusedLabel(), `Reorder ${TITLE_OF[806]}`, "focus stays on the moved song's handle");
+      await closeBuilder();
+      await reloadSetlists();
+      await desktop();
+      assert.deepEqual(await setlistScreenTitles("Key Set"), titlesOf(order), "ArrowDown holds after a reload");
+
+      await openBuilderFor("Key Set");
+      await focusHandle(2);
+      await arrow("ArrowUp");
+      order = expectMove(order, 2, 1);
+      assert.deepEqual(await builderTitles(), titlesOf(order), "ArrowUp moved the last song up one place");
+      assert.deepEqual((await storedSetlist(974))?.songRefs, refsOf(order), "ArrowUp is stored");
+      assert.equal(await focusedLabel(), `Reorder ${TITLE_OF[808]}`, "focus stays on the moved song's handle after ArrowUp");
+      await closeBuilder();
+      await reloadSetlists();
+      assert.deepEqual(await setlistScreenTitles("Key Set"), titlesOf(order), "ArrowUp holds after a reload");
+    } finally {
+      await phoneAt(WIDTH, HEIGHT);
     }
   });
 

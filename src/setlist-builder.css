@@ -164,6 +164,7 @@
   box-shadow: 0 8px 24px var(--shadow);
   transform: scale(1.02);
   touch-action: none;
+  cursor: grabbing;
 }
 
 .setlist-builder-handle {

@@ -221,6 +221,28 @@ export function SetlistBuilder({
 
   const hasRows = (setlist?.songRefs.length ?? 0) > 0;
 
+  /** Lifts the pressed row: notes where every row sits, holds the pointer on the row, and starts the drag. */
+  const liftRow = useCallback(
+    (index: number) => {
+      const list = listRef.current;
+      if (list) {
+        const slots = [...list.querySelectorAll("[data-builder-row]")].map((el) => {
+          const r = el.getBoundingClientRect();
+          return { top: r.top, mid: r.top + r.height / 2, bottom: r.bottom };
+        });
+        slotsRef.current = { slots, startScrollTop: list.scrollTop };
+      }
+      const active = activePointerRef.current;
+      if (active?.el) {
+        try {
+          active.el.setPointerCapture(active.id);
+        } catch {}
+      }
+      setDragSync({ kind: "dragging", index, over: index });
+    },
+    [setDragSync],
+  );
+
   useEffect(() => {
     if (target.kind !== "edit" || view !== "songs") return;
     const list = listRef.current;
@@ -257,10 +279,17 @@ export function SetlistBuilder({
       const cur = dragRef.current;
       if (cur.kind === "idle") return;
       if (cur.kind === "pressing") {
+        if (activePointerRef.current && activePointerRef.current.id !== event.pointerId) return;
         const next = dragMove(cur, event.clientY, cur.index);
         if (next.kind === "idle") {
           clearHold();
           setDragSync(IDLE_DRAG);
+        } else if (next.kind === "dragging") {
+          // A mouse that moves lifts the row now instead of waiting out the hold
+          clearHold();
+          liftRow(next.index);
+          const over = computeOver(event.clientY, next.index);
+          if (over !== next.index) setDragSync({ ...next, over });
         }
         return;
       }
@@ -303,7 +332,7 @@ export function SetlistBuilder({
       window.removeEventListener("pointercancel", onCancel);
       window.removeEventListener("touchcancel", onCancel);
     };
-  }, [target.kind, view, hasRows, clearHold, cancelDrag, computeOver, setDragSync]);
+  }, [target.kind, view, hasRows, clearHold, cancelDrag, computeOver, setDragSync, liftRow]);
 
   const handleEscape = useCallback(() => {
     if (dragRef.current.kind !== "idle") {
@@ -381,22 +410,11 @@ export function SetlistBuilder({
     const rowEl = event.currentTarget;
     const pointerId = event.pointerId;
     activePointerRef.current = { id: pointerId, el: rowEl };
-    setDragSync(dragPress(index, event.clientY, Date.now()));
+    setDragSync(dragPress(index, event.clientY, Date.now(), event.pointerType));
     holdTimerRef.current = setTimeout(() => {
       holdTimerRef.current = null;
       if (dragRef.current.kind !== "pressing" || dragRef.current.index !== index) return;
-      const list = listRef.current;
-      if (list) {
-        const slots = [...list.querySelectorAll("[data-builder-row]")].map((el) => {
-          const r = el.getBoundingClientRect();
-          return { top: r.top, mid: r.top + r.height / 2, bottom: r.bottom };
-        });
-        slotsRef.current = { slots, startScrollTop: list.scrollTop };
-      }
-      try {
-        rowEl.setPointerCapture(pointerId);
-      } catch {}
-      setDragSync({ kind: "dragging", index, over: index });
+      liftRow(index);
     }, HOLD_MS);
   };
 

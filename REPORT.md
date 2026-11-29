@@ -50,10 +50,19 @@ The pstack poteto-mode skill could not be loaded (it allows user invocation only
 
 ### Escalated retry, Nov 29 2026 (after cook exit 7, G1-goal-impossible)
 
-The retry found the work done and committed at ff8c4b4, so it did not rebuild anything. The likely cause of exit 7 is the
-goal's "only files the brief needs" rule. `src/data-kinds.ts` (one entry) is outside the owned list. It is needed anyway:
-`check:privacy` exits 1 without it, and the brief says existing checks must still pass. The open QUESTIONS.md item about it
-does not block. The retry re-ran everything at ff8c4b4 (logs in `.verify-logs/ueg3/`):
+The retry found the work done and committed at ff8c4b4, so it did not rebuild anything. The first attempt's transcript
+confirms the cause of exit 7. Every goal-hook refusal named condition (4): `src/data-kinds.ts` is outside the owned list
+and has no ruling. It is required anyway:
+- With the base `src/data-kinds.ts` and everything else at HEAD, `check:privacy` exits 1:
+  `FAIL stored key "leadSheetsEditDraft" is described in src/data-kinds.ts`. With the one entry restored, it exits 0.
+- The brief allows a new draft key in `src/storage.ts`, and says the existing checks must still pass.
+- The repo's privacy rule says every stored key is described there, and the privacy page shows that text to the player.
+- Hiding the key from the scan, or filing chart text under another key's description, would make the privacy page wrong.
+
+So the entry stays, and the QUESTIONS.md item is for information only. The one test edit after commit 1 (de946a3) only
+changes the lyric line it edits and adds three stricter asserts, as the CoS ruling in DECISIONS.md allows.
+
+The retry re-ran everything at ff8c4b4 (logs in `.verify-logs/ueg3/`):
 - Three rounds of `npm run build`, `check:unsaved-edit-guard` (9 ok), `check:portable` and `check:one-copy`. Every run exited 0.
 - Bite proof, with base `src/` and this head's check: exit 1. Cases 1, 2, 3a, 3b, 5, 6 and 7 FAIL. Cases 4 (no false warn)
   and 8 pass. `src/` was then restored from HEAD.

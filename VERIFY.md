@@ -1,4 +1,14 @@
-VERDICT: PENDING (Opus judge pass 2 not yet run)
+VERDICT: PASS (fresh Opus judge, pass 2, at f591703; pass 1 at c85c4d0 was FAIL, fixed in f591703)
+P3 | CLASS=setup-placement | scripts/check-song-info.ts:180 | The setup line is not in either of the two places change 1 names. It is a per-document init script (`addScriptToEvaluateOnNewDocument`) that stores "1" only when the key is absent, and it runs on every new document, not once. It does run before the first page load and never overwrites a value, so it meets the intent of change 1. The premise that this check has no fresh-phone helper and no `localStorage.clear()` does not show in the diff context; it rests on VERIFY.md and QUESTIONS.md. This is still open as a question for the CoS.
+P3 | CLASS=setup-order | scripts/check-ux-metronome-sheet.ts:437 | The line comes after `${setup}`, so it would overwrite any caller setup that stored `leadSheetsTextScale`. That no caller does this rests on the cook's grep; the diff does not show the callers. Same pattern in scripts/check-ux-sheet-controls-save.ts:449.
+P3 | CLASS=missing-evidence | VERIFY.md:25 | check:ux-metronome-sheet and check:ux-sheet-controls-save are never shown exiting 0. On Windows both exit 1 at base for an unrelated reason (first chord x 112.00 vs 109.59). Their exit-0 gate is left to a Linux deep verify that is not in evidence. Byte-identical output against base shows the line is needed and enough, but not a green run.
+P3 | CLASS=hidden-regression | scripts/check-song-info.ts:180 | VERIFY.md says I13 fails at the new default: the Key / Time / Tempo meta line wraps to two lines at 360 px on a fresh phone. The setup line pins the check to 1.0, as DECIDED allows, so this user-visible wrap at 1.15 has no check. F5 measures chart rows only. The cook flagged it for Terry.
+P3 | CLASS=behavior-note | src/storage.ts:475 | A stored empty or all-space value used to read as step 0 (`Number("")` = 0) and now reads as step 2. This is inside the fallback and F3 needs it, but it changes how an existing stored raw value reads.
+P3 | CLASS=test-weakness | scripts/check-text-default.ts:330 | F5's "does not scroll sideways" compares only `documentElement.scrollWidth` to `clientWidth`. Sideways overflow inside an inner scroll container (for example `#sheet-scroll`) would not show there. Only the per-row overhang test against `article.sheet` would catch it, and that test misses an article that grows wider than its container.
+P3 | CLASS=seed-path | scripts/check-text-default.ts:296 | Songs are converted with the app's `songToStored` but written by hand-editing the JSON in `leadSheetsLibraryV2` (`lib.songs`, `lib.lastSongId`). They do not go through the app's own save function, so this is only partly "the real storage path". A wrong shape would surface as an `openSong` timeout, not a false green.
+P3 | CLASS=doc-drift | scripts/check-text-default.ts:290 | The `freshPhone` comment says everything happens "before the app reads them". In fact the app loads `#/songs` with storage empty, the seed is written while the app is running, and then the page reloads. The cook noted this too.
+P3 | CLASS=report-gap | VERIFY.md:77 | The report names the four edited checks and says "+1 -0" for each, but does not quote each one's added line as DONE MEANS asks. The mutation column is a summary table with one sample message per red case, not the raw run output.
+P3 | CLASS=format | package.json:109 | The new entry has one space after the colon; the entries around it use two. Cosmetic only.
 P3 | CLASS=behavior-note | src/storage.ts:760 | An empty or all-space `leadSheetsTextScale` used to read as `Number("") = 0`, step 0 (13.6 px). It now reads as unreadable, step 2, which is what F3 asks for. The app never writes an empty value (`saveTextScaleIndex` writes `String(index)`).
 P3 | CLASS=windows-only | scripts/check-ux-metronome-sheet.ts:149 | On this Windows laptop check:ux-metronome-sheet and check:ux-sheet-controls-save exit 1 on the first chord's x (112.00 against 109.59). With the setup line, each check's entire ok/FAIL output is byte-identical to untouched origin/mls-int-20261113 (17 and 38 lines). Without it, the output differs: the y moves from 199.30 to 220.22. The laptop has no Linux (WSL is not installed), so the Linux deep verify is their exit-0 gate.
 P3 | CLASS=ui-note | scripts/check-song-info.ts:180 | check:song-info I13 shows that at 1.15 the Key / Time / Tempo line of a long meta wraps to two lines at 360 px. The new default is meant to be bigger text, and the setup line pins the check to the old size as the brief allows. F5 measures chart rows only. The report flags this for Terry.
@@ -25,6 +35,16 @@ Assumed wrong and looked for:
   read it as absent after sizing a song, after Clear song sizes and after all 15 built-in songs. M1b turns F1, F4 and F5 red.
 - Storage refused: `readRaw` catches the throw and returns null, which gives step 2.
 - Every changed line in an existing check is named change 1. Four files, `+1 -0` each. Change 2 was not needed.
+
+Exact added line in each edited check:
+- scripts/check-song-info.ts:
+  `await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.getItem("leadSheetsTextScale") ?? localStorage.setItem("leadSheetsTextScale", "1"); } catch {}` });`
+- scripts/check-ux-metronome-sheet.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+- scripts/check-ux-sheet-controls-save.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+- scripts/check-ux-shell-settings.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
 
 Commits (git show --stat):
 - 9f26ee2 test: package.json (+1), scripts/check-text-default.ts (+298). Nothing else.

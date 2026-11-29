@@ -1,4 +1,8 @@
-# song-paste-regression: 2026-11-29: a case for a sparse lyric line with no chord of its own (note, not blocking)
+# song-paste-regression: 2026-11-29: a case for a sparse lyric line with no chord of its own (ANSWERED 2026-11-29 by the self-check fix brief)
+
+**ANSWERED 2026-11-29 by the self-check fix pass 1 brief.** It asks for a case per finding, so the proposed case is now
+check:song-paste R16 (a237ada). R16 fails against the c9e5308 reader on `bare: one section, not a stanza split at Every
+night` and passes at head. Putting `rows.flatMap(pieceRow)` back reds R16 and R17. EDGE-CASES.md EC-32 records it.
 
 Judge pass 2 (P2-1) found that `sparseOf` in src/song-paste.ts wrote a lyric line that opens with a capital and has no
 chord of its own (for example `G / Harbor lamps / burning low / Every night / C / Carry me / home`, with blank lines

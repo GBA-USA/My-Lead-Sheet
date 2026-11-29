@@ -552,7 +552,7 @@ function SongEditor({
               </div>
               {waiting ? (
                 <p className="song-editor-hint" id={ids.pasteHere} ref={pasteHereRef} role="status">
-                  <strong>Paste your sheet into the box.</strong> The app could not read what you copied. Press Ctrl+V in the box, or touch and hold it and choose Paste.
+                  <strong>Paste your sheet into the box.</strong> The app could not read what you copied. Press Ctrl+V, or touch and hold the box.
                 </p>
               ) : null}
               {pasteSummary}
@@ -562,12 +562,12 @@ function SongEditor({
                 className="song-editor-text"
                 aria-describedby={waiting ? `${ids.pasteHere} ${ids.hint}` : ids.hint}
                 // An accent ring, not only a border: the focus ring the browser draws on the box covers a border.
-                style={waiting ? { borderColor: "var(--accent)", outline: "2px solid var(--accent)", outlineOffset: "2px" } : undefined}
+                style={waiting ? { borderColor: "var(--accent)", outline: "2px solid var(--accent)" } : undefined}
                 spellCheck={false}
                 autoCapitalize="off"
                 wrap="off"
                 rows={12}
-                placeholder={waiting ? "Paste your sheet here" : "VERSE 1\nA               E\nHoney, load up your questions"}
+                placeholder={"VERSE 1\nA               E\nHoney, load up your questions"}
                 value={form.chart}
                 onChange={(event) => set("chart")(event.target.value)}
                 onPaste={(event) => {

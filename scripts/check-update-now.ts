@@ -6,7 +6,9 @@
  * in its folder with the other build's, so its open page is really old and a reload really lands on the new one. The
  * server can also cut that phone's network, and counts the requests it gets for build.json.
  *
- * Cases U1 to U23 print `ok   <name>` or `FAIL <name>: <reason>`; the check exits 1 on any FAIL.
+ * Cases U1 to U23 print `ok   <name>` or `FAIL <name>: <reason>`; the check exits 1 on any FAIL. Two moved to faster
+ * checks: U14, the version rule, is check:update-now-rule, and the 120 s limit of the wait behind every Update now is
+ * check:update-now-wait W8. U11 went: check:chordpro-worker W10 proves the old phone's 409 update-app.
  * `UPDATE_NOW_SHOTS=<dir>` writes the 360 px screenshots, light and dark.
  */
 import assert from "node:assert/strict";
@@ -16,7 +18,7 @@ import { connect, type Socket as NetSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import type { Duplex } from "node:stream";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { passwordKey } from "../src/password.ts";
@@ -28,7 +30,6 @@ type Json = Record<string, any>;
 type Reply = { status: number; body: Json };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const MODEL = join(root, "src", "gig-check-in-model.ts");
 const js = (value: unknown) => JSON.stringify(value);
 const PASSWORD = "violet tram 42 lantern";
 const SHAPE = { "X-Song-Shape": "chordpro" };
@@ -38,12 +39,9 @@ const BUILD_ENV = "MLS_BUILD_ID";
 const OLD_ID = "zz-first-version-of-tonight";
 const NEW_ID = "aa-second-version-of-tonight";
 const SHOTS = process.env.UPDATE_NOW_SHOTS ?? "";
-/** How long public/sw.js waits for the network before it opens its cached page; U18's slow network answers later. */
+/** How long public/sw.js waits for the network before it opens its cached page; U18's slow page answers later. */
 const NAVIGATION_WAIT_MS = Number(/const NAVIGATION_WAIT_MS = (\d+);/.exec(readFileSync(join(root, "public", "sw.js"), "utf8"))?.[1]);
 assert.ok(NAVIGATION_WAIT_MS > 0, "public/sw.js still names NAVIGATION_WAIT_MS");
-/** How long Update now waits for the new service worker before it gives up; U21 waits it out. */
-const NEW_WORKER_WAIT_MS = Number(/const NEW_WORKER_WAIT_MS = ([\d_]+);/.exec(readFileSync(join(root, "src", "app-build.ts"), "utf8"))?.[1].replaceAll("_", ""));
-assert.ok(NEW_WORKER_WAIT_MS > 0, "src/app-build.ts still names NEW_WORKER_WAIT_MS");
 const started = Date.now();
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const newGigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
@@ -95,113 +93,6 @@ async function waitFor<T>(what: string, ms: number, probe: () => T | null | unde
   }
 }
 
-// ---- U14, the version rule on its own: 500 seeded rosters against an oracle written from the brief ------------------
-
-function mulberry(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-type Stand = "current" | "needs-update" | "cannot-be-reached";
-type VersionModel = {
-  versionOf: (published: string, builds: readonly (string | null)[]) => Stand;
-  asBuildId: (value: unknown) => string | null;
-  rosterRows: (lineup: string[], sockets: { userId: string; lastBeat: number | null; build?: string | null }[], receipts: never[], now: number) => { userId: string; builds: (string | null)[] }[];
-};
-
-/**
- * The brief's rule, written here on its own: what a phone reported counts as an id only when it is a string of at most
- * 64 characters, else as none. A player needs the update exactly when any phone's id is missing or differs from the
- * published one, and cannot be reached exactly when every phone that differs reported none.
- */
-function oracle(published: string, reported: unknown[]): Stand {
-  let differs = 0;
-  let differsWithId = 0;
-  for (const value of reported) {
-    const id = typeof value === "string" && value.length <= 64 ? value : null;
-    if (id === published) continue;
-    differs += 1;
-    if (id !== null) differsWithId += 1;
-  }
-  if (differs === 0) return "current";
-  return differsWithId === 0 ? "cannot-be-reached" : "needs-update";
-}
-
-const POOL = ["m-version", "a-version", "z-version", "m-version-2", "M-VERSION", "m-versio", "0", "~", "x".repeat(64)];
-const BAD: unknown[] = [7, "x".repeat(65), { id: "m-version" }, true, ["m-version"], null, 0];
-
-function roster(seed: number) {
-  const random = mulberry(seed);
-  const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
-  const published = pick(POOL);
-  const players: unknown[][] = [];
-  for (let p = 0, n = 1 + Math.floor(random() * 6); p < n; p += 1) {
-    const phones: unknown[] = [];
-    for (let k = 0, m = 1 + Math.floor(random() * 3); k < m; k += 1) {
-      const roll = random();
-      phones.push(roll < 0.4 ? published : roll < 0.7 ? pick(POOL.filter((id) => id !== published)) : roll < 0.85 ? undefined : pick(BAD));
-    }
-    players.push(phones);
-  }
-  return { published, players };
-}
-
-async function u14() {
-  let model: Partial<VersionModel>;
-  try {
-    model = (await import(pathToFileURL(MODEL).href)) as Partial<VersionModel>;
-  } catch (error) {
-    throw new Error(`src/gig-check-in-model.ts did not load: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  if (typeof model.versionOf !== "function" || typeof model.asBuildId !== "function") throw new Error("the version rule is not there yet");
-  const { versionOf, asBuildId, rosterRows } = model as VersionModel;
-  let sawHigher = 0;
-  let sawLower = 0;
-  for (let seed = 1; seed <= 500; seed += 1) {
-    const { published, players } = roster(seed);
-    for (const phones of players) {
-      const builds = phones.map((value) => asBuildId(value));
-      const got = versionOf(published, builds);
-      const want = oracle(published, phones);
-      if (got !== want) throw new Error(`seed ${seed}: versionOf(${js(published)}, ${js(builds)}) is ${got} but the rule says ${want} for the phones ${js(phones)}`);
-      for (const id of builds) if (typeof id === "string" && id !== published) id > published ? (sawHigher += 1) : (sawLower += 1);
-    }
-  }
-  assert.ok(sawHigher > 50 && sawLower > 50, `the rosters hold other ids that sort both above and below the published one (${sawHigher} above, ${sawLower} below)`);
-  assert.equal(versionOf("m", ["a"]), "needs-update", "an id that sorts lower needs the update");
-  assert.equal(versionOf("m", ["z"]), "needs-update", "an id that sorts higher needs the update too: ids are never ranked");
-  assert.equal(versionOf("m", ["m", "m"]), "current", "two phones on the published id are current");
-  assert.equal(versionOf("m", ["m", "a"]), "needs-update", "two phones of one player: behind while either is");
-  assert.equal(versionOf("m", ["m", null]), "cannot-be-reached", "the only phone behind reported no id: it cannot be reached");
-  assert.equal(versionOf("m", [null]), "cannot-be-reached", "a phone that reported no id cannot be reached");
-  assert.equal(versionOf("m", ["a", null]), "needs-update", "one reachable phone behind is enough to need the update");
-  assert.equal(asBuildId(7), null, "a number is no id");
-  assert.equal(asBuildId("x".repeat(65)), null, "a 65 character id is no id");
-  assert.equal(asBuildId("x".repeat(64)), "x".repeat(64), "a 64 character id is kept");
-  assert.equal(asBuildId(undefined), null, "a missing id is none");
-  // The roster rule beside it: one entry per fresh socket, so a second phone counts and a quiet one does not.
-  const now = 1_000_000;
-  const rows = rosterRows(
-    ["p1", "p2"],
-    [
-      { userId: "p1", lastBeat: now - 1000, build: "m" },
-      { userId: "p1", lastBeat: null, build: "a" },
-      { userId: "p2", lastBeat: now - 60_000, build: "a" },
-      { userId: "p2", lastBeat: null },
-    ],
-    [],
-    now,
-  );
-  assert.deepEqual(rows.map((row) => [row.userId, row.builds]), [["p1", ["m", "a"]], ["p2", [null]]], "builds holds one entry per fresh socket; a quiet socket's id is left out");
-  assert.equal(versionOf("m", rows[0].builds), "needs-update", "p1's row is behind while either phone is");
-}
-
 // ---- Two real builds ------------------------------------------------------------------------------------------------
 
 const scratch = mkdtempSync(join(tmpdir(), "check-update-now-"));
@@ -249,6 +140,8 @@ const TYPES: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
 };
+/** The paths that answer with the page itself. */
+const PAGE = new Set(["/", "/index.html"]);
 let apiBase = "";
 let appOrigin = "";
 
@@ -257,7 +150,7 @@ type Front = {
   dir: string;
   buildJsonGets: number;
   setOff(off: boolean): void;
-  setSlow(ms: number): void;
+  setSlowPage(ms: number): void;
   setHeld(path: string | null): void;
   setMissing(path: string | null): void;
   close(): Promise<void>;
@@ -265,13 +158,14 @@ type Front = {
 
 /**
  * A phone's site. The Worker lets in one app origin, so the API's Origin is set to it on the way; everything else goes
- * as the browser sent it. Off, the site drops every open connection, the room socket too, and refuses new ones. Slow,
- * every file it serves, build.json and sw.js included, answers that many milliseconds late. A held file gets no answer
+ * as the browser sent it. Off, the site drops every open connection, the room socket too, and refuses new ones. A slow
+ * page, / and /index.html, answers that many milliseconds late: past sw.js's network wait for a navigation, and late for
+ * a new worker's install too, since it precaches index.html. Every other file answers at once. A held file gets no answer
  * until it is let go, so a worker that precaches it cannot finish installing. A missing file answers 404.
  */
 async function front(dir: string): Promise<Front> {
   let off = false;
-  let slow = 0;
+  let slowPage = 0;
   let held: string | null = null;
   let missing: string | null = null;
   const holding: (() => void)[] = [];
@@ -280,8 +174,8 @@ async function front(dir: string): Promise<Front> {
     origin: "",
     dir,
     buildJsonGets: 0,
-    setSlow(ms) {
-      slow = ms;
+    setSlowPage(ms) {
+      slowPage = ms;
     },
     setHeld(path) {
       held = path;
@@ -335,7 +229,7 @@ async function front(dir: string): Promise<Front> {
       }
     };
     if (path === held) holding.push(answer);
-    else if (slow) setTimeout(answer, slow);
+    else if (slowPage && PAGE.has(path)) setTimeout(answer, slowPage);
     else answer();
   });
   server.on("connection", (socket) => {
@@ -402,6 +296,7 @@ const WATCH = `(() => {
   window.WebSocket = Watched;
 })();`;
 
+const MOTION_ALLOWED = [{ name: "prefers-reduced-motion", value: "no-preference" }];
 const blank = mkdtempSync(join(tmpdir(), "check-update-now-blank-"));
 writeFileSync(join(blank, "index.html"), "<!doctype html><title>blank</title>");
 
@@ -412,6 +307,8 @@ async function phonePage(name: string, served: string) {
   const site_ = await front(served);
   await appPage(site);
   await site.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 780, deviceScaleFactor: 2, mobile: true });
+  // A desktop with animations off makes the browser report reduced motion; U12 asks for motion where it is allowed.
+  await site.send("Emulation.setEmulatedMedia", { features: MOTION_ALLOWED });
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
   const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
   const until = (expression: string, what: string, ms = 10000) => waitFor(what, ms, () => evaluate<boolean>(expression));
@@ -542,8 +439,6 @@ const ok = (reply: Reply, what: string) => {
 
 // ---- The run ----------------------------------------------------------------------------------------------------------
 
-await check("U14 the rule, 500 rosters", u14);
-
 const cleanups: (() => Promise<unknown> | unknown)[] = [];
 try {
   const oldBuild = await buildApp(OLD_ID, join(scratch, "old"));
@@ -565,14 +460,17 @@ try {
   const bo = await phonePage("bo", boDir);
   cleanups.push(() => bo.site.close(), () => bo.front.close());
 
-  const ada = await player("Ada Lowe", "adalowe");
-  const leeA = await player("Lee O'Brien", "leeobrien");
-  const boA = await player("Bo Hart", "bohart");
-  const mo = await player("Mo Diaz", "modiaz");
-  const rex = await player("Rex Moon", "rexmoon");
-  const ray = await player("Ray Quill", "rayquill");
-  const kit = await player("Kit Lark", "kitlark");
-  const gus = await player("Gus Vale", "gusvale");
+  // Eight separate accounts, so they sign up side by side.
+  const [ada, leeA, boA, mo, rex, ray, kit, gus] = await Promise.all([
+    player("Ada Lowe", "adalowe"),
+    player("Lee O'Brien", "leeobrien"),
+    player("Bo Hart", "bohart"),
+    player("Mo Diaz", "modiaz"),
+    player("Rex Moon", "rexmoon"),
+    player("Ray Quill", "rayquill"),
+    player("Kit Lark", "kitlark"),
+    player("Gus Vale", "gusvale"),
+  ]);
 
   const SONGS = [
     "{title: Porch Light Waltz}\n{artist: The Late Shift}\n{key: G}\n{tempo: 92}\n[G]Porch light [C]on, the [D]screen door [G]sings",
@@ -631,6 +529,9 @@ try {
     return following(bo);
   });
   await onGigScreen(bo);
+  // A phone that has joined counts as following while it says Syncing, before its room socket has opened and sent the
+  // join. U1 reads that join, so the setup ends once it is sent (about 50 ms later in 3 of 6 probe runs).
+  await waitFor("Bo's page to send its join", 20000, async () => (await bo.reported(gigId)) !== "(no join yet)");
 
   /** The leader's own second phone, a raw socket on the new version: it reads every roster the Room sends Lee. */
   let leeRaw: Sock | null = null;
@@ -643,7 +544,6 @@ try {
     return words.includes(ON_NEW) || words.includes(NEEDS);
   };
   const updateNowOnLee = () => lee.evaluate<boolean>(`!!${lee.buttonIn("Update now", ".update-panel")}`);
-  let boOnNew: unknown = null;
 
   await check("U1 the build id", async () => {
     assert.equal(publishedIn(oldBuild), OLD_ID, "the first build publishes build.json with the id it was built with");
@@ -812,7 +712,7 @@ try {
     await lee.tap("Update now", ".update-panel");
     await waitFor("the prompt again", 10000, async () => (await bo.prompts()) === 1);
     assert.equal(await bo.evaluate<string>(`getComputedStyle(document.querySelector(".update-prompt")).animationName`), "none", "with reduced motion the prompt appears without animation");
-    await bo.site.send("Emulation.setEmulatedMedia", { features: [] });
+    await bo.site.send("Emulation.setEmulatedMedia", { features: MOTION_ALLOWED });
     await lee.shot("leader-update-now");
   });
 
@@ -842,8 +742,7 @@ try {
     await bo.tap("Update now", ".update-prompt");
     await waitFor("Bo's page to reload", 15000, () => bo.reloaded());
     await waitFor("Bo's reloaded page to join the gig with no tap", 20000, async () => (await bo.reported(gigId)) !== "(no join yet)");
-    boOnNew = await bo.reported(gigId);
-    assert.equal(boOnNew, NEW_ID, "the page itself now reports the second build's id");
+    assert.equal(await bo.reported(gigId), NEW_ID, "the page itself now reports the second build's id");
     await waitFor("Bo back in the gig with no tap", 15000, () => following(bo));
     assert.ok(await bo.evaluate<boolean>(`location.hash.startsWith(${js(gigScreen)})`), "on the gig's screen");
     assert.equal(await bo.me(), boA.userId, "still signed in as Bo");
@@ -865,17 +764,6 @@ try {
     assert.ok(!leeRaw!.heard.some((m) => m.kind === "update-refused"), "Lee's ask is taken");
     assert.equal(old.updates(gigId).length, heard, "the Room sends the phone from before no update message");
     await old.close();
-  });
-
-  await check("U11 the safety rule is intact", async () => {
-    assert.equal(boOnNew, NEW_ID, `Bo's phone is on the new version (${js(boOnNew)})`);
-    const first = await boA.call("/api/backup", { since: 0, changes: [{ key: "leadSheetsScrollPercent.u11", kind: "scroll", value: "100", base: 0 }] });
-    assert.equal(first.status, 200, `a backup with the header goes through (${js(first.body)})`);
-    const rowsBefore = ok(await boA.call("/api/backup", { since: 0, changes: [] }), "Bo reads his rows");
-    const refused = await boA.raw("/api/backup", { since: 0, changes: [{ key: "leadSheetsScrollPercent.u11", kind: "scroll", value: "5", base: 1 }] });
-    assert.deepEqual([refused.status, refused.body], [409, { error: "update-app" }], "a backup without the header is still answered 409 update-app");
-    const rowsAfter = ok(await boA.call("/api/backup", { since: 0, changes: [] }), "Bo reads his rows again");
-    assert.deepEqual(rowsAfter.rows, rowsBefore.rows, "the rows in that room are unchanged");
   });
 
   await check("U13 no polling", async () => {
@@ -1047,7 +935,7 @@ try {
     publish(boDir, leeOn === NEW_ID ? newBuild : oldBuild);
     await lee.tap("Update now", ".update-panel");
     await waitFor("Bo's prompt after Lee's tap", 10000, async () => (await bo.prompts()) === 1);
-    bo.front.setSlow(NAVIGATION_WAIT_MS + 500);
+    bo.front.setSlowPage(NAVIGATION_WAIT_MS + 500);
     try {
       await bo.mark();
       await bo.tap("Update now", ".update-prompt");
@@ -1056,7 +944,7 @@ try {
       const now = await bo.reported(gigId);
       assert.equal(now, leeOn, `on a slow network the reload lands on the published version, not back on the one Bo had (${js(boWas)})`);
     } finally {
-      bo.front.setSlow(0);
+      bo.front.setSlowPage(0);
     }
     await waitFor("Bo back in the gig with no tap", 20000, () => following(bo));
     assert.equal(await bo.prompts(), 0, "no prompt on the published version");
@@ -1161,10 +1049,10 @@ try {
     await waitFor("Lee's service worker to hold the version Lee's page runs", 30_000, () => lee.evaluate<boolean>(workerHoldsItsPage));
     assert.ok(await rememberWorker(lee), "Lee's page has an active service worker");
     const other = leeOn === NEW_ID ? oldBuild : newBuild;
+    const spare = precachedSpare(other);
     publish(leeDir, other);
-    lee.front.setHeld(precachedSpare(other));
+    lee.front.setHeld(spare);
     let busy = { words: "", buttons: [] as string[] };
-    let tappedAt = 0;
     try {
       const sockets = await lee.evaluate<number>(`window.__rooms.length`);
       await lee.blink();
@@ -1172,18 +1060,21 @@ try {
       await lee.until(`(document.querySelector(".update-self")?.textContent ?? "").includes(${js(SELF_FIRST)})`, "Update this phone first on Lee's strip", 20000);
       await lee.mark();
       await lee.tap("Reload", ".update-self");
-      tappedAt = Date.now();
       await waitFor("Lee's new service worker to start installing", 20000, () => newWorkerInstalling(lee));
       busy = await boxOf(lee, ".update-self");
       await insideAt360And390(lee, ".update-self");
-      await lee.until(`(document.querySelector(".update-self")?.textContent ?? "").includes(${js(OFFLINE)})`, "the line on Lee's strip once the wait runs out", NEW_WORKER_WAIT_MS + 30_000);
-      const waited = Date.now() - tappedAt;
-      assert.ok(waited >= NEW_WORKER_WAIT_MS - 1000, `the line comes when the ${NEW_WORKER_WAIT_MS / 1000} s wait runs out, not before (${(waited / 1000).toFixed(1)} s)`);
+      // The held file now answers 404, so the new worker never installs and the wait ends here. The wait's own
+      // 120 s limit, reached while a worker still installs, is check:update-now-wait W8: the same outcome, on a fake clock.
+      lee.front.setMissing(spare);
+      lee.front.setHeld(null);
+      await lee.until(`(document.querySelector(".update-self")?.textContent ?? "").includes(${js(OFFLINE)})`, "the line on Lee's strip once the wait gives up", 30_000);
       assert.ok(!(await lee.reloaded()), "Lee's page did not reload onto the old worker");
       assert.deepEqual((await boxOf(lee, ".update-self")).buttons, ["Reload"], "Reload is offered again");
     } finally {
       lee.front.setHeld(null);
+      lee.front.setMissing(null);
     }
+    await lee.evaluate(`navigator.serviceWorker.getRegistration().then((r) => r?.update()).then(() => true, () => false)`);
     await waitFor("Lee's new service worker to take charge once its files arrive", 30000, () => newWorkerInCharge(lee));
     await pause(4000);
     assert.ok(!(await lee.reloaded()), "a wait that gave up never reloads later");
@@ -1238,6 +1129,9 @@ try {
       await waitFor("Lee's new service worker to start installing", 20000, () => newWorkerInstalling(lee));
       leeBusy = await boxOf(lee, ".update-self");
       ok(await ada.call("/api/bands/gig/end", { bandId, gigId }), "Ada ends the gig");
+      // Each phone reads its gig list every 30 s and whenever it comes to the front. Coming to the front now, as the
+      // setup does for Bo, lets them hear of the end without waiting out that poll: the same list, read sooner.
+      for (const page of [bo, lee]) await page.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
       await waitFor("Bo's phone to leave the gig that ended", 30000, async () => !(await following(bo)) && (await bo.prompts()) === 0);
       await waitFor("Lee's phone to leave the gig that ended", 30000, async () => !(await following(lee)) && !(await lee.has(".update-self")));
     } finally {

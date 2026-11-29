@@ -15,6 +15,8 @@ Microsoft Edge (Chromium), `CHROME` pointed at msedge.exe on this laptop.
 | No threshold loosened | 70%, 1.25x and 0–16 px were set before the first run. The one changed number is the H7 wait (20 s to 40 s) before an assert, with the reason in REPORT |
 | Seven named commands green 3x | `.verify-logs/run3b/summary.txt`: build, check:band-chart-room, check:gig-corners, check:stage, check:phone-layout, check:portable, check:one-copy each exit 0 in rounds 1, 2 and 3 |
 
+| Merge head 915013d (base edb0607, PR #146 merged in) | `.verify-logs/run3-merge/summary.txt`: the same seven commands exit 0 in rounds 1, 2 and 3 (band-chart-room 93 ok, gig-corners 24, stage 100, phone-layout 11, one-copy 33, 0 FAIL). With edb0607's bar files, check:band-chart-room has 17 FAIL and exits 1 (`.verify-logs/room-base-edb0607.log`) |
+
 A first round on 7aba272 failed check:portable: a comment in `src/stage-bar.tsx` named the owner. Fixed in 088ef96.
 An earlier 3-round attempt overlapped a stopped run that was still going. In that one, check:gig-corners reported 1 FAIL
 with every case ok: a teardown EPERM deleting the browser profile. The clean run3b, alone on the box, was green all three times.

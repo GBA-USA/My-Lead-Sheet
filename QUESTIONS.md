@@ -1,4 +1,10 @@
-# song-paste-regression: 2026-11-29: R3s reads a wrapped sung line as two lines (BLOCKING, test is wrong)
+# song-paste-regression: 2026-11-29: R3s reads a wrapped sung line as two lines (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** Ruling 5:30 AM ET: YES, apply the proposed test-only fix. Done in b61f16c. R3s now
+compares each drawn section's heading and its whole sung text (`lines.join(" ")` against `said.join(" ")`, on single
+spaces), in the preview, after Save and after a reload. Kept unchanged: `chorded === lines.length`, the no-L.A.-heading
+check, the section count, and the `sameMeaning(storedSong)` deepEqual. That deepEqual already pins B1's stored song as
+the ONE line `Harbor lamps burning low tonight`, so no extra assert was added. See DECISIONS.md.
 
 The cook stopped here, as the brief says to when a committed test is wrong. Tests are in 96a3097. The fix is in b17d849.
 

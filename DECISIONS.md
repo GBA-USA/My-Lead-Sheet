@@ -1,3 +1,13 @@
+# song-paste-regression DECISIONS
+
+## 2026-11-29 5:30 AM ET  -  CoS ruling on R3s
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| R3s | May R3s (`scripts/check-song-paste.ts` SCREEN_CASES[25], DataMuse B1 row) compare whole section text instead of one drawn `.pair` row per sung line? | YES, test-only. For each drawn section compare the heading exactly and `lines.join(" ")` against `said.join(" ")` (single spaces). Keep `chorded === lines.length`, the no-L.A.-heading check, the section count and the `sameMeaning(storedSong)` deepEqual. | The sheet wraps lines past its column count by design (`src/sheet.tsx` `wrapAligned`, `check:fit`), so at 360 px the 32-character B1 line draws as two rows. The stored-song deepEqual still pins it as one line. |
+
+Rejected: shortening the B1 line or fixture (it would hide the wrap), changing sheet.tsx wrapping, weakening any other case, a second parser, touching chordpro.ts. This is the only authorized change to a committed case in this cook. The Opus judge must not treat it as a P0. Applied in b61f16c.
+
 # p4-song-text-size DECISIONS
 
 ## 2026-11-28 5:30 PM ET  -  CoS ruling

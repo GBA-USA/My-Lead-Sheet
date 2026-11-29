@@ -283,7 +283,7 @@ export function MetronomeIcon({ mode }: { mode: MetronomeMode }) {
       <path d={ARM} />
       {mode === "off" ? <path d={STRIKE} /> : null}
       {sound ? <path d={WAVES} /> : null}
-      {indicator ? <circle cx="4.5" cy="9" r="2.6" fill="currentColor" stroke="none" /> : null}
+      {indicator ? <circle className="metronome-lamp" cx="4.5" cy="9" r="2.6" stroke="none" /> : null}
     </svg>
   );
 }

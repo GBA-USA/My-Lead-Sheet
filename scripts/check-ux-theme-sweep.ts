@@ -5,6 +5,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet, setMetronome } from "./metronome-page.ts";
 
 /**
  * U8, the theme sweep (UX-PLAN U8). One case per pass condition, named by its text. The walk visits every route in the
@@ -270,7 +271,7 @@ const dayFromNow = (days: number) => {
 const newGigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 
 /** A place the walk stops: a hash, what shows when it is ready, and an optional `tap`, the element a tap opens a sheet from; the walk waits for it to exist and be enabled before it taps. `lag` is ms each request waits while the stop loads, so a tap that needs the server's answer is not ready when the screen first shows. */
-type Stop = { name: string; hash: string; ready: string; tap?: string; lag?: number; opened?: string; kind?: "band" | "gig" | "stage" | "song" | "settings" };
+type Stop = { name: string; hash: string; ready: string; tap?: string; hold?: boolean; lag?: number; opened?: string; kind?: "band" | "gig" | "stage" | "song" | "settings" };
 const button = (text: string, scope = "document") => `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled)`;
 
 /** The `check:screens` route list as that check writes it. */
@@ -304,6 +305,10 @@ try {
     if (stop.tap) {
       await app.until(`!!(${stop.tap})`, `${stop.name} to be tappable`, 10000);
       await site.evaluate(`(${stop.tap}).click()`);
+      await app.until(stop.opened ?? "true", `${stop.name} to open`, 10000);
+    }
+    if (stop.hold) {
+      await openMetronomeSheet(site);
       await app.until(stop.opened ?? "true", `${stop.name} to open`, 10000);
     }
     await settle(300);
@@ -485,9 +490,9 @@ try {
       const { identifier } = await site.send("Page.addScriptToEvaluateOnNewDocument", { source: batteryAt(level) });
       try {
         await visit(sheet);
-        await site.evaluate(`document.querySelector(".metronome-sheet .metro-pad").click()`);
-        await app.until(`document.querySelector(".metronome-sheet .metro-pad")?.getAttribute("aria-pressed") === "true"`, "the metronome to play", 10000);
         await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+        await app.until(`!document.querySelector(".metronome-sheet")`, "the Metronome sheet to close", 10000);
+        await setMetronome(site, "both");
         await app.until(`!document.querySelector(".metronome-sheet") && !!${pill}?.querySelector(".beat-dot")`, "the beat pill on the card", 10000);
         await site.evaluate(`(() => { const style = document.createElement("style"); style.textContent = ".beat-dot { visibility: visible !important; }"; document.head.append(style); })()`);
         for (const theme of THEMES) {
@@ -529,7 +534,7 @@ try {
       kind: hash === SONG ? "song" : hash === "#/settings" ? "settings" : hash.startsWith("#/gig/") ? "stage" : undefined,
     })),
     { name: "signed out Settings, Sign in sheet", hash: "#/settings", ready: `!!document.querySelector(".settings")`, tap: button("Sign in", `document.querySelector(".settings [role=group][aria-label=Account]")`), opened: `!!document.querySelector(".account-sheet[data-step]")` },
-    { name: "Metronome sheet", hash: SONG, ready: `!!document.querySelector(".metronome-pill")`, tap: `document.querySelector(".metronome-pill")`, opened: `!!document.querySelector(".metronome-sheet")` },
+    { name: "Metronome sheet", hash: SONG, ready: `!!document.querySelector(".metronome-pill")`, hold: true, opened: `!!document.querySelector(".metronome-sheet")` },
     { name: "Scroll sheet", hash: SONG, ready: `!!document.querySelector(".scroll-caret")`, tap: `document.querySelector(".scroll-caret")`, opened: `!!document.querySelector(".bottom-sheet")` },
     { name: "song More menu", hash: SONG, ready: `!!document.querySelector(".shell-header [aria-label=More]")`, tap: `document.querySelector(".shell-header [aria-label=More]")`, opened: `!!document.querySelector("[role=menu]")` },
   ];

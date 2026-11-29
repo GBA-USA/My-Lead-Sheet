@@ -83,3 +83,7 @@
 .metronome-icon {
   flex: none;
 }
+
+.metronome-icon .metronome-lamp {
+  fill: var(--danger-solid);
+}

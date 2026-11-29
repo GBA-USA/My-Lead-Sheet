@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
 /** Set SHOTS to a folder to save the chooser, the teach bar and the tempo sheet at phone size. */
 const shots = process.env.SHOTS;
@@ -77,7 +78,8 @@ try {
 
   check(await click("Done"), "Done");
   await settle();
-  check(await site.evaluate<boolean>(`(() => { const el = document.querySelector(".controls .metronome-pill"); el?.click(); return !!el; })()`), "the Metronome pill is back after Done");
+  check(await site.evaluate<boolean>(`!!document.querySelector(".controls .metronome-pill")`), "the Metronome pill is back after Done");
+  await openMetronomeSheet(site);
   await settle();
   const sheetBpm = await site.evaluate<string>(`document.querySelector("[role=dialog] input[aria-label='Metronome speed in bpm']")?.value ?? ""`);
   check(sheetBpm === "117", `the Metronome sheet holds the 117 typed in the take bar (${sheetBpm})`);

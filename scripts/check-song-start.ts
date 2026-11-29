@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { appPage } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
 /**
  * Song start panel: a sheet with no words shows one panel with the three ways to finish it: web search, paste what
@@ -430,7 +431,7 @@ if (site) {
       await s.evaluate(`${chip76}.click()`);
       await app.until(`(document.querySelector(".sheet .meta")?.textContent ?? "").includes("76")`, "sheet updates to 76 bpm");
       // Check metronome follows to 76
-      await s.evaluate(`document.querySelector(".controls .metronome-pill").click()`);
+      await openMetronomeSheet(s);
       await app.until(`!!document.querySelector('input[aria-label="Metronome speed in bpm"]')`, "metronome sheet opens");
       const metroBpm = await s.evaluate<string>(`document.querySelector('input[aria-label="Metronome speed in bpm"]').value`);
       assert.equal(metroBpm, "76", "metronome updated to 76");

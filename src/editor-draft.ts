@@ -58,11 +58,17 @@ export function useKeptEdit(owner: Owner, ref: SongRef | null, edit: KeptEdit | 
   const mine = useRef(start);
   const [unkept, setUnkept] = useState<Unkept>(null);
   const key = ref == null ? null : keyOf(owner, ref);
+  /**
+   * The key this editor's change belongs to: the owner it opened for, or the first one named after an unnamed start.
+   * If the account changes while Edit is open, the change is never written under the new owner's key.
+   */
+  const home = useRef(key);
   const raw = edit ? JSON.stringify(edit) : null;
 
   useEffect(() => {
     if (ref == null) return;
-    if (key === null) return setUnkept(raw ? "not-kept" : null);
+    if (home.current === null && mine.current === null) home.current = key;
+    if (key === null || key !== home.current) return setUnkept(raw ? "not-kept" : null);
     const now = readRaw(key);
     if (now !== null && now !== mine.current) return setUnkept(raw ? "other-tab" : null);
     if (raw === null) {
@@ -87,7 +93,8 @@ export function useKeptEdit(owner: Owner, ref: SongRef | null, edit: KeptEdit | 
   }, [unkept]);
 
   const drop = () => {
-    if (key !== null && mine.current !== null && readRaw(key) === mine.current) removeRaw(key);
+    const at = home.current;
+    if (at !== null && mine.current !== null && readRaw(at) === mine.current) removeRaw(at);
     mine.current = null;
     setUnkept(null);
   };

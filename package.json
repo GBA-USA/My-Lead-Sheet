@@ -99,6 +99,8 @@
                     "check:text-default": "node --experimental-strip-types scripts/check-text-default.ts",
                     "check:time":  "node --experimental-strip-types scripts/check-time.ts",
                     "check:update-now":  "tsc -p worker && node --experimental-strip-types scripts/check-update-now.ts",
+                    "check:update-now-rule":  "node --experimental-strip-types scripts/check-update-now-rule.ts",
+                    "check:update-now-wait":  "node --experimental-strip-types scripts/check-update-now-wait.ts",
                     "check:ux-band-page":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-ux-band-page.ts",
                     "check:ux-band-status":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-ux-band-status.ts",
                     "check:ux-chat-rooms":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-ux-chat-rooms.ts",

@@ -826,6 +826,240 @@ await check("14c. the same chart with no fact line gives no title and no artist,
   assert.deepEqual(headings(pasted.chart), ["Verse 1", "Chorus", "Verse 2", "Chorus"], "the chart keeps its four sections");
 });
 
+// Cases R1 on: the editor's own paste path, then save and reload, as the phone stores a song. `takePaste` in
+// src/song-editor.tsx calls `readPaste(raw)` with the default capo view, and the box shows `pasted.chart` unless it is
+// empty, when the box keeps the raw text. Save stores `ownSong` of `parseSheet(box)` as `{ id, chordpro }`, and a
+// reload reads it back through `normalizeChordPro` and `chordProToSong`. Every chart here is made up.
+
+type StoredBack = { title: string; artist: string; body: Section[] };
+type LiveModule = {
+  ownSong: (meta: { title: string; artist: string; keyRoot: string; keyMode: string; tempo: number | null; timeSignature: string }, sections: Section[]) => Record<string, unknown>;
+  songToChordPro: (song: Record<string, unknown>) => string;
+  normalizeChordPro: (text: string) => string;
+  chordProToSong: (text: string) => StoredBack;
+};
+const liveMod = await load<LiveModule>(`export { ownSong } from "./src/song-text.ts"; export { songToChordPro, normalizeChordPro, chordProToSong } from "./src/chordpro.ts";`, "src/song-text.ts and src/chordpro.ts");
+const live = (): LiveModule => {
+  assert.ok(liveMod, "src/chordpro.ts loaded");
+  return liveMod;
+};
+
+type LivePaste = { pasted: Pasted; box: string; shown: Section[]; stored: StoredBack; reloaded: Section[] };
+/** One paste through the editor's path, Save and a reload. `typed` is a title the player typed before the paste. */
+function livePaste(raw: string, typed = ""): LivePaste {
+  const pasted = paste().readPaste(raw);
+  const box = pasted.chart.trim() ? pasted.chart : raw;
+  const shown = sections(box);
+  const title = typed || pasted.facts.title || "";
+  const song = live().ownSong(
+    { title, artist: pasted.facts.artist ?? "", keyRoot: pasted.facts.keyRoot ?? "C", keyMode: pasted.facts.keyMode ?? "major", tempo: pasted.facts.tempo ?? null, timeSignature: pasted.facts.timeSignature ?? "" },
+    shown,
+  );
+  const record = JSON.parse(JSON.stringify({ id: 1, chordpro: live().songToChordPro(song) })) as { chordpro: string };
+  const stored = live().chordProToSong(live().normalizeChordPro(record.chordpro));
+  return { pasted, box, shown, stored, reloaded: stored.body };
+}
+/** What the player reads in each section: its heading, its sung lines whole, the chords over each, and where they sit. */
+const reading = (all: Section[]) => all.map((section) => ({ heading: section.heading, said: said(section), chords: sung(section).map(tokens), places: places(rowsOf(section)) }));
+/** A fixture with CRLF line ends, a no-break space for every space and after every line, or a tab after every line. */
+const variants = (text: string): [string, string][] => [
+  ["CRLF", text.replace(/\n/g, "\r\n")],
+  ["no-break spaces", text.split("\n").map((line) => (line ? `${line.replace(/ /g, " ")} ` : line)).join("\n")],
+  ["tabs", text.split("\n").map((line) => (line ? `${line}\t` : line)).join("\n")],
+];
+/** Both readings, before Save and after a reload, are `want`. */
+const readsBoth = (got: LivePaste, want: ReturnType<typeof reading>, what: string) => {
+  assert.deepEqual(reading(got.shown), want, `${what}: the preview (${js(got.box)})`);
+  assert.deepEqual(reading(got.reloaded), want, `${what}: after Save and a reload (${js(got.reloaded)})`);
+};
+
+const APP_COPY = fixture("app-one-token.txt");
+const B1 = fixture("datamuse-b1-sparse.txt");
+const B2 = fixture("datamuse-b2-labels.txt");
+const B3 = fixture("datamuse-b3-title.txt");
+const APP_COPY_READS = [
+  { heading: "Verse 1", said: ["Lanterns on the water", "L.A. nights go by"], chords: [["G", "C"], ["G", "D"]], places: places([{ chords: chordRow([["G", 0], ["C", 16]]), lyrics: "Lanterns on the water" }, { chords: chordRow([["G", 0], ["D", 5]]), lyrics: "L.A. nights go by" }]) },
+  { heading: "Verse 2", said: ["Carry me home tonight"], chords: [["G", "C", "D"]], places: places([{ chords: chordRow([["G", 0], ["C", 9], ["D", 14]]), lyrics: "Carry me home tonight" }]) },
+];
+const B1_READS = [{ heading: "Verse 1", said: ["Harbor lamps burning low tonight"], chords: [["G", "C", "D"]], places: places([{ chords: chordRow([["G", 0], ["C", 13], ["D", 25]]), lyrics: "Harbor lamps burning low tonight" }]) }];
+const B2_READS = [
+  { heading: "VERSE 1", said: ["Lanterns on the water", "L.A. nights"], chords: [["G", "C"], ["G", "D"]], places: places([{ chords: chordRow([["G", 0], ["C", 16]]), lyrics: "Lanterns on the water" }, { chords: chordRow([["G", 0], ["D", 5]]), lyrics: "L.A. nights" }]) },
+  { heading: "VERSE 2", said: ["Paper boats drifting"], chords: [["G", "C"]], places: places([{ chords: chordRow([["G", 0], ["C", 12]]), lyrics: "Paper boats drifting" }]) },
+  { heading: "CHORUS", said: ["Carry me home"], chords: [["D", "G"]], places: places([{ chords: chordRow([["D", 0], ["G", 9]]), lyrics: "Carry me home" }]) },
+];
+
+await check("R1. the official phone fixture tiny-dancer-ug-phone.txt, unchanged, keeps Blue jean baby, L.A. lady, and seamstress for the band under their chords in its four sections through the editor's paste, Save and a reload", () => {
+  const copy = fixture("tiny-dancer-ug-phone.txt");
+  assert.equal(createHash("sha256").update(copy).digest("hex"), "37f328d94a3cefb059802819cc4a37b53557682e6b4de6d4d9b35218a25b1d18", "the fixture is the paste as the phone gave it, unchanged");
+  const got = livePaste(copy);
+  const first: Row[] = [
+    { chords: chordRow([["C", 0], ["F", 10]]), lyrics: "Blue jean baby," },
+    { chords: chordRow([["C", 0], ["F", 5]]), lyrics: "L.A. lady," },
+    { chords: chordRow([["C", 0], ["F", 19], ["F", 24], ["G", 26]]), lyrics: "seamstress for the band" },
+  ];
+  for (const [when, all] of [["the preview", got.shown], ["after Save and a reload", got.reloaded]] as const) {
+    assert.deepEqual(all.map((section) => section.heading.toUpperCase()), ["VERSE 1", "VERSE 2", "PRE-CHORUS", "CHORUS"], `${when}: the four sections (${js(all.map((section) => section.heading))})`);
+    assert.deepEqual(said(all[0]).slice(0, 3), ["Blue jean baby,", "L.A. lady,", "seamstress for the band"], `${when}: the first sung lines whole (${js(said(all[0]))})`);
+    assert.deepEqual(sung(all[0]).slice(0, 3).map(tokens), [["C", "F"], ["C", "F"], ["C", "F", "F", "G"]], `${when}: under their chords`);
+    assert.deepEqual(places(rowsOf(all[0]).slice(0, 3)), places(first), `${when}: each chord over its word`);
+    for (const verse of all.slice(0, 2)) for (const line of sung(verse)) assert.ok((line.lyrics?.trim().split(/\s+/).length ?? 0) >= 2, `${when}: no line is one piece of a line (${js(line)})`);
+  }
+  assert.deepEqual(reading(got.reloaded), reading(got.shown), "the reload reads as the preview did");
+});
+
+await check("R2. the official phone fixture sweet-home-shape-ug-phone.txt keeps its title and artist, whole stanzas and no site lines through the editor's paste, Save and a reload", () => {
+  const got = livePaste(fixture("sweet-home-shape-ug-phone.txt"));
+  assert.deepEqual([got.stored.title, got.stored.artist], ["Porch Light Carolina", "The Hollow Pines"], `the title and artist are stored (${js([got.stored.title, got.stored.artist])})`);
+  const all = got.reloaded;
+  assert.deepEqual(all.map((section) => section.heading), ["INTRO", "VERSE 1", "CHORUS"], `the page's three sections after a reload (${js(all.map((section) => section.heading))})`);
+  assert.deepEqual(said(all[1]), ["Porch light burning on the hill,", "A screen door singing in the wind", "Mama hums in Carolina tonight", "Leave the porch light on"], `each stanza line whole after a reload (${js(said(all[1]))})`);
+  assert.deepEqual(said(all[2]), ["Carolina,", "keep it burning", "Till I come home", "Porch light, porch light on"], "the chorus lines after a reload");
+  const words = text().sectionsToText(all);
+  assert.ok(!CHROME_WORDS.test(words), `no site line is stored (${js(words.slice(0, 200))})`);
+  assert.deepEqual(reading(got.reloaded), reading(got.shown), "the reload reads as the preview did");
+});
+
+await check("R3. an app copy of one word or chord a line, blank lines between and no column spaces, joins into whole lyric lines under their chords, with no section per word and no L.A. heading, before Save and after a reload, for LF, CRLF, no-break spaces and tabs", () => {
+  const got = livePaste(APP_COPY);
+  assert.ok(!headings(got.box).includes("L.A."), `L.A. is no heading (${js(headings(got.box))})`);
+  assert.ok(headings(got.box).length <= 2, `no section per word (${headings(got.box).length} sections)`);
+  readsBoth(got, APP_COPY_READS, "LF");
+  for (const [what, text] of variants(APP_COPY)) {
+    const other = livePaste(text);
+    assert.equal(other.box, got.box, `${what}: the box shows what the LF paste shows (${js(other.box)})`);
+    readsBoth(other, APP_COPY_READS, what);
+  }
+  assert.equal(paste().readPaste(got.box).chart, got.box, "the joined chart reads back as itself");
+});
+
+await check("R4. a paste of typed chord-over-lyric rows and a stanza of one word or chord a line keeps the typed rows as typed and joins the stanza, after Save and a reload", () => {
+  const typed = ["[Verse 1]", chordRow([["G", 0], ["C", 12]]), "Paper boats on the river", chordRow([["D", 0], ["G", 12]]), "Rain on the window pane"];
+  const stanza = ["[Chorus]", "D", "", "Float", "", "away,", "", "G", "", "float", "", "away"];
+  const got = livePaste([...typed, "", ...stanza].join("\n"));
+  const want = [
+    // The typed rows as typed; the heading only takes the library's style, as every paste's does.
+    ...reading(sections(typed.join("\n"))).map((section) => ({ ...section, heading: section.heading.toUpperCase() })),
+    { heading: "CHORUS", said: ["Float away, float away"], chords: [["D", "G"]], places: places([{ chords: chordRow([["D", 0], ["G", 12]]), lyrics: "Float away, float away" }]) },
+  ];
+  readsBoth(got, want, "the mixed paste");
+});
+
+await check("R5. a typed chart of one chord over each short line (the 12f and 12p shapes) stays as typed after Save and a reload", () => {
+  const row = chordRow([["G", 0], ["C", 12]]);
+  for (const typed of [
+    ["G", "Oh yeah", "C", "Oh no", "", "D", "Hey there", "G", "Go now"],
+    ["Verse 1", row, "Amazing grace how sweet", "D", " ", "Verse 2", row, "That saved a wretch", "D", " ", "Chorus", chordRow([["C", 0], ["G", 9]]), "I once was lost"],
+    ["Verse 1", row, "Amazing grace how sweet", "D", " ", "G", "Was blind but now I see", "D", " ", "G", "Was lost but now am found"],
+  ]) {
+    const chart = typed.join("\n");
+    const got = livePaste(chart);
+    const upper = (all: ReturnType<typeof reading>) => all.map((section) => ({ ...section, heading: section.heading.toUpperCase() }));
+    const want = upper(reading(sections(chart)));
+    assert.deepEqual(upper(reading(got.shown)), want, `${js(typed.slice(0, 3))}: the preview keeps every line and chord as typed (${js(got.box)})`);
+    assert.deepEqual(upper(reading(got.reloaded)), want, `${js(typed.slice(0, 3))}: and so does the song after Save and a reload`);
+  }
+});
+
+await check("R6. an empty paste and a paste of site lines alone fill no chart, give no facts and throw nothing", () => {
+  for (const raw of ["", "   \n\n", ["3.4/5 · 2 votes", "Login to add to songbook", "Tabbed by Nobody Real"].join("\n")]) {
+    const got = livePaste(raw);
+    assert.equal(got.pasted.chart.trim(), "", `no chart for ${js(raw)} (${js(got.pasted.chart)})`);
+    assert.deepEqual(got.pasted.facts, {}, `no facts for ${js(raw)}`);
+  }
+});
+
+await check("R7. these cases load readPaste from src/song-paste.ts, the module the editor's paste and Import files call, and the check holds no parser of its own", () => {
+  const source = (path: string) => readFileSync(join(root, ...path.split("/")), "utf8");
+  const editor = source("src/song-editor.tsx");
+  assert.match(editor, /import \{[^}]*\breadPaste\b[^}]*\} from "\.\/song-paste"/, "the editor imports readPaste from song-paste");
+  assert.match(editor, /const takePaste = \(raw: string, before: string\) => \{\s*const pasted = readPaste\(raw\);/, "takePaste reads the paste with readPaste(raw)");
+  assert.match(source("src/song-import.ts"), /const \{ facts, chart \} = readPaste\(extracted\.text\);/, "Import files reads each file with readPaste");
+  const self = source("scripts/check-song-paste.ts");
+  const own = new RegExp(["function\\s+readPaste\\b", "\\breadPaste\\s*=\\s*(?:\\(|function)"].join("|"));
+  assert.ok(!own.test(self), "this check defines no readPaste of its own");
+  assert.ok(self.includes(["export * from", '"./src/song-paste.ts"'].join(" ")), "and bundles src/song-paste.ts itself");
+});
+
+await check("R8. a title line at the top fills the title: the chord page's Lantern Road Chords by The Made Up Band, a plain Lantern Road, and Title: Lantern Road, through Save and a reload; a sung first line is no title", () => {
+  for (const [form, raw] of [
+    ["a chord page's title line", CHROME],
+    ["a plain title line", `Lantern Road\n\n${BARE}`],
+    ["a Title: line", `Title: Lantern Road\n${BARE}`],
+  ] as const) {
+    const got = livePaste(raw);
+    assert.equal(got.pasted.facts.title, "Lantern Road", `${form}: the title (${js(got.pasted.facts)})`);
+    assert.equal(got.stored.title, "Lantern Road", `${form}: stored and read back`);
+    assert.ok(!sections(got.box).some((section) => section.heading.includes("Lantern Road") || said(section).includes("Lantern Road")), `${form}: the title line is no heading and no sung line (${js(got.box)})`);
+  }
+  for (const [form, raw] of [
+    ["words alone", ["Lantern road is winding slow", "", "Boots are wet and the wind is low"].join("\n")],
+    ["a sung line right over the first chord row", ["Lantern road is winding slow", chordRow([["G", 0], ["C", 14]]), "Boots are wet and the wind is low"].join("\n")],
+    ["a sung line that runs on", ["Lantern road is winding,", "", chordRow([["G", 0], ["C", 14]]), "Boots are wet and the wind is low"].join("\n")],
+    ["the same chart with no title line", BARE],
+  ] as const) {
+    assert.equal(livePaste(raw).pasted.facts.title, undefined, `${form}: no title (${js(livePaste(raw).pasted.facts)})`);
+  }
+});
+
+await check("R9. a ChordPro {title:} and {t:} tag give the title, and win over a page's title line, through Save and a reload", () => {
+  const chart = ["{start_of_verse}", "[G]Lantern road is [C]winding slow", "{end_of_verse}"].join("\n");
+  for (const [form, raw, want] of [
+    ["{title:}", `{title: Small Hours}\n${chart}`, "Small Hours"],
+    ["{t:}", `{t: Small Hours}\n${chart}`, "Small Hours"],
+    ["{t:} over a title line", `{t: Small Hours}\nLantern Road\n\n${BARE}`, "Small Hours"],
+    ["{title:} under a chord page title line", `Lantern Road Chords\n{title: Small Hours}\n\n${BARE}`, "Small Hours"],
+  ] as const) {
+    const got = livePaste(raw);
+    assert.equal(got.pasted.facts.title, want, `${form}: the tag's title (${js(got.pasted.facts)})`);
+    assert.equal(got.stored.title, want, `${form}: stored and read back`);
+  }
+});
+
+await check("R13. DataMuse B1: a chord alone or one or two words a line, blank lines between, joins into whole lyric lines under their chords, with no six verse-per-fragment sections, before Save and after a reload, for LF, CRLF, no-break spaces and tabs", () => {
+  const got = livePaste(B1);
+  assert.ok(sections(got.box).length < 6, `not one section per fragment (${js(headings(got.box))})`);
+  assert.ok(rowsOf(sections(got.box)[0]).some((row) => row.lyrics?.trim()), `a chord sits over a lyric word (${js(got.box)})`);
+  readsBoth(got, B1_READS, "LF");
+  for (const [what, text] of variants(B1)) {
+    const other = livePaste(text);
+    assert.equal(other.box, got.box, `${what}: the box shows what the LF paste shows (${js(other.box)})`);
+    readsBoth(other, B1_READS, what);
+  }
+  assert.equal(paste().readPaste(got.box).chart, got.box, "the joined chart reads back as itself");
+});
+
+await check("R14. DataMuse B2: a bare VERSE, a split VERSE then 2:, and a bare CHORUS give the real VERSE 1, VERSE 2 and CHORUS with their lines, no 2 heading and L.A. sung, before Save and after a reload", () => {
+  for (const [form, raw] of [
+    ["as pasted", B2],
+    ["with a blank line inside the split label", B2.replace("VERSE\n2:", "VERSE\n\n2:")],
+    ["CRLF", B2.replace(/\n/g, "\r\n")],
+  ] as const) {
+    const got = livePaste(raw);
+    const all = sections(got.box);
+    assert.ok(!all.some((section) => section.heading === "2" || section.heading === "L.A."), `${form}: no 2 and no L.A. heading (${js(all.map((section) => section.heading))})`);
+    assert.ok(all.every((section) => section.lines.length > 0), `${form}: no heading stands alone (${js(all.map((section) => [section.heading, section.lines.length]))})`);
+    readsBoth(got, B2_READS, form);
+  }
+});
+
+await check("R15. DataMuse B3: a stray title line over a typed chart gives the title, Harbor Lights or Title: Harbor Lights, and no heading or sung line of it, through Save and a reload", () => {
+  const typed = B3.split("\n").slice(2).join("\n");
+  const noHeadings = typed.replace("[Verse 1]\n", "").replace("\n[Chorus]", "");
+  for (const [form, raw] of [
+    ["Harbor Lights", B3],
+    ["Title: Harbor Lights", B3.replace("Harbor Lights\n", "Title: Harbor Lights\n")],
+    ["over a chart with no headings", `Harbor Lights\n\n${noHeadings}`],
+  ] as const) {
+    const got = livePaste(raw);
+    assert.equal(got.pasted.facts.title, "Harbor Lights", `${form}: the title (${js(got.pasted.facts)} ${js(got.pasted.leftOut)})`);
+    assert.equal(got.stored.title, "Harbor Lights", `${form}: stored and read back`);
+    for (const all of [got.shown, got.reloaded]) {
+      assert.ok(!all.some((section) => /harbor lights$/i.test(section.heading) || said(section).includes("Harbor Lights")), `${form}: no heading or sung line of the title (${js(all.map((section) => [section.heading, said(section)]))})`);
+    }
+    assert.deepEqual(reading(got.reloaded).map((section) => section.said), reading(sections(form === "over a chart with no headings" ? noHeadings : typed)).map((section) => section.said), `${form}: the chart's own lines`);
+  }
+});
+
 // Screen cases.
 
 /** A chord chart as a site shows it: site lines, header facts, tab, and two odd spellings. */
@@ -885,6 +1119,13 @@ const SCREEN_CASES = [
   "34. the details fold, a guess, Add a title and Try again are at least 44 px tall and not clipped at 360 px and 390 px",
   "35. a title typed after a bare paste keeps the details open under the player, and the guess, which was for a song with no title, goes",
   "36. a guess tapped for a song with a typed title fills the artist and leaves the title; a title changed after the tap stores no catalog length",
+  "R1s. at 360 px, the official phone fixture pasted with Paste a sheet shows Blue jean baby, L.A. lady, and seamstress for the band under their chords in its four sections, in the preview, after Save and after a reload",
+  "R3s. at 360 px, an app copy of one word or chord a line and DataMuse B1, pasted with Paste a sheet and into the empty chart box, show whole lyric lines under their chords, no L.A. heading and no section per fragment, in the preview, after Save and after a reload",
+  "R14s. at 360 px, DataMuse B2 pasted with Paste a sheet and into the empty chart box shows VERSE 1, VERSE 2 and CHORUS with their lines and no 2 heading, after Save and after a reload; Use it as pasted puts the paste's own words in the box and its preview draws no 2 and no heading alone",
+  "R8s. at 360 px, a title line at the top (Lantern Road Chords by The Made Up Band, Lantern Road, Title: Lantern Road, and DataMuse B3's Harbor Lights in the chart box too) fills the Title field, which the player can edit, and Save and a reload keep it",
+  "R9s. at 360 px, a ChordPro {title:} tag pasted with Paste a sheet and a {t:} tag pasted into the chart box fill the Title field, a tag wins over a page title line, and Save and a reload keep it",
+  "R11s. at 360 px, a sheet with no title line and no tag leaves the Title field blank, and Save says Add a title and stores nothing",
+  "R12s. at 360 px, a title the player typed on New song stays through a paste with another title line, and through a chart-box paste with a {title} tag, after Save and after a reload",
 ];
 
 const RECORDING_SEARCH = "https://musicbrainz.org/ws/2/recording";
@@ -1616,6 +1857,238 @@ if (site) {
       const saved = (await kept()).find((song) => song.title === "Lantern Road Again");
       assert.ok(saved, "the song saves under the changed title");
       assert.deepEqual([saved.artist, saved.officialRuntimeSec], ["The Made Up Band", null], "with the artist the player took, and no length from a guess whose title they changed");
+    });
+
+    // Cases R1s on: the paste on a 360 px screen, then Save and a reload, as the player does it.
+    type Shown = { heading: string; lines: string[]; chorded: number };
+    /** Each drawn section in `scope`: its heading, its sung lines, and how many of its rows hold chords over words. */
+    const drawnSections = (scope: string) =>
+      s.evaluate<Shown[]>(`[...document.querySelectorAll(${js(`${scope} .chart .chart-section`)})].map((section) => ({
+        heading: section.querySelector(".chart-heading")?.textContent.trim() ?? "",
+        lines: [...section.querySelectorAll(".lyrics, .lyric-only")].map((el) => el.textContent.trim().replace(/\\s+/g, " ")),
+        chorded: [...section.querySelectorAll(".pair")].filter((pair) => pair.querySelector(".lyrics")?.textContent.trim() && pair.querySelector(".chords")?.textContent.trim()).length,
+      }))`);
+    type Way = "Paste a sheet" | "the empty chart box";
+    const WAYS: Way[] = ["Paste a sheet", "the empty chart box"];
+    const pasteBy = async (way: Way, raw: string) => {
+      if (way === "Paste a sheet") await pasteTap(raw);
+      else assert.equal(await keyboard(raw), true, "the app takes a paste into the empty chart box");
+      await app.until(`document.querySelectorAll(".song-editor-preview .chart .chart-section").length >= 1`, `the preview after a paste with ${way}`);
+      await sleep(200);
+    };
+    /** Save on a new song, past You already have when an earlier case saved the same title, and the new song's id. */
+    const saveNew = async () => {
+      await tap("Save");
+      await sleep(300);
+      if (await s.evaluate<boolean>(`!!${editor} && !!${button("Add anyway")}`)) await tap("Add anyway");
+      await savedPage();
+      const id = Number(/^#\/song\/(\d+)/.exec(await s.evaluate<string>(`location.hash`))?.[1]);
+      assert.ok(id > 0, "the saved song's id");
+      return id;
+    };
+    /** A reload of the app (on My Songs, where the library shows), then the saved song's page, which shows `title`. */
+    const reloadOn = async (id: number, title: string) => {
+      await s.evaluate(`location.hash = "#/songs"`);
+      await s.send("Page.reload");
+      await app.library();
+      await app.until(`!!${addButton}`, "+ Add a song after a reload", 15000);
+      await s.evaluate(`location.hash = "#/song/${id}"`);
+      await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(title)} && !!document.querySelector(".sheet .chart .chart-section")`, `${title} after a reload`, 15000);
+    };
+    /** The Title field of Edit song on the open song, then Cancel. */
+    const editedTitle = async () => {
+      await s.evaluate(`document.querySelector('.shell-header [aria-label="More"]').click()`);
+      await app.until(`!!document.querySelector("[role=menu]")`, "the More menu");
+      await app.click("Edit", `document.querySelector("[role=menu]")`);
+      await app.until(`!!${editor}`, "Edit song");
+      const title = await value("Title");
+      await tap("Cancel");
+      await app.until(`!${editor}`, "Edit song closed");
+      return title;
+    };
+    const storedSong = async (id: number) => {
+      const song = (await stored()).find((each) => each.id === id);
+      assert.ok(song, `song ${id} is stored`);
+      return song;
+    };
+    /** Each section's heading and sung lines, as `reading` gives them. */
+    const headsAndLines = (want: { heading: string; said: (string | undefined)[] }[]) => want.map((section) => ({ heading: section.heading, lines: section.said }));
+    const asDrawn = (all: Shown[]) => all.map((section) => ({ heading: section.heading, lines: section.lines }));
+    const sameMeaning = (all: Section[]) => all.map((section) => ({ heading: section.heading, said: said(section), chords: sung(section).map(tokens), places: places(rowsOf(section)) }));
+
+    await check(SCREEN_CASES[24], async () => {
+      await phone(360);
+      await catalog("none");
+      await openNew();
+      await pasteBy("Paste a sheet", fixture("tiny-dancer-ug-phone.txt"));
+      const shows = async (scope: string, when: string) => {
+        const all = await drawnSections(scope);
+        assert.deepEqual(all.map((section) => section.heading.toUpperCase()), ["VERSE 1", "VERSE 2", "PRE-CHORUS", "CHORUS"], `${when}: the four sections (${js(all.map((section) => section.heading))})`);
+        assert.deepEqual(all[0].lines.slice(0, 3), ["Blue jean baby,", "L.A. lady,", "seamstress for the band"], `${when}: the first lyric lines whole (${js(all[0].lines.slice(0, 6))})`);
+        assert.ok(all[0].chorded >= 10, `${when}: the verse's lines are under their chords (${all[0].chorded})`);
+        const rows = (await drawn(scope)).slice(0, 3);
+        assert.deepEqual(rows.map((row) => row.chords.trim().split(/\s+/)), [["C", "F"], ["C", "F"], ["C", "F", "F", "G"]], `${when}: each under its own chords (${js(rows)})`);
+      };
+      await shows(".song-editor-preview", "the preview");
+      await fill("Title", "Phone Copy Pin");
+      const id = await saveNew();
+      await shows(".sheet", "after Save");
+      await reloadOn(id, "Phone Copy Pin");
+      await shows(".sheet", "after a reload");
+      const song = await storedSong(id);
+      assert.deepEqual(said(song.body[0]).slice(0, 3), ["Blue jean baby,", "L.A. lady,", "seamstress for the band"], "the stored song holds the lines whole");
+    });
+
+    await check(SCREEN_CASES[25], async () => {
+      await phone(360);
+      await catalog("none");
+      for (const [name, raw, want] of [
+        ["the app copy", APP_COPY, APP_COPY_READS],
+        ["DataMuse B1", B1, B1_READS],
+      ] as const) {
+        for (const way of WAYS) {
+          await openNew();
+          await pasteBy(way, raw);
+          const what = `${name} by ${way}`;
+          const preview = await drawnSections(".song-editor-preview");
+          assert.ok(!preview.some((section) => section.heading === "L.A."), `${what}: no L.A. heading (${js(preview.map((section) => section.heading))})`);
+          assert.ok(preview.length <= want.length, `${what}: no section per fragment (${preview.length} sections)`);
+          assert.deepEqual(asDrawn(preview), headsAndLines(want), `${what}: the preview's whole lines`);
+          assert.ok(preview.every((section) => section.chorded === section.lines.length), `${what}: every line under its chords (${js(preview)})`);
+          const title = `${name} ${way}`;
+          await fill("Title", title);
+          const id = await saveNew();
+          assert.deepEqual(asDrawn(await drawnSections(".sheet")), headsAndLines(want), `${what}: the sheet after Save`);
+          await reloadOn(id, title);
+          assert.deepEqual(asDrawn(await drawnSections(".sheet")), headsAndLines(want), `${what}: the sheet after a reload`);
+          assert.deepEqual(sameMeaning((await storedSong(id)).body), want, `${what}: the stored song, chords over their words`);
+        }
+      }
+    });
+
+    await check(SCREEN_CASES[26], async () => {
+      await phone(360);
+      await catalog("none");
+      const noLoneLabel = (all: Shown[], what: string) => {
+        assert.ok(!all.some((section) => section.heading === "2" || section.heading === "L.A."), `${what}: no 2 and no L.A. heading (${js(all.map((section) => section.heading))})`);
+        assert.ok(all.every((section) => section.lines.length > 0), `${what}: no heading stands alone (${js(all.map((section) => [section.heading, section.lines.length]))})`);
+      };
+      for (const way of WAYS) {
+        await openNew();
+        await pasteBy(way, B2);
+        const what = `B2 by ${way}`;
+        noLoneLabel(await drawnSections(".song-editor-preview"), `${what}, the preview`);
+        assert.deepEqual(asDrawn(await drawnSections(".song-editor-preview")), headsAndLines(B2_READS), `${what}: the preview's sections`);
+        const title = `Label Copy ${way}`;
+        await fill("Title", title);
+        const id = await saveNew();
+        await reloadOn(id, title);
+        noLoneLabel(await drawnSections(".sheet"), `${what}, after a reload`);
+        assert.deepEqual(asDrawn(await drawnSections(".sheet")), headsAndLines(B2_READS), `${what}: the sheet after a reload`);
+      }
+      await openNew();
+      await pasteTap(B2);
+      await app.until(`!!${button("Use it as pasted")}`, "Use it as pasted");
+      await tap("Use it as pasted");
+      await sleep(200);
+      const box = await value("Chart");
+      const words = (text: string) => text.split(/\s+/).filter(Boolean).sort();
+      assert.deepEqual(words(box), words(B2), `Use it as pasted: the box holds the paste's own words, none cleaned, added or left out (${js(box)})`);
+      assert.ok(lines(box).some((line) => line.trim() === "VERSE") && lines(box).some((line) => line.trim() === "CHORUS"), "and its labels as pasted");
+      const raw = await drawnSections(".song-editor-preview");
+      noLoneLabel(raw, "Use it as pasted, the preview");
+      assert.deepEqual(raw.map((section) => section.lines), B2_READS.map((section) => section.said), `Use it as pasted: the preview's lines whole (${js(raw)})`);
+      await fill("Title", "Label Copy As Pasted");
+      const id = await saveNew();
+      await reloadOn(id, "Label Copy As Pasted");
+      noLoneLabel(await drawnSections(".sheet"), "Use it as pasted, after a reload");
+    });
+
+    await check(SCREEN_CASES[27], async () => {
+      await phone(360);
+      await catalog("none");
+      for (const [form, way, raw, want] of [
+        ["a chord page's title line", "Paste a sheet", CHROME, "Lantern Road"],
+        ["a plain title line", "Paste a sheet", `Lantern Road\n\n${BARE}`, "Lantern Road"],
+        ["a Title: line", "Paste a sheet", `Title: Lantern Road\n${BARE}`, "Lantern Road"],
+        ["DataMuse B3", "Paste a sheet", B3, "Harbor Lights"],
+        ["DataMuse B3", "the empty chart box", B3, "Harbor Lights"],
+      ] as const) {
+        const what = `${form} by ${way}`;
+        await openNew();
+        await pasteBy(way, raw);
+        assert.equal(await value("Title"), want, `${what}: the Title field holds the title`);
+        const preview = await drawnSections(".song-editor-preview");
+        assert.ok(!preview.some((section) => section.heading.includes(want) || section.lines.includes(want)), `${what}: the title line is no heading and no sung line (${js(preview.map((section) => section.heading))})`);
+        await s.evaluate(`${fold}.getAttribute("aria-expanded") === "true" || ${fold}.click()`);
+        await fill("Title", `${want} Edited`);
+        assert.equal(await value("Title"), `${want} Edited`, `${what}: the player can edit the title`);
+        await fill("Title", want);
+        const id = await saveNew();
+        assert.equal((await storedSong(id)).title, want, `${what}: Save stores the title`);
+        await reloadOn(id, want);
+        assert.equal(await editedTitle(), want, `${what}: after a reload Edit song shows the title`);
+      }
+    });
+
+    await check(SCREEN_CASES[28], async () => {
+      await phone(360);
+      await catalog("none");
+      const chart = ["{start_of_verse}", "[G]Lantern road is [C]winding slow", "[D]Boots are wet and the [G]wind is low", "{end_of_verse}"].join("\n");
+      for (const [form, way, raw] of [
+        ["{title:}", "Paste a sheet", `{title: Small Hours}\n${chart}`],
+        ["{t:}", "the empty chart box", `{t: Small Hours}\n${chart}`],
+        ["{t:} over a page title line", "Paste a sheet", `{t: Small Hours}\nLantern Road Chords\n\n${BARE}`],
+      ] as const) {
+        const what = `${form} by ${way}`;
+        await openNew();
+        await pasteBy(way, raw);
+        assert.equal(await value("Title"), "Small Hours", `${what}: the Title field holds the tag's title`);
+        const id = await saveNew();
+        assert.equal((await storedSong(id)).title, "Small Hours", `${what}: Save stores it`);
+        await reloadOn(id, "Small Hours");
+        assert.equal(await editedTitle(), "Small Hours", `${what}: after a reload Edit song shows it`);
+      }
+    });
+
+    await check(SCREEN_CASES[29], async () => {
+      await phone(360);
+      await catalog("none");
+      for (const [form, raw] of [
+        ["the chart with no title line", BARE],
+        ["a sung first line over the first chord row", ["Lantern road is winding slow", chordRow([["G", 0], ["C", 14]]), "Boots are wet and the wind is low"].join("\n")],
+        ["DataMuse B1", B1],
+      ] as const) {
+        await openNew();
+        const before = await library();
+        await pasteBy("Paste a sheet", raw);
+        await sleep(300);
+        assert.equal(await value("Title"), "", `${form}: the Title field stays blank`);
+        await tap("Save");
+        assert.ok((await app.text(".song-editor [role=alert]")).includes("Add a title"), `${form}: Save says Add a title`);
+        assert.equal(await library(), before, `${form}: and stores nothing`);
+      }
+    });
+
+    await check(SCREEN_CASES[30], async () => {
+      await phone(360);
+      await catalog("none");
+      for (const [form, way, raw] of [
+        ["a chord page's title line", "Paste a sheet", CHROME],
+        ["a stray title line", "Paste a sheet", B3],
+        ["a {title} tag", "the empty chart box", `{title: Small Hours}\n${BARE}`],
+      ] as const) {
+        const what = `${form} by ${way}`;
+        const typed = `Typed Before ${form}`;
+        await openNew();
+        await fill("Title", typed);
+        await pasteBy(way, raw);
+        assert.equal(await value("Title"), typed, `${what}: the typed title stays after the paste`);
+        const id = await saveNew();
+        assert.equal((await storedSong(id)).title, typed, `${what}: Save stores the typed title`);
+        await reloadOn(id, typed);
+        assert.equal(await editedTitle(), typed, `${what}: after a reload Edit song shows the typed title`);
+      }
     });
   } finally {
     await s.close();

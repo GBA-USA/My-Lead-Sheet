@@ -484,6 +484,48 @@ await check("X11. titleFromName gives Wagon Wheel for Wagon_Wheel-chords (1).txt
   assert.equal(titleFromName("gig.zip/set/paper-boats lyrics.txt"), "paper boats", "a path inside a zip gives its file's name");
 });
 
+// Cases R10 on: the title a row takes, and the pastes DataMuse found broken, read as files. Made-up words only.
+const pasteFixture = (name: string) => readFileSync(join(root, "tests", "fixtures", "paste", name), "utf8").replace(/\r\n/g, "\n");
+const FIX_B1 = pasteFixture("datamuse-b1-sparse.txt");
+const FIX_B2 = pasteFixture("datamuse-b2-labels.txt");
+const FIX_B3 = pasteFixture("datamuse-b3-title.txt");
+/** A typed chart with no title line and no tag, so only a file name can name it. */
+const NAMELESS = ["[Verse 1]", "G           C", "Ferry lamps across the bay", "D           G", "Ropes are tied and gulls away", "", "[Chorus]", "C           G", "Ride the ferry home"].join("\n");
+const NAMELESS_TWO = ["[Verse 1]", "A           D", "Shutter clicks along the pier", "E           A", "Morning fog is sitting here"].join("\n");
+const TAGGED = ["{title: Lantern Song}", "{start_of_verse}", "[G]Lanterns drift a[C]cross the quay", "[D]Folding paper [G]into day", "{end_of_verse}"].join("\n");
+const saidOf = (chart: string) => parseSheet(chart).sections.map((section) => ({ heading: section.heading, said: section.lines.filter((line) => line.lyrics !== undefined).map((line) => line.lyrics?.trim().replace(/\s+/g, " ")) }));
+
+await check("R10. a row's title comes from the sheet's title line or {title} tag, then the file name (Ferry_Lights.txt is Ferry Lights); IMG_2041.txt and a sheet with no title stay blank", async () => {
+  const pile = await pileOf([
+    picked("Ferry_Lights.txt", NAMELESS),
+    picked("IMG_2041.txt", NAMELESS_TWO),
+    picked("river-notes.cho", TAGGED),
+    picked("sheet_0412.txt", FIX_B3),
+    picked("notes_0413.txt", FIX_B3.replace("Harbor Lights\n", "Title: Harbor Lights\n")),
+  ]);
+  const titles = pile.rows.map((row) => [row.name, ready(row).state.draft.title]);
+  assert.deepEqual(
+    titles,
+    [
+      ["Ferry_Lights.txt", "Ferry Lights"],
+      ["IMG_2041.txt", ""],
+      ["river-notes.cho", "Lantern Song"],
+      ["sheet_0412.txt", "Harbor Lights"],
+      ["notes_0413.txt", "Harbor Lights"],
+    ],
+    `each row's title (${js(titles)})`,
+  );
+  assert.ok(!saidOf(ready(pile.rows[3]).state.draft.chart).some((section) => section.heading.includes("Harbor Lights") || section.said.includes("Harbor Lights")), "the title line is no heading and no sung line");
+  assert.equal(M().draftOf({ text: NAMELESS_TWO }, "Scan0003.txt").title, "", "a scanner's name and no title in the sheet give no title");
+});
+
+await check("R13i. DataMuse B1 and B2 read as files give whole lyric lines under their sections, with no section per fragment, no 2 heading and L.A. sung", async () => {
+  const pile = await pileOf([picked("b1_sparse.txt", FIX_B1), picked("b2_labels.txt", FIX_B2)]);
+  const [b1, b2] = pile.rows.map((row) => saidOf(ready(row).state.draft.chart));
+  assert.deepEqual(b1, [{ heading: "Verse 1", said: ["Harbor lamps burning low tonight"] }], `B1: one section of one whole line (${js(b1)})`);
+  assert.deepEqual(b2, [{ heading: "VERSE 1", said: ["Lanterns on the water", "L.A. nights"] }, { heading: "VERSE 2", said: ["Paper boats drifting"] }, { heading: "CHORUS", said: ["Carry me home"] }], `B2: the real sections (${js(b2)})`);
+});
+
 await check("X12. src/song-import.ts and src/import-read.ts contain no fetch, XMLHttpRequest or WebSocket", () => {
   const files = ["song-import.ts", "import-read.ts"].map((name) => join(root, "src", name));
   for (const file of files) {
@@ -1818,6 +1860,71 @@ if (site) {
       assert.equal(result.first, 100, "100 first");
       assert.equal(result.refused, false, "the write is taken");
       assert.equal(result.second, 200, "200 more");
+    });
+
+    await check("R10s. at 360 px, Import files fills each row's Title field from the sheet's title line, its {title} tag or the file name, leaves IMG_2041.txt blank, keeps a title the player edited through Edit and Save, and saves DataMuse B1, B2 and B3 as whole lines under their sections; a reload keeps every title and line", async () => {
+      await phone(360);
+      const pile = {
+        "Ferry_Lights.txt": write("Ferry_Lights.txt", NAMELESS),
+        "IMG_2041.txt": write("IMG_2041.txt", NAMELESS_TWO),
+        "river-notes.cho": write("river-notes.cho", TAGGED),
+        "sheet_0412.txt": write("sheet_0412.txt", FIX_B3),
+        "b1_sparse.txt": write("b1_sparse.txt", FIX_B1),
+        "b2_labels.txt": write("b2_labels.txt", FIX_B2),
+      };
+      await openImport();
+      await pick(Object.values(pile));
+      await allRead(6);
+      const titleOf = (name: string) => s.evaluate<string>(`${titleField(name)}?.value ?? null`);
+      const want: [string, string][] = [
+        ["Ferry_Lights.txt", "Ferry Lights"],
+        ["IMG_2041.txt", ""],
+        ["river-notes.cho", "Lantern Song"],
+        ["sheet_0412.txt", "Harbor Lights"],
+        ["b1_sparse.txt", "b1 sparse"],
+        ["b2_labels.txt", "b2 labels"],
+      ];
+      for (const [name, title] of want) assert.equal(await titleOf(name), title, `${name}: the row's Title field`);
+      assert.ok((await rowsOf()).find((row) => row.name === "IMG_2041.txt")?.text.includes("Add a title"), "the row with no title says Add a title");
+      await setTitle("river-notes.cho", "Lantern Song Live");
+      assert.equal(await titleOf("river-notes.cho"), "Lantern Song Live", "the player edits a row's title");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "river-notes.cho")`, "river-notes.cho row");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit");
+      const editor = `document.querySelector(".song-editor[role=dialog]")`;
+      await app.until(`!!${editor}`, "the song editor");
+      assert.equal(await s.evaluate<string>(`[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Title")?.control?.value`), "Lantern Song Live", "Edit opens on the title the player typed");
+      await tapIn(button("Save", editor), "Save in the editor");
+      await app.until(`!${editor} && !!${sheet} && !document.querySelector(".song-import-preview")`, "back to the list");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "b2_labels.txt")`, "b2_labels.txt row");
+      await app.until(`document.querySelectorAll(".song-import-preview .chart-heading").length >= 1`, "the B2 row's sheet");
+      assert.deepEqual(await app.texts(".song-import-preview .chart-heading"), ["VERSE 1", "VERSE 2", "CHORUS"], "the B2 row's sheet shows its real sections, with no 2 heading");
+      await tapIn(button("Back to the list", sheet), "Back to the list");
+      assert.equal(await saveLabel(), "Save 4 songs", "four rows left with a title");
+      await tapIn(button("Save 4 songs", sheet), "Save 4 songs");
+      await app.until(`(${sheet}?.querySelector(".song-import-done")?.textContent ?? "").includes("4 songs saved")`, "4 songs saved");
+      const kept = async (when: string) => {
+        const songs = await library();
+        for (const title of ["Ferry Lights", "Lantern Song Live", "Harbor Lights", "b1 sparse", "b2 labels"]) assert.equal(songs.filter((song) => song.title === title).length, 1, `${when}: ${title} is saved once`);
+        assert.equal(songs.filter((song) => song.title === "Lantern Song").length, 0, `${when}: the file's own title did not win over the player's`);
+        const said = (title: string) =>
+          songs.find((song) => song.title === title)!.body.map((section) => ({ heading: section.heading, said: section.lines.filter((line) => line.lyrics !== undefined).map((line) => line.lyrics?.trim().replace(/\s+/g, " ")) }));
+        assert.deepEqual(said("b1 sparse"), [{ heading: "Verse 1", said: ["Harbor lamps burning low tonight"] }], `${when}: B1 is one whole line under its chords (${js(said("b1 sparse"))})`);
+        assert.deepEqual(said("b2 labels"), [{ heading: "VERSE 1", said: ["Lanterns on the water", "L.A. nights"] }, { heading: "VERSE 2", said: ["Paper boats drifting"] }, { heading: "CHORUS", said: ["Carry me home"] }], `${when}: B2's real sections`);
+        assert.ok(!said("Harbor Lights").some((section) => section.heading.includes("Harbor Lights") || section.said.includes("Harbor Lights")), `${when}: B3's title line is no heading and no sung line`);
+        const b1 = songs.find((song) => song.title === "b1 sparse")!.body[0].lines[0];
+        assert.deepEqual(chordAnchors([{ chords: b1.chords ?? "", lyrics: b1.lyrics }]).map((anchor) => anchor.split(" at ")[0]), ['G on word 1 "Harbor"', 'C on word 3 "burning"', 'D on word 5 "tonight"'], `${when}: B1's chords over their words`);
+      };
+      await kept("after Save");
+      await closeImport();
+      await s.send("Page.reload");
+      await app.library();
+      await kept("after a reload");
+      const [b2] = await songsTitled("b2 labels");
+      await s.evaluate(`location.hash = "#/song/${b2.id}"`);
+      await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === "b2 labels" && document.querySelectorAll(".sheet .chart .chart-heading").length >= 1`, "b2 labels after a reload");
+      assert.deepEqual(await app.texts(".sheet .chart-heading"), ["VERSE 1", "VERSE 2", "CHORUS"], "after a reload the sheet shows B2's real sections");
+      await phone(390);
+      await onSongs();
     });
 
     const errors = (await app.errors()) ?? [];

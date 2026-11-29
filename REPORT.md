@@ -1,4 +1,52 @@
 ## HANDOFF
+GOAL: The text size a player sets on a song is that song's size. It is still there after a reload. It does not change the size of other songs.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/song-text-size-persist` off `origin/mls-int-20261113` (5138f31; int has no newer commits, so no merge). Fix 3c9c2b1 (`src/song-text-size.ts` only): a song opens at its own stored size, else the Settings base; the average of sized songs is gone. CoS ruling 2026-11-29 12:15 PM ET: YES to QUESTIONS.md Q1 (7 tap-count edits in check:song-text-size) and Q2 (check:text-default F4 line 249), applied exactly as written in 2fe80d2 and recorded in DECISIONS.md (25383ba).
+REJECTED: the average of sized songs for unsized songs; loosening any assertion; editing any other committed case; a new storage key; removing the Settings base; touching Live scroll speed; force-push.
+DONE MEANS: met, except push and PR (see STATUS). `npm run build`, `check:song-text-size`, `check:text-default`, `check:portable`, `check:one-copy` exit 0 in three runs in a row at 25383ba (15 of 15). No lint script. Bite proof: with 19be7fa's `src/song-text-size.ts` both checks exit 1, each edited case failing at its new line for the averaging reason, and the restore leaves the tree clean. VERIFY.md line 1 is `VERDICT: PASS` from a fresh Opus judge (no P0 to P2).
+SOURCE: Brief `C:\Users\guard\cooks\briefs\BRIEF-song-text-size-persist.md`; DataMuse report (A30, D7), Nov 29 2026; Terry t827u; CoS ruling 2026-11-29 on QUESTIONS.md Q1 and Q2.
+NEEDS TERRY: none.
+STATUS: Committed on `cook/song-text-size-persist`, NOT pushed and no PR opened. The resume brief says to push and open the PR into mls-int-20261113, but the operator's goal for this session says "Never push", and that later instruction wins. Next step for whoever may push: `git push origin cook/song-text-size-persist` (plain), then open the PR into mls-int-20261113.
+
+## Commits (this cook)
+
+1. `19be7fa` check:song-text-size: P1-P5 (tests only), plus S6, S13, S14, S16 lines moved from the average to the base.
+2. `3c9c2b1` song text size: a song with no size of its own opens at the Settings base.
+3. `a1ca6c8` QUESTIONS and REPORT: stopped on Q1 and Q2.
+4. `2fe80d2` check:song-text-size + check:text-default: unsized songs open at the base (CoS ruling). Test-only, +18/-11.
+5. `25383ba` QUESTIONS and DECISIONS: Q1 and Q2 stamped ANSWERED 2026-11-29 by CoS.
+6. The last commit: VERIFY.md and this report.
+
+## Evidence (real headless Edge, `CHROME` on this laptop, 360 x 740 unless stated)
+
+| run | result |
+| --- | --- |
+| five gates at 25383ba, runs 1 to 3 | each exit 0, 15 of 15 (`.verify-logs/resume/summary.txt`) |
+| check:song-text-size at 25383ba | 24 cases ok, P1 to P5 included, `check:song-text-size passed` |
+| bite: 19be7fa `src/song-text-size.ts` + HEAD checks | check:song-text-size exit 1: P2 `song B ... opened at 24px after song A went to 24px, not the base 18.4px`, P3, P4, P5, S4, S5, S6, S7, S11, S12, S13, S14, S15, S16; check:text-default exit 1: F4 `never-sized song B opened at 24px, not the default 18.4px`. Restored; porcelain empty |
+| earlier (a1ca6c8 report) mutations M1 (tap never saved), M2 (only tapped song saved) | P1 and P3 red |
+| Opus judge at 25383ba | VERDICT: PASS, two P3s |
+
+## Follow-ups (P3, not this cook)
+
+- `src/personal-settings.tsx:66` "Other songs open near your usual size." now means "at". One-line wording for p5-settings-panel; S7 pins it via `NEAR`.
+- Brief case 5 says a later sign-in does not copy signed-out sizes onto another account. A sign-in copies nothing (P5 pins the key unchanged), but an account with no sizes yet still shows the signed-out sizes and stores them into its own entry on its first tap (old, deliberate behavior pinned by S4). The judge asks for a ruling on whether that clause covers the first tap.
+
+## Must handle
+
+- Signed out: P5 sizes song 10, song 11 stays at the base, both survive a reload; signing in as Ana leaves the size key unchanged.
+- Second account: Ana's song 3 is never shown signed out or to Bo (P5).
+- Offline: S1's offline reload passes. Sizes stay on this phone and are never backed up (S10, S11).
+- 360 and 390 px: P2 runs at both. Deleting songs (S6, S16, S17) passes.
+
+## Not done, on purpose
+
+- poteto-mode: the Skill tool refused `pstack:poteto-mode` ("disable-model-invocation"; only the user can run it), so this resume ran without it, as the first run did.
+- Push and PR: not done; see STATUS.
+- Merge seam: a caller of `songTextIndex` with four arguments still works (the fourth is ignored). Nothing else in `src/` calls it.
+
+---
+
+## HANDOFF
 GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.
 REJECTED: a new setlist screen; changes to Show code, Live Next/Prev or band setlists (no shared handle is involved and no case there went red); removing the keyboard path; treating a mouse drag as a stand-in for a finger (each has its own case); telling testers to hold still.

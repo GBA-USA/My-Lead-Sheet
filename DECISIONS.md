@@ -1,3 +1,14 @@
+# song-text-size-persist DECISIONS
+
+## 2026-11-29 12:15 PM ET  -  CoS ruling on QUESTIONS.md Q1 and Q2
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| Q1 | May the 7 tap-count edits in `scripts/check-song-text-size.ts` (S4, S5, S7, S11, S12, S15, S16) be made as in the Q1 diff? | YES, exactly as in the Q1 diff. Assert the unsized song opened at the base (exact px), then tap from the base to the same end size. Every later assertion unchanged. | Brief case 2 (DataMuse A30): a song with no size of its own opens at the Settings base, never at another song's size. The old tap counts started from the average of the sized songs, which is the A30 bug. |
+| Q2 | May line 249 of `scripts/check-text-default.ts` F4 change as in the Q2 diff? | YES, that line only: never-sized song B opens at `DEFAULT_PX` after song A went to 24px. The other F4 lines stay. | The old line asserts the average that causes A30, so no fix can pass it and case 2 at once. |
+
+Rejected: bringing back the average for unsized songs, loosening any assertion (every new line asserts an exact px), editing any other committed case, a new storage key. These are the only authorized changes to committed cases in this cook; the Opus judge must not treat them as P0. Applied in 2fe80d2.
+
 # song-paste-regression DECISIONS
 
 ## 2026-11-29 5:30 AM ET  -  CoS ruling on R3s

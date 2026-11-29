@@ -1,4 +1,4 @@
-VERDICT: PASS (fresh Opus judge, pass 2, at f591703; pass 1 at c85c4d0 was FAIL, fixed in f591703)
+VERDICT: PASS
 P3 | CLASS=setup-placement | scripts/check-song-info.ts:180 | The setup line is not in either of the two places change 1 names. It is a per-document init script (`addScriptToEvaluateOnNewDocument`) that stores "1" only when the key is absent, and it runs on every new document, not once. It does run before the first page load and never overwrites a value, so it meets the intent of change 1. The premise that this check has no fresh-phone helper and no `localStorage.clear()` does not show in the diff context; it rests on VERIFY.md and QUESTIONS.md. This is still open as a question for the CoS.
 P3 | CLASS=setup-order | scripts/check-ux-metronome-sheet.ts:437 | The line comes after `${setup}`, so it would overwrite any caller setup that stored `leadSheetsTextScale`. That no caller does this rests on the cook's grep; the diff does not show the callers. Same pattern in scripts/check-ux-sheet-controls-save.ts:449.
 P3 | CLASS=missing-evidence | VERIFY.md:25 | check:ux-metronome-sheet and check:ux-sheet-controls-save are never shown exiting 0. On Windows both exit 1 at base for an unrelated reason (first chord x 112.00 vs 109.59). Their exit-0 gate is left to a Linux deep verify that is not in evidence. Byte-identical output against base shows the line is needed and enough, but not a green run.
@@ -15,6 +15,8 @@ P3 | CLASS=ui-note | scripts/check-song-info.ts:180 | check:song-info I13 shows 
 P3 | CLASS=doc-drift | scripts/check-text-default.ts:159 | The `freshPhone` comment says the setup happens "before the app reads them". In fact the app first loads `#/songs` with storage empty, then reloads after seeding. No case result depends on this. It is left unedited, because the brief forbids editing the check after commit 1.
 
 # p4-text-default self-check (pass 2 of at most 2, after Opus judge pass 1 = FAIL)
+
+Verdict source: a fresh Opus judge (claude -p --model claude-opus-5-5, Read/Grep/Glob only, given only the branch diff and the pass conditions). Pass 1 at c85c4d0: FAIL (P1 song-info placement, P2 pin-check evidence). Pass 2 at f591703: PASS, with its P3 lines on lines 2 to 11 above. The judge's file:line numbers are line numbers in diff.patch, not in the files.
 
 Judge pass 1 at c85c4d0 found P1 and P2. Both are fixed or answered here:
 - P1 setup-placement, check:song-info. The line now sits in the check's page setup, next to its other

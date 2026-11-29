@@ -66,6 +66,7 @@ async function freshPhone(hash = "#/songs") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`localStorage.clear()`);
+  await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }
 const gear = `document.querySelector(".shell-header [aria-label=Settings]")`;

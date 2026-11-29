@@ -95,6 +95,7 @@
                     "check:sync-rating":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-sync-rating.ts",
                     "check:teach":  "node --experimental-strip-types scripts/check-teach.ts",
                     "check:teach-screen":  "node --experimental-strip-types scripts/check-teach-screen.ts",
+                    "check:text-default": "node --experimental-strip-types scripts/check-text-default.ts",
                     "check:time":  "node --experimental-strip-types scripts/check-time.ts",
                     "check:update-now":  "tsc -p worker && node --experimental-strip-types scripts/check-update-now.ts",
                     "check:ux-band-page":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-ux-band-page.ts",

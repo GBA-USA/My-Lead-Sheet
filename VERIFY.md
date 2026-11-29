@@ -1,3 +1,138 @@
+VERDICT: FAIL
+P2 | CLASS=other | C:\Users\order\cooks\EDGE-CASES.md:36 | fix round f591703 (after Opus judge pass 1 FAIL at c85c4d0, P1 song-info setup-line placement) added no EDGE-CASES.md row (REVIEW.md "A fix round that added no EDGE-CASES.md row"); the last row is EC-30 (check:mirror), and a grep for `text-default|setup line|addScriptToEvaluateOnNewDocument|fresh phone|default step` finds 0 hits
+Nits: P3 CLASS=stale-ui scripts/check-song-info.ts:180 at 1.15 the Key / Time / Tempo meta line wraps at 360 px (I13), and the allowed pin hides it from every check; F5 measures chart rows only, so it is Terry's call (carried) | P3 CLASS=missing-evidence scripts/check-ux-metronome-sheet.ts:149, scripts/check-ux-sheet-controls-save.ts:183 these checks are never shown exiting 0: on Windows they fail at base on the font x pin, their output is byte-identical to base, and the Linux deep verify is their gate (carried) | P3 CLASS=layout-width scripts/check-text-default.ts:200 F5's sideways test reads only documentElement; the probe found no inner overflow-x scroller wider than its box on any of 15 built-in songs at 360 and 390 at 18.4px, so this is a test gap with no bug behind it | P3 CLASS=other scripts/check-text-default.ts:216 F1 asserts the Settings sample but not "two steps of A− below the base" (What the player sees 2); in the probe Settings goes 18.4→16→13.6px, stores "1" then "0", and then turns A− off; A+ from the default stores "3" | P3 CLASS=other scripts/check-text-default.ts no case for "the browser refuses storage altogether" (brief Empty and error states); in the probe, with every localStorage get/set throwing, song 10 opens at 18.4px and Settings A− shows 16px for the visit; this is the same readRaw null path F1 covers | P3 CLASS=data-shape src/storage.ts:760 a stored empty or all-space value used to read as step 0 and now reads as step 2, as F3 requires; the app never writes one | P3 CLASS=other scripts/check-ux-metronome-sheet.ts:640 its second `localStorage.clear()` path gets no setup line; the run is byte-identical to base, so it is not needed | P3 CLASS=other package.json:97 one space after the colon where neighbours use two
+
+Opus judge (claude-opus-5-5), in-cook self-check, deep tier, head 7290795, fresh session. `/pstack:poteto-mode` was not loaded: the Skill tool refuses it because it is user-invoke-only, so the brief was worked directly. Inputs: BRIEF-p4-text-default.md, `git diff origin/mls-int-20261113...HEAD` and the files it touches, REVIEW.md from the base. Walked the brief:
+- Product change: only the `loadTextScaleIndex` fallback (`src/storage.ts:760-761`), with no write on load. A grep of src for `TEXT_SCALES|loadTextScaleIndex|textSize|textScale` finds no second fallback; PersonalSettings.textSize is a type only.
+- Commit 1 (9f26ee2) holds only check-text-default.ts and its package.json line. `git diff 9f26ee2 HEAD -- scripts/check-text-default.ts` is empty, so no case was edited after commit 1.
+- Existing checks: four `+1 -0` lines, each the setup line of named change 1. No assertion, timeout, selector or case changed, so no P0. check:song-info has no `localStorage.clear()` and no fresh-phone helper (grep). It never touches the key anywhere else, so its absent-only init script before the first load is the only place the line can go. In check:ux-shell-settings the default is not the subject of the case ("Settings sets the base"), so change 1 is right there, not change 2.
+- No SQL, Worker route or new fetch in the diff.
+- F1-F5 match the case table. The mutation column and fail-before lines are in the self-check below. No check was rerun, since the diff changes none after the cook's runs.
+Hands-on run (riskiest path, the real app at 360 x 740 and 390 x 844, signed out, laptop Edge; `.verify-logs/judge-7290795/probe.ts`, `probe.log`, exit 0):
+- P1 Settings from a fresh phone: 18.4 / 16 / 13.6px, A− off at the bottom, A+ stores "3".
+- P2 song 10: A+ goes 18.4 → 20.8px and stores `{"":{"10":3}}` with the base still absent.
+- P3 15 built-in songs: 18.4px each, no inner sideways overflow.
+- P4 storage refused: 18.4px.
+The one P2 is the house rule on fix rounds, not a code fault. One EDGE-CASES.md row for the f591703 class (a setup line whose named spot does not exist in a check, placed as an absent-only init script before the first load) clears it with no code or check change.
+
+# p4-text-default self-check fix pass 1 of 2 (answers the judge FAIL at 7290795, Opus, Nov 29 2026)
+
+The one P2 is the house rule on fix rounds: f591703 added no EDGE-CASES.md row. This round adds that row and changes no file under `src/`, `scripts/`, `worker/` or `package.json`. Logs are in `.verify-logs/fix-ec-row/` (gitignored). `/pstack:poteto-mode` was not loaded: the Skill tool does not list it (user-invoke-only), so the brief was worked directly.
+
+- P2, no EDGE-CASES row. The case is `.verify-logs/fix-ec-row/edge-row.mjs <EDGE-CASES.md> <copy from before the row>`. It runs the judge's own grep (`text-default|setup line|addScriptToEvaluateOnNewDocument|fresh phone|default step`) and needs one row that names f591703 with all five columns filled. That row must name check:song-info, `leadSheetsTextScale`, the setup line, `addScriptToEvaluateOnNewDocument`, `localStorage.clear()`, p4-text-default and the class in words (an absent-only line that never overwrites), and its Trigger must name a changed default and its setup line. The case also checks that every line from before is kept byte for byte (the file is add-only), that ids are unique, and that the file has no BOM, no CR, and a final `|` plus LF.
+  - Red before the row (`red.log`), exit 1, rows 30, last EC-30: `FAIL the judge's grep finds a hit`, `FAIL a row names fix round f591703`.
+  - The fix appends EC-31 to `C:\Users\order\cooks\EDGE-CASES.md` with bash `>>` (no PowerShell pipe, the EC-27 class), after a byte compare showed the file unchanged since the copy. EC-31's class: a default read from storage changes and an existing check is pinned to the old value by a setup line, but the check has neither spot the brief names. The fix is an absent-only `Page.addScriptToEvaluateOnNewDocument` before the first load, not the seed block, which runs after `#/songs` has loaded once. Its test column says plainly that no case tells the two spots apart, since both give check:song-info 26 ok (c85c4d0 and f591703 VERIFY.md), so placement is judged by reading the diff. Its Trigger: any cook that changes a default the phone reads from storage and pins checks with a setup line.
+  - Green after (`green.log`), exit 0, 16 ok, rows 31, last EC-31. Rerun after the mutations on the real file (`green2.log`): exit 0, 16 ok, 0 FAIL, EC-31 at line 37. Commit 89fbea4's message says 18 ok, which is wrong. History is not rewritten.
+  - Mutations on scratch copies (`mutate.txt`), each exit 1: M1 row dropped (judge grep, f591703 row); M2 Trigger emptied (five columns, Trigger); M3 an older row (EC-02) deleted (add only); M4 CRLF written back (no CR, LF end, add only); M5 the class words removed everywhere in the row (the class line). A first M5 that removed only two of the row's three class phrases stayed green, which was a weak mutation, not a weak case.
+  - EDGE-CASES.md is in no git repo, so no commit holds the row. Its copy from before the row is `.verify-logs/fix-ec-row/EDGE-CASES.before.md`.
+- P3s, none changed:
+  - check-song-info.ts:180 I13 meta-line wrap at 1.15. This is Terry's call (carried), and the pin is the brief's allowed setup line.
+  - check:ux-metronome-sheet and check:ux-sheet-controls-save never shown at exit 0. They are red at base on Windows for the font x pin, and Linux Deep verify is their gate (carried).
+  - check-text-default.ts:200 (sideways test reads only documentElement), :216 (Settings A- steps), and no "storage refused" case. The check is locked after commit 1 (brief), and the judge's probe found no bug behind any of the three.
+  - storage.ts:760, an empty stored value now reads as step 2. F3 requires this.
+  - check-ux-metronome-sheet.ts:640, the second `localStorage.clear()` path. Its run is byte-identical to base without a line there, and the brief allows a setup line only where a check fails.
+  - package.json:97, one space after the colon. Cosmetic only. CLAUDE.md allows the one check line and nothing else there, so the line stays as committed in commit 1.
+- Not rerun: the browser checks. src and scripts are byte-equal to 7290795 (`git diff 7290795 -- src scripts worker package.json` is empty).
+
+# Previous verdict (judge pass 2 at f591703)
+
+VERDICT: PASS
+P3 | CLASS=setup-placement | scripts/check-song-info.ts:180 | The setup line is not in either of the two places change 1 names. It is a per-document init script (`addScriptToEvaluateOnNewDocument`) that stores "1" only when the key is absent, and it runs on every new document, not once. It does run before the first page load and never overwrites a value, so it meets the intent of change 1. The premise that this check has no fresh-phone helper and no `localStorage.clear()` does not show in the diff context; it rests on VERIFY.md and QUESTIONS.md. This is still open as a question for the CoS.
+P3 | CLASS=setup-order | scripts/check-ux-metronome-sheet.ts:437 | The line comes after `${setup}`, so it would overwrite any caller setup that stored `leadSheetsTextScale`. That no caller does this rests on the cook's grep; the diff does not show the callers. Same pattern in scripts/check-ux-sheet-controls-save.ts:449.
+P3 | CLASS=missing-evidence | VERIFY.md:25 | check:ux-metronome-sheet and check:ux-sheet-controls-save are never shown exiting 0. On Windows both exit 1 at base for an unrelated reason (first chord x 112.00 vs 109.59). Their exit-0 gate is left to a Linux deep verify that is not in evidence. Byte-identical output against base shows the line is needed and enough, but not a green run.
+P3 | CLASS=hidden-regression | scripts/check-song-info.ts:180 | VERIFY.md says I13 fails at the new default: the Key / Time / Tempo meta line wraps to two lines at 360 px on a fresh phone. The setup line pins the check to 1.0, as DECIDED allows, so this user-visible wrap at 1.15 has no check. F5 measures chart rows only. The cook flagged it for Terry.
+P3 | CLASS=behavior-note | src/storage.ts:475 | A stored empty or all-space value used to read as step 0 (`Number("")` = 0) and now reads as step 2. This is inside the fallback and F3 needs it, but it changes how an existing stored raw value reads.
+P3 | CLASS=test-weakness | scripts/check-text-default.ts:330 | F5's "does not scroll sideways" compares only `documentElement.scrollWidth` to `clientWidth`. Sideways overflow inside an inner scroll container (for example `#sheet-scroll`) would not show there. Only the per-row overhang test against `article.sheet` would catch it, and that test misses an article that grows wider than its container.
+P3 | CLASS=seed-path | scripts/check-text-default.ts:296 | Songs are converted with the app's `songToStored` but written by hand-editing the JSON in `leadSheetsLibraryV2` (`lib.songs`, `lib.lastSongId`). They do not go through the app's own save function, so this is only partly "the real storage path". A wrong shape would surface as an `openSong` timeout, not a false green.
+P3 | CLASS=doc-drift | scripts/check-text-default.ts:290 | The `freshPhone` comment says everything happens "before the app reads them". In fact the app loads `#/songs` with storage empty, the seed is written while the app is running, and then the page reloads. The cook noted this too.
+P3 | CLASS=report-gap | VERIFY.md:77 | The report names the four edited checks and says "+1 -0" for each, but does not quote each one's added line as DONE MEANS asks. The mutation column is a summary table with one sample message per red case, not the raw run output.
+P3 | CLASS=format | package.json:109 | The new entry has one space after the colon; the entries around it use two. Cosmetic only.
+P3 | CLASS=behavior-note | src/storage.ts:760 | An empty or all-space `leadSheetsTextScale` used to read as `Number("") = 0`, step 0 (13.6 px). It now reads as unreadable, step 2, which is what F3 asks for. The app never writes an empty value (`saveTextScaleIndex` writes `String(index)`).
+P3 | CLASS=windows-only | scripts/check-ux-metronome-sheet.ts:149 | On this Windows laptop check:ux-metronome-sheet and check:ux-sheet-controls-save exit 1 on the first chord's x (112.00 against 109.59). With the setup line, each check's entire ok/FAIL output is byte-identical to untouched origin/mls-int-20261113 (17 and 38 lines). Without it, the output differs: the y moves from 199.30 to 220.22. The laptop has no Linux (WSL is not installed), so the Linux deep verify is their exit-0 gate.
+P3 | CLASS=ui-note | scripts/check-song-info.ts:180 | check:song-info I13 shows that at 1.15 the Key / Time / Tempo line of a long meta wraps to two lines at 360 px. The new default is meant to be bigger text, and the setup line pins the check to the old size as the brief allows. F5 measures chart rows only. The report flags this for Terry.
+P3 | CLASS=doc-drift | scripts/check-text-default.ts:159 | The `freshPhone` comment says the setup happens "before the app reads them". In fact the app first loads `#/songs` with storage empty, then reloads after seeding. No case result depends on this. It is left unedited, because the brief forbids editing the check after commit 1.
+
+# p4-text-default self-check (pass 2 of at most 2, after Opus judge pass 1 = FAIL)
+
+Verdict source: a fresh Opus judge (claude -p --model claude-opus-5-5, Read/Grep/Glob only, given only the branch diff and the pass conditions). Pass 1 at c85c4d0: FAIL (P1 song-info placement, P2 pin-check evidence). Pass 2 at f591703: PASS, with its P3 lines on lines 2 to 11 above. The judge's file:line numbers are line numbers in diff.patch, not in the files.
+
+Judge pass 1 at c85c4d0 found P1 and P2. Both are fixed or answered here:
+- P1 setup-placement, check:song-info. The line now sits in the check's page setup, next to its other
+  `Page.addScriptToEvaluateOnNewDocument`, before the first load of the `localhost` origin the check uses. It stores
+  `leadSheetsTextScale` = `1` only when the key is absent, so it never overwrites anything (`try { localStorage.getItem(k) ?? localStorage.setItem(k, "1") } catch {}`).
+  The check never clears storage and never sets the base. The diff against base is `+1 -0`. A note is in QUESTIONS.md.
+- P2 missing-evidence for the two pin checks: see the windows-only line above. The proof is the byte-identical output
+  against base.
+- P3 shared-log: the earlier VERIFY.md history is kept verbatim below this entry.
+- P3 setup-order: no caller's `setup` in check-ux-metronome-sheet.ts or check-ux-sheet-controls-save.ts mentions
+  `leadSheetsTextScale`. The only hits in either file are the added lines (grep), so the line overwrites nothing.
+
+Assumed wrong and looked for:
+- A second fallback to step 1 in src/. A grep for `TEXT_SCALES|loadTextScaleIndex|textSize` finds only `loadTextScaleIndex`, which the
+  size model (`src/song-text-size.ts:39,51`) and Settings read through. `scale={1}` in `src/song-editor.tsx:622` and
+  `src/song-import.tsx:165` are fixed previews, left alone as the brief says.
+- A write on load: `loadTextScaleIndex` only reads. F1 reads the key as absent after a song load and after Settings. F4 and F5
+  read it as absent after sizing a song, after Clear song sizes and after all 15 built-in songs. M1b turns F1, F4 and F5 red.
+- Storage refused: `readRaw` catches the throw and returns null, which gives step 2.
+- Every changed line in an existing check is named change 1. Four files, `+1 -0` each. Change 2 was not needed.
+
+Exact added line in each edited check:
+- scripts/check-song-info.ts:
+  `await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.getItem("leadSheetsTextScale") ?? localStorage.setItem("leadSheetsTextScale", "1"); } catch {}` });`
+- scripts/check-ux-metronome-sheet.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+- scripts/check-ux-sheet-controls-save.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+- scripts/check-ux-shell-settings.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+
+Commits (git show --stat):
+- 9f26ee2 test: package.json (+1), scripts/check-text-default.ts (+298). Nothing else.
+- 194386e fix: src/storage.ts (2 lines), the setup line in check-song-info, check-ux-metronome-sheet,
+  check-ux-sheet-controls-save and check-ux-shell-settings.
+- c85c4d0 VERIFY.md pass 1. The next commit moves the check-song-info line and holds this VERIFY.md and the QUESTIONS.md note.
+
+# Evidence (Windows laptop, Edge headless, run serially)
+
+Fail before (commit 1, 9f26ee2, tests only):
+FAIL F1 a fresh phone: with nothing stored song A opened at 16px at 360 px, not 18.4px
+ok   F2 a stored size stays (guard)            <- guard, green before by design
+FAIL F3 an unreadable stored size: with leadSheetsTextScale = "x" song A opened at 16px, not 18.4px
+FAIL F4 song sizes still win: after Clear song sizes song A opened at 16px, not 18.4px
+FAIL F5 the built-in songs fit: 30 problems, first built-in song 1 opened at 16px at 360 px, not 18.4px
+
+Pass after: check:text-default exits 0 in runs 1 to 3 (74s, 70s, 72s), with F1 to F5 ok each time.
+
+Mutation column (one at a time in a scratch copy of HEAD, running check:text-default):
+| Mutation | Red cases |
+|---|---|
+| M1a fallback back to 1 | F1, F3, F4, F5 |
+| M1b store "2" on first load | F1 (`leadSheetsTextScale is "2" before the first song opens`), F4, F5 |
+| M2 ignore the stored value | F2 (`= 0 song A opened at 18.4px, not 13.6px`) |
+| M3 return 1 for an unreadable value | F3 (`= "x" song A opened at 16px`) |
+| M4 old fallback inside the size model (song-text-size.ts useStored) | F1, F4 (`after Clear song sizes song A opened at 16px`), F5 |
+
+Existing checks edited with the setup line only. Each is red without the line on the new default:
+- check:song-info. Without: `FAIL I13 fits at 360 px: ... the meta line is one line at 360 px`. With (moved line): 26 ok, exit 0.
+- check:ux-shell-settings. Without: `FAIL Text size in Settings sets the base ...: Settings A+ stored 3`. With: 13 ok, exit 0.
+- check:ux-metronome-sheet. Without: `first chord sits at y 199.36 (now 220.22)`. With: output identical to base.
+- check:ux-sheet-controls-save. Without: `first chord sits at 124.00,220.22 ... not 109.59,199.3`. With: output identical to base.
+
+Every other check that opens a sheet, and the brief's list, exits 0 at HEAD: backup, band-move, band-settings, bar, beat-red,
+chordpro-phone, chords, gig-corners, gig-plan, headers, heard, learn-file, learned, look-ahead, new-song, phone-layout,
+portable, save-model, screens, search, send-song, song-import, song-search, song-start, song-text-size, stage, teach-screen,
+teach, ux-band-page, ux-chat-rooms, ux-chords-only, ux-collapse-everywhere, ux-datamuse-fix, ux-gig-view, ux-layout-fix,
+ux-scroll-sync, ux-theme-sweep, ux-theme-tokens, view-pill, personal-settings, storage, routes, fit, scroll, scroll-sync,
+one-copy, mirror. npm run build exits 0.
+
+F5 shrink counts across 15 built-in songs:
+- Nothing stored (18.4px): 4 of 656 chart rows shrunk at 360 px, 0 of 608 at 390 px.
+- Stored 1 (16px): 0 of 595 at 360 px, 0 of 556 at 390 px.
+
+No song scrolls sideways and no row is wider than the sheet.
+
+# Earlier entries (other cooks), kept verbatim
+
 VERDICT: PASS
 # scroll-drag-follow Opus judge pass 2 (fresh claude-opus-5-5 session, read-only, on c91c138, Nov 28 2026)
 

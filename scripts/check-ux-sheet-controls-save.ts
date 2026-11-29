@@ -181,6 +181,7 @@ async function freshPhone(hash = `#/song/${CHAIN_BREAKER}`, setup = "") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`localStorage.clear(); ${setup}`);
+  await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }
 async function go(hash: string) {

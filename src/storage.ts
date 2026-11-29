@@ -757,8 +757,8 @@ export function saveTheme(theme: Theme): boolean {
 
 export function loadTextScaleIndex(): number {
   const raw = readRaw(TEXT_SCALE_KEY);
-  const index = raw === null ? 1 : Number(raw);
-  if (!Number.isInteger(index) || index < 0 || index >= TEXT_SCALES.length) return 1;
+  const index = raw?.trim() ? Number(raw) : 2;
+  if (!Number.isInteger(index) || index < 0 || index >= TEXT_SCALES.length) return 2;
   return index;
 }
 

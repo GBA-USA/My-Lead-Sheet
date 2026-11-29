@@ -1,3 +1,41 @@
+# VERIFY: band-bar-revert, self-check pass 1 (head 088ef96), base origin/mls-int-20261113 5138f31
+
+Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Browser: headless
+Microsoft Edge (Chromium), `CHROME` pointed at msedge.exe on this laptop.
+
+## Result: no open P0, P1 or P2
+
+| claim | evidence |
+| --- | --- |
+| check:band-chart-room fails on the base for the right reasons | 5138f31: 17 FAIL, exit 1. Chart 43.0/50.0/53.9/54.7%, bar 327 px against 81 px (4.04x), `.stage-sections`/`.stage-click`/`.stage-tools` present, no Scroll pill or plain Next on the leader's bar |
+| It passes on this head | 93 ok, exit 0, in each of three clean rounds. Numbers per width are in REPORT |
+| The pre-#106 height is measured, not typed in | The check bundles 156b186's own `StageBar` + `styles.css` (git cat-file) and reads `.live-nav`: 81 px at all four widths |
+| Corners ride the bar, not the old top | Gap 8 px at every width, Scroll on and off. In check:gig-corners C7, the gap stays the same within 1 px when the bar grows by the one-line row |
+| No retired case was dropped silently | Every retired check:stage and check:gig-corners case is named in REPORT with "removed by Terry t849u" |
+| No threshold loosened | 70%, 1.25x and 0–16 px were set before the first run. The one changed number is the H7 wait (20 s to 40 s) before an assert, with the reason in REPORT |
+| Seven named commands green 3x | `.verify-logs/run3b/summary.txt`: build, check:band-chart-room, check:gig-corners, check:stage, check:phone-layout, check:portable, check:one-copy each exit 0 in rounds 1, 2 and 3 |
+
+A first round on 7aba272 failed check:portable: a comment in `src/stage-bar.tsx` named the owner. Fixed in 088ef96.
+An earlier 3-round attempt overlapped a stopped run that was still going. In that one, check:gig-corners reported 1 FAIL
+with every case ok: a teardown EPERM deleting the browser profile. The clean run3b, alone on the box, was green all three times.
+
+## Mutations (`.verify-logs/mutate.sh`; restored with `git checkout` after each; `git status --porcelain` empty after)
+
+| id | mutation | red |
+| --- | --- | --- |
+| M1 | `.gig-corner` `bottom: 40px` (pairs sit high up) | check:band-chart-room, 12 FAIL ("the text pair's bottom is 0 to 16 px above the bar's top (40 px)") |
+| M2 | the leader's `GigCorners` not rendered | check:band-chart-room, 12 FAIL ("the text pair is on screen") |
+| M3 | no `data-stage-corners` on the leader's bar | check:gig-corners C2 ("the leader's top bar shows no A− A+") |
+| M4 | the Prev/Next wrapper never records the move | check:stage Undo cases ("Undo shows after the tap") |
+| M5 | the one-line row shows only with a pending move (notes dropped) | check:stage lost-route case ("the stage bar says \"Your phone isn't reaching anyone\" (saw null)") |
+
+## P3 (left as is)
+
+- Non-leader branch, unchanged: an admin who taps Change backup before the band clock sends nothing and the list stays open. `--stage-hold` is never set for a non-leader's hold ring.
+- With no click running, a Prev/Next tap shows the "Now" chip row for one lead (150 ms), so the bar is one row taller for that moment.
+
+---
+
 # VERIFY: setlist-reorder-drag, self-check pass 1 (head 8a7c8a5 fix, 356131f tests), base origin/mls-int-20261113 f7a4716
 
 Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Pass 1 found no

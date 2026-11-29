@@ -1,4 +1,132 @@
 ## HANDOFF
+GOAL: In a live gig on a phone, the leading phone gets back the old slim bottom bar (Prev · Scroll · Next, as `StageBar` drew it before PR #106) so the chart has most of the screen again; the A− A+ (bottom-left) and Scroll slower/faster (bottom-right) round clusters from PR #137 keep floating over the chart, anchored at the very bottom of the chart just above the smaller bar, so they move down with it.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), branch `cook/band-bar-revert` off `origin/mls-int-20261113` (5138f31). In `src/stage-bar.tsx` `InGig`, the leading branch renders `<GigCorners …/>` + `<StageBar set canMove scroll />` with `data-stage-bar` (and `data-stage-corners` while the corners show) on the bar. Prev/Next call `set.go` = `position.goTo`, as before #106; a wrapper only records the new op so Undo can be offered. A one-line row (`[data-stage-now]`, the first grid row of the bar, spanning all three columns) holds the landing chip, Undo and a note ("Your phone isn't reaching anyone", "Turn off Low Power Mode for tight timing", a refusal) only while one of them shows. When nothing shows, the row is not in the DOM. The non-leader branch is unchanged. The corners stay a zero-height layer on the bar's top edge (`gig-corners.css` unchanged), so their bottom sits 8 px above the bar top at every bar height. The leader-only rows (Order/Lock/•••, section chips, Count in/Stop/−/bpm/+, hold Prev/Next), their state (lock, draft, order panel) and their CSS (`.stage-bar`, `.stage-row`, `.stage-tools*`, `.stage-sections`, `.stage-section`, `.stage-click`, `.stage-bpm`, `.stage-move`, `.stage-order*`, `.stage-panel-actions`, `.is-primary`) are removed. `StageSet.titles` is gone too, since only the leader's Next label and Order used it. `gig-state.ts`, `gig-live.*`, `App.tsx` and `gig-corners.css` are untouched.
+REJECTED: any redesign (no Impeccable pass, no horizontal-scroll chips, no collapsible panel); moving the clusters off the chart, resizing them, or adding chart padding/space for them (t850u); leaving them high up at the old bar's top (t851u); touching Live, Access, or `main`.
+Ruled out: Blaming today's merges (PRs 141–144 don't touch the bar). Re-adding section jump, count-in, tempo, Order, Lock or hand-off to the leader's bottom bar. Silently skipping check:stage cases: every retired case is listed below and in the PR body with "removed by Terry t849u" and the case name.
+DONE MEANS: met. `check:band-chart-room` fails on 5138f31 for the right reasons: chart 43.0–54.7% of the screen, bar 327 px against 81 px (4.04x), `.stage-sections`/`.stage-click`/`.stage-tools` present, no plain Prev/Next/Scroll on the leader's bar. It passes on this head: chart 76.2/79.1/80.8/81.1% at 360x740/390x844/412x915/430x932, bar 81 px against 81 px measured at 156b186 (1.00x), no leftover rows, each pair 8 px above the bar top, text pair centred at x 72 (left third), speed pair centred at 288/318/340/358 (right third), both inside `#sheet-scroll` and `.sheet`, and a Next and Prev tap move Sam's phone to song 2 and back. `npm run build`, `check:band-chart-room`, `check:gig-corners`, `check:stage`, `check:phone-layout`, `check:portable` and `check:one-copy` exit 0 three clean rounds in a row on 088ef96 (`.verify-logs/run3b/summary.txt`). There is no lint script. VERIFY.md has no open P0–P2.
+SOURCE: Terry t848u (screenshot, phone ~412–430 CSS px), t849u, t850u, t851u Nov 29 2026; PR #106 da2ce97; PR #137 02b9c87; `src/stage-bar.tsx`, `src/stage.css`, `src/gig-corners.css`, `scripts/check-stage.ts`, `scripts/check-gig-corners.ts`.
+NEEDS TERRY: none (Preview look after merge only).
+STATUS: Done on `cook/band-bar-revert`, committed, not pushed (the runner pushes `cook/*` and opens the PR into `mls-int-20261113`).
+
+poteto-mode: the brief says to load the `pstack:poteto-mode` skill. The Skill tool refuses it ("disable-model-invocation", only the user can start it), so this cook worked the brief without it.
+
+## Commits
+
+1. `c3b4cb0` check:band-chart-room (tests only, red on 5138f31). `scripts/check-band-chart-room.ts` + its `package.json` line.
+2. `561d109` stage bar: the leading phone gets the slim Prev · Scroll · Next bar back, corners ride its top (`src/stage-bar.tsx`, `src/stage.css`).
+3. `7aba272` check:stage and check:gig-corners: the leader's slim bar; the retired cases are listed below.
+4. `088ef96` stage bar: the GigStageBar comment named the owner, which check:portable refuses; it names the cook now.
+5. The last commit adds this REPORT section and the VERIFY section on top of the shared logs. The HANDOFF is in its body.
+
+## check:band-chart-room
+
+It reuses check:gig-corners' harness: the real App in headless Chromium, App's `./gig-live.tsx` import wrapped to hand
+`useGigStage` stand-in deps, a page-side band room, and a second phone, Sam, that follows the gig. The song is the brief's
+8-section song (INTRO, VERSE 1, PRE-CHORUS 1, CHORUS, VERSE 2, PRE-CHORUS 2, CHORUS, OUTRO). The pre-#106 bar is measured
+in the same browser: the check reads `src` and `data` of 156b186 through one `git cat-file --batch` into a temp dir, then
+bundles that tree's own `StageBar` and `styles.css`. It renders the bar as the gig drew it (canMove, Scroll pill, no
+caption) and reads `.live-nav`'s height at each width. "Header bottom" is the lowest bottom of `.song-chrome-bar`,
+`.gig-strip` and the top of `#sheet-scroll`. "Bar top" is `[data-stage-bar]`'s top. "Left/right third" is judged by the
+pair's centre, a rule set before any number was seen. A pair 120 px wide at 12 px from the edge can't fit wholly in
+the 120 px third at 360 px.
+
+### Red on the base (5138f31, `.verify-logs/room-base.log`), 17 FAIL, exit 1
+
+```
+       pre-#106 StageBar at 156b186: 360x740 81 px, 390x844 81 px, 412x915 81 px, 430x932 81 px
+FAIL at 360x740 (DPR 2), Scroll off: the visible chart (header bottom 95 → bar top 413) is at least 70% of the 740 px screen (43.0%)
+FAIL at 360x740 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 360x740 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 360x740 (DPR 2), Scroll on: the bar has the Scroll pill
+FAIL at 390x844 (DPR 3), Scroll off: the visible chart (header bottom 95 → bar top 517) is at least 70% of the 844 px screen (50.0%)
+FAIL at 390x844 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 390x844 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 390x844 (DPR 3), Scroll on: the bar has the Scroll pill
+FAIL at 412x915 (DPR 3), Scroll off: the visible chart (header bottom 95 → bar top 588) is at least 70% of the 915 px screen (53.9%)
+FAIL at 412x915 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 412x915 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 412x915 (DPR 3), Scroll on: the bar has the Scroll pill
+FAIL at 430x932 (DPR 2), Scroll off: the visible chart (header bottom 95 → bar top 605) is at least 70% of the 932 px screen (54.7%)
+FAIL at 430x932 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 430x932 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 430x932 (DPR 2), Scroll on: the bar has the Scroll pill
+FAIL the leader's bar has Next ([data-stage-bar] [aria-label="Next song"])
+check:band-chart-room: 17 FAIL
+```
+
+(The base's leader bar has no Scroll pill, so its "Scroll on" step stops at that FAIL.)
+
+### Green on this head, numbers per width
+
+| phone | Scroll | viewport h | header bottom | bar top | bar h (156b186) | chart | text pair [x, y, right, bottom] gap | speed pair [x, y, right, bottom] gap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 360x740 DPR 2 | off | 740 | 95 | 659 | 81 (81) | 76.2% | [12, 595, 132, 651] 8 | none |
+| 360x740 DPR 2 | on | 740 | 95 | 659 | 81 (81) | 76.2% | [12, 595, 132, 651] 8 | [228, 595, 348, 651] 8 |
+| 390x844 DPR 3 | off | 844 | 95 | 763 | 81 (81) | 79.1% | [12, 699, 132, 755] 8 | none |
+| 390x844 DPR 3 | on | 844 | 95 | 763 | 81 (81) | 79.1% | [12, 699, 132, 755] 8 | [258, 699, 378, 755] 8 |
+| 412x915 DPR 3 | off | 915 | 95 | 834 | 81 (81) | 80.8% | [12, 770, 132, 826] 8 | none |
+| 412x915 DPR 3 | on | 915 | 95 | 834 | 81 (81) | 80.8% | [12, 770, 132, 826] 8 | [280, 770, 400, 826] 8 |
+| 430x932 DPR 2 | off | 932 | 95 | 851 | 81 (81) | 81.1% | [12, 787, 132, 843] 8 | none |
+| 430x932 DPR 2 | on | 932 | 95 | 851 | 81 (81) | 81.1% | [12, 787, 132, 843] 8 | [298, 787, 418, 843] 8 |
+
+Bar height today 81 px, the pre-#106 StageBar at 156b186 81 px, ratio 1.00 (limit 1.25). Prev/Next: a tap on Next moves
+Sam's phone `s_room → s_next`, and a tap on Prev moves it back to `s_room`.
+
+## check:stage: retired cases, removed by Terry t849u
+
+These leader-bar controls no longer exist, so their cases are gone. Each is listed by its old name:
+
+1. removed by Terry t849u: "a tap on hold-Next shows 'Hold to move the band' and moves nobody" (Next is a plain tap again)
+2. removed by Terry t849u: "Count in starts the click on the next bar and Stop ends click, dot and scroll at the next beat"
+3. removed by Terry t849u: "− and + change the tempo from the next bar line and a second tap before it lands is computed from the pending grid"
+4. removed by Terry t849u: "Edit order applies on Done, never moves the current song and refuses an order that adds or drops songs"
+5. removed by Terry t849u: "closing Edit order without Done sends nothing and leaves the order as it was"
+6. removed by Terry t849u: "a section chip turns every chart one beat before the next bar line"
+7. removed by Terry t849u: "two holds in flight: Next, then a section chip before Next lands, and both land"
+8. removed by Terry t849u: "Stage lock hides everything except hold-Next, hold-Prev, Count in and Stop"
+9. removed by Terry t849u: "Change backup sends the backup the leader taps and closes, and Escape closes an open panel" (the leader's •••; the
+   admin's ••• keeps Change backup, covered by the new case "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu")
+
+Kept, with the parts that depended on removed controls retired (removed by Terry t849u):
+
+- "a 0.5 s hold moves the band and the chip names the beat it lands on" is now "a tap on Next moves the band and the chip names the beat it lands on". The hold-ring assert is retired. It adds: the note row is gone once the move has landed.
+- "every stage bar target is at least 56 px tall": the bar now shows Prev, Scroll, Next and Undo. count-in, stop, slower, faster, edit-order, lock, more and section are retired.
+- "Prev and Next show their whole label at 360 and 390 wide…": the labels are "Prev"/"Next". The "Next: <title> ▶" label is retired.
+- "Undo within 5 s before the landing cancels and no phone flips" and "Undo shows for at most 5 s…": a tap instead of a hold.
+- "a section chip held in the last beat before Next lands never turns song 2" is now "a section op held in the last beat before Next lands never turns song 2 (reducer sweep)". The reducer sweep is kept and the on-screen chip half is retired.
+- "Hand off, Change backup and Take the lead appear only for the roles PLAN section 6 allows": the stageMenu matrix and the admin/member/backup screens are kept. The leader's on-screen ••• and Hand-off hold are retired. The case now asserts that the leading phone's bar has no •••.
+- "a gig with one song disables Next with 'Last song'" is now "a gig with one song disables Prev and Next". The "Last song" label is retired.
+- "no grid shows the chip as 'Now'", "a leader who lost every route…", "a follower phone that drops out…": a tap instead of a hold. The lost-route case also asserts there is no note row at rest and that the note sits on the bar's row.
+- "the gig stage bar shows only while this phone leads a live gig, and the band moves only by a hold" is now "…, and it is the slim Prev · Scroll · Next bar". The by-a-hold half is retired, and "the solo Next button is gone in the gig" is inverted: the bar is `nav.live-nav` with Prev, Scroll: Off and Next at 64 px each.
+- "a refused wake lock…": it adds that the Low Power note is on the bar's row and that the row goes with it.
+- "the admin's Take the lead in •••…" and "the existing Live buttons are unchanged outside a gig": unchanged.
+
+With no Count in on the bar, the cases that need a click start it with the op the leader's own metronome sends
+(`useBandFollow`: `{ kind: "countIn", bpm, beatsPerBar: 4, bars: 1, version: null, rate: 1 }`).
+
+## check:gig-corners
+
+- C1 placement: the absolute "within 16 px of the left/right edge" asserts are replaced by the bar-relative rule: each
+  pair's bottom 0–16 px above the bar top (kept), the text pair's centre in the left third and the speed pair's in the
+  right third, both inside the sheet's box (kept).
+- C7 the bar grows: "song 2's section chips run to two rows" is retired (removed by Terry t849u). The bar now grows by the
+  one-line row with Undo after a Next tap, and the pairs keep the same gap (within 1 px) and meet no bar button.
+- Retired, removed by Terry t849u (Stage lock and the leader's panels no longer exist): "C8 lock and panels", "H2 the
+  leader's top bar while locked or a panel is open", "H5 lock and panels while the sheet scrolls".
+- The band click starts and stops with the metronome's ops (`countIn`, `stop`), not Count in/Stop. C5 moves to song 2 with
+  the bar's Next. C9 and H8 hand the lead to Sam with the `handOff` op the leader's phone sends, not through •••.
+- H7: the wait for the band scroll to pass 120 px is 40 s, not 20 s. With the slim bar the chart window is taller, so
+  the even scroll covers fewer px a second (115 px at 20 s on this head). The 120 px mark and every assert are unchanged.
+
+## Not done / notes
+
+- Not pushed and no PR opened: this session's goal says never push. The PR goes into `mls-int-20261113` (never `main`) when the runner pushes `cook/band-bar-revert`.
+- `BarProps.bpm` stays, unused by the bar, so `App.tsx` needs no change (the brief keeps App out).
+- P3, left as it was (non-leader branch unchanged): an admin who taps Change backup before their phone has the band clock sends nothing (the session refuses the op) and the list stays open. Seen on the first run of the new admin case, which now waits for the band clock as the Take the lead case does. `--stage-hold` is never set for a non-leader's hold ring.
+
+---
+
+## HANDOFF
 GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.
 REJECTED: a new setlist screen; changes to Show code, Live Next/Prev or band setlists (no shared handle is involved and no case there went red); removing the keyboard path; treating a mouse drag as a stand-in for a finger (each has its own case); telling testers to hold still.

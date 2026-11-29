@@ -443,6 +443,18 @@ label.settings-line-row {
   white-space: nowrap;
 }
 
+@media (max-width: 439px) {
+  .app:not(.gig-stage) .song-header:has(> .settings-door:not(.is-signed-in)) > .shell-title:not([data-folded] *) {
+    visibility: hidden;
+  }
+}
+
+@media (max-width: 389px) {
+  .app:not(.gig-stage) .song-header > .shell-title:not([data-folded] *) {
+    visibility: hidden;
+  }
+}
+
 .song-chrome-bar[data-folded="song"] .shell-header .icon-btn.settings-door {
   display: none;
 }

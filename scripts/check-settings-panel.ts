@@ -645,6 +645,22 @@ try {
     assert.ok(report.page <= report.inner && !report.sideways, `${who} at ${width} px the page or the panel scrolls sideways (${report.page} > ${report.inner})`);
     await closeBy("Escape");
   };
+  /** The song header beside the door: its title is whole or not shown, never a cut word that reads like a key. */
+  const songTitle = async (who: string) => {
+    const cut: string[] = [];
+    for (const width of [360, 390]) {
+      await viewport(width);
+      await go(SONG, `!!document.querySelector("article.sheet") && !!document.querySelector(".song-header .settings-door")`, `a song at ${width} px`);
+      const title = await evaluate<{ text: string; shown: boolean; whole: boolean }>(`(() => {
+        const title = document.querySelector(".song-header > .shell-title");
+        const style = title && getComputedStyle(title);
+        return { text: title?.textContent ?? "", shown: !!title && title.getClientRects().length > 0 && style.visibility !== "hidden" && style.display !== "none", whole: !!title && title.scrollWidth <= title.clientWidth };
+      })()`);
+      if (title.shown && !title.whole) cut.push(`${js(title.text)} cut at ${width} px`);
+    }
+    await viewport(360);
+    assert.deepEqual(cut, [], `${who} the song header shows a cut title: ${cut.join(", ")}`);
+  };
   const tablet = async (who: string) => {
     await viewport(768, 1024);
     await go("#/songs", `!!document.querySelector(".song-row")`, "My Songs");
@@ -665,6 +681,11 @@ try {
     await fresh("#/songs");
     for (const width of [360, 390]) await sizes(width, "signed out");
     await tablet("signed out");
+  });
+
+  await check("P16 the song header title is whole or not shown (signed out)", async () => {
+    await fresh("#/songs");
+    await songTitle("signed out");
   });
 
   await check("P12 no signal", async () => {
@@ -836,6 +857,10 @@ try {
     await tablet("signed in");
   });
 
+  await check("P16 the song header title is whole or not shown (signed in)", async () => {
+    await songTitle("signed in");
+  });
+
   // ------------------------------------------------------------------------------------------ a band and a live gig
 
   const ok = (reply: { status: number; body: Record<string, any> }, what: string) => {
@@ -876,6 +901,13 @@ try {
     assert.ok(!setupError, setupError);
     await go(`#/band/${bandId}`, `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})?.dataset.view === "band"`, "the band page");
     await doorOpensOver("a band page", { initial: "S" });
+  });
+  await check("P17 Escape closes the panel over Plan gig", async () => {
+    assert.ok(!setupError, setupError);
+    await go(`#/band/${bandId}/plan/${gigId}`, `!!document.querySelector(".plan-gig")`, "Plan gig");
+    await openPanel("Plan gig");
+    await closeBy("Escape");
+    assert.ok(await evaluate<boolean>(`!!document.querySelector(".plan-gig")`), "Plan gig is gone after Escape closed the panel");
   });
   await check("P1 a door on a band song", async () => {
     assert.ok(!setupError, setupError);

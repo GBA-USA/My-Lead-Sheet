@@ -1,3 +1,17 @@
+# p5-settings-panel: 2026-11-29: UI rules 5 and 13 against rule 7, the door on a song's folded control bar
+
+**Blocks; the judge reads it as a broken rule (P1) until the owner answers.** Rules 5 and 13 put the door upper right on
+every screen. When a song's control bar folds on a scroll, its first row is Back, the title (the tap that unfolds it),
+Scroll and Metronome, and the second row is the key and the chord view (rule 7, two rows at most). Measured at 360 px on
+Windows Edge (`.verify-logs/p5/probe-fold.ts`): Back 48, title 66, Scroll 94, Metronome 104, with 8 px gaps in a 336 px
+row. A signed-in door (48 px) fits only if the title goes, and so the tap that unfolds the bar goes with it. The signed-out
+door with its word (93 px) needs 363 px even with no title. The folded bar hides the door today, as it hides More; on the
+gig stage, whose folded bar has no Scroll or Metronome, the door stays.
+Ways out, each a call for the owner of the song chrome: drop the title from the folded row and unfold only on a scroll
+back up (signed in fits, signed out still does not); move Scroll or Metronome to the second row (rule 7 budget);
+or let the folded bar keep its own rule: the door returns as soon as the bar unfolds.
+**Asking:** which, and may the folded song bar hide the door until then?
+
 # p5-settings-panel: 2026-11-29: UI rules 5, 8 and 13 against check:gig-corners T2, the member's gig sheet at 360 px
 
 **Blocks one assertion; the rule is kept.** The door (the account indicator) sits upper right on every screen, the gig

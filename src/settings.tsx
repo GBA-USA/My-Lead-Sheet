@@ -131,7 +131,7 @@ export function SettingsPanel({
   const saved = (ok: boolean) => setError(ok ? "" : MESSAGES["not-saved"]);
 
   useEscape(() => {
-    if (!document.querySelector("[role=dialog]")) closeSettings();
+    if (!document.querySelector("[role=dialog][aria-modal=true]")) closeSettings();
   });
 
   useEffect(() => {

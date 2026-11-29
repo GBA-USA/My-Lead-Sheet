@@ -875,13 +875,14 @@ try {
   const TITLES = ["Porch Light Waltz", "Cold Brew Shuffle"];
   let setupError = "";
   let lee = null as unknown as Player;
+  let sam = null as unknown as Player;
   let bandId = "";
   let gigId = "";
   const songIds: string[] = [];
   let planned: Record<string, any> = {};
   try {
   lee = await player("Lee O'Brien", "leeobrien");
-  const sam = await player("Sam Rivera", "samrivera");
+  sam = await player("Sam Rivera", "samrivera");
   bandId = ok(await lee.call("/api/bands/create", { name: "The Porch Lamps" }), "Lee makes a band").bandId as string;
   const code = ok(await lee.call("/api/codes", { kind: "band", bandId }), "Lee's invite").code as string;
   ok(await sam.call("/api/bands/join", { code }), "Sam joins");
@@ -908,7 +909,57 @@ try {
     await go(`#/band/${bandId}/plan/${gigId}`, `!!document.querySelector(".plan-gig")`, "Plan gig");
     await openPanel("Plan gig");
     await closeBy("Escape");
-    assert.ok(await evaluate<boolean>(`!!document.querySelector(".plan-gig")`), "Plan gig is gone after Escape closed the panel");
+    assert.ok(await evaluate<boolean>(`!!document.querySelector(".plan-gig")`), "Plan gig stays on screen after Escape closes the panel");
+  });
+  await check("P18 Escape closes only the panel, a half-typed band note stays", async () => {
+    assert.ok(!setupError, setupError);
+    const trio = ok(await sam.call("/api/bands/create", { name: "Sam's Trio" }), "Sam makes a band").bandId as string;
+    const chordpro = "{title: Harbor Lights}\n{artist: Sam's Trio}\n{key: D}\n[D]Harbor lights are [G]calling [A]home";
+    const harbor = ok(await sam.call("/api/bands/library/share-song", { bandId: trio, song: { chordpro }, choice: "public", localId: null }), "Sam shares a song").songId as string;
+    const box = `document.querySelector(".song-notes textarea[aria-label='Note for the band']")`;
+    const draft = "Half-typed: bridge goes to the four";
+    const where = `#/band/${trio}/song/${harbor}`;
+    await go(`#/band/${trio}?s=songs`, `!!document.querySelector(".band-page") && !document.querySelector(".band-page").textContent.includes("Loading")`, "Sam's band page");
+    await sleep(500);
+    await go(where, onSong("Harbor Lights"), "Sam's band song");
+    const row = `[...document.querySelectorAll(".sheet button")].find((b) => b.textContent.trim().startsWith("Song info"))`;
+    await until(`!!${row}`, "the Song info row");
+    if ((await evaluate<string | null>(`${row}.getAttribute("aria-expanded")`)) !== "true") await tap(row, "Song info");
+    const add = `[...(document.querySelector(".song-notes")?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Add a note")`;
+    await until(`!!${add}`, "Add a note");
+    await tap(add, "Add a note");
+    await until(`!!${box}`, "the note box");
+    await evaluate(`(() => {
+      const el = ${box};
+      el.focus();
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(el, ${js(draft)});
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await sleep(150);
+    await openPanel("a band song with a note half typed");
+    assert.equal(await evaluate<string | null>(`${box}?.value ?? null`), draft, "the note box still holds the draft while Settings is open");
+    await closeBy("Escape");
+    assert.equal(await hash(), where, "Escape leaves the address of the band song");
+    const kept = await evaluate<string | null>(`${box}?.value ?? null`);
+    assert.equal(kept, draft, `Escape that closed Settings left the note box holding ${js(kept)}, not the half-typed note`);
+    // A control in the panel that removes itself drops focus to the page, and Escape must still reach only the panel.
+    await openPanel("a band song with a note half typed, focus on the page");
+    await evaluate(`(document.activeElement instanceof HTMLElement && document.activeElement.blur(), 0)`);
+    assert.ok(await evaluate<boolean>(`document.activeElement === document.body`), "focus is on the page before Escape");
+    await closeBy("Escape");
+    assert.equal(await hash(), where, "Escape with focus on the page leaves the address of the band song");
+    const keptToo = await evaluate<string | null>(`${box}?.value ?? null`);
+    assert.equal(keptToo, draft, `Escape with focus on the page left the note box holding ${js(keptToo)}, not the half-typed note`);
+    // A sheet opened from the panel still closes alone on Escape, and the panel waits for a second Escape.
+    await openPanel("a band song, for Connection");
+    await tap(`[...${PANEL}.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Connection"))`, "the Connection row");
+    const sheet = `document.querySelector(".settings-panel [role=dialog][aria-modal=true]")`;
+    await until(`!!${sheet}`, "the Connection sheet");
+    await key("Escape");
+    await until(`!${sheet}`, "the Connection sheet to close on Escape", 4000);
+    assert.ok(await panelOpen(), "the panel stays open after Escape closed the Connection sheet");
+    await closeBy("Escape");
+    assert.equal(await hash(), where, "the second Escape leaves the address of the band song");
   });
   await check("P1 a door on a band song", async () => {
     assert.ok(!setupError, setupError);

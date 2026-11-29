@@ -1157,9 +1157,16 @@ const chordsIn = (chart: string) => chart.split(/\s+/).filter((token) => chordSe
 await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_SEED}) of a chord or one to four words a line, with labels, split VERSE 2: labels and a plain, Title: or Chords by title line, each read with readPaste keep every pasted word and chord in order in the chart and in Use it as pasted, one section per stanza holding that stanza's words, the title line as the title and artist and no sung line, the same chart for CRLF, no-break spaces and tabs, and a chart that reads back as itself`, () => {
   const next = seeded(PROPERTY_SEED);
   let checked = 0;
+  // How many inputs hold each shape the reader guesses at, so the loop cannot go quiet on one.
+  const seen = { plainTitle: 0, namedTitle: 0, chordsBy: 0, splitLabel: 0, bareStanza: 0, uncorded: 0 };
   for (let run = 0; run < PROPERTY_RUNS; run += 1) {
     const input = propertyPaste(next);
     const raw = propertyText(input);
+    const line = input.title?.line ?? "";
+    if (input.title) seen[line.startsWith("Title: ") ? "namedTitle" : line.includes(" Chords by ") ? "chordsBy" : "plainTitle"] += 1;
+    if (input.stanzas.some((stanza) => stanza.label.length > 1)) seen.splitLabel += 1;
+    if (input.stanzas.some((stanza) => stanza.label.length === 0)) seen.bareStanza += 1;
+    if (input.stanzas.some((stanza) => stanza.cells.some((cell, k) => "words" in cell && /^[A-Z]/.test(cell.words) && k > 0 && "words" in stanza.cells[k - 1]))) seen.uncorded += 1;
     const where = `run ${run} ${js(raw)}`;
     const stanzaWords = (cells: PropertyStanza["cells"]) => cells.flatMap((cell) => ("words" in cell ? cell.words.split(" ") : []));
     const words = input.stanzas.flatMap((stanza) => stanzaWords(stanza.cells));
@@ -1182,6 +1189,8 @@ await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_
     checked += 1;
   }
   assert.equal(checked, PROPERTY_RUNS, "every input was checked");
+  for (const [shape, count] of Object.entries(seen)) assert.ok(count >= 40, `the inputs hold ${shape} at least 40 times (${js(seen)})`);
+  console.log(`     R17 shapes: ${js(seen)}`);
 });
 
 // Screen cases.

@@ -324,7 +324,8 @@ if (site) {
       await openEdit(A);
       assert.equal(await value(A, "Title"), before.title, "and Edit opens on the saved title, not the account's change");
       await fill(A, "Title", "Signed out title");
-      await fill(A, "Chart", (await value(A, "Chart")).replace("Hold the line, hold the line", "Nobody signed in holds the line"));
+      await fill(A, "Chart", (await value(A, "Chart")).replace("Paper boats are drifting down the river", "Nobody signed in holds the line"));
+      assert.ok((await value(A, "Chart")).includes("Nobody signed in holds the line"), "the Chart box holds the signed-out change");
       await reload(id);
       assert.ok(await hasNote(A), "signed out, a reload with no Save says the change isn't saved");
       await tap(A, note(A), "Keep editing");
@@ -357,13 +358,15 @@ if (site) {
       assert.equal((await stored()).length, songCount, "and no song was added");
       // Cancel throws a real change away.
       await openEdit(A);
-      await fill(A, "Chart", (await value(A, "Chart")).replace("Hold the line, hold the line", "Cancelled words"));
+      await fill(A, "Chart", (await value(A, "Chart")).replace("Paper boats are drifting down the river", "Cancelled words"));
+      assert.ok((await value(A, "Chart")).includes("Cancelled words"), "the Chart box holds the change to cancel");
       await cancel(A);
       await reload(id);
       assert.equal(await hasNote(A), false, "Cancel, then a reload: no note");
       // Discard changes on the note throws a kept change away and keeps the saved song.
       await openEdit(A);
-      await fill(A, "Chart", (await value(A, "Chart")).replace("Hold the line, hold the line", "Discarded words"));
+      await fill(A, "Chart", (await value(A, "Chart")).replace("Paper boats are drifting down the river", "Discarded words"));
+      assert.ok((await value(A, "Chart")).includes("Discarded words"), "the Chart box holds the change to discard");
       await reload(id);
       assert.ok(await hasNote(A), "a kept change shows the note");
       await tap(A, note(A), "Discard changes");

@@ -1,3 +1,37 @@
+VERDICT: PASS
+# VERIFY: song-paste-regression, fresh Opus judge pass 3 (head 3858b18), after the CoS R3s ruling
+
+The judge was a fresh headless `claude -p --model claude-opus-5-5 --effort high` session with read-only tools. It was told
+that the R3s edit (b61f16c) is authorized by the CoS ruling of 2026-11-29 5:30 AM ET. Its prompt and output are in
+`.verify-logs/r3s/judge-prompt-3.md` and `judge-3.md`. Pass 2 (`judge-1.md`, head c9e5308) gave FAIL on two P2s, both closed:
+- **P2-1, fixed in f9c8ca2.** `sparseOf` wrote a sparse lyric line with no chord of its own as an empty chord row, which split the
+  stanza. The line now goes alone. Probe `.verify-logs/r3s/probe/p2-1.mjs`: one section of 3 lines after the fix
+  (`p2-1-after.log`), and Verse 1 / Verse 2 with `rowLines` reverted (`p2-1-mutated.log`). The brief allows no new cases, so the
+  committed case is a proposal in QUESTIONS.md (3858b18, not blocking).
+- **P2-2, closed by this entry.** VERIFY.md still held pass 1.
+
+## Guard on B1 (CoS ruling)
+`sameMeaning(storedSong)` already pins B1 exactly, so no extra assert was added. `said` (scripts/check-song-paste.ts:560)
+gives one entry per stored lyric line, and `B1_READS` (:884) expects `said: ["Harbor lamps burning low tonight"]`,
+chords `[["G","C","D"]]` and one `places` row. A stored song that holds the line as two lines fails that deepEqual. The
+judge confirmed this from the code.
+
+## Evidence (logs in `.verify-logs/r3s/fix/`, head f9c8ca2, same code as 3858b18)
+- check:song-paste exits 0 in 3 runs in a row, 78 ok and 0 FAIL each, R3s ok.
+- check:song-import exits 0 in 3 runs in a row, 61 ok and 0 FAIL each.
+- check:new-song (36 ok), check:portable and check:one-copy (33 ok) exit 0, and `npm run build` exits 0. There is no lint script.
+- Raw-view mutation M1 (revert `asPasted` in src/song-editor.tsx `shown`): only R14s red. Restored.
+- R3s bite proof M2 (base readPaste, src/song-paste.ts from origin/mls-int-20261113): R3s red, with R3, R4, R8, R13, R14, R15,
+  R14s and R8s. Restored.
+- M3 (`.verify-logs/r3s/mutate-b1.sh`, base readPaste, R3s running only its B1 row): R3s red on
+  `DataMuse B1 by Paste a sheet: no section per fragment (6 sections)`.
+  This shows the edited B1 row bites on its own.
+
+## Nits (P3, not blocking)
+P3 | CLASS=test-gap | src/song-paste.ts:514 | no committed case pins the f9c8ca2 `rowLines` fix; the case is proposed in QUESTIONS.md for a CoS ruling (the resume brief bans new cases, and CLAUDE.md's "ships with a check" rule conflicts with that)
+P3 | CLASS=heuristic | src/song-paste.ts:361 | `titleShaped` can take a short or Title Case first line, or an artist-only first line, above the first section as the title; the field stays editable, and R8's "no title" forms stay green
+P3 | CLASS=format | QUESTIONS.md:54 | missing blank line before the next cook's heading (fixed alongside this entry)
+
 # VERIFY: song-paste-regression self-check, pass 1 (head b17d849 + QUESTIONS 4ea9e4e)
 
 ## Open

@@ -51,6 +51,7 @@ would hide the wrap, so it is not proposed.
 2. Rerun the checks 3 times.
 3. Run the raw-view mutation (revert `asPasted` in src/song-editor.tsx, and R14s should go red).
 4. Write VERIFY.md.
+
 # p4-text-default: 2026-11-29: where check:song-info's setup line sits (note, not blocking)
 
 The brief puts the setup line "before its first page load: in its fresh-phone helper, or right after its

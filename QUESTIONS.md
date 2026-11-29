@@ -1,3 +1,24 @@
+# p5-settings-panel: 2026-11-29: check:song-import "perf 1", the main script cap, crossed by the Settings panel
+
+**Blocks check:song-import, which is not on this brief's list. It will read red in the Linux deep verify.** The case reads
+`perf 1. the main script stays within 15 KB gzipped of the branch point: 243.67 KB is within 242.3 KB`. Its cap is fixed:
+`MAIN_BASELINE_KB = 227.3` (fcffb43, an old cook's branch point) plus 15 KB, so 242.3 KB gzipped. Measured on the laptop
+with `vite build` and gzip:
+
+| Tree | Main script, KB gzipped |
+|---|---|
+| 262daee (base before #143) | 241.40 |
+| f8545ef (this branch on 262daee) | 242.98 |
+| f7a4716 (base now, with #143) | 242.19 |
+| eb3b605 (this branch on f7a4716) | 243.67 |
+
+The Settings panel adds about 1.5 KB gzipped, and the base had 0.1 to 0.9 KB of room left, so this branch crosses the cap
+on either base. The check is not this cook's file, so it is not edited. The panel is not split or lazy-loaded: that is a
+redesign, and it would put the offline open (P12) at risk. Trimming 1.4 of the 1.5 KB would mean dropping the feature.
+Ways out, each for the owner of check:song-import or the CoS: move the baseline to the current base (the cap has measured
+from fcffb43 since that cook); raise the 15 KB budget; code-split the app's main script; or accept the red as known.
+**Asking:** which, and may this PR land with check:song-import perf 1 red until then?
+
 # p5-settings-panel: 2026-11-29: UI rules 5 and 13 against rule 7, the door on a song's folded control bar (ANSWERED 2026-11-29 by CoS)
 
 **ANSWERED 2026-11-29 by CoS.** YES, the folded bar keeps its own rule. While a song's control bar is folded the door is

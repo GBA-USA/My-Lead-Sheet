@@ -1,0 +1,745 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build, type Plugin } from "esbuild";
+import { openSite, type Site } from "./chrome.ts";
+import { HOLD_MS, holdIcon, iconState, METRONOME_ICON, METRONOME_SHEET, openMetronomeSheet, setMetronome, tapIcon } from "./metronome-page.ts";
+
+/**
+ * check:metronome-icon (plan 5, Terry t494u to t496u). On a song the control row's metronome is one icon button,
+ * `.controls .metronome-pill`, with `data-state` off, sound, dot or both and an accessible name that starts with the
+ * literal for that state. A tap steps off, sound only, beat dot only, sound and beat dot, off. The state is this sheet's
+ * only: it is never stored, and the next song opens at off. A 500 ms hold, or the menu key's `contextmenu`, opens the
+ * Metronome sheet: the − bpm + speed and the Dot sync nudge. Metronome sound, Beat dot and Dot sync live only in the
+ * Settings panel (UI rule 2), where a change is the default and moves a running sheet at once. The beat pill on the card
+ * steps the same order. On the gig stage the pill keeps saving each tap and never starts or stops the band's click.
+ * Cases M1 to M14, plus a seeded loop over the state's mapping. Songs are made up for this check.
+ */
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+execFileSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", "worker"], { cwd: root, stdio: "inherit" });
+
+const js = (value: unknown) => JSON.stringify(value);
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const PREFS_KEY = "leadSheetsMetronome";
+const LIBRARY_KEY = "leadSheetsLibraryV2";
+const TEMPO_SONG = 801;
+const TEMPO = 96;
+const NO_TEMPO_SONG = 802;
+const STATES = ["off", "sound", "dot", "both"] as const;
+type State = (typeof STATES)[number];
+const NAMES: Record<State, string> = {
+  off: "Metronome: off",
+  sound: "Metronome: sound only",
+  dot: "Metronome: beat dot only",
+  both: "Metronome: sound and beat dot",
+};
+const PAIRS: Record<State, { sound: boolean; indicator: boolean }> = {
+  off: { sound: false, indicator: false },
+  sound: { sound: true, indicator: false },
+  dot: { sound: false, indicator: true },
+  both: { sound: true, indicator: true },
+};
+const SEEDED_PREFS = '{"indicator":false,"sound":true,"syncMode":"auto","syncOffsetMs":0,"speakerDelayMs":0}';
+
+let failed = 0;
+/** `CASE=<words>` runs only the cases whose name holds them. */
+async function check(name: string, run: () => Promise<void> | void) {
+  if (process.env.CASE && !name.includes(process.env.CASE)) return;
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  }
+}
+
+async function bundled<T>(entry: string): Promise<T> {
+  const out = await build({ entryPoints: [entry], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString("base64")}`) as Promise<T>;
+}
+
+// ---------------------------------------------------------------------------------------------- the state's mapping
+
+type MetronomeMod = {
+  parseMetronomePrefs: (stored: unknown) => Record<string, unknown>;
+  METRONOME_MODES?: readonly string[];
+  nextMode?: (mode: string) => string;
+  modeOf?: (pair: { sound: boolean; indicator: boolean }) => string;
+  clickOf?: (mode: string) => { sound: boolean; indicator: boolean };
+};
+const now = await bundled<MetronomeMod>(join(root, "src", "metronome.ts"));
+const baseDir = mkdtempSync(join(tmpdir(), "metronome-base-"));
+writeFileSync(join(baseDir, "metronome.ts"), execFileSync("git", ["show", "origin/mls-int-20261113:src/metronome.ts"], { cwd: root, maxBuffer: 1 << 24 }));
+const base = await bundled<MetronomeMod>(join(baseDir, "metronome.ts"));
+
+await check("P. for 500 seeded inputs four steps come back, every Sound and Beat dot pair maps to a state and back, and any stored object parses as the base parser does", () => {
+  const { METRONOME_MODES, nextMode, modeOf, clickOf } = now;
+  assert.ok(METRONOME_MODES && nextMode && modeOf && clickOf, "src/metronome.ts exports METRONOME_MODES, nextMode, modeOf and clickOf");
+  assert.deepEqual([...METRONOME_MODES], [...STATES], "the order is off, sound, dot, both");
+  let seed = 0x5eed1234;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+  const JUNK: unknown[] = [true, false, 0, 1, -5, 7, 15, 123.456, 401, -60, 299, NaN, Infinity, -Infinity, "on", "off", "auto", "true", "", null, undefined, {}, [], [1]];
+  const FIELDS = ["indicator", "sound", "syncMode", "syncOffsetMs", "speakerDelayMs", "playing", "mode", "bpm", "__proto__x"];
+  for (let i = 0; i < 500; i += 1) {
+    const state = pick(STATES);
+    let at = state;
+    for (let step = 0; step < 4; step += 1) at = nextMode(at) as State;
+    assert.equal(at, state, `input ${i}: four steps from ${state} come back`);
+    assert.equal(nextMode(state), STATES[(STATES.indexOf(state) + 1) % 4], `input ${i}: one step from ${state}`);
+    const pair = { sound: random() < 0.5, indicator: random() < 0.5 };
+    assert.deepEqual(clickOf(modeOf(pair)), pair, `input ${i}: ${js(pair)} maps to a state and back`);
+    assert.deepEqual(modeOf(clickOf(state)), state, `input ${i}: ${state} maps to a pair and back`);
+    const stored: Record<string, unknown> = {};
+    for (const field of FIELDS) if (random() < 0.6) stored[field] = pick(JUNK);
+    const input = random() < 0.08 ? pick(JUNK) : stored;
+    assert.deepEqual(now.parseMetronomePrefs(input), base.parseMetronomePrefs(input), `input ${i}: ${js(input)} parses as on the base`);
+  }
+});
+
+// ---------------------------------------------------------------------------------------------- the app
+
+type Song = Record<string, unknown>;
+const storage = await bundled<{ songToStored: (song: Song) => { id: number; chordpro: string } }>(join(root, "src", "storage.ts"));
+const madeSong = (id: number, title: string, tempo: number | null): Song => ({
+  id,
+  title,
+  artist: "The Tin Lanterns",
+  keyLabel: "D major",
+  keyRoot: "D",
+  keyMode: "major",
+  keyNote: "",
+  tempo,
+  tempoNote: "",
+  timeSignature: "4/4",
+  officialRuntimeSec: 180,
+  feel: "",
+  sourceNote: "",
+  atAGlance: "",
+  howToPlay: "",
+  practiceTip: "",
+  body: [
+    { heading: "Verse 1", lines: [{ chords: "D       G", lyrics: "Pebbles on a paper road" }, { chords: "A       D", lyrics: "Lanterns hum a borrowed tune" }] },
+    { heading: "Chorus", lines: [{ chords: "G       D", lyrics: "Round and round the window goes" }] },
+  ],
+});
+const SONGS = [storage.songToStored(madeSong(TEMPO_SONG, "Paper Road", TEMPO)), storage.songToStored(madeSong(NO_TEMPO_SONG, "Borrowed Tune", null))];
+
+/** Counts every click the page starts. */
+const PAGE_SETUP = `(() => {
+  window.__clicks = 0;
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (...args) { window.__clicks += 1; return start.apply(this, args); };
+})()`;
+
+const flags = ["--autoplay-policy=no-user-gesture-required"];
+const sites: Site[] = [];
+
+function phoneOn(site: Site) {
+  const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
+  const until = async (expression: string, what: string, ms = 8000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await evaluate<boolean>(expression)) return;
+    throw new Error(`timed out waiting for ${what} at ${await evaluate<string>("location.hash")}`);
+  };
+  let library = "";
+  const seedLibrary = async () => {
+    await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
+    await until(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app", 15000);
+    library = await evaluate<string>(`(() => {
+      const lib = JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}) || "{}");
+      lib.songs = [...(lib.songs || []).filter((each) => each.id !== ${TEMPO_SONG} && each.id !== ${NO_TEMPO_SONG}), ...${js(SONGS)}];
+      lib.lastSongId = Math.max(lib.lastSongId || 0, ${NO_TEMPO_SONG});
+      return JSON.stringify(lib);
+    })()`);
+  };
+  /** A fresh, signed-out phone holding the two made-up songs, at `hash`, with `prefs` stored as the metronome defaults. */
+  const fresh = async (hash = `#/song/${TEMPO_SONG}`, prefs: string | null = null) => {
+    await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
+    await until(`document.readyState === "complete"`, "the page");
+    await evaluate(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem(${js(LIBRARY_KEY)}, ${js(library)}); ${prefs ? `localStorage.setItem(${js(PREFS_KEY)}, ${js(prefs)});` : ""} 0`);
+    await site.send("Page.navigate", { url: `${site.origin}/${hash}` });
+    await until(`location.hash === ${js(hash)}`, `the address ${hash}`);
+    await site.send("Page.reload");
+    await until(`document.readyState === "complete" && !!document.querySelector("article.sheet") && !!document.querySelector(${js(METRONOME_ICON)})`, "the song", 15000);
+    await evaluate(`document.fonts.ready.then(() => true)`);
+    await sleep(300);
+  };
+  const go = async (hash: string, ready: string, what: string) => {
+    await evaluate(`location.hash = ${js(hash)}`);
+    await until(ready, what, 10000);
+    await sleep(250);
+  };
+  const toSong = (id = TEMPO_SONG) => go(`#/song/${id}`, `!!document.querySelector("article.sheet") && !!document.querySelector(${js(METRONOME_ICON)})`, `song ${id}`);
+  const toSettings = (id = TEMPO_SONG) => go(`#/settings/song/${id}`, `!!document.querySelector(".settings [role=switch]")`, "Settings over the song");
+  const label = (selector = METRONOME_ICON) => evaluate<string>(`document.querySelector(${js(selector)})?.getAttribute("aria-label") ?? ""`);
+  const text = (selector = METRONOME_ICON) => evaluate<string>(`document.querySelector(${js(selector)})?.textContent.trim() ?? ""`);
+  const has = (expression: string) => evaluate<boolean>(`!!(${expression})`);
+  const sheetCount = () => evaluate<number>(`[...document.querySelectorAll("[role=dialog]")].filter((d) => d.querySelector("h2")?.textContent.trim() === "Metronome").length`);
+  /** A touch tap at the middle of the element `expression` finds, scrolled into view first. */
+  const touch = async (expression: string, what: string) => {
+    const at = await evaluate<{ x: number; y: number } | null>(`(() => { const el = ${expression}; if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    assert.ok(at, `${what} to tap at ${await evaluate<string>("location.hash")}`);
+    await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await sleep(40);
+    await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(250);
+  };
+  const closeSheet = async () => {
+    await touch(`${METRONOME_SHEET}?.querySelector("[aria-label=Close]")`, "the sheet's Close");
+    await until(`!${METRONOME_SHEET}`, "the Metronome sheet to close");
+  };
+  const switchFor = (name: string) =>
+    `[...(document.querySelector(".settings")?.querySelectorAll("[role=switch]") ?? [])].find((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() === ${js(name)})`;
+  const switchOn = (name: string) => evaluate<string>(`String(${switchFor(name)}?.getAttribute("aria-checked"))`);
+  const storedRaw = () => evaluate<string | null>(`localStorage.getItem(${js(PREFS_KEY)})`);
+  const stored = async () => JSON.parse((await storedRaw()) ?? "null") as Record<string, unknown> | null;
+  /** Over `ms`, the clicks the page started and how the beat dot in `scope` behaved, sampled every frame. */
+  const watch = async (ms: number, scope = "article.sheet") => {
+    const before = await evaluate<number>("window.__clicks");
+    const seen = await evaluate<{ flashes: number; frames: number; present: number }>(`new Promise((done) => {
+      let flashes = 0, frames = 0, present = 0, last = "none";
+      const end = performance.now() + ${ms};
+      const tick = () => {
+        const dot = document.querySelector(${js(`${scope} .beat-dot`)});
+        const state = dot ? dot.dataset.beat : "none";
+        frames += 1;
+        if (dot) present += 1;
+        if (state === "on" && last !== "on") flashes += 1;
+        last = state;
+        if (performance.now() < end) requestAnimationFrame(tick);
+        else done({ flashes, frames, present });
+      };
+      tick();
+    })`);
+    return { clicks: (await evaluate<number>("window.__clicks")) - before, ...seen };
+  };
+  const width = (pixels: number) => site.send("Emulation.setDeviceMetricsOverride", { width: pixels, height: 740, deviceScaleFactor: 2, mobile: true });
+  /** Taps the icon once and checks it now reads `state`, by `data-state` and the name's literal. */
+  const stepTo = async (state: State, what: string) => {
+    const read = await tapIcon(site);
+    assert.equal(read, state, `${what}: data-state reads ${js(read)}, not ${state} (${await label()})`);
+    assert.ok((await label()).startsWith(NAMES[state]), `${what}: the name ${js(await label())} starts ${js(NAMES[state])}`);
+  };
+  return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, touch, closeSheet, switchFor, switchOn, storedRaw, stored, watch, width, stepTo };
+}
+type Phone = ReturnType<typeof phoneOn>;
+
+const site = await openSite(root, "check-metronome-icon", undefined, flags);
+sites.push(site);
+try {
+  await site.send("Page.enable");
+  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SETUP });
+  const phone: Phone = phoneOn(site);
+  await phone.width(360);
+  await phone.seedLibrary();
+
+  await check("M1 the word is gone: off, the control row's metronome button is an icon with no text, no control row says Metronome, and its name starts Metronome: off", async () => {
+    await phone.fresh();
+    const icon = await phone.evaluate<{ text: string; svg: boolean; rows: string }>(`(() => { const el = document.querySelector(${js(METRONOME_ICON)}); return { text: el.textContent.trim(), svg: !!el.querySelector("svg"), rows: document.querySelector(".controls").textContent }; })()`);
+    assert.equal(icon.text, "", `the button holds no text (${js(icon.text)})`);
+    assert.ok(icon.svg, "the button holds an svg icon");
+    assert.ok(!/Metronome/.test(icon.rows), `the control rows never say Metronome (${js(icon.rows)})`);
+    assert.ok((await phone.label()).startsWith(NAMES.off), `the name ${js(await phone.label())} starts ${js(NAMES.off)}`);
+    assert.equal(await iconState(site), "off", "data-state reads off");
+  });
+
+  await check("M2 four taps, in order: from off, four real taps give sound only, beat dot only, sound and beat dot, off", async () => {
+    await phone.fresh();
+    for (const [index, state] of (["sound", "dot", "both", "off"] as State[]).entries()) await phone.stepTo(state, `tap ${index + 1}`);
+  });
+
+  await check("M3 each state is real: sound only clicks with no beat dot, beat dot only flashes with no click, both does both, off has no click, no dot and a stopped clock", async () => {
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    await sleep(300);
+    const sound = await phone.watch(2000);
+    assert.ok(sound.clicks >= 2 && sound.present === 0, `sound only: clicks and no .beat-dot (${js(sound)})`);
+    await phone.stepTo("dot", "tap 2");
+    await sleep(300);
+    const dot = await phone.watch(2000);
+    assert.ok(dot.clicks === 0 && dot.flashes >= 2, `beat dot only: the dot flashes and no click sounds (${js(dot)})`);
+    await phone.stepTo("both", "tap 3");
+    await sleep(300);
+    const both = await phone.watch(2000);
+    assert.ok(both.clicks >= 2 && both.flashes >= 2, `sound and beat dot: both (${js(both)})`);
+    await phone.stepTo("off", "tap 4");
+    const off = await phone.watch((2 * 60_000) / TEMPO + 100);
+    assert.ok(off.clicks === 0 && off.present === 0, `off: no click and no dot in two beat lengths (${js(off)})`);
+    assert.ok(!(await phone.has(`document.querySelector("article.sheet .beat-pill")`)), "off: the clock is stopped, so the card has no beat pill");
+    assert.ok(!/bpm/.test(await phone.text()), `off: the icon shows no bpm (${js(await phone.text())})`);
+  });
+
+  await check("M4 four looks: the icon's drawn shape differs between every pair of states, and it reaches 3:1 against its button in the stage, day and contrast themes", async () => {
+    await phone.fresh();
+    const shapes: Partial<Record<State, string>> = {};
+    const shape = () =>
+      phone.evaluate<string>(`[...(document.querySelector(${js(METRONOME_ICON)})?.querySelectorAll("svg :is(path, circle, line, rect, polyline, polygon, ellipse)") ?? [])].map((el) => el.tagName + ":" + ["d", "cx", "cy", "r", "x1", "y1", "x2", "y2", "x", "y", "width", "height", "points", "rx", "ry"].map((a) => el.getAttribute(a) ?? "").join(",")).join("|")`);
+    const contrast = () =>
+      phone.evaluate<number>(`(() => {
+        const parse = (c) => { const n = (c.match(/[\\d.]+/g) || []).map(Number); return [n[0], n[1], n[2], n.length > 3 ? n[3] : 1]; };
+        const button = document.querySelector(${js(METRONOME_ICON)});
+        const layers = [];
+        for (let el = button; el; el = el.parentElement) { const c = parse(getComputedStyle(el).backgroundColor); if (c[3] > 0) layers.push(c); if (c[3] >= 1) break; }
+        let bg = [255, 255, 255];
+        for (const c of layers.reverse()) bg = bg.map((v, i) => c[i] * c[3] + v * (1 - c[3]));
+        const mark = button.querySelector("svg :is(path, circle, line, rect, polyline, polygon, ellipse)");
+        const style = getComputedStyle(mark);
+        const ink = parse(style.stroke && style.stroke !== "none" ? style.stroke : style.fill);
+        const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const fg = ink.slice(0, 3).map((v, i) => v * ink[3] + bg[i] * (1 - ink[3]));
+        const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+        return (hi + 0.05) / (lo + 0.05);
+      })()`);
+    for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
+      if (index > 0) await phone.stepTo(state, `tap ${index}`);
+      shapes[state] = await shape();
+      assert.ok(shapes[state], `${state}: the icon draws a shape`);
+      for (const theme of ["stage", "day", "contrast"]) {
+        await phone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        await sleep(60);
+        const ratio = await contrast();
+        assert.ok(ratio >= 3, `${state} in ${theme}: the icon reaches ${ratio.toFixed(2)}:1 against its button, under 3`);
+      }
+    }
+    for (const a of STATES) for (const b of STATES) if (a < b) assert.notEqual(shapes[a], shapes[b], `${a} and ${b} draw the same shape`);
+  });
+
+  await check("M5 for this sheet only: taps never change the stored bytes or the Settings switches, and another song, or this one again, opens at off", async () => {
+    await phone.fresh(`#/song/${TEMPO_SONG}`, SEEDED_PREFS);
+    for (const [index, state] of (["sound", "dot", "both", "off", "sound", "dot"] as State[]).entries()) {
+      await phone.stepTo(state, `tap ${index + 1}`);
+      assert.equal(await phone.storedRaw(), SEEDED_PREFS, `tap ${index + 1}: the bytes under ${PREFS_KEY} did not change`);
+    }
+    await phone.toSong(NO_TEMPO_SONG);
+    assert.equal(await iconState(site), "off", "another song opens at off");
+    await phone.toSong(TEMPO_SONG);
+    assert.equal(await iconState(site), "off", "this song, opened again, is at off");
+    await phone.toSettings();
+    assert.equal(await phone.switchOn("Metronome sound"), "true", "Settings still shows Metronome sound on");
+    assert.equal(await phone.switchOn("Beat dot"), "false", "Settings still shows Beat dot off");
+    assert.equal(await phone.storedRaw(), SEEDED_PREFS, "the stored bytes are the seeded ones");
+  });
+
+  await check("M6 a long press: 600 ms still opens the Metronome sheet and keeps the state, 600 ms moving 20 px opens and changes nothing, a 100 ms tap opens nothing", async () => {
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    await holdIcon(site);
+    await phone.until(`!!${METRONOME_SHEET}`, "the Metronome sheet after a hold");
+    assert.equal(await iconState(site), "sound", "the hold left the state at sound only");
+    await phone.closeSheet();
+    assert.equal(await iconState(site), "sound", "closing the sheet keeps the state");
+    await holdIcon(site, { moveBy: 20 });
+    await sleep(400);
+    assert.equal(await phone.sheetCount(), 0, "a hold that moves 20 px opens no sheet");
+    assert.equal(await iconState(site), "sound", "a hold that moves 20 px changes nothing");
+    await holdIcon(site, { ms: 100 });
+    await sleep(400);
+    assert.equal(await phone.sheetCount(), 0, "a 100 ms press opens no sheet");
+    assert.equal(await iconState(site), "dot", "a 100 ms press is a tap");
+  });
+
+  await check("M7 keys, and Android's menu: Enter and Space step the focused icon, the menu key's contextmenu opens the sheet, and a long press that also fires contextmenu opens one sheet one Close closes", async () => {
+    await phone.fresh();
+    const key = async (keyName: string, code: string, keyCode: number, text: string) => {
+      await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).focus()`);
+      await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: keyName, code, windowsVirtualKeyCode: keyCode, text });
+      await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: keyName, code, windowsVirtualKeyCode: keyCode });
+      await sleep(300);
+    };
+    await key("Enter", "Enter", 13, "\r");
+    assert.equal(await iconState(site), "sound", "Enter steps off to sound only");
+    await key(" ", "Space", 32, " ");
+    assert.equal(await iconState(site), "dot", "Space steps sound only to beat dot only");
+    const prevented = await phone.evaluate<boolean>(`!document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await sleep(300);
+    assert.ok(prevented, "the menu key's contextmenu is taken, so the browser's own menu does not open");
+    assert.equal(await phone.sheetCount(), 1, "the menu key opens the Metronome sheet");
+    assert.equal(await iconState(site), "dot", "the menu key does not step the state");
+    await phone.closeSheet();
+    await holdIcon(site, {
+      during: async () => {
+        await sleep(250);
+        await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+      },
+    });
+    await sleep(400);
+    assert.equal(await phone.sheetCount(), 1, `a long press that fires contextmenu too opens one sheet (${await phone.sheetCount()})`);
+    assert.equal(await iconState(site), "dot", "and does not step the state");
+    await phone.closeSheet();
+    assert.equal(await phone.sheetCount(), 0, "one Close closes it");
+  });
+
+  await check("M8 one home: the sheet repeats none of Metronome sound, Beat dot and Dot sync, which Settings holds as two switches and one radiogroup over the same syncMode and indicator the sheet's nudge reads", async () => {
+    await phone.fresh();
+    await openMetronomeSheet(site);
+    const inSheet = await phone.evaluate<{ switches: number; radios: number; pad: boolean; words: string[] }>(`(() => {
+      const sheet = ${METRONOME_SHEET};
+      return { switches: sheet.querySelectorAll("[role=switch]").length, radios: sheet.querySelectorAll("[role=radiogroup], [role=group][aria-label='Sound'], [role=group][aria-label='Dot']").length, pad: !!sheet.querySelector(".metro-pad"), words: [...sheet.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => t === "On" || t === "Off") };
+    })()`);
+    assert.deepEqual(inSheet, { switches: 0, radios: 0, pad: false, words: [] }, `the sheet holds no Sound, Beat dot or Dot sync row and no On/Off pad (${js(inSheet)})`);
+    assert.ok(await phone.has(`${METRONOME_SHEET}.querySelector("input[aria-label='Metronome speed in bpm']")`), "the sheet keeps the speed field");
+    assert.ok(!(await phone.has(`${METRONOME_SHEET}.querySelector("[aria-label='Dot earlier']")`)), "with Dot sync on Auto and no slow speaker the nudge is not shown");
+    await phone.closeSheet();
+    await phone.toSettings();
+    const rows = await phone.evaluate<{ switches: string[]; radiogroups: string[] }>(`(() => {
+      const panel = document.querySelector(".settings");
+      const named = (el) => (el.getAttribute("aria-label") ?? document.getElementById(el.getAttribute("aria-labelledby"))?.textContent ?? "").trim();
+      return { switches: [...panel.querySelectorAll("[role=switch]")].map(named), radiogroups: [...panel.querySelectorAll("[role=radiogroup]")].map(named) };
+    })()`);
+    assert.ok(rows.switches.includes("Metronome sound") && rows.switches.includes("Beat dot"), `Settings has the Metronome sound and Beat dot switches (${js(rows.switches)})`);
+    assert.ok(rows.radiogroups.includes("Dot sync"), `Settings has the Dot sync radiogroup (${js(rows.radiogroups)})`);
+    await phone.touch(`[...document.querySelectorAll(".settings [role=radiogroup]")].find((g) => (g.getAttribute("aria-label") ?? document.getElementById(g.getAttribute("aria-labelledby"))?.textContent ?? "").trim() === "Dot sync")?.querySelector("[role=radio]:nth-of-type(2)")`, "Dot sync On");
+    assert.equal((await phone.stored())?.syncMode, "on", "Dot sync On in Settings wrote syncMode");
+    await phone.toSong();
+    await openMetronomeSheet(site);
+    assert.ok(await phone.has(`${METRONOME_SHEET}.querySelector("[aria-label='Dot earlier']")`), "the sheet's nudge reads Settings' Dot sync On");
+    await phone.closeSheet();
+    await phone.toSettings();
+    await phone.touch(phone.switchFor("Beat dot"), "the Beat dot switch");
+    assert.equal((await phone.stored())?.indicator, false, "Beat dot off in Settings wrote indicator");
+    await phone.toSong();
+    await openMetronomeSheet(site);
+    assert.ok(!(await phone.has(`${METRONOME_SHEET}.querySelector("[aria-label='Dot earlier']")`)), "the sheet's nudge goes with Settings' Beat dot off");
+    await phone.closeSheet();
+  });
+
+  await check("M9 a default changed while running: Beat dot off in Settings at sound and beat dot takes the dot now and stores indicator false; Metronome sound off while stopped leaves the icon off and stores sound false", async () => {
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    await phone.stepTo("dot", "tap 2");
+    await phone.stepTo("both", "tap 3");
+    await phone.toSettings();
+    await phone.touch(phone.switchFor("Beat dot"), "the Beat dot switch");
+    assert.equal(await iconState(site), "sound", "the running sheet follows at once: sound only");
+    assert.ok(!(await phone.has(`document.querySelector("article.sheet .beat-dot")`)), "the dot is gone at once");
+    await phone.toSong();
+    assert.ok((await phone.label()).startsWith(NAMES.sound), `the icon reads sound only (${await phone.label()})`);
+    assert.equal((await phone.stored())?.indicator, false, "indicator is stored false");
+    const heard = await phone.watch(1500);
+    assert.ok(heard.clicks >= 1 && heard.present === 0, `the click goes on with no dot (${js(heard)})`);
+    await phone.stepTo("dot", "tap 4");
+    await phone.stepTo("both", "tap 5");
+    await phone.stepTo("off", "tap 6");
+    await phone.toSettings();
+    await phone.touch(phone.switchFor("Metronome sound"), "the Metronome sound switch");
+    await phone.toSong();
+    assert.equal(await iconState(site), "off", "stopped, a default change leaves the icon off");
+    assert.equal((await phone.stored())?.sound, false, "sound is stored false");
+    const quiet = await phone.watch(1000);
+    assert.ok(quiet.clicks === 0 && quiet.present === 0, `nothing starts (${js(quiet)})`);
+  });
+
+  await check("M10 no tempo: a tap opens the sheet with focus in the speed field, the state stays off and nothing sounds; type 100, close, tap: sound only at 100", async () => {
+    await phone.fresh(`#/song/${NO_TEMPO_SONG}`);
+    await tapIcon(site);
+    await phone.until(`!!${METRONOME_SHEET}`, "the Metronome sheet after a tap on a song with no tempo");
+    await sleep(200);
+    assert.equal(await phone.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`), "Metronome speed in bpm", "focus is in the speed field");
+    assert.equal(await iconState(site), "off", "the state stays off");
+    const quiet = await phone.watch(1000);
+    assert.equal(quiet.clicks, 0, "nothing sounds");
+    await site.send("Input.insertText", { text: "100" });
+    await phone.closeSheet();
+    await phone.stepTo("sound", "the tap after a speed is set");
+    assert.equal(await phone.text(), "100 bpm", "the icon shows 100 bpm");
+    assert.ok((await phone.label()).includes("100 bpm"), `the name says 100 bpm (${await phone.label()})`);
+    const heard = await phone.watch(1500);
+    assert.ok(heard.clicks >= 1, `it clicks (${js(heard)})`);
+  });
+
+  await check("M11 never an edit: four taps show no Save or Revert, leave the song's stored draft and every stored byte alone, and leaving asks nothing; a speed change still shows Save", async () => {
+    await phone.fresh();
+    const snapshot = () => phone.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)]))`);
+    const headerHas = (word: string) => phone.has(`[...document.querySelectorAll(".shell-header button")].find((b) => b.textContent.trim() === ${js(word)} && b.getClientRects().length)`);
+    const before = await snapshot();
+    for (const [index, state] of (["sound", "dot", "both", "off"] as State[]).entries()) {
+      await phone.stepTo(state, `tap ${index + 1}`);
+      assert.ok(!(await headerHas("Save")) && !(await headerHas("Revert")), `tap ${index + 1}: no Save and no Revert`);
+    }
+    assert.deepEqual(await snapshot(), before, "no stored byte changed, the song's draft included");
+    await phone.go("#/songs", `location.hash === "#/songs" && !document.querySelector("article.sheet")`, "the song list");
+    assert.ok(!(await phone.has(`document.querySelector("[role=dialog], [role=alertdialog]")`)), "leaving the song asks nothing");
+    await phone.toSong();
+    await openMetronomeSheet(site);
+    await phone.touch(`${METRONOME_SHEET}.querySelector("[aria-label='Faster metronome']")`, "Faster metronome");
+    await phone.closeSheet();
+    assert.ok(await headerHas("Save"), "a speed change still shows Save");
+  });
+
+  await check("M12 fits, and motion: at 360 and 390 px the icon is at least 48 px, row 2 is one line and nothing scrolls sideways in every state; reduced motion stills it", async () => {
+    for (const pixels of [360, 390]) {
+      await phone.width(pixels);
+      await phone.fresh();
+      for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
+        if (index > 0) await phone.stepTo(state, `${pixels} px tap ${index}`);
+        const fit = await phone.evaluate<{ w: number; h: number; tops: number[]; scroll: number; inner: number }>(`(() => {
+          const icon = document.querySelector(${js(METRONOME_ICON)}).getBoundingClientRect();
+          const row = document.querySelector(${js(METRONOME_ICON)}).closest(".control-row");
+          return { w: icon.width, h: icon.height, tops: [...row.children].map((c) => Math.round(c.getBoundingClientRect().top)), scroll: document.documentElement.scrollWidth, inner: window.innerWidth };
+        })()`);
+        assert.ok(fit.w >= 48 && fit.h >= 48, `${pixels} px ${state}: the icon is ${fit.w} x ${fit.h}`);
+        assert.equal(new Set(fit.tops).size, 1, `${pixels} px ${state}: row 2 is one line (${js(fit.tops)})`);
+        assert.ok(fit.scroll <= fit.inner, `${pixels} px ${state}: the page scrolls sideways (${fit.scroll} > ${fit.inner})`);
+      }
+    }
+    await phone.width(360);
+    const motion = () =>
+      phone.evaluate<{ transitions: string[]; animations: string[] }>(`(() => {
+        const icon = document.querySelector(${js(METRONOME_ICON)});
+        const all = [icon, ...icon.querySelectorAll("*")].map((el) => getComputedStyle(el));
+        return { transitions: all.map((s) => s.transitionDuration).filter((d) => d.split(",").some((one) => parseFloat(one) > 0)), animations: all.map((s) => s.animationName).filter((n) => n !== "none") };
+      })()`);
+    await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    const moving = await motion();
+    assert.ok(moving.transitions.length + moving.animations.length > 0, `with motion allowed the running icon moves (${js(moving)})`);
+    await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await sleep(100);
+    assert.deepEqual(await motion(), { transitions: [], animations: [] }, "with reduced motion the icon has no transition or animation");
+    await site.send("Emulation.setEmulatedMedia", { features: [] });
+  });
+
+  await check("M13 the pill agrees: running at sound only the card's beat pill says so, a pill tap moves the icon, an icon tap moves the pill, and the pill's tap to off removes it", async () => {
+    await phone.width(360);
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    const PILL = "article.sheet .beat-pill";
+    assert.ok((await phone.label(PILL)).startsWith(NAMES.sound), `the beat pill's name starts ${js(NAMES.sound)} (${js(await phone.label(PILL))})`);
+    await phone.touch(`document.querySelector(${js(PILL)})`, "the beat pill");
+    assert.equal(await iconState(site), "dot", "a tap on the pill moves the icon to beat dot only");
+    await phone.stepTo("both", "an icon tap");
+    assert.ok((await phone.label(PILL)).startsWith(NAMES.both), `the pill follows the icon (${js(await phone.label(PILL))})`);
+    await phone.touch(`document.querySelector(${js(PILL)})`, "the beat pill");
+    assert.equal(await iconState(site), "off", "one more pill tap: off");
+    assert.ok(!(await phone.has(`document.querySelector(${js(PILL)})`)), "and the pill is gone");
+  });
+} finally {
+  for (const each of sites.splice(0)) await each.close();
+}
+
+// ---------------------------------------------------------------------------------------------- M14 on the gig stage
+
+/**
+ * The real App in a live gig, as check:stage runs it: App's `./gig-live.tsx` import is wrapped only to hand `useGigStage`
+ * stand-in deps and to read the metronome App hands `useBandFollow`. The band room is a page-side stand-in. The card
+ * draws its beat pill only while this phone's own metronome plays, which nothing on the stage starts, so the case mounts
+ * the real BeatDot on that same metronome in its own corner of the page.
+ */
+const WRAP = `
+  import * as real from "./src/gig-live.tsx";
+  export const LiveGigStrip = real.LiveGigStrip;
+  export function useBandFollow(following, sink, metronome, song, scroll) {
+    window.__metronome = metronome;
+    return real.useBandFollow(following, sink, metronome, song, scroll);
+  }
+  export function useGigStage(args) {
+    const out = real.useGigStage({ ...args, deps: window.__deps });
+    window.__live = out.live;
+    return out;
+  }
+`;
+const HARNESS = `
+  import { useEffect, useState } from "react";
+  import { createRoot } from "react-dom/client";
+  import { App } from "./src/App.tsx";
+  import { BeatDot } from "./src/metronome-view.tsx";
+  import { liveGig } from "./src/gig-live.ts";
+  import { startGig } from "./src/gig-state.ts";
+  import "./src/styles.css";
+
+  const w = window;
+  w.__clicks = 0;
+  const start = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (...args) { w.__clicks += 1; return start.apply(this, args); };
+  const GIG = "gig_stage";
+  const BAND = "band_stage";
+  const LINEUP = ["terry", "mike", "sam", "ann"];
+  const localNow = () => performance.timeOrigin + performance.now();
+  const hub = { held: null, sends: [], rooms: new Map() };
+  w.__hub = hub;
+  function fakeRoom(me) {
+    const listeners = new Set();
+    const tell = (m) => [...listeners].forEach((cb) => cb(m));
+    const later = (run) => setTimeout(run, 5);
+    const room = {
+      get state() { return "open"; },
+      send(m) {
+        if (m.kind === "join-gig") later(() => tell({ kind: "gig", gigId: GIG, you: me + "-sock", leader: hub.held ? hub.held.leader + "-sock" : null, openedAt: 0 }));
+        else if (m.kind === "gig-state") later(() => tell({ kind: "gig-state", state: hub.held, at: hub.held ? hub.held.changedAt : null }));
+        else if (m.kind === "link" && m.body && m.body.k === "ping") later(() => tell({ kind: "link", from: m.to, body: { k: "pong", n: m.body.n, t0: m.body.t0, band: localNow() }, rx: 0, tx: 0 }));
+        else if (m.kind === "gig-op" || m.kind === "gig-start") {
+          hub.sends.push({ me, kind: m.kind, op: m.op || null });
+          const newer = !hub.held || m.state.epoch > hub.held.epoch || (m.state.epoch === hub.held.epoch && m.state.rev > hub.held.rev);
+          if (newer) hub.held = m.state;
+          for (const [who, other] of hub.rooms) if (who !== me) other.hear({ kind: "gig-state", state: hub.held, at: m.at });
+        }
+        return true;
+      },
+      listen(cb) { listeners.add(cb); return () => listeners.delete(cb); },
+      close() { listeners.clear(); if (hub.rooms.get(me) === room) hub.rooms.delete(me); },
+      hear(m) { later(() => tell(m)); },
+    };
+    hub.rooms.set(me, room);
+    later(() => tell({ kind: "hello", you: me + "-sock", peers: [], lineups: [GIG] }));
+    return room;
+  }
+  w.__deps = {
+    gigs: async () => [w.__gig],
+    pack: async () => w.__pack,
+    room: () => fakeRoom(w.__me),
+    names: async () => ({ terry: "Terry", mike: "Mike", sam: "Sam", ann: "Ann" }),
+    admins: async () => ["ann"],
+    screenOn: async () => () => {},
+  };
+  function StagePill() {
+    const [, tick] = useState(0);
+    useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 50); return () => clearInterval(t); }, []);
+    return w.__metronome ? <BeatDot metronome={w.__metronome} battery={null} /> : null;
+  }
+  w.__boot = (cfg) => {
+    w.__me = cfg.me;
+    localStorage.clear();
+    localStorage.setItem("leadSheetsSignedIn", cfg.me);
+    w.__pack = { gig: null, songs: cfg.songs, scrollWithLeader: false, secret: null, packRev: 1, expiresAt: null };
+    w.__gig = { gigId: GIG, bandId: BAND, setlistId: "set_stage", name: "Friday at the Grange", date: "2026-11-23", lineup: LINEUP, leader: "terry", backup: "mike", route: "auto", status: "live" };
+    w.__pack.gig = w.__gig;
+    hub.held = startGig({ gigId: GIG, order: cfg.songs.map((s) => s.songId), leader: "terry", admin: "ann", backup: "mike", lineup: LINEUP, route: "auto", scrollAlong: false, now: localNow() });
+    history.replaceState(null, "", "#/bands");
+    createRoot(document.getElementById("root")).render(<App />);
+    createRoot(document.getElementById("stage-pill")).render(<StagePill />);
+  };
+  w.__lead = () => { w.__leader = liveGig({ me: "terry", gigId: GIG, room: fakeRoom("terry"), stun: [], rows: ["server"] }); };
+  w.__session = () => (w.__leader ? w.__leader : w.__live && w.__live.joined ? w.__live.joined.session : null);
+  w.__grid = () => { const s = w.__session(); const state = s ? s.view().state : null; return state ? state.click[state.click.length - 1].value : null; };
+  w.__ops = () => hub.sends.filter((s) => s.kind === "gig-op").map((s) => ({ me: s.me, kind: s.op ? s.op.kind : null }));
+`;
+const wrapLive: Plugin = {
+  name: "stage-deps",
+  setup(b) {
+    b.onResolve({ filter: /gig-live\.tsx$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "stage-wrap", namespace: "stage" } : undefined));
+    b.onLoad({ filter: /.*/, namespace: "stage" }, () => ({ contents: WRAP, resolveDir: root, loader: "tsx" }));
+  },
+};
+
+const seedSongs = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: Record<string, unknown>[] };
+const stageSong = (songId: string, title: string) => {
+  const { ref: _ref, id: _id, copy: _copy, ...song } = seedSongs.songs[0] as Record<string, unknown>;
+  return { songId, song: { ...song, title, artist: "The Tin Lanterns", tempo: 60, timeSignature: "4/4" }, bandTiming: null };
+};
+const STAGE_SONGS = [stageSong("s_paper", "Paper Road"), stageSong("s_tune", "Borrowed Tune")];
+
+async function stagePhone(name: string, me: string) {
+  const out = await build({
+    stdin: { contents: HARNESS, resolveDir: root, loader: "tsx", sourcefile: "metronome-stage-harness.tsx" },
+    bundle: true,
+    write: false,
+    outdir: join(root, ".metronome-stage-harness"),
+    format: "iife",
+    platform: "browser",
+    jsx: "automatic",
+    plugins: [wrapLive],
+    loader: { ".woff2": "empty", ".woff": "empty", ".svg": "dataurl", ".png": "dataurl" },
+    define: { "process.env.NODE_ENV": '"production"' },
+    logLevel: "silent",
+  });
+  const script = out.outputFiles.find((file) => file.path.endsWith(".js"))!.text;
+  const css = out.outputFiles.filter((file) => file.path.endsWith(".css")).map((file) => file.text).join("\n");
+  const stage = await openSite(root, name, undefined, flags);
+  sites.push(stage);
+  await stage.send("Page.enable");
+  await stage.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await stage.send("Emulation.setScriptExecutionDisabled", { value: true });
+  await stage.send("Page.navigate", { url: `${stage.origin}/?metronome-stage` });
+  await sleep(1500);
+  await stage.send("Emulation.setScriptExecutionDisabled", { value: false });
+  await stage.evaluate(`(() => {
+    document.open();
+    document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div id="root"></div><div id="stage-pill" style="position:fixed;left:150px;top:420px;width:60px;height:60px;z-index:50"></div></body></html>');
+    document.close();
+    const style = document.createElement("style");
+    style.textContent = ${js(css)};
+    document.head.append(style);
+  })()`);
+  await stage.send("Runtime.evaluate", { expression: script });
+  const p = phoneOn(stage);
+  const PILL = "#stage-pill .beat-pill";
+  await stage.evaluate(`window.__boot(${js({ me, songs: STAGE_SONGS })})`);
+  await p.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`, "Join gig on the strip", 15000);
+  await stage.evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
+  await p.until(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Click out loud")`, "the click question");
+  await stage.evaluate(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Click out loud").click()`);
+  await p.until(`location.hash.startsWith("#/gig/band_stage/gig_stage")`, "the gig stage", 10000);
+  await p.until(`!!window.__metronome && !!document.querySelector(${js(PILL)})`, "the stage's beat pill", 10000);
+  const pillTap = async () => {
+    await p.touch(`document.querySelector(${js(PILL)})`, "the stage's beat pill");
+    await sleep(150);
+  };
+  const ops = () => stage.evaluate<{ me: string; kind: string | null }[]>("window.__ops()");
+  const grid = () => stage.evaluate<{ startAt: number; bpm: number } | null>("window.__grid()");
+  return { ...p, PILL, pillTap, ops, grid };
+}
+
+try {
+  await check("M14 the gig stage: no icon there; the member's beat pill steps the same order and saves each tap, and at off that phone is silent while the leader's clicks; no pill tap sends a count-in or a stop", async () => {
+    const leader = await stagePhone("check-metronome-icon-leader", "terry");
+    await leader.until(`!!document.querySelector('[data-stage="count-in"]')`, "the leader's stage bar", 10000);
+    await holdIcon(leader.site, { selector: '[data-stage="count-in"]', ms: 650 });
+    await leader.until(`!!window.__grid()`, "the band's click on the leader's phone", 8000);
+    const member = await stagePhone("check-metronome-icon-member", "mike");
+    await member.evaluate("window.__lead()");
+    await member.until(`!!window.__leader.view().state && window.__leader.view().leading`, "the band's leader in the member's room", 10000);
+    await member.evaluate(`window.__leader.tap({ kind: "countIn", bpm: 60, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
+    await member.until(`!!window.__grid()`, "the band's click in the member's room", 8000);
+    for (const phone of [leader, member]) {
+      assert.ok(!(await phone.has(`document.querySelector(${js(METRONOME_ICON)}) || document.querySelector(".metronome-pill")`)), "no metronome icon on the stage");
+      assert.ok(!(await phone.has(`document.querySelector(".controls")`)), "the stage has no control rows");
+    }
+    for (const end = Date.now() + 20000; Date.now() < end && (await member.watch(1200)).clicks === 0; );
+    const memberGrid = await member.grid();
+    const leaderGrid = await leader.grid();
+    const memberOps = (await member.ops()).length;
+
+    for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
+      await member.pillTap();
+      const name = await member.label(member.PILL);
+      assert.ok(name.startsWith(NAMES[state]), `member tap ${index + 1}: the stage pill's name ${js(name)} starts ${js(NAMES[state])}`);
+      const saved = await member.stored();
+      assert.deepEqual({ sound: saved?.sound, indicator: saved?.indicator }, PAIRS[state], `member tap ${index + 1}: ${state} is stored under ${PREFS_KEY}`);
+      if (state === "off") {
+        const [mine, theirs] = await Promise.all([member.watch(2500, "#stage-pill"), leader.watch(2500, "#stage-pill")]);
+        assert.ok(mine.clicks === 0 && mine.present === 0, `at off the member's phone makes no click and shows no dot (${js(mine)})`);
+        assert.ok(theirs.clicks >= 1, `while the leader's phone still clicks (${js(theirs)})`);
+      }
+    }
+    const back = await member.watch(2500, "#stage-pill");
+    assert.ok(back.clicks >= 1 && back.flashes >= 1, `back at sound and beat dot the band's click and dot come back on the member's phone (${js(back)})`);
+    assert.equal((await member.ops()).length, memberOps, `the member's taps sent nothing (${js((await member.ops()).slice(memberOps))})`);
+    assert.deepEqual(await member.grid(), memberGrid, "the band's click on the member's phone never restarted");
+
+    const leaderOps = (await leader.ops()).length;
+    for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
+      await leader.pillTap();
+      assert.ok((await leader.label(leader.PILL)).startsWith(NAMES[state]), `leader tap ${index + 1}: ${state}`);
+      await sleep(300);
+      assert.deepEqual((await leader.ops()).slice(leaderOps), [], `leader tap ${index + 1}: no count-in and no stop is sent`);
+    }
+    assert.deepEqual(await leader.grid(), leaderGrid, "the band's click on the leader's phone never restarted");
+    assert.deepEqual(await member.grid(), memberGrid, "and the member's click never restarted");
+  });
+} finally {
+  for (const each of sites) await each.close();
+}
+
+console.log(failed ? `check:metronome-icon: ${failed} failed` : "check:metronome-icon passed");
+process.exit(failed ? 1 : 0);

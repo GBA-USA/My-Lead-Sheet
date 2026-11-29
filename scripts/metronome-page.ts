@@ -1,0 +1,74 @@
+import type { Site } from "./chrome.ts";
+
+/**
+ * The song controls' metronome icon, driven the way a player's finger does it. A tap is a touch pressed and lifted
+ * inside 150 ms and steps the icon through off, sound only, beat dot only, sound and beat dot. A hold is a press kept
+ * still for 600 ms and opens the Metronome sheet. The icon names its state in `data-state`.
+ */
+export const METRONOME_ICON = ".controls .metronome-pill";
+export const METRONOME_SHEET = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Metronome")`;
+export type IconState = "off" | "sound" | "dot" | "both";
+
+const TAP_MS = 40;
+export const HOLD_MS = 600;
+const js = (value: unknown) => JSON.stringify(value);
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function centerOf(site: Site, selector: string) {
+  const at = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+    const el = document.querySelector(${js(selector)});
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return r.width && r.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+  })()`);
+  if (!at) throw new Error(`no ${selector} on screen at ${await site.evaluate<string>("location.hash")}`);
+  return at;
+}
+
+export const iconState = (site: Site, selector = METRONOME_ICON) =>
+  site.evaluate<string>(`document.querySelector(${js(selector)})?.dataset.state ?? ""`);
+
+/** One touch tap at the middle of `selector`. Waits up to `settleMs` for `data-state` to move, and returns what it reads. */
+export async function tapIcon(site: Site, selector = METRONOME_ICON, settleMs = 1500): Promise<string> {
+  const before = await iconState(site);
+  const { x, y } = await centerOf(site, selector);
+  await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await sleep(TAP_MS);
+  await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  for (const end = Date.now() + settleMs; Date.now() < end; await sleep(30)) if ((await iconState(site)) !== before) break;
+  await sleep(60);
+  return iconState(site);
+}
+
+/** A mouse press on `selector` held `ms`, moved `moveBy` px down part way through, then let go where it ended. */
+export async function holdIcon(site: Site, { ms = HOLD_MS, moveBy = 0, selector = METRONOME_ICON, during }: { ms?: number; moveBy?: number; selector?: string; during?: () => Promise<void> } = {}) {
+  const { x, y } = await centerOf(site, selector);
+  const mouse = (type: string, atY: number) => site.send("Input.dispatchMouseEvent", { type, x, y: atY, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse" });
+  await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+  const start = Date.now();
+  await mouse("mousePressed", y);
+  if (moveBy) {
+    await sleep(100);
+    for (let step = 1; step <= 4; step += 1) await mouse("mouseMoved", y + (moveBy * step) / 4);
+  }
+  if (during) await during();
+  await sleep(Math.max(0, ms - (Date.now() - start)));
+  await mouse("mouseReleased", y + moveBy);
+  await sleep(120);
+}
+
+/** Taps the icon until it reads `state`, at most four taps. False when it never gets there. */
+export async function setMetronome(site: Site, state: IconState): Promise<boolean> {
+  for (let taps = 0; taps <= 4; taps += 1) {
+    if ((await iconState(site)) === state) return true;
+    if (taps < 4) await tapIcon(site);
+  }
+  return false;
+}
+
+/** A real hold on the icon, then the Metronome sheet in the page. */
+export async function openMetronomeSheet(site: Site) {
+  await holdIcon(site);
+  for (const end = Date.now() + 3000; Date.now() < end; await sleep(40)) if (await site.evaluate<boolean>(`!!${METRONOME_SHEET}`)) return;
+  throw new Error(`no Metronome sheet after a ${HOLD_MS} ms hold on the metronome icon at ${await site.evaluate<string>("location.hash")}`);
+}

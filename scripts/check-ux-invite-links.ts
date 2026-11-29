@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
@@ -8,7 +9,7 @@ import { startMockGoogle } from "./mock-google.ts";
 
 /** Signs in with PBKDF2 passwords and the mock Google, so run it under `flock /tmp/mls-auth-checks.lock`. */
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const js = JSON.stringify;
 const PASSWORD = "violet tram 42 lantern";
 const DAY_MS = 24 * 60 * 60 * 1000;

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { ScrollVersion } from "../src/scroll-timing.ts";
 import { Phone, TEST_ORIGIN, startApi } from "./api-session.ts";
@@ -13,7 +14,7 @@ function check(ok: boolean, message: string) {
   }
 }
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const bundle = await build({
   stdin: { contents: `export * from "./src/backup.ts"; export * from "./src/storage.ts";`, resolveDir: root, loader: "ts" },
   bundle: true,

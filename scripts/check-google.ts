@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { Phone, TEST_ORIGIN, startApi } from "./api-session.ts";
 import { openSite } from "./chrome.ts";
 import { startMockGoogle, type MockUser, type TokenTamper } from "./mock-google.ts";
@@ -194,7 +195,7 @@ async function apiChecks() {
 }
 
 async function screenChecks() {
-  const root = new URL("..", import.meta.url).pathname;
+  const root = fileURLToPath(new URL("..", import.meta.url));
   let apiBase = "";
   const site = await openSite(root, "check-google", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");

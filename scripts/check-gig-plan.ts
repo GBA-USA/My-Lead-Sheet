@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import type { ChatMessage } from "../src/chat-model.ts";
 import type { GigPack, GigPlan } from "../src/gig-pack.ts";
@@ -42,7 +43,7 @@ type Reply = { status: number; body: Record<string, any> };
 type GigView = { gig: GigPlan; receipts: { userId: string; packRev: number; at: number }[] };
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the gig screens at phone size. */
 const shots = process.env.SHOTS;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));

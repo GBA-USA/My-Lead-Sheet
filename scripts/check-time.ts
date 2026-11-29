@@ -1,14 +1,14 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { BandMs, Clock, Grid, LinkRoute, LocalMs } from "../src/band-time.ts";
 
 type Time = typeof import("../src/band-time.ts");
 
 const bundled = await build({
-  entryPoints: [new URL("../src/band-time.ts", import.meta.url).pathname],
+  entryPoints: [fileURLToPath(new URL("../src/band-time.ts", import.meta.url))],
   bundle: true,
   write: false,
   format: "esm",

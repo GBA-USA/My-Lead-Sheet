@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
@@ -20,7 +21,7 @@ import { openSite } from "./chrome.ts";
 type Box = { l: number; t: number; r: number; b: number; w: number; h: number };
 type Frame = { y: number; top: number; st: number; sh: number; folded: boolean };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const WIDTHS = [360, 390, 412, 430];
 const HEIGHTS: Record<number, number> = { 360: 780, 390: 844, 412: 915, 430: 932 };
 const INSET = { top: 47, bottom: 34 };

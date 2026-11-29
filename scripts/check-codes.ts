@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { onRequest } from "../functions/c/[[path]].ts";
 import { qrMatrix } from "../src/qr-svg.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
@@ -9,7 +10,7 @@ import { appPage, PASSWORD_PEPPER, passwordPlayer, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const MINUTE_MS = 100;
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the scanner screens at phone size. */
 const shots = process.env.SHOTS;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));

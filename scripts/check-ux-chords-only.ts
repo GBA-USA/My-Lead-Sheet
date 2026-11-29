@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import type { ScrollVersions, StoredVersion } from "../src/storage.ts";
@@ -16,7 +17,7 @@ const SCALE_15 = 4;
 const FPS = 60;
 const SWITCH = `document.querySelector("[role=radiogroup][aria-label='Chord view']")`;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
 const fireAway = seed.songs.find((song) => song.id === FIRE_AWAY)!;
 const js = (value: unknown) => JSON.stringify(value);

@@ -1,57 +1,48 @@
 ## HANDOFF
 GOAL: The text size a player sets on a song is that song's size. It is still there after a reload. It does not change the size of other songs.
-DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/song-text-size-persist` off `origin/mls-int-20261113` (5138f31). Cause proven: `songTextIndex` gave every song with no size of its own the step nearest the mean of the sized songs, so A+ on song A moved song B (P2, P3, P4, P5 red on the head with B at A's size). Fix (3c9c2b1, `src/song-text-size.ts` only): a song opens at its own stored size, else the Settings base. Same storage key, same helpers in `src/storage.ts`, no change to `src/App.tsx`, `src/controls.tsx` or Live. Disproved: the "lost after a reload" half of A30. P1 (no stored base, A+ twice with real taps, real reload) passes on the head; a tapped size was already written and read back. P1 goes red only on a mutation that drops the save. Most likely what DataMuse saw: an unsized song showed the average, then showed a different average once another song was sized.
-REJECTED: removing the Settings base; a new storage key (the current one is honest); touching Live scroll speed; rewording the Settings line "Other songs open near your usual size." (`src/personal-settings.tsx` is not owned here; it now means "at the base"; follow-up for p5-settings-panel).
-DONE MEANS: NOT MET, stopped on QUESTIONS.md as the brief says. P1 to P5 pass on the fix, and every case that should be red on the head is red there for the averaging reason. But 7 old `check:song-text-size` cases (S4, S5, S7, S11, S12, S15, S16) count taps from the averaged size, and `check:text-default` F4 line 249 asserts the averaged size itself. Both checks exit 1 on the fix. The proposed test-only diffs are in QUESTIONS.md (Q1, Q2), and both were proven with throwaway copies: green on the fix, red on the head for the right reason. `npm run build`, `check:portable` and `check:one-copy` exit 0 three runs in a row. There is no lint script. VERIFY.md is not written yet, because the self-check waits on the answer.
-SOURCE: DataMuse report (A30, D7), Nov 29 2026; Terry t827u; `src/song-text-size.ts`, `src/storage.ts` (`SONG_TEXT_SIZE_KEY`, `saveSongTextSizes`).
-NEEDS TERRY: yes. QUESTIONS.md Q1 (7 tap-count edits in check:song-text-size) and Q2 (one F4 line in check:text-default, not an owned file).
-STATUS: Stopped on QUESTIONS.md. Committed on `cook/song-text-size-persist`, not pushed.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/song-text-size-persist` off `origin/mls-int-20261113` (5138f31; int has no newer commits, so no merge). Fix 3c9c2b1 (`src/song-text-size.ts` only): a song opens at its own stored size, else the Settings base; the average of sized songs is gone. CoS ruling 2026-11-29 12:15 PM ET: YES to QUESTIONS.md Q1 (7 tap-count edits in check:song-text-size) and Q2 (check:text-default F4 line 249), applied exactly as written in 2fe80d2 and recorded in DECISIONS.md (25383ba).
+REJECTED: the average of sized songs for unsized songs; loosening any assertion; editing any other committed case; a new storage key; removing the Settings base; touching Live scroll speed; force-push.
+DONE MEANS: met, except push and PR (see STATUS). `npm run build`, `check:song-text-size`, `check:text-default`, `check:portable`, `check:one-copy` exit 0 in three runs in a row at 25383ba (15 of 15). No lint script. Bite proof: with 19be7fa's `src/song-text-size.ts` both checks exit 1, each edited case failing at its new line for the averaging reason, and the restore leaves the tree clean. VERIFY.md line 1 is `VERDICT: PASS` from a fresh Opus judge (no P0 to P2).
+SOURCE: Brief `C:\Users\guard\cooks\briefs\BRIEF-song-text-size-persist.md`; DataMuse report (A30, D7), Nov 29 2026; Terry t827u; CoS ruling 2026-11-29 on QUESTIONS.md Q1 and Q2.
+NEEDS TERRY: none.
+STATUS: Committed on `cook/song-text-size-persist`, NOT pushed and no PR opened. The resume brief says to push and open the PR into mls-int-20261113, but the operator's goal for this session says "Never push", and that later instruction wins. Next step for whoever may push: `git push origin cook/song-text-size-persist` (plain), then open the PR into mls-int-20261113.
 
-## Commits
+## Commits (this cook)
 
-1. `19be7fa` check:song-text-size: P1-P5 (tests only). It also rewrites the S6, S13, S14 and S16 lines that asserted
-   the average to assert the base, with the same taps and exact px. On the head: P2, P3, P4, P5, S6, S13, S14 and S16
-   FAIL, P1 ok.
-2. `3c9c2b1` song text size: a song with no size of its own opens at the Settings base. `songTextIndex(sizes, key,
-   base)` is now `own ?? base`. The display path drops the known-songs filter, which only kept stray keys out of the
-   mean. `sized` (the Settings count) keeps it.
-3. The last commit: QUESTIONS.md and this report. The HANDOFF is in its body.
+1. `19be7fa` check:song-text-size: P1-P5 (tests only), plus S6, S13, S14, S16 lines moved from the average to the base.
+2. `3c9c2b1` song text size: a song with no size of its own opens at the Settings base.
+3. `a1ca6c8` QUESTIONS and REPORT: stopped on Q1 and Q2.
+4. `2fe80d2` check:song-text-size + check:text-default: unsized songs open at the base (CoS ruling). Test-only, +18/-11.
+5. `25383ba` QUESTIONS and DECISIONS: Q1 and Q2 stamped ANSWERED 2026-11-29 by CoS.
+6. The last commit: VERIFY.md and this report.
 
 ## Evidence (real headless Edge, `CHROME` on this laptop, 360 x 740 unless stated)
 
 | run | result |
 | --- | --- |
-| stock check:song-text-size on the head 5138f31 | 19 ok, exit 0, 137 s (baseline) |
-| 19be7fa cases on the head code | 8 FAIL: P2 `at 360 px song B, with no size of its own, opened at 24px after song A went to 24px, not the base 18.4px`, P3, P4, P5, S6, S13, S14, S16. P1 ok |
-| 19be7fa cases on the fix 3c9c2b1 | P1 to P5, S6, S13, S14 ok. 7 FAIL in old untouched cases (S4, S5, S7, S11, S12, S15, S16), each from taps counted from the averaged size, for example `S5 no Smaller text to tap at #/song/807` |
-| Q1 copy (7 tap edits) on the fix | 25 ok, exit 0, 164 s |
-| Q1 copy on the head code | 14 FAIL, each of the 7 at its new "opened at the base" line, for the averaging reason |
-| mutation M1 (tap never saved) on the Q1 copy | P1 `the two taps stored null, not song A at step 4`, P3 and P5 red after the reload (16 FAIL) |
-| mutation M2 (only the tapped song saved) on the Q1 copy | P3 `after a reload song A opened at 16px, not 20.8px` (7 FAIL) |
-| check:text-default, head code | 5 ok, exit 0 |
-| check:text-default, fix | F4 FAIL `never-sized song B opened at 18.4px, not 24px near song A`, 3 runs of 3, exit 1 |
-| Q2 copy (one F4 line) on fix / head code | exit 0 / F4 FAIL `opened at 24px, not the default 18.4px` |
-| `npm run build`, `check:portable`, `check:one-copy` on the fix | exit 0, three runs in a row each |
-| `npm run lint` | there is no lint script in package.json |
+| five gates at 25383ba, runs 1 to 3 | each exit 0, 15 of 15 (`.verify-logs/resume/summary.txt`) |
+| check:song-text-size at 25383ba | 24 cases ok, P1 to P5 included, `check:song-text-size passed` |
+| bite: 19be7fa `src/song-text-size.ts` + HEAD checks | check:song-text-size exit 1: P2 `song B ... opened at 24px after song A went to 24px, not the base 18.4px`, P3, P4, P5, S4, S5, S6, S7, S11, S12, S13, S14, S15, S16; check:text-default exit 1: F4 `never-sized song B opened at 24px, not the default 18.4px`. Restored; porcelain empty |
+| earlier (a1ca6c8 report) mutations M1 (tap never saved), M2 (only tapped song saved) | P1 and P3 red |
+| Opus judge at 25383ba | VERDICT: PASS, two P3s |
+
+## Follow-ups (P3, not this cook)
+
+- `src/personal-settings.tsx:66` "Other songs open near your usual size." now means "at". One-line wording for p5-settings-panel; S7 pins it via `NEAR`.
+- Brief case 5 says a later sign-in does not copy signed-out sizes onto another account. A sign-in copies nothing (P5 pins the key unchanged), but an account with no sizes yet still shows the signed-out sizes and stores them into its own entry on its first tap (old, deliberate behavior pinned by S4). The judge asks for a ruling on whether that clause covers the first tap.
 
 ## Must handle
 
-- Signed out: P5 sizes song 10, song 11 stays at the base, and both survive a reload. Signing in as Ana leaves the size
-  key byte-for-byte unchanged.
-- Second account: Ana's song 3 is never shown signed out or to Bo, and Bo's sign-in stores nothing (P5). S4 still pins
-  the old rule that an account with no sizes yet starts from the signed-out ones. The first write copies them into that
-  account, so a song the player was already seeing does not jump.
-- Offline: S1's offline reload is unchanged and passes. Sizes stay on this phone and are never backed up (S10, S11).
-- 360 and 390 px: P2 runs at both. Deleting songs is unchanged (S6, S16, S17 pass on the Q1 copy).
+- Signed out: P5 sizes song 10, song 11 stays at the base, both survive a reload; signing in as Ana leaves the size key unchanged.
+- Second account: Ana's song 3 is never shown signed out or to Bo (P5).
+- Offline: S1's offline reload passes. Sizes stay on this phone and are never backed up (S10, S11).
+- 360 and 390 px: P2 runs at both. Deleting songs (S6, S16, S17) passes.
 
 ## Not done, on purpose
 
-- poteto-mode: the brief asks to load `pstack:poteto-mode` first. The Skill tool refused it ("disable-model-invocation";
-  only the user can run `/pstack:poteto-mode`), so this cook ran without it.
-- The Settings line "Other songs open near your usual size." (`src/personal-settings.tsx`, S7 pins it) is left as is.
-  "Near" is now really "at". A one-line wording change for p5-settings-panel.
-- Merge seam: any branch that still calls `songTextIndex` with four arguments keeps working, because the fourth is
-  ignored. Nothing else in `src/` calls it.
+- poteto-mode: the Skill tool refused `pstack:poteto-mode` ("disable-model-invocation"; only the user can run it), so this resume ran without it, as the first run did.
+- Push and PR: not done; see STATUS.
+- Merge seam: a caller of `songTextIndex` with four arguments still works (the fourth is ignored). Nothing else in `src/` calls it.
 
 ---
 

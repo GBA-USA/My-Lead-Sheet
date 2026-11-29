@@ -1,3 +1,41 @@
+# p5-settings-panel self-check fix pass 1 of 2 (answers judge pass 5 FAIL at c15e7e5, Opus, Nov 29 2026)
+
+Head ba16352 (fix) on 559f1e1 (test only) on 58b07e4. Logs are in `.verify-logs/fix-esc/` (gitignored). Laptop Edge as CHROME. This is the cook's account, not a verdict. The judge decides.
+
+- **P2-1 state-machine, fixed.** The case is P18 in check:settings-panel, "Escape closes only the panel, a half-typed band note stays", committed alone in 559f1e1. Sam shares Harbor Lights to Sam's Trio, opens the band song, opens Song info, taps Add a note and types a draft. Then the case taps the door and presses Escape. It asserts the hash goes back to the band song and the note box still holds the draft. It repeats that with focus on the body. Then it opens the Connection sheet from the panel. One Escape closes only the sheet, and a second Escape closes the panel with the hash kept.
+  - Red at 559f1e1 (`red-559f1e1.log`): exit 1, 30 ok, 1 FAIL, `FAIL P18 ...: Escape that closed Settings left the note box holding null, not the half-typed note`. This is the judge's probe result, as a committed case.
+  - Fix ba16352, `src/settings.tsx` only. The panel's `useEscape` becomes a document keydown listener in the capture phase. It calls `stopPropagation` and closes the panel, unless a `[role=dialog][aria-modal=true]` sheet is open. Every `useEscape` listens on the document in the bubble phase, so none of them under the panel hears that Escape. That covers the note form (song-notes.tsx:162) and the stage panel (stage-bar.tsx:189). The stage panel is inferred, not run: same listener shape, and stage-bar.tsx is on the brief's do-not-touch list.
+  - Green at ba16352: `green-1`, `green-2` and `green-3` each exit 0 with 31 ok and 0 FAIL. `tsc --noEmit` exits 0 (`tsc.log`).
+  - Mutations of `src/settings.tsx` (`mutate.py`, file restored byte for byte after each), each red in P18 with 30 ok and 1 FAIL:
+    - E1, capture flag off: `note box holding null`.
+    - E2, no `stopPropagation`: `note box holding null`.
+    - E3, no modal-sheet guard: `the panel stays open after Escape closed the Connection sheet`.
+    - E4, listener on the panel element instead of the document: `timed out waiting for the panel to close by Escape` on the body-focus step.
+  - Why this is not `useEscape`. CLAUDE.md lists an inline keydown Escape effect in a sheet as obsolete. Here `useEscape` cannot do the job. It is a bubble listener added in mount order, and the screen under the panel mounts first, so that screen's handlers hear Escape before the panel does. check:one-copy stays green (33 ok). The listener is still a panel-layer exception, and it is named here so the judge can rule on it.
+  - Related checks at ba16352 (`list/summary.tsv`), exit 0:
+    - build, portable, one-copy 33, routes 30, screens, account 32, new-song 36, song-start 11.
+    - teach-screen 23, ux-shell-settings 13, ux-theme-sweep 10, view-pill 16, bar 43, song-info 26, song-notes 14.
+  - Related checks at ba16352, exit 1, each for a known reason:
+    - ux-sheet-controls-save (2 FAIL) and ux-metronome-sheet (1 FAIL) fail on the Windows font x pin, 112.00 vs 109.59. They are red at base on this laptop, and Linux is their gate.
+    - song-import fails perf 1 only (P2-2).
+  - check:backup (auth family) was not rerun. The fix touches Escape handling only, and the backup line in the panel did not change.
+  - EDGE-CASES.md EC-34, appended with bash `>>`. The old file is a byte prefix of the new one, and the copy from before is `EDGE-CASES.before.md`.
+- **Residual from P2-1, P3, logged at the top of QUESTIONS.md.** The panel lets Escape through when it has opened a sheet (Connection, Account, Friends), so that the sheet can close. A note form under the panel hears that same Escape first and drops its draft.
+  - Measured with a temp probe (`probe-conn.log`, probe since deleted): `PROBE draft after Escape on the Connection sheet: null`.
+  - Account (account.tsx:246) and Friends (friends.tsx:108) are inferred to behave the same, not run.
+  - The base could not do this, because `#/settings` was its own screen with nothing mounted under it.
+  - The real fix is a topmost-only `useEscape` in `src/hooks.ts`. That file is outside this brief, and the change would affect every screen that mounts two callers, so it is asked as an owner question, not done here.
+- **P2-2 check-red, still owner-blocked.** check:song-import perf 1 reads 243.72 KB against the 242.3 KB cap. It was 243.67 KB at c15e7e5, and the fix adds 0.05 KB. The worktree DECISIONS.md has no ruling, and `origin/mls-int-20261113` is still f7a4716. The check is not edited. The QUESTIONS.md entry on it is unchanged and now sits second.
+- **P3s:**
+  - P17's message, fixed in 559f1e1. It now reads "Plan gig stays on screen after Escape closes the panel", which matches what the case asserts.
+  - Carried with no change, for the reasons in judge passes 3 to 5:
+    - settings.css:450 forced-colors, a11y.
+    - settings.css:449 gig-corners T4 margin, which only Linux fonts can settle.
+    - check-gig-corners.ts:775 `clean` never shown red on its own.
+    - App.tsx:301 "10/12" aria-label. Ruling 2 allows the bare title.
+    - check-settings-panel.ts:280 no case with no stored text size.
+    - settings.tsx:30 the `pushed` history flag.
+
 VERDICT: FAIL
 P2 | CLASS=state-machine | src/settings.tsx:133 | Escape that closes the panel also fires every other mounted `useEscape` (src/hooks.ts adds one document keydown listener each), and the panel's guard only skips when another `[role=dialog][aria-modal=true]` is open. An inline form under the panel is not a dialog. Repro, real tap and real key in headless Edge at 390 px (.verify-logs/p5-judge5/probe-note-escape.ts, log probe-note-escape.log, same result on 2 runs): Sam, admin of Sam's Trio, opens the band song, Song info, Add a note, types "Half-typed: bridge goes to the four", taps the door (hash `#/settings/band/<id>/song/<id>`, box still holds the words), presses Escape: panel closes, hash back to the band song, the note box is gone (value null) and Add a note is back, so NoteForm's `useEscape(onCancel)` (src/song-notes.tsx:162) threw the draft away. Control in the same run: the Close button keeps "Second draft". Brief condition 3 says Close, Escape, dimmed tap and Back each "show the screen under it, unchanged"; P13 tests the four ways only over a plain song, so no check sees it. Inferred, not run: the stage panel draft in src/stage-bar.tsx:189 `useEscape(close)` has the same shape.
 P2 | CLASS=check-red | scripts/check-song-import.ts:930 | Carried from pass 4, still unruled. check:song-import perf 1 reads `243.67 KB is within 242.3 KB` FAIL (.verify-logs/p5/final4/check_song-import.log lines 30-31); base f7a4716 passes at 242.19 KB. The QUESTIONS.md top entry asks the owner and DECISIONS.md has no answer. A ruling that needs no code change clears this line with no reruns.

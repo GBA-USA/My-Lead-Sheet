@@ -1,3 +1,18 @@
+# p5-settings-panel: 2026-11-29: Escape on a sheet opened from Settings also cancels an inline form under the panel
+
+**Not blocking this PR. A P3, for the owner of `src/hooks.ts` `useEscape`.** Since ba16352 the Settings panel hears Escape
+first, in the capture phase, and stops it, so a half-typed band note or stage panel draft under the panel stays (P18). One
+shape is left. When the panel opens the Connection, Account or Friends sheet, the panel lets Escape through so that sheet can
+close. Each `useEscape` adds its own document bubble listener in mount order, so the note form under the panel hears the
+same Escape before the sheet does and throws its draft away. Measured with a temp probe (since deleted): band song, Add a
+note, type, door, Connection, Escape. The sheet closes, the panel stays, and the note box reads `null`. Account and Friends
+use the same `useEscape(onClose)` (account.tsx:246, friends.tsx:108), so inferred, not run, they behave the same.
+On the base this could not happen, because `#/settings` was a screen of its own and nothing stayed mounted under it.
+The panel cannot route one Escape to the sheet alone from `src/settings.tsx`: both listeners sit on the document.
+**Asking:** may a cook make `useEscape` topmost-only (a stack in `src/hooks.ts`, the last mounted handler hears Escape and
+the rest do not), and should that be its own brief? It changes every screen that mounts two `useEscape` callers at once,
+such as a note form under the stage panel, so it needs its own check.
+
 # p5-settings-panel: 2026-11-29: check:song-import "perf 1", the main script cap, crossed by the Settings panel
 
 **Blocks check:song-import, which is not on this brief's list. It will read red in the Linux deep verify.** The case reads

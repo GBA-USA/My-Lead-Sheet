@@ -1,3 +1,40 @@
+# song-paste-regression: 2026-11-29: R3s reads a wrapped sung line as two lines (BLOCKING, test is wrong)
+
+The cook stopped here, as the brief says to when a committed test is wrong. Tests are in 96a3097. The fix is in b17d849.
+
+**The case.** `check:song-paste` R3s (SCREEN_CASES[25], scripts/check-song-paste.ts:1956), the DataMuse B1 row, fails
+on `DataMuse B1 by Paste a sheet: the preview's whole lines`:
+
+    actual   [{ heading: 'Verse 1', lines: ['Harbor lamps burning low', 'tonight'] }]
+    expected [{ heading: 'Verse 1', lines: ['Harbor lamps burning low tonight'] }]
+
+**Why the test is wrong, not the reader.** readPaste joins B1 into the one 32-character line
+`Harbor lamps burning low tonight`, with G, C and D over their words. R13 shows this before Save and after a ChordPro
+reload, and so do its CRLF, no-break-space and tab variants. R13i shows it on the import path, and R10s shows it on the
+stored songs. The sheet then wraps any line longer than its column count, by design: src/sheet.tsx:229
+`wrapAligned(..., columns)`, with `columns` from `chartColumns(width, chartFont(scale), charAdvance)` at sheet.tsx:110.
+That is what keeps chords over their syllable (top rule 1, `check:fit`). At 360 px the preview's columns are fewer
+than 32, so the line draws as two `.pair` rows. The R3s helper `drawnSections` reads each `.pair .lyrics` as one sung
+line. The app copy rows pass because their longest line is 21 characters.
+
+**Proposed test-only fix (needs a ruling, since it changes a committed assertion).** In R3s, for each drawn section
+compare the heading, plus `lines.join(" ")` against `said.join(" ")`. Keep `chorded === lines.length` (every drawn
+piece under its chords), the no-L.A.-heading check and the section count. Keep the `sameMeaning(storedSong)` deepEqual,
+which already pins whole lines, chords and places in the stored song. The alternative, a shorter B1 line or fixture,
+would hide the wrap, so it is not proposed.
+
+**State at b17d849.**
+- `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12k–12r, 13, 14b, 14c and 31–36 pass, and so do
+  R1–R9, R13–R15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
+- `check:song-import`: 61 ok, 0 FAIL, including X11, R10, R13i and R10s.
+- `check:new-song`, `check:portable` and `check:one-copy` exit 0. `npm run build` exits 0.
+- Logs are in `.verify-logs/after/`.
+
+**To resume after a ruling:**
+1. Apply the R3s change.
+2. Rerun the checks 3 times.
+3. Run the raw-view mutation (revert `asPasted` in src/song-editor.tsx, and R14s should go red).
+4. Write VERIFY.md.
 # p4-text-default: 2026-11-29: where check:song-info's setup line sits (note, not blocking)
 
 The brief puts the setup line "before its first page load: in its fresh-phone helper, or right after its

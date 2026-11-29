@@ -341,6 +341,54 @@ check(app.scrollMotion(noRuntime, null, null, 78, 100).kind === "pace", "a song 
   check(wrong.length === 0, `D9 a taught version and even pace at 110% keep Scroll on through a hand scroll, a still press and a drag, and go on from the new top at their own pace${wrong.length ? ` (${wrong.join("; ")})` : ""}`);
 }
 
+{
+  const version = { name: "Held", bpm: 78, marks: [{ at: 0, progress: 0 }, { at: 40, progress: 0.5 }, { at: 60, progress: 0.5 }, { at: 100, progress: 1 }] };
+  const pace = DISTANCE / 2 / 40;
+  const wrong: string[] = [];
+  for (const scrolled of [false, true]) {
+    const label = scrolled ? "after a hand scroll" : "on a fresh run";
+    const run = scroller(app, app.scrollMotion(chain, version, null, 78, 100), SECTION.start);
+    if (scrolled) {
+      play(10);
+      run.sheet.scrollTop = SECTION.start + DISTANCE / 4;
+      play(25);
+    } else play(45);
+    const tapped = run.sheet.scrollTop;
+    run.sheet.listeners.get("pointerdown")?.();
+    play(0.2);
+    run.sheet.listeners.get("pointerup")?.();
+    play(14.5);
+    if (!near(run.sheet.scrollTop, tapped, 0.05)) wrong.push(`${label}: ${(run.sheet.scrollTop - tapped).toFixed(2)} px off the held spot 14.5 s after the lift, want 0`);
+    play(1.5);
+    const from = run.sheet.scrollTop;
+    play(1);
+    const moved = run.sheet.scrollTop - from;
+    if (!near(moved, pace, pace / 60 + 0.05)) wrong.push(`${label}: moved ${moved.toFixed(2)} px in 1 s after the hold's end, want ${pace.toFixed(2)}`);
+    if (run.stops.length) wrong.push(`${label} stops ${JSON.stringify(run.stops.map((stop) => stop.reason))}`);
+    run.cancel();
+  }
+  check(wrong.length === 0, `D10 a solo still tap in a taught hold keeps the hold, then goes on at the version's pace${wrong.length ? ` (${wrong.join("; ")})` : ""}`);
+}
+
+{
+  const speed = DISTANCE / 195;
+  const run = scroller(app, app.scrollMotion(chain, null, null, 78, 100));
+  play(1);
+  run.sheet.listeners.get("pointerdown")?.();
+  play(0.2);
+  run.sheet.listeners.get("pointerup")?.();
+  play(0.7);
+  const still = run.sheet.scrollTop - SECTION.start;
+  play(0.5);
+  const from = run.sheet.scrollTop;
+  play(1);
+  const moved = run.sheet.scrollTop - from;
+  check(
+    run.stops.length === 0 && near(still, 0, 0.05) && near(moved, speed, speed / 60 + 0.05),
+    `D11 a solo still tap in even pace's 2 s opening hold keeps the rest of the hold (${still.toFixed(2)} px off the top 0.7 s after the lift, want 0; then ${moved.toFixed(2)} px in 1 s, want ${speed.toFixed(2)})`,
+  );
+}
+
 let saved: ReturnType<App["finishTake"]>;
 {
   const even = app.evenPlan(chain)!;

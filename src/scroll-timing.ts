@@ -689,14 +689,16 @@ export function runScroll(
     if (takes()) return stop();
     held = true;
     clearTimeout(settling);
+    // Solo, only a move under this press re-reads the clock on the lift. A band phone keeps its move until settle sends it.
+    if (!band) moved = false;
   };
   const lift = () => {
     if (!held) return;
     held = false;
     touching = false;
-    if (band && !moved) return;
+    if (!moved) return;
     resync();
-    if (moved) settle();
+    settle();
   };
   const touch = () => {
     touching = true;

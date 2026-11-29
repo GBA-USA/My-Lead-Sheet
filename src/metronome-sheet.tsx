@@ -2,8 +2,18 @@ import { useId } from "react";
 import { useEscape } from "./hooks";
 import { MetronomeControl, type MetronomeState } from "./metronome-view";
 
-/** The Metronome pill's sheet: On/Off, − bpm +, Sound, Dot and Dot sync. The beat dot stays on the card. */
-export function MetronomeSheet({ songTempo, metronome, onClose }: { songTempo: number | null; metronome: MetronomeState; onClose: () => void }) {
+/** The metronome icon's sheet: the speed as − bpm +, and the Dot sync nudge. With `focusSpeed` the bpm field takes focus. */
+export function MetronomeSheet({
+  songTempo,
+  metronome,
+  focusSpeed = false,
+  onClose,
+}: {
+  songTempo: number | null;
+  metronome: MetronomeState;
+  focusSpeed?: boolean;
+  onClose: () => void;
+}) {
   const titleId = useId();
   useEscape(onClose);
 
@@ -23,7 +33,7 @@ export function MetronomeSheet({ songTempo, metronome, onClose }: { songTempo: n
             ✕
           </button>
         </header>
-        <MetronomeControl songTempo={songTempo} metronome={metronome} />
+        <MetronomeControl songTempo={songTempo} metronome={metronome} focusSpeed={focusSpeed} />
       </section>
     </div>
   );

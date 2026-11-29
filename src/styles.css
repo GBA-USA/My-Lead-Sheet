@@ -619,7 +619,6 @@ a:focus-visible {
 
 .song-chrome-bar[data-folded="song"] .metronome-pill {
   grid-area: metro;
-  padding: 0 12px;
 }
 
 .song-chrome-bar[data-folded="song"] .controls > .control-row:first-child {
@@ -857,9 +856,34 @@ a:focus-visible {
 }
 
 .metronome-pill {
+  min-width: 48px;
+  justify-content: center;
+  padding: 0 11px;
   border: var(--control-border);
   color: var(--text);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.metronome-pill:not([data-state="off"]) {
+  padding: 0 14px 0 10px;
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metronome-pill,
+  .metronome-pill * {
+    transition: none;
+    animation: none;
+  }
 }
 
 .scroll-caret,

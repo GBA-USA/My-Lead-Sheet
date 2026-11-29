@@ -1,4 +1,6 @@
-# song-text-size-persist: 2026-11-29: two old checks pin the averaging that A30 is about (OPEN, blocking)
+# song-text-size-persist: 2026-11-29: two old checks pin the averaging that A30 is about (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** Ruling 12:15 PM ET: YES to Q1 and Q2 exactly as written below. Applied as one test-only commit, 2fe80d2. See DECISIONS.md.
 
 The brief's rule (DataMuse A30, case 2): a song with no size of its own opens at the Settings base, never at song A's
 size. The fix (3c9c2b1, `src/song-text-size.ts`) does exactly that, and P1 to P5 pass with it. But some old
@@ -7,6 +9,8 @@ The brief says: after commit 1, do not edit those tests; if one is wrong, write 
 stopped. Nothing under `scripts/` changed after commit 1 (19be7fa).
 
 ## Q1. May I make these 7 tap-count edits in `scripts/check-song-text-size.ts`?
+
+**ANSWERED 2026-11-29 by CoS: YES.** The 7 edits applied exactly as in this diff (2fe80d2).
 
 S4, S5, S7, S11, S12, S15 and S16 open an unsized song, which used to open at the average of the sized songs, then tap
 N steps from there (S5: song 807 opened at 24px, then "four steps down"). With the fix the song opens at the base, so
@@ -72,6 +76,8 @@ Proof, run with a throwaway copy (deleted afterwards), real headless Edge at 360
 ```
 
 ## Q2. May I change one line of `scripts/check-text-default.ts` F4 (not an owned file)?
+
+**ANSWERED 2026-11-29 by CoS: YES.** Line 249 only, exactly as in this diff (2fe80d2). The other F4 lines are unchanged.
 
 Line 249 (from PR #141) asserts the A30 bug itself: no stored base, song A sized to 24px, then the unsized song B must
 open at 24px "near song A". Brief case 2 asks for the opposite in the same scenario. On the head: F4 ok. On the fix:

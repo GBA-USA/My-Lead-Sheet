@@ -1,7 +1,8 @@
 # p4-song-text-size: 2026-11-29: check:privacy reads the privacy page before it has loaded (follow-up, any cook)
 
-Not blocking. At 952b396 one `check:song-text-size` run out of eight failed S10 with the child's
-`FAIL the link opens the built privacy page`. The next seven runs and `check:privacy` alone exit 0. Cause:
+Not blocking. At 952b396 one `check:song-text-size` run out of six failed S10 with the child's
+`FAIL the link opens the built privacy page`. The next five runs and `check:privacy` alone exit 0. Likely cause, read from
+the code and not reproduced:
 `scripts/check-privacy.ts:176-185` stops waiting as soon as `location.pathname` ends in the privacy page, then reads
 `#contact` once. The new document may not be parsed yet, or the evaluate lands in the old context and `.catch(() => "")`
 gives `""`. The file is identical to int and is not owned by this cook, so it is unchanged.

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { BPM, FORM, HEAD, blues, truthOf, type Take } from "./blues.ts";
 import { openSite } from "./chrome.ts";
@@ -9,7 +10,7 @@ import type { Heard, HeardChange } from "../src/learn-result.ts";
 /** Set SHOTS to a folder to save Review with heard bars and the learned version playing with its kept row. */
 const shots = process.env.SHOTS;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const bundled = await build({
   stdin: {
     contents:

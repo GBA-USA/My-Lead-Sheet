@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { openSite } from "./chrome.ts";
 import { signInCpuMs } from "./sign-in-cpu.ts";
@@ -12,7 +13,7 @@ import { newSalt, parseCommonPasswords, passwordKey, passwordProblem } from "../
 const MINUTE_MS = 100;
 const RACE_ROUNDS = 40;
 const PEPPER = "check-only-password-pepper-0123456789abcdef";
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const randomKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
 

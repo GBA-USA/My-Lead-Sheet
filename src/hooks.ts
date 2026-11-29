@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type SetStateAction } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
-import { READING_LINE, atSpeed, chordCount, runScroll, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
+import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
 import { onStorageChange, storageGeneration } from "./storage";
 import type { SongRef } from "./types";
 
@@ -85,12 +85,37 @@ export function useLookAhead(): LookAhead {
   return useSyncExternalStore(onLook, lookNow, lookNow);
 }
 
+/** The band's scroll for the gig this phone follows: whether this phone leads it, its steps, and the leader's way to move it. */
+export type BandScroll = BandFollow & { leading: boolean; moved(fromSec: number): void };
+
+let bandScroll: BandScroll | null = null;
+const bandListeners = new Set<() => void>();
+const onBandScroll = (listener: () => void) => {
+  bandListeners.add(listener);
+  return () => void bandListeners.delete(listener);
+};
+const bandScrollNow = () => bandScroll;
+
+/** Hands the scroll this phone's band, or null outside a gig, for as long as the caller stays mounted. */
+export function useBandScroll(next: BandScroll | null) {
+  useEffect(() => {
+    bandScroll = next;
+    bandListeners.forEach((listener) => listener());
+    return () => {
+      if (bandScroll !== next) return;
+      bandScroll = null;
+      bandListeners.forEach((listener) => listener());
+    };
+  }, [next]);
+}
+
 /**
  * Scrolls #sheet-scroll by `motion`. A timed motion moves #chord-section only: from its top at the top of the
  * view to its bottom at the bottom. A learned one brings each heading, then the chart's end, to the reading line.
- * Grabbing or a manual scroll pauses; in a gig it looks ahead instead (`lookAhead`). A new `plan` re-syncs from where
- * the sheet is. The live speed scales the motion from the next frame on. Returns the timed clock, in seconds at the
- * plan's BPM. `time` is band time in a gig; solo leaves it out.
+ * Where the player drags or scrolls the sheet, it stays and the scroll goes on from there; a Learn take pauses
+ * instead. In a gig the leader's place goes to the band, and anyone else's drag looks ahead (`lookAhead`). A new `plan`
+ * re-syncs from where the sheet is. The live speed scales the motion from the next frame on. Returns the timed clock,
+ * in seconds at the plan's BPM. `time` is band time in a gig; solo leaves it out.
  */
 export function useAutoScroll(
   active: boolean,
@@ -105,14 +130,16 @@ export function useAutoScroll(
   const onStopRef = useRef(onStop);
   onStopRef.current = onStop;
   const clock = useRef(0);
+  const band = useSyncExternalStore(onBandScroll, bandScrollNow, bandScrollNow);
+  const gig = time !== undefined ? band : null;
 
   useEffect(() => {
     if (!active) return;
     const el = document.getElementById("sheet-scroll");
     if (!el) return;
     const playhead = (at: number) => playheads.forEach((listener) => listener(at));
-    return scrollChart(el, () => document.getElementById("chord-section"), motionRef, clock, (reason) => onStopRef.current(reason), time, playhead);
-  }, [active, plan, time]);
+    return scrollChart(el, () => document.getElementById("chord-section"), motionRef, clock, (reason) => onStopRef.current(reason), time, playhead, gig ?? undefined);
+  }, [active, plan, time, gig]);
 
   return clock;
 }
@@ -132,6 +159,7 @@ export function scrollChart(
   onStop: (reason: "user" | "end") => void,
   time?: TimeSource,
   onPlayhead?: (at: number) => void,
+  band?: BandScroll,
 ): () => void {
   let last: Section | null = null;
   const section = (): Section | null => {
@@ -167,14 +195,16 @@ export function scrollChart(
   el.addEventListener("scroll", relaid, { passive: true });
   let songAt: number | null = null;
   const bandAt = () => songAt ?? scroller.scrollTop + READING_LINE - (last?.start ?? 0);
-  const { scroller, unlook } = touchAction(time !== undefined) === "look-ahead" ? lookAhead(el, bandAt) : { scroller: el, unlook: () => {} };
+  const leads = time !== undefined && band?.leading === true;
+  const { scroller, unlook } = touchAction(time !== undefined && !leads) === "look-ahead" ? lookAhead(el, bandAt) : { scroller: el, unlook: () => {} };
   const playhead = (progress: number) => {
     const found = chart();
     if (!found || !last) return;
     songAt = motion.current.kind === "learned" ? scroller.scrollTop + READING_LINE - last.start : progress * found.offsetHeight;
     onPlayhead?.(songAt);
   };
-  const stop = runScroll(scroller, motion, section, clock, onStop, time, playhead);
+  const follow = band && { step: () => band.step(), moved: leads ? (fromSec: number) => band.moved(fromSec) : undefined };
+  const stop = runScroll(scroller, motion, section, clock, onStop, time, playhead, follow);
   return () => {
     stop();
     unlook();
@@ -183,7 +213,7 @@ export function scrollChart(
 }
 
 /**
- * In a gig a touch reads ahead instead of stopping the band's scroll. `runScroll` drives the returned scroller, whose
+ * On a gig phone that does not lead, a touch reads ahead instead of moving the band. `runScroll` drives the returned scroller, whose
  * scrollTop is the band's place and which hears no touch. The sheet follows it while locked, stays where the finger
  * leaves it while looking, and glides back on release (`src/look-ahead.ts`). Only this phone moves; nothing goes to the
  * band. A look starts only when the player moves the sheet: a finger down (a pan from the beat pill, which stops its

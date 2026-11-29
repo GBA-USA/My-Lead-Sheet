@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const TRIES = 1000;
 const WARM_UP = 200;
 
 async function loadDirectory() {
   const result = await build({
-    stdin: { contents: `export { ACCOUNT_ROUTES, createAccountTables } from "./worker/directory-account.ts"; export { handleDirectoryRequest } from "./worker/directory-http.ts";`, resolveDir: new URL("..", import.meta.url).pathname, loader: "ts" },
+    stdin: { contents: `export { ACCOUNT_ROUTES, createAccountTables } from "./worker/directory-account.ts"; export { handleDirectoryRequest } from "./worker/directory-http.ts";`, resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "ts" },
     bundle: true,
     write: false,
     format: "esm",

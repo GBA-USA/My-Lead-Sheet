@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 /** Red the way a player names it: a strong red channel, with green and blue well under it. Gold (225, 160, 30) is not red. */
 function isRed(css: string): boolean {

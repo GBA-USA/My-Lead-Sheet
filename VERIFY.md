@@ -1,4 +1,255 @@
+VERDICT: FAIL
+P2 | CLASS=other | C:\Users\order\cooks\EDGE-CASES.md:36 | fix round f591703 (after Opus judge pass 1 FAIL at c85c4d0, P1 song-info setup-line placement) added no EDGE-CASES.md row (REVIEW.md "A fix round that added no EDGE-CASES.md row"); the last row is EC-30 (check:mirror), and a grep for `text-default|setup line|addScriptToEvaluateOnNewDocument|fresh phone|default step` finds 0 hits
+Nits: P3 CLASS=stale-ui scripts/check-song-info.ts:180 at 1.15 the Key / Time / Tempo meta line wraps at 360 px (I13), and the allowed pin hides it from every check; F5 measures chart rows only, so it is Terry's call (carried) | P3 CLASS=missing-evidence scripts/check-ux-metronome-sheet.ts:149, scripts/check-ux-sheet-controls-save.ts:183 these checks are never shown exiting 0: on Windows they fail at base on the font x pin, their output is byte-identical to base, and the Linux deep verify is their gate (carried) | P3 CLASS=layout-width scripts/check-text-default.ts:200 F5's sideways test reads only documentElement; the probe found no inner overflow-x scroller wider than its box on any of 15 built-in songs at 360 and 390 at 18.4px, so this is a test gap with no bug behind it | P3 CLASS=other scripts/check-text-default.ts:216 F1 asserts the Settings sample but not "two steps of A− below the base" (What the player sees 2); in the probe Settings goes 18.4→16→13.6px, stores "1" then "0", and then turns A− off; A+ from the default stores "3" | P3 CLASS=other scripts/check-text-default.ts no case for "the browser refuses storage altogether" (brief Empty and error states); in the probe, with every localStorage get/set throwing, song 10 opens at 18.4px and Settings A− shows 16px for the visit; this is the same readRaw null path F1 covers | P3 CLASS=data-shape src/storage.ts:760 a stored empty or all-space value used to read as step 0 and now reads as step 2, as F3 requires; the app never writes one | P3 CLASS=other scripts/check-ux-metronome-sheet.ts:640 its second `localStorage.clear()` path gets no setup line; the run is byte-identical to base, so it is not needed | P3 CLASS=other package.json:97 one space after the colon where neighbours use two
+
+Opus judge (claude-opus-5-5), in-cook self-check, deep tier, head 7290795, fresh session. `/pstack:poteto-mode` was not loaded: the Skill tool refuses it because it is user-invoke-only, so the brief was worked directly. Inputs: BRIEF-p4-text-default.md, `git diff origin/mls-int-20261113...HEAD` and the files it touches, REVIEW.md from the base. Walked the brief:
+- Product change: only the `loadTextScaleIndex` fallback (`src/storage.ts:760-761`), with no write on load. A grep of src for `TEXT_SCALES|loadTextScaleIndex|textSize|textScale` finds no second fallback; PersonalSettings.textSize is a type only.
+- Commit 1 (9f26ee2) holds only check-text-default.ts and its package.json line. `git diff 9f26ee2 HEAD -- scripts/check-text-default.ts` is empty, so no case was edited after commit 1.
+- Existing checks: four `+1 -0` lines, each the setup line of named change 1. No assertion, timeout, selector or case changed, so no P0. check:song-info has no `localStorage.clear()` and no fresh-phone helper (grep). It never touches the key anywhere else, so its absent-only init script before the first load is the only place the line can go. In check:ux-shell-settings the default is not the subject of the case ("Settings sets the base"), so change 1 is right there, not change 2.
+- No SQL, Worker route or new fetch in the diff.
+- F1-F5 match the case table. The mutation column and fail-before lines are in the self-check below. No check was rerun, since the diff changes none after the cook's runs.
+Hands-on run (riskiest path, the real app at 360 x 740 and 390 x 844, signed out, laptop Edge; `.verify-logs/judge-7290795/probe.ts`, `probe.log`, exit 0):
+- P1 Settings from a fresh phone: 18.4 / 16 / 13.6px, A− off at the bottom, A+ stores "3".
+- P2 song 10: A+ goes 18.4 → 20.8px and stores `{"":{"10":3}}` with the base still absent.
+- P3 15 built-in songs: 18.4px each, no inner sideways overflow.
+- P4 storage refused: 18.4px.
+The one P2 is the house rule on fix rounds, not a code fault. One EDGE-CASES.md row for the f591703 class (a setup line whose named spot does not exist in a check, placed as an absent-only init script before the first load) clears it with no code or check change.
+
+# p4-text-default self-check fix pass 1 of 2 (answers the judge FAIL at 7290795, Opus, Nov 29 2026)
+
+The one P2 is the house rule on fix rounds: f591703 added no EDGE-CASES.md row. This round adds that row and changes no file under `src/`, `scripts/`, `worker/` or `package.json`. Logs are in `.verify-logs/fix-ec-row/` (gitignored). `/pstack:poteto-mode` was not loaded: the Skill tool does not list it (user-invoke-only), so the brief was worked directly.
+
+- P2, no EDGE-CASES row. The case is `.verify-logs/fix-ec-row/edge-row.mjs <EDGE-CASES.md> <copy from before the row>`. It runs the judge's own grep (`text-default|setup line|addScriptToEvaluateOnNewDocument|fresh phone|default step`) and needs one row that names f591703 with all five columns filled. That row must name check:song-info, `leadSheetsTextScale`, the setup line, `addScriptToEvaluateOnNewDocument`, `localStorage.clear()`, p4-text-default and the class in words (an absent-only line that never overwrites), and its Trigger must name a changed default and its setup line. The case also checks that every line from before is kept byte for byte (the file is add-only), that ids are unique, and that the file has no BOM, no CR, and a final `|` plus LF.
+  - Red before the row (`red.log`), exit 1, rows 30, last EC-30: `FAIL the judge's grep finds a hit`, `FAIL a row names fix round f591703`.
+  - The fix appends EC-31 to `C:\Users\order\cooks\EDGE-CASES.md` with bash `>>` (no PowerShell pipe, the EC-27 class), after a byte compare showed the file unchanged since the copy. EC-31's class: a default read from storage changes and an existing check is pinned to the old value by a setup line, but the check has neither spot the brief names. The fix is an absent-only `Page.addScriptToEvaluateOnNewDocument` before the first load, not the seed block, which runs after `#/songs` has loaded once. Its test column says plainly that no case tells the two spots apart, since both give check:song-info 26 ok (c85c4d0 and f591703 VERIFY.md), so placement is judged by reading the diff. Its Trigger: any cook that changes a default the phone reads from storage and pins checks with a setup line.
+  - Green after (`green.log`), exit 0, 16 ok, rows 31, last EC-31. Rerun after the mutations on the real file (`green2.log`): exit 0, 16 ok, 0 FAIL, EC-31 at line 37. Commit 89fbea4's message says 18 ok, which is wrong. History is not rewritten.
+  - Mutations on scratch copies (`mutate.txt`), each exit 1: M1 row dropped (judge grep, f591703 row); M2 Trigger emptied (five columns, Trigger); M3 an older row (EC-02) deleted (add only); M4 CRLF written back (no CR, LF end, add only); M5 the class words removed everywhere in the row (the class line). A first M5 that removed only two of the row's three class phrases stayed green, which was a weak mutation, not a weak case.
+  - EDGE-CASES.md is in no git repo, so no commit holds the row. Its copy from before the row is `.verify-logs/fix-ec-row/EDGE-CASES.before.md`.
+- P3s, none changed:
+  - check-song-info.ts:180 I13 meta-line wrap at 1.15. This is Terry's call (carried), and the pin is the brief's allowed setup line.
+  - check:ux-metronome-sheet and check:ux-sheet-controls-save never shown at exit 0. They are red at base on Windows for the font x pin, and Linux Deep verify is their gate (carried).
+  - check-text-default.ts:200 (sideways test reads only documentElement), :216 (Settings A- steps), and no "storage refused" case. The check is locked after commit 1 (brief), and the judge's probe found no bug behind any of the three.
+  - storage.ts:760, an empty stored value now reads as step 2. F3 requires this.
+  - check-ux-metronome-sheet.ts:640, the second `localStorage.clear()` path. Its run is byte-identical to base without a line there, and the brief allows a setup line only where a check fails.
+  - package.json:97, one space after the colon. Cosmetic only. CLAUDE.md allows the one check line and nothing else there, so the line stays as committed in commit 1.
+- Not rerun: the browser checks. src and scripts are byte-equal to 7290795 (`git diff 7290795 -- src scripts worker package.json` is empty).
+
+# Previous verdict (judge pass 2 at f591703)
+
 VERDICT: PASS
+P3 | CLASS=setup-placement | scripts/check-song-info.ts:180 | The setup line is not in either of the two places change 1 names. It is a per-document init script (`addScriptToEvaluateOnNewDocument`) that stores "1" only when the key is absent, and it runs on every new document, not once. It does run before the first page load and never overwrites a value, so it meets the intent of change 1. The premise that this check has no fresh-phone helper and no `localStorage.clear()` does not show in the diff context; it rests on VERIFY.md and QUESTIONS.md. This is still open as a question for the CoS.
+P3 | CLASS=setup-order | scripts/check-ux-metronome-sheet.ts:437 | The line comes after `${setup}`, so it would overwrite any caller setup that stored `leadSheetsTextScale`. That no caller does this rests on the cook's grep; the diff does not show the callers. Same pattern in scripts/check-ux-sheet-controls-save.ts:449.
+P3 | CLASS=missing-evidence | VERIFY.md:25 | check:ux-metronome-sheet and check:ux-sheet-controls-save are never shown exiting 0. On Windows both exit 1 at base for an unrelated reason (first chord x 112.00 vs 109.59). Their exit-0 gate is left to a Linux deep verify that is not in evidence. Byte-identical output against base shows the line is needed and enough, but not a green run.
+P3 | CLASS=hidden-regression | scripts/check-song-info.ts:180 | VERIFY.md says I13 fails at the new default: the Key / Time / Tempo meta line wraps to two lines at 360 px on a fresh phone. The setup line pins the check to 1.0, as DECIDED allows, so this user-visible wrap at 1.15 has no check. F5 measures chart rows only. The cook flagged it for Terry.
+P3 | CLASS=behavior-note | src/storage.ts:475 | A stored empty or all-space value used to read as step 0 (`Number("")` = 0) and now reads as step 2. This is inside the fallback and F3 needs it, but it changes how an existing stored raw value reads.
+P3 | CLASS=test-weakness | scripts/check-text-default.ts:330 | F5's "does not scroll sideways" compares only `documentElement.scrollWidth` to `clientWidth`. Sideways overflow inside an inner scroll container (for example `#sheet-scroll`) would not show there. Only the per-row overhang test against `article.sheet` would catch it, and that test misses an article that grows wider than its container.
+P3 | CLASS=seed-path | scripts/check-text-default.ts:296 | Songs are converted with the app's `songToStored` but written by hand-editing the JSON in `leadSheetsLibraryV2` (`lib.songs`, `lib.lastSongId`). They do not go through the app's own save function, so this is only partly "the real storage path". A wrong shape would surface as an `openSong` timeout, not a false green.
+P3 | CLASS=doc-drift | scripts/check-text-default.ts:290 | The `freshPhone` comment says everything happens "before the app reads them". In fact the app loads `#/songs` with storage empty, the seed is written while the app is running, and then the page reloads. The cook noted this too.
+P3 | CLASS=report-gap | VERIFY.md:77 | The report names the four edited checks and says "+1 -0" for each, but does not quote each one's added line as DONE MEANS asks. The mutation column is a summary table with one sample message per red case, not the raw run output.
+P3 | CLASS=format | package.json:109 | The new entry has one space after the colon; the entries around it use two. Cosmetic only.
+P3 | CLASS=behavior-note | src/storage.ts:760 | An empty or all-space `leadSheetsTextScale` used to read as `Number("") = 0`, step 0 (13.6 px). It now reads as unreadable, step 2, which is what F3 asks for. The app never writes an empty value (`saveTextScaleIndex` writes `String(index)`).
+P3 | CLASS=windows-only | scripts/check-ux-metronome-sheet.ts:149 | On this Windows laptop check:ux-metronome-sheet and check:ux-sheet-controls-save exit 1 on the first chord's x (112.00 against 109.59). With the setup line, each check's entire ok/FAIL output is byte-identical to untouched origin/mls-int-20261113 (17 and 38 lines). Without it, the output differs: the y moves from 199.30 to 220.22. The laptop has no Linux (WSL is not installed), so the Linux deep verify is their exit-0 gate.
+P3 | CLASS=ui-note | scripts/check-song-info.ts:180 | check:song-info I13 shows that at 1.15 the Key / Time / Tempo line of a long meta wraps to two lines at 360 px. The new default is meant to be bigger text, and the setup line pins the check to the old size as the brief allows. F5 measures chart rows only. The report flags this for Terry.
+P3 | CLASS=doc-drift | scripts/check-text-default.ts:159 | The `freshPhone` comment says the setup happens "before the app reads them". In fact the app first loads `#/songs` with storage empty, then reloads after seeding. No case result depends on this. It is left unedited, because the brief forbids editing the check after commit 1.
+
+# p4-text-default self-check (pass 2 of at most 2, after Opus judge pass 1 = FAIL)
+
+Verdict source: a fresh Opus judge (claude -p --model claude-opus-5-5, Read/Grep/Glob only, given only the branch diff and the pass conditions). Pass 1 at c85c4d0: FAIL (P1 song-info placement, P2 pin-check evidence). Pass 2 at f591703: PASS, with its P3 lines on lines 2 to 11 above. The judge's file:line numbers are line numbers in diff.patch, not in the files.
+
+Judge pass 1 at c85c4d0 found P1 and P2. Both are fixed or answered here:
+- P1 setup-placement, check:song-info. The line now sits in the check's page setup, next to its other
+  `Page.addScriptToEvaluateOnNewDocument`, before the first load of the `localhost` origin the check uses. It stores
+  `leadSheetsTextScale` = `1` only when the key is absent, so it never overwrites anything (`try { localStorage.getItem(k) ?? localStorage.setItem(k, "1") } catch {}`).
+  The check never clears storage and never sets the base. The diff against base is `+1 -0`. A note is in QUESTIONS.md.
+- P2 missing-evidence for the two pin checks: see the windows-only line above. The proof is the byte-identical output
+  against base.
+- P3 shared-log: the earlier VERIFY.md history is kept verbatim below this entry.
+- P3 setup-order: no caller's `setup` in check-ux-metronome-sheet.ts or check-ux-sheet-controls-save.ts mentions
+  `leadSheetsTextScale`. The only hits in either file are the added lines (grep), so the line overwrites nothing.
+
+Assumed wrong and looked for:
+- A second fallback to step 1 in src/. A grep for `TEXT_SCALES|loadTextScaleIndex|textSize` finds only `loadTextScaleIndex`, which the
+  size model (`src/song-text-size.ts:39,51`) and Settings read through. `scale={1}` in `src/song-editor.tsx:622` and
+  `src/song-import.tsx:165` are fixed previews, left alone as the brief says.
+- A write on load: `loadTextScaleIndex` only reads. F1 reads the key as absent after a song load and after Settings. F4 and F5
+  read it as absent after sizing a song, after Clear song sizes and after all 15 built-in songs. M1b turns F1, F4 and F5 red.
+- Storage refused: `readRaw` catches the throw and returns null, which gives step 2.
+- Every changed line in an existing check is named change 1. Four files, `+1 -0` each. Change 2 was not needed.
+
+Exact added line in each edited check:
+- scripts/check-song-info.ts:
+  `await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.getItem("leadSheetsTextScale") ?? localStorage.setItem("leadSheetsTextScale", "1"); } catch {}` });`
+- scripts/check-ux-metronome-sheet.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+- scripts/check-ux-sheet-controls-save.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+- scripts/check-ux-shell-settings.ts:
+  `await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);`
+
+Commits (git show --stat):
+- 9f26ee2 test: package.json (+1), scripts/check-text-default.ts (+298). Nothing else.
+- 194386e fix: src/storage.ts (2 lines), the setup line in check-song-info, check-ux-metronome-sheet,
+  check-ux-sheet-controls-save and check-ux-shell-settings.
+- c85c4d0 VERIFY.md pass 1. The next commit moves the check-song-info line and holds this VERIFY.md and the QUESTIONS.md note.
+
+# Evidence (Windows laptop, Edge headless, run serially)
+
+Fail before (commit 1, 9f26ee2, tests only):
+FAIL F1 a fresh phone: with nothing stored song A opened at 16px at 360 px, not 18.4px
+ok   F2 a stored size stays (guard)            <- guard, green before by design
+FAIL F3 an unreadable stored size: with leadSheetsTextScale = "x" song A opened at 16px, not 18.4px
+FAIL F4 song sizes still win: after Clear song sizes song A opened at 16px, not 18.4px
+FAIL F5 the built-in songs fit: 30 problems, first built-in song 1 opened at 16px at 360 px, not 18.4px
+
+Pass after: check:text-default exits 0 in runs 1 to 3 (74s, 70s, 72s), with F1 to F5 ok each time.
+
+Mutation column (one at a time in a scratch copy of HEAD, running check:text-default):
+| Mutation | Red cases |
+|---|---|
+| M1a fallback back to 1 | F1, F3, F4, F5 |
+| M1b store "2" on first load | F1 (`leadSheetsTextScale is "2" before the first song opens`), F4, F5 |
+| M2 ignore the stored value | F2 (`= 0 song A opened at 18.4px, not 13.6px`) |
+| M3 return 1 for an unreadable value | F3 (`= "x" song A opened at 16px`) |
+| M4 old fallback inside the size model (song-text-size.ts useStored) | F1, F4 (`after Clear song sizes song A opened at 16px`), F5 |
+
+Existing checks edited with the setup line only. Each is red without the line on the new default:
+- check:song-info. Without: `FAIL I13 fits at 360 px: ... the meta line is one line at 360 px`. With (moved line): 26 ok, exit 0.
+- check:ux-shell-settings. Without: `FAIL Text size in Settings sets the base ...: Settings A+ stored 3`. With: 13 ok, exit 0.
+- check:ux-metronome-sheet. Without: `first chord sits at y 199.36 (now 220.22)`. With: output identical to base.
+- check:ux-sheet-controls-save. Without: `first chord sits at 124.00,220.22 ... not 109.59,199.3`. With: output identical to base.
+
+Every other check that opens a sheet, and the brief's list, exits 0 at HEAD: backup, band-move, band-settings, bar, beat-red,
+chordpro-phone, chords, gig-corners, gig-plan, headers, heard, learn-file, learned, look-ahead, new-song, phone-layout,
+portable, save-model, screens, search, send-song, song-import, song-search, song-start, song-text-size, stage, teach-screen,
+teach, ux-band-page, ux-chat-rooms, ux-chords-only, ux-collapse-everywhere, ux-datamuse-fix, ux-gig-view, ux-layout-fix,
+ux-scroll-sync, ux-theme-sweep, ux-theme-tokens, view-pill, personal-settings, storage, routes, fit, scroll, scroll-sync,
+one-copy, mirror. npm run build exits 0.
+
+F5 shrink counts across 15 built-in songs:
+- Nothing stored (18.4px): 4 of 656 chart rows shrunk at 360 px, 0 of 608 at 390 px.
+- Stored 1 (16px): 0 of 595 at 360 px, 0 of 556 at 390 px.
+
+No song scrolls sideways and no row is wider than the sheet.
+
+# Earlier entries (other cooks), kept verbatim
+
+VERDICT: PASS
+# scroll-drag-follow Opus judge pass 2 (fresh claude-opus-5-5 session, read-only, on c91c138, Nov 28 2026)
+
+The judge saw only the diff against origin/mls-int-20261113, both briefs, the base CLAUDE.md, and the check and mutation logs (`.verify-logs/r2/judge2/`). Its text, verbatim from line 2 on:
+
+Nits:
+P3 | CLASS=other | VERIFY.md:99 | The branch adds a whole p4-gig-corners block (lines 99-121) and seven P3 lines inside the ci-shard-balance block (lines 130-136, about stage-bar.tsx, gig-corners.ts and reading-row.ts). All of them show as `+` lines in the three-dot diff, so the merge base does not have them in that form. The self-check says they are "kept word for word again", but the diff contradicts that, at least against the merge base. Other cooks' nits now sit under the ci-shard-balance `VERDICT: PASS`. On merge into mls-int they will duplicate or conflict. Before merging, compare them with origin/mls-int's VERIFY.md and keep only lines that are in one parent.
+P3 | CLASS=state-machine | src/scroll-timing.ts:977 | The run frees `held` only on pointerup, pointercancel (touch-free only), touchend or touchcancel heard on `window`. If a mouse press never delivers a pointerup to the page, `held` stays true. Solo, the clock is then frozen; on the leader's phone, band time runs on but the sheet never moves (tick returns before `place`). That lasts until the next press and lift. On a phone touchend always comes, so the risk is small, and no case drives it.
+P3 | CLASS=test-gap | src/scroll-timing.ts:944 | After a solo lift, a momentum fling keeps firing scroll events. Each one resyncs the clock, while `place()` writes `scrollTop` every frame, so the run may fight the fling. CDP touch makes no fling (known from earlier verifies), so D1 cannot see this. It is untested, not shown to be wrong.
+P3 | CLASS=other | src/scroll-timing.ts:998 | While a finger is held on a band phone, the clock moves on even when `above < 0`. That skips the "close the gap above the chart at its own pace before the clock moves" rule, which applies in every other case. This only happens for a leader's still touch above the chart's start.
+P3 | CLASS=other | src/scroll-timing.ts:734 | The cook's own note: after a leader's still touch, the sheet steps forward on the lift by the band time it was held (about 66 px for 1 s) to rejoin the band.
+P3 | CLASS=test-gap | scripts/check-look-ahead.ts:281 | The rewritten solo touch case checks a direction (no step back, more than 2 px on in 2.5 s), not a pace. It is red under M1 (stops ["user"], 200.0 then 200.0), so it meets the brief. It is still looser than D2, its check:scroll twin.
+P3 | CLASS=test-gap | scripts/check-fit.ts:174 | `held === moved` reads the fake page's `scrollTop` right after setting it, so it is almost always true. The real test is `near(after, 1900/197, 0.3)`, which goes red under M1 ("moved 0.00 px in 1 s, want 9.64").
+P3 | CLASS=other | scripts/check-gig.ts:12 | This file is untouched and still uses a `.pathname` resolveDir, so without the path shim it dies on Windows (checks-round2.txt exit 1, 0 ok). Round 2 allows the fileURLToPath fix only in the three named checks, so leaving it alone is right. With the shim it passes, 36 ok (check-gig-with-path-shim.log:41 "check:gig passed").
+Checked:
+- **Judge pass 1's P2 fix (c91c138), traced in the code myself.**
+  - While held, `tick` adds `dt * kept.rate` to the clock only when `band` is set (scroll-timing.ts:998-1003). It does not call `place`, so the sheet stays under the finger.
+  - `lift` returns before `resync()` when `band && !moved` (:967). The band time added under the finger is therefore kept, and no `settle`/`scrollStart` goes out.
+  - A step that arrives while held is applied on the first tick after the lift, because `seen` does not change.
+  - Solo (`band` undefined) still freezes the clock under the finger and resyncs on the lift, which is what D2 asks for.
+  - A real leader drag sets `moved` in `onScroll`, so the lift still resyncs from the new top and settles into one `scrollStart`.
+  - New case "D4 at 360/390 px, a leader's touch that does not move the sheet…" (check-look-ahead.ts:475-489): 5 s of band time under a still finger, then 5 s more. It asserts the leader is within 2 px of Sam, the leader moved more than 20 px, the scrollStart count is unchanged and there are no stops.
+  - Red at 9798722: leader 4024 against Sam 4354 (new-case-before-after.txt). Ok on the head: 4353 = 4353 and 4259 = 4259 (run-look-ahead-3.log:59, 65).
+  - M7 (no clock while held) and M8 (the lift re-reads the clock from the top) each turn it red at both widths (mutations-M7-M8.txt), and the file was restored.
+- **No weakened check.** I accounted for every deleted line in numstat for the three check files:
+  - check-fit: 4 lines — the import becomes a superset, resolveDir, and the 2-line manual-scroll case.
+  - check-look-ahead: 2 lines — the react import becomes a superset, and the solo touch case.
+  - check-scroll: 8 lines — the import, `check()` (now also prints `ok` for D/P lines, output only), resolveDir, `scroller` (two additive params plus `cancel`), and D2/D3.
+  - package.json, CI and lint are not in numstat.
+- **The four allowed rewrites keep their meaning.** Each keeps its input:
+  - D2: a pointerdown with no move.
+  - D3: an assigned `scrollTop = 200`, plus a new 2600 leg.
+  - The look-ahead solo case: a touchStart and touchEnd with no move.
+  - The fit case: `scrollTop` 300 px up.
+  - Each changes only the expectation, to no stop plus scrolling on from the new top.
+  - Each title says it keeps scrolling or keeps Scroll on.
+  - All four are red under M1 with stops ["user"] (mutation-M1-round2.txt; round-1 M1 for D2/D3).
+- **fileURLToPath fix.** It is limited to `resolveDir` in check-scroll.ts:521 and check-fit.ts:158. check-look-ahead.ts:225 already used fileURLToPath. check:scroll ran 3/3 unshimmed (exit 0, D2, D3, D7, P1 ok), and check:fit ran unshimmed (exit 0).
+- **D1-D7 and P1 are present and pass on the head** (run-scroll-3.log, run-look-ahead-3.log), at both 360 and 390 px where required.
+  - P1: seed 20261128, 500 inputs (250 offsets, 250 steps), worst 0.0000 px.
+  - The mutation table covers the brief's three: M1 resume path, M2 leader scrollStart, M3 no-look-ahead-when-leading. M4-M8 are added on top. Every one turns its matching D case red.
+- **Protected files and permissions.**
+  - App.tsx, stage-bar.tsx, sheet.tsx, teach.tsx, quick-edit.* and worker/ are absent from numstat.
+  - gig-state.ts is untouched, so `scrollStart` is still leader-only in `reduce`.
+  - `scrollFrom` (gig-live.ts:700) returns early unless `leading`.
+  - `moved` is handed to `runScroll` only when `leads` (hooks.ts:844).
+  - Members stay on the `lookAhead` scroller, which hears no touch.
+  - D6 asserts band rev, taps and sent are unchanged, and M4 turns it red.
+- **Other checks on the head:** build 0, look-ahead 3/3 (61 ok), scroll-sync 13 ok, portable 0, one-copy 33 ok, stage 175 ok ("check:stage passed"), mirror 39 ok ("check:mirror passed").
+- **src/:** no new strings on screen. The comments describe current behavior, not history. No new request, route or SQL.
+- **QUESTIONS.md:** the entry is RESOLVED with the CoS ruling, 2026-11-28 4:05 PM ET. The stale "left as they were" wording now says round 1 left both cases and round 2 rewrote them.
+
+Cook note after pass 2: the first nit (VERIFY.md:99) is fixed in the commit that writes this block. VERIFY.md is now this cook's blocks prepended to the merge base (e0e0402) copy, byte for byte. The p4-gig-corners lines came from #137 merging into origin after the branch point. That commit changes only VERIFY.md, so the src and scripts trees are the ones judged.
+
+# scroll-drag-follow Opus judge pass 1 (on 9798722): VERDICT: FAIL
+
+P2 | CLASS=state-machine | src/scroll-timing.ts:730 | When the leader touches the sheet without moving it, the leader's phone falls behind the band for good, and no check covers this. Traced in the diff: `tick` sets `last = now` and then returns while `held`, so band time that passes under the finger is dropped. On release, `lift` calls `resync()`, which reads the clock back from the unchanged `scrollTop`, so the leader's clock is the one from before the touch. Because `moved` is false, `settle()` never runs and no `scrollStart` goes out. The members keep adding band `dt` (the step key equals `seen`, so the else branch runs), so after a 300 ms tap the leader is 300 ms behind every other phone until the next step or remount. This is a regression from the base: there the leader was on the look-ahead scroller, and a touch with no move did nothing. It only shows in a gig, because solo has no band to drift from, which is what D2 wants. D4 and D5 only drive a 230 px drag, and the D2 to D4 cases never use a leader touch with no move, so no case would see it. Fix: either the leader's run keeps the band clock while held and resyncs to band time on a lift with no move, or any leader lift sends its place. Add a two-phone case that drives a leader touchStart, waits about 500 ms with no move, then touchEnd, and asserts that Sam and the leader stay within 2 px at band +20 s.
+Fixed in c91c138 (see the round 2 self-check below).
+# scroll-drag-follow round 2 self-check (branch cook/scroll-drag-follow, Nov 28 2026)
+
+The CoS ruling (2026-11-28 4:05 PM ET) is applied. The two round-1 P1s are closed. Opus judge pass 1, on 9798722, found one P2, which is fixed below.
+Logs are in `.verify-logs/r2/` (gitignored). They come from Windows Edge with no path shim, except check:gig (see the nits).
+
+Fixed in round 2:
+P1 (fixed) | CLASS=blocked | scripts/check-look-ahead.ts:745 | The case is rewritten to the resume rule as `outside a gig a touch keeps scrolling from where the sheet was`. It is ok on the head, and red under M1 with stops ["user"].
+P1 (fixed) | CLASS=blocked | scripts/check-fit.ts:278 | The case is rewritten to the resume rule as `a manual scroll with no layout change keeps scrolling from the new top`. It is ok on the head, and red under M1 with stops ["user"], moved 0.00 px against 9.64.
+P2 (fixed) | CLASS=state-machine | src/scroll-timing.ts:734 | Found by judge pass 1. A leader's touch that did not move the sheet dropped the band time under the finger, and the lift re-read the clock from the unchanged top, so the leader ran 5 s behind Sam for good. On a band phone the clock now keeps band time while held (`:734`), and a lift with no move keeps that clock instead of re-reading the top (`:697`). A real drag still re-reads the top and settles into one scrollStart, and solo D2 still holds under the finger. The new case `D4 at 360/390 px, a leader's touch that does not move the sheet keeps the leader with the band and sends no new place` (scripts/check-look-ahead.ts:951) is red at 9798722 (leader 4024 against Sam 4354) and ok on the head (4353 against 4353, scrollStart 2 then 2). M7 drops `:734` and M8 drops `:697`, and each turns that case red at both widths.
+P3 (fixed) | CLASS=other | QUESTIONS.md:19 | The stale "left as they were" wording now says that round 1 left the cases and round 2 rewrote them.
+P3 (fixed) | CLASS=other | VERIFY.md | Round 1 had replaced the earlier VERIFY.md blocks. They are kept word for word again, below this cook's blocks.
+
+Nits:
+P3 | CLASS=other | scripts/check-gig.ts:12 | This file is untouched and has the same `.pathname` resolveDir, so with no shim it dies in esbuild on Windows before it runs a case. The ruling allows the fileURLToPath fix only in check-scroll.ts, check-look-ahead.ts and check-fit.ts, so it is left alone. With the laptop's usual path shim it exits 0 (36 ok). It runs unshimmed on Linux.
+P3 | CLASS=test-gap | scripts/check-look-ahead.ts:743 | The rewritten solo touch case asserts a direction (no step back, more than 2 px on in 2.5 s), not a pace. Its check:scroll twin, D2, pins the pace.
+P3 | CLASS=other | src/scroll-timing.ts:734 | After a leader's still touch, the sheet steps forward on the lift by the band time it held, to rejoin the band. That is about 66 px for 1 s on this chart.
+
+Round 2 proof (Windows Edge, `.verify-logs/r2/all2.log`):
+- build exits 0.
+- check:scroll exits 0 three times (D2, D3, D7 and P1 ok).
+- check:look-ahead exits 0 three times (61 ok, 0 FAIL).
+- check:fit, check:scroll-sync (13 ok), check:portable, check:one-copy (33 ok), check:stage (175 ok) and check:mirror (39 ok) exit 0.
+- check:gig exits 0 under the shim (36 ok).
+- `m1b.log` shows M1 red in check:fit, check:scroll (D2 and D3) and check:look-ahead (the rewritten touch case).
+- `m78.log` shows M7 and M8 red, and `before-after.log` shows the new D4 case red at 9798722.
+- 2026-11-28: check:gig Windows resolve fix 3d99913 (CoS); all checks re-run ok.
+
+# scroll-drag-follow round 1 self-check (branch cook/scroll-drag-follow, Nov 28 2026)
+
+Cook verdict: STOPPED on QUESTIONS.md, by the brief's rule "If an existing check other than the two rewritten cases is red after your change, do not edit it: write the case name and the reason in QUESTIONS.md, commit, and stop."
+There is 1 P1 open (the ruling). No P0 or P2 is open. Pass 1 found one P2, which is fixed in 4497d3b and 545acd7 (see below).
+Logs are in `.verify-logs/sdf/` (gitignored). Mutations are in `.verify-logs/sdf/mutate.mjs`, output `.verify-logs/sdf/mutate-final.log`.
+The run was on a Windows laptop with Edge and the path shim. Linux was not run.
+
+P1 | CLASS=blocked | scripts/check-look-ahead.ts:738 | `outside a gig a touch still stops the scroll` expects stops ["user"] on a solo touch with no move. Rule 1 and D2 make it stops []. It is red at 545acd7 in 3 of 3 runs, and green only under mutation M1 (the old stop). It was not edited, by the brief's rule. Needs Terry's ruling (QUESTIONS.md).
+P1 | CLASS=blocked | scripts/check-fit.ts:278 | `a manual scroll with no layout change still pauses` expects a "user" stop after a hand scroll through scrollChart. Rule 1 and D3 make it resume. The file is not owned by the cook and was not edited. Needs the same ruling (QUESTIONS.md).
+
+Fixed in pass 1:
+P2 (fixed) | CLASS=edge-case | src/scroll-timing.ts:652 | A member phone that opened the gig again after a leader drag started its sheet at the top: Sam was at 168 px while the leader was at 3788. A fresh run took the band's last step as already seen. The new case `D5 ... a phone that opens the gig again` failed on 9147655 at 360 and 390 px. It is fixed by starting `seen` at null, and M6 proves it. bandStep is null after a song change, a stop, or a tempo carry, so a fresh run never takes an old step into a new song.
+P2 (fixed) | CLASS=rules | scripts/check-look-ahead.ts:740 | The new drag cases first used the check's built-in library chart, which has real lyrics. D1 and D4 to D6 now run on a made-up chart with the same sections and chords.
+
+Nits:
+P3 | CLASS=other | src/scroll-timing.ts:740 | After release, the leader's sheet holds still until the new step's startAt, which is the 150 ms lead (more with a click running). Then it runs on with the band. D4 asserts that the leader stays where they let go, and D4/D5 asserts the run-on.
+P3 | CLASS=other | src/scroll-timing.ts:742 | A resume above the chart's start closes that gap at the chart's own pace before the clock moves. D3 pins the pace at 11.17 px in 1 s.
+P3 | CLASS=other | src/hooks.ts:198 | The leader's phone no longer sits on the look-ahead scroller. So any scroll written to the leader's sheet, by hand or by code such as a section jump that moves it, settles into one scrollStart from that place and no longer stops the scroll. check:stage is still green (175 ok, which includes the C22 section holds).
+P3 | CLASS=test-gap | src/gig-live.ts:51 | With Scroll with the leader off, scrollFrom sends nothing and the leader's phone resumes locally with no look-ahead. No browser case drives scrollAlong=false. The guard is one condition, and the server's reduce refuses scrollStart with "scroll-off" anyway.
+P3 | PRE-EXISTING | CLASS=rules | scripts/check-look-ahead.ts:351 | The base check reads `song.title` off a raw library record and runs its older cases on a built-in chart with real lyrics. This is untouched.
+P3 | PRE-EXISTING | CLASS=other | check:ux-metronome-sheet, check:ux-sheet-controls-save | The first-chord font baseline (x 112.00 against 109.59) fails only on Windows Edge, on an untouched base as well.
+
+Proof, case by case (Windows Edge, 360 and 390 px, real CDP touch events on #sheet-scroll):
+- D1: red on 0436931 (stops ["user"]), ok on 545acd7 at 390 and 360. Red under M1.
+- D2 and D3 (the rewritten check:scroll cases): red on 0436931 with stops ["user"], meaning scroll still stops. ok on 545acd7. Red under M1.
+- D4: red on 0436931 ("Looking ahead", glide back from 2437 to 2208). ok on 545acd7. Red under M1 and M3.
+- D5: red on 0436931 (0 scrollStart sent). ok on 545acd7 (1 sent, Sam within 2 px). Red under M1, M2 and M3. The reopen variant is red on 9147655 and under M6.
+- D6: ok on the base and on 545acd7 (looks ahead, back in about 332 ms, band rev, taps and sent unchanged). Red under M4. The 46 existing member cases are still green.
+- D7: ok on the base and on 545acd7 (grab ["user"], scroll ["user"]). Red under M5.
+- P1: seed 20261128, 500 inputs (250 offsets, 250 fromSec steps), worst 0.0000 px. Red on 0436931 and under M1.
+- No App.tsx diff. scrollStart is still leader-only (gig-state.ts MAY, untouched). Only a phone with `leading` gets `moved`. A member's run gets no `moved`, so a member drag never moves the band (D6 sent and taps unchanged, M2 and M4).
+
 Nits: P3 CLASS=accounts | src/App.tsx:161 | `useSongTextSize(owner ?? null, …)` reads and writes the signed-out "" entry while the phone is signed in but `owner` is still undefined. In that window a signed-in player's A+ is saved under the signed-out entry. This is the same `owner ?? null` pattern `savePersonal` uses. || P3 CLASS=silent-fallback | src/song-text-size.ts:39 | The scale context defaults to the base (`TEXT_SCALES[loadTextScaleIndex()]`), and only the #/songs list is wrapped in `<SongScales>`. A `GigSong` mounted anywhere else would quietly open at the base, which is the S12 mutation. Only the #/songs search path is covered. || P3 CLASS=stale-entry | src/song-text-size.ts:53 | `keep` always keeps keys that contain "/". A band song that leaves the band library, or a band the player has left, still counts in the average and in the Settings count until Clear song sizes. `removeOwnSong` strips only local ids. || P3 CLASS=refused-write | src/storage.ts:739 | `unsavedSizes` is module state that `loadSongTextSizes` spreads over the stored object. A size that was refused and then written by another tab is hidden in this tab for the rest of the visit, and this tab's next good write overwrites it. || P3 CLASS=refused-write | src/storage.ts:757 | `removeSongTextSize` ignores the `writeRaw` result. A refused delete-strip leaves the deleted id stored. `keep` drops it from the average and the count only while no song has that id. || P3 CLASS=duplicate-guard | src/storage.ts:755 | The inline `!!sizes && typeof sizes === "object"` repeats `isRecord` from src/song-text-size.ts:9, and unlike `isRecord` it does not exclude arrays. Style only; `check:one-copy` does not list this helper. || P3 CLASS=a11y | src/personal-settings.tsx:69 | Clear song sizes unmounts itself when tapped, so keyboard focus falls back to the document. The `role="status"` line above it does announce the change. || P3 CLASS=diagnostic | scripts/check-song-text-size.ts:660 | The authorized S10 message prints the child's last stderr line, which is `Node.js v…` on an uncaught throw. A repeat of the check:privacy flake (2 in about 52 runs) would still not name the error. The edit matches the ruling's wording, and the follow-up is asked in QUESTIONS.md. || P3 CLASS=test-setup | scripts/check-song-text-size.ts:585 | S12 joins the band with a raw page `fetch` that sends `x-song-shape`, not through the app's join flow. This is test setup only. || P3 CLASS=missing-evidence | VERIFY.md:1 | After merge 5049459 the reported runs are build, portable, song-text-size x3, one-copy, gig-corners, privacy, mirror and save-model. ux-shell-settings (a check this diff edits), personal-settings, storage, new-song, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens and backup rest on CI deep verify at a3f3855 (same src tree, only check:mirror red) and on the 2835c1f gates. None of them was rerun locally on the merged scripts. || P3 CLASS=stale-doc | QUESTIONS.md:79 | The answered S6 entry still ends "the cook does not claim a PASS" and still says the check "exits 1 on S6 alone". It is marked ANSWERED above, but the body reads as current. || P3 CLASS=coverage | scripts/check-song-text-size.ts | No case covers a size changed in another tab (it is heard only on a storage bump, since `useStored` has no `storage` listener). No case has a gig follower moving between songs; that path is exercised only through S12 and S15. The 15-row mutation column was run before 2835c1f's storage.ts change and not rerun on the current product code (only S16 and S17 were).
 
 Opus judge (claude-opus-5-5, effort high), fresh session, diff only (`git diff origin/mls-int-20261113...HEAD`) plus the pass conditions and the CoS authorization paragraph, head 8b257fd, after merge 5049459 of int (93496e7 check:mirror date fix, #138). Verdict PASS with P3s only (`.verify-logs/judge/verdict-8b257fd.md`, prompt `prompt3.txt`). Gates at 8b257fd on laptop Edge with the Windows path shim: `npm run build` 0, check:portable 0, check:song-text-size 0 / 0 / 0 in a row (19 ok each) (`.verify-logs/esc-mirror/final-8b257fd/`); check:one-copy, gig-corners (27 ok), ux-shell-settings, personal-settings, storage, new-song, privacy, routes, library-consistency, gig-plan, ux-chords-only, learned, song-start, chords, fit, scroll, scroll-sync, screens, ux-theme-tokens and backup all 0 (`.verify-logs/esc-mirror/list-8b257fd/summary.tsv`). At 952b396 (same code): check:mirror 0, check:save-model 0.

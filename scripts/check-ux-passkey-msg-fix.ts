@@ -1,8 +1,9 @@
+import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { openSite } from "./chrome.ts";
 import { startMockGoogle } from "./mock-google.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const PEPPER = "check-only-password-pepper-0123456789abcdef";
 const CLIENT = { clientId: "check-client.apps.example", clientSecret: "check-only-google-secret" };
 const SIZES = [344, 390, 820, 884, 1280];

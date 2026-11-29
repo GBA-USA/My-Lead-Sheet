@@ -147,6 +147,7 @@ async function phoneOn(site: Site, origin: string) {
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await until(`document.readyState === "complete"`, "the page");
     await evaluate(`localStorage.clear(); sessionStorage.clear(); ${setup}; 0`);
+    await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
     await site.send("Page.navigate", { url: `${origin}/${hash}` });
     await until(`location.hash === ${js(hash)}`, `the address ${hash}`);
     await site.send("Page.reload");

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import {
   MUTE_1W,
   MUTE_8H,
@@ -20,7 +21,7 @@ import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the Messages screens at phone size. */
 const shots = process.env.SHOTS;
 const pass = (message: string) => console.log(`ok   ${message}`);

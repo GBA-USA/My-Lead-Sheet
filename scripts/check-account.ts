@@ -1,10 +1,11 @@
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
 import { openSite } from "./chrome.ts";
 
 /** Set SHOTS to a folder to save each sign-in screen at phone size. */
 const shots = process.env.SHOTS;
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const WIDTH = 390;
 let failures = 0;
 const check = (ok: boolean, message: string) => {

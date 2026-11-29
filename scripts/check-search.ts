@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { connect, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import * as search from "../src/search.ts";
 import { matchingSetlists, matchingSongs } from "../src/search.ts";
 import type { LibraryFile, Setlist, Song, SongRef } from "../src/types.ts";
@@ -115,7 +116,7 @@ const pure = failures;
 console.log(pure ? `${pure} pure search case(s) failed` : "ok   pure search cases: case, accents, apostrophes, setlists, groups, chips, duplicate guard, other bands");
 
 const js = (value: unknown) => JSON.stringify(value);
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 async function check(name: string, run: () => Promise<void>) {
   try {

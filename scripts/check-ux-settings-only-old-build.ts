@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Draft, SongVersion } from "../src/song-version.ts";
 import type { ScrollVersions, StoredVersion } from "../src/storage.ts";
@@ -10,7 +11,7 @@ type Storage = typeof import("../src/storage.ts");
 /** A tree's Save model over its storage. `toStored` is private in the tree and exported by the check (see `archive`). */
 type VersionModel = Storage & typeof import("../src/song-version.ts") & { toStored: (name: string, draft: Draft) => StoredVersion };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** U1, the last build before a version could hold only settings. Its `isVersion` requires `bpm` and `marks`. */
 const OLDER_BUILD = "34860a0";
 /** U3, the interim Preview. It reads a settings-only row's stand-in pace as taught timing, and its Save and Save as rebuild the row from named fields. */

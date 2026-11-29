@@ -38,7 +38,7 @@ type Reply = { status: number; body: Record<string, any> };
 type Player = Phone & { name: string; userId: string };
 type Card = { name: string; titles: string[]; copyId: string; sharedAs: string; reshareable: boolean };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the setlist code screens at phone size. */
 const shots = process.env.SHOTS;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));

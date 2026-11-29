@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { BandMs } from "../src/band-time.ts";
 import type { GigState, Op, Outcome } from "../src/gig-state.ts";
@@ -9,7 +9,7 @@ import type { GigState, Op, Outcome } from "../src/gig-state.ts";
 type Gig = typeof import("../src/gig-state.ts");
 
 const bundled = await build({
-  entryPoints: [new URL("../src/gig-state.ts", import.meta.url).pathname],
+  entryPoints: [fileURLToPath(new URL("../src/gig-state.ts", import.meta.url))],
   bundle: true,
   write: false,
   format: "esm",

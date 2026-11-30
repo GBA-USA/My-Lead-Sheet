@@ -1,3 +1,29 @@
+# p5-metronome-icon DECISIONS
+
+## 2026-11-29 7:58 PM ET  -  CoS ruling on judge pass 1's rule-5 P1 (QUESTIONS.md top entry, stamped ANSWERED 2026-11-29 by CoS)
+
+**Ruling.** The dated "Brief change for UI rules 2, 4, 7 and 9 (Nov 27)" paragraph of the brief wins over its older body
+text (plan5 DECISIONS-plan5.md revised row D5). A long press, the menu key, Shift+F10 and `contextmenu` open the one
+Settings panel at its Metronome group. Sound, Beat dot and Dot sync live only in Settings; nothing on the song repeats
+them. The tempo uses the app's one − value + stepper beside the icon; the song controls stay within two rows. Settings
+does not show the Dot sync nudge, so the nudge stays beside the tempo only when Dot sync needs it, labelled "Dot earlier"
+/ "Dot later", never "Dot sync". Smallest edit allowed in `src/App.tsx` and/or `src/settings.tsx` to open the panel at its
+Metronome group. M6, M7 and M8 move to the new target with the reason "brief change D5 (Nov 27)".
+
+**How this cook applied it.**
+
+- `src/settings.tsx`: `openSettings(group)` and `METRONOME_GROUP`; the door calls `openSettings()`; the panel's mount
+  effect focuses the first control of the group whose heading is the asked one. `src/App.tsx` untouched.
+- `src/controls.tsx`: the icon's hold calls `openSettings(METRONOME_GROUP)` through a dynamic `import()` (static import
+  is a module cycle that broke the app at load). The bpm is its own button beside the icon whenever the song has a tempo;
+  a tap opens the Tempo sheet (− value + and, when Dot sync needs it, Dot earlier / Dot later). The sheet's heading is
+  "Tempo", not "Metronome", and it shows no "Dot sync" word.
+- Inline − value + beside the icon does not fit row 2 at 360 px (45 px free, stepper 223.5 px); rule 7 kept, the
+  stepper is one tap from the bpm. Asked in QUESTIONS.md.
+- Cases moved to the new target (edits table in the report): M6, M7, M8 as ruled; M15, M17, M18 (added in fix pass 1,
+  same hold path) and M16 (also asserts no Settings opens); the `text()` helper reads the bpm beside the icon while the
+  icon's name says it runs, so M3 and M10 keep their literals.
+
 # p5-settings-panel DECISIONS
 
 ## 2026-11-29 11:05 AM ET  -  CoS ruling on check:song-import "perf 1" (QUESTIONS.md, stamped ANSWERED 2026-11-29 by CoS)

@@ -1,32 +1,32 @@
-# p5-metronome-icon: 2026-11-29: where the brief and the UI rules pull apart, and what this cook did
+# p5-metronome-icon: 2026-11-29: where the brief and the UI rules pull apart, and what this cook did (ANSWERED 2026-11-29 by CoS)
 
-**Two open owner decisions.** This cook departs from one DECIDED line of its brief (the Nov 27 brief change) and from
-the icon map's "BPM stays a stepper next to it". Commit 1's cases (M6, M7, M10) lock the departure, so the cook kept
-it and asks here. It also cannot fully meet rule 5 for the Dot sync nudge without files it does not own (second
-item). The other items are smaller.
+**CoS ruling 2026-11-29 7:58 PM ET (plan5 DECISIONS-plan5.md revised row D5):** the dated "Brief change for UI rules 2,
+4, 7 and 9 (Nov 27)" paragraph wins over the brief's older body text. Recorded in DECISIONS.md. How this cook applied it:
 
-- **Rules 2, 7 and 9: the hold opens the Metronome sheet, not the Settings panel.** The brief change of Nov 27 says the
-  hold opens Settings at its Metronome group and the tempo stepper sits beside the icon. Settings has no speed (the bpm
-  is the song's, part of its draft). Measured at 360 x 740 with the metronome running (`.verify-logs/icon/shots.ts`):
-  row 2 is 336 px wide and holds Scroll 118 px, the Scroll caret 48 px and the icon with "96 bpm" 109 px, with two 8 px
-  gaps, so 45 px are free. The app's − value + stepper is 223.5 px from − to +, so it cannot sit beside the icon
-  without a third row (rule 7). So the hold, the menu key and Shift+F10 open the Metronome sheet, which holds only the
-  app's one − value + stepper for the speed (rule 9, the same `.step` buttons as Transpose) and the Dot sync nudge.
-  The sheet has no Metronome sound or Beat dot switch and no Dot sync Off/Auto/On choice; those live only in Settings.
-  M6, M8 and M9 pin this.
-  **Asking:** should the speed move into the control row in a later cook (which needs a row budget answer at 360 px),
-  or into Settings, or is the sheet its home?
-- **Rule 5 and the icon map's Settings line ("dot sync … live here"): not met, asking.** The sheet's title is
-  "Metronome" and its nudge row is labelled "Dot sync", the same names as Settings' Metronome group and its Dot sync
-  row (`src/personal-settings.tsx:35` and `:39`). So the hold opens a second area whose names overlap the one settings
-  door. The nudge (Dot earlier, Dot later, the stored `syncOffsetMs`) has no control in Settings: Settings holds only
-  the Dot sync mode. Moving the nudge behind the door needs `src/personal-settings.tsx` or `src/settings-rows.tsx`,
-  which this brief does not let this cook touch, and dropping it would leave the stored offset with no control at all
-  (the brief also says the sheet keeps the nudge, and commit 1's M8 pins it there). Renaming the row would not end the
-  overlap, since the sheet's title stays "Metronome". So the nudge stays in the sheet, shown only when Settings' Dot
-  sync shows it, as before this cook.
-  **Asking Brian:** an exception for the nudge in the Metronome sheet; or a follow-up cook that moves the nudge into
-  Settings' Dot sync row (and leaves the sheet with the speed only); or another label for the sheet's row.
+- **Rules 2 and 5: a hold, the menu key, Shift+F10 and Android's long-press menu open the one Settings panel at its
+  Metronome group.** Focus lands on the group's first switch (Metronome sound), scrolled into view. Close is the same
+  step back as the door's. The song has no Metronome sound, Beat dot or Dot sync row anywhere, and no area named
+  "Metronome" other than Settings' group (M6, M7, M8, M15, M17, M18).
+  **Scope allowance used (named in the ruling):** `src/settings.tsx` gained `openSettings(group)` (the door now calls
+  it too, so `pushed` is set the same way) and `METRONOME_GROUP`; the panel's mount effect focuses inside the group
+  whose heading matches. `src/App.tsx` is unchanged. `src/controls.tsx` reaches `openSettings` by a dynamic `import()`,
+  because `settings.tsx` → `personal-settings.tsx` → `controls.tsx` is a cycle and a static import broke the app at
+  load (a TDZ ReferenceError, seen in `.verify-logs/s3/probe-load.ts`).
+- **Rule 9 and the icon map ("BPM stays a stepper next to it"): met one tap away, not inline.** Beside the icon, the
+  song's speed shows as its own button ("96 bpm", named "Tempo 96 bpm"), whenever the song has a tempo. A tap on it opens
+  the Tempo sheet: the app's one − value + stepper (`.step`, the same buttons as Transpose). A song with no tempo has no
+  speed button; a tap on the icon opens the same sheet at the speed field (M10). The full stepper cannot sit inline in
+  row 2 at 360 px: measured at 360 x 740 with the metronome running, row 2 is 336 px wide and holds Scroll 118 px, the
+  caret 48 px and the icon with its bpm 109 px with two 8 px gaps, so 45 px are free, and the stepper is 223.5 px. Inline
+  it would need a third row (rule 7). M12 keeps row 2 on one line at 360 and 390 px in every state.
+  **Asking Brian:** is one tap from the bpm to its − value + stepper acceptable, or should a later cook make room in row
+  2 (the Scroll pill's words, rule 1)?
+- **Dot sync nudge: Settings does not show it** (`src/personal-settings.tsx` has the Dot sync mode only), so per the
+  ruling the nudge stays beside the tempo, in the Tempo sheet, shown only when Dot sync needs it (as before), labelled by
+  what it does: "Dot earlier" and "Dot later" around the offset. The visible "Dot sync" label is gone. The offset's
+  hidden accessible name stays "Dot sync offset", because `scripts/check-metronome.ts:413` and `:453` read it and that
+  check's allowed edits do not cover it.
+  **Asking Brian:** should a later cook move the nudge into Settings' Dot sync row (a `personal-settings.tsx` change)?
 - **Rule 4: the sheet's On/Off pad is gone.** The icon is the on/off, lit (filled) while running and struck through at
   off. No On/Off words anywhere on the metronome.
 - **The stage beat pill (brief "On the gig stage").** The card draws the beat pill only while this phone's own
@@ -38,10 +38,13 @@ item). The other items are smaller.
   metronome) by check:ux-metronome-sheet's Band mode case, which shows a member's pill tap changes no other phone.
   **Asking:** should the stage card show the pill while the band's click runs? That is a `src/sheet.tsx` change.
 - **Existing-check lines outside the brief's list changed, with the same asserts and messages:**
-  `scripts/check-settings-panel.ts` P4 (it started the metronome with the pad; now taps through the helper).
-  `scripts/check-beat-red.ts` reads the icon's lamp, which takes the same red token as the card's beat dot, in place of
-  the pad's lamp. `scripts/check-ux-collapse-everywhere.ts:406` found the metronome in the folded bar by the word
-  "Metronome", which this brief removes; it now finds it by its name, which starts "Metronome: ".
+  `scripts/check-settings-panel.ts` P4 (it started the metronome with the pad; now taps through the helper; its
+  "playing" wait reads the icon's name, which ends in the bpm while it runs). `scripts/check-beat-red.ts` reads the
+  icon's lamp, which takes the same red token as the card's beat dot, in place of the pad's lamp.
+  `scripts/check-ux-collapse-everywhere.ts:406` finds the folded bar's metronome by its name, which starts
+  "Metronome: ". `scripts/check-ux-layout-fix.ts:371` and `scripts/check-ux-collapse-everywhere.ts:315` wait on the
+  icon's name ending in " bpm" in place of its text, since the bpm is now its own button beside the icon.
+  `scripts/check-teach.ts` reads the bpm through the speed button in place of the menu key.
 - **Rules left with no user in `src/styles.css`.** The pad and old stepper rules at lines 1647 to 1771 (`.metro-pad`,
   `.metro-name`, `.metro-status`, `.metro-lamp`, `.metro-step`, `.metro-stop` and their reduced-motion block) no
   longer match anything. This brief owns only the `.metronome-pill` rules in that file, so they stay.

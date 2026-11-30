@@ -14,7 +14,8 @@ const FIELDS = ["title", "artist", "keyRoot", "keyMode", "bpm", "timeSignature",
  */
 export type KeptEdit = { form: Form; over: string };
 
-function parseKept(raw: string | null): KeptEdit | null {
+/** Reads the stored text of a kept edit. Text that is not a whole kept edit, however it is wrong, reads as nothing kept. */
+export function parseKept(raw: string | null): KeptEdit | null {
   if (raw === null) return null;
   try {
     const value = JSON.parse(raw) as { form?: Record<string, unknown>; over?: unknown } | null;
@@ -52,7 +53,9 @@ export type Unkept = "other-tab" | "not-kept" | null;
  * saved song again (`edit` null). `start` is the stored text the editor opened on, when it opened on a kept edit. A
  * stored edit this editor neither opened on nor wrote is another tab's: it stays as it is, and `unkept` says this
  * editor's change lives only here, as it does when the phone cannot keep it. While it does, leaving the page asks
- * first. `drop` takes away the kept edit on Save or Cancel, and only one this editor opened on or wrote.
+ * first. What another tab stores or removes under this editor's key is read as it happens, not at the next keystroke:
+ * a kept edit another tab threw away is kept again, and one another tab wrote over is that tab's from then on.
+ * `drop` takes away the kept edit on Save or Cancel, and only one this editor opened on or wrote.
  */
 export function useKeptEdit(owner: Owner, ref: SongRef | null, edit: KeptEdit | null, start: string | null) {
   const mine = useRef(start);
@@ -64,6 +67,17 @@ export function useKeptEdit(owner: Owner, ref: SongRef | null, edit: KeptEdit | 
    */
   const home = useRef(key);
   const raw = edit ? JSON.stringify(edit) : null;
+  /** Goes up each time another tab stores or removes something under this editor's key, so the effect below reads the key again. */
+  const [elsewhere, setElsewhere] = useState(0);
+
+  useEffect(() => {
+    if (key === null) return;
+    const heard = (event: StorageEvent) => {
+      if (event.key === key) setElsewhere((count) => count + 1);
+    };
+    window.addEventListener("storage", heard);
+    return () => window.removeEventListener("storage", heard);
+  }, [key]);
 
   useEffect(() => {
     if (ref == null) return;
@@ -79,7 +93,7 @@ export function useKeptEdit(owner: Owner, ref: SongRef | null, edit: KeptEdit | 
     if (raw !== now && !writeRaw(key, raw)) return setUnkept("not-kept");
     mine.current = raw;
     setUnkept(null);
-  }, [ref, key, raw]);
+  }, [ref, key, raw, elsewhere]);
 
   useEffect(() => {
     if (!unkept) return;

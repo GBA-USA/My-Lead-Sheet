@@ -17,7 +17,11 @@ STATUS: Done on `cook/leader-drawer` (escalated retry finished it: Impeccable ra
 5. `06fdf13` docs(leader-drawer): Impeccable run, polish proof and three green rounds on 2e53a67.
 6. `5fb6956` docs(leader-drawer): the countdown-tint look and the move of PRODUCT.md/DESIGN.md into `.agent/` (s2 resume).
 7. `1c5aaf0` docs(leader-drawer): Lock stays local state, as in C22.
-8. The last commit (docs only) brings this list up to date, with this HANDOFF in its body. No product or check change after `2e53a67`.
+8. `59ec553` docs(leader-drawer): commit list up to date.
+9. `f621369` Merge origin/mls-int-20261113 (f31e112: paste-title-fallback #151 and unsaved-edit-guard) into this branch (s3, Nov 30 2026). Only REPORT.md and VERIFY.md conflicted; both sides kept, this cook's block first. Git unioned the `package.json` scripts. Int's `src/App.tsx` (481 lines) still mounts `GigStageBar` as before. After the merge, `git diff --stat origin/mls-int-20261113 HEAD` (two-dot, against f31e112 itself) lists only REPORT.md, VERIFY.md, package.json (+1 line), scripts/check-leader-drawer.ts, src/stage-bar.tsx, src/stage.css.
+10. The last commit (docs only) records the merge proof below, with this HANDOFF in its body. No product or check change after `2e53a67`.
+
+Merge proof on f621369 (s3), three rounds in a row through the quiet runner, headless Edge. All 24 `q:` lines read `exit=0`: build, check:leader-drawer (218 ok, 0 FAIL each round), check:band-chart-room (93 ok), check:gig-corners, check:stage (143 ok), check:phone-layout, check:portable, check:one-copy. Merge seam, int's own new checks once each: check:song-paste `exit=0`, check:unsaved-edit-guard `exit=0`. Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer_20261130-150050\tool-logs\*-m{1,2,3}-*.log`, `*-seam-*.log`. Before the merge, the same eight gates were green three times on 59ec553 (`*-s3*.log`). `pstack:poteto-mode` was refused again in s3 (only the user can start it).
 
 Why the first attempt stopped (exit 7, G1-goal-impossible): its goal judge found that Impeccable never ran (the path jail blocked the shared copy at `C:\Users\guard\cooks\tools\impeccable-4.11.1`) and that the report was not at `C:\Users\order\cooks\reports\`. The retry copied the checksum-verified tool into the worktree's git-excluded `.agent/` (inside the jail, as the brief's setup intends) and ran it from there. `C:\Users\order` does not exist on this laptop and is outside the path jail, so the report copy is at `C:\Users\guard\cooks\reports\REPORT-leader-drawer.md`, the reports folder the jail allows.
 

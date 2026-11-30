@@ -524,6 +524,70 @@ try {
     assert.equal(await iconState(site), "off", "one more pill tap: off");
     assert.ok(!(await phone.has(`document.querySelector(${js(PILL)})`)), "and the pill is gone");
   });
+
+  /** Fingers on the icon: `down` and `up` are the touch points left on the glass after each change, by id. */
+  const iconAt = () => phone.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector(${js(METRONOME_ICON)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const fingers = (type: "touchStart" | "touchEnd", touchPoints: { x: number; y: number; id: number }[]) => site.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+  await check("M15 a finger hold: a touch held 650 ms opens the Metronome sheet, and lifting the finger leaves it open with the state unchanged", async () => {
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    const at = await iconAt();
+    await fingers("touchStart", [{ ...at, id: 1 }]);
+    await sleep(HOLD_MS + 150);
+    assert.equal(await phone.sheetCount(), 1, "the sheet opens while the finger is still down");
+    await fingers("touchEnd", []);
+    await sleep(500);
+    assert.equal(await phone.sheetCount(), 1, "lifting the finger leaves the sheet open");
+    assert.equal(await iconState(site), "sound", "and the hold steps nothing");
+    await phone.closeSheet();
+    assert.equal(await phone.sheetCount(), 0, "Close closes it");
+  });
+
+  await check("M16 two fast taps: two finger taps 80 ms apart step off to sound only to beat dot only and open nothing", async () => {
+    await phone.fresh();
+    const at = await iconAt();
+    for (const _ of [1, 2]) {
+      await fingers("touchStart", [{ ...at, id: 1 }]);
+      await sleep(40);
+      await fingers("touchEnd", []);
+      await sleep(80);
+    }
+    await sleep(400);
+    assert.equal(await iconState(site), "dot", "two taps are two steps");
+    assert.equal(await phone.sheetCount(), 0, "and open no sheet");
+  });
+
+  await check("M17 another finger during a hold: a second finger tapping the icon while the first holds steps nothing, and the hold still opens the sheet", async () => {
+    await phone.fresh();
+    const at = await iconAt();
+    await fingers("touchStart", [{ ...at, id: 1 }]);
+    await sleep(200);
+    await fingers("touchStart", [{ ...at, id: 1 }, { x: at.x + 8, y: at.y, id: 2 }]);
+    await sleep(50);
+    await fingers("touchEnd", [{ ...at, id: 1 }]);
+    await sleep(HOLD_MS);
+    assert.equal(await phone.sheetCount(), 1, "the first finger's hold opens the sheet");
+    await fingers("touchEnd", []);
+    await sleep(500);
+    assert.equal(await phone.sheetCount(), 1, "and lifting it leaves the sheet open");
+    assert.equal(await iconState(site), "off", "the second finger's tap stepped nothing");
+    await phone.closeSheet();
+  });
+
+  await check("M18 the menu key again: the menu key opens the sheet, Close, and the menu key at once opens it again", async () => {
+    await phone.fresh();
+    const menu = () => phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await menu();
+    await sleep(300);
+    assert.equal(await phone.sheetCount(), 1, "the menu key opens the sheet");
+    await phone.closeSheet();
+    await menu();
+    await sleep(300);
+    assert.equal(await phone.sheetCount(), 1, "the menu key right after Close opens it again");
+    await phone.closeSheet();
+    assert.equal(await iconState(site), "off", "and steps nothing");
+  });
 } finally {
   for (const each of sites.splice(0)) await each.close();
 }

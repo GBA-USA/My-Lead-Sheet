@@ -2713,9 +2713,15 @@ d2ca5d0 was tested only with build + gig-check-in.
 `metronome-pill` (src/controls.tsx:355 at int). That opens the Metronome sheet, whose pad calls
 `metronome.toggle()` (src/metronome-view.tsx:329 at int), and then src/gig-live.tsx:547 sends `countIn` to the band. On
 this branch the sheet has no pad, and a stage pill tap goes through `stageStep` (src/metronome-view.tsx:171), which
-only saves prefs. With 561d109's Count in gone too, **a leader on the stage has no control that starts the band's
-click.** Neither side alone loses it; the merge does. A fix means a new stage control, and this feature's rules say a
-stage tap "never sends a count-in or a stop" and "No metronome icon is on the stage". So it is left for the owner.
+only saves prefs. With 561d109's Count in gone too, **nothing a leader taps on the stage starts the band's click**,
+scoped to what was read: the stage beat pill only steps this phone's Sound and Beat dot (green M14 taps the leader's
+pill four times and asserts "no count-in and no stop is sent", scripts/check-metronome-icon.ts:918-921, and finds no
+icon or `.metronome-pill` there, :891; M14 itself has to start the click with `__session().tap`, :883), and the NOW
+card's "Metronome" button (src/gig-view.tsx:281) only sets the same hash as "Open sheet", byte-identical on int and
+HEAD. Neither side alone loses it; the merge does. So the brief's step 2 condition ("int has a control HEAD lost") is
+met, and it is still not fixed in src/metronome-view.tsx: the only fix is a new stage control, and the feature rules
+(state/brief-p5-metronome-icon-resume4.md, M14 row line 101 and Must handle line 110) say "No metronome icon is on the
+stage" and a stage tap "never sends a count-in or a stop". This is the one open owner ruling.
 
 ## check:ux-metronome-sheet
 
@@ -2767,7 +2773,19 @@ On the K7 fix commit 9170f9c (src final):
 The two runs fail a different hold case each time (the 500 ms hold timer against a 600 ms CDP press), on an idle laptop
 (CPU 15%, no Edge left over). s1's A/B showed the same class on the untouched 1076ee8 (pre1: M4 + M5 FAIL) and 22/22
 twice at c9ae27f. 9170f9c changes only src/gig-check-in.tsx, mounted only on the gig screen (src/gig-live.tsx:669),
-and these cases run on #/song/801. The final-head run is below.
+and these cases run on #/song/801.
+
+On be16a99 (same src as 9170f9c):
+
+    q: [fin-gig-check-in] exit=0   npm run check:gig-check-in, 29 ok, ok K7 (3.3 s)
+    q: [fin-icon]         exit=1   npm run check:metronome-icon, FAIL M15 + M16 (finger hold / two fast taps)
+    q: [icon-node]        exit=0   node --experimental-strip-types scripts/check-metronome-icon.ts, 22 ok
+    q: [fin-icon-npm2]    exit=1   npm run check:metronome-icon, 21 ok, FAIL M4 (tap 2: data-state reads "sound")
+
+So far npm 0 of 4 and node 1 of 1, a different song-page tap or hold case each time (M19, M6, M15+M16, M4). npm
+runs the same node command after `tsc -p worker` (package.json:61), so the launch path is not shown to be a cause.
+M14, the only gig case, passes in every run. The final-head DONE MEANS runs, on the commit that carries this
+paragraph, are in reports/REPORT-p5-metronome-icon.md, section "Session s2", "Final head".
 
 ## Merged from origin/mls-int-20261113 VERIFY.md (another cook's record, kept as is)
 

@@ -1,0 +1,18 @@
+CHECK=check:stage
+CLASS=state-machine
+WHY=P2-1 (spec). The leader's slim-bar Prev and Next took App's set, whose index is the song at band time now (livePosition), while a goTo waits for the next song snap, about a bar with the click running. A second tap inside that bar counted from the song on screen: Next, Next sent song 2 twice (the second refused same-target, and position.goTo dropped the outcome, so no note), and Next, Prev on song 2 sent song 1. The fix (src/stage-bar.tsx InGig, leading branch): the bar's set counts from latest(state.current) in latest(state.order) and its go sends goTo itself through send(), so a refusal lands on the note row; Undo is armed from the new state.last. latest is exported from src/gig-state.ts, its one home, not copied. P2-2 (spec) is a test gap only: the admin's "re-pick the same backup sends nothing" guard was already right; its fail-before is by mutation (below), not by the before head. EC-41/EC-42 rows added to C:\Users\order\cooks\EDGE-CASES.md (standards P2).
+NEW CASES (scripts/check-stage.ts, before "every stage bar target is at least 56 px tall"):
+  1 "Next, Next inside one bar steps from the move already on its way: the band goes two songs on"
+  2 "Next, Prev inside one bar on song 2 takes back the move: the band stays on song 2"
+  3 "a Prev or Next the gig refuses says why on the bar's note row" (stubs session.tap once with stale-epoch)
+  and in "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu": Sam's phone holds Sam as the backup; tapping the backup already picked sends nothing and closes the list.
+BEFORE (git archive 8c02163 plus the new scripts/check-stage.ts, npm run --silent check:stage, unshimmed): exit 1, 8 FAIL:
+  case 1: sent ["s_brown"]; Next not disabled; leader on "2 of 3"; Sam on s_brown
+  case 2: sent ["s_brown","s_reason","s_bayou"]; leader on "1 of 3"; Sam on s_bayou
+  case 3: row null
+AFTER (worktree with this commit's files): check:stage exit 0, 0 FAIL.
+MUTATIONS (.verify-logs/deep/mutate.mjs, one exact-string edit each, file restored from memory, git diff clean after):
+  backup-repick (drop `state.backup === id || `): exit 1, FAIL "tapping the backup already picked sends nothing and closes the list" (sent one more setBackup)
+  step-from-screen (`index: set.index`): exit 1, cases 1 and 2 red as BEFORE, plus "nothing is refused (row ...Already there)"
+  drop-refusal (no say() on a refused send): exit 1, case 3 red (row null)
+OTHER CHECKS (Edge on Windows, this tree): build, check:band-chart-room, check:gig-corners, check:stage-selectors, check:one-copy, check:settings-panel (path shim) all exit 0; npx tsc --noEmit -p . exit 0. check:stage-selectors on e31e451's own src+scripts: exit 1, FAIL scripts/check-settings-panel.ts:1086 data-stage=next. The full npm run verify was not run here.

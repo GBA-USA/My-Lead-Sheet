@@ -1083,11 +1083,10 @@ try {
     const leeKept = await onLee<string | null>(`localStorage.getItem("leadSheetsMetronome")`);
     await tap(`__p5.switchNamed("Metronome sound")`, "Metronome sound on the gig sheet");
     await tap(`__p5.radio("Dot sync", "On")`, "Dot sync On on the gig sheet");
-    const next = `document.querySelector("[data-stage=next]")`;
+    const next = `document.querySelector('[data-stage-bar] [aria-label="Next song"]')`;
     await untilLee(`!!${next} && !${next}.disabled`, "Next on the stage bar");
-    await onLee(`${next}.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, isPrimary: true }))`);
+    await onLee(`${next}.click()`);
     await untilLee(onSong(TITLES[1]), "the next song on the leader's sheet", 5000);
-    await onLee(`${next}?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, button: 0, isPrimary: true }))`);
     await until(onSong(TITLES[1]), "the next song under the panel", 10000);
     assert.ok(await panelOpen(), "the panel closed when the song under it changed");
     await sleep(800);

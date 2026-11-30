@@ -92,6 +92,7 @@
                     "check:spike-server":  "node spike/server/check.mjs",
                     "check:sql-audit":  "tsc -p worker && node --experimental-strip-types scripts/check-sql-audit.ts",
                     "check:stage":  "node --experimental-strip-types scripts/check-stage.ts",
+                    "check:stage-selectors":  "node --experimental-strip-types scripts/check-stage-selectors.ts",
                     "check:storage":  "node --experimental-strip-types scripts/check-storage.ts",
                     "check:sync-check":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-sync-check.ts",
                     "check:sync-rating":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-sync-rating.ts",

@@ -1,8 +1,9 @@
 # p5-metronome-icon: 2026-11-29: where the brief and the UI rules pull apart, and what this cook did
 
-**An open owner decision, not a rule break.** This cook departs from one DECIDED line of its brief (the Nov 27 brief
-change) and from the icon map's "BPM stays a stepper next to it". Commit 1's cases (M6, M7, M10) lock the departure,
-so the cook kept it and asks here. The other items are smaller.
+**Two open owner decisions.** This cook departs from one DECIDED line of its brief (the Nov 27 brief change) and from
+the icon map's "BPM stays a stepper next to it". Commit 1's cases (M6, M7, M10) lock the departure, so the cook kept
+it and asks here. It also cannot fully meet rule 5 for the Dot sync nudge without files it does not own (second
+item). The other items are smaller.
 
 - **Rules 2, 7 and 9: the hold opens the Metronome sheet, not the Settings panel.** The brief change of Nov 27 says the
   hold opens Settings at its Metronome group and the tempo stepper sits beside the icon. Settings has no speed (the bpm
@@ -10,10 +11,22 @@ so the cook kept it and asks here. The other items are smaller.
   row 2 is 336 px wide and holds Scroll 118 px, the Scroll caret 48 px and the icon with "96 bpm" 109 px, with two 8 px
   gaps, so 45 px are free. The app's − value + stepper is 223.5 px from − to +, so it cannot sit beside the icon
   without a third row (rule 7). So the hold, the menu key and Shift+F10 open the Metronome sheet, which holds only the
-  app's one − value + stepper for the speed (rule 9, the same `.step` buttons as Transpose) and the Dot sync nudge. It
-  repeats none of Metronome sound, Beat dot and Dot sync, which live only in Settings (rule 2). M6, M8 and M9 pin this.
+  app's one − value + stepper for the speed (rule 9, the same `.step` buttons as Transpose) and the Dot sync nudge.
+  The sheet has no Metronome sound or Beat dot switch and no Dot sync Off/Auto/On choice; those live only in Settings.
+  M6, M8 and M9 pin this.
   **Asking:** should the speed move into the control row in a later cook (which needs a row budget answer at 360 px),
   or into Settings, or is the sheet its home?
+- **Rule 5 and the icon map's Settings line ("dot sync … live here"): not met, asking.** The sheet's title is
+  "Metronome" and its nudge row is labelled "Dot sync", the same names as Settings' Metronome group and its Dot sync
+  row (`src/personal-settings.tsx:35` and `:39`). So the hold opens a second area whose names overlap the one settings
+  door. The nudge (Dot earlier, Dot later, the stored `syncOffsetMs`) has no control in Settings: Settings holds only
+  the Dot sync mode. Moving the nudge behind the door needs `src/personal-settings.tsx` or `src/settings-rows.tsx`,
+  which this brief does not let this cook touch, and dropping it would leave the stored offset with no control at all
+  (the brief also says the sheet keeps the nudge, and commit 1's M8 pins it there). Renaming the row would not end the
+  overlap, since the sheet's title stays "Metronome". So the nudge stays in the sheet, shown only when Settings' Dot
+  sync shows it, as before this cook.
+  **Asking Brian:** an exception for the nudge in the Metronome sheet; or a follow-up cook that moves the nudge into
+  Settings' Dot sync row (and leaves the sheet with the speed only); or another label for the sheet's row.
 - **Rule 4: the sheet's On/Off pad is gone.** The icon is the on/off, lit (filled) while running and struck through at
   off. No On/Off words anywhere on the metronome.
 - **The stage beat pill (brief "On the gig stage").** The card draws the beat pill only while this phone's own

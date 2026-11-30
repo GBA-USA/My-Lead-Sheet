@@ -547,12 +547,10 @@ try {
   await check("M16 two fast taps: two finger taps 80 ms apart step off to sound only to beat dot only and open nothing", async () => {
     await phone.fresh();
     const at = await iconAt();
-    for (const _ of [1, 2]) {
-      await fingers("touchStart", [{ ...at, id: 1 }]);
-      await sleep(40);
-      await fingers("touchEnd", []);
-      await sleep(80);
-    }
+    const tap = () => Promise.all([fingers("touchStart", [{ ...at, id: 1 }]), fingers("touchEnd", [])]);
+    const first = tap();
+    await sleep(80);
+    await Promise.all([first, tap()]);
     await sleep(400);
     assert.equal(await iconState(site), "dot", "two taps are two steps");
     assert.equal(await phone.sheetCount(), 0, "and open no sheet");

@@ -3,7 +3,7 @@ import { bandSong, type BandPlay } from "./band-setlist-view";
 import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
 import type { GigPosition } from "./gig-position";
-import { position, type GigState, type Refusal, type UserId } from "./gig-state";
+import { latest, position, type GigState, type Refusal, type UserId } from "./gig-state";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live.js";
 import { useEscape, useScrollSpeed } from "./hooks";
 import { bandLiveHref, type Route } from "./route";
@@ -342,14 +342,16 @@ function InGig({ gig, set, canMove, scroll, song, text }: BarProps & { gig: GigS
     );
   }
 
-  /** Prev and Next move the band as `set.go` does; a move this tap made gets Undo until it lands. */
+  // Prev and Next step from the song the band is moving to, not the one on screen, so a second tap inside one bar goes one
+  // song further or takes the first back. A refusal goes on the note row; a move this tap made gets Undo until it lands.
+  const order = latest(state.order);
   const go = (index: number) => {
-    const before = fresh()?.last?.opId;
-    set.go(index);
-    const last = fresh()?.last;
-    if (last && last.opId !== before) moved.current = { opId: last.opId, until: performance.now() + UNDO_MS };
+    const key = latest(fresh()?.order ?? state.order)[index];
+    const last = key && send({ kind: "goTo", key }) ? fresh()?.last : null;
+    if (last) moved.current = { opId: last.opId, until: performance.now() + UNDO_MS };
     redraw();
   };
+  const steps: StageSet = { ...set, count: order.length, index: order.indexOf(latest(state.current)), go };
   // The chip, Undo and a note share one line on top of the bar, only while one of them shows.
   const status =
     pending || words ? (
@@ -372,7 +374,7 @@ function InGig({ gig, set, canMove, scroll, song, text }: BarProps & { gig: GigS
   return (
     <>
       {corners ? <GigCorners text={corners} scrolling={!!scroll?.on} /> : null}
-      <StageBar set={{ ...set, go }} canMove={canMove} scroll={scroll} note={status} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
+      <StageBar set={steps} canMove={canMove} scroll={scroll} note={status} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
     </>
   );
 }

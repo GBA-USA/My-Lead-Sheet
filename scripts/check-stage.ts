@@ -10,7 +10,7 @@
  * Since Terry's t849u (Nov 29 2026, band-bar-revert) the leading phone has the slim pre-#106 `StageBar` again: Prev and Next
  * are taps that call `set.go`, and a one-line row carries the landing chip, Undo and a note only while one shows. The
  * cases for the leader's hold-Prev/Next hint and ring, Count in and Stop, − and +, Edit order, section chips, Stage lock
- * and the leader's ••• were retired with those controls; REPORT-band-bar-revert.md lists each by name.
+ * and the leader's ••• were retired with those controls; REPORT.md lists each by name.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -344,6 +344,63 @@ async function run(site: Site, script: string, css: string) {
     check(!(await has("[data-stage-now]")), "once the move has landed and nothing is left to say, the bar has no note row");
   });
 
+  const goToKeys = async () => (await ops()).filter((op) => op.kind === "goTo").map((op) => op.key);
+  /** True while the leader's last move has not landed yet: the chip shows and band time is before its landing. */
+  const stillPending = async () => {
+    const state = await leaderState();
+    return (await has("[data-stage-chip]")) && !!state.last && (await now()) < state.last.at;
+  };
+
+  it("Next, Next inside one bar steps from the move already on its way: the band goes two songs on", async () => {
+    await asLeader();
+    const grid = await startClick();
+    await afterBarLine(grid);
+    await tap(NEXT);
+    const first = await stillPending();
+    await tap(NEXT);
+    check(first && (await stillPending()), "the first Next is still on its way when the second tap lands");
+    check(js(await goToKeys()) === js(["s_brown", "s_reason"]), `the two taps sent goTo song 2 then song 3 (sent ${js(await goToKeys())})`);
+    check(!(await has("[data-stage-note]")), `nothing is refused (row ${js(await text("[data-stage-now]"))})`);
+    check(await page<boolean>(`document.querySelector(${js(NEXT)}).disabled`), "with a move to the last song on its way, Next is disabled");
+    const state = await leaderState();
+    await until("the landing", now, (t) => t > state.last.at + 100);
+    const after = await until("the leader's chart to flip", title, (words) => words?.startsWith("3 of 3") ?? false, 3000).catch(title);
+    check(after?.startsWith("3 of 3") ?? false, `the leader's chart lands on song 3 (${js(after)})`);
+    await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
+    check((await followerAt(state.last.at + 5))?.song.key === "s_reason", `Sam's phone lands on song 3 (${js((await followerAt(state.last.at + 5))?.song.key)})`);
+  });
+
+  it("Next, Prev inside one bar on song 2 takes back the move: the band stays on song 2", async () => {
+    await asLeader();
+    await tap(NEXT);
+    await until("song 2 with no click", title, (words) => words?.startsWith("2 of 3") ?? false, 3000);
+    await until("the bar to settle", () => has("[data-stage-chip]"), (shown) => !shown, 3000);
+    const grid = await startClick();
+    await afterBarLine(grid);
+    await tap(NEXT);
+    const first = await stillPending();
+    check(!(await page<boolean>(`document.querySelector(${js(PREV)}).disabled`)), "Prev is enabled with a move to song 3 on its way");
+    await tap(PREV);
+    check(first && (await stillPending()), "the Next is still on its way when Prev lands");
+    check(js(await goToKeys()) === js(["s_brown", "s_reason", "s_brown"]), `Prev sent goTo song 2, the song the band is on, not song 1 (sent ${js(await goToKeys())})`);
+    const state = await leaderState();
+    await until("the landing", now, (t) => t > state.last.at + 100);
+    await sleep(300);
+    check((await title())?.startsWith("2 of 3") ?? false, `the leader's chart stays on song 2 (${js(await title())})`);
+    await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
+    check((await followerAt(state.last.at + 5))?.song.key === "s_brown", `Sam's phone stays on song 2 (${js((await followerAt(state.last.at + 5))?.song.key)})`);
+  });
+
+  it("a Prev or Next the gig refuses says why on the bar's note row", async () => {
+    await asLeader();
+    // The gig refuses a leader's move only in a race (a take-over not heard yet) or after hours idle, so the session's answer is stubbed once.
+    await page(`(() => { const s = window.__session(); const real = s.tap; s.tap = (body) => body.kind === "goTo" ? (s.tap = real, { ok: false, refused: "stale-epoch" }) : real.call(s, body); })()`);
+    await tap(NEXT);
+    const row = await until("the note row", () => text("[data-stage-note]"), (words) => !!words, 1000).catch(() => text("[data-stage-note]"));
+    check(row === "You're not leading now", `the refused Next says "You're not leading now" (row ${js(row)})`);
+    check((await goToKeys()).length === 0, "and nothing went to the band");
+  });
+
   it("every stage bar target is at least 56 px tall", async () => {
     await asLeader();
     await startClick();
@@ -481,7 +538,7 @@ async function run(site: Site, script: string, css: string) {
   });
 
   it("the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu", async () => {
-    await joinAs("ann", { follower: false });
+    await joinAs("ann");
     await until("the admin's •••", () => has('[data-stage="more"]'), Boolean);
     // As for Take the lead, the admin's phone sends an op once it has the band's clock.
     await until("Ann's band clock", () => page<number | null>("window.__session().bandNow()"), (t) => t !== null, 20_000);
@@ -493,9 +550,17 @@ async function run(site: Site, script: string, css: string) {
     const sent = await ops("ann");
     check(sent.length === 1 && sent[0].kind === "setBackup" && sent[0].userId === "sam", `tapping Sam sends one setBackup to Sam (sent ${js(sent)})`);
     check(!(await has("[data-stage-panel]")) && !(await has("[data-stage-menu]")), "the list closes");
-    await until("the gig to hold Sam as the backup", () => leaderState(), (s) => s?.backup === "sam");
+    const state = await until("the gig to hold Sam as the backup", () => leaderState(), (s) => s?.backup === "sam");
+    const f = await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
+    check(f.backup === "sam", `Sam's phone holds Sam as the backup (${js(f.backup)})`);
     await tap('[data-stage="more"]');
     check((await text('[data-stage="change-backup"]')) === "Change backup · Sam", `the menu names the new backup (${js(await text('[data-stage="change-backup"]'))})`);
+    await tap('[data-stage="change-backup"]');
+    await until("the backup list", () => has('[data-stage-backup="sam"]'), Boolean);
+    await tap('[data-stage-backup="sam"]');
+    await sleep(100);
+    check((await ops("ann")).length === 1 && !(await has("[data-stage-panel]")), `tapping the backup already picked sends nothing and closes the list (sent ${js(await ops("ann"))})`);
+    await tap('[data-stage="more"]');
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await sleep(100);

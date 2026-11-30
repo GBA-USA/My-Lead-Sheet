@@ -126,6 +126,20 @@ With no Count in on the bar, the cases that need a click start it with the op th
 - `BarProps.bpm` stays, unused by the bar, so `App.tsx` needs no change (the brief keeps App out).
 - P3, left as it was (non-leader branch unchanged): an admin who taps Change backup before their phone has the band clock sends nothing (the session refuses the op) and the list stays open. Seen on the first run of the new admin case, which now waits for the band clock as the Take the lead case does. `--stage-hold` is never set for a non-leader's hold ring.
 
+## Deep fix round (after the 8c02163 review FAIL)
+
+- P2 state-machine: the leader's Prev and Next counted from the song on screen (App's `set.index`, the song at band time now), not
+  from the `goTo` already on its way, which waits about a bar while the click runs. Next, Next sent song 2 twice and hid the
+  `same-target` refusal, and Next, Prev on song 2 sent song 1. The leader's bar now steps through `latest(state.order)` from
+  `latest(state.current)`, as the base `goBy` did, and sends its own `goTo`, so a refusal goes on the note row. `latest` is
+  exported from `src/gig-state.ts` (its home) rather than copied back into `src/stage-bar.tsx`.
+- New check:stage cases, red at 8c02163 and green after: "Next, Next inside one bar …", "Next, Prev inside one bar on song 2 …"
+  and "a Prev or Next the gig refuses says why on the bar's note row". The refusal case stubs `session.tap` once, because a
+  natural refusal needs a take-over race or hours of idle.
+- P2 test gap: the admin case again checks that Sam's phone holds Sam as the backup and that re-tapping the backup already
+  picked sends nothing and closes the list. Test only. Deleting `state.backup === id || ` turns it red.
+- EDGE-CASES EC-41 (check:stage-selectors, red on e31e451's own tree) and EC-42 (this round).
+
 ---
 
 ## HANDOFF

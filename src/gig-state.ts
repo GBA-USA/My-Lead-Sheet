@@ -95,7 +95,8 @@ function valueAt<T>(steps: Timeline<T>, t: BandMs): T {
   for (const step of steps) if (step.at <= t) value = step.value;
   return value;
 }
-const latest = <T>(steps: Timeline<T>): T => steps[steps.length - 1].value;
+/** A timeline's last step: the value a change already on its way will land on. */
+export const latest = <T>(steps: Timeline<T>): T => steps[steps.length - 1].value;
 const still = <T>(value: T, at: BandMs): Timeline<T> => [{ at, value }];
 
 /** Keeps the step shown at `now` and everything after it; older steps are history. */

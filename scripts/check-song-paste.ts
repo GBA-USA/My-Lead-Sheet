@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { build } from "esbuild";
 import { appPage } from "./app-page.ts";
 import { chordAnchors, lyricWords, type Row } from "./chord-anchors.ts";
@@ -1193,6 +1194,58 @@ await check(`R17. property: ${PROPERTY_RUNS} seeded app copies (seed ${PROPERTY_
   console.log(`     R17 shapes: ${js(seen)}`);
 });
 
+/**
+ * DataMuse C7 (real paste, Nov 29 2026): a title line with the chart right under it, no blank between. The reader leaves
+ * the line out as the one line above the first section, and that line is the title. Each title in each form it came in.
+ */
+const C7_TITLES: [form: string, line: string, title: string][] = [
+  ["DataMuse C7's exact line", "QA TEST C7R Paste Title", "QA TEST C7R Paste Title"],
+  ["an all-caps title", "HARBOR LIGHTS", "HARBOR LIGHTS"],
+  ["an all-caps C7 title", "QA TEST C7R PASTE TITLE", "QA TEST C7R PASTE TITLE"],
+  ["a title of more than eight words", "This Is The Long Title Of A Song With Extra Words", "This Is The Long Title Of A Song With Extra Words"],
+  ["a title with digits", "Song 42", "Song 42"],
+  ["a C7 title ending in a digit", "QA TEST C7R 2", "QA TEST C7R 2"],
+  ["a title with spaces around it", "   Song 42   ", "Song 42"],
+];
+/** The chart right under a title line: a section label first, or a chord row first. */
+const C7_UNDER: [shape: string, chart: string][] = [
+  ["a section label", BARE],
+  ["a chord row", [chordRow([["G", 0], ["C", 14]]), "Lantern road is winding slow", chordRow([["Em", 0], ["D", 14]]), "Boots are wet and the wind is low"].join("\n")],
+];
+
+await check("R18. a title line with the chart right under it, no blank between (DataMuse C7's QA TEST C7R Paste Title, all caps, more than eight words, digits, spaces around it), over a section label or a chord row, is the title through the editor's paste, Save and a reload, and no heading or sung line", () => {
+  for (const [form, line, title] of C7_TITLES) {
+    for (const [shape, chart] of C7_UNDER) {
+      const what = `${form} over ${shape}`;
+      const got = livePaste(`${line}\n${chart}`);
+      assert.equal(got.pasted.facts.title, title, `${what}: the title (${js(got.pasted.facts)})`);
+      assert.equal(got.stored.title, title, `${what}: stored and read back`);
+      assert.ok(!sections(got.box).some((section) => section.heading.includes(title) || said(section).includes(title)), `${what}: the title line is no heading and no sung line (${js(got.box)})`);
+      assert.deepEqual(reading(got.reloaded), reading(got.shown), `${what}: the reload reads as the preview did`);
+    }
+  }
+  // The rule holds for CRLF, no-break spaces and tabs too.
+  for (const [what, raw] of variants(`QA TEST C7R Paste Title\n${BARE}`)) assert.equal(livePaste(raw).pasted.facts.title, "QA TEST C7R Paste Title", `${what}: the title`);
+});
+
+await check("R19. a line above the first section that is sung, runs on, is a site line or names a key is no title, and a chord row or a section label on the first line starts the chart, so neither is the title", () => {
+  for (const [form, raw] of [
+    ["a sung line right over a section label", ["Lantern road is winding slow", BARE].join("\n")],
+    ["a sung line right over a chord row", ["Boots are wet and the wind is low", ...C7_UNDER[1][1].split("\n")].join("\n")],
+    ["a sung line that runs on, over a section label", ["Lantern road is winding,", BARE].join("\n")],
+    ["a capitalized line ending in a full stop", ["Lantern Road Is Long.", BARE].join("\n")],
+    ["a site line", ["3.4/5 · 2 votes", BARE].join("\n")],
+    ["a key line", ["Key: G", BARE].join("\n")],
+    ["a chord row first", [chordRow([["G", 0], ["C", 14]]), BARE].join("\n")],
+    ["a section label first", ["Chorus", ...C7_UNDER[1][1].split("\n")].join("\n")],
+    ["a boxed section label first", ["[Intro]", ...C7_UNDER[1][1].split("\n")].join("\n")],
+  ] as const) {
+    const got = livePaste(raw);
+    assert.equal(got.pasted.facts.title, undefined, `${form}: no title (${js(got.pasted.facts)})`);
+    assert.equal(got.stored.title, "", `${form}: stored with no title`);
+  }
+});
+
 // Screen cases.
 
 /** A chord chart as a site shows it: site lines, header facts, tab, and two odd spellings. */
@@ -1259,6 +1312,10 @@ const SCREEN_CASES = [
   "R9s. at 360 px, a ChordPro {title:} tag pasted with Paste a sheet and a {t:} tag pasted into the chart box fill the Title field, a tag wins over a page title line, and Save and a reload keep it",
   "R11s. at 360 px, a sheet with no title line and no tag leaves the Title field blank, and Save says Add a title and stores nothing",
   "R12s. at 360 px, a title the player typed on New song stays through a paste with another title line, and through a chart-box paste with a {title} tag, after Save and after a reload",
+  "R18s. at 360 px and 390 px, a title line with the chart right under it (DataMuse C7's QA TEST C7R Paste Title, HARBOR LIGHTS, a title of more than eight words, Song 42), pasted with Paste a sheet and into the empty chart box, fills the Title field, which the player can edit; Save is not stopped for a title, and Save and a reload keep it",
+  "R19s. at 360 px, a title the player typed stays through a paste of a title line with the chart right under it, by Paste a sheet and into the empty chart box, after Save and a reload; with the network off the same paste still fills a blank Title field",
+  "R20s. at 360 px and 390 px, Paste a sheet with the clipboard refused or empty never does nothing: the chart box takes the cursor, on screen and marked as the place to paste, with words on screen under the button that say Paste your sheet into the box; a keyboard paste there is taken as the sheet and cleaned, after a chart the box already holds, and the words then go",
+  "R21s. at 360 px and 390 px, with the clipboard refused or empty, the place to paste is a change the eye sees: a screenshot shows a ring of the accent colour round the chart box, with the cursor in it, that was not there before the tap, with or without a chart in the box; the ring goes once the paste is taken",
 ];
 
 const RECORDING_SEARCH = "https://musicbrainz.org/ws/2/recording";
@@ -2226,6 +2283,208 @@ if (site) {
         assert.equal((await storedSong(id)).title, typed, `${what}: Save stores the typed title`);
         await reloadOn(id, typed);
         assert.equal(await editedTitle(), typed, `${what}: after a reload Edit song shows the typed title`);
+      }
+    });
+
+    await check(SCREEN_CASES[31], async () => {
+      await catalog("none");
+      const forms = ["DataMuse C7's exact line", "an all-caps title", "a title of more than eight words", "a title with digits"].map((name) => C7_TITLES.find(([form]) => form === name)!);
+      for (const width of [360, 390]) {
+        await phone(width);
+        for (const [k, [form, line, title]] of forms.entries()) {
+          // Each form goes in by both ways over the two widths, over a section label and over a chord row.
+          const way = WAYS[(k + (width === 390 ? 1 : 0)) % 2];
+          const what = `${width} px, ${form} by ${way}`;
+          await openNew();
+          await pasteBy(way, `${line}\n${C7_UNDER[k % 2][1]}`);
+          assert.equal(await value("Title"), title, `${what}: the Title field holds the title line`);
+          assert.ok(!(await editorText()).includes("needs a title"), `${what}: the editor does not ask for a title`);
+          const preview = await drawnSections(".song-editor-preview");
+          assert.ok(!preview.some((section) => section.heading.includes(title) || section.lines.includes(title)), `${what}: the title line is no heading and no sung line (${js(preview.map((section) => section.heading))})`);
+          await s.evaluate(`${fold}.getAttribute("aria-expanded") === "true" || ${fold}.click()`);
+          await fill("Title", `${title} Edited`);
+          assert.equal(await value("Title"), `${title} Edited`, `${what}: the player can edit the title`);
+          await fill("Title", title);
+          const id = await saveNew();
+          assert.equal((await storedSong(id)).title, title, `${what}: Save stores the title`);
+          await reloadOn(id, title);
+          assert.equal(await editedTitle(), title, `${what}: after a reload Edit song shows the title`);
+        }
+      }
+    });
+
+    await check(SCREEN_CASES[32], async () => {
+      await phone(360);
+      await catalog("none");
+      const raw = `QA TEST C7R Paste Title\n${BARE}`;
+      for (const way of WAYS) {
+        const what = `C7 by ${way}`;
+        const typed = `Typed Before ${what}`;
+        await openNew();
+        await fill("Title", typed);
+        await pasteBy(way, raw);
+        assert.equal(await value("Title"), typed, `${what}: the typed title stays after the paste`);
+        const id = await saveNew();
+        assert.equal((await storedSong(id)).title, typed, `${what}: Save stores the typed title`);
+        await reloadOn(id, typed);
+        assert.equal(await editedTitle(), typed, `${what}: after a reload Edit song shows the typed title`);
+      }
+      await openNew();
+      await s.send("Network.enable");
+      await s.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      try {
+        assert.equal(await s.evaluate<string>(`fetch("/api/me?probe=" + Date.now(), { cache: "no-store" }).then(() => "online", () => "offline")`), "offline", "the network is off");
+        await catalog("offline");
+        await pasteBy("Paste a sheet", raw);
+        assert.equal(await value("Title"), "QA TEST C7R Paste Title", "with the network off the Title field holds the title line");
+      } finally {
+        await s.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        await catalog("none");
+      }
+    });
+
+    await check(SCREEN_CASES[33], async () => {
+      await catalog("none");
+      type Place = { focused: boolean; boxOn: boolean; marked: boolean; said: string; wordsOn: boolean };
+      /** The chart box as a place to paste: the cursor in it, on screen, a border the eye sees, and the words it is described by. */
+      const place = () =>
+        s.evaluate<Place>(`(() => {
+          const box = ${field("Chart")};
+          const ids = (box.getAttribute("aria-describedby") ?? "").split(/\\s+/).filter(Boolean);
+          const words = ids.map((id) => document.getElementById(id)).find((el) => el?.textContent.includes("Paste your sheet into the box."));
+          const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+          const r = box.getBoundingClientRect();
+          const w = words?.getBoundingClientRect();
+          const style = getComputedStyle(box);
+          const seen = !/^(?:transparent|rgba\\([^)]*,\\s*0\\))$/.test(style.borderTopColor) && parseFloat(style.borderTopWidth) >= 1;
+          return {
+            focused: document.activeElement === box,
+            boxOn: shown(box) && r.left >= 0 && r.right <= innerWidth + 0.5 && r.top >= 0 && r.top <= innerHeight - 44,
+            marked: seen,
+            said: words?.textContent ?? "",
+            wordsOn: shown(words) && w.left >= 0 && w.right <= innerWidth + 0.5 && w.top >= 0 && w.bottom <= innerHeight,
+          };
+        })()`);
+      for (const width of [360, 390]) {
+        await phone(width);
+        for (const [refusal, pasted] of [["refused", null], ["empty", ""]] as const) {
+          const what = `${width} px, the clipboard ${refusal}`;
+          await openNew();
+          await fill("Chart", VERSE);
+          await pasteTap(pasted);
+          await app.until(`${editor}.textContent.includes("Paste your sheet into the box.")`, `${what}: the words`);
+          await sleep(300);
+          const got = await place();
+          assert.ok(got.focused, `${what}: the cursor is in the chart box`);
+          assert.ok(got.boxOn, `${what}: the chart box is on screen`);
+          assert.ok(got.marked, `${what}: the chart box is marked as the place to paste`);
+          assert.ok(got.said.includes("Paste your sheet into the box."), `${what}: the chart box is described by the words (${js(got.said)})`);
+          assert.ok(got.wordsOn, `${what}: the words are on screen`);
+          assert.equal(await keyboard(WEB), true, `${what}: the app takes a keyboard paste into the box that holds a chart`);
+          await app.until(`${field("Chart")}.value.includes("CHORUS")`, `${what}: the cleaned sheet in the box`);
+          const box = await value("Chart");
+          assert.ok(box.startsWith(VERSE), `${what}: the chart the box held stays first (${js(box.slice(0, 80))})`);
+          assert.ok(box.includes("Rain on the window pane") && !box.includes("Tuning:") && !box.includes("e|"), `${what}: the sheet comes after it, cleaned (${js(box)})`);
+          assert.equal(await value("BPM"), "120", `${what}: and its facts fill the fields`);
+          await sleep(200);
+          assert.ok(!(await editorText()).includes("Paste your sheet into the box."), `${what}: the words go once the paste is taken`);
+          assert.equal((await place()).marked, false, `${what}: and the box is no longer marked`);
+          assert.equal(await keyboard("Rain on the window pane"), false, `${what}: a later paste into the box that has text is left to the box`);
+        }
+      }
+    });
+
+    await check(SCREEN_CASES[34], async () => {
+      await catalog("none");
+      /** The RGB pixels of a PNG screenshot: 8 bits, not interlaced, as Chrome writes it. */
+      const pixels = (png: Buffer) => {
+        let at = 8;
+        let width = 0;
+        let height = 0;
+        let bpp = 0;
+        const idat: Buffer[] = [];
+        while (at < png.length) {
+          const length = png.readUInt32BE(at);
+          const kind = png.toString("ascii", at + 4, at + 8);
+          const body = png.subarray(at + 8, at + 8 + length);
+          if (kind === "IHDR") {
+            width = body.readUInt32BE(0);
+            height = body.readUInt32BE(4);
+            assert.ok(body[8] === 8 && body[12] === 0 && (body[9] === 2 || body[9] === 6), "an 8-bit RGB or RGBA screenshot");
+            bpp = body[9] === 6 ? 4 : 3;
+          }
+          if (kind === "IDAT") idat.push(body);
+          if (kind === "IEND") break;
+          at += 12 + length;
+        }
+        const raw = inflateSync(Buffer.concat(idat));
+        const stride = width * bpp;
+        const out = Buffer.alloc(height * stride);
+        for (let y = 0; y < height; y++) {
+          const filter = raw[y * (stride + 1)];
+          for (let x = 0; x < stride; x++) {
+            const left = x >= bpp ? out[y * stride + x - bpp] : 0;
+            const up = y > 0 ? out[(y - 1) * stride + x] : 0;
+            const corner = x >= bpp && y > 0 ? out[(y - 1) * stride + x - bpp] : 0;
+            let p = raw[y * (stride + 1) + 1 + x];
+            if (filter === 1) p += left;
+            else if (filter === 2) p += up;
+            else if (filter === 3) p += (left + up) >> 1;
+            else if (filter === 4) {
+              const pa = Math.abs(up - corner);
+              const pb = Math.abs(left - corner);
+              const pc = Math.abs(left + up - 2 * corner);
+              p += pa <= pb && pa <= pc ? left : pb <= pc ? up : corner;
+            }
+            out[y * stride + x] = p & 255;
+          }
+        }
+        return { width, height, bpp, data: out };
+      };
+      /** How many pixels of the accent colour (#e1a01e) a screenshot shows round the chart box, against the box's edge in pixels. */
+      const ring = async () => {
+        const r = await s.evaluate<{ x: number; y: number; w: number; h: number }>(
+          `(() => { const r = ${field("Chart")}.getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height }; })()`,
+        );
+        const shot: { data: string } = await s.send("Page.captureScreenshot", { format: "png", clip: { x: r.x - 6, y: r.y - 6, width: r.w + 12, height: r.h + 12, scale: 1 } });
+        const image = pixels(Buffer.from(shot.data, "base64"));
+        // Only the 6 px band outside the box, where a ring sits: the text inside has coloured edges of its own.
+        const band = Math.floor((6 * image.width) / (r.w + 12));
+        let accent = 0;
+        for (let i = 0; i < image.data.length; i += image.bpp) {
+          const x = (i / image.bpp) % image.width;
+          const y = Math.floor(i / image.bpp / image.width);
+          if (x >= band && x < image.width - band && y >= band && y < image.height - band) continue;
+          if (Math.abs(image.data[i] - 225) <= 30 && Math.abs(image.data[i + 1] - 160) <= 30 && Math.abs(image.data[i + 2] - 30) <= 40) accent += 1;
+        }
+        return { accent, edge: 2 * (image.width + image.height) };
+      };
+      for (const width of [360, 390]) {
+        await phone(width);
+        for (const [refusal, pasted] of [["refused", null], ["empty", ""]] as const) {
+          for (const held of ["a chart in the box", "an empty box"]) {
+            const what = `${width} px, the clipboard ${refusal}, ${held}`;
+            await openNew();
+            if (held === "a chart in the box") await fill("Chart", VERSE);
+            await s.evaluate(`${field("Chart")}.scrollIntoView({ block: "center" })`);
+            await sleep(200);
+            const before = await ring();
+            assert.ok(before.accent < before.edge / 10, `${what}: no accent ring before the tap (${before.accent} accent pixels)`);
+            await pasteTap(pasted);
+            await app.until(`${editor}.textContent.includes("Paste your sheet into the box.")`, `${what}: the words`);
+            await sleep(300);
+            assert.equal(await s.evaluate<boolean>(`document.activeElement === ${field("Chart")}`), true, `${what}: the cursor is in the chart box`);
+            const after = await ring();
+            assert.ok(after.accent >= after.edge, `${what}: a screenshot shows an accent ring round the chart box (${after.accent} accent pixels on an edge of ${after.edge})`);
+            assert.equal(await keyboard(WEB), true, `${what}: the app takes a keyboard paste into the box`);
+            await app.until(`${field("Chart")}.value.includes("CHORUS")`, `${what}: the cleaned sheet in the box`);
+            // The taken paste brings the preview into view, which can take the box off screen; a screenshot must see it.
+            await s.evaluate(`${field("Chart")}.scrollIntoView({ block: "center" })`);
+            await sleep(300);
+            const gone = await ring();
+            assert.ok(gone.accent < gone.edge / 10, `${what}: the ring goes once the paste is taken (${gone.accent} accent pixels)`);
+          }
+        }
       }
     });
   } finally {

@@ -1,4 +1,215 @@
 ## HANDOFF
+GOAL: When a pasted sheet leaves out a title line above the first section and the Title field is empty, that line becomes the Title. "Paste a sheet" never silently does nothing when the clipboard is blocked: it opens a visible paste box the player can paste into, or shows a clear message.
+DECIDED: Opus 5.5 (`claude-opus-5-5`, effort high), branch `cook/paste-title-fallback` off `origin/mls-int-20261113` (f7a4716). Terry's title rule (card t829s3741): the title comes from the sheet itself, stays blank if there is none, stays editable, and never overwrites a typed title. The fallback is the first left-out line of words above the first section, trimmed. It counts only when written as a title: each word of four letters or more starts with a capital or a digit, no colon, no comma or full stop at the end, any length. A chord row or a section label starts the chart, so it is never that line. The clipboard fallback makes the chart box itself the paste place. It is scrolled on screen, holds the cursor, gets an accent border and a 2 px accent ring that replaces the browser's focus ring (escalated retry: the focus ring hid the border, so the screen did not change), and is described by the words "Paste your sheet into the box. The app could not read what you copied. Press Ctrl+V, or touch and hold the box." A paste there is taken as the sheet: cleaned, with its facts filling the fields, after any chart the box holds.
+REJECTED: loosening `titleShaped` as the only fix (it stays as it was and still guards `rejoin`); taking the left-out line with no title-case test (mutation M1: "Lantern road is winding slow" over a chord row becomes a title, which breaks R8); a title from a sung line, a chord row or a section label; overwriting a typed title; any change to the import file-name or ChordPro `{title:}` / `Title:` paths; Fable; a second, separate paste textarea (`check:new-song` 2b, a file this cook does not own, needs the cursor in the Chart box after a refused clipboard).
+DONE MEANS: met (resume, Nov 30 2026; proven again 3:55 AM ET in a fresh s2 session: 3 more green rounds and the 5-FAIL red on the base, see VERIFY.md top). After merging origin/mls-int-20261113 (660b874) at 3d06e03, build, `check:song-paste` (86 ok), `check:new-song` (36 ok), `check:song-import` (61 ok; perf 1 237.06 KB, perf 2 1902/1987/1990 ms), `check:portable` and `check:one-copy` exit 0 three runs in a row. This head's `check:song-paste` against the base reader and editor exits 1, with exactly R18, R18s, R19s, R20s and R21s failing for the brief's reasons. Pass 2 (Nov 29) follows. R18, R18s, R19s and R20s fail on f7a4716 for the brief's reason and pass at 57430c9. The R8 and R11s no-title forms, R12s and R19 stay green. A typed title is never overwritten (R19s, R12s). A refused or empty clipboard gives the marked paste place (R20s), and a real screenshot shows the accent ring round the box (R21s, red at cb75946 with 0 accent pixels, green at 1d17bf5). Three runs in a row at 1d17bf5: build, `check:portable`, `check:one-copy`, `check:song-paste` (86 ok), `check:new-song` and `check:song-start` exit 0 every time. `check:song-import` exits 1 every time, on perf 2 only (100 files within 5 s at 4x CPU slowdown: 11738, 6874 and 8095 ms). Perf 1 is ok at 242.30 KB. The unchanged base fails perf 2 on this laptop too: 7248 ms in the escalated retry (7386, 8554 and 6735 ms in pass 1). `readPaste` costs about 75 ms of it at 4x. VERIFY.md has no open P0-P2. There is no lint script.
+SOURCE: DataMuse real-paste rerun m_mx1wewomcafbffcdec, 8:48-8:52 AM ET Nov 29 2026 (C7 Major; "Paste a sheet" did nothing twice); Terry title card t829s3741; `src/song-paste.ts` `headerFacts`, `titleCased`, `titleShaped`; `src/song-editor.tsx` `paste()`, chart box `onPaste`, `initialEditor`.
+NEEDS TERRY: none. Resume note (Nov 30): on the merged head, perf 2 passes on this laptop, and perf 1 has room again because the integration side made the main script smaller (237.06 KB). The pass-2 notes below are kept as history. Pass 2 said: needs the runner: `check:song-import` perf 2 should run on the CI box or a faster machine, because this laptop fails it at base too. Perf 1 (main script size) has about 1 byte left at this head, and the base already uses 14.89 of its 15 KB, so the next cook that grows the main script will trip it. To fit the ring, the touch words lost "and choose Paste" and the waiting box lost its "Paste your sheet here" placeholder; restore them once perf 1 has room. With Google Chrome instead of Edge, perf 2 is still red (7010 ms).
+
+## What changed
+
+- `src/song-paste.ts`
+  - `titleCased` holds the word rule `titleShaped` used. `titleShaped` is now `titleCased` plus at most eight words, so `rejoin`'s title guard is unchanged.
+  - `headerFacts` takes the first text line above the first section as the title when it is `titleCased`, whatever sits under it. Before, it had to be `titleShaped` with a blank line under it.
+  - A `Chords by` line, a `Title:` line and a ChordPro tag still come first.
+- `src/song-editor.tsx`
+  - `pasteNote` is now `waiting`: a count of the times Paste a sheet read nothing, or 0.
+  - While waiting, the chart box shows the words, gets the accent border and a 2 px accent outline in place of the focus ring, and `aria-describedby` points at the words. The placeholder stays the usual one (perf 1 size budget, VERIFY P2-2). An effect focuses the box and centres the words on screen each time.
+  - A paste into the waiting box is taken even when the box holds text. The sheet goes after that text, as the button does. A paste over the whole box still replaces it.
+  - The waiting ends when a paste is taken or the player types a chart.
+  - A start-panel paste with a refused clipboard (`initialPaste` empty) opens in the same waiting state.
+- `scripts/check-song-paste.ts` (259 lines added, none removed): R18 and R19 (unit), and R18s, R19s, R20s and R21s (screen).
+
+## Notes
+
+- `/pstack:poteto-mode`: the Skill tool refused it ("disable-model-invocation"), so the session ran without it.
+- `npm ci` was needed in this worktree, which had no `node_modules`. Install scripts were blocked by npm policy; esbuild and vite still worked.
+- Merge seam: `unsaved-edit-guard` also owns `src/song-editor.tsx`. This branch touches `initialEditor`, the `pasteNote` state (renamed to `waiting`), `set`, `show`, `paste` and the chart textarea.
+- No push, no deploy, no Live.
+
+## Commits
+
+- ab129c8: check:song-paste C7 and clipboard cases (test only)
+- 57430c9: song paste title fallback and Paste a sheet paste place
+- cb75946: REPORT.md and VERIFY.md, pass 1
+- b424ad7: R21s, a screenshot must show the paste place (test only; red at cb75946)
+- 1c6f73b: R21s measure corrected: box on screen, ring band only, thresholds unchanged (test only)
+- 71b4e75: accent ring on the waiting chart box
+- 1d17bf5: main script back within perf 1's size budget
+- this commit: REPORT.md and VERIFY.md, pass 2
+
+## Resume (Opus 5.5, Nov 30 2026, from pushed head 2f157cb)
+
+- No recook. The feature and tests are unchanged. `scripts/check-song-paste.ts`, `src/song-paste.ts` and `src/song-editor.tsx` are byte-for-byte the same as at 2f157cb.
+- 3d06e03 merges origin/mls-int-20261113 (660b874) normally. The only conflicts were REPORT.md and VERIFY.md. They are resolved as this cook's section on top of the shared log, with 0 integration lines dropped (numstat against 660b874: 49/0 and 89/0). The pushed branch had replaced both logs outright, and that is undone here.
+- Merge seams: none of the 3 source and check files changed on the integration side since f7a4716. `git diff --stat origin/mls-int-20261113...HEAD` lists only the 5 owned and report files.
+- Three runs in a row, all exit 0: build, check:song-paste, check:new-song, check:song-import, check:portable, check:one-copy. Logs are in the runner's tool-logs and `.verify-logs/resume/cycle.tsv`. There is no lint script.
+- Red on the base, re-run on this head's check: with the base `src/song-paste.ts` and `src/song-editor.tsx` in a scratch worktree, `check:song-paste` exits 1 with exactly R18, R18s, R19s, R20s and R21s failing, each for the brief's reason. R8, R19, R11s and R12s stay ok (VERIFY.md).
+- `/pstack:poteto-mode`: the Skill tool refused it again ("disable-model-invocation").
+- No push, no deploy, no Live.
+
+## Escalated retry s2 (Opus 5.5, Nov 30 2026 3:16-3:40 AM ET, code head 87200d4)
+
+- Why the last run stopped: it did not get stuck. Its own transcript ends with the goal judge's `goal_status met: true`, but the runner filed it as `G1-goal-impossible` (cook exit 7). That looks like a runner label problem; the runner owner should look at it. No code or test changed in this retry.
+- Red on the base, in this worktree (no scratch tree): with `src/song-paste.ts` and `src/song-editor.tsx` restored from origin/mls-int-20261113, this head's `check:song-paste` gave exit=1, 81 ok, 5 FAIL: R18 (`the title ({"keyRoot":"G","keyMode":"major"})`), R18s (`the Title field holds the title line`), R19s (`with the network off the Title field holds the title line`), R20s (`the chart box is marked as the place to paste`), R21s (`0 accent pixels on an edge of 2408`). R8, R19, R11s and R12s stayed ok. After the restore, porcelain was empty and `git diff --quiet HEAD` gave exit 0.
+- Three rounds in a row at 87200d4, all 18 runs exit=0: build, check:song-paste (86 ok, 0 FAIL; R8 R11s R12s R18 R18s R19 R19s R20s R21s ok each round), check:new-song (36 ok), check:song-import (61 ok; perf 1 237.06 KB; perf 2 1894, 1886 and 1802 ms), check:portable, check:one-copy. Logs are in the runner's tool-logs (`r1-*` to `r3-*`, `red-base-song-paste`).
+- No weakened check: `git diff --numstat origin/mls-int-20261113...HEAD -- scripts/ package.json` gives `259 0 scripts/check-song-paste.ts` only. Since the tests-first commit ab129c8 it gives `96 0` (the R21s case, added test-first in the Nov 29 escalated retry). No lint script.
+- `/pstack:poteto-mode`: the Skill tool refused it again ("disable-model-invocation").
+
+## Escalated retry (Opus 5.5, Nov 29 2026)
+
+- The first attempt stopped (cook exit 7) because `check:song-import` perf 2 cannot pass on this laptop. That is still true, and it is red at the base too (see VERIFY pass 2).
+- A 360 px screenshot of the refused-clipboard state showed the words but no visible mark on the box, because the focus ring covered the amber border. Fixed test first (R21s), see VERIFY P2-1.
+- The ring fix pushed the main script 27 bytes over `check:song-import` perf 1's size line. 1d17bf5 trims it back under (VERIFY P2-2). The margin is about 1 byte, because the base already uses 14.89 of the 15 KB.
+- The temporary screenshot scripts (`scripts/tmp-shot-paste.ts`) were deleted straight after each run.
+
+---
+
+## HANDOFF
+GOAL: In a live gig on a phone, the leading phone gets back the old slim bottom bar (Prev · Scroll · Next, as `StageBar` drew it before PR #106) so the chart has most of the screen again; the A− A+ (bottom-left) and Scroll slower/faster (bottom-right) round clusters from PR #137 keep floating over the chart, anchored at the very bottom of the chart just above the smaller bar, so they move down with it.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), branch `cook/band-bar-revert` off `origin/mls-int-20261113` (5138f31). In `src/stage-bar.tsx` `InGig`, the leading branch renders `<GigCorners …/>` + `<StageBar set canMove scroll />` with `data-stage-bar` (and `data-stage-corners` while the corners show) on the bar. Prev/Next call `set.go` = `position.goTo`, as before #106; a wrapper only records the new op so Undo can be offered. A one-line row (`[data-stage-now]`, the first grid row of the bar, spanning all three columns) holds the landing chip, Undo and a note ("Your phone isn't reaching anyone", "Turn off Low Power Mode for tight timing", a refusal) only while one of them shows. When nothing shows, the row is not in the DOM. The non-leader branch is unchanged. The corners stay a zero-height layer on the bar's top edge (`gig-corners.css` unchanged), so their bottom sits 8 px above the bar top at every bar height. The leader-only rows (Order/Lock/•••, section chips, Count in/Stop/−/bpm/+, hold Prev/Next), their state (lock, draft, order panel) and their CSS (`.stage-bar`, `.stage-row`, `.stage-tools*`, `.stage-sections`, `.stage-section`, `.stage-click`, `.stage-bpm`, `.stage-move`, `.stage-order*`, `.stage-panel-actions`, `.is-primary`) are removed. `StageSet.titles` is gone too, since only the leader's Next label and Order used it. `gig-state.ts`, `gig-live.*`, `App.tsx` and `gig-corners.css` are untouched.
+REJECTED: any redesign (no Impeccable pass, no horizontal-scroll chips, no collapsible panel); moving the clusters off the chart, resizing them, or adding chart padding/space for them (t850u); leaving them high up at the old bar's top (t851u); touching Live, Access, or `main`.
+Ruled out: Blaming today's merges (PRs 141–144 don't touch the bar). Re-adding section jump, count-in, tempo, Order, Lock or hand-off to the leader's bottom bar. Silently skipping check:stage cases: every retired case is listed below and in the PR body with "removed by Terry t849u" and the case name.
+DONE MEANS: met. `check:band-chart-room` fails on 5138f31 for the right reasons: chart 43.0–54.7% of the screen, bar 327 px against 81 px (4.04x), `.stage-sections`/`.stage-click`/`.stage-tools` present, no plain Prev/Next/Scroll on the leader's bar. It passes on this head: chart 76.2/79.1/80.8/81.1% at 360x740/390x844/412x915/430x932, bar 81 px against 81 px measured at 156b186 (1.00x), no leftover rows, each pair 8 px above the bar top, text pair centred at x 72 (left third), speed pair centred at 288/318/340/358 (right third), both inside `#sheet-scroll` and `.sheet`, and a Next and Prev tap move Sam's phone to song 2 and back. `npm run build`, `check:band-chart-room`, `check:gig-corners`, `check:stage`, `check:phone-layout`, `check:portable` and `check:one-copy` exit 0 three clean rounds in a row on 088ef96 (`.verify-logs/run3b/summary.txt`). After merging `origin/mls-int-20261113` edb0607 (PR #146, no conflicts) they exit 0 three rounds in a row again on the merge head 915013d (`.verify-logs/run3-merge/summary.txt`: 93/24/100/11/33 ok, 0 FAIL each round). On edb0607's `src/stage-bar.tsx` + `src/stage.css`, `check:band-chart-room` is still red, with the same 17 FAILs and exit 1 (`.verify-logs/room-base-edb0607.log`). There is no lint script. VERIFY.md has no open P0–P2.
+SOURCE: Terry t848u (screenshot, phone ~412–430 CSS px), t849u, t850u, t851u Nov 29 2026; PR #106 da2ce97; PR #137 02b9c87; `src/stage-bar.tsx`, `src/stage.css`, `src/gig-corners.css`, `scripts/check-stage.ts`, `scripts/check-gig-corners.ts`.
+NEEDS TERRY: none (Preview look after merge only).
+STATUS: Done on `cook/band-bar-revert`, committed, not pushed (the runner pushes `cook/*` and opens the PR into `mls-int-20261113`).
+
+poteto-mode: the brief says to load the `pstack:poteto-mode` skill. The Skill tool refuses it ("disable-model-invocation", only the user can start it), so this cook worked the brief without it.
+
+## Commits
+
+1. `c3b4cb0` check:band-chart-room (tests only, red on 5138f31). `scripts/check-band-chart-room.ts` + its `package.json` line.
+2. `561d109` stage bar: the leading phone gets the slim Prev · Scroll · Next bar back, corners ride its top (`src/stage-bar.tsx`, `src/stage.css`).
+3. `7aba272` check:stage and check:gig-corners: the leader's slim bar; the retired cases are listed below.
+4. `088ef96` stage bar: the GigStageBar comment named the owner, which check:portable refuses; it names the cook now.
+5. `6d8627c` adds this REPORT section and the VERIFY section on top of the shared logs.
+6. `915013d` merges `origin/mls-int-20261113` edb0607 (PR #146 song-text-size-persist) with no conflicts.
+7. The last commit records the 3-round run on 915013d and the red run on edb0607. The HANDOFF is in its body. (The escalated retry took over after the 90-minute cap stopped the first attempt partway through that run. No code changed.)
+
+## check:band-chart-room
+
+It reuses check:gig-corners' harness: the real App in headless Chromium, App's `./gig-live.tsx` import wrapped to hand
+`useGigStage` stand-in deps, a page-side band room, and a second phone, Sam, that follows the gig. The song is the brief's
+8-section song (INTRO, VERSE 1, PRE-CHORUS 1, CHORUS, VERSE 2, PRE-CHORUS 2, CHORUS, OUTRO). The pre-#106 bar is measured
+in the same browser: the check reads `src` and `data` of 156b186 through one `git cat-file --batch` into a temp dir, then
+bundles that tree's own `StageBar` and `styles.css`. It renders the bar as the gig drew it (canMove, Scroll pill, no
+caption) and reads `.live-nav`'s height at each width. "Header bottom" is the lowest bottom of `.song-chrome-bar`,
+`.gig-strip` and the top of `#sheet-scroll`. "Bar top" is `[data-stage-bar]`'s top. "Left/right third" is judged by the
+pair's centre, a rule set before any number was seen. A pair 120 px wide at 12 px from the edge can't fit wholly in
+the 120 px third at 360 px.
+
+### Red on the base (5138f31, `.verify-logs/room-base.log`), 17 FAIL, exit 1
+
+```
+       pre-#106 StageBar at 156b186: 360x740 81 px, 390x844 81 px, 412x915 81 px, 430x932 81 px
+FAIL at 360x740 (DPR 2), Scroll off: the visible chart (header bottom 95 → bar top 413) is at least 70% of the 740 px screen (43.0%)
+FAIL at 360x740 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 360x740 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 360x740 (DPR 2), Scroll on: the bar has the Scroll pill
+FAIL at 390x844 (DPR 3), Scroll off: the visible chart (header bottom 95 → bar top 517) is at least 70% of the 844 px screen (50.0%)
+FAIL at 390x844 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 390x844 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 390x844 (DPR 3), Scroll on: the bar has the Scroll pill
+FAIL at 412x915 (DPR 3), Scroll off: the visible chart (header bottom 95 → bar top 588) is at least 70% of the 915 px screen (53.9%)
+FAIL at 412x915 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 412x915 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 412x915 (DPR 3), Scroll on: the bar has the Scroll pill
+FAIL at 430x932 (DPR 2), Scroll off: the visible chart (header bottom 95 → bar top 605) is at least 70% of the 932 px screen (54.7%)
+FAIL at 430x932 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
+FAIL at 430x932 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
+FAIL at 430x932 (DPR 2), Scroll on: the bar has the Scroll pill
+FAIL the leader's bar has Next ([data-stage-bar] [aria-label="Next song"])
+check:band-chart-room: 17 FAIL
+```
+
+(The base's leader bar has no Scroll pill, so its "Scroll on" step stops at that FAIL.)
+
+### Green on this head, numbers per width
+
+| phone | Scroll | viewport h | header bottom | bar top | bar h (156b186) | chart | text pair [x, y, right, bottom] gap | speed pair [x, y, right, bottom] gap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 360x740 DPR 2 | off | 740 | 95 | 659 | 81 (81) | 76.2% | [12, 595, 132, 651] 8 | none |
+| 360x740 DPR 2 | on | 740 | 95 | 659 | 81 (81) | 76.2% | [12, 595, 132, 651] 8 | [228, 595, 348, 651] 8 |
+| 390x844 DPR 3 | off | 844 | 95 | 763 | 81 (81) | 79.1% | [12, 699, 132, 755] 8 | none |
+| 390x844 DPR 3 | on | 844 | 95 | 763 | 81 (81) | 79.1% | [12, 699, 132, 755] 8 | [258, 699, 378, 755] 8 |
+| 412x915 DPR 3 | off | 915 | 95 | 834 | 81 (81) | 80.8% | [12, 770, 132, 826] 8 | none |
+| 412x915 DPR 3 | on | 915 | 95 | 834 | 81 (81) | 80.8% | [12, 770, 132, 826] 8 | [280, 770, 400, 826] 8 |
+| 430x932 DPR 2 | off | 932 | 95 | 851 | 81 (81) | 81.1% | [12, 787, 132, 843] 8 | none |
+| 430x932 DPR 2 | on | 932 | 95 | 851 | 81 (81) | 81.1% | [12, 787, 132, 843] 8 | [298, 787, 418, 843] 8 |
+
+Bar height today 81 px, the pre-#106 StageBar at 156b186 81 px, ratio 1.00 (limit 1.25). Prev/Next: a tap on Next moves
+Sam's phone `s_room → s_next`, and a tap on Prev moves it back to `s_room`.
+
+## check:stage: retired cases, removed by Terry t849u
+
+These leader-bar controls no longer exist, so their cases are gone. Each is listed by its old name:
+
+1. removed by Terry t849u: "a tap on hold-Next shows 'Hold to move the band' and moves nobody" (Next is a plain tap again)
+2. removed by Terry t849u: "Count in starts the click on the next bar and Stop ends click, dot and scroll at the next beat"
+3. removed by Terry t849u: "− and + change the tempo from the next bar line and a second tap before it lands is computed from the pending grid"
+4. removed by Terry t849u: "Edit order applies on Done, never moves the current song and refuses an order that adds or drops songs"
+5. removed by Terry t849u: "closing Edit order without Done sends nothing and leaves the order as it was"
+6. removed by Terry t849u: "a section chip turns every chart one beat before the next bar line"
+7. removed by Terry t849u: "two holds in flight: Next, then a section chip before Next lands, and both land"
+8. removed by Terry t849u: "Stage lock hides everything except hold-Next, hold-Prev, Count in and Stop"
+9. removed by Terry t849u: "Change backup sends the backup the leader taps and closes, and Escape closes an open panel" (the leader's •••; the
+   admin's ••• keeps Change backup, covered by the new case "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu")
+
+Kept, with the parts that depended on removed controls retired (removed by Terry t849u):
+
+- "a 0.5 s hold moves the band and the chip names the beat it lands on" is now "a tap on Next moves the band and the chip names the beat it lands on". The hold-ring assert is retired. It adds: the note row is gone once the move has landed.
+- "every stage bar target is at least 56 px tall": the bar now shows Prev, Scroll, Next and Undo. count-in, stop, slower, faster, edit-order, lock, more and section are retired.
+- "Prev and Next show their whole label at 360 and 390 wide…": the labels are "Prev"/"Next". The "Next: <title> ▶" label is retired.
+- "Undo within 5 s before the landing cancels and no phone flips" and "Undo shows for at most 5 s…": a tap instead of a hold.
+- "a section chip held in the last beat before Next lands never turns song 2" is now "a section op held in the last beat before Next lands never turns song 2 (reducer sweep)". The reducer sweep is kept and the on-screen chip half is retired.
+- "Hand off, Change backup and Take the lead appear only for the roles PLAN section 6 allows": the stageMenu matrix and the admin/member/backup screens are kept. The leader's on-screen ••• and Hand-off hold are retired. The case now asserts that the leading phone's bar has no •••.
+- "a gig with one song disables Next with 'Last song'" is now "a gig with one song disables Prev and Next". The "Last song" label is retired.
+- "no grid shows the chip as 'Now'", "a leader who lost every route…", "a follower phone that drops out…": a tap instead of a hold. The lost-route case also asserts there is no note row at rest and that the note sits on the bar's row.
+- "the gig stage bar shows only while this phone leads a live gig, and the band moves only by a hold" is now "…, and it is the slim Prev · Scroll · Next bar". The by-a-hold half is retired, and "the solo Next button is gone in the gig" is inverted: the bar is `nav.live-nav` with Prev, Scroll: Off and Next at 64 px each.
+- "a refused wake lock…": it adds that the Low Power note is on the bar's row and that the row goes with it.
+- "the admin's Take the lead in •••…" and "the existing Live buttons are unchanged outside a gig": unchanged.
+
+With no Count in on the bar, the cases that need a click start it with the op the leader's own metronome sends
+(`useBandFollow`: `{ kind: "countIn", bpm, beatsPerBar: 4, bars: 1, version: null, rate: 1 }`).
+
+## check:gig-corners
+
+- C1 placement: the absolute "within 16 px of the left/right edge" asserts are replaced by the bar-relative rule: each
+  pair's bottom 0–16 px above the bar top (kept), the text pair's centre in the left third and the speed pair's in the
+  right third, both inside the sheet's box (kept).
+- C7 the bar grows: "song 2's section chips run to two rows" is retired (removed by Terry t849u). The bar now grows by the
+  one-line row with Undo after a Next tap, and the pairs keep the same gap (within 1 px) and meet no bar button.
+- Retired, removed by Terry t849u (Stage lock and the leader's panels no longer exist): "C8 lock and panels", "H2 the
+  leader's top bar while locked or a panel is open", "H5 lock and panels while the sheet scrolls".
+- The band click starts and stops with the metronome's ops (`countIn`, `stop`), not Count in/Stop. C5 moves to song 2 with
+  the bar's Next. C9 and H8 hand the lead to Sam with the `handOff` op the leader's phone sends, not through •••.
+- H7: the wait for the band scroll to pass 120 px is 40 s, not 20 s. With the slim bar the chart window is taller, so
+  the even scroll covers fewer px a second (115 px at 20 s on this head). The 120 px mark and every assert are unchanged.
+
+## Not done / notes
+
+- Not pushed and no PR opened: this session's goal says never push. The PR goes into `mls-int-20261113` (never `main`) when the runner pushes `cook/band-bar-revert`.
+- `BarProps.bpm` stays, unused by the bar, so `App.tsx` needs no change (the brief keeps App out).
+- P3, left as it was (non-leader branch unchanged): an admin who taps Change backup before their phone has the band clock sends nothing (the session refuses the op) and the list stays open. Seen on the first run of the new admin case, which now waits for the band clock as the Take the lead case does. `--stage-hold` is never set for a non-leader's hold ring.
+
+## Deep fix round (after the 8c02163 review FAIL)
+
+- P2 state-machine: the leader's Prev and Next counted from the song on screen (App's `set.index`, the song at band time now), not
+  from the `goTo` already on its way, which waits about a bar while the click runs. Next, Next sent song 2 twice and hid the
+  `same-target` refusal, and Next, Prev on song 2 sent song 1. The leader's bar now steps through `latest(state.order)` from
+  `latest(state.current)`, as the base `goBy` did, and sends its own `goTo`, so a refusal goes on the note row. `latest` is
+  exported from `src/gig-state.ts` (its home) rather than copied back into `src/stage-bar.tsx`.
+- New check:stage cases, red at 8c02163 and green after: "Next, Next inside one bar …", "Next, Prev inside one bar on song 2 …"
+  and "a Prev or Next the gig refuses says why on the bar's note row". The refusal case stubs `session.tap` once, because a
+  natural refusal needs a take-over race or hours of idle.
+- P2 test gap: the admin case again checks that Sam's phone holds Sam as the backup and that re-tapping the backup already
+  picked sends nothing and closes the list. Test only. Deleting `state.backup === id || ` turns it red.
+- EDGE-CASES EC-41 (check:stage-selectors, red on e31e451's own tree) and EC-42 (this round).
+
+---
+
+## HANDOFF
 GOAL: The text size a player sets on a song is that song's size. It is still there after a reload. It does not change the size of other songs.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/song-text-size-persist` off `origin/mls-int-20261113` (5138f31; int has no newer commits, so no merge). Fix 3c9c2b1 (`src/song-text-size.ts` only): a song opens at its own stored size, else the Settings base; the average of sized songs is gone. CoS ruling 2026-11-29 12:15 PM ET: YES to QUESTIONS.md Q1 (7 tap-count edits in check:song-text-size) and Q2 (check:text-default F4 line 249), applied exactly as written in 2fe80d2 and recorded in DECISIONS.md (25383ba).
 REJECTED: the average of sized songs for unsized songs; loosening any assertion; editing any other committed case; a new storage key; removing the Settings base; touching Live scroll speed; force-push.

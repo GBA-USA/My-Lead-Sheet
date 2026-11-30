@@ -1,3 +1,31 @@
+VERDICT: PENDING (judge pass 2 writes this line)
+
+# p5-metronome-icon self-pass 3 (cook's own, 2026-11-29, after the CoS ruling on judge pass 1's P1), against origin/mls-int-20261113
+
+Assumed wrong and looked for these, on the head that carries the ruling:
+- Judge pass 1 P1 (rule 5): the hold, the menu key and `contextmenu` open Settings at its Metronome group
+  (`src/settings.tsx` `openSettings`), focus inside that group. The song's Tempo sheet holds the − value + speed and, only
+  when Dot sync needs it, "Dot earlier" / "Dot later"; no Metronome sound, Beat dot or Dot sync row, no "Dot sync" word,
+  no heading "Metronome" (M8 asserts the words and the heading). Mutants D5a (Settings opens but not at the group), D5b
+  (hold opens the sheet again), D5c (the "Dot sync" label back), D5d (the heading back) in `.verify-logs/s3/mutate/`.
+- Judge pass 1 P2 (touch hold): M15 holds a real CDP touch 750 ms, lifts, and Settings stays open with no stored setting
+  or theme changed by the lift's click. Mutants M15a/M15b rerun on this head.
+- Judge pass 1 P2 (test gap): M16 two fast taps, M17 a second finger during a hold; mutants M17a/b/c rerun.
+- Judge pass 1 P3 (echo guard): M18 menu key right after Close opens Settings again; mutant M18a rerun.
+- A static import of `./settings` from `src/controls.tsx` is a module cycle (`settings` → `personal-settings` →
+  `controls`) and broke the app at load with a TDZ ReferenceError (seen with `.verify-logs/s3/probe-load.ts`); the hold
+  reaches it through `import()`, after load. Every check that loads the app exercises this.
+- The speed beside the icon: row 2 one line at 360 and 390 px in every state (M12). With Send also on row 2 (signed in
+  with a song to send) it was not measured on this head; it is not in any case. Leftover risk in the report.
+- `src/App.tsx` byte-identical to the base (`git diff origin/mls-int-20261113...HEAD -- src/App.tsx` empty).
+
+Nits:
+- P3 | CLASS=owner-decision | src/controls.tsx:394 | the − value + stepper is one tap from the bpm beside the icon, not
+  inline in row 2 (measured 45 px free against 223.5 px). QUESTIONS.md top entry asks Brian.
+- P3 | CLASS=hidden-name | src/metronome-view.tsx:416 | the nudge's offset readout keeps the accessible name "Dot sync
+  offset" (check-metronome.ts:413 and :453 read it); nothing on screen says Dot sync.
+
+# Judge pass 1 (fresh Opus, on 1f455b0), kept as written
 VERDICT: FAIL
 P1 | CLASS=ui-rule-5 | src/metronome-sheet.tsx:31 | The hold still opens a second settings area with the same names as the one settings door. The sheet's h2 is "Metronome" and its nudge row reads "Dot sync" (src/metronome-view.tsx:407). Settings has a "Metronome" group (src/personal-settings.tsx:35) with a "Dot sync" row (:39). Rule 5 says "no two settings areas with overlapping names", and the icon map says dot sync lives behind the one door. M8 itself proves the sheet shows this "Dot sync" row ("the sheet's nudge reads Settings' Dot sync On"). QUESTIONS.md:14 says the sheet "repeats none of Metronome sound, Beat dot and Dot sync" and asks only about rules 2, 7 and 9. So this part of the departure is not asked and not honest. The speed-width reason is measured and true (judge probe: row 336 px, used 275 + 2 x 8 gap, 45 free).
 P2 | CLASS=touch-hold | src/hooks.ts:419 | A real touch hold opens the sheet and the lift closes it. Probe .verify-logs/judge1/probe.ts (log probe2.log, Input.dispatchTouchEvent at 360 px): the sheet is open at 650 ms (sheets=1). On lift Chrome sends "mousedown/mouseup/click DIV.bottom-backdrop", so the backdrop closes it (sheets=0), and the same happens at 1500 ms. The hook swallows only a click that reaches the button (onClickCapture), but the new backdrop now sits under the finger. Every check holds with the mouse (scripts/metronome-page.ts:46, where the click goes to BODY), so M6/M7 and all 11 helper callers miss the finger path the helper's own doc names. A phone that sends a click after a long press can never reach the speed, which has no other door.

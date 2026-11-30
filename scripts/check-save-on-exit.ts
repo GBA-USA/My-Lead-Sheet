@@ -849,6 +849,62 @@ try {
     await answer("Don't save");
   });
 
+  await test("X16-fill the theme's colors: in stage, day and contrast Save is filled with the accent and Don't save with the surface", async () => {
+    await width(360);
+    await freshPhone();
+    await openSong(TRAIN);
+    await keyUp();
+    await back();
+    await asked("Back for the fills");
+    for (const theme of ["stage", "day", "contrast"]) {
+      await evaluate(`document.documentElement.dataset.theme = ${js(theme)}; 0`);
+      await settle(150);
+      const fills = await evaluate<Record<string, string>>(`(() => {
+        const token = (name) => { const el = document.createElement("div"); el.style.backgroundColor = "var(" + name + ")"; document.body.append(el); const color = getComputedStyle(el).backgroundColor; el.remove(); return color; };
+        const fill = (text) => getComputedStyle([...${QUESTION}.querySelectorAll("button")].find((b) => b.textContent.trim() === text)).backgroundColor;
+        return { save: fill("Save"), accent: token("--accent"), drop: fill("Don't save"), surface: token("--surface") };
+      })()`);
+      expect(fills.save === fills.accent && fills.drop === fills.surface, `in ${theme} the fills are ${js(fills)}`);
+    }
+    await evaluate(`delete document.documentElement.dataset.theme; 0`);
+    await answer("Don't save");
+  });
+
+  await test("X17-marks the take itself: Save stores the marks and bpm the take put in the draft, not the even pace", async () => {
+    await freshPhone();
+    await openSong(TRAIN);
+    await openChooser();
+    await tap("Learn by user", DIALOG);
+    await until(`!!document.querySelector(".teach-bar")`, "the take bar");
+    await settle(1200);
+    await tap("Done", `document.querySelector(".teach-bar")`);
+    const plan = (await parsed(DRAFT(TRAIN)))?.plan;
+    expect(Array.isArray(plan?.marks) && plan.marks.length >= 2 && typeof plan.bpm === "number", `Done put ${js(plan)} in the draft`);
+    await back();
+    await asked("Back after the take");
+    await answer("Save");
+    const version = (await parsed(VERSIONS(TRAIN)))?.versions?.[0];
+    expect(js(version?.marks) === js(plan.marks) && version?.bpm === plan.bpm, `the take's plan ${js(plan)}, the version ${js(version)}`);
+  });
+
+  await test("X6b a later move: with the question open, opening another song closes it and keeps the change, which asks when the song is next left", async () => {
+    await freshPhone();
+    await openSong(TRAIN);
+    await keyUp();
+    const moved = await keyName();
+    await back();
+    await asked("Back");
+    await openSong(KETTLE);
+    expect((await dialogs()) === 0, `over the next song ${await dialogs()} dialogs are open`);
+    expect((await stored(DRAFT(TRAIN))) !== null, "the move dropped the change");
+    await openSong(TRAIN);
+    expect((await keyName()) === moved, `the song opens in ${await keyName()}, not ${moved}`);
+    await back();
+    const shown = await asked("Back again");
+    expect(shown.title === TRAIN_TITLE, `the question names ${js(shown.title)}`);
+    await answer("Don't save");
+  });
+
   await test("no page errors", async () => {
     const errors = await evaluate<string[]>("window.__errors ?? []");
     expect(errors.length === 0, errors.join("; "));

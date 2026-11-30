@@ -194,10 +194,11 @@ interface Visit {
   selected: number | null;
 }
 
-/** The question on screen: the change it is about, the song's title, the owner it was asked under, a pick waiting on the answer, and whether the phone refused the last Save. */
+/** The question on screen: the change it is about, the song's title, the owner it was asked under, the song on screen when it was asked, a pick waiting on the answer, and whether the phone refused the last Save. */
 export interface Asked extends Change {
   title: string;
   owner: Owner;
+  at: SongRef | null;
   pick?: { index: number | null };
   refused: boolean;
 }
@@ -226,7 +227,7 @@ function renamed(visit: Visit, keeper: Owner): Visit {
  * account until a Save or a Don't save, so a choice the player made holds even when it matches today's default, and
  * leaving a song whose draft differs asks the question over the page it went to. A move to a Live sheet never asks;
  * the change stays and asks when the song is next left. A pick of another version asks first. Tapping outside the
- * question keeps the change for later; an account change closes it. A locked song keeps the draft, and any version
+ * question, or a move off the page it was asked over, keeps the change for later; an account change closes it. A locked song keeps the draft, and any version
  * picked, only until the player leaves it, and never asks. Every change the controls make goes through `set`.
  */
 export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults, live = false) {
@@ -243,8 +244,8 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const left = leaving && leaving.ref === slot.ref && !live && heldDraft(leaving.keeper, leaving.ref) !== null ? leaving : null;
   const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored.selected) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
   if (visit !== slot) setVisit(visit);
-  const asking = left ?? question;
-  const shown = asking && asking.owner === owner && (asking.pick || asking.ref !== ref) ? asking : null;
+  const asking = left ? { ...left, at: ref } : question;
+  const shown = asking && asking.owner === owner && asking.at === ref && (asking.pick || asking.ref !== ref) ? asking : null;
   if (shown !== question) setQuestion(shown);
 
   const versions = stored.versions.map(fromStored);
@@ -257,7 +258,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const latest = useRef(draft);
   latest.current = draft;
 
-  const unsaved: Asked | null = song && ref && changed && visit.draft ? { keeper, ref, draft: visit.draft, selected, title: song.title, owner, refused: false } : null;
+  const unsaved: Asked | null = song && ref && changed && visit.draft ? { keeper, ref, draft: visit.draft, selected, title: song.title, owner, at: ref, refused: false } : null;
   useEffect(() => {
     seen.current = unsaved;
   });

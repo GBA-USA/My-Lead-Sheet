@@ -649,6 +649,54 @@ try {
     }
   });
 
+  await test("a Don't save on a full phone stays dropped after reload when another account has a draft for the song", async () => {
+    await freshPhone(`#/song/${CHAIN_BREAKER}`, signedIn);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
+    const original = await keyName();
+    await tap("Transpose up", CONTROLS);
+    await tap("Transpose up", CONTROLS);
+    const theirs = await keyName();
+    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    if ((await keyName()) !== original || (await stored(DRAFT)) !== null) throw new Failed("signed out, the phone shows the account's draft");
+    await tap("Transpose down", CONTROLS);
+    await evaluate(`Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); }`);
+    await leaveAndAnswer("Don't save");
+    expect(!(await asked()) && (await stored(DRAFT)) === null, `on the full phone Don't save left the question open: ${await asked()}, the draft ${await stored(DRAFT)}`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
+    await go("#/songs");
+    expect(!(await asked()), "after a reload leaving the song asks");
+    await evaluate(signedIn);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer again", 10000);
+    expect((await keyName()) === theirs && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `back in the account the key reads ${await keyName()}, not its draft ${theirs}, and its draft is stored: ${(await stored(`${DRAFT}.${sam.userId}`)) !== null}`);
+  });
+
+  await test("a pick on a full phone asks first, and Don't save drops the stored draft when another account has one for the song", async () => {
+    await freshPhone(`#/song/${CHAIN_BREAKER}`, `${signedIn} localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [SUNDAY], selected: null }))})`);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
+    await tap("Transpose up", CONTROLS);
+    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    const original = await keyName();
+    await tap("Transpose down", CONTROLS);
+    await evaluate(`(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).startsWith("leadSheetsSongDraft")) throw new DOMException("full", "QuotaExceededError");
+        return real.call(this, key, value);
+      };
+    })()`);
+    await tap("Default ▾", HEADER);
+    await tap("Sunday");
+    expect((await asked()) && (await chip()) === "Default ▾", `the pick did not ask first: the question is open ${await asked()}, the chip reads ${await chip()}`);
+    await tap("Don't save", QUESTION);
+    expect(!(await asked()) && (await chip()) === "Sunday ▾" && (await keyName()) === original && (await stored(DRAFT)) === null, `after the pick the chip reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(DRAFT)}`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
+  });
+
   for (const pixels of WIDTHS) {
     await width(pixels);
     const at = ` (${pixels} px)`;

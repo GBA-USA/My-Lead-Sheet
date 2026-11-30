@@ -1,3 +1,25 @@
+# VERIFY: leader-drawer, self-check pass 2 (escalated retry, head 2e53a67), base origin/mls-int-20261113 660b874
+
+Self-check by the cook, not a fresh judge. This pass covers what pass 1 left open: Impeccable.
+
+- Impeccable ran from a worktree-local install (`.agent/`, self-ignored, telemetry off): context, init (PRODUCT.md,
+  inferred), document (DESIGN.md), craft floor read, critique, then detect. Before: 1 finding (side-tab,
+  `.stage-chip::after`). After 2e53a67: 0 findings on stage-bar.tsx, stage.css and gig-corners.css, and 0 with `--changed`.
+- The craft floor's glyph-as-icon refusal: the drawer's ••• and the Order arrows are now drawn SVGs. Three new
+  check:leader-drawer cases were red on 1b4f70b (3 FAIL) and are green on 2e53a67 (218 ok, 0 FAIL).
+- No op, timing, height or layout change: the per-width numbers are the same as in pass 1 (chart 76.2–81.1% closed,
+  drawer 153 px = 16.4–20.7% open, handle 0 px off centre, pairs 8 px above the bar).
+- Files vs base: src/stage-bar.tsx, src/stage.css, scripts/check-leader-drawer.ts, package.json (one line), REPORT.md,
+  VERIFY.md. PRODUCT.md and DESIGN.md are untracked and not staged.
+- Build and the seven named checks: three rounds on 2e53a67, all exit 0 (table in REPORT.md "Proof").
+
+Open P0–P2: none.
+
+P3 (leftover): the detector's page-level rules did not run (no URL scan, by the brief); Impeccable ran after the build,
+not before it; plus the pass 1 P3 list below, minus "Impeccable did not run".
+
+VERDICT: PASS (self-check)
+
 # VERIFY: leader-drawer, self-check pass 1 (head 8da764b), base origin/mls-int-20261113 660b874
 
 Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Browser: headless

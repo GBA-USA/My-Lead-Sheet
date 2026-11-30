@@ -312,7 +312,7 @@ try {
         const rest = await reach();
         if (screen.song) {
           await setMetronome(site, "both");
-          await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
+          await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
         }
         await scrollBy(600, 20);
         if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top did not fold`);

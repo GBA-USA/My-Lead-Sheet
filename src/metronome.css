@@ -1,17 +1,9 @@
 .metro-sync {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   margin-top: 6px;
-}
-
-.metro-sync-label {
-  flex: 1 1 auto;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--heading);
 }
 
 .metro-sync-value {
@@ -69,7 +61,7 @@
   width: 4.5em;
 }
 
-.metronome-sheet :is(.metro-sync-label, .metro-unit, .metro-hint) {
+.metronome-sheet :is(.metro-unit, .metro-hint) {
   color: var(--text-dim);
 }
 
@@ -79,4 +71,22 @@
 
 .metronome-icon .metronome-lamp {
   fill: var(--danger-solid);
+}
+
+.metronome-bpm {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.song-chrome-bar[data-folded="song"] .metronome-bpm {
+  display: none;
 }

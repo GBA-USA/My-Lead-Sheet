@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { openSite, type Site } from "./chrome.ts";
-import { HOLD_MS, holdIcon, iconState, METRONOME_ICON, METRONOME_SHEET, openMetronomeSheet, setMetronome, tapIcon } from "./metronome-page.ts";
+import { HOLD_MS, holdIcon, iconState, METRONOME_ICON, METRONOME_SHEET, openMetronomeSheet, SETTINGS_AT_METRONOME, setMetronome, tapIcon } from "./metronome-page.ts";
 
 /**
  * check:metronome-icon (plan 5, Terry t494u to t496u). On a song the control row's metronome is one icon button,
@@ -182,9 +182,14 @@ function phoneOn(site: Site) {
   const toSong = (id = TEMPO_SONG) => go(`#/song/${id}`, `!!document.querySelector("article.sheet") && !!document.querySelector(${js(METRONOME_ICON)})`, `song ${id}`);
   const toSettings = (id = TEMPO_SONG) => go(`#/settings/song/${id}`, `!!document.querySelector(".settings [role=switch]")`, "Settings over the song");
   const label = (selector = METRONOME_ICON) => evaluate<string>(`document.querySelector(${js(selector)})?.getAttribute("aria-label") ?? ""`);
-  const text = (selector = METRONOME_ICON) => evaluate<string>(`document.querySelector(${js(selector)})?.textContent.trim() ?? ""`);
+  /** The icon's own text, then, while its name says it runs at a speed, the speed shown beside it. */
+  const text = (selector = METRONOME_ICON) =>
+    evaluate<string>(`(() => { const icon = document.querySelector(${js(selector)}); const name = icon?.getAttribute("aria-label") ?? ""; return (icon?.textContent.trim() ?? "") + (/ bpm$/.test(name) ? icon.parentElement.querySelector(".metronome-bpm")?.textContent.trim() ?? "" : ""); })()`);
   const has = (expression: string) => evaluate<boolean>(`!!(${expression})`);
-  const sheetCount = () => evaluate<number>(`[...document.querySelectorAll("[role=dialog]")].filter((d) => d.querySelector("h2")?.textContent.trim() === "Metronome").length`);
+  const sheetCount = () => evaluate<number>(`document.querySelectorAll(".metronome-sheet[role=dialog]").length`);
+  /** How many Settings panels are open, and whether the one open has focus in its Metronome group. */
+  const panelCount = () => evaluate<number>(`document.querySelectorAll("dialog.settings-panel").length`);
+  const atMetronome = () => evaluate<boolean>(`!!${SETTINGS_AT_METRONOME}`);
   /** A touch tap at the middle of the element `expression` finds, scrolled into view first. */
   const touch = async (expression: string, what: string) => {
     const at = await evaluate<{ x: number; y: number } | null>(`(() => { const el = ${expression}; if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
@@ -197,6 +202,10 @@ function phoneOn(site: Site) {
   const closeSheet = async () => {
     await touch(`${METRONOME_SHEET}?.querySelector("[aria-label=Close]")`, "the sheet's Close");
     await until(`!${METRONOME_SHEET}`, "the Metronome sheet to close");
+  };
+  const closePanel = async () => {
+    await touch(`document.querySelector("dialog.settings-panel [aria-label=Close]")`, "Settings' Close");
+    await until(`!document.querySelector("dialog.settings-panel") && !!document.querySelector(${js(METRONOME_ICON)})`, "Settings to close over the song");
   };
   const switchFor = (name: string) =>
     `[...(document.querySelector(".settings")?.querySelectorAll("[role=switch]") ?? [])].find((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() === ${js(name)})`;
@@ -230,7 +239,7 @@ function phoneOn(site: Site) {
     assert.equal(read, state, `${what}: data-state reads ${js(read)}, not ${state} (${await label()})`);
     assert.ok((await label()).startsWith(NAMES[state]), `${what}: the name ${js(await label())} starts ${js(NAMES[state])}`);
   };
-  return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, touch, closeSheet, switchFor, switchOn, storedRaw, stored, watch, width, stepTo };
+  return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, panelCount, atMetronome, touch, closeSheet, closePanel, switchFor, switchOn, storedRaw, stored, watch, width, stepTo };
 }
 type Phone = ReturnType<typeof phoneOn>;
 
@@ -330,25 +339,26 @@ try {
     assert.equal(await phone.storedRaw(), SEEDED_PREFS, "the stored bytes are the seeded ones");
   });
 
-  await check("M6 a long press: 600 ms still opens the Metronome sheet and keeps the state, 600 ms moving 20 px opens and changes nothing, a 100 ms tap opens nothing", async () => {
+  await check("M6 a long press: 600 ms still opens Settings at its Metronome group and keeps the state, 600 ms moving 20 px opens and changes nothing, a 100 ms tap opens nothing", async () => {
     await phone.fresh();
     await phone.stepTo("sound", "tap 1");
     await holdIcon(site);
-    await phone.until(`!!${METRONOME_SHEET}`, "the Metronome sheet after a hold");
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "Settings at its Metronome group after a hold");
+    assert.equal(await phone.sheetCount(), 0, "the hold opens no sheet on the song");
     assert.equal(await iconState(site), "sound", "the hold left the state at sound only");
-    await phone.closeSheet();
-    assert.equal(await iconState(site), "sound", "closing the sheet keeps the state");
+    await phone.closePanel();
+    assert.equal(await iconState(site), "sound", "closing Settings keeps the state");
     await holdIcon(site, { moveBy: 20 });
     await sleep(400);
-    assert.equal(await phone.sheetCount(), 0, "a hold that moves 20 px opens no sheet");
+    assert.equal(await phone.panelCount(), 0, "a hold that moves 20 px opens no Settings");
     assert.equal(await iconState(site), "sound", "a hold that moves 20 px changes nothing");
     await holdIcon(site, { ms: 100 });
     await sleep(400);
-    assert.equal(await phone.sheetCount(), 0, "a 100 ms press opens no sheet");
+    assert.equal(await phone.panelCount(), 0, "a 100 ms press opens no Settings");
     assert.equal(await iconState(site), "dot", "a 100 ms press is a tap");
   });
 
-  await check("M7 keys, and Android's menu: Enter and Space step the focused icon, the menu key's contextmenu opens the sheet, and a long press that also fires contextmenu opens one sheet one Close closes", async () => {
+  await check("M7 keys, and Android's menu: Enter and Space step the focused icon, the menu key's contextmenu opens Settings at its Metronome group, and a long press that also fires contextmenu opens one panel one Close closes", async () => {
     await phone.fresh();
     const key = async (keyName: string, code: string, keyCode: number, text: string) => {
       await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).focus()`);
@@ -363,9 +373,9 @@ try {
     const prevented = await phone.evaluate<boolean>(`!document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
     await sleep(300);
     assert.ok(prevented, "the menu key's contextmenu is taken, so the browser's own menu does not open");
-    assert.equal(await phone.sheetCount(), 1, "the menu key opens the Metronome sheet");
+    assert.ok(await phone.atMetronome(), "the menu key opens Settings at its Metronome group");
     assert.equal(await iconState(site), "dot", "the menu key does not step the state");
-    await phone.closeSheet();
+    await phone.closePanel();
     await holdIcon(site, {
       during: async () => {
         await sleep(250);
@@ -373,10 +383,12 @@ try {
       },
     });
     await sleep(400);
-    assert.equal(await phone.sheetCount(), 1, `a long press that fires contextmenu too opens one sheet (${await phone.sheetCount()})`);
+    assert.equal(await phone.panelCount(), 1, `a long press that fires contextmenu too opens one panel (${await phone.panelCount()})`);
+    assert.ok(await phone.atMetronome(), "at its Metronome group");
     assert.equal(await iconState(site), "dot", "and does not step the state");
-    await phone.closeSheet();
-    assert.equal(await phone.sheetCount(), 0, "one Close closes it");
+    await phone.closePanel();
+    assert.equal(await phone.panelCount(), 0, "one Close closes it");
+    assert.equal(await phone.evaluate<string>("location.hash"), `#/song/${TEMPO_SONG}`, "and puts the song back in the address");
   });
 
   await check("M8 one home: the sheet repeats none of Metronome sound, Beat dot and Dot sync, which Settings holds as two switches and one radiogroup over the same syncMode and indicator the sheet's nudge reads", async () => {
@@ -403,6 +415,8 @@ try {
     await phone.toSong();
     await openMetronomeSheet(site);
     assert.ok(await phone.has(`${METRONOME_SHEET}.querySelector("[aria-label='Dot earlier']")`), "the sheet's nudge reads Settings' Dot sync On");
+    const names = await phone.evaluate<{ title: string; words: string }>(`({ title: ${METRONOME_SHEET}.querySelector("h2").textContent.trim(), words: ${METRONOME_SHEET}.innerText })`);
+    assert.ok(names.title !== "Metronome" && !/dot sync|metronome sound|beat dot/i.test(names.words), `the sheet takes no name of Settings' Metronome group or its rows (${js(names)})`);
     await phone.closeSheet();
     await phone.toSettings();
     await phone.touch(phone.switchFor("Beat dot"), "the Beat dot switch");
@@ -529,19 +543,22 @@ try {
   const iconAt = () => phone.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector(${js(METRONOME_ICON)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const fingers = (type: "touchStart" | "touchEnd", touchPoints: { x: number; y: number; id: number }[]) => site.send("Input.dispatchTouchEvent", { type, touchPoints });
 
-  await check("M15 a finger hold: a touch held 650 ms opens the Metronome sheet, and lifting the finger leaves it open with the state unchanged", async () => {
+  await check("M15 a finger hold: a touch held 650 ms opens Settings at its Metronome group, and lifting the finger leaves it open, changes no setting, and keeps the state", async () => {
     await phone.fresh();
     await phone.stepTo("sound", "tap 1");
+    const before = { prefs: await phone.storedRaw(), theme: await phone.evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`) };
     const at = await iconAt();
     await fingers("touchStart", [{ ...at, id: 1 }]);
     await sleep(HOLD_MS + 150);
-    assert.equal(await phone.sheetCount(), 1, "the sheet opens while the finger is still down");
+    assert.ok(await phone.atMetronome(), "Settings opens at its Metronome group while the finger is still down");
     await fingers("touchEnd", []);
     await sleep(500);
-    assert.equal(await phone.sheetCount(), 1, "lifting the finger leaves the sheet open");
+    assert.ok(await phone.atMetronome(), "lifting the finger leaves Settings open at its Metronome group");
+    const after = { prefs: await phone.storedRaw(), theme: await phone.evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`) };
+    assert.deepEqual(after, before, "the lift flips no setting under the finger");
     assert.equal(await iconState(site), "sound", "and the hold steps nothing");
-    await phone.closeSheet();
-    assert.equal(await phone.sheetCount(), 0, "Close closes it");
+    await phone.closePanel();
+    assert.equal(await phone.panelCount(), 0, "Close closes it");
   });
 
   await check("M16 two fast taps: two finger taps 80 ms apart step off to sound only to beat dot only and open nothing", async () => {
@@ -554,9 +571,10 @@ try {
     await sleep(400);
     assert.equal(await iconState(site), "dot", "two taps are two steps");
     assert.equal(await phone.sheetCount(), 0, "and open no sheet");
+    assert.equal(await phone.panelCount(), 0, "and no Settings");
   });
 
-  await check("M17 another finger during a hold: a second finger tapping the icon while the first holds steps nothing, and the hold still opens the sheet", async () => {
+  await check("M17 another finger during a hold: a second finger tapping the icon while the first holds steps nothing, and the hold still opens Settings at its Metronome group", async () => {
     await phone.fresh();
     const at = await iconAt();
     await fingers("touchStart", [{ ...at, id: 1 }]);
@@ -565,25 +583,25 @@ try {
     await sleep(50);
     await fingers("touchEnd", [{ x: at.x + 8, y: at.y, id: 2 }]);
     await sleep(HOLD_MS);
-    assert.equal(await phone.sheetCount(), 1, "the first finger's hold opens the sheet");
+    assert.ok(await phone.atMetronome(), "the first finger's hold opens Settings at its Metronome group");
     await fingers("touchEnd", []);
     await sleep(500);
-    assert.equal(await phone.sheetCount(), 1, "and lifting it leaves the sheet open");
+    assert.ok(await phone.atMetronome(), "and lifting it leaves Settings open");
     assert.equal(await iconState(site), "off", "the second finger's tap stepped nothing");
-    await phone.closeSheet();
+    await phone.closePanel();
   });
 
-  await check("M18 the menu key again: the menu key opens the sheet, Close, and the menu key at once opens it again", async () => {
+  await check("M18 the menu key again: the menu key opens Settings at its Metronome group, Close, and the menu key at once opens it again", async () => {
     await phone.fresh();
     const menu = () => phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
     await menu();
     await sleep(300);
-    assert.equal(await phone.sheetCount(), 1, "the menu key opens the sheet");
-    await phone.closeSheet();
+    assert.ok(await phone.atMetronome(), "the menu key opens Settings at its Metronome group");
+    await phone.closePanel();
     await menu();
     await sleep(300);
-    assert.equal(await phone.sheetCount(), 1, "the menu key right after Close opens it again");
-    await phone.closeSheet();
+    assert.ok(await phone.atMetronome(), "the menu key right after Close opens it again");
+    await phone.closePanel();
     assert.equal(await iconState(site), "off", "and steps nothing");
   });
 } finally {

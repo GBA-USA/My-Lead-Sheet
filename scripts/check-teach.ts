@@ -176,11 +176,11 @@ async function enter(field: FakeElement | undefined, text: string) {
 const field = (label: string) => elements().find((el) => el.nodeName === "INPUT" && el.getAttribute("aria-label") === label);
 const pageElements = () => dom.document.body.elements;
 const metronomeSheet = () => pageElements().find((el) => el.getAttribute("role") === "dialog" && (el.getAttribute("class") ?? "").includes("metronome-sheet"));
-/** The metronome's bpm in the Metronome sheet, which the icon's menu key opens over the page and ✕ closes. */
+/** The metronome's bpm in the Tempo sheet, which the speed beside the icon opens over the page and ✕ closes. */
 async function metronomeBpm() {
-  const icon = elements().find((el) => el.getAttribute("class") === "metronome-pill");
-  if (!icon) throw new Error(`no "the Metronome pill" button in: ${dom.container.textContent.slice(0, 300)}`);
-  await fire(icon, "contextmenu");
+  const speed = elements().find((el) => el.getAttribute("class") === "metronome-bpm");
+  if (!speed) throw new Error(`no "the metronome's speed" button in: ${dom.container.textContent.slice(0, 300)}`);
+  await tap(speed, "the metronome's speed");
   const bpm = Number(metronomeSheet()?.elements.find((el) => el.getAttribute("class") === "metronome")?.getAttribute("data-bpm"));
   await tap(button("Close", metronomeSheet), "Close");
   return bpm;

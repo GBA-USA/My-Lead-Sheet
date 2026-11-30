@@ -2,7 +2,7 @@ import { useId } from "react";
 import { useEscape } from "./hooks";
 import { MetronomeControl, type MetronomeState } from "./metronome-view";
 
-/** The metronome icon's sheet: the speed as − bpm +, and the Dot sync nudge. With `focusSpeed` the bpm field takes focus. */
+/** The Tempo sheet: the speed as − bpm +, and the dot's earlier and later nudge when it needs one. With `focusSpeed` the bpm field takes focus. */
 export function MetronomeSheet({
   songTempo,
   metronome,
@@ -28,7 +28,7 @@ export function MetronomeSheet({
     >
       <section className="bottom-sheet metronome-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header className="bottom-sheet-top">
-          <h2 id={titleId}>Metronome</h2>
+          <h2 id={titleId}>Tempo</h2>
           <button type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
             ✕
           </button>

@@ -368,7 +368,7 @@ try {
       await openSong(`#/song/${TIMED}`);
       await toTop();
       await setMetronome(site, "both");
-      await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "") && !!document.querySelector(".beat-dot")`, "the metronome on with its beat dot");
+      await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, "the metronome on with its beat dot");
       assert.ok(await foldSong(), `the chrome folds at ${width} px`);
       const missing = await site.evaluate<string[]>(`Object.entries({ ${Object.entries(KEEP).map(([name, el]) => `${js(name)}: ${el}`).join(", ")} }).filter(([, el]) => !__look.shown(el)).map(([name]) => name)`);
       assert.deepEqual(missing, [], `the folded chrome shows every playing control at ${width} px`);

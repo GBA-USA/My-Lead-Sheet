@@ -3,10 +3,14 @@ import type { Site } from "./chrome.ts";
 /**
  * The song controls' metronome icon, driven the way a player's finger does it. A tap is a touch pressed and lifted
  * inside 150 ms and steps the icon through off, sound only, beat dot only, sound and beat dot. A hold is a press kept
- * still for 600 ms and opens the Metronome sheet. The icon names its state in `data-state`.
+ * still for 600 ms and opens Settings at its Metronome group. The speed beside the icon opens the Tempo sheet, the
+ * song's − bpm +. The icon names its state in `data-state`.
  */
 export const METRONOME_ICON = ".controls .metronome-pill";
-export const METRONOME_SHEET = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Metronome")`;
+export const METRONOME_SPEED = ".controls .metronome-bpm";
+export const METRONOME_SHEET = `document.querySelector(".metronome-sheet[role=dialog]")`;
+/** The Settings panel when it is open with focus inside its Metronome group, else null. */
+export const SETTINGS_AT_METRONOME = `(() => { const panel = document.querySelector("dialog.settings-panel"); const group = [...(panel?.querySelectorAll(".settings-group") ?? [])].find((g) => g.querySelector("h2")?.textContent.trim() === "Metronome"); return group && group.contains(document.activeElement) ? panel : null; })()`;
 export type IconState = "off" | "sound" | "dot" | "both";
 
 const TAP_MS = 40;
@@ -66,9 +70,20 @@ export async function setMetronome(site: Site, state: IconState): Promise<boolea
   return false;
 }
 
-/** A real hold on the icon, then the Metronome sheet in the page. */
+/** A real tap on the speed beside the icon, or on the icon when the song has no tempo, then the Tempo sheet in the page. */
 export async function openMetronomeSheet(site: Site) {
-  await holdIcon(site);
+  const speed = await site.evaluate<boolean>(`!!document.querySelector(${js(METRONOME_SPEED)})`);
+  const { x, y } = await centerOf(site, speed ? METRONOME_SPEED : METRONOME_ICON);
+  await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  await sleep(TAP_MS);
+  await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   for (const end = Date.now() + 3000; Date.now() < end; await sleep(40)) if (await site.evaluate<boolean>(`!!${METRONOME_SHEET}`)) return;
-  throw new Error(`no Metronome sheet after a ${HOLD_MS} ms hold on the metronome icon at ${await site.evaluate<string>("location.hash")}`);
+  throw new Error(`no Tempo sheet after a tap on the metronome's speed at ${await site.evaluate<string>("location.hash")}`);
+}
+
+/** A real hold on the icon, then Settings open at its Metronome group. */
+export async function openMetronomeSettings(site: Site) {
+  await holdIcon(site);
+  for (const end = Date.now() + 3000; Date.now() < end; await sleep(40)) if (await site.evaluate<boolean>(`!!${SETTINGS_AT_METRONOME}`)) return;
+  throw new Error(`no Settings at its Metronome group after a ${HOLD_MS} ms hold on the metronome icon at ${await site.evaluate<string>("location.hash")}`);
 }

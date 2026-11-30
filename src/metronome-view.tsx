@@ -404,7 +404,6 @@ export function MetronomeControl({ songTempo, metronome, focusSpeed = false }: {
       </div>
       {syncShown ? (
         <div className="metro-sync">
-          <span className="metro-sync-label">Dot sync</span>
           <button
             type="button"
             className="step"

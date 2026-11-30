@@ -482,7 +482,7 @@ try {
     await evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
     await setMetronome(site, "both");
     await until(`document.querySelector(".controls .metronome-pill")?.dataset.state === "both"`, "the metronome to play");
-    const playing = () => evaluate<boolean>(`!!document.querySelector("article.sheet .beat-pill") && /bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "")`);
+    const playing = () => evaluate<boolean>(`!!document.querySelector("article.sheet .beat-pill") && /bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "")`);
     assert.ok(await playing(), "the metronome is not playing before the panel opens");
     await tap(`document.querySelector(".controls .scroll-pill")`, "Scroll");
     await until(`document.getElementById("sheet-scroll").scrollTop >= 12`, "the chart to scroll", 15000);

@@ -362,15 +362,18 @@ export function SongControls({
 
 /**
  * The metronome icon. A tap steps off, sound only, beat dot only, sound and beat dot; on a song with no tempo it opens
- * the Metronome sheet at the speed field instead. A hold, or the menu key, opens the sheet and steps nothing.
+ * the Tempo sheet at the speed field instead. A hold, or the menu key, opens Settings at its Metronome group and steps
+ * nothing. Beside the icon, the speed opens the Tempo sheet's − bpm +.
  */
 function MetronomeButton() {
   const shared = useSharedMetronome();
   const [sheet, setSheet] = useState<"closed" | "open" | "speed">("closed");
-  const hold = useHold<HTMLButtonElement>(() => setSheet("open"));
+  // Settings imports this file's controls, so it is reached once the app has loaded, not while modules load.
+  const hold = useHold<HTMLButtonElement>(() => void import("./settings").then((settings) => settings.openSettings(settings.METRONOME_GROUP)));
   const metronome = shared?.metronome;
   const mode = metronome?.mode ?? "off";
-  const bpm = metronome?.playing ? metronome.bpm : null;
+  const speed = metronome?.bpm ?? null;
+  const bpm = metronome?.playing ? speed : null;
   return (
     <>
       <button
@@ -386,8 +389,12 @@ function MetronomeButton() {
         }}
       >
         <MetronomeIcon mode={mode} />
-        {bpm == null ? null : <span className="metronome-bpm">{bpm} bpm</span>}
       </button>
+      {speed == null ? null : (
+        <button type="button" className="metronome-bpm" aria-label={`Tempo ${speed} bpm`} aria-haspopup="dialog" onClick={() => setSheet("open")}>
+          {speed} bpm
+        </button>
+      )}
       {sheet !== "closed" && shared
         ? createPortal(<MetronomeSheet songTempo={shared.songTempo} metronome={shared.metronome} focusSpeed={sheet === "speed"} onClose={() => setSheet("closed")} />, document.body)
         : null}

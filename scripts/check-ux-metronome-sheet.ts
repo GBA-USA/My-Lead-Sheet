@@ -111,7 +111,7 @@ const PREFS: Record<State, { sound: boolean; indicator: boolean }> = {
   off: { sound: false, indicator: false },
 };
 
-const METRO = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Metronome")`;
+const METRO = `document.querySelector(".metronome-sheet[role=dialog]")`;
 const SETTINGS = `document.querySelector(".settings")`;
 const SWITCH_NAMES: Record<string, string> = { Sound: "Metronome sound", Dot: "Beat dot" };
 const HEADER = `document.querySelector(".shell-header")`;
@@ -180,7 +180,7 @@ async function phoneOn(site: Site, origin: string) {
   const setPlaying = async (on: boolean) => {
     assert.ok(await setMetronome(site, on ? "both" : "off"), `the metronome ${on ? "on" : "off"} by taps on the icon at ${await evaluate<string>("location.hash")}`);
   };
-  const pillText = () => evaluate<string>(`document.querySelector(${js(PILL)})?.textContent.trim() ?? ""`);
+  const pillText = () => evaluate<string>(`(() => { const icon = document.querySelector(${js(PILL)}); const name = icon?.getAttribute("aria-label") ?? ""; return (icon?.textContent.trim() ?? "") + (/ bpm$/.test(name) ? document.querySelector(".controls .metronome-bpm")?.textContent.trim() ?? "" : ""); })()`);
   const bpmField = () => evaluate<string>(`${METRO}?.querySelector("input[aria-label='Metronome speed in bpm']")?.value ?? ""`);
   /** In Settings, Sound and Dot are the switches named Metronome sound and Beat dot. */
   const settingsSwitch = (group: string) =>

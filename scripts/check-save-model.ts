@@ -1,14 +1,15 @@
 /**
- * A state model of Save, drafts and sign-out, checked against the real code.
+ * A state model of the save question, drafts and sign-out, checked against the real code.
  *
  * `next` below is the whole rule set: who owns the song visit (an answered account, the account the signed-in mark
- * names, a mark from an older build that names none, or the signed-out player), each owner's stored draft, the held
- * draft with its refusal and its Save as, the song's versions, and a phone that refuses version or draft writes. The
+ * names, a mark from an older build that names none, or the signed-out player), each owner's stored draft, a change
+ * held in memory while the phone cannot name its account, the held draft, whether the song is on screen, the question
+ * with its refusal and a pick waiting on it, the song's versions, and a phone that refuses version or draft writes. The
  * explorer walks every model state it can reach in DEPTH moves from each SEEDS phone, and replays every move from
- * every reached state on the real `useAccount`, `useSongVersion` and `SongLine` in fake-dom, with a `fetch` whose
- * /api/me answer the explorer releases. After each move every observable must equal the model's: the key the sheet
- * plays, Save, Revert, the Save as dialog, Couldn't save, both stored drafts, the stored versions, the stored mark and
- * whether /api/me is still asked. The first mismatch of each kind is printed as the moves that reach it.
+ * every reached state on the real `useAccount`, `useSongVersion`, `SongLine` and `VersionExit` in fake-dom, with a
+ * `fetch` whose /api/me answer the explorer releases. After each move every observable must equal the model's: the key
+ * the sheet plays, the question, Couldn't save, both stored drafts, the stored versions, the stored mark and whether
+ * /api/me is still asked. The first mismatch of each kind is printed as the moves that reach it.
  *
  * Replaying a past commit: copy this file and scripts/fake-dom.ts into that commit's scripts/ and run it there.
  */
@@ -27,17 +28,19 @@ const MARK_KEY = "leadSheetsSignedIn";
 /** The mark builds before Save kept, which names no account. */
 const UNNAMED = "1";
 const TOP = 2;
-const MAX_VERSIONS = 2;
 
 // ---- The model -------------------------------------------------------------------------------------------------
 
 type Who = "out" | "A";
 type Mark = null | typeof UNNAMED | typeof ACCOUNT;
 type Full = "none" | "versions" | "drafts";
-interface Held {
+/** The question: the change it asks about, whose it is, the version in use when it was asked, a pick waiting on it, and whether the phone refused the last Save. */
+interface Asked {
   s: number;
+  keeper: Who | undefined;
+  selected: number | null;
   refused: boolean;
-  savingAs: boolean;
+  pick?: { index: number | null };
 }
 interface State {
   /** The mark on disk, and the one the open app read and keeps. */
@@ -47,63 +50,79 @@ interface State {
   /** /api/me is asked and has not answered. */
   asking: boolean;
   drafts: Record<Who, number | null>;
+  /** A change made while the phone cannot name its account, held in memory until it can. */
+  unnamed: number | null;
   /** Each version's semitones, null for one saved before versions held a key. */
   versions: (number | null)[];
   selected: number | null;
+  /** Whether the song is on screen, or the player has left it for the list. */
+  page: "song" | "away";
   keeper: Who | undefined;
-  held: Held | null;
+  held: number | null;
+  question: Asked | null;
   full: Full;
 }
 
 const ownerOf = (s: State): Who | undefined => (s.account ? "A" : s.mark === UNNAMED ? undefined : s.mark === ACCOUNT ? "A" : "out");
 const baseOf = (s: State) => (s.selected == null ? 0 : (s.versions[s.selected] ?? 0));
-const changed = (s: State) => s.held != null && s.held.s !== baseOf(s);
-const shown = (s: State) => s.held?.s ?? baseOf(s);
-const dialog = (s: State) => !!s.held?.savingAs && changed(s);
+const onSong = (s: State) => s.page === "song";
+const changed = (s: State) => onSong(s) && s.held != null && s.held !== baseOf(s);
+const shown = (s: State) => (onSong(s) ? (s.held ?? baseOf(s)) : null);
+const heldOf = (s: State, who: Who | undefined) => (who === undefined ? s.unnamed : s.drafts[who]);
 
 function writeDraft(s: State, who: Who | undefined, value: number | null) {
-  if (who === undefined) return;
-  if (value === null) s.drafts[who] = null;
+  if (who === undefined) s.unnamed = value;
+  else if (value === null) s.drafts[who] = null;
   else if (s.full !== "drafts") s.drafts[who] = value;
 }
-const fresh = (value: number | null): Held | null => (value === null ? null : { s: value, refused: false, savingAs: false });
 
-/** What a render settles to: a new owner takes the visit, carrying a change made before the phone could name it, and Save as ends with its change. */
+/** What a render settles to: a named owner takes the changes held in memory, a new owner takes the visit, carrying a change made before the phone could name it, and an owner change closes the question. */
 function settled(s: State): State {
   const owner = ownerOf(s);
+  if (owner !== undefined && s.unnamed !== null) {
+    writeDraft(s, owner, s.unnamed);
+    s.unnamed = null;
+  }
   if (s.keeper !== owner) {
-    const carried = s.keeper === undefined ? s.held : null;
-    if (owner === undefined) s.held = null;
-    else if (carried) {
-      writeDraft(s, owner, carried.s);
-      s.held = { ...carried, savingAs: false };
-    } else s.held = fresh(s.drafts[owner]);
+    if (onSong(s)) {
+      const carried = s.keeper === undefined ? s.held : null;
+      if (carried !== null && owner !== undefined) writeDraft(s, owner, carried);
+      s.held = carried ?? heldOf(s, owner);
+    } else s.held = null;
     s.keeper = owner;
   }
-  if (s.held?.savingAs && !changed(s)) s.held = { ...s.held, savingAs: false };
+  if (s.question && s.question.keeper !== owner) s.question = null;
   return s;
 }
 
 function keepDraft(s: State, value: number | null) {
   writeDraft(s, s.keeper, value);
-  s.held = value === null ? null : { s: value, refused: s.held?.refused ?? false, savingAs: s.held?.savingAs ?? false };
+  s.held = value;
 }
 
-function commit(s: State, change: (held: number) => void) {
-  if (!s.held) return;
-  if (s.full === "versions") s.held = { ...s.held, refused: true };
-  else {
-    change(s.held.s);
-    keepDraft(s, null);
-  }
+function pickNow(s: State, index: number | null) {
+  if (s.full === "versions") return;
+  s.selected = index;
+  keepDraft(s, null);
+}
+
+/** After Save or Don't save the question closes; on the song's own page the sheet shows what is stored, then the pick that waited is made. */
+function answered(s: State, asked: Asked) {
+  s.question = null;
+  if (!onSong(s)) return;
+  s.held = null;
+  if (asked.pick) pickNow(s, asked.pick.index);
 }
 
 function open(s: State): State {
   s.mark = s.storedMark;
   s.asking = s.storedMark !== null;
   s.account = false;
+  s.unnamed = null;
+  s.page = "song";
+  s.question = null;
   s.keeper = ownerOf(s);
-  s.held = s.keeper === undefined ? null : fresh(s.drafts[s.keeper]);
+  s.held = heldOf(s, s.keeper);
   return settled(s);
 }
 
@@ -112,39 +131,68 @@ type Move = string;
 /** Every move the player, the server or the phone can make from `s`, each with the state it leads to. */
 function next(from: State): [Move, State][] {
   const moves: [Move, (s: State) => void][] = [];
-  const dialogOpen = dialog(from);
-  const value = shown(from);
-  if (value < TOP) moves.push(["up", (s) => keepDraft(s, value + 1)]);
-  if (value > 0) moves.push(["down", (s) => keepDraft(s, value - 1)]);
-  if (changed(from) && !dialogOpen) {
-    moves.push(["revert", (s) => keepDraft(s, null)]);
-    moves.push(["save as", (s) => (s.held = { ...s.held!, savingAs: true })]);
-    if (from.selected != null) moves.push(["save to version", (s) => commit(s, (held) => (s.versions[s.selected!] = held))]);
-  }
-  if (dialogOpen) {
-    if (from.versions.length < MAX_VERSIONS)
-      moves.push([
-        "save in dialog",
-        (s) =>
-          commit(s, (held) => {
-            s.versions.push(held);
-            s.selected = s.versions.length - 1;
-          }),
-      ]);
-    moves.push(["cancel dialog", (s) => (s.held = { ...s.held!, savingAs: false })]);
-  }
-  if (from.versions.length > 0 && !dialogOpen) {
-    for (const index of [...from.versions.keys(), null]) {
-      moves.push([
-        `pick ${index ?? "default"}`,
-        (s) => {
-          if (s.full === "versions") return;
-          s.selected = index;
-          keepDraft(s, null);
-        },
-      ]);
+  const asked = from.question;
+  if (onSong(from) && !asked) {
+    const value = shown(from)!;
+    if (value < TOP) moves.push(["up", (s) => keepDraft(s, value + 1)]);
+    if (value > 0) moves.push(["down", (s) => keepDraft(s, value - 1)]);
+    moves.push([
+      "leave",
+      (s) => {
+        if (changed(s) && heldOf(s, s.keeper) !== null) s.question = { s: s.held!, keeper: s.keeper, selected: s.selected, refused: false };
+        s.page = "away";
+        s.held = null;
+      },
+    ]);
+    if (from.versions.length > 0) {
+      for (const index of [...from.versions.keys(), null]) {
+        moves.push([
+          `pick ${index ?? "default"}`,
+          (s) => {
+            if (changed(s)) s.question = { s: s.held!, keeper: s.keeper, selected: s.selected, refused: false, pick: { index } };
+            else pickNow(s, index);
+          },
+        ]);
+      }
     }
   }
+  if (asked) {
+    moves.push([
+      "save",
+      (s) => {
+        const question = s.question!;
+        if (s.full === "versions") return void (s.question = { ...question, refused: true });
+        const at = question.selected !== null && question.selected < s.versions.length ? question.selected : null;
+        if (at === null) {
+          s.versions.push(question.s);
+          s.selected = s.versions.length - 1;
+        } else {
+          s.versions[at] = question.s;
+          s.selected = at;
+        }
+        writeDraft(s, question.keeper, null);
+        answered(s, question);
+      },
+    ]);
+    moves.push([
+      "don't save",
+      (s) => {
+        const question = s.question!;
+        writeDraft(s, question.keeper, null);
+        answered(s, question);
+      },
+    ]);
+    moves.push(["later", (s) => (s.question = null)]);
+  }
+  if (!onSong(from))
+    moves.push([
+      "come back",
+      (s) => {
+        s.page = "song";
+        s.question = null;
+        s.held = heldOf(s, s.keeper);
+      },
+    ]);
   if (from.asking) {
     moves.push(["me answers A", (s) => Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT })]);
     moves.push(["me answers 401", (s) => Object.assign(s, { asking: false, account: false, mark: null, storedMark: null })]);
@@ -170,13 +218,25 @@ for (const mark of [null, UNNAMED, ACCOUNT] as const)
     for (const a of [null, 2]) for (const versions of [[], [null]]) SEEDS.push({ mark, drafts: { out, A: a }, versions });
 
 const seeded = (seed: Seed): State =>
-  open({ storedMark: seed.mark, mark: seed.mark, account: false, asking: false, drafts: { ...seed.drafts }, versions: [...seed.versions], selected: null, keeper: undefined, held: null, full: "none" });
+  open({
+    storedMark: seed.mark,
+    mark: seed.mark,
+    account: false,
+    asking: false,
+    drafts: { ...seed.drafts },
+    unnamed: null,
+    versions: [...seed.versions],
+    selected: null,
+    page: "song",
+    keeper: undefined,
+    held: null,
+    question: null,
+    full: "none",
+  });
 
 interface Seen {
-  shown: number;
-  save: boolean;
-  revert: boolean;
-  dialog: boolean;
+  shown: number | null;
+  question: boolean;
   refusal: boolean;
   draftSignedOut: number | null;
   draftAccount: number | null;
@@ -186,10 +246,8 @@ interface Seen {
 }
 const expected = (s: State): Seen => ({
   shown: shown(s),
-  save: changed(s),
-  revert: changed(s),
-  dialog: dialog(s),
-  refusal: !!s.held?.refused,
+  question: s.question !== null,
+  refusal: !!s.question?.refused,
   draftSignedOut: s.drafts.out,
   draftAccount: s.drafts.A,
   versions: JSON.stringify([s.versions, s.selected]),
@@ -201,9 +259,7 @@ type Field = keyof Seen | "move";
 const RULE: Record<Field, string> = {
   move: "the control for the move is on screen",
   shown: "the sheet plays the owner's draft",
-  save: "Save shows while the draft differs",
-  revert: "Revert shows while the draft differs",
-  dialog: "dialog-over-its-draft",
+  question: "the question shows while a change waits on an answer",
   refusal: "refusal-with-draft",
   draftSignedOut: "one draft per owner, kept (signed out)",
   draftAccount: "one draft per owner, kept (account)",
@@ -219,11 +275,12 @@ const PROBE = `
   import { useAccount } from "./src/account.tsx";
   import { useSongVersion, saveDraft, loadDraft, songDefaults } from "./src/song-version.ts";
   import { SongLine } from "./src/teach.tsx";
+  import { VersionExit } from "./src/version-exit.tsx";
   import { loadLibrary, loadPersonal, loadScrollVersions, saveScrollVersions, songByRef } from "./src/storage.ts";
   export { createRoot } from "react-dom/client";
   export { h, saveDraft, loadDraft, songDefaults, loadPersonal, loadScrollVersions, saveScrollVersions };
   export const song = (ref) => songByRef(loadLibrary().songs, ref);
-  /** App's song screen cut to the Save model: the account, its owner, the hook, the key buttons and the song line. */
+  /** App's song screen cut to the Save model: the account, its owner, the hook, the key buttons, the song line and the question. A null song is the list the player left for. */
   export function Probe({ song: shown }) {
     const signedIn = useAccount();
     // App named the owner from the answered account alone until useAccount returned one (d802ab3).
@@ -232,11 +289,17 @@ const PROBE = `
     const state = useSongVersion(shown, owner, personal);
     const [menu, setMenu] = useState(null);
     return h("div", null,
-      h("output", { "data-semitones": String(state.draft?.semitones ?? "") }),
-      h("button", { type: "button", "aria-label": "Transpose down", onClick: () => state.set((current) => ({ semitones: current.semitones - 1 })) }),
-      h("button", { type: "button", "aria-label": "Transpose up", onClick: () => state.set((current) => ({ semitones: current.semitones + 1 })) }),
-      h(SongLine, { state, menu, onToggleMenu: (next) => setMenu((current) => (current === next ? null : next)), onCloseMenu: () => setMenu(null) }),
+      shown ? h("output", { "data-semitones": String(state.draft?.semitones ?? "") }) : null,
+      shown ? h("button", { type: "button", "aria-label": "Transpose down", onClick: () => state.set((current) => ({ semitones: current.semitones - 1 })) }) : null,
+      shown ? h("button", { type: "button", "aria-label": "Transpose up", onClick: () => state.set((current) => ({ semitones: current.semitones + 1 })) }) : null,
+      shown ? h(SongLine, { state, menu, onToggleMenu: (next) => setMenu((current) => (current === next ? null : next)), onCloseMenu: () => setMenu(null) }) : null,
+      h(VersionExit, { state }),
     );
+  }
+  /** A reload clears what the page held in memory. The phone forgets it here by handing it to an owner the explorer then wipes. */
+  export function Forget() {
+    useSongVersion(null, "forget", loadPersonal(null));
+    return null;
   }
 `;
 const bundled = await build({
@@ -291,6 +354,7 @@ const real: {
   h: (type: unknown, props: object) => unknown;
   createRoot: (container: unknown) => { render: (element: unknown) => void; unmount: () => void };
   Probe: unknown;
+  Forget: unknown;
   song: (ref: string) => unknown;
   saveDraft: (owner: string | null, ref: string, draft: object | null) => boolean;
   loadDraft: (owner: string | null, ref: string) => { semitones: number } | null;
@@ -311,14 +375,14 @@ class Mismatch extends Error {}
 const elements = () => dom.container.elements;
 const named = (scope: FakeElement[], name: string) => scope.find((el) => el.nodeName === "BUTTON" && (el.getAttribute("aria-label") ?? el.textContent.trim()) === name);
 const line = () => elements().find((el) => el.getAttribute("class") === "song-line")?.elements ?? [];
-const dialogBox = () => elements().find((el) => el.getAttribute("role") === "dialog");
+const questionBox = () => elements().find((el) => el.getAttribute("role") === "dialog");
 async function tap(target: FakeElement | undefined, what: string) {
   if (!target) throw new Mismatch(`no ${what} to tap`);
   dom.click(target);
   await settle();
 }
 
-let mounted: { unmount: () => void } | null = null;
+let mounted: { render: (element: unknown) => void; unmount: () => void } | null = null;
 async function mount() {
   mounted?.unmount();
   pending = null;
@@ -327,10 +391,29 @@ async function mount() {
   mounted = created;
   await settle();
 }
+async function show(song: unknown) {
+  mounted!.render(real.h(real.Probe, { song }));
+  await settle();
+}
 
-async function plant(seed: Seed) {
+/** Clears the app's memory as a closed page does, and keeps storage as it was. */
+async function forget() {
   mounted?.unmount();
   mounted = null;
+  const kept = new Map(store);
+  const wasFull = full;
+  full = "none";
+  const created = real.createRoot(dom.container);
+  created.render(real.h(real.Forget, {}));
+  await settle();
+  created.unmount();
+  store.clear();
+  for (const [key, value] of kept) store.set(key, value);
+  full = wasFull;
+}
+
+async function plant(seed: Seed) {
+  await forget();
   store.clear();
   full = "none";
   if (seed.mark) store.set(MARK_KEY, seed.mark);
@@ -353,12 +436,10 @@ async function answer(reply: "A" | "401" | "offline") {
 
 async function play(move: Move) {
   if (move === "up" || move === "down") return tap(named(elements(), move === "up" ? "Transpose up" : "Transpose down"), move);
-  if (move === "revert") return tap(named(line(), "Revert"), "Revert");
-  if (move === "save as" || move === "save to version") {
-    await tap(named(line(), "Save"), "the Save menu");
-    return tap(named(elements(), move === "save as" ? "Save as…" : "Save to this version"), move);
-  }
-  if (move === "save in dialog" || move === "cancel dialog") return tap(named(dialogBox()?.elements ?? [], move === "save in dialog" ? "Save" : "Cancel"), move);
+  if (move === "leave") return show(null);
+  if (move === "come back") return show(SONG);
+  if (move === "save" || move === "don't save") return tap(named(questionBox()?.elements ?? [], move === "save" ? "Save" : "Don't save"), `${move} in the question`);
+  if (move === "later") return tap(elements().find((el) => el.getAttribute("class") === "version-exit-backdrop"), "the dimmed page around the question");
   if (move.startsWith("pick ")) {
     const chip = line().find((el) => el.nodeName === "BUTTON" && (el.getAttribute("class") ?? "").includes("version-chip"));
     await tap(chip, "the version chip");
@@ -369,7 +450,10 @@ async function play(move: Move) {
   if (move === "me answers A") return answer("A");
   if (move === "me answers 401") return answer("401");
   if (move === "me offline") return answer("offline");
-  if (move === "reload") return mount();
+  if (move === "reload") {
+    await forget();
+    return mount();
+  }
   if (move.startsWith("full ")) {
     full = move.slice(5) as Full;
     return;
@@ -379,11 +463,10 @@ async function play(move: Move) {
 
 function observe(): Seen {
   const stored = real.loadScrollVersions(REF);
+  const output = elements().find((el) => el.nodeName === "OUTPUT");
   return {
-    shown: Number(elements().find((el) => el.nodeName === "OUTPUT")?.getAttribute("data-semitones")),
-    save: !!named(line(), "Save"),
-    revert: !!named(line(), "Revert"),
-    dialog: !!dialogBox(),
+    shown: output ? Number(output.getAttribute("data-semitones")) : null,
+    question: !!questionBox(),
     refusal: elements().some((el) => el.getAttribute("role") === "alert" && el.textContent.includes("Couldn't save")),
     draftSignedOut: real.loadDraft(null, REF)?.semitones ?? null,
     draftAccount: real.loadDraft(ACCOUNT, REF)?.semitones ?? null,

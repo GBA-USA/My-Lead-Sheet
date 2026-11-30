@@ -20,7 +20,13 @@ function Question({ title, refused, onSave, onDrop, onLater }: { title: string; 
   const titleId = useId();
   const sheet = useRef<HTMLDivElement>(null);
   useEscape(onLater);
-  useEffect(() => sheet.current?.focus(), []);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    sheet.current?.focus();
+    return () => {
+      if (before?.isConnected) before.focus();
+    };
+  }, []);
   const keepFocus = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab") return;
     const buttons = [...event.currentTarget.querySelectorAll("button")];

@@ -2788,6 +2788,29 @@ runs the same node command after `tsc -p worker` (package.json:61), so the launc
 M14, the only gig case, passes in every run. The final-head DONE MEANS runs, on the commit that carries this
 paragraph, are in reports/REPORT-p5-metronome-icon.md, section "Session s2", "Final head".
 
+check:ux-layout-fix on 6424b38 (same src as 9170f9c), one run at a time, no run overlapping another:
+
+    q: [h3-ux-layout-fix]    exit=1   FAIL "collapsing the song chrome does not fight auto-scroll ...: the samples
+                                      cover open and folded (60 frames)"
+    q: [h3-ux-layout-fix-2]  exit=1   same FAIL (76 frames)
+    q: [h4-ux-layout-fix]    exit=0   npm run check:ux-layout-fix, 11 ok
+    q: [lf-probe]            exit=0   .verify-logs/lf/probe.ts, plain node
+    q: [lf-probe-npm]        exit=0   the probe through npm exec (tsc -p worker && node ...)
+    q: [lf-stats-head1]      exit=0   STATS song=1 360 px frames=91 open=69 firstOpenAt=10 lastOpenAt=78;
+                                            song=5 412 px frames=101 open=59 firstOpenAt=17 lastOpenAt=75
+    q: [lf-stats-head2]      exit=0   STATS song=1 frames=92 open=69 (13-81); song=5 frames=82 open=57 (18-74)
+    q: [int-ux-layout-fix]   exit=0   int tip f5007f4, scratch tree (s1)
+
+HEAD is intermittent on this one case: 5 of 7 green (the check 1 of 3, the probe 4 of 4). The probe is the check with
+only its import paths re-rooted, one assert message widened and a STATS line. When green, the chrome stays open for
+57-69 sampled frames, so rAF sampling cannot miss the open window. The red runs sampled only 60 and 76 frames against
+82-101 when green, so the first or last frame was most likely open (a fold that re-opened), not a missed open window.
+The failing case is not one this branch edited. The branch's edit to this file is in the case before it (the metronome
+on/off steps through `setMetronome`). Cause not determined. A 2 x 2 STATS run on an int scratch tree was blocked by the
+PATH JAIL hook (a PowerShell `$T` path variable read as a worktree path), and by rule it was not retried, so int stands
+at 1 of 1 green. Owner item: whether this case is a thin race int has too, or a re-open this branch causes. No check
+or timeout edits.
+
 ## Merged from origin/mls-int-20261113 VERIFY.md (another cook's record, kept as is)
 
 # VERIFY: paste-title-fallback, s2 fresh session, Nov 30 2026 3:55 AM ET (code head 87200d4, int tip still 660b874)

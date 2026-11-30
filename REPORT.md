@@ -18,7 +18,7 @@ NEEDS TERRY: none. Resume note (Nov 30): on the merged head, perf 2 passes on th
   - A paste into the waiting box is taken even when the box holds text. The sheet goes after that text, as the button does. A paste over the whole box still replaces it.
   - The waiting ends when a paste is taken or the player types a chart.
   - A start-panel paste with a refused clipboard (`initialPaste` empty) opens in the same waiting state.
-- `scripts/check-song-paste.ts` (163 lines added, none removed): R18 and R19 (unit), and R18s, R19s and R20s (screen).
+- `scripts/check-song-paste.ts` (259 lines added, none removed): R18 and R19 (unit), and R18s, R19s, R20s and R21s (screen).
 
 ## Notes
 

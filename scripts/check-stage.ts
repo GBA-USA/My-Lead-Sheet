@@ -441,6 +441,54 @@ async function run(site: Site, script: string, css: string) {
     }
   });
 
+  // Phone, tablet and computer widths (Terry t929u, Nov 30 2026). The note row's `grid-column: 1 / -1` (stage.css) is what
+  // keeps it off the Prev · Scroll · Next line: without it the row takes Prev's column, Prev the middle and Next wraps under.
+  it("with the chip and Undo showing, the note row spans the bar above Prev · Scroll · Next at phone, tablet and computer widths", async () => {
+    const WIDTHS = [
+      { width: 360, height: 780, deviceScaleFactor: 2, mobile: true },
+      { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+      { width: 768, height: 1024, deviceScaleFactor: 2, mobile: true },
+      { width: 1024, height: 1366, deviceScaleFactor: 2, mobile: true },
+      { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
+      { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false },
+    ];
+    const layout = () =>
+      page<{ content: number; now: { top: number; bottom: number; left: number; width: number }; buttons: { name: string; top: number; bottom: number; left: number }[] } | null>(`(() => {
+        const bar = document.querySelector("[data-stage-bar]");
+        const now = bar?.querySelector("[data-stage-now]");
+        if (!bar || !now) return null;
+        const style = getComputedStyle(bar);
+        const at = (el) => el.getBoundingClientRect();
+        const n = at(now);
+        const buttons = [${js(PREV)}, "[data-stage-bar] .scroll-pill", ${js(NEXT)}].map((s) => document.querySelector(s)).filter(Boolean).map((b) => ({ name: b.textContent, top: at(b).top, bottom: at(b).bottom, left: at(b).left }));
+        return { content: bar.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), now: { top: n.top, bottom: n.bottom, left: n.left, width: n.width }, buttons };
+      })()`);
+    try {
+      for (const metrics of WIDTHS) {
+        const at = `at ${metrics.width} px`;
+        await send("Emulation.setDeviceMetricsOverride", metrics);
+        await asLeader();
+        const grid = await startClick();
+        await afterBarLine(grid);
+        await tap(NEXT);
+        check((await stillPending()) && (await has('[data-stage-bar] [data-stage-now] [data-stage="undo"]')), `${at} the pending move shows its chip and Undo on the note row`);
+        const l = await layout();
+        if (!l || l.buttons.length !== 3) {
+          check(false, `${at} the bar has the note row and Prev, Scroll and Next (${js(l)})`);
+          continue;
+        }
+        const [prev, scroll, next] = l.buttons;
+        const top = Math.min(...l.buttons.map((b) => b.top));
+        check(l.now.bottom <= top + 0.5, `${at} the note row sits above Prev, Scroll and Next (row bottom ${l.now.bottom}, buttons top ${top})`);
+        const line = Math.max(...l.buttons.map((b) => b.top)) < Math.min(...l.buttons.map((b) => b.bottom)) && Math.abs(prev.top - next.top) <= 1;
+        check(line && prev.left < scroll.left && scroll.left < next.left, `${at} Prev, Scroll and Next stay in order on one line (${js(l.buttons.map((b) => [b.name, Math.round(b.left), Math.round(b.top)]))})`);
+        check(Math.abs(l.now.width - l.content) <= 1, `${at} the note row spans the bar's content width (row ${l.now.width}, bar less padding ${l.content})`);
+      }
+    } finally {
+      await send("Emulation.setDeviceMetricsOverride", PHONE);
+    }
+  });
+
   it("Undo within 5 s before the landing cancels and no phone flips", async () => {
     await asLeader();
     const grid = await startClick();

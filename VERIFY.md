@@ -1,3 +1,16 @@
+# VERIFY: leader-drawer, self-check pass 3 (s4 escalated retry, head e3b5086), base origin/mls-int-20261113 f5007f4
+
+Self-check by the cook, not a fresh judge. No code or test changed.
+- Lock is closed as a decision, not an open finding. It is this phone's own state, as in C22 (da2ce97). `gig-state.ts` has
+  never had a lock op, and the brief forbids adding one. Proven: the handle stays when locked; the locked drawer has only
+  Count in, Stop and Hold to unlock; countIn and stop still go out; a tap does not unlock, a 0.5 s hold does. Details are in REPORT.md under s4.
+- Three rounds on e3b5086: build and the seven named checks, 24 of 24 `exit=0`. The 360 px screenshots were remade and looked at:
+  closed shows only the small chevron over Scroll; open is the three-row drawer, 153 px.
+
+Open P0–P2: none.
+
+VERDICT: PASS (self-check)
+
 # VERIFY: leader-drawer, self-check pass 2 (escalated retry, head 2e53a67), base origin/mls-int-20261113 660b874
 
 Self-check by the cook, not a fresh judge. This pass covers what pass 1 left open: Impeccable.

@@ -403,7 +403,7 @@ try {
       const down = await reach();
       assert.ok(!(await shown(".tabs")), `scrolling down hides the library tabs at ${at.name}`);
       assert.ok(down <= at.top + 116 + 0.5, `the folded bar ends ${Math.round(down)} px down, within the safe area plus 116 px at ${at.name}`);
-      assert.deepEqual(await missing({ ...KEEP_SONG, Scroll: `[...document.querySelectorAll(".controls button")].find((b) => /^Scroll: (On|Off)$/.test(b.textContent.trim()))`, Metronome: `[...document.querySelectorAll(".controls button")].find((b) => b.textContent.trim() === "Metronome")` }), [], `the folded bar keeps every playing control at ${at.name}`);
+      assert.deepEqual(await missing({ ...KEEP_SONG, Scroll: `[...document.querySelectorAll(".controls button")].find((b) => /^Scroll: (On|Off)$/.test(b.textContent.trim()))`, Metronome: `[...document.querySelectorAll(".controls button")].find((b) => (b.getAttribute("aria-label") ?? "").startsWith("Metronome: "))` }), [], `the folded bar keeps every playing control at ${at.name}`);
       await scrollBy(-10, 10);
       assert.ok(!(await shown(".tabs")), `10 px back up keeps it folded at ${at.name}`);
       await scrollBy(-20, 10);

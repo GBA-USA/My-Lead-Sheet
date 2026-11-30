@@ -169,6 +169,17 @@
   min-width: 0;
 }
 
+/* The song page's kept-edit note (song-editor.tsx `KeptNote`) sits on the bottom edge. While Scroll is on it sits
+   above Scroll speed (styles.css `.scroll-speed`: a 64 px pill, 12 px off the bottom), so a tap meant for Scroll
+   slower, the readout or Scroll faster never lands on Discard changes. */
+.kept-note {
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+.app:has(.scroll-speed) .kept-note {
+  bottom: calc(12px + 64px + 8px + env(safe-area-inset-bottom));
+}
+
 .song-editor-paste-actions {
   display: flex;
   flex-wrap: wrap;

@@ -355,28 +355,28 @@ const firstSection = (reads: Read[]) => reads.findIndex((read) => ["heading", "c
 /** A title written out above a chart: "Title: Harbor Lights". */
 const NAMED_TITLE = /^title\s*:\s*(.+)$/i;
 /**
- * A title on a line of its own: a few words, each long word starting with a capital, with no colon and no comma or
- * full stop at the end. A sung line runs in lower case or on into the next line, so it is none.
+ * Words written as a title: each long word starts with a capital or a digit, with no colon and no comma or full stop
+ * at the end. A sung line runs in lower case or on into the next line, so it is none.
  */
-const titleShaped = (text: string) => {
-  const words = text.split(/\s+/);
-  return words.length <= 8 && !/[:]/.test(text) && !/[,;.]$/.test(text) && /^[\p{Lu}\d]/u.test(text) && words.every((word) => word.length <= 3 || /^[\p{Lu}\d("'“‘]/u.test(word));
-};
+const titleCased = (text: string) => !/[:]/.test(text) && !/[,;.]$/.test(text) && /^[\p{Lu}\d]/u.test(text) && text.split(/\s+/).every((word) => word.length <= 3 || /^[\p{Lu}\d("'“‘]/u.test(word));
+/** A title on a line of its own: a few words written as a title. */
+const titleShaped = (text: string) => text.split(/\s+/).length <= 8 && titleCased(text);
 /** A line `headerFacts` can take the title from: a chord page's "X Chords by Y", a "Title:" line, or a title's shape. */
 const titleLine = (text: string) => TITLE_LINE.test(text) || NAMED_TITLE.test(text) || titleShaped(text);
 
 /**
- * The title and artist printed above a chart. A chord page's "X Chords by Y" comes first; else a "Title:" line;
- * else the first line of words, when it has a title's shape and a blank line under it. A ChordPro title or artist wins.
+ * The title and artist printed above a chart, in the lines the chart leaves out. A chord page's "X Chords by Y" comes
+ * first; else a "Title:" line; else the first line of words, when it is written as a title, of any length, whatever is
+ * under it: a blank line, more words, or the chart itself (DataMuse C7). A chord row or a section label starts the
+ * chart, so it is never that line. A ChordPro title or artist wins.
  */
 function headerFacts(lines: string[], reads: Read[], found: Found) {
   const texts = lines.flatMap((line, i) => (reads[i].kind === "text" ? [line.trim()] : []));
   const at = texts.findIndex((text) => TITLE_LINE.test(text));
   if (at < 0) {
     const named = texts.map((text) => text.match(NAMED_TITLE)?.[1].trim()).find(Boolean);
-    const first = reads.findIndex((read, i) => i < lines.length && read.kind === "text");
-    const own = first >= 0 && first + 1 < lines.length && reads[first + 1].kind === "blank" ? lines[first].trim() : "";
-    const title = named ?? (titleShaped(own) ? own : undefined);
+    const own = texts[0] ?? "";
+    const title = named ?? (titleCased(own) ? own : undefined);
     if (title) found.facts.title ??= title;
     return;
   }

@@ -46,10 +46,20 @@ const CASES = [
   "8. no page errors in tab A (tab B's own are checked at the end of 3a and 3b)",
   "9. the Edit sheet loads apart from the main script, so the main script keeps its size (check:song-import perf 1), and with no signal Edit still opens on the kept change",
   "10. when the Edit sheet's script cannot load, Edit says so and Close leaves, and the next Edit once it can load opens the editor",
+  "11. tab B is on the song page while tab A's Edit holds an unsaved change, and B taps Discard changes: tab A keeps its change again with no keystroke, and a reload of A still offers it",
+  "12. tab B takes tab A's kept change over (Keep editing, then types): A says the song is open in another tab with no keystroke and leaving A asks first; B cancels, A's change is kept again, and A's reload asks nothing and offers it",
+  "13. Delete a song: its unsaved changes leave this phone, the signed-out player's and the account's, and another song's unsaved change stays",
+  "14. a full phone: the editor says it couldn't keep a copy, nothing is stored, and a reload asks first; with room again the next keystroke keeps the change, and a reload asks nothing and offers it",
+  "15. the account changes while Edit is open (to another account, and to signed out): the editor says it couldn't keep a copy, leaving asks first, and the change is never stored for the new account or the signed-out player",
+  "16. Edit opened before the phone can name its account: the editor says it couldn't keep a copy and leaving asks first; once the account is named the change is kept for it and leaving asks nothing",
 ];
+const CODEC_CASE =
+  "17. the stored text of an unsaved change: 2,200 seeded made-up texts (whole ones with odd letters and extra fields, and the same cut short, with a field gone or of the wrong type, a bad keyMode, one letter changed, and noise) never make the reader throw, and it answers nothing kept or a whole change";
 
 /** The account the Worker's `/api/me` sends (`worker/directory-account.ts` `accountView`), so every screen reads it as it would a real one. */
 const ACCOUNT = { userId: "u-unsaved-edit", handle: "robinkeys", displayName: "Robin Keys", ways: [] };
+/** Another account on this phone, in the same shape. */
+const OTHER = { userId: "u-other-player", handle: "samstrings", displayName: "Sam Strings", ways: [] };
 const TITLE = "Lantern Road";
 const ARTIST = "The Made Up Band";
 const OLD_LINE = "Lantern light is flickering on the water";
@@ -58,12 +68,26 @@ const LONG_LINE =
 const CHART = ["VERSE 1", "G               C", "Paper boats are drifting down the river", "D               G", OLD_LINE, "", "CHORUS", "C        G", "Hold the line, hold the line"].join("\n");
 
 let signedIn = true;
+/** The account `/api/me` names while signed in. */
+let named = ACCOUNT;
+/** While this is a list, each `/api/me` answer waits in it, so a case chooses what the phone learns once Edit is open. */
+let held: Array<() => void> | null = null;
 const api = createServer((request, response) => {
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const me = path === "/api/me";
-  response.writeHead(me ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
-  response.end(js(me ? (signedIn ? { account: ACCOUNT } : { error: "signed-out" }) : { error: "not-found" }));
+  const answer = () => {
+    response.writeHead(me ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
+    response.end(js(me ? (signedIn ? { account: named } : { error: "signed-out" }) : { error: "not-found" }));
+  };
+  if (me && held) held.push(answer);
+  else answer();
 });
+/** Sends the `/api/me` answers that waited, as the stub stands now, and holds no more. */
+function release() {
+  const waiting = held ?? [];
+  held = null;
+  for (const answer of waiting) answer();
+}
 await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const apiAddress = api.address();
 const apiBase = `http://127.0.0.1:${typeof apiAddress === "object" && apiAddress ? apiAddress.port : 0}`;
@@ -482,6 +506,270 @@ if (site) {
         await s.send("Network.disable");
       }
     });
+
+    /** Where an owner's unsaved change to a song is stored. `owner` null is the signed-out player. */
+    const keptKey = (songId: number, owner: string | null) => `leadSheetsEditDraft.${songId}${owner === null ? "" : `.${owner}`}`;
+    const keptRaw = (songId: number, owner: string | null) => s.evaluate<string | null>(`localStorage.getItem(${js(keptKey(songId, owner))})`);
+    /** The title in that stored change, or null when none is stored. */
+    const keptTitle = async (songId: number, owner: string | null) => {
+      const raw = await keptRaw(songId, owner);
+      return raw === null ? null : (JSON.parse(raw) as { form: { title: string } }).form.title;
+    };
+    /** Every key that holds an unsaved change to the song, whoever's it is. */
+    const keptKeys = (songId: number) =>
+      s.evaluate<string[]>(`Object.keys(localStorage).filter((key) => key === ${js(keptKey(songId, null))} || key.startsWith(${js(`${keptKey(songId, null)}.`)})).sort()`);
+    const says = (w: string, words: RegExp) => `${words}.test(${editor(w)}?.textContent ?? "")`;
+    const COULD_NOT_KEEP = /couldn.t keep a copy/i;
+    const mark = (value: string) => s.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(value)})`);
+    /** The browser asks before leaving only a page the player has touched. */
+    const touch = () => s.send("Runtime.evaluate", { expression: "true", userGesture: true });
+    /** Whether leaving tab A now would ask first: a `beforeunload` fired at the page comes back cancelled. */
+    const asksToStay = () => s.evaluate<boolean>(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`);
+    /**
+     * A real reload of tab A by a player who has touched the page. True when the browser asked "Leave site?" first,
+     * answered here with Stay, so the page is still the one it was. False when it asked nothing and reloaded.
+     */
+    const reloadAsks = async () => {
+      await touch();
+      s.send("Page.reload").catch(() => undefined);
+      for (const end = Date.now() + 10000; Date.now() < end; await settle(100)) {
+        if (await s.send("Page.handleJavaScriptDialog", { accept: false }).then(() => true, () => false)) return true;
+      }
+      return false;
+    };
+    /** Tab A's handle on tab B after a reload of A dropped it; the named window is still open. */
+    const findB = () => s.send("Runtime.evaluate", { expression: `window.__tabB = window.open("", "tabB"); true`, userGesture: true });
+
+    await check(CASES[11], async () => {
+      const mine = "Lantern Road (tab A, still open)";
+      await openSong(id);
+      await reload(id);
+      await openEdit(A);
+      await fill(A, "Title", mine);
+      // Tab A's page notes each key another tab removes, so the case can tell tab B's Discard changes took the kept change away.
+      await s.evaluate(`window.__removedElsewhere = []; addEventListener("storage", (event) => { if (event.newValue === null) window.__removedElsewhere.push(event.key); }); true`);
+      await openB();
+      try {
+        assert.ok(await hasNote(B), "tab B's song page says there is an unsaved change, the one tab A is typing");
+        await tap(B, note(B), "Discard changes");
+        assert.equal(await hasNote(B), false, "Discard changes takes tab B's note away");
+        await until(`window.__removedElsewhere.includes(${js(keptKey(id, ACCOUNT.userId))})`, "tab A's page to hear that tab B took the kept change away");
+        assert.equal(await value(A, "Title"), mine, "tab A's editor still shows its change");
+        await until(`localStorage.getItem(${js(keptKey(id, ACCOUNT.userId))}) !== null`, "tab A to keep its change again after tab B's Discard changes (before this fix it stays gone, and a reload of A loses it with no word)");
+        assert.equal(await keptTitle(id, ACCOUNT.userId), mine, "what is kept again is tab A's change");
+        assert.equal(await asksToStay(), false, "kept again, so leaving tab A asks nothing");
+        assert.deepEqual(await app.errors(), [], "no page errors in tab A before its reload");
+        await touch();
+        await reload(id);
+        assert.ok(await hasNote(A), "after a reload, tab A's song page still offers the change");
+        await tap(A, note(A), "Keep editing");
+        await until(`!!${editor(A)}`, "tab A's editor from Keep editing");
+        assert.equal(await value(A, "Title"), mine, "Keep editing brings back tab A's change");
+        await cancel(A);
+        assert.deepEqual(await keptKeys(id), [], "Cancel leaves nothing kept");
+        await findB();
+        assert.deepEqual(await errorsB(), [], "no page errors in tab B");
+        assert.deepEqual(await app.errors(), [], "no page errors in tab A");
+      } finally {
+        await closeB();
+      }
+    });
+
+    await check(CASES[12], async () => {
+      const mine = "Lantern Road (tab A's own)";
+      const theirs = "Lantern Road (tab B took it over)";
+      await openSong(id);
+      await reload(id);
+      await openEdit(A);
+      await fill(A, "Title", mine);
+      await openB();
+      try {
+        await tap(B, note(B), "Keep editing");
+        await until(`!!${editor(B)}`, "tab B's editor from Keep editing");
+        await fill(B, "Title", theirs);
+        assert.equal(await keptTitle(id, ACCOUNT.userId), theirs, "what is kept is now tab B's change");
+        await until(says(A, /another tab/i), "tab A's word that the song is open in another tab, with no keystroke in A (before this fix A says nothing, and a reload of A loses its change with no word)");
+        assert.equal(await asksToStay(), true, "a beforeunload fired at tab A comes back cancelled");
+        assert.equal(await reloadAsks(), true, "a real reload of tab A asks first");
+        assert.equal(await value(A, "Title"), mine, "Stay keeps tab A's editor and its change");
+        assert.equal(await keptTitle(id, ACCOUNT.userId), theirs, "and tab A has not written over tab B's kept change");
+        await cancel(B);
+        await until(`!!${editor(A)} && !${says(A, /another tab/i)}`, "tab A's another-tab line to leave once tab B cancels");
+        assert.equal(await keptTitle(id, ACCOUNT.userId), mine, "tab A's change is kept again");
+        assert.equal(await asksToStay(), false, "and leaving tab A asks nothing");
+        assert.deepEqual(await app.errors(), [], "no page errors in tab A before its reload");
+        await touch();
+        await reload(id);
+        assert.ok(await hasNote(A), "after a reload, tab A's song page offers the change");
+        await tap(A, note(A), "Keep editing");
+        await until(`!!${editor(A)}`, "tab A's editor from Keep editing");
+        assert.equal(await value(A, "Title"), mine, "Keep editing brings back tab A's change, not tab B's");
+        await cancel(A);
+        assert.deepEqual(await keptKeys(id), [], "Cancel leaves nothing kept");
+        await findB();
+        assert.deepEqual(await errorsB(), [], "no page errors in tab B");
+        assert.deepEqual(await app.errors(), [], "no page errors in tab A");
+      } finally {
+        await closeB();
+      }
+    });
+
+    await check(CASES[13], async () => {
+      await openSong(id);
+      await reload(id);
+      // Another song's unsaved change, which the Delete must leave alone.
+      await openEdit(A);
+      await fill(A, "Title", "Lantern Road (kept through a Delete)");
+      await s.evaluate(`location.hash = "#/songs"`);
+      await until(`!${editor(A)} && [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ Add a song")`, "My Songs, editor closed");
+      // A second song, with an unsaved change of the account's and one of the signed-out player's.
+      await app.click("+ Add a song");
+      await until(`!!${editor(A)}`, "the New song editor");
+      await fill(A, "Title", "Ferry Bell");
+      await fill(A, "Artist", ARTIST);
+      await fill(A, "Chart", CHART);
+      await tap(A, editor(A), "Save");
+      await until(`/^#\\/song\\/\\d+/.test(location.hash) && !${editor(A)}`, "the second song's page");
+      const second = Number(await s.evaluate<string>(`location.hash.match(/^#\\/song\\/(\\d+)/)[1]`));
+      assert.notEqual(second, id, "a second song");
+      try {
+        await openEdit(A);
+        await fill(A, "Title", "Ferry Bell (the account's change)");
+        signedIn = false;
+        await s.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+        await reload(second);
+        await openEdit(A);
+        await fill(A, "Title", "Ferry Bell (the signed-out change)");
+        await reload(second);
+        assert.deepEqual(await keptKeys(second), [keptKey(second, null), keptKey(second, ACCOUNT.userId)], "before the Delete both unsaved changes to the second song are kept");
+        await s.evaluate(`document.querySelector('.shell-header [aria-label="More"]').click()`);
+        await until(`!!document.querySelector("[role=menu]")`, "the More menu");
+        await tap(A, `document.querySelector("[role=menu]")`, "Delete");
+        await until(`!!document.querySelector("[role=alertdialog]")`, "Delete's question");
+        await tap(A, `document.querySelector("[role=alertdialog]")`, "Delete");
+        await until(`location.hash === "#/songs"`, "My Songs after the Delete");
+        assert.equal((await stored()).some((each) => each.id === second), false, "the song is gone");
+        assert.deepEqual(await keptKeys(second), [], "Delete takes the song's unsaved changes with it, the signed-out player's and the account's");
+        assert.deepEqual(await keptKeys(id), [keptKey(id, ACCOUNT.userId)], "and leaves another song's unsaved change");
+        assert.deepEqual(await app.errors(), [], "no page errors");
+      } finally {
+        signedIn = true;
+        await mark(ACCOUNT.userId);
+      }
+      await s.evaluate(`location.hash = ${js(`#/song/${id}`)}`);
+      await reload(id);
+      assert.ok(await hasNote(A), "the other song still offers its change");
+      await tap(A, note(A), "Discard changes");
+      assert.deepEqual(await keptKeys(id), [], "until Discard changes throws it away");
+    });
+
+    await check(CASES[14], async () => {
+      const FULL = "checkUnsavedEditGuardFull";
+      await openSong(id);
+      await reload(id);
+      await openEdit(A);
+      try {
+        // The phone's storage fills to the last letter, so no copy fits.
+        const filled = await s.evaluate<number>(`(() => {
+          let filler = "";
+          for (let size = 1 << 23; size >= 1; size >>= 1) {
+            try {
+              localStorage.setItem(${js(FULL)}, filler + "x".repeat(size));
+              filler += "x".repeat(size);
+            } catch {}
+          }
+          return filler.length;
+        })()`);
+        assert.ok(filled > 0, "the phone's storage is full");
+        await fill(A, "Title", "Lantern Road on a Full Phone");
+        assert.match(await editorText(A), COULD_NOT_KEEP, "on a full phone the editor says it couldn't keep a copy");
+        assert.deepEqual(await keptKeys(id), [], "and nothing is stored");
+        assert.equal(await asksToStay(), true, "a beforeunload fired at the page comes back cancelled");
+        assert.equal(await reloadAsks(), true, "a real reload asks first");
+        assert.equal(await value(A, "Title"), "Lantern Road on a Full Phone", "Stay keeps the editor and the change");
+        // Room again: the next keystroke keeps the change.
+        await s.evaluate(`localStorage.removeItem(${js(FULL)})`);
+        await fill(A, "Title", "Lantern Road with Room Again");
+        assert.doesNotMatch(await editorText(A), COULD_NOT_KEEP, "with room again the couldn't-keep line is gone");
+        assert.equal(await keptTitle(id, ACCOUNT.userId), "Lantern Road with Room Again", "and the change is kept");
+        assert.equal(await asksToStay(), false, "so leaving asks nothing");
+        assert.deepEqual(await app.errors(), [], "no page errors before the reload");
+        await touch();
+        await reload(id);
+        assert.ok(await hasNote(A), "the reload goes through and the song page offers the change");
+        await tap(A, note(A), "Discard changes");
+        assert.deepEqual(await keptKeys(id), [], "Discard changes leaves nothing kept");
+      } finally {
+        await s.evaluate(`localStorage.removeItem(${js(FULL)})`);
+      }
+    });
+
+    await check(CASES[15], async () => {
+      await openSong(id);
+      try {
+        for (const next of [OTHER, null]) {
+          const mine = `Lantern Road (Robin's, before ${next ? "another account" : "the sign-out"})`;
+          // The phone remembers Robin and has not yet heard from the server who is signed in.
+          signedIn = true;
+          named = ACCOUNT;
+          await mark(ACCOUNT.userId);
+          held = [];
+          await reload(id);
+          await openEdit(A);
+          await fill(A, "Title", mine);
+          assert.equal(await keptTitle(id, ACCOUNT.userId), mine, "the change is kept for the account this phone remembers");
+          const before = await keptRaw(id, ACCOUNT.userId);
+          // The server answers: another account, or nobody.
+          signedIn = next !== null;
+          named = next ?? ACCOUNT;
+          release();
+          await until(says(A, COULD_NOT_KEEP), `the editor's word that it couldn't keep a copy once ${next ? "another account is signed in" : "the phone is signed out"}`);
+          await fill(A, "Title", `${mine}, and more`);
+          assert.match(await editorText(A), COULD_NOT_KEEP, "it still says so after more typing");
+          assert.deepEqual(await keptKeys(id), [keptKey(id, ACCOUNT.userId)], `nothing is stored for ${next ? "the new account" : "the signed-out player"}`);
+          assert.equal(await keptRaw(id, ACCOUNT.userId), before, "and the first account's kept change is as it was");
+          assert.equal(await asksToStay(), true, "leaving asks first");
+          assert.deepEqual(await app.errors(), [], "no page errors");
+          await cancel(A);
+        }
+      } finally {
+        release();
+        signedIn = true;
+        named = ACCOUNT;
+        await mark(ACCOUNT.userId);
+      }
+      await reload(id);
+      if (await hasNote(A)) await tap(A, note(A), "Discard changes");
+    });
+
+    await check(CASES[16], async () => {
+      const mine = "Lantern Road (before the phone knows who)";
+      await openSong(id);
+      try {
+        // An older build's mark: signed in, to an account this phone cannot name until the server answers.
+        signedIn = true;
+        named = ACCOUNT;
+        await mark("1");
+        held = [];
+        await reload(id);
+        await openEdit(A);
+        await fill(A, "Title", mine);
+        assert.match(await editorText(A), COULD_NOT_KEEP, "with no account named yet the editor says it couldn't keep a copy");
+        assert.deepEqual(await keptKeys(id), [], "and nothing is stored under any owner");
+        assert.equal(await asksToStay(), true, "leaving asks first");
+        release();
+        await until(`!!${editor(A)} && !${says(A, COULD_NOT_KEEP)}`, "the couldn't-keep line to leave once the account is named");
+        assert.equal(await keptTitle(id, ACCOUNT.userId), mine, "the change is kept for the account");
+        assert.deepEqual(await keptKeys(id), [keptKey(id, ACCOUNT.userId)], "and for nobody else");
+        assert.equal(await asksToStay(), false, "so leaving asks nothing");
+        await cancel(A);
+        assert.deepEqual(await keptKeys(id), [], "Cancel leaves nothing kept");
+        assert.deepEqual(await app.errors(), [], "no page errors");
+      } finally {
+        release();
+        await mark(ACCOUNT.userId);
+      }
+    });
   } catch (error) {
     failed += 1;
     console.log(`FAIL the screen cases could not run: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
@@ -489,6 +777,67 @@ if (site) {
     await s.close();
   }
 }
+
+// No browser: the reader of the stored text, straight from the app's source.
+await check(CODEC_CASE, async () => {
+  const source = await build({ entryPoints: [join(root, "src/editor-draft.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
+  const { parseKept } = (await import(`data:text/javascript;base64,${Buffer.from(source.outputFiles[0].text).toString("base64")}`)) as { parseKept?: (raw: string | null) => unknown };
+  assert.ok(parseKept, "src/editor-draft.ts exports parseKept");
+  let seed = 20261129;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)];
+  const LETTERS = ["a", "Z", "7", " ", "\n", "\t", '"', "\\", "{", "}", "[", "]", ":", ",", "é", "漢", "🎸", "\ud83c", "\u0000", "null", "major"];
+  const text = () => Array.from({ length: Math.floor(random() * 24) }, () => pick(LETTERS)).join("");
+  const FIELDS = ["title", "artist", "keyRoot", "keyMode", "bpm", "timeSignature", "chart", "keyNote"];
+  const NOT_TEXT = [7, null, true, ["major"], { major: "minor" }];
+  const short = (raw: string) => js(raw).slice(0, 200);
+  let texts = 0;
+  const read = (raw: string, what: string) => {
+    texts += 1;
+    try {
+      return parseKept(raw);
+    } catch (error) {
+      return assert.fail(`the reader threw on ${what} (${error instanceof Error ? error.message : String(error)}): ${short(raw)}`);
+    }
+  };
+  /** A whole change: a form of exactly the eight fields, each text, keyMode major or minor, and an `over` that is text. */
+  const whole = (answer: unknown, what: string) => {
+    const { form, over, ...rest } = answer as { form: Record<string, unknown>; over: unknown };
+    assert.deepEqual([Object.keys(rest), Object.keys(form).sort(), typeof over], [[], [...FIELDS].sort(), "string"], `${what}: a form of the eight fields and an over, nothing else`);
+    assert.ok(FIELDS.every((field) => typeof form[field] === "string") && (form.keyMode === "major" || form.keyMode === "minor"), `${what}: every field is text and keyMode is major or minor`);
+  };
+
+  assert.equal(parseKept(null), null, "nothing stored reads as nothing kept");
+  for (let round = 0; round < 200; round += 1) {
+    const kept = { form: Object.fromEntries(FIELDS.map((field) => [field, field === "keyMode" ? pick(["major", "minor"]) : text()])), over: text() };
+    // A whole change reads back as it was typed, and fields the reader does not know are left out.
+    const stored = js({ ...kept, form: { ...kept.form, [`extra ${text()}`]: text() }, [`extra ${text()}`]: pick(NOT_TEXT) });
+    const back = read(stored, `round ${round}, a whole change`);
+    assert.deepEqual(back, kept, `round ${round}: a whole change reads back as it was typed, without the extra fields: ${short(stored)}`);
+    whole(back, `round ${round}, a whole change`);
+    // Each way the text can be wrong reads as nothing kept.
+    const field = pick(FIELDS);
+    const wrong: Record<string, string> = {
+      "cut short": stored.slice(0, Math.floor(random() * stored.length)),
+      [`no ${field}`]: js({ ...kept, form: Object.fromEntries(Object.entries(kept.form).filter(([name]) => name !== field)) }),
+      [`a ${field} that is not text`]: js({ ...kept, form: { ...kept.form, [field]: pick(NOT_TEXT) } }),
+      "a keyMode that is neither major nor minor": js({ ...kept, form: { ...kept.form, keyMode: `${text()}x` } }),
+      "no over": js({ form: kept.form }),
+      "an over that is not text": js({ ...kept, over: pick(NOT_TEXT) }),
+      "a form that is no form": js({ ...kept, form: pick([null, 7, "major", true, [], {}]) }),
+      "no change at all": js(pick([null, 7, "form", true, [], {}])),
+    };
+    for (const [what, raw] of Object.entries(wrong)) assert.equal(read(raw, `round ${round}, ${what}`), null, `round ${round}: ${what} reads as nothing kept: ${short(raw)}`);
+    // One letter changed, and plain noise: the reader may keep it or not, and what it keeps is whole.
+    const spot = Math.floor(random() * stored.length);
+    for (const [what, raw] of [["one letter changed", stored.slice(0, spot) + pick(LETTERS) + stored.slice(spot + 1)], ["noise", text()]]) {
+      const answer = read(raw, `round ${round}, ${what}`);
+      if (answer !== null) whole(answer, `round ${round}, ${what}: ${short(raw)}`);
+    }
+  }
+  assert.equal(texts, 2200, "every made-up text was read");
+});
+
 api.close();
-console.log(failed ? `${failed} failed` : "all passed");
+console.log(failed ?`${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

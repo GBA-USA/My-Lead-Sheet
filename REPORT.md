@@ -15,7 +15,9 @@ STATUS: Done on `cook/leader-drawer` (escalated retry finished it: Impeccable ra
 3. `1b4f70b` docs(leader-drawer): REPORT and VERIFY sections (first attempt).
 4. `2e53a67` polish(stage): drawn icons for ••• and the Order arrows, and a full-tint landing countdown (escalated retry: Impeccable findings, with three check cases).
 5. `06fdf13` docs(leader-drawer): Impeccable run, polish proof and three green rounds on 2e53a67.
-6. The last commit (s2 resume, docs only) records the countdown-tint look and the move of PRODUCT.md/DESIGN.md into `.agent/`, with this HANDOFF in its body.
+6. `5fb6956` docs(leader-drawer): the countdown-tint look and the move of PRODUCT.md/DESIGN.md into `.agent/` (s2 resume).
+7. `1c5aaf0` docs(leader-drawer): Lock stays local state, as in C22.
+8. The last commit (docs only) brings this list up to date, with this HANDOFF in its body. No product or check change after `2e53a67`.
 
 Why the first attempt stopped (exit 7, G1-goal-impossible): its goal judge found that Impeccable never ran (the path jail blocked the shared copy at `C:\Users\guard\cooks\tools\impeccable-4.11.1`) and that the report was not at `C:\Users\order\cooks\reports\`. The retry copied the checksum-verified tool into the worktree's git-excluded `.agent/` (inside the jail, as the brief's setup intends) and ran it from there. `C:\Users\order` does not exist on this laptop and is outside the path jail, so the report copy is at `C:\Users\guard\cooks\reports\REPORT-leader-drawer.md`, the reports folder the jail allows.
 

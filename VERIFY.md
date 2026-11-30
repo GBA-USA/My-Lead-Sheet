@@ -1,4 +1,25 @@
-VERDICT: PENDING (self-check below; the Opus judge writes line 1)
+VERDICT: FAIL
+
+# Opus judge, round 2 (fresh `claude -p --model claude-opus-5-5`, diff plus pass conditions plus check results only), as written
+
+P0 | CLASS=weak-case | scripts/check-save-on-exit.ts:708 | X17 checks only for marks ending at progress 1 and a bpm > 0. The even-pace default storage gives a version without marks meets both, so "drop plan from what Save writes" leaves X17 green (only X20 goes red).
+P1 | CLASS=broken-pass-condition | scripts/check-song-start.ts, scripts/check-song-info.ts, scripts/check-view-pill.ts | Must exit 0; S9, I10/I12/I17 and V5 exit 1 on HEAD and pass on base src.
+P1 | CLASS=broken-pass-condition | scripts/check-save-model.ts | Exits 1. It holds the table's "Revert on a full phone" and "pick on a full phone" re-aims, which no green check carries.
+P1 | CLASS=mutation-not-red | src/version-exit.css:73 | X16b "hard-code a grey fill" is ALL GREEN; the table says X16 must go red.
+P2 | CLASS=stale-evidence | check-teach, check-learned, check-heard, check-teach-screen, check-ux-metronome-sheet, check-ux-theme-sweep, check-storage | Last shown before dc0944f. (Cook: rerun on HEAD after round 2; all seven exit 0.)
+P2 | CLASS=stale-evidence | scripts/check-ux-sheet-controls-save.ts:15 | Only a temp copy with line 15 changed has been run.
+P2 | CLASS=mutation-placement | src/song-version.ts | X18 first went ALL GREEN in `loadSongVersions`; it went red only after being moved to the `useStored` path (X18b).
+Nits:
+P3 | src/App.tsx:407 | Two elements on one line, and VersionExit re-exported through teach.tsx, to keep G3's count.
+P3 | src/teach.css | Dead styles for .song-save, .revert-btn, .save-btn, .song-line-error and the Save as .teach-sheet.
+P3 | scripts/check-teach.ts:66,238,346 | Edits beyond the named lines (fake-dom listeners; `!saveButton()` to `!drafted()`), not listed in the report.
+P3 | scripts/check-ux-sheet-controls-save.ts:262 | A Keep case's assertion was changed (forced).
+P3 | scripts/check-teach-screen.ts:94 | A kept chip line changed from "V1 ▾" to "My version ▾".
+P3 | scripts/check-ux-theme-sweep.ts:584 | The `opened` predicate sets location.hash.
+P3 | src/version-exit.tsx:23 | Focus is not returned to the page when the question closes.
+P3 | scripts/check-save-on-exit.ts | "Byte-unchanged from 7045a3d" is stale: dc0944f added the "X16 focus kept" case.
+
+Cook's note: the brief allows two fix passes, and both are used. The P0 and the X16b P1 need a case edited after commit 1, which the brief forbids ("write QUESTIONS.md, commit it, and stop"). The red-check P1s need CoS. So the cook stops here: BLOCKED, not pushed.
 
 # p3-save-on-exit self-check (cook, pass 2, after judge round 1)
 

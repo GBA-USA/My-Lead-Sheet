@@ -142,15 +142,6 @@ const stored = (key: string) => evaluate<string | null>(`localStorage.getItem(${
 const VERSIONS = `leadSheetsScrollVersions.${CHAIN_BREAKER}`;
 const DRAFT = `leadSheetsSongDraft.${CHAIN_BREAKER}`;
 const REF = `local/${CHAIN_BREAKER}` as const;
-const REFUSAL = "Couldn't save. Free some space and try again.";
-const FULL_FOR_VERSIONS = `(() => {
-  const real = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key, value) {
-    if (String(key).startsWith("leadSheetsScrollVersions")) throw new DOMException("full", "QuotaExceededError");
-    return real.call(this, key, value);
-  };
-})()`;
-const alerts = () => evaluate<string>(`[...document.querySelectorAll("[role=alert]")].filter((el) => el.getClientRects().length > 0).map((el) => el.textContent.trim()).join(" | ")`);
 /** Copies the phone's stored drafts into the node store, so `loadDraft` reads what the phone holds whatever the key shape. Returns their keys. */
 async function phoneDrafts() {
   const entries = await evaluate<[string, string][]>(`Object.entries(localStorage).filter(([key]) => key.startsWith("leadSheetsSongDraft"))`);
@@ -189,16 +180,12 @@ async function go(hash: string) {
   await settle(400);
 }
 const width = async (pixels: number) => site.send("Emulation.setDeviceMetricsOverride", { width: pixels, height: pixels < 600 ? 844 : 800, deviceScaleFactor: 2, mobile: pixels < 600 });
-async function saveAs(name: string) {
-  await tap("Save", HEADER);
-  await tap("Save as…");
-  await until(`!!${DIALOG}?.querySelector("input[aria-label='Version name']")`, "the Save as name field");
-  await evaluate(`(() => {
-    const input = ${DIALOG}.querySelector("input[aria-label='Version name']");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${js(name)});
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  })()`);
-  await tap("Save", DIALOG);
+const QUESTION = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Save this as your version?")`;
+const asked = () => evaluate<boolean>(`!!${QUESTION}`);
+async function leaveAndAnswer(answer: "Save" | "Don't save", to = "#/songs") {
+  await go(to);
+  await until(`!!${QUESTION}`, "the question after leaving the song");
+  await tap(answer, QUESTION);
 }
 async function openChooser() {
   await tap("Scroll settings", CONTROLS);
@@ -228,87 +215,17 @@ try {
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
 
-  await test("a song with no changes shows no Save and no Revert", async () => {
-    const { loadDraft } = needModel();
-    await freshPhone();
-    expect(!(await saveShown()) && !(await revertShown()), "Save or Revert shows on an untouched song");
-    expect(loadDraft(null, `local/${CHAIN_BREAKER}`) === null && (await stored(DRAFT)) === null, "an untouched song has a stored draft");
-    await tap("Chords", `document.querySelector("[role=radiogroup][aria-label='Chord view']")`);
-    expect(!(await saveShown()), "tapping the notation already chosen shows Save");
-  });
-
-  await test("transposing shows Save and Revert, Revert returns the key and hides both", async () => {
-    await freshPhone();
-    const original = await keyName();
-    await tap("Transpose up", CONTROLS);
-    expect((await keyName()) !== original, `the key still reads ${original} after Transpose up`);
-    expect((await saveShown()) && (await revertShown()), "Save and Revert do not both show after transposing");
-    await tap("Revert", HEADER);
-    expect((await keyName()) === original, `Revert left the key at ${await keyName()}, not ${original}`);
-    expect(!(await saveShown()) && !(await revertShown()), "Save or Revert still shows after Revert");
-    expect((await stored(DRAFT)) === null, "Revert left a draft stored");
-  });
-
-  await test("Save as with a name makes a version, selects it, shows the chip, and hides Save", async () => {
-    await freshPhone();
-    expect((await chip()) === "", "a chip shows before any version exists");
-    await tap("Transpose up", CONTROLS);
-    await tap("Save", HEADER);
-    expect(await has("Save to this version"), "the Save menu has no Save to this version row");
-    expect(await evaluate<boolean>(`!!${buttonIn("document", "Save to this version")}?.disabled`), "Save to this version is on with no version yet");
-    await tap("Save as…");
-    const offered = await evaluate<string>(`${DIALOG}?.querySelector("input[aria-label='Version name']")?.value ?? ""`);
-    expect(offered === "V1", `the name field offers ${offered}, not V1`);
-    await tap("Cancel", DIALOG);
-    await saveAs("Low set");
-    const { loadSongVersions } = needModel();
-    store.clear();
-    store.set(VERSIONS, (await stored(VERSIONS)) ?? "");
-    const saved = loadSongVersions(`local/${CHAIN_BREAKER}`);
-    expect(saved.versions.length === 1 && saved.versions[0].name === "Low set" && saved.versions[0].semitones === 1 && saved.selected === 0, `stored ${js(saved)}`);
-    expect((await chip()) === "Low set ▾", `the chip reads ${await chip()}`);
-    expect(!(await saveShown()) && !(await revertShown()), "Save or Revert still shows after Save as");
-  });
-
-  await test("a second change then Save to this version writes it and the chip name is unchanged", async () => {
-    await tap("Transpose up", CONTROLS);
-    expect(await saveShown(), "a second change does not show Save");
-    await tap("Save", HEADER);
-    await tap("Save to this version");
-    const { loadSongVersions } = needModel();
-    store.set(VERSIONS, (await stored(VERSIONS)) ?? "");
-    const saved = loadSongVersions(`local/${CHAIN_BREAKER}`);
-    expect(saved.versions.length === 1 && saved.versions[0].semitones === 2, `stored ${js(saved.versions)}`);
-    expect((await chip()) === "Low set ▾", `the chip reads ${await chip()}`);
-    expect(!(await saveShown()), "Save still shows after Save to this version");
-  });
-
-  await test("the draft persists across leaving the song and reload, and Save shows again", async () => {
+  await test("Delete on the only version hides the chip", async () => {
     await freshPhone();
     await tap("Transpose up", CONTROLS);
-    await tap("Transpose up", CONTROLS);
-    const moved = await keyName();
-    await go("#/songs");
+    await leaveAndAnswer("Save");
     await go(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === moved && (await saveShown()), `after leaving, the key reads ${await keyName()} (want ${moved}) and Save shows: ${await saveShown()}`);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === moved && (await saveShown()) && (await revertShown()), `after a reload, the key reads ${await keyName()} and Save shows: ${await saveShown()}`);
-  });
-
-  await test("Delete on the only version hides the chip and Revert goes to the defaults", async () => {
-    await freshPhone();
-    const original = await keyName();
-    await tap("Transpose up", CONTROLS);
-    await saveAs("Only");
-    await tap("Only ▾", HEADER);
-    await tap("Delete Only…");
+    await tap("My version ▾", HEADER);
+    await tap("Delete My version…");
     await tap("Delete", HEADER);
     expect((await chip()) === "", `the chip still reads ${await chip()}`);
     const left = JSON.parse((await stored(VERSIONS)) ?? "{}");
     expect((left.versions ?? []).length === 0, `versions are still stored: ${js(left)}`);
-    await tap("Transpose down", CONTROLS);
-    await tap("Revert", HEADER);
-    expect((await keyName()) === original && !(await saveShown()), `Revert went to ${await keyName()}, not the song's ${original}`);
   });
 
   await test("old `leadSheetsScrollVersions` rows load as versions and still scroll", async () => {
@@ -342,10 +259,10 @@ try {
     expect(await heardRow(), "an old version's heard bars, a not-sure bar included, draw no Heard row");
     const draft = { semitones: 0, bpm: null, scrollPercent: 100, notation: "chords", plan: { bpm: LEARNED.bpm, marks: LEARNED.marks }, learned: oldHeard };
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
-    const opened = { save: await saveShown(), heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`) };
-    expect(opened.save && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open with Save and play its Heard row: ${js(opened)}`);
+    const opened = { save: (await stored(DRAFT)) !== null, heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`) };
+    expect(opened.save && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open with its draft kept and play its Heard row: ${js(opened)}`);
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
-    await saveAs("Old draft");
+    await leaveAndAnswer("Save");
     const kept = JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[0]?.learned?.sections?.[0]?.heard;
     expect(js(kept) === js(["C", null]), `Save of the old draft stored heard bars ${js(kept)}, not the names a build from before colors reads`);
   });
@@ -355,9 +272,11 @@ try {
     store.clear();
     const ref = `local/${CHAIN_BREAKER}` as const;
     await freshPhone();
+    const original = await keyName();
     await tap("Transpose up", CONTROLS);
     await tap("Transpose up", CONTROLS);
     await tap("Transpose up", CONTROLS);
+    const moved = await keyName();
     const mine = await stored(DRAFT);
     store.set(DRAFT, mine ?? "");
     const draft = loadDraft(null, ref);
@@ -368,25 +287,13 @@ try {
     saveDraft("user-b", ref, draft);
     await putDrafts();
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect(!(await saveShown()), "a signed-out phone shows another account's draft");
+    expect((await keyName()) === original, `a signed-out phone shows another account's draft (${await keyName()}, not ${original})`);
     await evaluate(`localStorage.setItem(${js(DRAFT)}, ${js(mine)})`);
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect(await saveShown(), "the signed-out draft is gone");
+    expect((await keyName()) === moved && (await stored(DRAFT)) !== null, `the signed-out draft is gone (${await keyName()}, not ${moved})`);
   });
 
-  await test("a full storage on Save shows Couldn't save. Free some space and try again. and the draft stays", async () => {
-    await freshPhone();
-    await tap("Transpose up", CONTROLS);
-    await evaluate(FULL_FOR_VERSIONS);
-    await saveAs("Full");
-    const shown = await alerts();
-    expect(shown.includes(REFUSAL), `the alert reads ${js(shown)}`);
-    await evaluate(`${buttonIn(DIALOG, "Cancel")}?.click()`);
-    await settle();
-    expect((await saveShown()) && (await stored(DRAFT)) !== null && (await stored(VERSIONS)) === null, "the draft did not stay after a refused Save");
-  });
-
-  await test("a take's Done and a learn review's Save land in the draft, not in storage, until the header Save", async () => {
+  await test("a take's Done and a learn review's Save land in the draft, not in storage, until Save in the question", async () => {
     await freshPhone();
     await openChooser();
     await tap("Learn by user", DIALOG);
@@ -394,10 +301,10 @@ try {
     await settle(1200);
     await tap("Done", `document.querySelector(".teach-bar")`);
     expect((await stored(VERSIONS)) === null, "Done stored a version");
-    expect((await saveShown()) && !(await evaluate<boolean>(`!!${DIALOG}`)), "Done opened a sheet or did not show Save");
-    await saveAs("Taught");
+    expect((await stored(DRAFT)) !== null && !(await evaluate<boolean>(`!!${DIALOG}`)), "Done opened a sheet or left no draft");
+    await leaveAndAnswer("Save");
     const taught = JSON.parse((await stored(VERSIONS)) ?? "{}");
-    expect(taught.versions?.[0]?.name === "Taught" && (taught.versions?.[0]?.marks?.length ?? 0) >= 2, `the header Save stored ${js(taught)}`);
+    expect(taught.versions?.[0]?.name === "My version" && (taught.versions?.[0]?.marks?.length ?? 0) >= 2, `Save in the question stored ${js(taught)}`);
 
     await freshPhone(`#/song/${CHAIN_BREAKER}`);
     await openChooser();
@@ -414,13 +321,13 @@ try {
     await until(`!!document.querySelector(".learn-sections")`, "the Review");
     await tap("Save", `document.querySelector(".learn")`);
     expect((await stored(VERSIONS)) === null && (await stored(`leadSheetsSongData.${CHAIN_BREAKER}`)) === null, "the review's Save stored something");
-    expect((await saveShown()) && !(await evaluate<boolean>(`!!document.querySelector(".learn")`)), "the review's Save left the sheet open or did not show Save");
-    await saveAs("Heard");
+    expect((await stored(DRAFT)) !== null && !(await evaluate<boolean>(`!!document.querySelector(".learn")`)), "the review's Save left the sheet open or left no draft");
+    await leaveAndAnswer("Save");
     const heard = JSON.parse((await stored(VERSIONS)) ?? "{}");
-    expect(heard.versions?.[0]?.name === "Heard" && !!heard.versions?.[0]?.learned, `the header Save stored ${js(heard)}`);
+    expect(heard.versions?.[0]?.name === "My version" && !!heard.versions?.[0]?.learned, `Save in the question stored ${js(heard)}`);
   });
 
-  await test("changing the metronome bpm, the scroll speed or Notes | Nashville shows Save, and Save as keeps all three in the new version", async () => {
+  await test("changing the metronome bpm, the scroll speed or Notes | Nashville is applied and lands in the draft, and Save in the question keeps all three in the new version", async () => {
     await freshPhone();
     const inMetronome = async <T>(run: () => Promise<T>) => {
       await evaluate(`document.querySelector(".controls .metronome-pill").click()`);
@@ -439,17 +346,19 @@ try {
     };
     const notation = () => evaluate<string>(`document.querySelector("[role=radiogroup][aria-label='Chord view'] [aria-checked=true]")?.textContent ?? ""`);
     const start = { bpm: await bpm(), percent: await percent(), notation: await notation() };
+    const draftNow = async () => JSON.parse((await stored(DRAFT)) ?? "null") as { bpm: number | null; scrollPercent: number; notation: string } | null;
     await inMetronome(() => tap("Faster metronome", DIALOG));
-    expect(await saveShown(), "a metronome change does not show Save");
-    await tap("Revert", HEADER);
+    const metronome = await draftNow();
+    expect(metronome !== null && String(metronome.bpm) !== start.bpm && (await bpm()) === String(metronome.bpm), `a metronome change is not applied or not in the draft: ${js(metronome)}`);
     await tap("Scroll settings", CONTROLS);
     await tap("Scroll faster", DIALOG);
     await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
     await settle();
-    expect(await saveShown(), "a scroll speed change does not show Save");
-    await tap("Revert", HEADER);
+    const scroll = await draftNow();
+    expect(scroll !== null && scroll.scrollPercent !== metronome?.scrollPercent && (await percent()) !== start.percent, `a scroll speed change is not applied or not in the draft: ${js(scroll)}`);
     await tap("Nashville", CONTROLS);
-    expect(await saveShown(), "Notes | Nashville does not show Save");
+    const nashville = await draftNow();
+    expect(nashville?.notation === "nashville" && (await notation()) !== start.notation, `Notes | Nashville is not applied or not in the draft: ${js(nashville)}`);
     await inMetronome(() => tap("Faster metronome", DIALOG));
     await tap("Scroll settings", CONTROLS);
     await tap("Scroll faster", DIALOG);
@@ -457,15 +366,16 @@ try {
     await settle();
     const changed = { bpm: await bpm(), percent: await percent(), notation: await notation() };
     expect(changed.bpm !== start.bpm && changed.percent !== start.percent && changed.notation !== start.notation, `not all three changed: ${js({ start, changed })}`);
-    await saveAs("Gig set");
-    await tap("Gig set ▾", HEADER);
+    await leaveAndAnswer("Save");
+    await go(`#/song/${CHAIN_BREAKER}`);
+    await tap("My version ▾", HEADER);
     await tap("Default (even pace)");
     const back = { bpm: await bpm(), percent: await percent(), notation: await notation() };
     expect(js(back) === js(start), `Default shows ${js(back)}, not ${js(start)}`);
     await tap("Default ▾", HEADER);
-    await tap("Gig set");
+    await tap("My version");
     const again = { bpm: await bpm(), percent: await percent(), notation: await notation() };
-    expect(js(again) === js(changed) && !(await saveShown()), `picking Gig set shows ${js(again)}, not ${js(changed)}`);
+    expect(js(again) === js(changed) && (await stored(DRAFT)) === null, `picking My version shows ${js(again)}, not ${js(changed)}`);
   });
 
   for (const pixels of WIDTHS) {
@@ -617,12 +527,12 @@ try {
       expect(chordAnchors([first.row])[0] === chordAnchors([{ chords: line.chords!, lyrics: line.lyrics }])[0], `the first chord moved off its syllable: ${chordAnchors([first.row])[0]}`);
     });
 
-    await test(`Save, Revert and the chip are 48 px and never cover the title${at}`, async () => {
+    await test(`the chip is 48 px and never covers the title${at}`, async () => {
       await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [{ ...SUNDAY, name: "Sunday morning gig take with the whole band" }], selected: 0 }))})`);
       await tap("Transpose up", CONTROLS);
       const found = await boxes(".shell-header .song-line button");
       const named = found.map((box) => box.name).join(" | ");
-      expect(found.length === 3 && found.every((box) => box.h >= 47.5 && box.w >= 47.5), `Save, Revert and the chip measure ${js(found.map((box) => `${box.name.slice(0, 12)} ${Math.round(box.w)}x${Math.round(box.h)}`))}`);
+      expect(found.length === 1 && found.every((box) => box.h >= 47.5 && box.w >= 47.5), `the chip measures ${js(found.map((box) => `${box.name.slice(0, 12)} ${Math.round(box.w)}x${Math.round(box.h)}`))}`);
       expect(found.every((box) => box.x >= 0 && box.x + box.w <= pixels), `a header button runs off the screen: ${named}`);
       const titles = await evaluate<string[]>(`[".shell-header .shell-title", ".sheet .sheet-name"].filter((selector) => {
         const el = document.querySelector(selector);
@@ -673,7 +583,7 @@ try {
     await noSignal(true);
     try {
       await load(`#/song/${CHAIN_BREAKER}`);
-      expect((await keyName()) === moved && (await saveShown()), `with no signal the song opens in ${await keyName()}, not the account's draft ${moved}, and Save shows: ${await saveShown()}`);
+      expect((await keyName()) === moved && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `with no signal the song opens in ${await keyName()}, not the account's draft ${moved}, and the account's draft is stored: ${(await stored(`${DRAFT}.${sam.userId}`)) !== null}`);
       await tap("Transpose down", CONTROLS);
       const keys = await phoneDrafts();
       const { loadDraft } = needModel();
@@ -689,8 +599,10 @@ try {
       await freshPhone(`#/song/${CHAIN_BREAKER}`, signedIn);
       const original = await keyName();
       await tap("Transpose up", CONTROLS);
-      expect((await keyName()) !== original && (await saveShown()), `with no signal Transpose up left ${await keyName()} and Save shows: ${await saveShown()}`);
+      expect((await keyName()) !== original, `with no signal Transpose up left ${await keyName()}`);
       expect((await stored(DRAFT)) === null, `with no account to name, the change was stored as ${await stored(DRAFT)}`);
+      await go("#/songs");
+      expect(await asked(), "with no account to name, leaving the changed song does not ask, so the change was not kept");
     } finally {
       await noSignal(false);
     }
@@ -722,13 +634,13 @@ try {
       if (moved === original || (await stored("leadSheetsSignedIn")) !== "1") throw new Failed(`the account answered before the change (mark ${await stored("leadSheetsSignedIn")}, key ${moved})`);
       await until(`localStorage.getItem("leadSheetsSignedIn") === ${js(sam.userId)}`, "the account to answer", 10000);
       await settle(400);
-      expect((await keyName()) === moved && (await saveShown()), `once the account answered the key reads ${await keyName()}, not the change ${moved}, and Save shows: ${await saveShown()}`);
+      expect((await keyName()) === moved && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `once the account answered the key reads ${await keyName()}, not the change ${moved}, and the account's draft is stored: ${(await stored(`${DRAFT}.${sam.userId}`)) !== null}`);
       await phoneDrafts();
       const { loadDraft } = needModel();
       expect(loadDraft(sam.userId, REF)?.semitones === 1 && loadDraft(null, REF) === null, `the change is stored as ${js(loadDraft(sam.userId, REF))} for the account and ${js(loadDraft(null, REF))} signed out`);
       await load(`#/song/${CHAIN_BREAKER}`);
       await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer after a reload", 10000);
-      expect((await keyName()) === moved && (await saveShown()), `after a reload the key reads ${await keyName()}, not the change ${moved}`);
+      expect((await keyName()) === moved && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `after a reload the key reads ${await keyName()}, not the change ${moved}`);
     } finally {
       apiBase = base;
       slow.close();

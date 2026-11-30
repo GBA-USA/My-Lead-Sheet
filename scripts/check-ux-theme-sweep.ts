@@ -276,6 +276,7 @@ const button = (text: string, scope = "document") => `[...(${scope}?.querySelect
 /** The `check:screens` route list as that check writes it. */
 const SCREEN_ROUTES = ["#/songs", "#/setlists", "#/bands", `#/song/${seed.songs[0].id}`, "#/song/999", `#/live/${firstSetlist.id}/0`, `#/live/${firstSetlist.id}/99`, "#/live/77/0", "#/live/404/0", "#/settings", "#/band/band_x", "#/band/band_x/plan/gig_x?setlist=set_x", "#/gig/band_x/gig_x", "#/gig/band_x/gig_x/0", "#/messages", "#/messages/dm_x"];
 const SONG = `#/song/${seed.songs[0].id}`;
+const QUESTION = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent === "Save this as your version?")`;
 
 let apiBase = "";
 const site = await openSite(root, "check-ux-theme-sweep", () => apiBase, ["--autoplay-policy=no-user-gesture-required"]);
@@ -386,7 +387,8 @@ try {
     await setWidth(390);
     if (save) {
       await site.evaluate(`document.querySelector("[aria-label='Transpose up']").click()`);
-      await app.until(`!!document.querySelector(".save-btn") && !!document.querySelector(".revert-btn")`, "Save and Revert after a change", 10000);
+      await site.evaluate(`location.hash = "#/songs"`);
+      await app.until(`!!${QUESTION}`, "the question after leaving a changed song", 10000);
     }
     await site.evaluate(`(() => {
       const style = document.createElement("style");
@@ -413,7 +415,7 @@ try {
       document.body.append(probe);
     })()`);
     const groups = save
-      ? [{ name: "Save", pairs: `(() => { const save = document.querySelector(".save-btn"); const others = [...save.closest(".song-line, .song-save, header").querySelectorAll("button, .version-chip")].filter((el) => el !== save && !save.contains(el) && el.checkVisibility()); return others.map((other) => [save, other]); })()`, bg: `document.querySelector(".save-btn").parentElement` }]
+      ? [{ name: "Save", pairs: `(() => { const save = ${button("Save", QUESTION)}; const others = [...${QUESTION}.querySelectorAll("button")].filter((el) => el !== save && el.checkVisibility()); return others.map((other) => [save, other]); })()`, bg: `(${button("Save", QUESTION)}).parentElement` }]
       : [
           { name: "chord bands", pairs: `(() => { const cells = [...document.querySelectorAll("#u8-probe .u8-bands span")]; const out = []; for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) out.push([cells[a], cells[b]]); return out; })()`, bg: `document.querySelector("#u8-probe .u8-bands")` },
           { name: "amber face", pairs: `[[...document.querySelectorAll("#u8-probe .u8-faces button")]]`, bg: `document.querySelector("#u8-probe .u8-faces")` },
@@ -579,7 +581,7 @@ try {
     { name: "New band sheet", hash: "#/bands", ready: `!!${button("+ New band")}`, tap: button("+ New band"), opened: `!!document.querySelector(".bands-sheet")` },
     { name: "signed in song", hash: SONG, ready: `!!document.querySelector(".sheet")`, kind: "song" },
     { name: "Send sheet", hash: SONG, ready: `!!document.querySelector(".send-btn")`, tap: `document.querySelector(".send-btn")`, opened: `!!document.querySelector(".send-song-sheet")` },
-    { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `!!document.querySelector(".save-btn")` },
+    { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `location.hash === ${js(SONG)} ? ((location.hash = "#/songs"), false) : !!${QUESTION}` },
     ...["Songs", "Setlists", "Chat", "Gigs", "Members"].map(sectionStop),
     { name: "band status panel", hash: `#/band/${bandId}`, ready: `${bandReady} && !!document.querySelector(".band-status-face")`, tap: `document.querySelector(".band-status-face")`, opened: `!!document.querySelector(".band-status-sheet")` },
     { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: button("Show as QR", bandPage), opened: `${bandPage}?.dataset.view === "invite"` },

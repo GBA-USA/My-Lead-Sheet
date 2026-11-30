@@ -699,6 +699,7 @@ try {
             const [left, right, top, bottom] = fit.button;
             assert.ok(fit.label[0] >= left - 0.5 && fit.label[1] <= right + 0.5 && fit.label[2] >= top - 0.5 && fit.label[3] <= bottom + 0.5, `the label sits inside its button: ${where}`);
             assert.ok(right <= fit.send[0] + 0.5 && fit.label[1] <= fit.send[0] - 0.5, `the label ends left of Send: ${where}`);
+            assert.ok(right - left >= 48 && bottom - top >= 48, `the speed button is at least 48 x 48: ${where}`);
           }
         }
       }

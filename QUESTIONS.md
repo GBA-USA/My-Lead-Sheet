@@ -4,12 +4,13 @@
 4, 7 and 9 (Nov 27)" paragraph wins over the brief's older body text. Recorded in DECISIONS.md. How this cook applied it:
 
 - **Rules 2 and 5: a hold, the menu key, Shift+F10 and Android's long-press menu open the one Settings panel at its
-  Metronome group.** Focus lands on the group's first switch (Metronome sound), scrolled into view. Close is the same
+  Metronome group.** Focus lands on the group's first switch (Metronome sound), scrolled to sit just below the panel's header (M19). Close is the same
   step back as the door's. The song has no Metronome sound, Beat dot or Dot sync row anywhere, and no area named
   "Metronome" other than Settings' group (M6, M7, M8, M15, M17, M18).
   **Scope allowance used (named in the ruling):** `src/settings.tsx` gained `openSettings(group)` (the door now calls
   it too, so `pushed` is set the same way) and `METRONOME_GROUP`; the panel's mount effect focuses inside the group
-  whose heading matches. `src/App.tsx` is unchanged. `src/controls.tsx` reaches `openSettings` by a dynamic `import()`,
+  whose heading matches, and scrolls the panel so that group sits just below the panel's sticky header with its own
+  top margin (M19; `scrollIntoView` had put the heading under the header). `src/App.tsx` is unchanged. `src/controls.tsx` reaches `openSettings` by a dynamic `import()`,
   because `settings.tsx` → `personal-settings.tsx` → `controls.tsx` is a cycle and a static import broke the app at
   load (a TDZ ReferenceError, seen in `.verify-logs/s3/probe-load.ts`).
 - **Rule 9 and the icon map ("BPM stays a stepper next to it"): met one tap away, not inline.** Beside the icon, the
@@ -17,7 +18,7 @@
   the Tempo sheet: the app's one − value + stepper (`.step`, the same buttons as Transpose). A song with no tempo has no
   speed button; a tap on the icon opens the same sheet at the speed field (M10). The full stepper cannot sit inline in
   row 2 at 360 px: measured at 360 x 740 with the metronome running, row 2 is 336 px wide and holds Scroll 118 px, the
-  caret 48 px and the icon with its bpm 109 px with two 8 px gaps, so 45 px are free, and the stepper is 223.5 px. Inline
+  caret 48 px, the icon 50 px and the bpm button 61 px with three 8 px gaps, so 35 px are free (shots probe.txt), and the stepper is 223.5 px. Inline
   it would need a third row (rule 7). M12 keeps row 2 on one line at 360 and 390 px in every state.
   **Asking Brian:** is one tap from the bpm to its − value + stepper acceptable, or should a later cook make room in row
   2 (the Scroll pill's words, rule 1)?

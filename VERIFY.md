@@ -12,6 +12,9 @@ Assumed wrong and looked for these, on the head that carries the ruling:
   or theme changed by the lift's click. Mutants M15a/M15b rerun on this head.
 - Judge pass 1 P2 (test gap): M16 two fast taps, M17 a second finger during a hold; mutants M17a/b/c rerun.
 - Judge pass 1 P3 (echo guard): M18 menu key right after Close opens Settings again; mutant M18a rerun.
+- Settings at its Metronome group must be readable where it lands: the 360 px shot showed the group's heading and
+  first row under the panel's sticky header (`scrollIntoView` start). M19 (new, red at baa2245: heading top 0.0, header
+  bottom 64.0) holds at 360 and 390 px; 5d7b18a scrolls the panel so the group sits below the header with its margin.
 - A static import of `./settings` from `src/controls.tsx` is a module cycle (`settings` → `personal-settings` →
   `controls`) and broke the app at load with a TDZ ReferenceError (seen with `.verify-logs/s3/probe-load.ts`); the hold
   reaches it through `import()`, after load. Every check that loads the app exercises this.
@@ -21,7 +24,7 @@ Assumed wrong and looked for these, on the head that carries the ruling:
 
 Nits:
 - P3 | CLASS=owner-decision | src/controls.tsx:394 | the − value + stepper is one tap from the bpm beside the icon, not
-  inline in row 2 (measured 45 px free against 223.5 px). QUESTIONS.md top entry asks Brian.
+  inline in row 2 (measured 35 px free against 223.5 px while running). QUESTIONS.md top entry asks Brian.
 - P3 | CLASS=hidden-name | src/metronome-view.tsx:416 | the nudge's offset readout keeps the accessible name "Dot sync
   offset" (check-metronome.ts:413 and :453 read it); nothing on screen says Dot sync.
 

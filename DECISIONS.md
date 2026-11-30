@@ -18,7 +18,7 @@ Metronome group. M6, M7 and M8 move to the new target with the reason "brief cha
   is a module cycle that broke the app at load). The bpm is its own button beside the icon whenever the song has a tempo;
   a tap opens the Tempo sheet (− value + and, when Dot sync needs it, Dot earlier / Dot later). The sheet's heading is
   "Tempo", not "Metronome", and it shows no "Dot sync" word.
-- Inline − value + beside the icon does not fit row 2 at 360 px (45 px free, stepper 223.5 px); rule 7 kept, the
+- Inline − value + beside the icon does not fit row 2 at 360 px (35 px free while running, stepper 223.5 px); rule 7 kept, the
   stepper is one tap from the bpm. Asked in QUESTIONS.md.
 - Cases moved to the new target (edits table in the report): M6, M7, M8 as ruled; M15, M17, M18 (added in fix pass 1,
   same hold path) and M16 (also asserts no Settings opens); the `text()` helper reads the bpm beside the icon while the

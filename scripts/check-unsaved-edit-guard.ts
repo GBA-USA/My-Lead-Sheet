@@ -53,6 +53,7 @@ const CASES = [
   "15. the account changes while Edit is open (to another account, and to signed out): the editor says it couldn't keep a copy, leaving asks first, and the change is never stored for the new account or the signed-out player",
   "16. Edit opened before the phone can name its account: the editor says it couldn't keep a copy and leaving asks first; once the account is named the change is kept for it and leaving asks nothing",
   "18. tab B stays on the song page while tab A edits: with no reload of B, its note leaves when A cancels, comes when A's next change is kept, and leaves when A saves",
+  "19. P2-1: the note is on screen and Scroll is on, at 360, 390, 768 and 1280 px: Scroll slower, the speed readout, Scroll faster, Keep editing and Discard changes are each the top element at their center, and a real tap on Scroll slower and on the readout changes the speed and keeps the unsaved change",
 ];
 const CODEC_CASE =
   "17. the stored text of an unsaved change: 2,200 seeded made-up texts (whole ones with odd letters and extra fields, and the same cut short, with a field gone or of the wrong type, a bad keyMode, one letter changed, and noise) never make the reader throw, and it answers nothing kept or a whole change";
@@ -818,6 +819,88 @@ if (site) {
         assert.deepEqual(await app.errors(), [], "no page errors in tab A");
       } finally {
         await closeB();
+      }
+    });
+
+    await check(CASES[18], async () => {
+      const mine = "Lantern Road (kept while it scrolls)";
+      const scrollOn = `!!document.querySelector(".scroll-speed")`;
+      const pill = `document.querySelector(".scroll-pill")`;
+      const readout = () => s.evaluate<string>(`document.querySelector(".scroll-speed .speed-readout")?.textContent ?? ""`);
+      /** A real tap: the browser's own press and release at a point, so it lands on whatever is on top there. */
+      const tapAt = async (x: number, y: number) => {
+        for (const type of ["mousePressed", "mouseReleased"]) await s.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+        await settle(200);
+      };
+      /** The center of a button, found by its aria-label or its words, and what is on top there. */
+      const probe = (scope: string, name: string) =>
+        s.evaluate<{ x: number; y: number; top: string } | null>(`(() => {
+          const el = [...(${scope}?.querySelectorAll("button") ?? [])].find((b) => (b.getAttribute("aria-label") ?? b.textContent.trim()) === ${js(name)});
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          const x = r.left + r.width / 2, y = r.top + r.height / 2;
+          const hit = document.elementFromPoint(x, y);
+          const top = hit === el || el.contains(hit) ? "" : hit ? hit.tagName + (hit.className ? "." + String(hit.className).split(" ").join(".") : "") + " '" + (hit.getAttribute("aria-label") ?? hit.textContent.trim()).slice(0, 40) + "'" : "nothing";
+          return { x, y, top };
+        })()`);
+      await openSong(id);
+      await openEdit(A);
+      await fill(A, "Title", mine);
+      await reload(id);
+      try {
+        assert.ok(await hasNote(A), "after a reload the song page says the change isn't saved");
+        await s.evaluate(`${pill}.click()`);
+        await until(scrollOn, "Scroll speed, once Scroll is on");
+        const WIDTHS = [360, 390, 768, 1280];
+        const screen = async (width: number) => {
+          await s.send("Emulation.setDeviceMetricsOverride", { width, height: HEIGHT, deviceScaleFactor: 2, mobile: width <= 768 });
+          await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+        };
+        const problems: string[] = [];
+        // First only look, at every width, so one width's tap cannot hide what covers another's.
+        for (const width of WIDTHS) {
+          await screen(width);
+          for (const [scope, name] of [
+            [`document.querySelector(".scroll-speed")`, "Scroll slower"],
+            [`document.querySelector(".scroll-speed")`, "Speed 100%. Tap for 100%."],
+            [`document.querySelector(".scroll-speed")`, "Scroll faster"],
+            [note(A), "Keep editing"],
+            [note(A), "Discard changes"],
+          ]) {
+            const at = await probe(scope, name);
+            if (!at) problems.push(`${width} px: no ${name} button`);
+            else if (at.top) problems.push(`${width} px: ${name} is covered, top element ${at.top}`);
+          }
+        }
+        const looked = problems.length;
+        for (const width of WIDTHS) {
+          await screen(width);
+          // Real taps where a thumb reaches for Scroll slower, then the readout: the speed moves and the change stays kept.
+          const slower = await probe(`document.querySelector(".scroll-speed")`, "Scroll slower");
+          if (slower) {
+            await tapAt(slower.x, slower.y);
+            const after = await readout();
+            if (after !== "95%") problems.push(`${width} px: a tap on Scroll slower left the speed at ${after || "nothing"}, not 95%`);
+          }
+          const reset = await probe(`document.querySelector(".scroll-speed")`, `Speed ${(await readout()).replace("%", "")}%. Tap for 100%.`);
+          if (reset) {
+            await tapAt(reset.x, reset.y);
+            const after = await readout();
+            if (after !== "100%") problems.push(`${width} px: a tap on the speed readout left the speed at ${after || "nothing"}, not 100%`);
+          }
+          if (!(await s.evaluate<boolean>(scrollOn))) problems.push(`${width} px: Scroll went off`);
+          if (!(await hasNote(A))) problems.push(`${width} px: the note is gone`);
+          if ((await keptTitle(id, ACCOUNT.userId)) !== mine) problems.push(`${width} px: the unsaved change is no longer kept (a tap hit Discard changes)`);
+          // A tap that went wrong at one width leaves nothing honest to tap at the next.
+          if (problems.length > looked) break;
+        }
+        assert.deepEqual(problems, [], problems.join("; "));
+        assert.notEqual((await song(id)).title, mine, "no tap saved the change");
+        assert.deepEqual(await app.errors(), [], "no page errors");
+      } finally {
+        if (await s.evaluate<boolean>(scrollOn)) await s.evaluate(`${pill}.click()`);
+        await phone(360);
+        if (await hasNote(A)) await tap(A, note(A), "Discard changes");
       }
     });
   } catch (error) {

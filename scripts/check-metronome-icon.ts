@@ -604,6 +604,27 @@ try {
     await phone.closePanel();
     assert.equal(await iconState(site), "off", "and steps nothing");
   });
+
+  await check("M19 the group in view: at 360 and 390 px a hold opens Settings with the Metronome heading and its first row below the panel's header and inside the panel", async () => {
+    for (const pixels of [360, 390]) {
+      await phone.width(pixels);
+      await phone.fresh();
+      await holdIcon(site);
+      await phone.until(`!!${SETTINGS_AT_METRONOME}`, `Settings at its Metronome group after a hold at ${pixels} px`);
+      await sleep(300);
+      const seen = await phone.evaluate<{ head: number; heading: number; rowTop: number; rowBottom: number; bottom: number }>(`(() => {
+        const panel = document.querySelector("dialog.settings-panel");
+        const group = [...panel.querySelectorAll(".settings-group")].find((g) => g.querySelector("h2")?.textContent.trim() === "Metronome");
+        const row = document.activeElement.closest(".settings-line-row") ?? document.activeElement;
+        const box = (el) => el.getBoundingClientRect();
+        return { head: box(panel.querySelector(".settings-panel-head")).bottom, heading: box(group.querySelector("h2")).top, rowTop: box(row).top, rowBottom: box(row).bottom, bottom: Math.min(box(panel).bottom, innerHeight) };
+      })()`);
+      assert.ok(seen.heading >= seen.head - 0.5, `at ${pixels} px the Metronome heading sits below the panel's header (heading top ${seen.heading.toFixed(1)}, header bottom ${seen.head.toFixed(1)})`);
+      assert.ok(seen.rowTop >= seen.head - 0.5 && seen.rowBottom <= seen.bottom + 0.5, `at ${pixels} px the group's first row is in view (${seen.rowTop.toFixed(1)} to ${seen.rowBottom.toFixed(1)}, header bottom ${seen.head.toFixed(1)}, panel bottom ${seen.bottom.toFixed(1)})`);
+      await phone.closePanel();
+    }
+    await phone.width(360);
+  });
 } finally {
   for (const each of sites.splice(0)) await each.close();
 }

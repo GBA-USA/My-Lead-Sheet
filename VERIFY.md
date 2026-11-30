@@ -2709,19 +2709,20 @@ c9ae27f makes M14 wait for `[data-stage-bar]` and start the band's click with
 exit 0 and check:stage-selectors exit 0 (s1 logs 20261130-155215-icon-m14b, 20261130-155206-stage-selectors2).
 d2ca5d0 was tested only with build + gig-check-in.
 
-**Owner question (the M14 seam, not fixed):** on int a leader starts their own click on the stage with the
-`metronome-pill` (src/controls.tsx:355 at int). That opens the Metronome sheet, whose pad calls
-`metronome.toggle()` (src/metronome-view.tsx:329 at int), and then src/gig-live.tsx:547 sends `countIn` to the band. On
-this branch the sheet has no pad, and a stage pill tap goes through `stageStep` (src/metronome-view.tsx:171), which
-only saves prefs. With 561d109's Count in gone too, **nothing a leader taps on the stage starts the band's click**,
-scoped to what was read: the stage beat pill only steps this phone's Sound and Beat dot (green M14 taps the leader's
-pill four times and asserts "no count-in and no stop is sent", scripts/check-metronome-icon.ts:918-921, and finds no
-icon or `.metronome-pill` there, :891; M14 itself has to start the click with `__session().tap`, :883), and the NOW
-card's "Metronome" button (src/gig-view.tsx:281) only sets the same hash as "Open sheet", byte-identical on int and
-HEAD. Neither side alone loses it; the merge does. So the brief's step 2 condition ("int has a control HEAD lost") is
-met, and it is still not fixed in src/metronome-view.tsx: the only fix is a new stage control, and the feature rules
-(state/brief-p5-metronome-icon-resume4.md, M14 row line 101 and Must handle line 110) say "No metronome icon is on the
-stage" and a stage tap "never sends a count-in or a stop". This is the one open owner ruling.
+**Owner question (int's own, not a seam of this branch; s2 re-check corrects s0):** int's stage has no tap that
+starts the band's click either, so HEAD lost no stage control and step 2 takes its "otherwise" branch. Read at
+origin/mls-int-20261113: since 561d109 (Terry t849u) the leading phone's bar is Prev, Scroll, Next only, and
+scripts/check-ux-gig-view.ts:142-143 at int asserts that gig-mode sheet has no `.controls`, no `.metronome-pill`, no
+Send and no Scroll sheet. int's beat pill only steps prefs (`setPrefs(nextClick(prefs))`, src/metronome-view.tsx:181
+at int), and int's own scripts/check-stage.ts `startClick` (:301-305) starts the click with `__session().tap` because
+"the leader's bar has no Count in since Terry's t849u revert". s0's line that a leader starts the click from the
+stage `metronome-pill` was wrong: int's controls.tsx:355 pill and the sheet pad's `toggle()` live on the song page,
+not on the stage. On HEAD the same holds: green M14 taps the leader's stage pill four times and asserts "no count-in
+and no stop is sent" (scripts/check-metronome-icon.ts:918-921), finds no icon or `.metronome-pill` (:891), and starts
+the click with `__session().tap` (:883), as int's checks do. The NOW card's "Metronome" button (src/gig-view.tsx:281)
+only sets the same hash as "Open sheet", byte-identical on int and HEAD. Not checked: whether a click started on a
+song page carries onto the stage, on either tree. The owner question, for int: how does a leader start the band's
+click on the stage after 561d109? Nothing to fix in src/metronome-view.tsx under this brief.
 
 ## check:ux-metronome-sheet
 

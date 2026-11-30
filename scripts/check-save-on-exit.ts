@@ -830,6 +830,25 @@ try {
     expect(lines <= APP_LINES_AT_START, `src/App.tsx has ${lines} lines, more than ${APP_LINES_AT_START}`);
   });
 
+  await test("X16 focus kept: Tab and Shift+Tab never move focus out of the question onto the dimmed page", async () => {
+    await width(360);
+    await freshPhone();
+    await openSong(TRAIN);
+    await keyUp();
+    await back();
+    await asked("Back for the Tab presses");
+    const inside: boolean[] = [];
+    for (const shift of [false, false, false, true, true, true]) {
+      const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 };
+      await site.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
+      await site.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+      await settle(100);
+      inside.push(await evaluate<boolean>(`!!${QUESTION}?.contains(document.activeElement)`));
+    }
+    expect(inside.every(Boolean), `focus inside the question after Tab, Tab, Tab, Shift+Tab, Shift+Tab, Shift+Tab: ${js(inside)}`);
+    await answer("Don't save");
+  });
+
   await test("no page errors", async () => {
     const errors = await evaluate<string[]>("window.__errors ?? []");
     expect(errors.length === 0, errors.join("; "));

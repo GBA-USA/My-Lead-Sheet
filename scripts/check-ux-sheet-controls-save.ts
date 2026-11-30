@@ -259,8 +259,10 @@ try {
     expect(await heardRow(), "an old version's heard bars, a not-sure bar included, draw no Heard row");
     const draft = { semitones: 0, bpm: null, scrollPercent: 100, notation: "chords", plan: { bpm: LEARNED.bpm, marks: LEARNED.marks }, learned: oldHeard };
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
-    const opened = { save: (await stored(DRAFT)) !== null, heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`) };
-    expect(opened.save && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open with its draft kept and play its Heard row: ${js(opened)}`);
+    const opened = { heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`), asks: false };
+    await go("#/songs");
+    opened.asks = await asked();
+    expect(opened.asks && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open as a change that asks on leaving and play its Heard row: ${js(opened)}`);
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
     await leaveAndAnswer("Save");
     const kept = JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[0]?.learned?.sections?.[0]?.heard;

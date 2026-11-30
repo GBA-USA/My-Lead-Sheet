@@ -157,7 +157,9 @@ const HARNESS = `
     localStorage.clear();
     localStorage.setItem("leadSheetsTextScale", "1");
     localStorage.setItem("leadSheetsSignedIn", cfg.me);
+    // index.html applies the saved look before the bundle loads; this page has no index.html, so it is applied here.
     if (cfg.theme) localStorage.setItem("leadSheetsTheme", cfg.theme);
+    document.documentElement.dataset.theme = cfg.theme || "stage";
     w.__pack = { gig: null, songs: cfg.songs, scrollWithLeader: false, secret: null, packRev: 1, expiresAt: null };
     w.__gig = { gigId: GIG, bandId: BAND, setlistId: "set_room", name: "Sunday at the Mill", date: "2026-11-29", lineup: ["terry", "mike", "sam", "ann"], leader: "terry", backup: "mike", route: "auto", status: "live" };
     w.__pack.gig = w.__gig;
@@ -272,6 +274,8 @@ async function run(site: Site, app: { script: string; css: string }) {
   const ops = (me = "terry") => page<Op[]>(`window.__ops(${js(me)})`);
   const mouse = (type: string, x: number, y: number) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse" });
   async function press(selector: string, ms: number) {
+    // A control at the end of the drawer's own scroll is brought into view first, as a thumb would.
+    await page(`document.querySelector(${js(selector)})?.scrollIntoView({ block: "nearest", inline: "nearest" })`);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const x = at.x + at.width / 2;
@@ -307,8 +311,8 @@ async function run(site: Site, app: { script: string; css: string }) {
   const NEXT = `${BAR} [aria-label="Next song"]`;
   const TEXT_PAIR = '.gig-corners [role="group"][aria-label="Text size"]';
   const SPEED_PAIR = '.gig-corners [role="group"][aria-label="Scroll speed"]';
-  const CHIP = (i: number) => `${BODY} [data-stage-section="${i}"]`;
-  const CTRL = (name: string) => `${BODY} [data-stage="${name}"]`;
+  const CHIP = (i: number) => `${DRAWER} [data-stage-section="${i}"]`;
+  const CTRL = (name: string) => `${DRAWER} [data-stage="${name}"]`;
   const CONTROLS = [...SECTIONS.map((_, i) => CHIP(i)), ...["count-in", "stop", "slower", "faster", "edit-order", "lock", "more"].map(CTRL)];
   const isOpen = async () => (await attr(HANDLE, "aria-expanded")) === "true" && (await has(BODY));
   const isShut = async () => (await attr(HANDLE, "aria-expanded")) === "false" && !(await has(BODY));
@@ -455,9 +459,14 @@ async function run(site: Site, app: { script: string; css: string }) {
     await soon("the drawer to open", isOpen, Boolean);
     // Hold to confirm is unchanged: a tap sends nothing and says how.
     let n = await opsNow();
+    const quiet = { drawer: await box(DRAWER), stop: await box(CTRL("stop")), chip: await box(CHIP(0)), bar: await box(BAR) };
     await tap(CTRL("count-in"));
     await sleep(200);
     check((await opsNow()) === n && (await text("[data-stage-note]")) === "Hold to move the band", `a tap on Count in sends nothing and says "Hold to move the band" (${js(await text("[data-stage-note]"))})`);
+    const noted = { drawer: await box(DRAWER), stop: await box(CTRL("stop")), chip: await box(CHIP(0)), bar: await box(BAR) };
+    check(same(noted.drawer, quiet.drawer) && same(noted.stop, quiet.stop) && same(noted.chip, quiet.chip) && same(noted.bar, quiet.bar), `while the note shows, the drawer, its controls and the bar stay put, so a held finger stays on its control (drawer ${boxWords(noted.drawer)} was ${boxWords(quiet.drawer)}, bar ${boxWords(noted.bar)} was ${boxWords(quiet.bar)})`);
+    const noteBox = await box("[data-stage-note]");
+    check(!!noteBox && !!noted.drawer && noteBox.bottom <= noted.drawer.y, `the note shows just above the open drawer (note ${boxWords(noteBox)}, drawer ${boxWords(noted.drawer)})`);
 
     let rev = await samRev();
     n = await opsNow();
@@ -491,11 +500,11 @@ async function run(site: Site, app: { script: string; css: string }) {
     const section = await sent("section", n);
     check(section?.index === 3, `a hold on the fourth section chip sends section 3 (${js(section)})`);
     check(await reachedSam(rev), "and Sam's phone applies it");
-    const undoShown = await soon("Undo", () => has(`${BAR} [data-stage="undo"]`), Boolean, 1000);
-    if (check(undoShown, "the section move offers Undo on the bar until it lands")) {
+    const undoShown = await soon("Undo", () => has(`${DRAWER} [data-stage-now] [data-stage="undo"]`), Boolean, 1000);
+    if (check(undoShown, "the section move offers Undo, just above the open drawer, until it lands")) {
       rev = await samRev();
       n = await opsNow();
-      await tap(`${BAR} [data-stage="undo"]`);
+      await tap(`${DRAWER} [data-stage-now] [data-stage="undo"]`);
       const undo = await sent("undo", n);
       check(!!undo && undo.target === section?.opId, `Undo sends undo for that section move (${js(undo)})`);
       check(await reachedSam(rev), "and Sam's phone applies it");
@@ -526,7 +535,7 @@ async function run(site: Site, app: { script: string; css: string }) {
 
     // Lock: the handle stays; a locked drawer has Count in, Stop and Hold to unlock only.
     await tap(CTRL("lock"));
-    const lockedButtons = () => page<string[]>(`[...document.querySelectorAll("${BODY} button")].filter(window.__look.shown).map((b) => b.dataset.stage || b.dataset.stageSection || b.textContent)`);
+    const lockedButtons = () => page<string[]>(`[...document.querySelectorAll("${DRAWER} button:not([data-stage-handle])")].filter(window.__look.shown).map((b) => b.dataset.stage || b.dataset.stageSection || b.textContent)`);
     const locked = await soon("the locked drawer", lockedButtons, (list) => js(list) === js(["count-in", "stop", "unlock"]));
     check(js(locked) === js(["count-in", "stop", "unlock"]), `a locked drawer shows only Count in, Stop and Hold to unlock (${js(locked)})`);
     check(!!(await box(HANDLE)), "locked and open, the handle is still there");
@@ -544,7 +553,8 @@ async function run(site: Site, app: { script: string; css: string }) {
     check((await sent("stop", n)) !== null, "locked, a hold on Stop still sends stop");
     await tap(CTRL("unlock"));
     await sleep(200);
-    check(js(await lockedButtons()) === js(["count-in", "stop", "unlock"]), "a tap on Hold to unlock does not unlock");
+    const afterTap = await lockedButtons();
+    check(js(afterTap) === js(["count-in", "stop", "unlock"]), `a tap on Hold to unlock does not unlock, and a pending move offers no Undo while locked (${js(afterTap)})`);
     await hold(CTRL("unlock"));
     check(await soon("the chips again", () => has(CHIP(0)), Boolean), "a hold on Hold to unlock brings the drawer's controls back");
 

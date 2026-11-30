@@ -6,6 +6,7 @@ import type { PersonalDefaults } from "./personal-settings-model";
 import { withTempo, type Learned, type ScrollPlan, type ScrollVersion, type Tempo } from "./scroll-timing";
 import { useStored } from "./hooks";
 import {
+  loadLibrary,
   loadNotation,
   loadScrollPercent,
   loadScrollVersions,
@@ -13,6 +14,7 @@ import {
   loadSongDraft,
   saveSongData,
   saveSongDraft,
+  songByRef,
   storedLearned,
   updateScrollVersions,
   type ScrollVersions,
@@ -126,20 +128,54 @@ function parseDraft(value: unknown): Draft | null {
 export const loadDraft = (owner: string | null, ref: SongRef): Draft | null => parseDraft(loadSongDraft(owner, ref));
 export const saveDraft = (owner: string | null, ref: SongRef, draft: Draft | null): boolean => saveSongDraft(owner, ref, draft);
 
-/** Changes made while the phone cannot name its account, by song. They go to the account, or the signed-out player, once it answers. */
-const unnamed = new Map<SongRef, Draft>();
+/**
+ * Changes held in memory, by keeper and song: those made while the phone cannot name its account (an undefined
+ * keeper), which go to the account or the signed-out player once it answers, and those the phone refused to store as
+ * a draft, which stay their own keeper's and are written once there is room. A reload loses them.
+ */
+const memory = new Map<Owner, Map<SongRef, Draft>>();
 
-const heldDraft = (keeper: Owner, ref: SongRef): Draft | null => (keeper === undefined ? (unnamed.get(ref) ?? null) : loadDraft(keeper, ref));
-
-function holdDraft(keeper: Owner, ref: SongRef, draft: Draft | null) {
-  if (keeper !== undefined) return void saveDraft(keeper, ref, draft);
-  if (draft) unnamed.set(ref, draft);
-  else unnamed.delete(ref);
+function remember(keeper: Owner, ref: SongRef, draft: Draft | null) {
+  const songs = memory.get(keeper) ?? new Map<SongRef, Draft>();
+  if (draft) songs.set(ref, draft);
+  else songs.delete(ref);
+  if (songs.size > 0) memory.set(keeper, songs);
+  else memory.delete(keeper);
 }
 
-function nameUnnamed(keeper: string | null) {
-  for (const [ref, draft] of unnamed) saveDraft(keeper, ref, draft);
-  unnamed.clear();
+const heldDraft = (keeper: Owner, ref: SongRef): Draft | null => memory.get(keeper)?.get(ref) ?? (keeper === undefined ? null : loadDraft(keeper, ref));
+
+/** Stores the keeper's draft, or holds it in memory while the keeper is not named or the phone refuses the write, so no change is dropped. */
+function holdDraft(keeper: Owner, ref: SongRef, draft: Draft | null) {
+  if (keeper === undefined) return remember(undefined, ref, draft);
+  const stored = saveDraft(keeper, ref, draft);
+  remember(keeper, ref, stored || !draft ? null : draft);
+}
+
+const deleted = (ref: SongRef) => !songByRef(loadLibrary().songs, ref);
+
+/** A song deleted while a change to it was held in memory takes the change with it, as the delete takes its stored drafts. */
+function forgetIfDeleted(keeper: Owner, ref: SongRef) {
+  if (memory.get(keeper)?.has(ref) && deleted(ref)) remember(keeper, ref, null);
+}
+
+/**
+ * Once the owner is named: each refused change is tried again for its own keeper, never another, then the owner takes
+ * the changes made before it was named. A write that goes through for a song deleted meanwhile is taken back. The
+ * library is read only then, not on every render while the phone is full.
+ */
+function flushMemory(owner: string | null) {
+  const held = [...memory].flatMap(([keeper, songs]) => [...songs].map(([ref, draft]) => [keeper, ref, draft] as const));
+  // Refused changes first, so the change made before the owner was named is the one the owner keeps.
+  for (const named of [true, false]) {
+    for (const [keeper, ref, draft] of held) {
+      if ((keeper !== undefined) !== named) continue;
+      const target = keeper === undefined ? owner : keeper;
+      if (!named) remember(undefined, ref, null);
+      holdDraft(target, ref, draft);
+      if (!memory.get(target)?.has(ref) && deleted(ref)) saveDraft(target, ref, null);
+    }
+  }
 }
 
 /** One song's unsaved change, whose it is, and the version in use when it was made: what Save and Don't save act on. */
@@ -218,7 +254,7 @@ const opened = (ref: SongRef | null, keeper: Owner, kept: boolean, selected: num
 function renamed(visit: Visit, keeper: Owner): Visit {
   if (visit.ref == null) return { ...visit, keeper, draft: null };
   const carried = visit.keeper === undefined ? visit.draft : null;
-  if (carried && keeper !== undefined) saveDraft(keeper, visit.ref, carried);
+  if (carried && keeper !== undefined) holdDraft(keeper, visit.ref, carried);
   return { ...visit, keeper, draft: carried ?? heldDraft(keeper, visit.ref) };
 }
 
@@ -234,13 +270,14 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const ref = song?.ref ?? null;
   const isLocked = song != null && locked(song);
   const keeper = isLocked ? undefined : owner;
-  if (owner !== undefined && unnamed.size > 0) nameUnnamed(owner);
+  if (owner !== undefined && memory.size > 0) flushMemory(owner);
   const [stored, setStored] = useStored(() => (ref == null ? NONE : loadScrollVersions(ref)), ref);
   const [slot, setVisit] = useState(() => opened(ref, keeper, !isLocked, stored.selected));
   const [question, setQuestion] = useState<Asked | null>(null);
   const seen = useRef<Asked | null>(null);
 
   const leaving = slot.ref !== ref ? seen.current : null;
+  if (leaving) forgetIfDeleted(leaving.keeper, leaving.ref);
   const left = leaving && leaving.ref === slot.ref && !live && heldDraft(leaving.keeper, leaving.ref) !== null ? leaving : null;
   const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored.selected) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
   if (visit !== slot) setVisit(visit);

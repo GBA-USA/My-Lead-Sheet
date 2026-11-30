@@ -658,6 +658,7 @@ try {
     await new Promise<void>((done) => api.listen(0, "127.0.0.1", () => done()));
     const apiBase = `http://127.0.0.1:${(api.address() as { port: number }).port}`;
     const signed = await openSite(root, "check-metronome-icon-signed-in", () => apiBase, flags);
+    sites.push(signed);
     try {
       await signed.send("Page.enable");
       await signed.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SETUP });
@@ -702,7 +703,6 @@ try {
         }
       }
     } finally {
-      await signed.close();
       api.close();
     }
   });

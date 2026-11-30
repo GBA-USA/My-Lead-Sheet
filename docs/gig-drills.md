@@ -17,7 +17,7 @@ Nov 20).
 - Drill 3 of 24: The Wi-Fi is switched off mid-song
 - Drill 4 of 24: The venue Wi-Fi keeps phones apart
 - Drill 5 of 24: The venue Wi-Fi has a sign-in page
-- Drill 6 of 24: No paid route when a direct link can't be made
+- Drill 6 of 24: The cap is reached: no paid route, so phones go through the server
 - Drill 7 of 24: A follower's change arrives 200 ms late
 - Drill 8 of 24: Handoff mid-song with the click running
 - Drill 9 of 24: The leader's phone is switched off mid-song
@@ -134,9 +134,9 @@ under the ••• button (More gig controls).
 
 ---
 
-## Drill 6 of 24 · No paid route when a direct link can't be made
+## Drill 6 of 24 · The cap is reached: no paid route, so phones go through the server
 
-PLAN.md 7.18 wrote this row for a paid route with a monthly cap. Since Terry t28u there is no paid route, so the drill
+PLAN.md 7.18 row 6 is about a paid route's monthly cap. Since Terry t28u there is no paid route, so the drill
 checks the promise behind it: when a phone can't link directly, it goes through the server, and nothing paid is ever
 set up or used.
 
@@ -428,7 +428,7 @@ Filled in at the rehearsal, not before.
 | 3. The Wi-Fi is switched off mid-song | | |
 | 4. The venue Wi-Fi keeps phones apart | | |
 | 5. The venue Wi-Fi has a sign-in page | | |
-| 6. No paid route when a direct link can't be made | | |
+| 6. The cap is reached: no paid route, so phones go through the server | | |
 | 7. A follower's change arrives 200 ms late | | |
 | 8. Handoff mid-song with the click running | | |
 | 9. The leader's phone is switched off mid-song | | |

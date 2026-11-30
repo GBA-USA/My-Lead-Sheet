@@ -20,6 +20,8 @@ Assumed wrong and looked for these, on the head that carries the ruling:
   reaches it through `import()`, after load. Every check that loads the app exercises this.
 - The speed beside the icon: row 2 one line at 360 and 390 px in every state (M12). With Send also on row 2 (signed in
   with a song to send) it was not measured on this head; it is not in any case. Leftover risk in the report.
+- Mutations after the ruling: 13 of 15 red; M7b equivalent (echo guard); M17c green, cause not probed, the line is
+  covered by no case.
 - `src/App.tsx` byte-identical to the base (`git diff origin/mls-int-20261113...HEAD -- src/App.tsx` empty).
 
 Nits:

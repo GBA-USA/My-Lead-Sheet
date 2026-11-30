@@ -1,3 +1,7 @@
+# VERIFY: paste-title-fallback, s2 fresh session, Nov 30 2026 3:55 AM ET (code head 87200d4, int tip still 660b874)
+
+No P0, P1 or P2 is open. No code or test changed. Three more rounds, all 18 `q:` lines exit=0: build; check:song-paste 86 ok, 0 FAIL, with R8 R11s R12s R18 R18s R19 R19s R20s R21s ok each round; check:new-song 36 ok; check:song-import 61 ok (perf 1 237.06 KB, perf 2 1872/1964/1872 ms); check:portable; check:one-copy 33 ok. Red on the base re-run in-tree (base reader and editor, this head's check): exit=1, ok=81, FAIL=5, exactly R18, R18s, R19s, R20s and R21s; then restored, `git diff --quiet HEAD` exit 0. Logs: run tool-logs `s3r1-*`, `s3r2-*`, `s3r3-*`, `s3-red-base-song-paste`.
+
 # VERIFY: paste-title-fallback, escalated retry s2, Nov 30 2026 3:40 AM ET (code head 87200d4, same tree as 3d06e03)
 
 No P0, P1 or P2 is open. No code or test changed in this retry.

@@ -1,3 +1,7 @@
+# p3-save-on-exit: 2026-11-29: answered
+
+Answered by CoS 2026-11-29 11:05 PM ET in BRIEF-p3-save-on-exit-finish.md (both entries below: sharpen X16/X17 or keep X16-fill and X17-marks; re-aim view-pill V5, song-info I10/I12/I17, song-start S9 and save-model).
+
 # p3-save-on-exit: 2026-11-29: two mutations from the brief's table leave their own case green
 
 The brief forbids editing a case after commit 1. These two rows go red somewhere else, but not in the case the table names:

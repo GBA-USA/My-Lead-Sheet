@@ -138,6 +138,7 @@ The hand critique from the first attempt, against Brian's standing UI rules (`GR
 
 - The slim bar's Prev and Next stay plain taps when locked. Lock covers the drawer, as the brief scopes it. The bar is the revert's, kept as is.
 - With the drawer closed, a note or landing chip still grows the bar and lifts the handle and pairs with it, as on the post-revert head. "Does not jump when the drawer stays closed" is measured with no note showing.
+- Lock and unlock are this phone's own state (`setLocked`), as in C22 (da2ce97 `InGig`). `gig-state.ts` has no lock op, and the brief forbids new ops, so the brief's "lock … still fire through `send()` / `apply()`" is met as C22 had it: Lock is a tap, unlock is a 0.5 s hold, and the check proves the locked drawer (Count in, Stop and Hold to unlock only, with countIn and stop still sent) and the hold back. The other nine ops are each seen going out through `send()` and landing on Sam's phone.
 - Swipe is on the handle only, not anywhere on the drawer.
 - Escape is document-wide (`useEscape`), so an Escape meant for a sheet over the gig also closes the drawer.
 - The Order list's disabled up and down arrows at its ends (rule 3, carried from C22).

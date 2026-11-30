@@ -39,7 +39,7 @@ import { useSongVersion } from "./song-version";
 import { GigStageBar, stageSetOf } from "./stage-bar";
 import { SongScales, useSongTextSize } from "./song-text-size";
 import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, saveSongData, songByRef, tempoText, withSongData } from "./storage";
-import { SongLine, TakeBar, taughtPlan, useFollowTempo, type LineMenu } from "./teach";
+import { SongLine, TakeBar, taughtPlan, useFollowTempo, VersionExit, type LineMenu } from "./teach";
 import type { Library, Setlist, Song, SongData, SongRef } from "./types";
 
 type MenuId = "shell" | LineMenu | null;
@@ -173,7 +173,7 @@ export function App() {
   const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs);
 
   const performance = useScrolling(activeSong?.ref ?? null);
-  const songVersion = useSongVersion(activeSong ?? null, owner, personal);
+  const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute);
   const draft = songVersion.draft;
   const shownSong = activeSong && draft?.data ? withSongData(activeSong, draft.data) : activeSong;
   const shownLibrary = shownSong && draft?.data ? { ...library, songs: library.songs.map((each) => (each.ref === shownSong.ref ? shownSong : each)) } : library;
@@ -404,7 +404,7 @@ export function App() {
         <SetlistCopySheet code={setlistCopy.code} onChat={openRoom} onSignedOut={() => setAccount(null)} onClose={() => setSetlistCopy(null)} />
       ) : null}
       {guestPass && account ? <GuestPassSheet code={guestPass} onSignedOut={() => setAccount(null)} onClose={() => setGuestPass(null)} /> : null}
-      {sendSong.sheet}
+      {sendSong.sheet}<VersionExit state={songVersion} />
       <LiveGigStrip live={live} />
 
       <div

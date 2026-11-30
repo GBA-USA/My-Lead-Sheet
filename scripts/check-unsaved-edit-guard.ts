@@ -539,6 +539,16 @@ if (site) {
     };
     /** Tab A's handle on tab B after a reload of A dropped it; the named window is still open. */
     const findB = () => s.send("Runtime.evaluate", { expression: `window.__tabB = window.open("", "tabB"); true`, userGesture: true });
+    /**
+     * Takes the beforeunload listeners off tab A's page, so it asks nothing when it is left. The cases whose editor can
+     * say its change is not kept end with it: one that failed while leaving still asked would leave the next case's
+     * reload waiting on "Leave site?" for ever. `getEventListeners` is DevTools' own, hence `includeCommandLineAPI`.
+     */
+    const stopAsking = () =>
+      s.send("Runtime.evaluate", {
+        expression: `for (const { listener, useCapture } of getEventListeners(window).beforeunload ?? []) removeEventListener("beforeunload", listener, useCapture); true`,
+        includeCommandLineAPI: true,
+      });
 
     await check(CASES[11], async () => {
       const mine = "Lantern Road (tab A, still open)";
@@ -571,6 +581,7 @@ if (site) {
         assert.deepEqual(await errorsB(), [], "no page errors in tab B");
         assert.deepEqual(await app.errors(), [], "no page errors in tab A");
       } finally {
+        await stopAsking();
         await closeB();
       }
     });
@@ -610,6 +621,7 @@ if (site) {
         assert.deepEqual(await errorsB(), [], "no page errors in tab B");
         assert.deepEqual(await app.errors(), [], "no page errors in tab A");
       } finally {
+        await stopAsking();
         await closeB();
       }
     });
@@ -700,6 +712,7 @@ if (site) {
         await tap(A, note(A), "Discard changes");
         assert.deepEqual(await keptKeys(id), [], "Discard changes leaves nothing kept");
       } finally {
+        await stopAsking();
         await s.evaluate(`localStorage.removeItem(${js(FULL)})`);
       }
     });
@@ -736,6 +749,7 @@ if (site) {
         release();
         signedIn = true;
         named = ACCOUNT;
+        await stopAsking();
         await mark(ACCOUNT.userId);
       }
       await reload(id);
@@ -767,6 +781,7 @@ if (site) {
         assert.deepEqual(await app.errors(), [], "no page errors");
       } finally {
         release();
+        await stopAsking();
         await mark(ACCOUNT.userId);
       }
     });
@@ -839,5 +854,5 @@ await check(CODEC_CASE, async () => {
 });
 
 api.close();
-console.log(failed ?`${failed} failed` : "all passed");
+console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

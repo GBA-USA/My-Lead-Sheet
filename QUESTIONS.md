@@ -1,3 +1,55 @@
+# unsaved-edit-guard: 2026-11-29: one file outside the brief's owned list (note for the owner, not blocking)
+
+**Update.** Item 2 is gone: the note's style now lives in `src/song-editor.tsx` (owned) as inline styles, and
+`src/song-editor.css` is back to the base. Only item 1, `src/data-kinds.ts`, is still outside the list. The question is now
+only about that file.
+
+
+The brief owns `src/song-editor.tsx`, a helper next to it (`src/editor-draft.ts`), `src/storage.ts` for a key helper, the
+check and its `package.json` line, and allows a one-line hook in `src/App.tsx` (used: `owner={owner}` on the existing
+SongEditors line, 488 lines; the editor cannot tell a signed-in offline phone from a signed-out one with `userId` alone).
+Two more files changed, and the brief names neither:
+
+1. `src/data-kinds.ts`, one entry for the new `leadSheetsEditDraft` key. Required: without it `check:privacy` exits 1
+   (`FAIL stored key "leadSheetsEditDraft" is described in src/data-kinds.ts`), and the privacy page lists what the phone keeps.
+2. `src/song-editor.css`, 31 lines for the new note (`.song-kept`): fixed at the foot of the song page, the app's
+   surface and accent colors. No check depends on it (the check exits 0 with the file at base). No app style fits a note
+   at the foot of a page; every other fixed style is a modal backdrop.
+
+**Asking (yes/no):** keep both in this PR? If not, (1) needs a ruling on `check:privacy`, and (2) can become a modal on
+an existing backdrop style, which changes what the player sees and needs a new judge pass.
+
+# unsaved-edit-guard: 2026-11-29: cases 5 and 6 edit a lyric line that case 3a already replaced (ANSWERED 2026-11-29 by CoS)
+
+**ANSWERED 2026-11-29 by CoS.** Ruling (`state/brief-unsaved-edit-guard-resume.md`): YES, apply the proposed test-only
+fix, including the stricter fill assert. Done in de946a3: the three `.replace` targets in cases 5 and 6 are now
+`"Paper boats are drifting down the river"`, and each chart fill there is followed by an assert that the Chart box holds
+the new words. No other assertion changed. See DECISIONS.md.
+
+The cook stopped here, as the brief says to when a committed test is wrong. Tests are in 16a32b2 (red on the head
+5138f31: 7 of 9 fail). The fix is committed on top of it (see `git log`). Nothing is pushed.
+
+**The cases.** `check:unsaved-edit-guard` 5 (signed out) and 6 (empty chart, Cancel, Discard changes, empty title) fail
+at the fix head:
+
+    FAIL 5. ...: and the signed-out chart
+    FAIL 6. ...: a kept change shows the note
+
+**Why the test is wrong, not the app.** Both cases change the chart with
+`(await value(A, "Chart")).replace("Hold the line, hold the line", ...)` (scripts/check-unsaved-edit-guard.ts lines
+327, 360 and 366). Case 3a runs first and, as it should, ends with tab B's Replace with mine storing tab B's chart, where
+that chorus line reads `Tab B holds the line`. So in 5 and 6 the `.replace` finds nothing, the chart box gets the same
+text back, and there is no chart change to keep. Case 5 then misses the chart it never changed, and case 6's Discard
+part has no change at all (the note is rightly absent: no false warn).
+
+**Proof.** A temporary copy with only those three `.replace` targets changed to
+`"Paper boats are drifting down the river"` (a verse line every case before them leaves in place) passed all 9 cases
+at the fix head, exit 0. The copy was deleted after the run and never committed. No assertion was changed in it.
+
+**Proposed test-only fix (needs a ruling, since the brief forbids editing the committed tests).** In cases 5 and 6, change the
+three `.replace("Hold the line, hold the line", ...)` targets to `.replace("Paper boats are drifting down the river", ...)`.
+Optional and stricter: assert after each `fill` that the chart box now holds the new words, so a no-op `.replace` can
+never pass or fail silently again. No assertion is loosened, and no timeout or case is dropped.
 # p5-settings-panel: 2026-11-29: Escape on a sheet opened from Settings also cancels an inline form under the panel
 
 **Fix pass 2 (judge pass 6 P2): the panel's own sheets are fixed in `src/settings.tsx`, so this no longer blocks the PR.**
@@ -186,6 +238,8 @@ which already pins whole lines, chords and places in the stored song. The altern
 would hide the wrap, so it is not proposed.
 
 **State at b17d849.**
+- `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12kΓÇô12r, 13, 14b, 14c and 31ΓÇô36 pass, and so do
+  R1ΓÇôR9, R13ΓÇôR15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
 - `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12k–12r, 13, 14b, 14c and 31–36 pass, and so do
   R1–R9, R13–R15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
 - `check:song-import`: 61 ok, 0 FAIL, including X11, R10, R13i and R10s.
@@ -278,6 +332,7 @@ Line 482 checks the sheet font *and* `localStorage.getItem("leadSheetsTextScale"
 that a size change on a song never writes the phone's base, so the second half of that line cannot hold.
 
 Every other C3 line passes:
+- the 16 ΓåÆ 27.2 ΓåÆ 13.6 px steps;
 - the 16 → 27.2 → 13.6 px steps;
 - the corner buttons are off at both ends;
 - line 485, where the leader's sheet is still 20.8 px after a reload, so the corner size is kept.
@@ -355,6 +410,7 @@ which the brief locks after commit 1 ("do not edit or weaken a case"):
 Facts for the ruling:
 - C6's row says "the room received no gig message", and its counter counts exactly that.
 - Mutation C6a sends a `tempo` op on Scroll faster through the stage's own send path, the app's real way to send a tempo.
+  It turns C6 red: room gig messages 4 ΓåÆ 12, gig rev 1 ΓåÆ 5, Sam's rate 1 ΓåÆ 1.033 (`.verify-logs/mutate/C6a.log`).
   It turns C6 red: room gig messages 4 → 12, gig rev 1 → 5, Sam's rate 1 → 1.033 (`.verify-logs/mutate/C6a.log`).
 - Case H6 (added in 54e4b38) records every room send from the leader across the same taps, of any kind, and every
   network request in the page. Three mutations check it:
@@ -375,6 +431,7 @@ unchanged, and the cook stops here without a PASS.
 
 **STALE / follow-up, not this cook - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. Ownership of `tempoText` for UI rule 11 (exact `96 bpm` everywhere) is a follow-up item, noted on the queue, not this cook.
 
+The gig sheet's top line, `3 of 12 ┬╖ A major ┬╖ ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
 The gig sheet's top line, `3 of 12 · A major · ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
 `src/storage.ts`, and `tempoText` writes the `~`. This cook does not draw that line: the brief lets it add one prop to
 App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts` is on its do-not-touch list. The same
@@ -385,6 +442,8 @@ Kept to the brief: the line is unchanged. **Asking:** which cook owns `tempoText
 
 **STALE / answered-by-merge - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. This question is not for the p4-song-text-size cook.
 
+Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has AΓêÆ off and dim at the smallest
+text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's AΓêÆ A+ and the song
 Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has A− off and dim at the smallest
 text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's A− A+ and the song
 page's speed group already behave. Read here as no conflict: rule 3 is about controls that do not work, and a stepper at
@@ -504,6 +563,12 @@ assert.ok(await has(gigView(gigId)), "the gig's screen is still showing");
 ```
 
 `has(selector)` runs `document.querySelector(selector)`. `gigView(gigId)` is not a selector. It returns the JS
+expression `document.querySelector(".gig-view[data-gig=\"ΓÇª\"]")`, which every other caller drops into `evaluate` or
+`until`. So `querySelector` throws `SyntaxError: ΓÇª is not a valid selector` on every run, whatever the app does. On the
+first build run K3 failed on exactly that line:
+
+```
+FAIL K3 joins without a tap: ΓÇª SyntaxError: Failed to execute 'querySelector' on 'Document':
 expression `document.querySelector(".gig-view[data-gig=\"…\"]")`, which every other caller drops into `evaluate` or
 `until`. So `querySelector` throws `SyntaxError: … is not a valid selector` on every run, whatever the app does. On the
 first build run K3 failed on exactly that line:
@@ -635,6 +700,7 @@ If the Linux Deep verify fails the y line alone, the glyph's offset in its row i
 # p2-song-info: check:ux-metronome-sheet's chord x pin cannot pass on the Windows laptop
 
 The brief asks every listed check to exit 0 before the push, and says pixel pins come from Linux. One case of
+check:ux-metronome-sheet ("the chart's first chord moves up by exactly the block's heightΓÇª", renamed in fix pass 2 to
 check:ux-metronome-sheet ("the chart's first chord moves up by exactly the block's height…", renamed in fix pass 2 to
 "with Song info closed, the chart's first chord and the card's blocks sit exactly at their pinned places") pins the first chord's x
 at 109.59 px at 390 px. On the laptop it reads 112.00, at this branch and on the untouched base 4d4ba74. The chart font
@@ -648,6 +714,7 @@ changed (src/styles.css, not this cook's file).
 # c23 fix: Band status opens for the admin and the leader on a live gig, and says what it is waiting for
 
 What ships in PR #107: the faces strip and the Band status panel on the band page and the gig view. Before and after
+a gig, anyone in the band can open it and it reads the planned route, Downloaded Γ£ô or Not yet (from the pack receipts),
 a gig, anyone in the band can open it and it reads the planned route, Downloaded ✓ or Not yet (from the pack receipts),
 and "Sync and timing show during a live gig." During a live gig, only the band's admin and the gig's leader can open
 it. Members and the backup see the faces as pictures.
@@ -993,6 +1060,7 @@ The build (c8c061e) is committed. Under the queue rules I did not edit the commi
 `scripts/check-stage.ts:550`, in "two holds in flight: Next, then a section chip before Next lands, and both land". The
 case starts the band's click with `startClick()`, which holds Count in, so the page-side room records three ops from the
 leader: `countIn`, `goTo`, `section`. The assertion asks for exactly two, `[goTo, section]`, so it fails on correct
+behavior. Every other line in the case passes: the pending Next is kept, the chip says "On 4 Γû╕", and Sam's phone turns
 behavior. Every other line in the case passes: the pending Next is kept, the chip says "On 4 ▸", and Sam's phone turns
 the section and flips the song each at its own landing.
 
@@ -1098,6 +1166,7 @@ index c620867..8f59583 100644
 +      const dropped = await until("dropped", () => view(samSite), (v) => v.strips.some((s) => s.key === "dropped"), 40_000);
        const droppedLog = dropped.strips.filter((s) => s.key === "dropped").pop()!;
        const droppedAfter = (droppedLog.local - droppedLog.heardAt!) / 1000;
+       assert.equal(dropped.strip.words, `Mike's phone dropped ┬╖ still on ${songNumber}`);
        assert.equal(dropped.strip.words, `Mike's phone dropped · still on ${songNumber}`);
 @@ -683,7 +684,7 @@ async function fakeClock() {
      const at = turned.last.at;
@@ -1124,6 +1193,8 @@ index c620867..8f59583 100644
      const expected = Array.from({ length: 8 }, (_, i) => firstBeat + i * BEAT);
 ```
 
+---
+
 
 ---
 
@@ -1145,7 +1216,7 @@ stopped. Nothing under `scripts/` changed after commit 1 (19be7fa).
 
 S4, S5, S7, S11, S12, S15 and S16 open an unsized song, which used to open at the average of the sized songs, then tap
 N steps from there (S5: song 807 opened at 24px, then "four steps down"). With the fix the song opens at the base, so
-the 4th tap finds A− disabled (`no Smaller text to tap at #/song/807`) or the size lands short. Each edit below adds an
+the 4th tap finds AΓêÆ disabled (`no Smaller text to tap at #/song/807`) or the size lands short. Each edit below adds an
 exact "opened at the base" assertion, then taps from the base to the same end size, and keeps every later assertion
 unchanged. Nothing gets looser: every new line asserts an exact px.
 
@@ -1273,8 +1344,8 @@ which already pins whole lines, chords and places in the stored song. The altern
 would hide the wrap, so it is not proposed.
 
 **State at b17d849.**
-- `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12k–12r, 13, 14b, 14c and 31–36 pass, and so do
-  R1–R9, R13–R15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
+- `check:song-paste`: 77 ok, 1 FAIL (this row only). All of 12kΓÇô12r, 13, 14b, 14c and 31ΓÇô36 pass, and so do
+  R1ΓÇôR9, R13ΓÇôR15, R1s, R14s (including Use it as pasted), R8s, R9s, R11s and R12s.
 - `check:song-import`: 61 ok, 0 FAIL, including X11, R10, R13i and R10s.
 - `check:new-song`, `check:portable` and `check:one-copy` exit 0. `npm run build` exits 0.
 - Logs are in `.verify-logs/after/`.
@@ -1365,7 +1436,7 @@ Line 482 checks the sheet font *and* `localStorage.getItem("leadSheetsTextScale"
 that a size change on a song never writes the phone's base, so the second half of that line cannot hold.
 
 Every other C3 line passes:
-- the 16 → 27.2 → 13.6 px steps;
+- the 16 ΓåÆ 27.2 ΓåÆ 13.6 px steps;
 - the corner buttons are off at both ends;
 - line 485, where the leader's sheet is still 20.8 px after a reload, so the corner size is kept.
 
@@ -1442,7 +1513,7 @@ which the brief locks after commit 1 ("do not edit or weaken a case"):
 Facts for the ruling:
 - C6's row says "the room received no gig message", and its counter counts exactly that.
 - Mutation C6a sends a `tempo` op on Scroll faster through the stage's own send path, the app's real way to send a tempo.
-  It turns C6 red: room gig messages 4 → 12, gig rev 1 → 5, Sam's rate 1 → 1.033 (`.verify-logs/mutate/C6a.log`).
+  It turns C6 red: room gig messages 4 ΓåÆ 12, gig rev 1 ΓåÆ 5, Sam's rate 1 ΓåÆ 1.033 (`.verify-logs/mutate/C6a.log`).
 - Case H6 (added in 54e4b38) records every room send from the leader across the same taps, of any kind, and every
   network request in the page. Three mutations check it:
   - H6a, a `fetch` on Scroll faster, turns H6 red.
@@ -1462,7 +1533,7 @@ unchanged, and the cook stops here without a PASS.
 
 **STALE / follow-up, not this cook - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. Ownership of `tempoText` for UI rule 11 (exact `96 bpm` everywhere) is a follow-up item, noted on the queue, not this cook.
 
-The gig sheet's top line, `3 of 12 · A major · ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
+The gig sheet's top line, `3 of 12 ┬╖ A major ┬╖ ~96 bpm`, is drawn by `src/App.tsx:295` with `tempoText` from
 `src/storage.ts`, and `tempoText` writes the `~`. This cook does not draw that line: the brief lets it add one prop to
 App's `GigStageBar` mount and nothing else in `src/App.tsx`, and `src/storage.ts` is on its do-not-touch list. The same
 `tempoText` writes the sheet's own `Tempo: ~96 bpm` meta line, so changing it is one change for every screen.
@@ -1472,8 +1543,8 @@ Kept to the brief: the line is unchanged. **Asking:** which cook owns `tempoText
 
 **STALE / answered-by-merge - CoS, 2026-11-28 5:30 PM ET.** `p4-gig-corners` is already merged as PR #137. This question is not for the p4-song-text-size cook.
 
-Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has A− off and dim at the smallest
-text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's A− A+ and the song
+Rule 3 says nothing disabled or greyed is ever shown. The brief (empty states, C3, C4) has AΓêÆ off and dim at the smallest
+text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%, the way the top bar's AΓêÆ A+ and the song
 page's speed group already behave. Read here as no conflict: rule 3 is about controls that do not work, and a stepper at
 its end works and says where the end is (rule 9 asks every stepper to look and behave the same). Built as the brief says.
 **Asking:** only if Brian reads rule 3 as covering a stepper's end stop.
@@ -1591,12 +1662,12 @@ assert.ok(await has(gigView(gigId)), "the gig's screen is still showing");
 ```
 
 `has(selector)` runs `document.querySelector(selector)`. `gigView(gigId)` is not a selector. It returns the JS
-expression `document.querySelector(".gig-view[data-gig=\"…\"]")`, which every other caller drops into `evaluate` or
-`until`. So `querySelector` throws `SyntaxError: … is not a valid selector` on every run, whatever the app does. On the
+expression `document.querySelector(".gig-view[data-gig=\"ΓÇª\"]")`, which every other caller drops into `evaluate` or
+`until`. So `querySelector` throws `SyntaxError: ΓÇª is not a valid selector` on every run, whatever the app does. On the
 first build run K3 failed on exactly that line:
 
 ```
-FAIL K3 joins without a tap: … SyntaxError: Failed to execute 'querySelector' on 'Document':
+FAIL K3 joins without a tap: ΓÇª SyntaxError: Failed to execute 'querySelector' on 'Document':
 'document.querySelector(".gig-view[data-gig=\"gig_FMCF4Y8cK2sOWlQpIP3lJA\"]")' is not a valid selector.
 ```
 
@@ -1722,7 +1793,7 @@ If the Linux Deep verify fails the y line alone, the glyph's offset in its row i
 # p2-song-info: check:ux-metronome-sheet's chord x pin cannot pass on the Windows laptop
 
 The brief asks every listed check to exit 0 before the push, and says pixel pins come from Linux. One case of
-check:ux-metronome-sheet ("the chart's first chord moves up by exactly the block's height…", renamed in fix pass 2 to
+check:ux-metronome-sheet ("the chart's first chord moves up by exactly the block's heightΓÇª", renamed in fix pass 2 to
 "with Song info closed, the chart's first chord and the card's blocks sit exactly at their pinned places") pins the first chord's x
 at 109.59 px at 390 px. On the laptop it reads 112.00, at this branch and on the untouched base 4d4ba74. The chart font
 is the app's own IBM Plex Mono file. Linux draws it at 7.8 px a character, and Windows Edge at a whole 8.0 px:
@@ -1735,7 +1806,7 @@ changed (src/styles.css, not this cook's file).
 # c23 fix: Band status opens for the admin and the leader on a live gig, and says what it is waiting for
 
 What ships in PR #107: the faces strip and the Band status panel on the band page and the gig view. Before and after
-a gig, anyone in the band can open it and it reads the planned route, Downloaded ✓ or Not yet (from the pack receipts),
+a gig, anyone in the band can open it and it reads the planned route, Downloaded Γ£ô or Not yet (from the pack receipts),
 and "Sync and timing show during a live gig." During a live gig, only the band's admin and the gig's leader can open
 it. Members and the backup see the faces as pictures.
 
@@ -2080,7 +2151,7 @@ The build (c8c061e) is committed. Under the queue rules I did not edit the commi
 `scripts/check-stage.ts:550`, in "two holds in flight: Next, then a section chip before Next lands, and both land". The
 case starts the band's click with `startClick()`, which holds Count in, so the page-side room records three ops from the
 leader: `countIn`, `goTo`, `section`. The assertion asks for exactly two, `[goTo, section]`, so it fails on correct
-behavior. Every other line in the case passes: the pending Next is kept, the chip says "On 4 ▸", and Sam's phone turns
+behavior. Every other line in the case passes: the pending Next is kept, the chip says "On 4 Γû╕", and Sam's phone turns
 the section and flips the song each at its own landing.
 
 **Fix (counter only):** count the ops after the click started. No requirement moves.
@@ -2185,7 +2256,7 @@ index c620867..8f59583 100644
 +      const dropped = await until("dropped", () => view(samSite), (v) => v.strips.some((s) => s.key === "dropped"), 40_000);
        const droppedLog = dropped.strips.filter((s) => s.key === "dropped").pop()!;
        const droppedAfter = (droppedLog.local - droppedLog.heardAt!) / 1000;
-       assert.equal(dropped.strip.words, `Mike's phone dropped · still on ${songNumber}`);
+       assert.equal(dropped.strip.words, `Mike's phone dropped ┬╖ still on ${songNumber}`);
 @@ -683,7 +684,7 @@ async function fakeClock() {
      const at = turned.last.at;
      room.push(turned, at - truth() + 200);

@@ -170,6 +170,7 @@ const FULL_FOR_VERSIONS = `(() => {
     return real.call(this, key, value);
   };
 })()`;
+const FULL_FOR_DRAFTS = FULL_FOR_VERSIONS.replace("leadSheetsScrollVersions", "leadSheetsSongDraft");
 
 async function load(hash: string) {
   await site.send("Page.navigate", { url: `${origin}/${hash}` });
@@ -903,6 +904,47 @@ try {
     const shown = await asked("Back again");
     expect(shown.title === TRAIN_TITLE, `the question names ${js(shown.title)}`);
     await answer("Don't save");
+  });
+
+  await test("X21 drafts key full: a change the phone cannot store as a draft still asks on Back, survives a tap outside, and Save keeps it", async () => {
+    await freshPhone();
+    await evaluate(FULL_FOR_DRAFTS);
+    await openSong(TRAIN);
+    const start = await keyName();
+    await keyUp();
+    const moved = await keyName();
+    expect(moved !== start && (await keysLike(DRAFT(TRAIN))).length === 0, `the key reads ${moved} from ${start} with drafts ${js(await keysLike(DRAFT(TRAIN)))}`);
+    await back();
+    const shown = await asked("Back with the drafts key full");
+    expect(shown.title === TRAIN_TITLE, `the question names ${js(shown.title)}`);
+    await tapOutside();
+    await openSong(TRAIN);
+    expect((await keyName()) === moved, `after a tap outside the song opens in ${await keyName()}, not ${moved}`);
+    await back();
+    await asked("Back after a tap outside with the drafts key full");
+    await answer("Save");
+    const saved = await parsed(VERSIONS(TRAIN));
+    expect((await dialogs()) === 0 && saved?.versions?.[0]?.semitones === 1 && saved.selected === 0, `Save stored ${js(saved)} with ${await dialogs()} dialogs open`);
+    await openSong(TRAIN);
+    expect((await keyName()) === moved, `after Save the song opens in ${await keyName()}, not ${moved}`);
+  });
+
+  await test("X21b drafts key full, then deleted: a changed song deleted from More opens no question", async () => {
+    await freshPhone();
+    await evaluate(FULL_FOR_DRAFTS);
+    await openSong(KITE);
+    await keyUp();
+    await back();
+    await asked("leaving the song before the delete");
+    await escape();
+    await openSong(KITE);
+    await tap("More", HEADER);
+    await tap("Delete");
+    await until(`!!document.querySelector("[role=alertdialog] button.is-danger")`, "the Delete sheet");
+    await evaluate(`document.querySelector("[role=alertdialog] button.is-danger").click()`);
+    await until(`location.hash === "#/songs"`, "the list after Delete");
+    await settle(400);
+    expect((await dialogs()) === 0, `${await dialogs()} dialogs are open after the delete`);
   });
 
   await test("no page errors", async () => {

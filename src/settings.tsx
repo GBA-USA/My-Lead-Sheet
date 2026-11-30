@@ -159,8 +159,10 @@ export function SettingsPanel({
     const group = [...(panel.current?.querySelectorAll<HTMLElement>(".settings-group") ?? [])].find((section) => section.querySelector("h2")?.textContent === openAt);
     openAt = null;
     const first = group ? focusable(group)[0] : undefined;
-    if (group && first) {
-      group.scrollIntoView({ block: "start" });
+    const scroller = panel.current;
+    if (scroller && group && first) {
+      const head = scroller.querySelector<HTMLElement>(".settings-panel-head")?.getBoundingClientRect().bottom ?? scroller.getBoundingClientRect().top;
+      scroller.scrollTop += group.getBoundingClientRect().top - head - parseFloat(getComputedStyle(group).marginTop);
       first.focus({ preventScroll: true });
     } else panel.current?.focus();
     return () => {

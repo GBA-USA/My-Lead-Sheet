@@ -2629,6 +2629,77 @@ P3 | PRE-EXISTING | CLASS=other | spike/server/drill.mjs:190 | check:spike-serve
 P3 | CLASS=layout-width | src/styles.css:683 | Not changed. Folded under 430 px, the pill parts are unequal (46, 57 and 72 px), and from 430 to 539 px the text is 11 px. A layout change is not a small fix here. Left for the owner.
 P3 | CLASS=layout-width | src/styles.css:640 | Not changed. Folded at 360 px a long key reads "A (pra?". Same reason.
 
+# FIX K7 (2026-11-30), cook/p5-metronome-icon
+
+Brief: Deep verify run 46454352961 at 1076ee8 failed check:gig-check-in K7 on both tries ("a See who button to tap"),
+and shard 2 was cancelled at 25 minutes with 22 checks never reported. Line 1 above (`VERDICT: FAIL`) is the judge's
+and is not touched here.
+
+## What the brief assumed and what the evidence says
+
+The brief says K7 is not flaky and was caused by this branch. Neither holds:
+
+- The same commit 1076ee8 passed check:gig-check-in on its first try in Deep verify run 46447855713 (shard 4 finished
+  before shard 2 was cancelled). 62c40bf, which has the same src tree, passed it first try in five runs (46433281311,
+  46428165775, 46423221078, 46418186995, 46412718016). Only 46454352961 failed.
+- Locally, check:gig-check-in exits 0 with K7 ok at 1076ee8, at the merge d2ca5d0 and at the final head (lines below).
+- Cause: `CheckInWarning` (src/gig-check-in.tsx:121-155) draws "N not ready" as soon as the leader leads, and starts the
+  two reads `/api/bands/gig/open` and `/api/bands/open` at the same moment. "See who" draws only once both reads
+  return. The effect also restarts the reads whenever packRev, rows.length or line changes. K7
+  (scripts/check-gig-check-in.ts:919-920) calls `clickButton("See who")` right after `warningSays(3)`, and
+  `clickButton` (:445) looks once and does not wait. On a fast box the reads win by 10-40 ms. On a slow CI runner
+  they lose.
+- The branch does not move that margin. With a MutationObserver around K7 (probe below), warning to See who took
+  30-76 ms on the merge base 69a7843 and 28-45 ms on this branch. Delay only the two reads by 300 ms and both trees
+  fail K7 with the exact CI line and phone text, including "Open sheet Metronome", which the merge base already has.
+
+Before lines (probe .verify-logs/k7probe/probe.ts, `GIG_CHECK_IN_CASES=K7`, `K7_DELAY_MS=300`):
+
+    merge base 69a7843:  FAIL K7 the warning: ... the roster still shows the drop: a See who button to tap
+                         the phone was at #/gig/... · Groovist L You're leading 3 not ready ✕ Warning night Gig · Mon Nov 30
+                         End 2 songs on this phone NOW · 1 OF 2 Porch Light Waltz G major · ~92 bpm Open sheet Metronome ...
+    head 8c2d96b:        FAIL K7 (same line, same phone text)
+    no delay, both:      ok   K7 ... (3.6 s head, 3.7 s merge base)
+
+No src fix for K7 is made. gig-check-in.tsx and its check are not this branch's files. The brief rejects editing,
+skipping or loosening K7, adding retries or widening timeouts. K27 needs a warning with no See who while the names can't
+be read. One app-side option for the owner (not done): hold the warning back until the first read settles, success or
+failure. That keeps K27 and makes K7 wait on the read. **K7 can fail again on a slow runner until the owner rules.**
+
+## Shard 2 cancel: a plan overload, fixed
+
+The shard 2 job log of 46447855713 shows a cancel at the 25-minute `timeout-minutes` while check:learned ran. On
+every cancelled branch run, shard 2 had about 1490 s of check time when it stopped. Green int runs sum to 982-1280 s
+per shard. scripts/ci-shard.mjs planned 11 checks at the 60 s default: check:gig-corners (311 s real),
+song-text-size 133, metronome-icon 98 (this branch's), settings-panel 77, text-default 57, unsaved-edit-guard 52,
+save-model 28, band-chart-room 13, ci-shard 1, file-urls 1, stage-selectors 1. Once this branch's extra check joined,
+the greedy plan put gig-corners and song-text-size in one shard with guest, links and stage. The per-check times
+match int's within a few seconds, so nothing on this branch got slower.
+
+Fix 8c2d96b: those 11 rows go in both `SECONDS` (scripts/ci-shard.mjs) and scripts/ci-check-seconds.json, each the
+largest first-try time in the deep-summary artifacts of runs 46404548708, 46374783645, 46454251734, 46447855713
+and 46433281311. The estimate (.verify-logs/k7probe/sim.mjs, real per-check CI seconds summed over each planned
+shard) goes from a 1505 s max shard to 1309 s, against int's green 1205-1280 s.
+check:ci-shard before: exit 0 with 11 `warn unrecorded` lines. After: exit 0, `ok 1 ... all 120 checks`, `ok 2 ...
+largest 1204 is 1.001 x the mean`, `ok 4b`.
+
+Outside the brief's files: scripts/ci-shard.mjs and scripts/ci-check-seconds.json are shared CI files, not this
+feature's. They are edited because the brief's shard-2 condition can't hold otherwise, and check:ci-shard keeps the
+two equal. Side effect: the workflow's `pull_request` paths filter includes scripts/ci-shard.mjs, so this PR now starts
+Deep verify by itself. The workflow is not edited.
+
+## Merge
+
+378ab9d merges origin/mls-int-20261113 at f5007f4 (PR #147 unsaved-edit-guard). DECISIONS.md and QUESTIONS.md
+conflicted only at the top, where both sides prepended. Both sides were kept by removing only the marker lines: 0 lines
+in neither parent, 0 int lines missing. One QUESTIONS.md line reads `AΓêÆ` where the merge base reads `A−`. That damage
+is int's own (int has 5 such lines in QUESTIONS.md and 12 in VERIFY.md, the merge base 0) and is kept as int has it.
+VERIFY.md auto-merged: this branch's half is byte-equal to d2ca5d0, and int's half is byte-equal to int's file.
+
+## After lines (head 8c2d96b, q exit codes)
+
+AFTER_LINES_PLACEHOLDER
+
 ## Merged from origin/mls-int-20261113 VERIFY.md (another cook's record, kept as is)
 
 # VERIFY: paste-title-fallback, s2 fresh session, Nov 30 2026 3:55 AM ET (code head 87200d4, int tip still 660b874)

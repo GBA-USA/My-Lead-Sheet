@@ -1,3 +1,37 @@
+# VERIFY: leader-drawer, self-check pass 1 (head 8da764b), base origin/mls-int-20261113 660b874
+
+Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Browser: headless
+Microsoft Edge (Chromium), `CHROME` pointed at msedge.exe on this laptop.
+
+- Closed room: check:band-chart-room unchanged and green (chart 76.2/79.1/80.8/81.1%, bar 81 px against 81 px base, no
+  `.stage-sections`/`.stage-click`/`.stage-tools`, pairs 8 px above the bar). The handle is outside the bar's box, on a
+  zero-height layer, so the bar is not taller.
+- Closed handle: centred on the bar (0 px off), 4 px above it, over Scroll, between the pairs at all four widths. Never
+  opens by itself: checked after boot, after Scroll on and after Next.
+- Open: 153 px (16.4–20.7%), all 15 controls reachable at ≥ 44 px (`elementFromPoint` at each centre after a
+  scrollIntoView), bar and pairs unmoved. The Order panel open is still under 40%.
+- Gestures: tap open/close, real CDP touch swipe up/down, Escape, at every width with Scroll off and on.
+- Ops through `send()` → `apply()`: section, countIn, tempo ±, stop, undo, reorder, setBackup, handOff from the
+  leader's drawer; takeOver from the admin's •••. Each is seen leaving the room and raising Sam's rev. A tap on a hold
+  control sends nothing.
+- Lock: handle stays, open and closed; the locked drawer has only Count in, Stop, Hold to unlock, and no Undo. Count
+  in and Stop still send. A tap does not unlock; a hold does.
+- Neighbours: check:stage (the leader's closed bar has no •••, admin/member/backup rows), check:stage-selectors (no
+  `data-stage="section"` rendered; chips use `data-stage-section`), check:gig-corners, check:phone-layout,
+  check:portable (two owner-name comments in stage.css caught on round 0 and fixed before commit), check:one-copy,
+  `npm run build`.
+- Files: src/stage-bar.tsx, src/stage.css, scripts/check-leader-drawer.ts, package.json (one script line), REPORT.md,
+  VERIFY.md. No App.tsx, gig-state.ts, gig-live.* or gig-corners.css change.
+
+Open P0–P2: none.
+
+P3 (leftover, not blocking): Prev and Next on the slim bar stay taps while locked; with the drawer closed a note still
+grows the bar and lifts the handle and pairs (post-revert behaviour); swipe is on the handle only; Escape is
+document-wide; the Order list's end arrows are disabled (C22); Impeccable did not run (no worktree install, and the path
+jail blocked the shared copy).
+
+VERDICT: PASS (self-check)
+
 # VERIFY: band-bar-revert, self-check pass 1 (head 088ef96), base origin/mls-int-20261113 5138f31
 
 Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Browser: headless

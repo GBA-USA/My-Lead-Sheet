@@ -9,9 +9,9 @@
 
 | # | Item | Result |
 |---|------|--------|
-| 1 | check:unsaved-edit-guard green with the new cases | `q: [ueg-green] exit=0` (00:28:00, `20261130-002651-44886-ueg-green.log`). Each run printed 18 `ok` lines, 0 `FAIL` and `all passed` |
+| 1 | check:unsaved-edit-guard green with the new cases | `q: [ueg-green] exit=0`, 3 runs in a row (00:47:10, 00:49:40, 00:51:50). Each run printed 18 `ok` lines, 0 `FAIL` and `all passed` |
 | 2 | Bite proof for P2-1, red at 59002fc and green after | Red: the final check script on `src/editor-draft.ts` as it is at 59002fc exits 1 with FAIL 11, 12 and 17 (`mut-m0`, lines below). Green: item 1 |
-| 3 | `npm run build`, check:privacy, check:portable, check:one-copy | `q: [build] exit=0` (00:29:44, `20261130-002925-45027-build.log`), `q: [privacy] exit=0` (00:30:02, `20261130-002945-45074-privacy.log`), `q: [portable] exit=0` (00:30:07, `20261130-003003-45106-portable.log`), `q: [one-copy] exit=0` (00:30:10, `20261130-003008-45136-one-copy.log`) |
+| 3 | `npm run build`, check:privacy, check:portable, check:one-copy | `q: [build] exit=0`, 3 runs in a row (00:47:46, 00:50:14, 00:52:10), `q: [privacy] exit=0` (00:48:15, `20261130-004748-46129-privacy.log`), `q: [portable] exit=0`, 3 runs in a row (00:48:20, 00:50:22, 00:52:15), `q: [one-copy] exit=0`, 3 runs in a row (00:48:22, 00:50:26, 00:52:16) |
 | 4 | Everything committed | 4930e06 (tests), a2381e8 (fix), 57c0743 (check script), then this report |
 | 5 | Both pre-push reviewers PASS | Pending. The launcher runs them on this commit after the session stops |
 
@@ -65,14 +65,22 @@ Cases 1 to 10 and 13 to 16 print `ok` in that run. Commit 4930e06 holds the same
 Green, the final code:
 
 ```
-00:28:00 q: [ueg-green] exit=0  20261130-002651-44886-ueg-green.log
-00:29:44 q: [build] exit=0  20261130-002925-45027-build.log
-00:30:02 q: [privacy] exit=0  20261130-002945-45074-privacy.log
-00:30:07 q: [portable] exit=0  20261130-003003-45106-portable.log
-00:30:10 q: [one-copy] exit=0  20261130-003008-45136-one-copy.log
+00:47:10 q: [ueg-green] exit=0  20261130-004543-45983-ueg-green.log
+00:47:46 q: [build] exit=0  20261130-004710-46057-build.log
+00:48:15 q: [privacy] exit=0  20261130-004748-46129-privacy.log
+00:48:20 q: [portable] exit=0  20261130-004815-46188-portable.log
+00:48:22 q: [one-copy] exit=0  20261130-004820-46228-one-copy.log
+00:49:40 q: [ueg-green] exit=0  20261130-004822-46258-ueg-green.log
+00:50:14 q: [build] exit=0  20261130-004940-46365-build.log
+00:50:22 q: [portable] exit=0  20261130-005015-46439-portable.log
+00:50:26 q: [one-copy] exit=0  20261130-005023-46474-one-copy.log
+00:51:50 q: [ueg-green] exit=0  20261130-005027-46509-ueg-green.log
+00:52:10 q: [build] exit=0  20261130-005151-46593-build.log
+00:52:15 q: [portable] exit=0  20261130-005210-46638-portable.log
+00:52:16 q: [one-copy] exit=0  20261130-005215-46672-one-copy.log
 ```
 
-A green run of the check prints 18 `ok` lines (cases 1 to 17, with 3a and 3b) and `all passed`. These are session 2's runs on the final code. Session 3 runs them again, three times in a row as the original brief asks, and a later commit records the lines.
+A green run of the check prints 18 `ok` lines (cases 1 to 17, with 3a and 3b) and `all passed`. The original brief asks for three green runs in a row. The check, the build, check:portable and check:one-copy each ran 3 times in a row on the final code, all exit 0, and check:privacy ran once.
 
 No assert of cases 1 to 10 changed. `git diff 59002fc..HEAD -- scripts/check-unsaved-edit-guard.ts` removes two lines only, the `/api/me` stub's answer. The same answer now sits in a function, so a case can hold it until Edit is open. With nothing held it answers at once, as before. package.json is unchanged this round.
 

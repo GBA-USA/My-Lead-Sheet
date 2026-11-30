@@ -45,6 +45,23 @@ export function dropKeptEdit(owner: Owner, ref: SongRef) {
   if (key !== null) removeRaw(key);
 }
 
+/** Goes up each time another tab stores or removes something under `key`, so whoever shows what the key holds reads it again. */
+function useStoredElsewhere(key: string | null) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (key === null) return;
+    const heard = (event: StorageEvent) => {
+      if (event.key === key) setCount((before) => before + 1);
+    };
+    window.addEventListener("storage", heard);
+    return () => window.removeEventListener("storage", heard);
+  }, [key]);
+  return count;
+}
+
+/** Goes up each time another tab keeps, changes or removes this owner's unsaved edit of the song. A page that says whether one is kept reads it again then. */
+export const useKeptEditElsewhere = (owner: Owner, ref: SongRef | null) => useStoredElsewhere(ref === null ? null : keyOf(owner, ref));
+
 /** Why this editor's change is not on this phone: another tab keeps its own change to the song, or the phone could not keep it. */
 export type Unkept = "other-tab" | "not-kept" | null;
 
@@ -67,17 +84,7 @@ export function useKeptEdit(owner: Owner, ref: SongRef | null, edit: KeptEdit | 
    */
   const home = useRef(key);
   const raw = edit ? JSON.stringify(edit) : null;
-  /** Goes up each time another tab stores or removes something under this editor's key, so the effect below reads the key again. */
-  const [elsewhere, setElsewhere] = useState(0);
-
-  useEffect(() => {
-    if (key === null) return;
-    const heard = (event: StorageEvent) => {
-      if (event.key === key) setElsewhere((count) => count + 1);
-    };
-    window.addEventListener("storage", heard);
-    return () => window.removeEventListener("storage", heard);
-  }, [key]);
+  const elsewhere = useStoredElsewhere(key);
 
   useEffect(() => {
     if (ref == null) return;

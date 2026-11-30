@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
-import { dropKeptEdit, loadKeptEdit, useKeptEdit, type Form } from "./editor-draft";
+import { dropKeptEdit, loadKeptEdit, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { useMetronome } from "./metronome-view";
@@ -193,7 +193,9 @@ export function SongEditors({
   const ref = song?.ref ?? null;
   useEffect(() => setReopened(null), [ref]);
   const onSongPage = editing === null && ref !== null && reopened !== ref && parseHash(window.location.hash).name === "song";
-  const kept = useMemo(() => (onSongPage && ref ? loadKeptEdit(owner, ref) : null), [onSongPage, ref, owner, dropped]);
+  const elsewhere = useKeptEditElsewhere(owner, ref);
+  /** The open song's kept edit, for the note. Read again when this page throws it away, and when another tab keeps, changes or removes it. */
+  const kept = useMemo(() => (onSongPage && ref ? loadKeptEdit(owner, ref) : null), [onSongPage, ref, owner, dropped, elsewhere]);
   if (editing === null && song && reopened === song.ref) {
     return <SongEditor song={song} songs={songs} owner={owner} onTempo={(tempo) => onTempo(song, tempo)} onClose={() => setReopened(null)} />;
   }
@@ -724,7 +726,7 @@ const KEPT_NOTE: CSSProperties = {
 
 function KeptNote({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
   return (
-    <div className="song-kept" role="status" style={KEPT_NOTE}>
+    <div role="status" style={KEPT_NOTE}>
       <p style={{ margin: 0, fontSize: 15, overflowWrap: "anywhere" }}>{EDIT_WORDS.kept}</p>
       <div className="song-editor-paste-actions">
         <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={onKeep}>

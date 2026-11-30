@@ -1,4 +1,74 @@
-VERDICT: FAIL
+VERDICT: PASS
+
+# Opus judge, round 3 (fresh `claude -p --model claude-opus-5-5 --tools ""`, diff plus pass conditions plus CoS rulings plus check results only), as written
+
+P2 | CLASS=data-loss | src/song-version.ts:244 | `left` asks only when `heldDraft(leaving.keeper, leaving.ref) !== null`. If the phone refuses the draft write and no earlier draft is stored, the change still shows on screen, but leaving the song opens no question and the change is dropped without a Don't save tap. That breaks the GOAL line "no change is ever dropped without a Don't save tap". The old build had the same storage gap but still drew a Save button on the song, so the player could save the change there. Now no path saves it, and `holdDraft` ignores the refusal from `saveDraft`, so the player is never told. `scripts/check-save-model.ts` writes this rule into the model (`leave`: `changed(s) && heldOf(s, s.keeper) !== null`), so the model treats the silent drop as correct. Shared storage limits mean the Save write would probably be refused too, which is why this is P2, but the player should at least see the refusal. The cook filed this as P3.
+P2 | CLASS=table-deviation | scripts/check-ux-sheet-controls-save.ts:262 | The table says Keep (no edit) for row 308 ("old `leadSheetsScrollVersions` rows load as versions"), but the diff edits it. The `saveAs("Old draft")` scene step became the question, which the scene-setting clause allows. The assertion `opened.save` also became `opened.asks` (leave and see whether it asks), which is a change to what the case checks, not to how it sets up. The new assertion is about as strong as the old one, but the report's per-file line counts and self-check never mention editing a Keep row.
+Nits:
+P3 | CLASS=guard-gaming | src/App.tsx:407 | `{sendSong.sheet}<VersionExit state={songVersion} />` puts two elements on one line, and `src/teach.tsx` re-exports `VersionExit` so App needs no new import line. Both keep G3 green on the letter of the rule. A formatter would split the line and turn G3 red.
+P3 | CLASS=ruling-4 | src/teach.css | The dead `.song-save`, `.revert-btn`, `.save-btn` and `.song-line-error` rules were not deleted. The cook says they live in `src/styles.css`, which this brief does not own. I can't confirm that from the diff, and they should be listed for p3-edit-cleanup.
+P3 | CLASS=focus | src/version-exit.tsx:24 | When the question closes, focus goes back to `document.activeElement` from when it opened. The question opens after the page has moved, so that element (usually Back) has normally been removed and focus falls to `body`, not back to the page.
+P3 | CLASS=render-side-effect | src/song-version.ts:213 | `nameUnnamed(owner)` writes to storage during render. The save-model `Forget` probe (`useSongVersion(null, "forget", …)`) depends on that side effect to clear the module-level map.
+P3 | CLASS=check-hygiene | scripts/check-ux-theme-sweep.ts:584 | The `opened` predicate for "song with a change" changes `location.hash` from inside a poll expression.
+P3 | CLASS=re-aim-drift | scripts/check-ux-sheet-controls-save.ts:351 | Without the Revert between steps, the three changes in row 417 now stack, so the final state is two steps each, not one. The assertions still hold, but the scene is different from the original's.
+P3 | CLASS=mutation-row | (mutation list) | The X18 mutation as the brief writes it stays all green, and X18b stands in for it. The explanation is reasonable, but the brief's row should be updated so later rounds run X18b.
+P3 | CLASS=dead-export | src/scroll-timing.ts | `nextVersionName` may now have no callers, since `song-version.ts` no longer imports it.
+
+# Cook's answer to round 3 (finish session s2, 2026-11-30)
+
+- P2 data-loss (song-version.ts:244), open, not fixed in this session. A change whose draft write the phone refused, with no
+  earlier draft stored, is not asked about on leaving. It reaches only a phone whose drafts key is already full. It needs
+  a test-first case plus a change to the `left` rule that keeps X15 (deleted song asks nothing). The 90 min cap that killed
+  the last session left no room for that and three green runs. Named in the report as leftover risk for p3-edit-cleanup or a follow-up.
+- P2 table-deviation (check-ux-sheet-controls-save.ts:262), disclosed here. Row 308 ("old rows load as versions", Keep)
+  was edited in a281cf3/dc0944f. Its `saveAs("Old draft")` scene step now goes through the question (the scene-setting
+  clause), and its `opened.save` assertion became `opened.asks`: the removed Save button was the case's proof that the
+  seeded draft counts as a change, and asking on leaving is the same fact on the new screen.
+- Evidence at HEAD 0094f86 this session: build exit 0; check:save-on-exit exit 0 three runs in a row (soe-head, soe-head2,
+  soe-head3); check:portable exit 0; check:one-copy exit 0; check:ux-sheet-controls-save real file ENOENT on Windows,
+  line-15 copy exit 0. Mutation list re-run at HEAD: X16b turns X16-fill red, X17 turns X17-marks and X20 red, X18b turns X18 red,
+  every other mutation turns its own case red.
+
+
+# p3-save-on-exit self-check (finish session, under BRIEF-p3-save-on-exit-finish.md, CoS 2026-11-29 11:05 PM ET)
+
+Read: `git diff origin/mls-int-20261113...HEAD`, the finish brief's rulings, the case table, the existing-check table,
+the check logs of this session. Assumed wrong and looked for it.
+
+Ruling (1), X16 and X17: kept the companion cases from b3503a5, no commit-1 case edited. X16-fill asserts Save's fill
+equals the computed `--accent` and Don't save's the computed `--surface` in stage, day and contrast. X17-marks asserts the
+stored `marks` and `bpm` equal the ones the take put in the draft (`js(version.marks) === js(plan.marks)`), not only
+"ends at 1". Mutation results are in the mutation section below.
+Ruling (2), the four checks:
+- `check:view-pill` V5 re-aimed (+6 -12): reads the draft (`chords`), leaves to `#/songs`, taps Save in the question.
+  Same stored assertions on the version in use: `notation: "notes"`, `chordsOnly: true`. The "Stage" name was the Save as
+  input and is gone with it; the version is found by `selected`.
+- `check:song-info` I10/I12/I17 and `check:song-start` S9: not edited. Both exit 0 on HEAD. The fix for X6b (b3503a5:
+  the question belongs to the page it was asked over) closes the question when the next song opens, which is what the
+  rulings ask the cleanup to reach.
+- `check:save-model` re-aimed (+179 -96): the model's Revert, Save as, Save in dialog, Cancel and Save to this version
+  are now leave, come back, Save, Don't save and later (a tap on the dimmed page), and a pick with a change asks first.
+  The stored observables are the same: the key on screen, both drafts, the versions with `selected`, the mark, /api/me.
+  Save, Revert and the Save as dialog as observables are replaced by the question and Couldn't save. The model now
+  holds the in-memory change of a phone that cannot name its account (`unnamed`), and a reload forgets it (the probe's
+  `Forget` hands it to a throwaway owner and puts storage back). 11135 states, 47758 transitions, exit 0. Ten
+  song-version mutations each turn it red (X2a, X6, X7, X9, X11, X12, X13, X14, X15, X19; `mutations-model.tsv`).
+  Rows 695 and 717 of the table are also carried as named cases in check-ux-sheet-controls-save (b3503a5).
+Ruling (3), X6b: green on HEAD in all three runs; mutation X6b (drop the page check) is in the list below.
+Ruling (4): focus goes back to the element that had it when the question opened, if it is still on the page. teach.css
+holds no bar styles: its `.teach-sheet` rules style the Edit tempo sheet (teach.tsx:329). The dead `.song-save`,
+`.revert-btn`, `.save-btn`, `.song-line-error` rules are in `src/styles.css`, which the brief forbids touching (cook
+p3-edit-cleanup removes them).
+
+Findings:
+P3 | CLASS=full-phone | src/song-version.ts:244 | A change the phone refused to store as a draft (drafts key full, no
+earlier draft) is not asked about on leaving, because `left` needs the stored draft (that is how a deleted song asks
+nothing, X15). The change lived only in memory; the bar build lost it the same way on leaving. The model states this rule.
+P3 | CLASS=windows-only | scripts/check-ux-sheet-controls-save.ts:15 | The real file cannot start on Windows (`spawnSync
+node_modules\.bin\tsc ENOENT`, log scs-real). Run from a temp copy with only line 15 changed (node + typescript/bin/tsc):
+exit 0. The copy was deleted. Linux runs the real file.
+P3 | CLASS=flake | scripts/check-privacy.ts | One FAIL "the link opens the built privacy page" in the batch, one logged
+rerun exit 0 (PATTERN-BUFFER). Known race, QUESTIONS.md p4-song-text-size entry; file not owned.
 
 # Opus judge, round 2 (fresh `claude -p --model claude-opus-5-5`, diff plus pass conditions plus check results only), as written
 

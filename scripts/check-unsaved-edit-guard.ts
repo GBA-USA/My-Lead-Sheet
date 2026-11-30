@@ -46,12 +46,13 @@ const CASES = [
   "8. no page errors in tab A (tab B's own are checked at the end of 3a and 3b)",
   "9. the Edit sheet loads apart from the main script, so the main script keeps its size (check:song-import perf 1), and with no signal Edit still opens on the kept change",
   "10. when the Edit sheet's script cannot load, Edit says so and Close leaves, and the next Edit once it can load opens the editor",
-  "11. tab B is on the song page while tab A's Edit holds an unsaved change, and B taps Discard changes: tab A keeps its change again with no keystroke, and a reload of A still offers it",
+  "11. tab B is on the song page while tab A's Edit holds an unsaved change, and B taps Discard changes: tab A keeps its change again with no keystroke, tab B's note comes back with no reload of B, and a reload of A still offers it",
   "12. tab B takes tab A's kept change over (Keep editing, then types): A says the song is open in another tab with no keystroke and leaving A asks first; B cancels, A's change is kept again, and A's reload asks nothing and offers it",
   "13. Delete a song: its unsaved changes leave this phone, the signed-out player's and the account's, and another song's unsaved change stays",
   "14. a full phone: the editor says it couldn't keep a copy, nothing is stored, and a reload asks first; with room again the next keystroke keeps the change, and a reload asks nothing and offers it",
   "15. the account changes while Edit is open (to another account, and to signed out): the editor says it couldn't keep a copy, leaving asks first, and the change is never stored for the new account or the signed-out player",
   "16. Edit opened before the phone can name its account: the editor says it couldn't keep a copy and leaving asks first; once the account is named the change is kept for it and leaving asks nothing",
+  "18. tab B stays on the song page while tab A edits: with no reload of B, its note leaves when A cancels, comes when A's next change is kept, and leaves when A saves",
 ];
 const CODEC_CASE =
   "17. the stored text of an unsaved change: 2,200 seeded made-up texts (whole ones with odd letters and extra fields, and the same cut short, with a field gone or of the wrong type, a bad keyMode, one letter changed, and noise) never make the reader throw, and it answers nothing kept or a whole change";
@@ -474,7 +475,7 @@ if (site) {
         await cancel(A);
         assert.equal(await hasNote(A), false, "Cancel throws the change away with no signal");
         await openEdit(A);
-        assert.equal(await value(A, "Title"), (await song(id)).title,"More > Edit opens with no signal, on the saved title");
+        assert.equal(await value(A, "Title"), (await song(id)).title, "More > Edit opens with no signal, on the saved title");
         await cancel(A);
       } finally {
         await s.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -562,11 +563,11 @@ if (site) {
       try {
         assert.ok(await hasNote(B), "tab B's song page says there is an unsaved change, the one tab A is typing");
         await tap(B, note(B), "Discard changes");
-        assert.equal(await hasNote(B), false, "Discard changes takes tab B's note away");
         await until(`window.__removedElsewhere.includes(${js(keptKey(id, ACCOUNT.userId))})`, "tab A's page to hear that tab B took the kept change away");
         assert.equal(await value(A, "Title"), mine, "tab A's editor still shows its change");
         await until(`localStorage.getItem(${js(keptKey(id, ACCOUNT.userId))}) !== null`, "tab A to keep its change again after tab B's Discard changes (before this fix it stays gone, and a reload of A loses it with no word)");
         assert.equal(await keptTitle(id, ACCOUNT.userId), mine, "what is kept again is tab A's change");
+        await until(`!!(${note(B)})`, "tab B's note to come back with no reload of B, since tab A's Edit still holds the change (before this fix B shows no note until it reloads)");
         assert.equal(await asksToStay(), false, "kept again, so leaving tab A asks nothing");
         assert.deepEqual(await app.errors(), [], "no page errors in tab A before its reload");
         await touch();
@@ -783,6 +784,40 @@ if (site) {
         release();
         await stopAsking();
         await mark(ACCOUNT.userId);
+      }
+    });
+
+    await check(CASES[17], async () => {
+      const mine = "Lantern Road (typed while tab B looks on)";
+      await openSong(id);
+      await reload(id);
+      await openEdit(A);
+      await fill(A, "Title", mine);
+      await openB();
+      try {
+        // Tab B's page carries a mark a reload would lose, so the case can tell B read the change with no reload.
+        await s.evaluate(`${B}.__sameLoad = true`);
+        const sameLoad = () => s.evaluate<boolean>(`${B}.__sameLoad === true`);
+        assert.ok(await hasNote(B), "tab B's song page says there is an unsaved change, the one tab A is typing");
+        await cancel(A);
+        assert.deepEqual(await keptKeys(id), [], "tab A's Cancel leaves nothing kept");
+        await until(`!(${note(B)})`, "tab B's note to leave once tab A cancels (before this fix it stays until B reloads, and its Keep editing opens the saved song)");
+        assert.ok(await sameLoad(), "with no reload of tab B");
+        await openEdit(A);
+        await fill(A, "Title", mine);
+        assert.equal(await keptTitle(id, ACCOUNT.userId), mine, "tab A's next change is kept");
+        await until(`!!(${note(B)})`, "tab B's note to come once tab A's next change is kept (before this fix B shows no note until it reloads)");
+        assert.ok(await sameLoad(), "with no reload of tab B");
+        await tap(A, editor(A), "Save");
+        await until(`!${editor(A)}`, "tab A's editor to close on Save");
+        assert.equal((await song(id)).title, mine, "tab A's Save is stored");
+        assert.deepEqual(await keptKeys(id), [], "and leaves nothing kept");
+        await until(`!(${note(B)})`, "tab B's note to leave once tab A saves");
+        assert.ok(await sameLoad(), "with no reload of tab B");
+        assert.deepEqual(await errorsB(), [], "no page errors in tab B");
+        assert.deepEqual(await app.errors(), [], "no page errors in tab A");
+      } finally {
+        await closeB();
       }
     });
   } catch (error) {

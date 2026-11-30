@@ -143,6 +143,13 @@ function turnTo(index: number): boolean {
   return true;
 }
 
+/** The drawer's up or down chevron, drawn like the handle's and the Order and Lock icons. */
+const chevron = (way: "up" | "down") => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+    <path d={way === "up" ? "M4 10l4-4 4 4" : "M4 6l4 4 4-4"} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
 type HoldState = { startedAt: number | null; armed: boolean };
 type Held = HoldState & { fire: () => void };
 type Note = { words: string; until: number };
@@ -362,11 +369,11 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
               <li key={key} data-song={key}>
                 <span className="stage-order-title">{title}</span>
                 {key === where?.song.key ? <span className="stage-order-now">Now</span> : null}
-                <button type="button" className="stage-btn" data-stage-move="up" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i - 1)}>
-                  ▲
+                <button type="button" className="stage-btn drawer-icon" data-stage-move="up" aria-label={`Move ${title} up`} disabled={i === 0} onClick={() => move(i - 1)}>
+                  {chevron("up")}
                 </button>
-                <button type="button" className="stage-btn" data-stage-move="down" aria-label={`Move ${title} down`} disabled={i === list.length - 1} onClick={() => move(i + 1)}>
-                  ▼
+                <button type="button" className="stage-btn drawer-icon" data-stage-move="down" aria-label={`Move ${title} down`} disabled={i === list.length - 1} onClick={() => move(i + 1)}>
+                  {chevron("down")}
                 </button>
               </li>
             );
@@ -499,11 +506,7 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
         setOpen(!open);
       }}
     >
-      <span className="stage-handle-mark">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
+      <span className="stage-handle-mark">{chevron("up")}</span>
     </button>
   );
   const drawer = (
@@ -533,7 +536,9 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
           <span className="drawer-tools drawer-tools-end">
             {tools ? (
               <button type="button" className="stage-btn drawer-icon" data-stage="more" aria-label="More gig controls" aria-pressed={panel === "menu" || panel === "hand-off" || panel === "backup"} onClick={() => setPanel((now) => (now ? null : "menu"))}>
-                •••
+                <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
+                  <path d="M3 8h.01M8 8h.01M13 8h.01" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+                </svg>
               </button>
             ) : null}
           </span>

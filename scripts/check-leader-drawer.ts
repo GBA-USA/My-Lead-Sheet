@@ -359,6 +359,10 @@ async function run(site: Site, app: { script: string; css: string }) {
   const css = readFileSync(join(root, "src", "stage.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const literal = css.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(/gi) ?? [];
   check(literal.length === 0, `src/stage.css colours come from theme tokens only (literals found: ${js(literal)})`);
+  // Impeccable detector rule side-tab: the landing chip's countdown is a tint across the whole pill, not a thin stripe along one edge.
+  const chipAfter = /\.stage-chip::after\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  const stripe = /(?:^|;|\s)(?:height|width)\s*:\s*[0-6]px/.test(chipAfter) || /(?:^|;|\s)(?:top|bottom|left|right)\s*:\s*0\b/.test(chipAfter);
+  check(chipAfter !== "" && !stripe, `the landing chip's countdown is a full tint, not a stripe along its edge (${js(chipAfter.replace(/\s+/g, " ").trim())})`);
 
   // ------------------------------------------------ closed and open, at each width
   const numbers: string[] = [];
@@ -520,6 +524,9 @@ async function run(site: Site, app: { script: string; css: string }) {
     await tap(CTRL("edit-order"));
     const listed = await soon("the order list", () => page<string[]>(`[...document.querySelectorAll("${BODY} [data-stage-order] li")].map((li) => li.dataset.song)`), (keys) => keys.length === 3);
     check(js(listed) === js(["s_room", "s_next", "s_last"]), `Order lists tonight's three songs (${js(listed)})`);
+    // Impeccable craft floor: drawn icons, not Unicode glyphs standing in for them (▲ ▼).
+    const moveGlyphs = await page<string[]>(`[...document.querySelectorAll("${BODY} [data-stage-move]")].filter((b) => !b.querySelector("svg") || b.textContent.trim()).map((b) => b.textContent.trim())`);
+    check(listed.length > 0 && moveGlyphs.length === 0, `the Order list's up and down buttons draw an icon, not a glyph (${js(moveGlyphs)})`);
     const panelBox = await box(DRAWER);
     check(!!panelBox && panelBox.height <= DRAWER_SHARE * PHONES[1].height, `with Order open the drawer is still at most 40% of the screen (${r1(panelBox?.height ?? Number.NaN)} px)`);
     if (listed.length === 3) {
@@ -559,6 +566,8 @@ async function run(site: Site, app: { script: string; css: string }) {
     check(await soon("the chips again", () => has(CHIP(0)), Boolean), "a hold on Hold to unlock brings the drawer's controls back");
 
     // •••: Change backup, then Hand off.
+    const moreLook = await page<{ svg: boolean; text: string } | null>(`(() => { const b = document.querySelector('${CTRL("more")}'); return b && { svg: !!b.querySelector("svg"), text: b.textContent.trim() }; })()`);
+    check(!!moreLook && moreLook.svg && moreLook.text === "", `the drawer's ••• draws an icon, not a glyph (${js(moreLook)})`);
     await tap(CTRL("more"));
     await soon("the ••• menu", () => has(`${BODY} [data-stage="change-backup"]`), Boolean);
     await tap(`${BODY} [data-stage="change-backup"]`);

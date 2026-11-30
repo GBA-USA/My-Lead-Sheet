@@ -63,9 +63,10 @@
   text-overflow: ellipsis;
 }
 
-/* The landing chip counts down to the beat it names. */
+/* The landing chip counts down to the beat it names: a darker tint behind its words empties across the whole pill. */
 .stage-chip {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   display: inline-flex;
   align-items: center;
@@ -81,11 +82,9 @@
 .stage-chip::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--on-accent);
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--on-accent) 22%, transparent);
   transform-origin: left center;
   animation: stage-countdown var(--stage-land) linear forwards;
 }

@@ -14,6 +14,21 @@ No P0, P1 or P2 is open. The code and tests are unchanged since pass 2 (`git dif
 - Perf 2 now passes on this laptop. Pass 2 judged its earlier red (also red on the base) to be the laptop's speed, not this change. That judgement stands, and the CI Deep verify still runs it.
 - R18, R18s, R19s, R20s and R21s (the brief's cases 1-4, 6 and 7, at 360 and 390 px) and R8/R19 (case 5) are ok in all three runs. No check file was edited in the resume.
 
+## Red on the base, re-run on this head's check (Nov 30)
+
+This used a scratch `git worktree` at 3d06e03 under temp, with `src/song-paste.ts` and `src/song-editor.tsx` taken from origin/mls-int-20261113 (the base reader and editor) and this head's `scripts/check-song-paste.ts`. `check:song-paste` gives exit=1, 81 ok and 5 FAIL, each for the brief's reason:
+
+| case | brief item | reason on the base |
+| R18 | 1-4 C7 line, all caps, long, digits, through paste, Save and a ChordPro reload | `DataMuse C7's exact line over a section label: the title ({"keyRoot":"G","keyMode":"major"})`, so Title is empty |
+| R18s | 1-4 in the browser at 360/390 px, Save not stopped | `the Title field holds the title line` |
+| R19s | 6 typed title kept, and the offline paste fills a blank Title | `with the network off the Title field holds the title line` |
+| R20s | 7 clipboard refused or empty | `the chart box is marked as the place to paste` |
+| R21s | 7 the paste place can be seen | `a screenshot shows an accent ring round the chart box (0 accent pixels on an edge of 2408)` |
+
+- R8, R19, R11s and R12s (case 5 no-title forms, and the typed-title cases) are ok on the base and on this head, so they are guards, not loosened.
+- No weakened check: `git diff --numstat origin/mls-int-20261113...HEAD -- scripts/ package.json` gives `259 0 scripts/check-song-paste.ts` and nothing else. No line was removed.
+- The scratch tree was removed afterwards (`git worktree remove`).
+
 # VERIFY: paste-title-fallback, self-check pass 2 (escalated retry, head 1d17bf5)
 
 Pass 2 found one P2, now fixed. No P0, P1 or P2 is open. Logs are in `.verify-logs/` (gitignored).

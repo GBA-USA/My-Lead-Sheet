@@ -704,12 +704,14 @@ function SongEditor({
   );
 }
 
-/** On the song page: the player left Edit, by a reload or another page, with a change kept on this phone and not saved. */
+/**
+ * On the song page: the player left Edit, by a reload or another page, with a change kept on this phone and not saved.
+ * Its `bottom` is in song-editor.css `.kept-note`, which lifts it above Scroll speed while Scroll is on.
+ */
 const KEPT_NOTE: CSSProperties = {
   position: "fixed",
   left: 12,
   right: 12,
-  bottom: "calc(12px + env(safe-area-inset-bottom))",
   zIndex: 20,
   display: "grid",
   gap: 8,
@@ -726,7 +728,7 @@ const KEPT_NOTE: CSSProperties = {
 
 function KeptNote({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
   return (
-    <div role="status" style={KEPT_NOTE}>
+    <div role="status" className="kept-note" style={KEPT_NOTE}>
       <p style={{ margin: 0, fontSize: 15, overflowWrap: "anywhere" }}>{EDIT_WORDS.kept}</p>
       <div className="song-editor-paste-actions">
         <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={onKeep}>

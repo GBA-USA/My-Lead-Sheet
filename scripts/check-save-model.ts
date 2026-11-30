@@ -52,6 +52,8 @@ interface State {
   drafts: Record<Who, number | null>;
   /** A change made while the phone cannot name its account, held in memory until it can. */
   unnamed: number | null;
+  /** A named owner's change the phone refused to store as a draft, held in memory until a write goes through. */
+  refused: Record<Who, number | null>;
   /** Each version's semitones, null for one saved before versions held a key. */
   versions: (number | null)[];
   selected: number | null;
@@ -68,17 +70,30 @@ const baseOf = (s: State) => (s.selected == null ? 0 : (s.versions[s.selected] ?
 const onSong = (s: State) => s.page === "song";
 const changed = (s: State) => onSong(s) && s.held != null && s.held !== baseOf(s);
 const shown = (s: State) => (onSong(s) ? (s.held ?? baseOf(s)) : null);
-const heldOf = (s: State, who: Who | undefined) => (who === undefined ? s.unnamed : s.drafts[who]);
+const heldOf = (s: State, who: Who | undefined) => (who === undefined ? s.unnamed : (s.refused[who] ?? s.drafts[who]));
 
+/** A refused write keeps the stored draft as it was and holds the change in memory, so no path drops it. */
 function writeDraft(s: State, who: Who | undefined, value: number | null) {
   if (who === undefined) s.unnamed = value;
-  else if (value === null) s.drafts[who] = null;
-  else if (s.full !== "drafts") s.drafts[who] = value;
+  else if (value === null) {
+    s.drafts[who] = null;
+    s.refused[who] = null;
+  } else if (s.full !== "drafts") {
+    s.drafts[who] = value;
+    s.refused[who] = null;
+  } else s.refused[who] = value;
 }
 
-/** What a render settles to: a named owner takes the changes held in memory, a new owner takes the visit, carrying a change made before the phone could name it, and an owner change closes the question. */
+/** What a render settles to: once the owner is named, each refused change is tried again for its own owner, then the owner takes the changes made before it was named; a new owner takes the visit, carrying a change made before the phone could name it, and an owner change closes the question. */
 function settled(s: State): State {
   const owner = ownerOf(s);
+  if (owner !== undefined && s.full !== "drafts") {
+    for (const who of ["out", "A"] as const) {
+      if (s.refused[who] === null) continue;
+      s.drafts[who] = s.refused[who];
+      s.refused[who] = null;
+    }
+  }
   if (owner !== undefined && s.unnamed !== null) {
     writeDraft(s, owner, s.unnamed);
     s.unnamed = null;
@@ -119,6 +134,7 @@ function open(s: State): State {
   s.asking = s.storedMark !== null;
   s.account = false;
   s.unnamed = null;
+  s.refused = { out: null, A: null };
   s.page = "song";
   s.question = null;
   s.keeper = ownerOf(s);
@@ -225,6 +241,7 @@ const seeded = (seed: Seed): State =>
     asking: false,
     drafts: { ...seed.drafts },
     unnamed: null,
+    refused: { out: null, A: null },
     versions: [...seed.versions],
     selected: null,
     page: "song",
@@ -383,15 +400,19 @@ async function tap(target: FakeElement | undefined, what: string) {
 }
 
 let mounted: { render: (element: unknown) => void; unmount: () => void } | null = null;
+/** The song on screen, or null on the list the player left for. */
+let current: unknown = null;
 async function mount() {
   mounted?.unmount();
   pending = null;
   const created = real.createRoot(dom.container);
+  current = SONG;
   created.render(real.h(real.Probe, { song: SONG }));
   mounted = created;
   await settle();
 }
 async function show(song: unknown) {
+  current = song;
   mounted!.render(real.h(real.Probe, { song }));
   await settle();
 }
@@ -456,7 +477,8 @@ async function play(move: Move) {
   }
   if (move.startsWith("full ")) {
     full = move.slice(5) as Full;
-    return;
+    // The model settles after every move, and the app settles where it renders, so the phone renders what is on screen again.
+    return show(current);
   }
   throw new Error(`unknown move ${move}`);
 }

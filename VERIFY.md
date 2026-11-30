@@ -10,7 +10,7 @@ Self-check by the cook, not a fresh judge. This pass covers what pass 1 left ope
 - No op, timing, height or layout change: the per-width numbers are the same as in pass 1 (chart 76.2–81.1% closed,
   drawer 153 px = 16.4–20.7% open, handle 0 px off centre, pairs 8 px above the bar).
 - Files vs base: src/stage-bar.tsx, src/stage.css, scripts/check-leader-drawer.ts, package.json (one line), REPORT.md,
-  VERIFY.md. PRODUCT.md and DESIGN.md are untracked and not staged.
+  VERIFY.md. PRODUCT.md and DESIGN.md sit in the self-ignored `.agent/`; plain `git status --porcelain` is empty.
 - Build and the seven named checks: three rounds on 2e53a67, all exit 0 (table in REPORT.md "Proof").
 
 Open P0–P2: none.

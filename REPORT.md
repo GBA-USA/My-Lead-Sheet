@@ -14,7 +14,8 @@ STATUS: Done on `cook/leader-drawer` (escalated retry finished it: Impeccable ra
 2. `8da764b` feat(stage): the leading phone's quiet pull-up drawer (`src/stage-bar.tsx`, `src/stage.css`, plus check fixes: drawer-scoped selectors, scroll-into-view before a press, the note-stays-put case, the day look applied in the harness).
 3. `1b4f70b` docs(leader-drawer): REPORT and VERIFY sections (first attempt).
 4. `2e53a67` polish(stage): drawn icons for ••• and the Order arrows, and a full-tint landing countdown (escalated retry: Impeccable findings, with three check cases).
-5. The last commit updates this REPORT section and the VERIFY section, with this HANDOFF in its body.
+5. `06fdf13` docs(leader-drawer): Impeccable run, polish proof and three green rounds on 2e53a67.
+6. The last commit (s2 resume, docs only) records the countdown-tint look and the move of PRODUCT.md/DESIGN.md into `.agent/`, with this HANDOFF in its body.
 
 Why the first attempt stopped (exit 7, G1-goal-impossible): its goal judge found that Impeccable never ran (the path jail blocked the shared copy at `C:\Users\guard\cooks\tools\impeccable-4.11.1`) and that the report was not at `C:\Users\order\cooks\reports\`. The retry copied the checksum-verified tool into the worktree's git-excluded `.agent/` (inside the jail, as the brief's setup intends) and ran it from there. `C:\Users\order` does not exist on this laptop and is outside the path jail, so the report copy is at `C:\Users\guard\cooks\reports\REPORT-leader-drawer.md`, the reports folder the jail allows.
 
@@ -110,7 +111,7 @@ Screenshots, 360x740 DPR 2, Scroll off, made by the check with `LEADER_DRAWER_SH
 
 Ran in the escalated retry, **after** the drawer was built (the first attempt could not run it), so the order was build, then critique, then polish, not critique first.
 
-Setup: the first attempt was blocked running `C:\Users\guard\cooks\tools\impeccable-4.11.1` from outside the worktree. The retry copied that tree into the worktree's `.agent/tools/` (the engine's sha256 `f6606bbf…27ff47` matches `engine-checksums.txt`), with `IMPECCABLE_HOME` in `.agent/home`, `DO_NOT_TRACK=1` (`telemetry: off`), and then ran `impeccable install --project --providers=antigravity --no-hooks -y`. That wrote `.agent/skills/impeccable/` (SKILL.md, reference/, `scripts\impeccable.cmd`). The install downloaded the skill files and engine 0.1.32 from the project's public release channel. That was the only network use. After that every call went through `.agent\skills\impeccable\scripts\impeccable.cmd`. `.agent/` ignores itself with its own `.gitignore` (`*`). PRODUCT.md and DESIGN.md are untracked and never staged: the shared `info/exclude` lives in the main checkout's `.git`, outside the path jail, so they are not in an exclude file. No live mode, generate, URL scan, image generation or hooks.
+Setup: the first attempt was blocked running `C:\Users\guard\cooks\tools\impeccable-4.11.1` from outside the worktree. The retry copied that tree into the worktree's `.agent/tools/` (the engine's sha256 `f6606bbf…27ff47` matches `engine-checksums.txt`), with `IMPECCABLE_HOME` in `.agent/home`, `DO_NOT_TRACK=1` (`telemetry: off`), and then ran `impeccable install --project --providers=antigravity --no-hooks -y`. That wrote `.agent/skills/impeccable/` (SKILL.md, reference/, `scripts\impeccable.cmd`). The install downloaded the skill files and engine 0.1.32 from the project's public release channel. That was the only network use. After that every call went through `.agent\skills\impeccable\scripts\impeccable.cmd`. `.agent/` ignores itself with its own `.gitignore` (`*`). PRODUCT.md and DESIGN.md were written at the worktree root, then moved into the self-ignored `.agent/` (the shared `info/exclude` lives in the main checkout's `.git`, outside the path jail), so plain `git status --porcelain` prints nothing. No live mode, generate, URL scan, image generation or hooks.
 
 Steps:
 1. `impeccable.cmd context`: no PRODUCT.md, incumbent visual system, manual detector required.
@@ -141,7 +142,8 @@ The hand critique from the first attempt, against Brian's standing UI rules (`GR
 - Escape is document-wide (`useEscape`), so an Escape meant for a sheet over the gig also closes the drawer.
 - The Order list's disabled up and down arrows at its ends (rule 3, carried from C22).
 - Impeccable's detector ran regex-only on the owned .tsx/.css; its page-level rules (contrast, tiny text) did not run, since a URL scan is outside the brief.
-- PRODUCT.md and DESIGN.md are untracked, not excluded: the shared info/exclude is outside the path jail. Never stage them; .agent/ ignores itself.
+- PRODUCT.md and DESIGN.md live in `.agent/` (git-ignored by its own `.gitignore`), not at the root. Impeccable looks for them at the root, so a later Impeccable run here should copy them out first.
+- The landing countdown tint (22% `--on-accent` over the accent) was looked at after the polish (s2 resume, temporary uncommitted shots: `leader-drawer-shots/TEMP-chip-stage.png`, `TEMP-chip-day.png`). The filled part is plainly darker than the unfilled gold in both looks, and the words stay readable. It is not a 3:1 boundary, but the words ("On 4") carry the meaning and the tint is an extra cue, so it stays at 22%.
 - Headless Edge (`CHROME` = msedge.exe) stands in for a phone. Touch is real CDP touch input, but there is no real device check.
 
 ## Skills

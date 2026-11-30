@@ -9,16 +9,16 @@
 
 | # | Item | Result |
 |---|------|--------|
-| 1 | check:unsaved-edit-guard green with the new cases | `q: [ueg-green] exit=0` (00:28:00, `20261130-002651-44886-ueg-green.log`). 18 `ok` lines and `all passed` |
+| 1 | check:unsaved-edit-guard green with the new cases | `q: [ueg-green] exit=0` (00:28:00, `20261130-002651-44886-ueg-green.log`). Each run printed 18 `ok` lines, 0 `FAIL` and `all passed` |
 | 2 | Bite proof for P2-1, red at 59002fc and green after | Red: the final check script on `src/editor-draft.ts` as it is at 59002fc exits 1 with FAIL 11, 12 and 17 (`mut-m0`, lines below). Green: item 1 |
 | 3 | `npm run build`, check:privacy, check:portable, check:one-copy | `q: [build] exit=0` (00:29:44, `20261130-002925-45027-build.log`), `q: [privacy] exit=0` (00:30:02, `20261130-002945-45074-privacy.log`), `q: [portable] exit=0` (00:30:07, `20261130-003003-45106-portable.log`), `q: [one-copy] exit=0` (00:30:10, `20261130-003008-45136-one-copy.log`) |
 | 4 | Everything committed | 4930e06 (tests), a2381e8 (fix), 57c0743 (check script), then this report |
 | 5 | Both pre-push reviewers PASS | Pending. The launcher runs them on this commit after the session stops |
 
 - Ruled out, none used: retries, wider timeouts, looser comparisons, skipping or weakening a case, undoing the song-editor loader split, re-measuring check:song-import perf 2 on Windows, CI config changes, force-push, gh, Preview/Live, main, Brian's repo, Cloudflare Access.
-- Stop if: no fix needed a product choice. QUESTIONS.md is unchanged. One behavior was left as it was and is named under "Left as it was".
+- Stop if: no fix needed a product choice. QUESTIONS.md is unchanged this round. One behavior was left as it was and is named under "Left as it was".
 - Rounds: one fix round in three sessions, and no review round yet.
-  1. Nov 29, 10:45 PM ET, until the Claude 5-hour limit (70.7 minutes of fix time by the launcher's count): 4930e06 and a2381e8.
+  1. Nov 29, 10:45 PM ET, until the Claude 5-hour limit (70.7 minutes of fix time, from the session 2 handoff note): 4930e06 and a2381e8.
   2. Nov 30, 12:05 to 12:33 AM ET, ended on the 200K context budget: 57c0743, the rows file, the red and green proof, mutants m0 and m2.
   3. Nov 30, from 12:33 AM ET: the nine other mutants, the pass conditions run again on the final code, this report.
 - Reviewer verdicts: spec (claude-opus-5-5) pending, standards (claude-sonnet-5-5) pending.
@@ -60,7 +60,7 @@ FAIL 12. ... timed out waiting for tab A's word that the song is open in another
 FAIL 17. ... src/editor-draft.ts exports parseKept
 ```
 
-Cases 1 to 10 and 13 to 16 print `ok` in that run. Commit 4930e06 is the same red state as a commit: the tests alone on 59002fc's source.
+Cases 1 to 10 and 13 to 16 print `ok` in that run. Commit 4930e06 holds the same red state, the tests alone on 59002fc's source.
 
 Green, the final code:
 
@@ -72,7 +72,7 @@ Green, the final code:
 00:30:10 q: [one-copy] exit=0  20261130-003008-45136-one-copy.log
 ```
 
-The green run prints 18 `ok` lines (cases 1 to 17, with 3a and 3b) and `all passed`.
+A green run of the check prints 18 `ok` lines (cases 1 to 17, with 3a and 3b) and `all passed`. These are session 2's runs on the final code. Session 3 runs them again, three times in a row as the original brief asks, and a later commit records the lines.
 
 No assert of cases 1 to 10 changed. `git diff 59002fc..HEAD -- scripts/check-unsaved-edit-guard.ts` removes two lines only, the `/api/me` stub's answer. The same answer now sits in a function, so a case can hold it until Edit is open. With nothing held it answers at once, as before. package.json is unchanged this round.
 
@@ -84,17 +84,17 @@ Each row changes the app, runs the whole check, and restores the file. A mutant 
 |---|---|---|---|---|
 | m0 | the fix taken out: src/editor-draft.ts as it is at 59002fc | 11 12 17 | exit=1, red 11 12 17 | `20261130-003010-45170-mut-m0.log` |
 | m2 | the listener hears another tab's writes but not its removals | 11 12 | exit=1, red 11 12 | `20261130-002801-44949-mut-m2.log` |
-| m3 | | 12 | not run yet | |
+| m3 | the listener hears another tab's removals but not its writes | 12 | exit=1, red 12 | `20261130-004239-45786-mut-m3.log` |
 | m4 | key !== home.current taken out: an account switch writes under the new owner's key | 15 16 | exit=1, red 15 16 | `20261130-003347-45296-mut-m4.log` |
 | m5 | Delete no longer removes leadSheetsEditDraft keys | 13 | exit=1, red 13 14 | `20261130-003503-45372-mut-m5.log` |
-| m6 | | 12 14 | not run yet | |
+| m6 | the beforeunload question is never armed | 12 14 | exit=1, red 12 14 15 16 | `20261130-004013-45656-mut-m6.log` |
 | m7 | a refused write (full phone) is treated as kept | 14 | exit=1, red 14 | `20261130-003622-45464-mut-m7.log` |
-| m8 | | 16 | not run yet | |
-| m9 | | 3b or 12 | not run yet | |
+| m8 | an unnamed start never takes the first named key as home | 16 | exit=1, red 16 | `20261130-003846-45588-mut-m8.log` |
+| m9 | another tab's kept edit is written over (no other-tab state) | 3b or 12 | exit=1, red 3b 4 12 | `20261130-004354-45859-mut-m9.log` |
 | m10 | parseKept accepts any keyMode | 17 | exit=1, red 17 | `20261130-003728-45528-mut-m10.log` |
-| m11 | | 17 | not run yet | |
+| m11 | parseKept lets JSON.parse throw | 17 | exit=1, red 17 | `20261130-004129-45721-mut-m11.log` |
 
-m0 is the fix taken out. m5 also turns case 14 red, and that follows from 13: case 13 stopped before it threw away the other song's kept change, so in case 14 the full phone's write replaced a longer text and fit. That is inferred from the failing assert ("on a full phone the editor says it couldn't keep a copy") and the code, not run apart.
+m0 is the fix taken out. m6 turns 15 and 16 red as well as 12 and 14, since all four assert that leaving asks first. m9 also turns case 4 red on "Edit with nothing changed, then a reload: no note", which follows from 3b stopping part way with a change still kept (inferred from the assert). m5 also turns case 14 red, and that follows from 13: case 13 stopped before it threw away the other song's kept change, so in case 14 the full phone's write replaced a longer text and fit. That is inferred from the failing assert ("on a full phone the editor says it couldn't keep a copy") and the code, not run apart.
 
 ## EDGE-CASES rows
 
@@ -109,7 +109,7 @@ Written to `C:\Users\guard\cooks\reports\pr147-fourth-fix\EDGE-CASES-rows.md`, o
 
 ## Self-review before the two reviewers
 
-Spec. Each of P2-1 to P2-5 has a named case or file in the table above, and each new case has a mutant that turns it red. The original brief's pass conditions are cases 1 to 10, and none of their asserts changed.
+Spec. Each of P2-1 to P2-5 has a named case or file in the table above, and each new case has a mutant that turns it red. The original brief's pass conditions are proven by cases 1 to 10 as they stood at 59002fc, and none of their asserts changed.
 
 Standards. The diff of this round touches `src/editor-draft.ts`, the check script and this report. No UI changed, so GROOVIST-UI-RULES.md has nothing new to judge. The new cases come in pairs: 11 is the kept-again path and 12 the another-tab path, 14 fails on a full phone and recovers with room again, 15 and 16 are the two sides of naming the account. No check, budget or timeout outside this check was touched. The new waits use `until` with its own limit, and `reloadAsks` polls for the browser's question for at most 10 seconds and is only asked where the question is expected. No retry, no `.skip`, no debug log.
 
@@ -125,7 +125,9 @@ Known limits of the proof:
 
 ## Left as it was
 
-When another tab deletes the song, or signs out, while an editor is open here, the open editor keeps its change again under the same owner's key. At 59002fc its next keystroke did the same, so the fix moves that write earlier and adds no new outcome. Song ids are never reused, so a kept edit left behind cannot attach to another song. Whether an open editor should instead give up its change there is a product choice outside P2-1 to P2-5. This is from reading the code. What sign-out removes was not run.
+When another tab deletes the song while an editor is open here, the open editor keeps its change again under the same owner's key. At 59002fc its next keystroke did the same, so the fix moves that write earlier and adds no new outcome. Song ids are never reused (the deep verify at 59002fc checked `freeOwnId`), so a kept edit left behind cannot attach to another song. Whether an open editor of a song deleted elsewhere should give up its change is a product choice outside P2-1 to P2-5. This is from reading the code, not from a run.
+
+Nothing else takes a kept edit away from another tab. A search of `src/` finds the key removed only by Discard changes (`dropKeptEdit`), by the editor itself on Save, on Cancel and when a change is taken back (`useKeptEdit`), and by Delete (`removeOwnSong`). Sign-out does not touch it.
 
 ## Incident in session 2
 

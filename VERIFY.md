@@ -2661,10 +2661,67 @@ Before lines (probe .verify-logs/k7probe/probe.ts, `GIG_CHECK_IN_CASES=K7`, `K7_
     head 8c2d96b:        FAIL K7 (same line, same phone text)
     no delay, both:      ok   K7 ... (3.6 s head, 3.7 s merge base)
 
-No src fix for K7 is made. gig-check-in.tsx and its check are not this branch's files. The brief rejects editing,
-skipping or loosening K7, adding retries or widening timeouts. K27 needs a warning with no See who while the names can't
-be read. One app-side option for the owner (not done): hold the warning back until the first read settles, success or
-failure. That keeps K27 and makes K7 wait on the read. **K7 can fail again on a slow runner until the owner rules.**
+Sessions s0 and s1 made no src fix and asked the owner to rule. **CoS ruling (2026-11-30 4:45 PM ET): fix it in
+src/gig-check-in.tsx. Do not show the warning until the first reads settle (render nothing, or the warning with See
+who, never the warning without it). On a failed read, keep today's behaviour. No test edits.**
+
+## The K7 fix (9170f9c, session s2)
+
+`CheckInWarning` now shows the warning only once the first read of the names settles: `named !== null ||
+failedFor === key`. Until then it renders only the panel (which is null before See who exists).
+- Success: the warning draws with See who in the same frame.
+- Failure: the reject path, guarded by `live` like the resolve path, so a superseded read cannot open it, sets
+  `failedFor`. The warning then draws without See who as before, and the next read after the line comes back adds it
+  (K27 unchanged).
+- Hung read: `api()` has no timeout, so an unbounded wait would hide the warning for good on a stalled network. A
+  read with no answer in `FIRST_READ_WAIT_MS` = 4000 ms takes the failure path. That is a decision made under the
+  ruling, not in the ruling itself. The bound follows the `within()` race in src/bands.tsx and the 4 s guest
+  gig/open race (c21c).
+- The read result and the failure are both tied to `me/gigId`, so a gig change on a mounted warning starts over.
+  The component has no key at src/gig-live.tsx:669.
+
+Probe .verify-logs/k7probe/probe.ts, `GIG_CHECK_IN_CASES=K7`, before (s1) and after (9170f9c):
+
+    K7_DELAY_MS=300 before, head 8c2d96b and merge base 69a7843:
+        FAIL K7 the warning: ... the roster still shows the drop: a See who button to tap
+    K7_DELAY_MS=300 after:  q: [probe-after-d300] exit=0
+        PROBE K7 seeAtCount=true warn->see=0ms checkSawCountAfterWarn=55ms
+        ok   K7 the warning: ... the roster still shows the drop (4.3 s)
+    K7_DELAY_MS=0 before:   ok K7, warn->see=37 ms (head), 76 ms (merge base)
+    K7_DELAY_MS=0 after:    q: [probe-after-d0] exit=0
+        PROBE K7 seeAtCount=true warn->see=0ms checkSawCountAfterWarn=10ms
+        ok   K7 ... (3.6 s)
+    K7_DELAY_MS=6000 after (hung-read bound): q: [probe-after-d6000] exit=1
+        PROBE K7 seeAtCount=false checkSawCountAfterWarn=55ms
+        FAIL K7 ... a See who button to tap
+        Expected: past 4 s the warning shows without See who, and the probe clicks at once before the 6 s read lands.
+
+(`K7_DELAY_MS=0` is a set string, so the probe clicks at once as with 300. Unset, it waits for See who.)
+In the real check, `GIG_CHECK_IN_CASES=K27,K29,K7 npm run check:gig-check-in`: q exit=0 with ok K7 (3.7 s),
+ok K27 (5.7 s), ok K29 (6.4 s).
+
+## check:metronome-icon M14 and 561d109
+
+int's 561d109 (Nov 29, already inside d2ca5d0) took Count in off the leader's stage bar. M14 waited on
+`[data-stage="count-in"]`, so it timed out, and check:stage-selectors FAILed on scripts/check-metronome-icon.ts:879/880.
+c9ae27f makes M14 wait for `[data-stage-bar]` and start the band's click with
+`window.__session().tap({kind:"countIn",...})`, as check:stage:301-305 and check:gig-corners:410 do. After it: CASE=M14
+exit 0 and check:stage-selectors exit 0 (s1 logs 20261130-155215-icon-m14b, 20261130-155206-stage-selectors2).
+d2ca5d0 was tested only with build + gig-check-in.
+
+**Owner question (the M14 seam, not fixed):** on int a leader starts their own click on the stage with the
+`metronome-pill` (src/controls.tsx:355 at int). That opens the Metronome sheet, whose pad calls
+`metronome.toggle()` (src/metronome-view.tsx:329 at int), and then src/gig-live.tsx:547 sends `countIn` to the band. On
+this branch the sheet has no pad, and a stage pill tap goes through `stageStep` (src/metronome-view.tsx:171), which
+only saves prefs. With 561d109's Count in gone too, **a leader on the stage has no control that starts the band's
+click.** Neither side alone loses it; the merge does. A fix means a new stage control, and this feature's rules say a
+stage tap "never sends a count-in or a stop" and "No metronome icon is on the stage". So it is left for the owner.
+
+## check:ux-metronome-sheet
+
+HEAD 9170f9c and merge base 69a7843 (%TEMP%\k7-mb) each fail the same single line, `FAIL with Song info closed, ...:
+at 390 px the first chord keeps its x (112.00, base 109.59)` (q exit=1 both). Same line on both trees = the known
+Windows Edge font fail, not this branch.
 
 ## Shard 2 cancel: a plan overload, fixed
 
@@ -2696,9 +2753,21 @@ in neither parent, 0 int lines missing. One QUESTIONS.md line reads `AΓêÆ` wh
 is int's own (int has 5 such lines in QUESTIONS.md and 12 in VERIFY.md, the merge base 0) and is kept as int has it.
 VERIFY.md auto-merged: this branch's half is byte-equal to d2ca5d0, and int's half is byte-equal to int's file.
 
-## After lines (head 8c2d96b, q exit codes)
+## After lines (q exit codes, one check at a time)
 
-AFTER_LINES_PLACEHOLDER
+On the K7 fix commit 9170f9c (src final):
+
+    q: [dm-build]     exit=0   npm run build
+    q: [dm-portable]  exit=0   npm run check:portable
+    q: [dm-metronome] exit=0   npm run check:metronome
+    q: [dm-icon]      exit=1   npm run check:metronome-icon, 21 ok, FAIL M19 (... timed out waiting for Settings at
+                               its Metronome group after a hold at 360 px)
+    q: [dm-icon2]     exit=1   rerun, 21 ok, FAIL M6 (... timed out waiting for Settings ... after a hold)
+
+The two runs fail a different hold case each time (the 500 ms hold timer against a 600 ms CDP press), on an idle laptop
+(CPU 15%, no Edge left over). s1's A/B showed the same class on the untouched 1076ee8 (pre1: M4 + M5 FAIL) and 22/22
+twice at c9ae27f. 9170f9c changes only src/gig-check-in.tsx, mounted only on the gig screen (src/gig-live.tsx:669),
+and these cases run on #/song/801. The final-head run is below.
 
 ## Merged from origin/mls-int-20261113 VERIFY.md (another cook's record, kept as is)
 

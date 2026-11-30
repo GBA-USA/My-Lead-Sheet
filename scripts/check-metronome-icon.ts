@@ -876,8 +876,11 @@ async function stagePhone(name: string, me: string) {
 try {
   await check("M14 the gig stage: no icon there; the member's beat pill steps the same order and saves each tap, and at off that phone is silent while the leader's clicks; no pill tap sends a count-in or a stop", async () => {
     const leader = await stagePhone("check-metronome-icon-leader", "terry");
-    await leader.until(`!!document.querySelector('[data-stage="count-in"]')`, "the leader's stage bar", 10000);
-    await holdIcon(leader.site, { selector: '[data-stage="count-in"]', ms: 650 });
+    await leader.until(`!!document.querySelector("[data-stage-bar]")`, "the leader's stage bar", 10000);
+    // Count in left the leader's stage bar (int 561d109); the band's click starts with the op the leader's own metronome
+    // sends (useBandFollow), sent here the way check:stage and check:gig-corners send it.
+    await leader.until(`!!window.__session() && !!window.__session().view().leading`, "the leader leading on the stage", 10000);
+    await leader.evaluate(`window.__session().tap({ kind: "countIn", bpm: 60, beatsPerBar: 4, bars: 1, version: null, rate: 1 })`);
     await leader.until(`!!window.__grid()`, "the band's click on the leader's phone", 8000);
     const member = await stagePhone("check-metronome-icon-member", "mike");
     await member.evaluate("window.__lead()");

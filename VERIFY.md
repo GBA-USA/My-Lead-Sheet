@@ -1,3 +1,19 @@
+# VERIFY: paste-title-fallback, resume Nov 30 2026 (merge head 3d06e03, origin/mls-int-20261113 660b874)
+
+No P0, P1 or P2 is open. The code and tests are unchanged since pass 2 (`git diff --quiet 2f157cb HEAD` on the 3 files: exit 0), and the integration side did not touch them either.
+
+| check | run 1 | run 2 | run 3 |
+| build | 0 | 0 | 0 |
+| check:song-paste | 0 (86 ok) | 0 (86 ok) | 0 (86 ok) |
+| check:new-song | 0 (36 ok) | 0 (36 ok) | 0 (36 ok) |
+| check:song-import | 0 (61 ok, perf 2 1902 ms) | 0 (61 ok, 1987 ms) | 0 (61 ok, 1990 ms) |
+| check:portable | 0 | 0 | 0 |
+| check:one-copy | 0 | 0 | 0 |
+
+- Perf 1 reads 237.06 KB gzipped on the merged head. The integration side made the main script smaller, so pass 2's 1-byte margin (P2-2) is no longer tight.
+- Perf 2 now passes on this laptop. Pass 2 judged its earlier red (also red on the base) to be the laptop's speed, not this change. That judgement stands, and the CI Deep verify still runs it.
+- R18, R18s, R19s, R20s and R21s (the brief's cases 1-4, 6 and 7, at 360 and 390 px) and R8/R19 (case 5) are ok in all three runs. No check file was edited in the resume.
+
 # VERIFY: paste-title-fallback, self-check pass 2 (escalated retry, head 1d17bf5)
 
 Pass 2 found one P2, now fixed. No P0, P1 or P2 is open. Logs are in `.verify-logs/` (gitignored).

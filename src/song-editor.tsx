@@ -232,19 +232,19 @@ export function SongEditors({
  */
 function initialEditor(song: Song | undefined, initialPaste: string | undefined, draft: Draft | undefined, kept?: Form) {
   const base = kept ?? (draft ? { ...draft, keyRoot: draft.keyRoot || "C", timeSignature: draft.timeSignature || "4/4" } : formOf(song));
-  if (initialPaste === undefined) return { form: base, paste: null as Paste | null, short: false, note: "", wordsBelow: false };
-  if (!initialPaste.trim()) return { form: base, paste: null as Paste | null, short: false, note: "Paste your sheet into the box.", wordsBelow: false };
+  if (initialPaste === undefined) return { form: base, paste: null as Paste | null, short: false, waiting: false, wordsBelow: false };
+  if (!initialPaste.trim()) return { form: base, paste: null as Paste | null, short: false, waiting: true, wordsBelow: false };
   const pasted = readPaste(initialPaste);
   const existing = base.chart;
   if (!pasted.chart.trim()) {
     const rawPaste: Paste = { raw: initialPaste, before: existing, view: "raw", pasted: { facts: {}, chart: "", leftOut: [] } };
-    return { form: formWithPaste(base, rawPaste, () => false), paste: rawPaste, short: false, note: "", wordsBelow: false };
+    return { form: formWithPaste(base, rawPaste, () => false), paste: rawPaste, short: false, waiting: false, wordsBelow: false };
   }
   const chordsOnlySong = Boolean(song && hasChords(song.body) && !hasLyrics(song.body));
   const pastedSections = parseSheet(pasted.chart).sections;
   const wordsBelow = Boolean(chordsOnlySong && hasLyrics(pastedSections) && !hasChords(pastedSections));
   const next: Paste = { raw: initialPaste, before: wordsBelow ? existing : "", view: CAPO_VIEW, pasted };
-  return { form: formWithPaste(base, next, (field) => base[field].trim() === ""), paste: next, short: true, note: "", wordsBelow };
+  return { form: formWithPaste(base, next, (field) => base[field].trim() === ""), paste: next, short: true, waiting: false, wordsBelow };
 }
 
 /**
@@ -275,7 +275,7 @@ function SongEditor({
   onClose: () => void;
 }) {
   const titleId = useId();
-  const ids = { title: useId(), artist: useId(), key: useId(), mode: useId(), time: useId(), chart: useId(), hint: useId(), details: useId() };
+  const ids = { title: useId(), artist: useId(), key: useId(), mode: useId(), time: useId(), chart: useId(), hint: useId(), details: useId(), pasteHere: useId() };
   const [initial] = useState(() => {
     const loaded = song ? loadKeptEdit(owner, song.ref) : null;
     const over = loaded?.kept.over ?? printOf(song && songByRef(songs, song.ref));
@@ -297,7 +297,12 @@ function SongEditor({
   const searcher = useMemo(browserSearcher, []);
   const titleRef = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
-  const [pasteNote, setPasteNote] = useState(() => initial.note);
+  /**
+   * How many times Paste a sheet found nothing it could read, while the chart box waits for the player's own paste; 0
+   * when it does not. The box is then the place to paste: a paste there is taken as the sheet.
+   */
+  const [waiting, setWaiting] = useState(() => (initial.waiting ? 1 : 0));
+  const pasteHereRef = useRef<HTMLParagraphElement>(null);
   const [have, setHave] = useState<Song | null>(null);
   const [pasting, setPasting] = useState<Paste | null>(() => initial.paste);
   /** How many pastes the editor has taken. Each one brings the preview into view; a switch of the same paste does not. */
@@ -343,9 +348,12 @@ function SongEditor({
 
   useEscape(cancel);
   useEffect(() => searcher.stop, [searcher]);
+  // The place to paste comes on screen, with the cursor in the box, each time Paste a sheet finds nothing.
   useEffect(() => {
-    if (initial.note) chartRef.current?.focus();
-  }, [initial.note]);
+    if (!waiting) return;
+    chartRef.current?.focus({ preventScroll: true });
+    pasteHereRef.current?.scrollIntoView({ block: "center" });
+  }, [waiting]);
   useEffect(() => {
     if (!taken) return;
     previewRef.current?.scrollIntoView({ block: "start" });
@@ -359,6 +367,8 @@ function SongEditor({
     setHave(null);
     // A detail the player is typing stays on the page.
     if (DETAILS.includes(field)) setDetailsWanted(true);
+    // A chart the player writes is no paste: the box stops waiting for one.
+    if (field === "chart") setWaiting(0);
     // Guesses were for the title and artist as they stood. A lookup that never ran keeps its Try again.
     if (field === "title" || field === "artist") {
       searcher.stop();
@@ -376,7 +386,7 @@ function SongEditor({
 
   const show = (next: Paste) => {
     setPasting(next);
-    setPasteNote("");
+    setWaiting(0);
     setProblem("");
     setHave(null);
     setForm((current) => formWithPaste(current, next, open));
@@ -431,9 +441,9 @@ function SongEditor({
       /* No clipboard, or the player said no: the box takes a paste instead. */
     }
     if (text.trim()) return takePaste(text, form.chart);
+    // Never nothing: the box becomes the place to paste, on screen with words that say so.
     setPasting(null);
-    setPasteNote("Paste your sheet into the box.");
-    chartRef.current?.focus();
+    setWaiting((count) => count + 1);
   };
 
   const save = (anyway = false) => {
@@ -590,13 +600,19 @@ function SongEditor({
                   Paste a sheet
                 </button>
               </div>
-              {pasteNote ? <p className="song-editor-hint" role="status">{pasteNote}</p> : null}
+              {waiting ? (
+                <p className="song-editor-hint" id={ids.pasteHere} ref={pasteHereRef} role="status">
+                  <strong>Paste your sheet into the box.</strong> The app could not read what you copied. Press Ctrl+V, or touch and hold the box.
+                </p>
+              ) : null}
               {pasteSummary}
               <textarea
                 id={ids.chart}
                 ref={chartRef}
                 className="song-editor-text"
-                aria-describedby={ids.hint}
+                aria-describedby={waiting ? `${ids.pasteHere} ${ids.hint}` : ids.hint}
+                // An accent ring, not only a border: the focus ring the browser draws on the box covers a border.
+                style={waiting ? { borderColor: "var(--accent)", outline: "2px solid var(--accent)" } : undefined}
                 spellCheck={false}
                 autoCapitalize="off"
                 wrap="off"
@@ -607,11 +623,12 @@ function SongEditor({
                 onPaste={(event) => {
                   const text = event.clipboardData.getData("text/plain");
                   const box = event.currentTarget;
-                  // A paste over the whole box takes its place, as a paste into an empty box does.
+                  // A paste over the whole box takes its place, as a paste into an empty box does. While the box waits
+                  // for Paste a sheet, a paste anywhere in it is that sheet, after the chart the box holds.
                   const whole = box.selectionStart === 0 && box.selectionEnd === box.value.length;
-                  if (!text.trim() || (form.chart.trim() && !whole)) return;
+                  if (!text.trim() || (form.chart.trim() && !whole && !waiting)) return;
                   event.preventDefault();
-                  const chart = takePaste(text, "");
+                  const chart = takePaste(text, whole ? "" : form.chart);
                   // The browser's own edit, so Ctrl+Z brings back what the box held. Where insertText is gone, the state above still shows the chart.
                   box.setSelectionRange(0, box.value.length);
                   document.execCommand("insertText", false, chart);

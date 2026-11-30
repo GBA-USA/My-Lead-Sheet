@@ -3,7 +3,7 @@ import { bandSong, type BandPlay } from "./band-setlist-view";
 import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
 import type { GigPosition } from "./gig-position";
-import { position, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
+import { latest, position, type GigState, type Refusal, type UserId } from "./gig-state";
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live.js";
 import { useEscape, useScrollSpeed } from "./hooks";
 import { bandLiveHref, type Route } from "./route";
@@ -11,8 +11,8 @@ import { songByRef } from "./storage";
 import type { Library, Song } from "./types";
 import "./stage.css";
 
-/** The set a stage route runs: how many songs, which one is up and its song, and how to move. `caption` is the bar's own words on `#/live`. A gig's set also names its songs, for the leader's Next and Edit order. */
-export type StageSet = { count: number; index: number; song: Song | undefined; go: (index: number) => void; caption: string | null; titles?: Record<SongKey, string> };
+/** The set a stage route runs: how many songs, which one is up and its song, and how to move. `caption` is the bar's own words on `#/live`. */
+export type StageSet = { count: number; index: number; song: Song | undefined; go: (index: number) => void; caption: string | null };
 
 /**
  * The set behind each stage route, or null when the route has none to run: a setlist not in the library, a band setlist
@@ -35,19 +35,20 @@ export function stageSetOf(route: Route, library: Library, play: BandPlay, pack:
   }
   if (route.name === "gig" && pack) {
     const item = route.index === null ? undefined : pack.songs[position.index];
-    const titles = Object.fromEntries(pack.songs.map((each) => [each.songId, each.song.title]));
-    return { count: pack.songs.length, index: position.index, song: item && bandSong(route.bandId, item.songId, item.song), go: position.goTo, caption: null, titles };
+    return { count: pack.songs.length, index: position.index, song: item && bandSong(route.bandId, item.songId, item.song), go: position.goTo, caption: null };
   }
   return null;
 }
 
 /**
  * The stage bar at the bottom of the screen: Prev and Next at the stage touch size, with the Scroll pill between them on
- * a sheet. Prev and Next are for whoever may move the set; a member's bar keeps only Scroll.
+ * a sheet. Prev and Next are for whoever may move the set; a member's bar keeps only Scroll. The phone that leads a live
+ * gig gets this same bar, with `note`, a one-line row on top while it has something to say, and `marks` on the bar.
  */
-export function StageBar({ set, canMove, scroll }: { set: StageSet; canMove: boolean; scroll?: { on: boolean; toggle: () => void } }) {
+export function StageBar({ set, canMove, scroll, note, marks }: { set: StageSet; canMove: boolean; scroll?: { on: boolean; toggle: () => void }; note?: ReactNode; marks?: Record<string, string | undefined> }) {
   return (
-    <nav className="live-nav" aria-label="Set">
+    <nav className="live-nav" aria-label="Set" {...marks}>
+      {note}
       {canMove ? (
         <button type="button" className="stage-step" aria-label="Previous song" disabled={set.index <= 0} onClick={() => set.go(set.index - 1)}>
           Prev
@@ -88,7 +89,6 @@ const FRAMES_KEPT = 30;
 const FRAMES_NEEDED = 20;
 
 const HOLD_HINT = "Hold to move the band";
-const UNLOCK_HINT = "Hold to unlock";
 const NOT_REACHING = "Your phone isn't reaching anyone";
 const LOW_POWER = "Turn off Low Power Mode for tight timing";
 
@@ -117,10 +117,7 @@ export function stageMenu(state: GigState, me: UserId, heard: LeaderHeard): Stag
   return { handOff: leads, changeBackup: leads || me === state.admin, takeLead: mayTakeOver(state, me, heard) };
 }
 
-const latest = <T,>(steps: { value: T }[]): T => steps[steps.length - 1].value;
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
-/** "VERSE 1 (bass walk: Am - D)" and "CHORUS — repeat" are "VERSE 1" and "CHORUS" on a chip. */
-const chipLabel = (heading: string) => heading.split(/\s+[(—–]/)[0].trim() || heading;
 
 /** Where a pending move lands, as its chip says: the beat of the grid the band would be on then, or "Now" with no click. */
 function landingWords(state: GigState): string {
@@ -142,19 +139,19 @@ function turnTo(index: number): boolean {
 type HoldState = { startedAt: number | null; armed: boolean };
 type Held = HoldState & { fire: () => void };
 type Note = { words: string; until: number };
-type Panel = "menu" | "hand-off" | "backup" | "order" | null;
+type Panel = "menu" | "hand-off" | "backup" | null;
 
-/** The controls a phone in a live gig holds: the leader's whole stage, or for anyone else the Scroll bar with the ••• its role allows. */
+/** The controls a phone in a live gig holds: the leader's slim bar, or for anyone else the Scroll bar with the ••• its role allows. */
 export type GigStage = { session: LiveGig; me: UserId; names: Record<UserId, string> };
 
-/** `text` is this phone's text size steps, for the corner A− A+ while this phone leads. */
+/** `text` is this phone's text size steps, for the corner A− A+ while this phone leads. `bpm` is App's; the bar no longer shows it. */
 type BarProps = { set: StageSet; canMove: boolean; scroll?: { on: boolean; toggle: () => void }; bpm: number | null; song: Song | null; text?: TextSteps };
 
 /**
  * The bar App mounts on a stage route. Outside a live gig it is `StageBar`, unchanged. In one, the phone that leads gets
- * the stage: hold Prev and Next, Count in, Stop, − and +, section chips, Edit order, Stage lock and •••, with a chip that
- * names where each change lands and Undo until it does. Every change goes to the gig as an op; what the bar shows is read
- * back from the gig state, so the bar never works out a bar line of its own.
+ * that same slim bar, Prev · Scroll · Next, with the chart's corner A− A+ and Scroll slower/faster riding on its top edge
+ * and a one-line row for the landing chip, Undo and a note only while one shows (band-bar-revert, Nov 29 2026). What the bar shows
+ * is read back from the gig state, so the bar never works out a bar line of its own.
  */
 export function GigStageBar({ gig, ...bar }: BarProps & { gig: GigStage | null }) {
   const state = gig?.session.view().state;
@@ -162,7 +159,7 @@ export function GigStageBar({ gig, ...bar }: BarProps & { gig: GigStage | null }
   return <InGig key={`${gig.me}/${state.gigId}`} gig={gig} {...bar} />;
 }
 
-function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig: GigStage }) {
+function InGig({ gig, set, canMove, scroll, song, text }: BarProps & { gig: GigStage }) {
   const { session, me, names } = gig;
   const view = session.view();
   const state = view.state!;
@@ -170,9 +167,7 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const [lowPower, setLowPower] = useState(false);
   const [holding, setHolding] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
-  const [draft, setDraft] = useState<SongKey[] | null>(null);
   const holds = useRef(new Map<string, Held>());
   const note = useRef<Note | null>(null);
   const moved = useRef<{ opId: string; until: number } | null>(null);
@@ -182,10 +177,7 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
     note.current = { words, until: performance.now() + NOTE_MS };
     redraw();
   };
-  const close = useCallback(() => {
-    setPanel(null);
-    setDraft(null);
-  }, []);
+  const close = useCallback(() => setPanel(null), []);
   useEscape(close);
   const [, setSpeed] = useScrollSpeed();
   useEffect(() => {
@@ -233,35 +225,25 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
     return () => cancelAnimationFrame(raf);
   }, [session]);
 
-  /** Sends one change to the gig and reads the answer back: a refusal becomes the leader's note, and a new band move opens its Undo. */
+  /** Sends one change to the gig and reads the answer back: a refusal becomes the leader's note. */
   function send(body: OpBody): boolean {
-    const before = session.view().state?.last?.opId;
     const out = session.tap(body);
-    if (!out.ok) {
-      // Done on an order left as it was closes the list with nothing to say.
-      if (body.kind === "reorder" && out.refused === "same-target") return true;
-      say(MESSAGES[out.refused]);
-      return false;
-    }
-    const last = out.state.last;
-    if (last && last.opId !== before) moved.current = { opId: last.opId, until: performance.now() + UNDO_MS };
-    return true;
+    if (!out.ok) say(MESSAGES[out.refused]);
+    return out.ok;
   }
 
   /** A control that acts only after a half-second hold. Its `HoldState` lives in `holds`, which the frame loop reads; a release before then is a tap, and taps say how to move the band. */
-  function hold(id: string, fire: () => void, extra: { hint?: string; disabled?: boolean; label?: string; className?: string; attrs?: Record<string, string> } = {}) {
+  function hold(id: string, fire: () => void, attrs: Record<string, string>) {
     const end = (released: boolean) => {
       const held = holds.current.get(id);
       holds.current.delete(id);
       setHolding((current) => (current === id ? null : current));
-      if (released && held?.armed) say(extra.hint ?? HOLD_HINT);
+      if (released && held?.armed) say(HOLD_HINT);
     };
     return {
       type: "button" as const,
-      className: `stage-btn stage-hold${holding === id ? " is-holding" : ""}${extra.className ? ` ${extra.className}` : ""}`,
-      disabled: extra.disabled,
-      "aria-label": extra.label,
-      ...extra.attrs,
+      className: `stage-btn stage-hold${holding === id ? " is-holding" : ""}`,
+      ...attrs,
       onPointerDown(event: PointerEvent<HTMLButtonElement>) {
         if (event.button !== 0) return;
         holds.current.set(id, { startedAt: performance.now(), armed: true, fire });
@@ -275,36 +257,13 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
   }
 
   const fresh = () => session.view().state;
-  const order = latest(state.order);
-  const upNext = latest(state.current);
-  const nextAt = order.indexOf(upNext);
-  const titleOf = (key: SongKey) => set.titles?.[key] ?? "Song";
   const nameOf = (id: UserId) => names[id] ?? "A bandmate";
-  const grid = latest(state.click);
   const band = session.bandNow();
-  const where = band === null ? null : position(state, band);
   const pending = !!state.last && band !== null && band < state.last.at;
   const undoable = pending && moved.current?.opId === state.last!.opId && performance.now() < moved.current.until;
   if (pending && landing.current?.opId !== state.last!.opId) landing.current = { opId: state.last!.opId, ms: Math.max(0, state.last!.at - band!) };
   const words = note.current?.words ?? (leading && !view.signal ? NOT_REACHING : lowPower ? LOW_POWER : null);
   const roles = stageMenu(state, me, view.heard);
-
-  const goBy = (step: 1 | -1) => () => {
-    const s = fresh();
-    if (!s) return;
-    const keys = latest(s.order);
-    const to = keys[keys.indexOf(latest(s.current)) + step];
-    if (to) send({ kind: "goTo", key: to });
-  };
-  const retempo = (step: 1 | -1) => () => {
-    const pendingGrid = fresh() && latest(fresh()!.click);
-    if (pendingGrid) send({ kind: "tempo", bpm: pendingGrid.bpm + step });
-    else say(MESSAGES["not-running"]);
-  };
-  const countIn = () => {
-    const tempo = (fresh() && latest(fresh()!.click))?.bpm ?? bpm;
-    if (tempo) send({ kind: "countIn", bpm: tempo, beatsPerBar: parseInt(song?.timeSignature ?? "", 10) || 4, bars: 1, version: null, rate: 1 });
-  };
 
   const menuItems = (
     <div className="stage-panel" data-stage-menu="">
@@ -318,7 +277,7 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
           Change backup{state.backup ? ` · ${nameOf(state.backup)}` : ""}
         </button>
       ) : null}
-      {roles.takeLead ? <button {...hold("take-lead", () => send({ kind: "takeOver" }) && close(), { attrs: { "data-stage": "take-lead" } })}>Hold to take the lead</button> : null}
+      {roles.takeLead ? <button {...hold("take-lead", () => send({ kind: "takeOver" }) && close(), { "data-stage": "take-lead" })}>Hold to take the lead</button> : null}
       <button type="button" className="stage-btn" data-stage="cancel" onClick={close}>
         Close
       </button>
@@ -331,7 +290,7 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
       <div className="stage-panel" data-stage-panel="hand-off">
         <p className="stage-panel-title">Hold a name to hand them the lead</p>
         {others.map((id) => (
-          <button key={id} {...hold(`to-${id}`, () => send({ kind: "handOff", to: id }) && (say(`Asked ${nameOf(id)} to lead`), close()), { attrs: { "data-stage-to": id } })}>
+          <button key={id} {...hold(`to-${id}`, () => send({ kind: "handOff", to: id }) && (say(`Asked ${nameOf(id)} to lead`), close()), { "data-stage-to": id })}>
             {nameOf(id)}
           </button>
         ))}
@@ -351,36 +310,6 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
         <button type="button" className="stage-btn" data-stage="cancel" onClick={close}>
           Close
         </button>
-      </div>
-    ),
-    order: (
-      <div className="stage-panel" data-stage-order="">
-        <p className="stage-panel-title">Tonight's order · nothing changes until Done</p>
-        <ol className="stage-order">
-          {(draft ?? []).map((key, i, list) => {
-            const move = (to: number) => setDraft((rows) => (rows ? rows.map((each, j) => (j === i ? rows[to] : j === to ? key : each)) : rows));
-            return (
-              <li key={key} data-song={key} className={key === where?.song.key ? "is-now" : undefined}>
-                <span className="stage-order-title">{titleOf(key)}</span>
-                {key === where?.song.key ? <span className="stage-order-now">Now</span> : null}
-                <button type="button" className="stage-btn" data-stage-move="up" aria-label={`Move ${titleOf(key)} up`} disabled={i === 0} onClick={() => move(i - 1)}>
-                  ▲
-                </button>
-                <button type="button" className="stage-btn" data-stage-move="down" aria-label={`Move ${titleOf(key)} down`} disabled={i === list.length - 1} onClick={() => move(i + 1)}>
-                  ▼
-                </button>
-              </li>
-            );
-          })}
-        </ol>
-        <div className="stage-panel-actions">
-          <button type="button" className="stage-btn" data-stage="cancel" onClick={close}>
-            Close
-          </button>
-          <button type="button" className="stage-btn is-primary" data-stage="done" onClick={() => draft && (send({ kind: "reorder", order: draft }), close())}>
-            Done
-          </button>
-        </div>
       </div>
     ),
   };
@@ -413,87 +342,39 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
     );
   }
 
-  const chip = pending ? (
-    <span key={state.last!.opId} className="stage-chip" data-stage-chip="" style={{ "--stage-land": `${landing.current!.ms}ms` } as CSSProperties}>
-      {landingWords(state)}
-    </span>
-  ) : null;
-  const prev = (
-    <button {...hold("prev", goBy(-1), { disabled: nextAt <= 0, label: "Previous song", attrs: { "data-stage": "prev" } })}>◀ Prev</button>
-  );
-  const next = (
-    <button {...hold("next", goBy(1), { disabled: nextAt >= order.length - 1, label: nextAt >= order.length - 1 ? undefined : `Next song: ${titleOf(order[nextAt + 1])}`, className: "stage-next", attrs: { "data-stage": "next" } })}>
-      {nextAt >= order.length - 1 ? "Last song" : `Next: ${titleOf(order[nextAt + 1])} ▶`}
-    </button>
-  );
-  const clickControls = (
-    <>
-      <button {...hold("count-in", countIn, { disabled: !(grid?.bpm ?? bpm), attrs: { "data-stage": "count-in" } })}>Count in</button>
-      <button {...hold("stop", () => send({ kind: "stop" }), { attrs: { "data-stage": "stop" } })}>Stop</button>
-    </>
-  );
-
-  // The chip, Undo and the unlock hold get a row of their own while they show, so Next always has the width for its title.
-  // It sits at the top of the bar, so nothing a thumb is reaching for moves when it comes or goes.
+  // Prev and Next step from the song the band is moving to, not the one on screen, so a second tap inside one bar goes one
+  // song further or takes the first back. A refusal goes on the note row; a move this tap made gets Undo until it lands.
+  const order = latest(state.order);
+  const go = (index: number) => {
+    const key = latest(fresh()?.order ?? state.order)[index];
+    const last = key && send({ kind: "goTo", key }) ? fresh()?.last : null;
+    if (last) moved.current = { opId: last.opId, until: performance.now() + UNDO_MS };
+    redraw();
+  };
+  const steps: StageSet = { ...set, count: order.length, index: order.indexOf(latest(state.current)), go };
+  // The chip, Undo and a note share one line on top of the bar, only while one of them shows.
   const status =
-    locked || pending ? (
-      <div className="stage-row stage-now">
-        {chip}
-        {undoable && !locked ? (
+    pending || words ? (
+      <div className="stage-now" data-stage-now="">
+        {pending ? (
+          <span key={state.last!.opId} className="stage-chip" data-stage-chip="" style={{ "--stage-land": `${landing.current!.ms}ms` } as CSSProperties}>
+            {landingWords(state)}
+          </span>
+        ) : null}
+        {undoable ? (
           <button type="button" className="stage-btn" data-stage="undo" onClick={() => send({ kind: "undo", target: state.last!.opId })}>
             Undo
           </button>
         ) : null}
-        {locked ? <button {...hold("unlock", () => setLocked(false), { hint: UNLOCK_HINT, attrs: { "data-stage": "unlock" } })}>Hold to unlock</button> : null}
+        {noteLine}
       </div>
     ) : null;
+  const corners = text && song ? text : null;
 
   return (
     <>
-    {text && song && !locked && !panel ? <GigCorners text={text} scrolling={!!scroll?.on} /> : null}
-    <nav className="stage-bar" data-stage-bar="" data-stage-corners={text && song ? "" : undefined} aria-label="Stage" style={{ "--stage-hold": `${HOLD_MS}ms` } as CSSProperties}>
-      {panel && !locked ? panels[panel] : null}
-      {status}
-      {locked ? noteLine : (
-        <div className="stage-row stage-tools">
-          <div className="stage-tools-note">{noteLine}</div>
-          <button type="button" className="stage-btn" data-stage="edit-order" onClick={() => (setDraft(latest(state.order)), setPanel("order"))}>
-            Order
-          </button>
-          <button type="button" className="stage-btn" data-stage="lock" aria-label="Stage lock" onClick={() => (close(), setLocked(true))}>
-            Lock
-          </button>
-          <button type="button" className="stage-btn" data-stage="more" aria-label="More gig controls" onClick={() => setPanel((open) => (open ? null : "menu"))}>
-            •••
-          </button>
-        </div>
-      )}
-      {locked || !song?.body.length ? null : (
-        <div className="stage-sections" role="group" aria-label="Sections">
-          {song.body.map((section, i) => (
-            <button key={i} {...hold(`section-${i}`, () => send({ kind: "section", index: i }), { className: "stage-section", attrs: { "data-stage": "section", "data-index": String(i), "aria-pressed": String(where?.section === i) } })}>
-              {chipLabel(section.heading)}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="stage-row stage-click">
-        {clickControls}
-        {locked ? null : (
-          <>
-            <button {...hold("slower", retempo(-1), { disabled: !grid, label: "Slower", attrs: { "data-stage": "slower" } })}>−</button>
-            <span className="stage-bpm" aria-label="Beats per minute">
-              <span data-stage-bpm="">{grid?.bpm ?? bpm ?? "–"}</span> bpm
-            </span>
-            <button {...hold("faster", retempo(1), { disabled: !grid, label: "Faster", attrs: { "data-stage": "faster" } })}>+</button>
-          </>
-        )}
-      </div>
-      <div className="stage-row stage-move">
-        {prev}
-        {next}
-      </div>
-    </nav>
+      {corners ? <GigCorners text={corners} scrolling={!!scroll?.on} /> : null}
+      <StageBar set={steps} canMove={canMove} scroll={scroll} note={status} marks={{ "data-stage-bar": "", "data-stage-corners": corners ? "" : undefined }} />
     </>
   );
 }

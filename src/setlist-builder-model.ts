@@ -44,19 +44,24 @@ export function removedAt(refs: readonly SongRef[], index: number): SongRef[] {
 
 export type DragState =
   | { kind: "idle" }
-  | { kind: "pressing"; index: number; startY: number; startedAt: number }
+  | { kind: "pressing"; index: number; startY: number; startedAt: number; liftOnMove: boolean }
   | { kind: "dragging"; index: number; over: number };
 
 export const IDLE_DRAG: DragState = { kind: "idle" };
 
-export function dragPress(index: number, startY: number, startedAt: number): DragState {
-  return { kind: "pressing", index, startY, startedAt };
+/**
+ * A press on a row. A finger lifts the row only after a still `HOLD_MS` hold, so a swipe still scrolls the list
+ * and a tap moves nothing. A mouse has no swipe to protect, so moving it `MOVE_LIMIT_PX` lifts the row at once.
+ */
+export function dragPress(index: number, startY: number, startedAt: number, pointerType: string): DragState {
+  return { kind: "pressing", index, startY, startedAt, liftOnMove: pointerType === "mouse" };
 }
 
+/** While pressing, a move past the limit lifts a mouse press and drops a finger press; while dragging, it tracks `over`. */
 export function dragMove(state: DragState, currentY: number, over: number): DragState {
   if (state.kind === "pressing") {
-    if (Math.abs(currentY - state.startY) >= MOVE_LIMIT_PX) return IDLE_DRAG;
-    return state;
+    if (Math.abs(currentY - state.startY) < MOVE_LIMIT_PX) return state;
+    return state.liftOnMove ? { kind: "dragging", index: state.index, over: state.index } : IDLE_DRAG;
   }
   if (state.kind === "dragging") {
     return state.over === over ? state : { ...state, over };

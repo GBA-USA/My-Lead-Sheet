@@ -8,6 +8,12 @@
  * `useGigStage` stand-in deps, a page-side band room, and a second phone in the same page, Sam, that follows the gig.
  * Every control is pressed with DevTools mouse or touch events at its own box. Songs are made up here. Every page stores
  * `leadSheetsTextScale` = 1 before the App first renders. A scroll rate is read over a 2-second window of frames.
+ *
+ * Since Terry's t849u-t851u (Nov 29 2026, band-bar-revert) the leading phone has the slim pre-#106 `StageBar` again, and
+ * the pairs ride on its top edge: each pair's bottom 0 to 16 px above the bar's top, the text pair in the left third and
+ * the speed pair in the right third. The bar has no Count in, Stop, ••• or Stage lock now, so the band's click starts and
+ * stops with the ops the leader's own metronome sends (`useBandFollow`), a hand-off is the op the leader's phone sends,
+ * and C8, H2 and H5 (Stage lock and the leader's panels) are retired with those controls.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,7 +26,6 @@ const SMALL = { width: 360, height: 740, deviceScaleFactor: 2, mobile: true };
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 const TABLET = { width: 768, height: 1024, deviceScaleFactor: 2, mobile: true };
 const PHONES = [SMALL, PHONE];
-const HOLD_MS = 650;
 const TAP_MS = 60;
 const BPM = 120;
 const SHEET_FONTS = ["13.6px", "16px", "18.4px", "20.8px", "24px", "27.2px"];
@@ -327,7 +332,6 @@ async function run(site: Site, script: string, css: string) {
     await sleep(ms);
     await mouse("mouseReleased", x, y);
   }
-  const hold = (selector: string) => press(selector, HOLD_MS);
   const tap = async (selector: string) => {
     await press(selector, TAP_MS);
     await settle();
@@ -403,9 +407,17 @@ async function run(site: Site, script: string, css: string) {
   const SOLO_SONG = "#/song/{song}";
   const SOLO_LIVE = "#/live/{set}/0";
 
-  /** Holds Count in and waits until the band's click has landed and this sheet is moving on its own. */
+  /** The op the leader's own metronome sends when it starts (`useBandFollow`), at the song's tempo as Count in did. */
+  const startClick = () =>
+    page(`(() => { const s = window.__session(); const st = s.view().state; const key = st.current[st.current.length - 1].value; const songs = ${js(SONGS.map((each) => [each.songId, each.song.tempo]))}; const bpm = (songs.find((each) => each[0] === key) || [])[1] || ${BPM}; return s.tap({ kind: "countIn", bpm, beatsPerBar: 4, bars: 1, version: null, rate: 1 }).ok; })()`);
+  /** And the op it sends when it stops. */
+  const stopClick = () => page(`window.__session().tap({ kind: "stop" }).ok`);
+  /** Hands the lead to `to` as the leader's phone does; the slim bar has no ••• for it since t849u. */
+  const handOff = (to: string) => page<boolean>(`window.__session().tap({ kind: "handOff", to: ${js(to)} }).ok`);
+  const NEXT = '[data-stage-bar] [aria-label="Next song"]';
+  /** Starts the band's click and waits until it has landed and this sheet is moving on its own. */
   async function countIn() {
-    await hold('[data-stage="count-in"]');
+    await startClick();
     const grid = await until("the click to start", () => leaderState(), (state) => latestGrid(state) !== null).then(latestGrid);
     await until("the count-in to land", now, (t) => t > grid!.startAt + 50);
     const from = await scrollTop();
@@ -436,8 +448,8 @@ async function run(site: Site, script: string, css: string) {
         const speed = (await box(SPEED_PAIR))!;
         const sheet = (await box("#sheet-scroll"))!;
         const { bar, gaps } = await stageGap();
-        check(text.x >= 0 && text.x <= 16, `at ${phone.width} px the text pair is within 16 px of the left edge (left ${text.x})`);
-        check(speed.right <= phone.width && phone.width - speed.right <= 16, `at ${phone.width} px the speed pair is within 16 px of the right edge (right ${speed.right})`);
+        check(text.x + text.width / 2 < phone.width / 3, `at ${phone.width} px the text pair is in the left third (centre ${text.x + text.width / 2})`);
+        check(speed.x + speed.width / 2 > (2 * phone.width) / 3, `at ${phone.width} px the speed pair is in the right third (centre ${speed.x + speed.width / 2})`);
         for (const [name, pair] of [["text", text], ["speed", speed]] as const) {
           check(pair.x >= sheet.x && pair.right <= sheet.right && pair.y >= sheet.y && pair.bottom <= sheet.bottom, `at ${phone.width} px the ${name} pair sits inside the sheet's box (${js(pair)} in ${js(sheet)})`);
         }
@@ -520,12 +532,12 @@ async function run(site: Site, script: string, css: string) {
     await tap(FASTER);
     await tap(FASTER);
     check((await text(PERCENT)) === "110%", `two taps read 110% (${js(await text(PERCENT))})`);
-    await hold('[data-stage="stop"]');
+    await stopClick();
     await until("Stop to land", () => leaderState(), (state) => latestGrid(state) === null);
     const gone = await until("the speed pair to go", () => has(SPEED_PAIR), (there) => !there, 4000).catch(() => true);
     check(!gone, "after Stop the speed pair is gone");
     check(await shown(TEXT_PAIR), "after Stop the text pair stays");
-    await hold('[data-stage="next"]');
+    await tap(NEXT);
     await until("song 2", () => text(".shell-title"), (words) => words?.startsWith("2 of 12") ?? false);
     await settle();
     await countIn();
@@ -565,12 +577,11 @@ async function run(site: Site, script: string, css: string) {
         await asLeader({ scrollAlong: true, at: 1 });
         await countIn();
         if (!(await need(SPEED_PAIR, `at ${phone.width} px, while the sheet scrolls, the speed pair`))) continue;
-        const chipRows = await page<number>(`new Set([...document.querySelectorAll('[data-stage="section"]')].map((b) => Math.round(b.getBoundingClientRect().top))).size`);
-        check(chipRows === 2, `at ${phone.width} px song 2's section chips run to two rows (${chipRows})`);
+        check(!(await has('[data-stage="section"], .stage-sections')), `at ${phone.width} px the slim bar has no section chips`);
         const rest = await stageGap();
-        await hold('[data-stage="next"]');
-        const shownRow = await has('[data-stage="undo"]');
-        check(shownRow, `at ${phone.width} px the status row shows a pending move`);
+        await tap(NEXT);
+        const shownRow = await has('[data-stage-now] [data-stage="undo"]');
+        check(shownRow, `at ${phone.width} px the bar's one-line row shows a pending move with Undo`);
         const grown = await stageGap();
         const buttons = (await boxes(`${BAR} button`)) as NonNullable<Box>[];
         const hit = grown.pairs.flatMap((pair) => buttons.filter((button) => meets(pair, button)));
@@ -584,31 +595,11 @@ async function run(site: Site, script: string, css: string) {
     }
   });
 
-  it("C8 lock and panels", async () => {
-    await asLeader();
-    if (!(await need(TEXT_PAIR, "the leader's text pair"))) return;
-    await tap('[data-stage="lock"]');
-    check(!(await has(CORNERS)), "locked, both pairs are gone");
-    await hold('[data-stage="unlock"]');
-    await settle();
-    check(await shown(TEXT_PAIR), "held to unlock, the text pair is back");
-    for (const [open, name] of [['[data-stage="more"]', "•••"], ['[data-stage="edit-order"]', "Order"]]) {
-      await tap(open);
-      await until(`the ${name} panel`, () => has("[data-stage-menu], [data-stage-order]"), Boolean);
-      check(!(await has(CORNERS)), `with ${name} open the pairs are gone`);
-      await tap('[data-stage="cancel"]');
-      check(await shown(TEXT_PAIR), `after Close on ${name} the text pair is back`);
-    }
-  });
-
   it("C9 the lead moves", async () => {
     await asLeader();
     if (!(await need(TEXT_PAIR, "Terry's text pair while he leads"))) return;
     await until("Sam's band clock", () => page<number | null>("window.__follower.bandNow()"), (t) => t !== null, 20_000);
-    await tap('[data-stage="more"]');
-    await tap('[data-stage="hand-off"]');
-    await until("the hand-off list", () => has('[data-stage-to="sam"]'), Boolean);
-    await hold('[data-stage-to="sam"]');
+    check(await handOff("sam"), "Terry's phone hands Sam the lead");
     await until("the ask to reach Sam", () => followerState(), (state) => state?.handoff?.to === "sam");
     const took = await page<any>(`window.__follower.tap({ kind: "accept" })`);
     check(took?.ok === true, `Sam takes the lead (${js(took?.refused ?? took?.ok)})`);
@@ -743,18 +734,20 @@ async function run(site: Site, script: string, css: string) {
     try {
       for (const phone of PHONES) {
         await metrics(phone);
+        // CoS ruling 2026-11-29: below 390 px the gig title is the count alone ("10/12"), whole with no ellipsis.
+        const narrow = phone.width < 390;
         for (const who of ["leader", "member"]) {
           const open = async (at: number) => {
             await (who === "leader" ? asLeader({ at }) : joinAs("sam", { follower: false, at }));
-            await until(`the ${who}'s top bar to name song ${at + 1}`, () => text(".shell-title"), (words) => words?.startsWith(`${at + 1} of 12 ·`) ?? false, 20_000);
+            await until(`the ${who}'s top bar to name song ${at + 1}`, () => text(".shell-title"), (words) => (narrow ? words === `${at + 1}/12` : words?.startsWith(`${at + 1} of 12 ·`)) ?? false, 20_000);
             await settle();
           };
-          const read = () => page<{ text: string; lines: number; header: number; whole: boolean }>(`(() => {
+          const read = () => page<{ text: string; lines: number; header: number; whole: boolean; clean: boolean }>(`(() => {
             const title = document.querySelector(".shell-title");
             const node = title.firstChild;
             const range = document.createRange();
             range.setStart(node, 0);
-            range.setEnd(node, node.textContent.indexOf(" ·"));
+            range.setEnd(node, ${narrow} ? node.textContent.length : node.textContent.indexOf(" ·"));
             const probe = document.createElement("span");
             probe.textContent = "…";
             title.append(probe);
@@ -762,16 +755,18 @@ async function run(site: Site, script: string, css: string) {
             probe.remove();
             const cell = title.getBoundingClientRect();
             const pad = parseFloat(getComputedStyle(title).paddingRight) || 0;
-            return { text: title.textContent, lines: window.__look.lines(title), header: document.querySelector(".shell-header").getBoundingClientRect().height, whole: range.getBoundingClientRect().right + dots <= cell.right - pad + 0.5 };
+            return { text: title.textContent, lines: window.__look.lines(title), header: document.querySelector(".shell-header").getBoundingClientRect().height, whole: range.getBoundingClientRect().right + dots <= cell.right - pad + 0.5, clean: range.getBoundingClientRect().right <= cell.right - pad + 0.5 && title.scrollWidth <= title.clientWidth };
           })()`);
           await open(0);
           const first = await read();
           await open(9);
           const tenth = await read();
-          check(tenth.text.startsWith("10 of 12 · F# minor · ") && tenth.text.includes("128 bpm"), `at ${phone.width} px the ${who}'s top bar names song 10 of 12 in F# minor at 128 bpm (${js(tenth.text)})`);
+          if (narrow) check(tenth.text === "10/12", `at ${phone.width} px the ${who}'s top bar names song 10 of 12 as the count alone, "10/12" (${js(tenth.text)})`);
+          else check(tenth.text.startsWith("10 of 12 · F# minor · ") && tenth.text.includes("128 bpm"), `at ${phone.width} px the ${who}'s top bar names song 10 of 12 in F# minor at 128 bpm (${js(tenth.text)})`);
           check(tenth.lines === 1, `at ${phone.width} px the ${who}'s top bar title is one line on song 10 (${tenth.lines} lines)`);
           check(tenth.header === first.header, `at ${phone.width} px the ${who}'s top bar is as tall on song 10 as on song 1 (${first.header} → ${tenth.header})`);
-          check(tenth.whole, `at ${phone.width} px "10 of 12" is fully shown in the ${who}'s top bar`);
+          if (narrow) check(tenth.clean, `at ${phone.width} px "10/12" is fully shown with no ellipsis in the ${who}'s top bar`);
+          else check(tenth.whole, `at ${phone.width} px "10 of 12" is fully shown in the ${who}'s top bar`);
           await open(11);
           const last = await read();
           check(last.lines === 1 && last.header === first.header, `at ${phone.width} px the ${who}'s top bar is one line and as tall for song 12, a long key and no tempo (${last.lines} lines, ${last.header} px)`);
@@ -895,28 +890,6 @@ async function run(site: Site, script: string, css: string) {
     }
   });
 
-  it("H2 the leader's top bar while locked or a panel is open", async () => {
-    await asLeader();
-    if (!(await need(TEXT_PAIR, "the leader's text pair"))) return;
-    const look = async () => ({ more: (await box(".song-header > .menu-anchor"))?.right, room: await page<string>(`getComputedStyle(document.querySelector(".sheet")).paddingBottom`) });
-    const was = await look();
-    const same = async (when: string) => {
-      check(!(await shown(H_SMALLER)) && !(await shown(H_LARGER)), `${when}, the leader's top bar shows no A− A+`);
-      const now = await look();
-      check(now.more === was.more && now.room === was.room, `${when}, the leader's ••• and the sheet's bottom room stay put (••• right ${was.more} → ${now.more}, room ${was.room} → ${now.room})`);
-    };
-    await tap('[data-stage="lock"]');
-    await same("locked");
-    await hold('[data-stage="unlock"]');
-    await settle();
-    for (const [open, name] of [['[data-stage="more"]', "•••"], ['[data-stage="edit-order"]', "Order"]]) {
-      await tap(open);
-      await until(`the ${name} panel`, () => has("[data-stage-menu], [data-stage-order]"), Boolean);
-      await same(`with ${name} open`);
-      await tap('[data-stage="cancel"]');
-    }
-  });
-
   it("H3 the speed pair with its percent showing", async () => {
     try {
       for (const phone of PHONES) {
@@ -967,30 +940,6 @@ async function run(site: Site, script: string, css: string) {
     }
   });
 
-  it("H5 lock and panels while the sheet scrolls", async () => {
-    await asLeader({ scrollAlong: true });
-    await countIn();
-    if (!(await need(FASTER, "while the band scroll runs, Scroll faster"))) return;
-    await tap(FASTER);
-    await tap(FASTER);
-    const both = async (when: string) => {
-      check((await shown(TEXT_PAIR)) && (await shown(SPEED_PAIR)), `${when}, both pairs are back`);
-      check((await text(PERCENT)) === "110%", `${when}, the live speed is still 110% (${js(await text(PERCENT))})`);
-    };
-    await tap('[data-stage="lock"]');
-    check(!(await has(TEXT_PAIR)) && !(await has(SPEED_PAIR)), "locked while the sheet scrolls, the text pair and the speed pair are gone");
-    await hold('[data-stage="unlock"]');
-    await settle();
-    await both("held to unlock");
-    for (const [open, name] of [['[data-stage="more"]', "•••"], ['[data-stage="edit-order"]', "Order"]]) {
-      await tap(open);
-      await until(`the ${name} panel`, () => has("[data-stage-menu], [data-stage-order]"), Boolean);
-      check(!(await has(TEXT_PAIR)) && !(await has(SPEED_PAIR)), `with ${name} open while the sheet scrolls, the text pair and the speed pair are gone`);
-      await tap('[data-stage="cancel"]');
-      await both(`after Close on ${name}`);
-    }
-  });
-
   it("H6 no message of any kind leaves", async () => {
     await asLeader({ scrollAlong: true });
     await countIn();
@@ -1029,7 +978,8 @@ async function run(site: Site, script: string, css: string) {
       await asLeader({ scrollAlong: true });
       await countIn();
       if (!(await need(C_LARGER, "while the band scroll runs, the corner Larger text"))) return;
-      await until("the band scroll to pass the first rows", scrollTop, (top) => top > 120, 20_000);
+      // The slim bar leaves the chart more room, so the even band scroll covers fewer px a second: give it longer to get there.
+      await until("the band scroll to pass the first rows", scrollTop, (top) => top > 120, 40_000);
       const before = await rate();
       const was = await page<{ top: number; height: number; at: number; scroll: number }>(`(() => { const row = window.__look.rows().find((r) => r.getBoundingClientRect().top > window.__look.sheetTop() + 40); window.__held = row; const r = row.getBoundingClientRect(); return { top: r.top - window.__look.sheetTop(), height: r.height, at: performance.now(), scroll: document.getElementById("sheet-scroll").scrollTop }; })()`);
       await press(C_LARGER, TAP_MS);
@@ -1077,10 +1027,7 @@ async function run(site: Site, script: string, css: string) {
       for (let i = 0; i < taps; i += 1) await tap(FASTER);
       await sleep(2000);
       if (how === "hand-off") {
-        await tap('[data-stage="more"]');
-        await tap('[data-stage="hand-off"]');
-        await until("the hand-off list", () => has('[data-stage-to="sam"]'), Boolean);
-        await hold('[data-stage-to="sam"]');
+        check(await handOff("sam"), "Terry's phone hands Sam the lead");
         await until("the ask to reach Sam", () => followerState(), (state) => state?.handoff?.to === "sam");
       }
       const took = await page<any>(how === "hand-off" ? `window.__follower.tap({ kind: "accept" })` : `window.__mike.tap({ kind: "takeOver" })`);

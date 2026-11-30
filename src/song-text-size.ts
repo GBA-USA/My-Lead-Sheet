@@ -21,18 +21,9 @@ export function validSizes(entry: unknown, steps: number, keep: (key: string) =>
   return Object.fromEntries(Object.entries(entry).filter(([key, value]) => isStep(value, steps) && keep(key))) as SongSizes;
 }
 
-/**
- * The step a song opens at: its own size, else the step nearest the mean scale of the sized songs (the larger step when
- * the mean sits exactly between two), else the base. Scales compare in whole hundredths so a tie is exact.
- */
-export function songTextIndex(sizes: SongSizes, key: string, base: number, scales: readonly number[]): number {
-  if (Object.hasOwn(sizes, key)) return sizes[key];
-  const steps = Object.values(sizes);
-  if (steps.length === 0) return base;
-  const units = scales.map((scale) => Math.round(scale * 100));
-  const total = steps.reduce((sum, step) => sum + units[step], 0);
-  const gap = (step: number) => Math.abs(units[step] * steps.length - total);
-  return units.reduce((best, _, step) => (gap(step) <= gap(best) ? step : best), 0);
+/** The step a song opens at: its own size, else the base from Settings. Sizing one song never moves another. */
+export function songTextIndex(sizes: SongSizes, key: string, base: number): number {
+  return Object.hasOwn(sizes, key) ? sizes[key] : base;
 }
 
 let scales: Context<(ref: SongRef) => number> | null = null;
@@ -52,8 +43,8 @@ export function useSongTextSize(owner: string | null, ref: SongRef | null, songs
   const [stored, setStored] = useStored(loadSongTextSizes, who);
   const known = new Set(songs.map((song) => songSizeKey(song.ref)));
   const keep = (key: string) => key.includes("/") || known.has(key);
-  const sizes = validSizes(accountEntry(stored, who), TEXT_SCALES.length, (key) => keep(key) || (ref !== null && key === songSizeKey(ref)));
-  const indexOf = (of: SongRef) => songTextIndex(sizes, songSizeKey(of), base, TEXT_SCALES);
+  const sizes = validSizes(accountEntry(stored, who), TEXT_SCALES.length);
+  const indexOf = (of: SongRef) => songTextIndex(sizes, songSizeKey(of), base);
   const index = ref === null ? base : indexOf(ref);
 
   const onChange = (next: number) => {

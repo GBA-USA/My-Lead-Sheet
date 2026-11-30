@@ -110,6 +110,7 @@ const PREFS: Record<State, { sound: boolean; indicator: boolean }> = {
 
 const METRO = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Metronome")`;
 const SETTINGS = `document.querySelector(".settings")`;
+const SWITCH_NAMES: Record<string, string> = { Sound: "Metronome sound", Dot: "Beat dot" };
 const HEADER = `document.querySelector(".shell-header")`;
 const PILL = ".controls .metronome-pill";
 const BEAT_PILL = "article.sheet .beat-pill";
@@ -164,7 +165,7 @@ async function phoneOn(site: Site, origin: string) {
     await sleep(300);
   };
   const toSong = () => go(`#/song/${SONG}`, "the song", `!!document.querySelector("article.sheet") && !!document.querySelector(${js(PILL)})`);
-  const toSettings = () => go("#/settings", "Settings", `!!${SETTINGS}?.querySelector("[role=group][aria-label=Sound]")`);
+  const toSettings = () => go("#/settings", "Settings", `!!${SETTINGS}?.querySelector("[role=switch]")`);
   const sheetOpen = () => evaluate<boolean>(`!!${METRO}`);
   const openSheet = async () => {
     await tapOn(PILL);
@@ -184,8 +185,19 @@ async function phoneOn(site: Site, origin: string) {
   };
   const pillText = () => evaluate<string>(`document.querySelector(${js(PILL)})?.textContent.trim() ?? ""`);
   const bpmField = () => evaluate<string>(`${METRO}?.querySelector("input[aria-label='Metronome speed in bpm']")?.value ?? ""`);
-  const pressed = (scope: string, group: string) => evaluate<string>(`${scope}?.querySelector('[role=group][aria-label=${js(group)}] [aria-pressed=true]')?.textContent.trim() ?? ""`);
-  const choose = (scope: string, group: string, option: "On" | "Off") => tap(option, `${scope}?.querySelector('[role=group][aria-label=${js(group)}]')`);
+  /** In Settings, Sound and Dot are the switches named Metronome sound and Beat dot; elsewhere they are On and Off buttons. */
+  const settingsSwitch = (group: string) =>
+    `[...(${SETTINGS}?.querySelectorAll("[role=switch]") ?? [])].find((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() === ${js(SWITCH_NAMES[group])})`;
+  const pressed = (scope: string, group: string) =>
+    scope === SETTINGS
+      ? evaluate<string>(`(() => { const el = ${settingsSwitch(group)}; return el ? (el.getAttribute("aria-checked") === "true" ? "On" : "Off") : ""; })()`)
+      : evaluate<string>(`${scope}?.querySelector('[role=group][aria-label=${js(group)}] [aria-pressed=true]')?.textContent.trim() ?? ""`);
+  const choose = async (scope: string, group: string, option: "On" | "Off") => {
+    if (scope !== SETTINGS) return tap(option, `${scope}?.querySelector('[role=group][aria-label=${js(group)}]')`);
+    const flipped = await evaluate<boolean>(`(() => { const el = ${settingsSwitch(group)}; if (!el) return false; if ((el.getAttribute("aria-checked") === "true") !== ${option === "On"}) el.click(); return true; })()`);
+    assert.ok(flipped, `the ${SWITCH_NAMES[group]} switch in Settings to flip at ${await evaluate<string>("location.hash")}`);
+    await sleep(250);
+  };
   const stored = () => evaluate<{ sound?: boolean; indicator?: boolean } | null>(`JSON.parse(localStorage.getItem(${js(PREFS_KEY)}) ?? "null")`);
   const storedPair = async () => {
     const prefs = await stored();
@@ -574,8 +586,8 @@ try {
   await check("Settings has separate Sound and Dot toggles, and both can be off", async () => {
     await phone.fresh("#/settings");
     for (const group of ["Sound", "Dot"]) {
-      const options = await phone.evaluate<string[]>(`[...${SETTINGS}.querySelectorAll('[role=group][aria-label=${group}] button')].map((b) => b.textContent.trim())`);
-      assert.deepEqual(options, ["On", "Off"], `Settings has a ${group} toggle with On and Off`);
+      const options = await phone.evaluate<string[]>(`[...${SETTINGS}.querySelectorAll("[role=switch]")].filter((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() === ${js(SWITCH_NAMES[group])}).map((el) => el.getAttribute("aria-checked"))`);
+      assert.deepEqual(options, ["true"], `Settings has a ${group} toggle with On and Off`);
       assert.equal(await phone.pressed(SETTINGS, group), "On", `${group} starts on`);
     }
     assert.ok(!/Out loud|Dot only/.test(await phone.evaluate<string>(`${SETTINGS}.textContent`)), "the old Click row is gone");

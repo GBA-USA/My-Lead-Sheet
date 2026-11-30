@@ -1,340 +1,451 @@
 # Gig field drills (C24)
 
-This printable field-drill sheet is for testing the My Lead Sheet app at rehearsal with real phones. Work through every drill, observe what happens on every screen, measure timings where required, and record the results.
+The printed drill sheet for rehearsal with real phones. It lists every failure drill in PLAN.md section 7.18, in the
+same order. For each drill: set it up, do the steps, check what every phone shows, write it down, and tick Pass or
+Fail. Any Fail opens a fix cook.
+
+Nothing on this sheet has been run yet. Every box and the Results table stay blank until the rehearsal.
+
+The app has three routes, and these are the only route words a phone should ever show: **Wi-Fi link**,
+**Over the internet** (direct, free public STUN only) and **Through the server**. No paid route is used (Terry t28u,
+Nov 20).
+
+## Drills
+
+- Drill 1 of 24: The leader double-taps Next
+- Drill 2 of 24: The same change arrives on the Wi-Fi link and through the room
+- Drill 3 of 24: The Wi-Fi is switched off mid-song
+- Drill 4 of 24: The venue Wi-Fi keeps phones apart
+- Drill 5 of 24: The venue Wi-Fi has a sign-in page
+- Drill 6 of 24: The cap is reached: no paid route, so phones go through the server
+- Drill 7 of 24: A follower's change arrives 200 ms late
+- Drill 8 of 24: Handoff mid-song with the click running
+- Drill 9 of 24: The leader's phone is switched off mid-song
+- Drill 10 of 24: Two people take the lead offline at once
+- Drill 11 of 24: The old leader comes back after a take-over
+- Drill 12 of 24: A phone locks for 20 s mid-song
+- Drill 13 of 24: Spread above 8 ms for 10 s (simulated)
+- Drill 14 of 24: No internet, links made at soundcheck
+- Drill 15 of 24: Someone not on the lineup tries to link or open the socket
+- Drill 16 of 24: The leader stops the song
+- Drill 17 of 24: The band talks for 5 minutes between songs
+- Drill 18 of 24: A player drags their chart to look ahead, then lets go
+- Drill 19 of 24: A member who isn't the backup tries to take the lead
+- Drill 20 of 24: The leader changes the backup mid-gig
+- Drill 21 of 24: The band's scroll setting is off
+- Drill 22 of 24: A guest pass runs out mid-week
+- Drill 23 of 24: A forwarded guest link is opened on a second phone
+- Drill 24 of 24: The daily free limit is used up
 
 ## Before you start
 
-- [ ] Gather phones: Have at least 3 phones ready (leader, backup leader, and follower/admin).
-- [ ] Assign roles: Name one gig leader, one named backup leader, and one admin.
-- [ ] Identify routes to try: Test across venue Wi-Fi, phone hotspot, and internet relay.
-- [ ] Charge all phones fully before the session.
-- [ ] Bring a pen for marking results.
-- [ ] Assign one person to call the steps and write down results.
+- [ ] At least 4 phones, each signed in to its own account: the admin, tonight's leader, the named backup, and one
+      more band member. Add a fifth phone on a fresh account for the guest drills (22, 23) and drill 15.
+- [ ] One band with a planned gig (Plan a gig on a setlist of at least 4 songs), every band phone on the lineup,
+      and a backup leader picked.
+- [ ] Every phone has the gig pack (the gig card shows the pack is on the phone).
+- [ ] The day before: the admin made a Tonight only guest pass, and the guest phone joined it and got its pack, then
+      closed the app (drill 22).
+- [ ] In the band's settings, Scroll with the leader is on (drill 21 turns it off, then back on).
+- [ ] Network gear: the band's own router, a travel router whose guest network or isolation switch can be turned
+      on and off, and a Wi-Fi with a sign-in page (a travel router's captive page works). Cell data on every phone.
+- [ ] All three routes reachable: Wi-Fi link, Over the internet, Through the server.
+- [ ] Phones charged, Low Power Mode off, screen brightness up.
+- [ ] A stopwatch, and a camera to film the phones side by side for the timed drills (3, 8, 9, 12, 18).
+- [ ] One person calls the steps and writes down results. A pen.
+- [ ] The leader taps Start gig. Every other band phone taps Join gig on the strip ("<gig> is live · Join gig") and
+      answers the click question ("Click out loud on this phone, or dot only?"). Each strip then reads
+      "● <leader> is leading · <route>" with its sync bars.
+
+How the leader's controls work: Next, Prev, Stop, Count in and the section chips act only after a half-second hold.
+A quick tap shows "Hold to move the band" and sends nothing. Hand off, Change backup and Hold to take the lead are
+under the ••• button (More gig controls).
 
 ---
 
-## 1. The leader double-taps Next
+## Drill 1 of 24 · The leader double-taps Next
 
-- **Setup:** Connect all phones to the gig. Start a song with chart and click running.
+- **Setup:** Every phone joined, a song open, the click running.
 - **Steps:**
-  1. On the leader phone, tap the Next button twice quickly (a rapid double-tap).
-- **What every phone should show:** Every phone advances exactly one chart change. The app shows one change with a single `at` timestamp. No phone skips ahead two songs or pages.
-- **Pass bar:** Exactly one change applied across all phones. Screen update timing meets the route target (Wi-Fi link 17/30 ms, internet direct or relay 18/32 ms, server 20/35 ms).
-- **What to write down:** Did any phone double-advance? Measured screen update time. Pass or Fail.
+  1. On the leader phone, tap Next twice fast.
+  2. Hold Next until it fires, then right away tap or hold it again before the band lands.
+- **What every phone should show:** Step 1 moves nothing; the leader reads "Hold to move the band". Step 2: every
+  phone moves exactly one song, to the same song, as one change with one `at`. No phone skips two songs. A second
+  send of the same change reads "Already sent" or "Already there" on the leader.
+- **What to write down:** The song each phone landed on. Any phone that moved two songs or none.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 2. The same change arrives on the Wi-Fi link and through the room
+## Drill 2 of 24 · The same change arrives on the Wi-Fi link and through the room
 
-- **Setup:** Connect phones so both the local Wi-Fi link and the room route are active.
+- **Setup:** All phones on one Wi-Fi that lets phones see each other, so each follower strip reads "Wi-Fi link". The
+  room also gets every change (it keeps the band's copy).
 - **Steps:**
-  1. Trigger a chart change from the leader phone so the message travels over both the Wi-Fi link and through the room simultaneously.
-- **What every phone should show:** Follower phones receive the change from both paths but apply it only once. Charts advance smoothly with no flicker, double-flip, or jump.
-- **Pass bar:** The change is applied exactly once on all phones.
-- **What to write down:** Was the change duplicated on any device? Pass or Fail.
+  1. On the leader phone, hold Next.
+  2. Hold a section chip.
+  3. Hold + to change the tempo.
+- **What every phone should show:** Each change is applied once. No flicker, no double flip, no tempo stepping twice.
+- **What to write down:** Any change shown twice, on which phone.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 3. The Wi-Fi is switched off mid-song
+## Drill 3 of 24 · The Wi-Fi is switched off mid-song
 
-- **Setup:** Phones are actively playing a song with click and scroll running over local venue Wi-Fi.
+- **Setup:** All phones on the Wi-Fi link, mid-song, click running, cell data on.
 - **Steps:**
-  1. In the middle of the song, turn off the venue Wi-Fi router or toggle Wi-Fi off on the phones.
-- **What every phone should show:** Phones automatically fail over to cellular data or internet relay to reach the server. The shared song clock carries across without stopping. The audio click continues uninterrupted and never jumps mid-bar.
-- **Pass bar:** Phones switch route over the internet or to the server. Clock carries across. Click never jumps mid-bar and step stays under route click max (Wi-Fi 10 ms, direct/relay 18 ms, server 20 ms).
-- **What to write down:** Failover route taken. Did the click glitch or jump mid-bar? Pass or Fail.
+  1. Mid-song, switch the router off (or turn Wi-Fi off on the follower phones).
+  2. Watch and listen for 2 bars, filming the phones.
+- **What every phone should show:** The strip's route word changes from "Wi-Fi link" to "Over the internet" or
+  "Through the server". The band clock carries across: the click never jumps mid-bar, and the chart never jumps back
+  or flips twice. On film, the step at the switch stays under the route's click max (7.15: Wi-Fi link 10 ms, over the
+  internet 18 ms, server 20 ms).
+- **What to write down:** The route each phone moved to. Any jump or gap in the click, and its size on film.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 4. The venue Wi-Fi keeps phones apart
+## Drill 4 of 24 · The venue Wi-Fi keeps phones apart
 
-- **Setup:** Connect phones to a guest Wi-Fi network configured with client isolation (phones cannot talk directly to each other).
+- **Setup:** The travel router's guest network with isolation on (phones can't see each other), cell data on.
+  Connection on Auto.
 - **Steps:**
-  1. Attempt to start a gig session and link follower phones over the isolated Wi-Fi network.
-- **What every phone should show:** Within 5 seconds, the app displays: "This Wi-Fi keeps phones apart. Going over the internet." Follower phones then establish a link over the venue's internet connection or cellular data.
-- **Pass bar:** Message appears within 5 seconds. Connection successfully completes over the internet or cell.
-- **What to write down:** Time until notification appeared (target: under 5 s). Fallback connection route. Pass or Fail.
+  1. Put every phone on the isolated Wi-Fi.
+  2. Join gig on each follower. Start the stopwatch at the tap.
+- **What every phone should show:** Within 5 s the phone says why: "This Wi-Fi keeps phones apart", going over the
+  internet (7.18: "This Wi-Fi keeps phones apart. Going over the internet."). Then the strip reads "Over the internet",
+  linked through the venue's internet or cell.
+- **What to write down:** Seconds to the message (target 5 s or less). The exact words on screen. The route reached.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 5. The venue Wi-Fi has a sign-in page
+## Drill 5 of 24 · The venue Wi-Fi has a sign-in page
 
-- **Setup:** Connect a follower phone to a venue Wi-Fi network that requires a captive portal sign-in before allowing internet traffic.
+- **Setup:** A Wi-Fi with a sign-in page, not signed in yet. Connection on Auto.
 - **Steps:**
-  1. Open the app and attempt to join the gig before completing the captive portal sign-in.
-- **What every phone should show:** The phone displays the message: "This Wi-Fi wants you to sign in first". The app continues trying to establish the local Wi-Fi link directly.
-- **Pass bar:** The captive portal warning displays as specified, and the direct Wi-Fi link attempt continues.
-- **What to write down:** Warning text displayed. Status of local link attempt. Pass or Fail.
+  1. Put a follower phone on that Wi-Fi without opening the sign-in page.
+  2. Join gig.
+- **What every phone should show:** "This Wi-Fi wants you to sign in first". The phone still tries the Wi-Fi link to
+  the leader, and links on it if the leader is on the same Wi-Fi.
+- **What to write down:** The exact words. Whether the Wi-Fi link was still made.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 6. The relay cap is reached
+## Drill 6 of 24 · The cap is reached: no paid route, so phones go through the server
 
-- **Setup:** Simulate or trigger reaching the monthly bandwidth/connection cap on the relay service.
+PLAN.md 7.18 row 6 is about a paid route's monthly cap. Since Terry t28u there is no paid route, so the drill
+checks the promise behind it: when a phone can't link directly, it goes through the server, and nothing paid is ever
+set up or used.
+
+- **Setup:** One follower on a network that blocks a direct link (the travel router with UDP blocked, or isolation on
+  and cell data off). Connection on Auto.
 - **Steps:**
-  1. Have phones attempt to connect or mint relay credentials once the monthly relay cap is exhausted.
-- **What every phone should show:** Credential minting immediately stops. Phones automatically fall back to the server. The app displays: "Relay is full this month". No new relay credentials are minted until the 1st of next month.
-- **Pass bar:** Minting stops, warning displays, and all phones migrate cleanly to the server route without minting until the 1st.
-- **What to write down:** Notification shown. Route used by phones. Pass or Fail.
+  1. Join gig on that phone.
+  2. Play a song with the click running for a minute.
+- **What every phone should show:** The phone's strip reads "Through the server" (after "No direct path over the
+  internet" if a reason shows) and it follows the band. No other route word appears. Nothing asks for payment.
+- **What to write down:** The route word, any reason line, and whether the phone followed the song.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 7. A follower's change arrives 200 ms late
+## Drill 7 of 24 · A follower's change arrives 200 ms late
 
-- **Setup:** Introduce a 200 ms transmission delay on a change message sent from a follower phone to the band.
+- **Setup:** One follower on a slow route (Through the server on a weak cell signal, or a network delay tool on the
+  router set to 200 ms). Click and Scroll with the leader running.
 - **Steps:**
-  1. Send a change from the follower that arrives 200 ms late while click and chart scroll are active.
-- **What every phone should show:** The change renders on the very next screen frame once received. The click audio and chart scroll remain perfectly locked to the timing grid without stuttering.
-- **Pass bar:** Change shows on the next frame. Click and scroll stay on grid. Band late changes stay at 1% or fewer.
-- **What to write down:** Visual frame update behavior. Any audible click disruption. Pass or Fail.
+  1. On the leader phone, hold a section chip and then Next, while filming the slow follower beside an on-time one.
+- **What every phone should show:** On the late phone the change shows on the next screen frame after it arrives.
+  Its click and scroll stay on the band's grid: no stutter, no catch-up rush.
+- **What to write down:** Any stutter or catch-up. How late the change looked on film.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 8. Handoff mid-song with the click running
+## Drill 8 of 24 · Handoff mid-song with the click running
 
-- **Setup:** Play a song with click active. Leader and backup phones are in sync.
+- **Setup:** Mid-song, click running, phones filmed side by side.
 - **Steps:**
-  1. While the song is playing and the click is ticking, initiate a leadership handoff to the backup leader.
-- **What every phone should show:** The new leader adopts band time seamlessly. The click continues running without audible stutter or tempo shift.
-- **Pass bar:** New leader adopts band time. Step on film stays under the route's click max (Wi-Fi link 10 ms, direct/relay 18 ms, server 20 ms). Remaining clock skew absorbs cleanly within 2 ppm drift budget.
-- **What to write down:** Click step deviation across handoff. Continuity of beat. Pass or Fail.
+  1. On the leader phone, tap •••, then Hand off, then hold the new leader's name ("Hold a name to hand them the lead").
+  2. On that phone, accept ("<leader> wants you to lead the gig").
+- **What every phone should show:** The new leader adopts band time, so the click carries on with no stutter or tempo
+  change. The strip names the new leader (blue once it isn't the planned leader) and flashes on the beat for 2 bars.
+  On film, the step on any phone stays under the route's click max (7.15: Wi-Fi link 10 ms, over the internet 18 ms,
+  server 20 ms).
+- **What to write down:** The step size on film. Any beat lost or doubled.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 9. The leader's phone is switched off mid-song
+## Drill 9 of 24 · The leader's phone is switched off mid-song
 
-- **Setup:** Band is playing mid-song with click running.
+- **Setup:** Mid-song, click running, a backup picked.
 - **Steps:**
-  1. Abruptly power off the leader's phone (or force quit the app).
-  2. Observe follower phones and the backup leader phone over the next 35 seconds.
-- **What every phone should show:** At 10 seconds, follower screens show "Isn't answering". At 30 seconds, follower screens show "dropped". The beat continues playing without stopping. The backup takes over the lead with no timing jump.
-- **Pass bar:** "Isn't answering" banner at exactly 10 s. "Dropped" banner at exactly 30 s. Beat continues uninterrupted. Backup leader assumes control with zero timing jump.
-- **What to write down:** Timestamps for 10 s and 30 s banners. Beat continuity. Pass or Fail.
+  1. Switch the leader's phone off (or force-quit the app). Start the stopwatch.
+  2. Watch the follower strips for 35 s.
+  3. On the backup phone, when it offers it, tap •••, then hold Hold to take the lead.
+- **What every phone should show:** At 10 s: "<leader>'s phone isn't answering". At 30 s: "<leader>'s phone dropped ·
+  still on <song number>"; members who can't take over read "Waiting for <backup> (backup) or the admin". The beat
+  keeps going the whole time. The backup takes the lead with no jump in the click.
+- **What to write down:** Seconds to "isn't answering" (target 10) and to "dropped" (target 30). Any gap in the beat.
+  Any jump when the backup took the lead.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 10. Two people take the lead offline at once
+## Drill 10 of 24 · Two people take the lead offline at once
 
-- **Setup:** Take both the admin phone and the backup leader phone offline (disconnect network).
+- **Setup:** A gig live with the leader off or dropped (as drill 9). The admin and the backup both see Hold to take
+  the lead under •••.
 - **Steps:**
-  1. On both the admin phone and the backup leader phone, tap to take the lead while offline.
-  2. Reconnect both phones to the network.
-- **What every phone should show:** When the two phones hear each other, the conflict resolves immediately: the admin wins leadership, and the backup leader steps down automatically.
-- **Pass bar:** Admin retains leadership. Backup leader steps down as soon as it hears the admin.
-- **What to write down:** Resulting leader. Did backup yield cleanly? Pass or Fail.
+  1. Put the admin phone and the backup phone in flight mode.
+  2. On both, hold Hold to take the lead.
+  3. Take both out of flight mode.
+- **What every phone should show:** When the two phones hear each other, the admin leads, and the backup steps down
+  as soon as it hears the admin. Every strip names the admin as leader.
+- **What to write down:** Who ended up leading. How long the backup took to step down.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 11. The old leader comes back after a take-over
+## Drill 11 of 24 · The old leader comes back after a take-over
 
-- **Setup:** A leadership take-over has completed while the old leader was disconnected. The band is operating under a higher epoch counter.
+- **Setup:** Drill 9 or 10 done: someone else leads, and the old leader's phone has been off.
 - **Steps:**
-  1. Reconnect the old leader's phone to the gig.
-  2. Attempt to tap page turns or song changes on the old leader phone.
-- **What every phone should show:** The old leader detects the higher epoch number and immediately steps down to follower status. Any tap inputs on the old leader phone are rejected.
-- **Pass bar:** Old leader steps down upon seeing the higher epoch. Taps on the old leader phone are refused.
-- **What to write down:** Did the old leader step down? Were old leader taps refused? Pass or Fail.
+  1. Switch the old leader's phone back on and open the gig.
+  2. On it, try to hold Next and a section chip.
+- **What every phone should show:** The old leader sees the higher epoch and steps down: its strip reads "<new leader>
+  is leading". Its taps are refused ("You're not leading now") and no other phone moves.
+- **What to write down:** Did it step down. Did any other phone move.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 12. A phone locks for 20 s mid-song
+## Drill 12 of 24 · A phone locks for 20 s mid-song
 
-- **Setup:** Band is actively playing a song with continuous chart scrolling and click.
+- **Setup:** Mid-song, click and Scroll with the leader running.
 - **Steps:**
-  1. Lock one follower phone screen for 20 seconds while the song continues playing on other phones.
-  2. Unlock the phone.
-- **What every phone should show:** The unlocked phone briefly displays "Syncing", then jumps directly into sync on the next musical bar. The chart does not flip backwards or perform a double flip.
-- **Pass bar:** Phone shows "Syncing" and rejoins on the next bar. No backward page jump. No double flip.
-- **What to write down:** Rejoin behavior and timing. Absence of backward/double flip. Pass or Fail.
+  1. Lock one follower phone's screen for 20 s while the band plays on.
+  2. Unlock it, filming it beside another phone.
+- **What every phone should show:** The unlocked phone shows "Syncing", then comes in on the next bar. No backward
+  jump, no double flip.
+- **What to write down:** How long Syncing showed. Any backward jump or double flip.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 13. Spread above 8 ms for 10 s (simulated)
+## Drill 13 of 24 · Spread above 8 ms for 10 s (simulated)
 
-- **Setup:** Introduce clock jitter or simulation condition causing sync spread between phones to exceed 8 ms continuously for 10 seconds.
+- **Setup:** One follower whose clock spread can be pushed above 8 ms for 10 s (a network delay tool with heavy jitter
+  on the router, or a weak cell spot).
 - **Steps:**
-  1. Maintain clock spread above 8 ms for 10 seconds during an active session.
-- **What every phone should show:** Phones display the warning banner: "Out of sync · fixing". The audio click and visual sync dot immediately go quiet to prevent misleading the players.
-- **Pass bar:** "Out of sync · fixing" banner appears. Click audio and flashing dot mute until sync recovers.
-- **What to write down:** Did warning display? Did click and dot silence? Pass or Fail.
+  1. Hold the spread above 8 ms for 10 s mid-song.
+  2. Remove the jitter.
+- **What every phone should show:** That phone reads "Out of sync · fixing" (amber), and its click and dot go quiet
+  rather than be wrong. Band status shows that player amber, "Out of sync". When the spread comes back the strip
+  returns to "● <leader> is leading" with its bars, and the click comes back.
+- **What to write down:** Whether the banner showed and the click and dot went quiet. How long until they came back.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 14. No internet, links made at soundcheck
+## Drill 14 of 24 · No internet, links made at soundcheck
 
-- **Setup:** Soundcheck venue with no internet access (or router WAN disconnected). Direct Wi-Fi links established between phones at soundcheck.
+- **Setup:** The band's router with its internet cable out (or the leader's hotspot with no data). Phones joined and
+  linked at soundcheck, every strip reading "Wi-Fi link".
 - **Steps:**
-  1. Run songs, turns, and tempo changes purely over the local Wi-Fi link with no external internet connection.
-- **What every phone should show:** Full mirroring continues to operate normally across all phones over the local Wi-Fi link.
-- **Pass bar:** Mirroring works reliably offline. Latency meets Wi-Fi link targets: screen updates within 17/30 ms, click sync within 5/10 ms.
-- **What to write down:** Screen and click response times over local Wi-Fi link. Pass or Fail.
+  1. Play two songs: hold Next, section chips, + and − for tempo, Stop.
+- **What every phone should show:** The mirror keeps working on the Wi-Fi link: every turn, tempo change and stop
+  shows on every phone.
+- **What to write down:** Any change that didn't reach a phone.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 15. Someone not on the lineup tries to link or open the socket
+## Drill 15 of 24 · Someone not on the lineup tries to link or open the socket
 
-- **Setup:** An unauthorized device running the app attempts to join the active gig session.
+- **Setup:** A phone signed in to an account that isn't on tonight's lineup (a band member left off, or an outsider
+  with a copied gig link).
 - **Steps:**
-  1. From an unauthorized phone not included in the gig lineup, attempt to link to the room or open the connection socket.
-- **What every phone should show:** The unauthorized device is immediately refused by the room server or blocked by the gig-secret cryptographic challenge. Band phones show no disruption.
-- **Pass bar:** Connection attempt is rejected. Unauthorized device cannot access the charts or click stream.
-- **What to write down:** Rejection confirmation on unauthorized device. Pass or Fail.
+  1. On that phone, open the gig and try to join it.
+- **What every phone should show:** Refused by the room, or by the gig-secret challenge. The phone reads "This gig is
+  for tonight's lineup" (or, for an outsider, a kind refusal with no gig data). The band's phones show nothing new.
+- **What to write down:** The words on the refused phone. Whether it saw any chart or click.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 16. The leader stops the song
+## Drill 16 of 24 · The leader stops the song
 
-- **Setup:** Song is playing across all phones with click, animated dot, and chart scrolling active.
+- **Setup:** A song playing with click, dot and Scroll with the leader running.
 - **Steps:**
-  1. On the leader phone, tap the Stop button.
-- **What every phone should show:** On every connected phone, the audio click, the flashing dot, and chart scrolling stop cleanly on the very next musical beat.
-- **Pass bar:** Click, dot, and scroll stop simultaneously on the next beat across all phones.
-- **What to write down:** Did any phone keep playing past the next beat? Pass or Fail.
+  1. On the leader phone, hold Stop.
+- **What every phone should show:** Click, dot and scroll stop on every phone on the next beat.
+- **What to write down:** Any phone that kept going past the next beat.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 17. The band talks for 5 minutes between songs
+## Drill 17 of 24 · The band talks for 5 minutes between songs
 
-- **Setup:** A song finishes and stops. All phones remain open on the gig screen.
+- **Setup:** A song stopped (drill 16). Every phone left open on the gig, screen on.
 - **Steps:**
-  1. Leave all phones sitting untouched for 5 minutes between songs while the band talks.
-- **What every phone should show:** Every phone remains completely still. No unprompted screen scrolls, no ghost page turns, and no spontaneous audio clicks.
-- **Pass bar:** Zero movement or state changes on any phone for the entire 5-minute interval.
-- **What to write down:** Any drift, battery sleep issue, or screen movement noted. Pass or Fail.
+  1. Leave every phone untouched for 5 minutes.
+- **What every phone should show:** Nothing moves on any phone: no scroll, no page turn, no click.
+- **What to write down:** Anything that moved, and when. Any phone whose screen went dark.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 18. A player drags their chart to look ahead, then lets go
+## Drill 18 of 24 · A player drags their chart to look ahead, then lets go
 
-- **Setup:** Active song displayed on all phones.
+- **Setup:** Mid-song with Scroll with the leader running.
 - **Steps:**
-  1. On a follower phone, drag the screen to scroll ahead to a later section of the chart.
-  2. Release your finger from the screen.
-- **What every phone should show:** While dragging, the local screen displays "Looking ahead". No update is transmitted to the rest of the band. When released, the chart smoothly glides back to the band's current position within 400 ms.
-- **Pass bar:** "Looking ahead" banner displays locally. Band remains undisturbed. Chart returns to band position within 400 ms.
-- **What to write down:** Local banner appearance. Band isolation. Return glide time (target: 400 ms). Pass or Fail.
+  1. On a follower phone, drag the chart ahead to a later section and hold it there.
+  2. Let go, filming the phone.
+- **What every phone should show:** While dragging, that phone shows "Looking ahead" and the band's place. Nothing is
+  sent to the band: no other phone moves. On release the chart glides back to the band's place in 400 ms.
+- **What to write down:** Whether any other phone moved. The glide-back time (target 400 ms).
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 19. A member who isn't the backup tries to take the lead
+## Drill 19 of 24 · A member who isn't the backup tries to take the lead
 
-- **Setup:** Gig session active with one designated leader, one named backup, and regular followers.
+- **Setup:** A gig live with a leader and a backup picked.
 - **Steps:**
-  1. On a regular follower phone (not designated as backup or admin), look at the navigation and control interface.
-- **What every phone should show:** There is no take-over button present on the interface. Only the named backup leader and the admin have access to the take-over control.
-- **Pass bar:** Take-over button is absent on non-backup member phones.
-- **What to write down:** Confirm button absence on follower device. Pass or Fail.
+  1. On a band member's phone that is neither the backup nor the admin, look for a way to take the lead (••• and the
+     strip).
+  2. Repeat on the backup phone and the admin phone.
+- **What every phone should show:** The member has no take-over button. Only the admin (any time) and the backup (once
+  the leader has dropped) get Hold to take the lead.
+- **What to write down:** Which phones showed Hold to take the lead.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 20. The leader changes the backup mid-gig
+## Drill 20 of 24 · The leader changes the backup mid-gig
 
-- **Setup:** Gig session running with Player A as the named backup leader and Player B as a regular follower.
+- **Setup:** A gig live with player A as backup and player B as a plain member (neither is the admin).
 - **Steps:**
-  1. On the leader phone, change the designated backup leader from Player A to Player B.
-- **What every phone should show:** Player B's screen immediately displays the take-over button. Player A's screen immediately loses the take-over button.
-- **Pass bar:** Role switch updates instantly: new backup gains the take-over button; previous backup loses it.
-- **What to write down:** Time for button to appear on new backup and vanish from old backup. Pass or Fail.
+  1. On the leader phone, tap •••, then Change backup · A, then pick B under "Backup leader tonight".
+  2. Switch the leader's phone off and wait 30 s for "dropped" (as drill 9).
+  3. Open ••• on B's phone and on A's phone.
+- **What every phone should show:** After step 1 the leader's ••• reads Change backup · B. After step 3 B's phone has
+  Hold to take the lead and A's phone doesn't.
+- **What to write down:** What ••• showed on A and on B.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 21. The band's scroll setting is off
+## Drill 21 of 24 · The band's scroll setting is off
 
-- **Setup:** In the gig configuration, toggle the shared scroll setting to OFF.
+- **Setup:** In the band's settings, turn Scroll with the leader off. Gig live.
 - **Steps:**
-  1. Start a song with click and navigate through the chart on the leader phone.
-- **What every phone should show:** Follower charts do not follow the leader's continuous scrolling. However, audio clicks and explicit page turns continue mirroring across all phones.
-- **Pass bar:** Charts remain stationary during scrolling. Page turns and clicks mirror synchronously.
-- **What to write down:** Confirm scroll isolation while click and page turns stay linked. Pass or Fail.
+  1. Start a song with the click. On the leader phone, drag the chart, hold a section chip, then hold Next.
+- **What every phone should show:** Charts don't scroll with the leader. The click and page turns still mirror on
+  every phone. A scroll the leader sends is refused with "Scroll with the leader is off".
+- **What to write down:** Any follower chart that scrolled. Any page turn or click that didn't mirror.
+- [ ] Pass  - [ ] Fail  Notes: ____
+
+Turn Scroll with the leader back on after this drill.
 
 ---
 
-## 22. A guest pass runs out mid-week
+## Drill 22 of 24 · A guest pass runs out mid-week
 
-- **Setup:** A temporary guest pass that expired mid-week is stored on a device.
+- **Setup:** The day before (see Before you start): the admin taps Guests on the gig card, then + Guest pass, Tonight
+  only (it ends at 6 AM). The guest phone opens the pass, signs up or in, taps "Join <gig> as a guest", and gets the
+  gig pack. Then the app is closed and not opened again until this drill.
 - **Steps:**
-  1. Launch the app on the guest phone, both when connected to the network and when offline.
-- **What every phone should show:** The room connection rejects the expired pass. All gig charts are hidden and deleted from the device upon opening the app, even when offline.
-- **Pass bar:** Room refuses connection. Charts are completely hidden and wiped from local storage offline.
-- **What to write down:** Chart deletion confirmation on guest device. Pass or Fail.
+  1. Put the guest phone in flight mode and open the app.
+  2. Turn flight mode off and open the pass link or the gig again.
+- **What every phone should show:** Step 1: the band's charts are hidden and deleted as the app opens, with no
+  signal. Step 2: the room refuses the pass ("This pass has ended. Ask the band for a new one."). The guest's own
+  settings stay. The admin's Guests list shows the pass as ended.
+- **What to write down:** The words shown. Whether any band chart was still on the guest phone after step 1.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 23. A forwarded guest link is opened on a second phone
+## Drill 23 of 24 · A forwarded guest link is opened on a second phone
 
-- **Setup:** Generate an authorized guest link for one phone.
+- **Setup:** A fresh guest pass made by the admin (Guests, + Guest pass, Share link).
 - **Steps:**
-  1. Open and activate the guest link on Phone 1.
-  2. Forward the exact same link to Phone 2 and open it.
-- **What every phone should show:** Phone 2 is refused access. The guest pass remains bound strictly to the first phone that opened it.
-- **Pass bar:** Access is denied on Phone 2.
-- **What to write down:** Error message and refusal on second phone. Pass or Fail.
+  1. Open the link on phone 1, sign in, and tap "Join <gig> as a guest".
+  2. Forward the same link to phone 2, signed in to a different account, and open it.
+- **What every phone should show:** Phone 2 is refused with a clear message and sees no chart. The pass stays with
+  phone 1's account.
+- **What to write down:** The words on phone 2. Whether phone 1 still follows the gig.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## 24. The daily free limit is used up
+## Drill 24 of 24 · The daily free limit is used up
 
-- **Setup:** Exhaust the account's daily free room quota.
+- **Setup:** Only on the test account: a Worker whose daily free limit is spent (or a local Worker set to refuse every
+  room call the way the limit does). Two phones on the Wi-Fi link, one forced to Through the server.
 - **Steps:**
-  1. Attempt to make room calls and initiate connections across various routes once the daily limit is spent.
-- **What every phone should show:** Room calls fail. Direct Wi-Fi links continue to function normally. Phones configured for server routes drop gracefully to on-your-own mode. No unexpected charges or bills are generated.
-- **Pass bar:** Room calls fail cleanly, direct links remain operational, server phones fall back to on-your-own, and no billing charge occurs.
-- **What to write down:** Direct link status, server fallback behavior, confirmation of no bill. Pass or Fail.
+  1. Play a song with the click running once room calls start failing.
+- **What every phone should show:** Room calls fail. The Wi-Fi link phones keep following the leader. The server-route
+  phone drops to its own beat: "No signal · keeping the beat", with the click still going. No bill: the account stays
+  on the Free plan and nothing usage-based is charged.
+- **What to write down:** What each phone showed. Whether the Wi-Fi link phones kept up.
+- [ ] Pass  - [ ] Fail  Notes: ____
 
 ---
 
-## Sync check rerun
+## Sync check rerun (C20, at a real gig)
 
-At a real gig, rerun the C20 Sync check once on whatever Wi-Fi network is available at the venue. Measure clock spread, screen lag, and click delay, and compare them against the 7.15 timing targets below.
+Not part of this rehearsal sheet's drills. At a real gig, on whatever Wi-Fi is there, run the Sync check once
+(Settings, then Sync check; the admin taps Start a 60 s run) and compare with PLAN.md 7.15. See `docs/sync-results.md`
+for how a run is filmed and read.
 
-### 7.15 Timing targets reference table
+| Route of the two phones | Screens p95 / max | Clicks p95 / max |
+|---|---|---|
+| Both on the Wi-Fi link, or the leader and a Wi-Fi link phone | 17 / 30 ms | 5 / 10 ms |
+| Both over the internet, direct | 18 / 32 ms | 8 / 18 ms |
+| Both on the server | 20 / 35 ms | 10 / 20 ms |
+| Mixed gig, any pair | The looser target of the two phones' routes. The worst pair is held to 20 / 35. | The looser of the two. Worst pair 10 / 20. |
 
-All figures represent p95 timing between any two phones, with maximum allowed spikes after the slash:
-
-| Route of the two phones | Modeled clock / screen / click (p95) | Target screens (p95 / max) | Target clicks (p95 / max) |
-|---|---|---|---|
-| Both on Wi-Fi link, or leader and Wi-Fi link phone | 0.8 / 14.0 / 4.3 ms | 17 / 30 ms | 5 / 10 ms |
-| Both over internet, direct | 6.0 / 15.4 / 7.4 ms | 18 / 32 ms | 8 / 18 ms |
-| Both through relay | 6.1 / 15.4 / 7.4 ms | 18 / 32 ms | 8 / 18 ms |
-| Both on server | 7.8 / 16.0 / 9.0 ms | 20 / 35 ms | 10 / 20 ms |
-| Mixed gig, any pair | Up to 6.9 / 15.8 / 8.1 ms (relay + server) | Looser target of the two routes. Worst pair held to 20 / 35 ms. | Looser target of the two routes. Worst pair held to 10 / 20 ms. |
-
-### Additional sync pass criteria:
-- **Logged spread:** 5 ms or less at p95 across every route.
-- **Late changes:** 1% or fewer of all transmitted changes.
-- **Drift budget:** Remaining clock skew after estimation stays at 2 ppm or less. Across any handoff, timing steps stay below the route's click maximum.
-- **Bluetooth earbuds:** Bluetooth latency falls outside these timing bars; the existing dot nudge setting handles earbud compensation.
+- Logged spread 5 ms or less at p95 on every route. Late changes 1% or fewer.
+- Remaining skew after estimation 2 ppm or less. Across a handoff the step on any phone stays under the route's click max.
+- Bluetooth earbuds are outside every bar; the dot nudge stays for them.
 
 ---
 
-## Results table
+## Results
 
-| Drill | Route | Phones | Pass/Fail | Measured time | Notes | Fix cook opened? |
-|---|---|---|---|---|---|---|
-| 1. Double-tap Next | | | | | | |
-| 2. Duplicate change arriving on Wi-Fi & room | | | | | | |
-| 3. Wi-Fi switched off mid-song | | | | | | |
-| 4. Wi-Fi keeps phones apart | | | | | | |
-| 5. Wi-Fi captive sign-in page | | | | | | |
-| 6. Relay cap reached | | | | | | |
-| 7. Late change (200 ms) | | | | | | |
-| 8. Handoff mid-song with click | | | | | | |
-| 9. Leader phone switched off mid-song | | | | | | |
-| 10. Two leaders offline at once | | | | | | |
-| 11. Old leader returns after take-over | | | | | | |
-| 12. Phone locked 20 s mid-song | | | | | | |
-| 13. Spread above 8 ms for 10 s | | | | | | |
-| 14. No internet soundcheck links | | | | | | |
-| 15. Unauthorized join attempt | | | | | | |
-| 16. Leader stops song | | | | | | |
-| 17. 5-minute pause between songs | | | | | | |
-| 18. Look ahead drag and release | | | | | | |
-| 19. Non-backup tries take-over | | | | | | |
-| 20. Change backup mid-gig | | | | | | |
-| 21. Band scroll setting off | | | | | | |
-| 22. Guest pass expired mid-week | | | | | | |
-| 23. Forwarded guest link reuse | | | | | | |
-| 24. Daily free limit exhausted | | | | | | |
-| Sync check rerun (real gig Wi-Fi) | | | | | | |
+Filled in at the rehearsal, not before.
 
-Any fail opens a fix cook.
+| Drill | Pass / Fail | Notes |
+|---|---|---|
+| 1. The leader double-taps Next | | |
+| 2. The same change on the Wi-Fi link and through the room | | |
+| 3. The Wi-Fi is switched off mid-song | | |
+| 4. The venue Wi-Fi keeps phones apart | | |
+| 5. The venue Wi-Fi has a sign-in page | | |
+| 6. The cap is reached: no paid route, so phones go through the server | | |
+| 7. A follower's change arrives 200 ms late | | |
+| 8. Handoff mid-song with the click running | | |
+| 9. The leader's phone is switched off mid-song | | |
+| 10. Two people take the lead offline at once | | |
+| 11. The old leader comes back after a take-over | | |
+| 12. A phone locks for 20 s mid-song | | |
+| 13. Spread above 8 ms for 10 s (simulated) | | |
+| 14. No internet, links made at soundcheck | | |
+| 15. Someone not on the lineup tries to link or open the socket | | |
+| 16. The leader stops the song | | |
+| 17. The band talks for 5 minutes between songs | | |
+| 18. A player drags their chart to look ahead, then lets go | | |
+| 19. A member who isn't the backup tries to take the lead | | |
+| 20. The leader changes the backup mid-gig | | |
+| 21. The band's scroll setting is off | | |
+| 22. A guest pass runs out mid-week | | |
+| 23. A forwarded guest link is opened on a second phone | | |
+| 24. The daily free limit is used up | | |
+
+Any Fail opens a fix cook.

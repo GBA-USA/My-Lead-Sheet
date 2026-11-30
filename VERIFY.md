@@ -1,3 +1,18 @@
+# VERIFY: paste-title-fallback, escalated retry s2, Nov 30 2026 3:40 AM ET (code head 87200d4, same tree as 3d06e03)
+
+No P0, P1 or P2 is open. No code or test changed in this retry.
+
+| check | run 1 | run 2 | run 3 |
+| build | 0 | 0 | 0 |
+| check:song-paste | 0 (86 ok, 0 FAIL) | 0 (86 ok, 0 FAIL) | 0 (86 ok, 0 FAIL) |
+| check:new-song | 0 (36 ok) | 0 (36 ok) | 0 (36 ok) |
+| check:song-import | 0 (61 ok, perf 2 1894 ms) | 0 (61 ok, 1886 ms) | 0 (61 ok, 1802 ms) |
+| check:portable | 0 | 0 | 0 |
+| check:one-copy | 0 | 0 | 0 |
+
+- Red on the base, in this worktree. The base `src/song-paste.ts` and `src/song-editor.tsx` came from `git restore --source=origin/mls-int-20261113`; the rest is this head, including its check. `check:song-paste` gave exit=1 with 5 FAIL: R18, R18s, R19s, R20s and R21s, with the same reasons as the table below. R8, R19, R11s and R12s were ok. Restored afterwards: porcelain empty, `git diff --quiet HEAD` exit 0.
+- R8, R11s, R12s, R18, R18s, R19, R19s, R20s and R21s are ok in each of the three head runs.
+
 # VERIFY: paste-title-fallback, resume Nov 30 2026 (merge head 3d06e03, origin/mls-int-20261113 660b874)
 
 No P0, P1 or P2 is open. The code and tests are unchanged since pass 2 (`git diff --quiet 2f157cb HEAD` on the 3 files: exit 0), and the integration side did not touch them either.

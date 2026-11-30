@@ -48,6 +48,14 @@ NEEDS TERRY: none. Resume note (Nov 30): on the merged head, perf 2 passes on th
 - `/pstack:poteto-mode`: the Skill tool refused it again ("disable-model-invocation").
 - No push, no deploy, no Live.
 
+## Escalated retry s2 (Opus 5.5, Nov 30 2026 3:16-3:40 AM ET, code head 87200d4)
+
+- Why the last run stopped: it did not get stuck. Its own transcript ends with the goal judge's `goal_status met: true`, but the runner filed it as `G1-goal-impossible` (cook exit 7). That looks like a runner label problem; the runner owner should look at it. No code or test changed in this retry.
+- Red on the base, in this worktree (no scratch tree): with `src/song-paste.ts` and `src/song-editor.tsx` restored from origin/mls-int-20261113, this head's `check:song-paste` gave exit=1, 81 ok, 5 FAIL: R18 (`the title ({"keyRoot":"G","keyMode":"major"})`), R18s (`the Title field holds the title line`), R19s (`with the network off the Title field holds the title line`), R20s (`the chart box is marked as the place to paste`), R21s (`0 accent pixels on an edge of 2408`). R8, R19, R11s and R12s stayed ok. After the restore, porcelain was empty and `git diff --quiet HEAD` gave exit 0.
+- Three rounds in a row at 87200d4, all 18 runs exit=0: build, check:song-paste (86 ok, 0 FAIL; R8 R11s R12s R18 R18s R19 R19s R20s R21s ok each round), check:new-song (36 ok), check:song-import (61 ok; perf 1 237.06 KB; perf 2 1894, 1886 and 1802 ms), check:portable, check:one-copy. Logs are in the runner's tool-logs (`r1-*` to `r3-*`, `red-base-song-paste`).
+- No weakened check: `git diff --numstat origin/mls-int-20261113...HEAD -- scripts/ package.json` gives `259 0 scripts/check-song-paste.ts` only. Since the tests-first commit ab129c8 it gives `96 0` (the R21s case, added test-first in the Nov 29 escalated retry). No lint script.
+- `/pstack:poteto-mode`: the Skill tool refused it again ("disable-model-invocation").
+
 ## Escalated retry (Opus 5.5, Nov 29 2026)
 
 - The first attempt stopped (cook exit 7) because `check:song-import` perf 2 cannot pass on this laptop. That is still true, and it is red at the base too (see VERIFY pass 2).

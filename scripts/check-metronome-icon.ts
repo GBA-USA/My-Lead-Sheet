@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,6 +135,9 @@ const madeSong = (id: number, title: string, tempo: number | null): Song => ({
   ],
 });
 const SONGS = [storage.songToStored(madeSong(TEMPO_SONG, "Paper Road", TEMPO)), storage.songToStored(madeSong(NO_TEMPO_SONG, "Borrowed Tune", null))];
+const FAST_SONG = 803;
+const FAST_TEMPO = 149;
+const FAST = storage.songToStored(madeSong(FAST_SONG, "Lantern Hum", FAST_TEMPO));
 
 /** Counts every click the page starts. */
 const PAGE_SETUP = `(() => {
@@ -624,6 +628,83 @@ try {
       await phone.closePanel();
     }
     await phone.width(360);
+  });
+
+  await check("M20 a default turned on while stopped: Metronome sound and Beat dot on in Settings over a stopped song leave it off, with no click, no beat pill, and both stored true", async () => {
+    await phone.fresh(`#/song/${TEMPO_SONG}`, '{"indicator":false,"sound":false,"syncMode":"auto","syncOffsetMs":0,"speakerDelayMs":0}');
+    assert.equal(await iconState(site), "off", "the song opens stopped");
+    await phone.toSettings();
+    for (const name of ["Metronome sound", "Beat dot"]) {
+      await phone.touch(phone.switchFor(name), `the ${name} switch`);
+      assert.equal(await phone.switchOn(name), "true", `${name} reads on in Settings`);
+    }
+    await phone.toSong();
+    assert.equal(await iconState(site), "off", "the stopped song stays off");
+    assert.ok((await phone.label()).startsWith(NAMES.off), `the icon reads off (${await phone.label()})`);
+    const quiet = await phone.watch(2000);
+    assert.ok(quiet.clicks === 0 && quiet.present === 0, `nothing starts in 2 s (${js(quiet)})`);
+    assert.ok(!(await phone.has(`document.querySelector("article.sheet .beat-pill")`)), "no beat pill on the card");
+    const saved = await phone.stored();
+    assert.ok(saved?.sound === true && saved?.indicator === true, `both defaults are stored true (${js(saved)})`);
+  });
+
+  await check("M21 the speed beside Send: signed in, with Send on row 2, at 360 and 390 px the speed's whole label sits inside its own button and left of Send, for a two- and a three-digit tempo, in every state", async () => {
+    const api = createServer((request, response) => {
+      response.setHeader("content-type", "application/json");
+      if (new URL(request.url ?? "/", "http://check").pathname === "/api/me") return void response.end(js({ account: { userId: "u_check", handle: "check", displayName: "Check Player", ways: [] } }));
+      response.writeHead(404);
+      response.end(js({ error: "not-found" }));
+    });
+    await new Promise<void>((done) => api.listen(0, "127.0.0.1", () => done()));
+    const apiBase = `http://127.0.0.1:${(api.address() as { port: number }).port}`;
+    const signed = await openSite(root, "check-metronome-icon-signed-in", () => apiBase, flags);
+    try {
+      await signed.send("Page.enable");
+      await signed.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SETUP });
+      const other: Phone = phoneOn(signed);
+      await other.width(360);
+      await other.seedLibrary();
+      await other.fresh();
+      await other.evaluate(`(() => {
+        const lib = JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}));
+        lib.songs = [...lib.songs.filter((each) => each.id !== ${FAST_SONG}), ${js(FAST)}];
+        lib.lastSongId = Math.max(lib.lastSongId || 0, ${FAST_SONG});
+        localStorage.setItem(${js(LIBRARY_KEY)}, JSON.stringify(lib));
+        localStorage.setItem("leadSheetsSignedIn", "u_check");
+        return 0;
+      })()`);
+      await signed.send("Page.reload");
+      await other.until(`!!document.querySelector("article.sheet") && !!document.querySelector(".controls .send-btn")`, "the signed-in song with Send", 15000);
+      for (const pixels of [360, 390]) {
+        await other.width(pixels);
+        for (const [id, speed] of [[TEMPO_SONG, TEMPO], [FAST_SONG, FAST_TEMPO]] as const) {
+          await other.toSong(id);
+          await other.until(`!!document.querySelector(".controls .send-btn")`, `Send on song ${id}`);
+          for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
+            if (index > 0) assert.equal(await tapIcon(signed), state, `${pixels} px song ${id} tap ${index}`);
+            const fit = await other.evaluate<{ text: string; button: number[]; label: number[]; send: number[] | null }>(`(() => {
+              const bpm = document.querySelector(".controls .metronome-bpm");
+              const send = document.querySelector(".controls .send-btn");
+              const range = document.createRange();
+              range.selectNodeContents(bpm);
+              const rects = [...range.getClientRects()];
+              const b = bpm.getBoundingClientRect();
+              const s = send?.getBoundingClientRect();
+              return { text: bpm.textContent.trim(), button: [b.left, b.right, b.top, b.bottom], label: [Math.min(...rects.map((r) => r.left)), Math.max(...rects.map((r) => r.right)), Math.min(...rects.map((r) => r.top)), Math.max(...rects.map((r) => r.bottom))], send: s ? [s.left, s.right] : null };
+            })()`);
+            const where = `${pixels} px song ${id} ${state} (${js(fit)})`;
+            assert.ok(fit.send, `Send is on row 2: ${where}`);
+            assert.equal(fit.text, `${speed} bpm`, `the speed reads ${speed} bpm: ${where}`);
+            const [left, right, top, bottom] = fit.button;
+            assert.ok(fit.label[0] >= left - 0.5 && fit.label[1] <= right + 0.5 && fit.label[2] >= top - 0.5 && fit.label[3] <= bottom + 0.5, `the label sits inside its button: ${where}`);
+            assert.ok(right <= fit.send[0] + 0.5 && fit.label[1] <= fit.send[0] - 0.5, `the label ends left of Send: ${where}`);
+          }
+        }
+      }
+    } finally {
+      await signed.close();
+      api.close();
+    }
   });
 } finally {
   for (const each of sites.splice(0)) await each.close();

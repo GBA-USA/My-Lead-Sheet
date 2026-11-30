@@ -266,6 +266,28 @@ async function signOutHere() {
   await until(`!document.querySelector(".settings")`, "Settings to close");
   await settle(300);
 }
+/** Sign in from Settings by @name and password, in the app with no reload, then back to the screen under Settings. */
+async function signInHere(player: Player) {
+  const sheet = `document.querySelector(".account-sheet")`;
+  await tap("Settings", HEADER);
+  await until(`!!document.querySelector(".settings")`, "Settings");
+  await tap("Sign in", `document.querySelector(".settings [role=group][aria-label=Account]")`);
+  await until(`${sheet}?.dataset.step === "start"`, "the sign-in sheet");
+  await tap("Sign in with a password", sheet);
+  await until(`${sheet}?.dataset.step === "password"`, "the password screen");
+  for (const [label, text] of [["Your @name", player.handle], ["Password", "violet tram 42 lantern"]]) {
+    await evaluate(`[...${sheet}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)}).control.focus(); 0`);
+    await site.send("Input.insertText", { text });
+  }
+  await tap("Sign in", sheet);
+  await until(`${sheet}?.dataset.step === "account"`, "the signed-in account screen", 40000);
+  await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${js(player.userId)}`, "the account to answer", 12000);
+  await evaluate(`${sheet}.querySelector(".account-close")?.click(); 0`);
+  await until(`!${sheet}`, "the Account sheet to close");
+  await evaluate(`history.back(); 0`);
+  await until(`!document.querySelector(".settings")`, "Settings to close");
+  await settle(300);
+}
 /** A new session for an account that signed out, by its password, as signing in again on the phone makes one. */
 async function sessionFor(player: Player): Promise<Player> {
   const phone = new Phone(base);
@@ -945,6 +967,35 @@ try {
     await until(`location.hash === "#/songs"`, "the list after Delete");
     await settle(400);
     expect((await dialogs()) === 0, `${await dialogs()} dialogs are open after the delete`);
+  });
+
+  await test("X21c signed-out drafts key full, then a sign-in: the held change stays the signed-out player's and never reaches the account", async () => {
+    await site.send("Network.clearBrowserCookies");
+    await freshPhone();
+    await evaluate(FULL_FOR_VERSIONS.replace(`String(key).startsWith("leadSheetsScrollVersions")`, `String(key) === ${js(DRAFT(TRAIN))}`));
+    await openSong(TRAIN);
+    const was = await keyName();
+    await keyUp();
+    const moved = await keyName();
+    expect(moved !== was && (await stored(DRAFT(TRAIN))) === null, `the key reads ${moved} from ${was} with the signed-out draft ${js(await stored(DRAFT(TRAIN)))}`);
+    await back();
+    await asked("Back signed out with the signed-out drafts key full");
+    await escape();
+    await signInHere(sam);
+    await openSong(TRAIN);
+    expect((await keyName()) === was, `signed in as ${sam.name} the song shows ${await keyName()}, not ${was}`);
+    await back();
+    expect((await dialogs()) === 0, `signed in as ${sam.name}, leaving the song opened ${await dialogs()} dialogs`);
+    expect((await stored(DRAFT(TRAIN, sam.userId))) === null, `${sam.name}'s draft key holds ${await stored(DRAFT(TRAIN, sam.userId))}`);
+    await signOutHere();
+    await openSong(TRAIN);
+    expect((await keyName()) === moved, `signed out again the song shows ${await keyName()}, not ${moved}`);
+    await back();
+    await asked("Back signed out again");
+    await answer("Save");
+    const saved = await parsed(VERSIONS(TRAIN));
+    expect((await dialogs()) === 0 && saved?.versions?.[0]?.semitones === 1 && saved.selected === 0, `Save stored ${js(saved)} with ${await dialogs()} dialogs open`);
+    expect((await keysLike(DRAFT(TRAIN))).length === 0, `drafts left after Save: ${js(await keysLike(DRAFT(TRAIN)))}`);
   });
 
   await test("no page errors", async () => {

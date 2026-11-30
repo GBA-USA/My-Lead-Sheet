@@ -480,8 +480,8 @@ async function run(site: Site, script: string, css: string) {
         const [prev, scroll, next] = l.buttons;
         const top = Math.min(...l.buttons.map((b) => b.top));
         check(l.now.bottom <= top + 0.5, `${at} the note row sits above Prev, Scroll and Next (row bottom ${l.now.bottom}, buttons top ${top})`);
-        const line = Math.max(...l.buttons.map((b) => b.top)) < Math.min(...l.buttons.map((b) => b.bottom)) && Math.abs(prev.top - next.top) <= 1;
-        check(line && prev.left < scroll.left && scroll.left < next.left, `${at} Prev, Scroll and Next stay in order on one line (${js(l.buttons.map((b) => [b.name, Math.round(b.left), Math.round(b.top)]))})`);
+        const line = Math.max(...l.buttons.map((b) => b.top)) - top <= 1 && Math.max(...l.buttons.map((b) => b.top)) < Math.min(...l.buttons.map((b) => b.bottom));
+        check(line && prev.left < scroll.left && scroll.left < next.left, `${at} Prev, Scroll and Next stay in order on one line, sharing a row top (${js(l.buttons.map((b) => [b.name, Math.round(b.left), Math.round(b.top)]))})`);
         check(Math.abs(l.now.width - l.content) <= 1, `${at} the note row spans the bar's content width (row ${l.now.width}, bar less padding ${l.content})`);
       }
     } finally {

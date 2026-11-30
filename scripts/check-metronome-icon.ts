@@ -525,7 +525,7 @@ try {
     assert.ok(!(await phone.has(`document.querySelector(${js(PILL)})`)), "and the pill is gone");
   });
 
-  /** Fingers on the icon: `down` and `up` are the touch points left on the glass after each change, by id. */
+  /** Fingers on the icon, by id: touchStart lists every finger now down, touchEnd lists the fingers it lifts ([] lifts all). */
   const iconAt = () => phone.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector(${js(METRONOME_ICON)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const fingers = (type: "touchStart" | "touchEnd", touchPoints: { x: number; y: number; id: number }[]) => site.send("Input.dispatchTouchEvent", { type, touchPoints });
 
@@ -565,7 +565,7 @@ try {
     await sleep(200);
     await fingers("touchStart", [{ ...at, id: 1 }, { x: at.x + 8, y: at.y, id: 2 }]);
     await sleep(50);
-    await fingers("touchEnd", [{ ...at, id: 1 }]);
+    await fingers("touchEnd", [{ x: at.x + 8, y: at.y, id: 2 }]);
     await sleep(HOLD_MS);
     assert.equal(await phone.sheetCount(), 1, "the first finger's hold opens the sheet");
     await fingers("touchEnd", []);

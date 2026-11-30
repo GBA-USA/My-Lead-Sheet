@@ -1,5 +1,30 @@
 # Questions for CoS
 
+## 2026-11-29 p3-save-on-exit: three checks the brief lists as must-pass are red, and the brief does not let me edit them
+
+The brief's Checks list wants `check:song-start`, `check:song-info` and `check:view-pill` to exit 0. The brief does
+not name them in its existing-check table, so "Do not touch ... every check not named above" applies. All three are
+green on the base source (69a7843) and red on this branch. In each, the app does what this brief asks; the check's
+steps assume the bar or assume that leaving a changed song asks nothing:
+
+- `check:view-pill` **V5 stored values unchanged**: `timed out waiting for Save button after switching to Chords only`.
+  The case reads the header's Save button, then uses Save as to store a Chords only version (around line 465). The
+  bar is gone (t487u). Needed: re-aim it like the table's rows, so it reads the draft key and does "leave, Save in the
+  question". X20 already pins the stored shape (`notation: "notes"` plus `chordsOnly: true`).
+- `check:song-info` **I10 reading position held**, **I17 reading position held from the top**, **I12 odd text**:
+  `the Song info row is on screen and not covered`. The case before them tries to leave Nashville by clicking a
+  `Notes` button. That button no longer exists, so its `?.click()` does nothing, and the song stays changed. The next
+  `openSong` goes through `#/songs`, the question asks over the page, and it covers the row the case taps. Needed:
+  the cleanup taps `Chords`, or answers the question, or each case starts from a fresh phone.
+- `check:song-start` **S9 plan section 4 cases 1 to 4**: `timed out waiting for chooser closes after picking BPM`.
+  The case before it taps the 76 bpm chip on song 504, which is a real change to 504. Its next `openSong` goes
+  through `#/songs`, so the question about 504 opens and stays over songs 505 and 508; X3 requires the question to
+  name the song left. `DIALOG` is
+  `document.querySelector("[role=dialog]")`, the first dialog, which is now the question, so "the chooser closes"
+  never holds. Needed: answer or dismiss the question in `openSong`, or start S9 from a fresh phone.
+
+I have not edited these three files. Please add them to the table (re-aim as above) or assign them to a follow-up cook.
+
 ## 2026-11-29 p3-save-on-exit: `check:save-model` goes red and is not in the brief's table
 
 `scripts/check-save-model.ts` came after 4d4ba74 (commit 32655ea, "Formal model: Save / draft / sign-out replaces the

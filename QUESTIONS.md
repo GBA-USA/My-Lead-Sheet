@@ -1,3 +1,18 @@
+# p3-save-on-exit: 2026-11-29: two mutations from the brief's table leave their own case green
+
+The brief forbids editing a case after commit 1. These two rows go red somewhere else, but not in the case the table names:
+
+- **X16b "hard-code a grey fill"** (`.is-primary` `background: #8a8a8a`): all cases green. X16 measures contrast from computed
+  colors, and `#8a8a8a` under `var(--on-accent)` still reaches 4.5:1 in stage, day and contrast. A check that reads the
+  CSS for a hard-coded color would catch it; X16 as written cannot. `check:ux-theme-tokens` is the check that owns
+  "theme tokens only".
+- **X17 "drop plan from what Save writes"**: red in X20 only. Storage gives a version with no marks an even-pace plan
+  (marks from 0 to the runtime at progress 1, with a bpm). That also meets X17's "marks ending at progress 1 and its bpm",
+  so X17 cannot tell the taught take from the even pace. X20 compares the exact bytes and goes red.
+
+Needed: a CoS decision on whether a follow-up sharpens X16 (no literal color in version-exit.css) and X17 (the stored
+marks equal the take's marks).
+
 # p3-save-on-exit: 2026-11-29: three checks the brief lists as must-pass are red, and the brief does not let me edit them
 
 The brief's Checks list wants `check:song-start`, `check:song-info` and `check:view-pill` to exit 0. The brief does

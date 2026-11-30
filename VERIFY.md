@@ -1,5 +1,29 @@
 VERDICT: PENDING (self-check below; the Opus judge writes line 1)
 
+# p3-save-on-exit self-check (cook, pass 2, after judge round 1)
+
+Judge round 1 said FAIL. What was done with each finding:
+- P1 four red checks outside the owned files: still open, blocked on CoS (QUESTIONS.md). Not edited, per the brief.
+- P1 evidence missing: the mutation list is now complete (below), with three green runs of check:save-on-exit on dc0944f.
+- P2 the kept old-rows case read the draft key it had just seeded: fixed in dc0944f. The case now proves the draft
+  counts as a change by asking on leaving, the same fact the removed Save button showed.
+- P2 no focus trap: fixed in dc0944f. The new case "X16 focus kept" failed first (`[true,true,false,true,true,false]`)
+  and passes with the fix.
+- P2 check:ux-sheet-controls-save only from a temp copy: still true. Its line 15 (`node_modules/.bin/tsc`) cannot
+  spawn on Windows and is outside the table. The only line the copy changes is line 15, and the copy exits 0. Linux runs the real file.
+- P2 `nameUnnamed` writes during render: kept. The base already writes during render the same way (`renamed` calls
+  `saveDraft`). The write is idempotent (the same draft under the same owner), so a StrictMode double render writes the
+  same bytes twice. App holds `owner` in plain state with no transitions, so no render with an owner that never commits.
+
+P1 | CLASS=blocked-by-brief | scripts/check-view-pill.ts, check-song-info.ts, check-song-start.ts, check-save-model.ts | Red here, not editable under the brief. QUESTIONS.md.
+P2 | CLASS=weak-case | scripts/check-save-on-exit.ts X16, X17 | The mutations "hard-code a grey fill" and "drop plan from what Save writes" do not turn their own case red (the second turns X20 red). Cases cannot be edited after commit 1. QUESTIONS.md.
+
+Mutation list (apply, build, run check:save-on-exit, undo): X1→X1; X2a→X2..X19; X2b→X2 X3 X5 X12 X15 X16 X18; X3→X3 X5;
+X4a→X4; X4b→X4 X14 X20; X5→X5; X6→X6 X9 X18; X7→X7 X10 X11 X17; X8→X8 X20; X9→X9; X10→X10; X11→X11; X12→X12 X13 X20;
+X13→X13; X14→X4 X7 X9 X10 X11 X14 X17 X20; X15→X15; X16a→X16; X16b→ALL GREEN; X17→X20; X18 (in `loadSongVersions`, not
+on the song page path)→ALL GREEN, rewritten as X18b on the `useStored` load→X18; X19→X19; X20→X20; G1→G1;
+G2→X1 X2 X4 X8 X10 X18 G2; G3→G3.
+
 # p3-save-on-exit self-check (cook, pass 1)
 
 Read: `git diff origin/mls-int-20261113...HEAD`, the brief's case table, the existing-check table, the check logs.

@@ -38,6 +38,8 @@ const LIVE_LINE = MESSAGES["not-allowed"];
 const SOMETHING_WRONG = "Something went wrong. Try again.";
 const CANT_REACH_BAND = "Can't reach the band. These are the last statuses this phone heard.";
 const notReadyWords = (count: number) => `${count} not ready`;
+/** How long the leader's warning waits for the first read of the names before it shows without See who. */
+const FIRST_READ_WAIT_MS = 4000;
 
 const message = (error: unknown) => {
   const reason = error instanceof ApiError ? (error.reason === "offline" || error.status >= 500 ? "offline" : error.reason) : "";
@@ -122,27 +124,34 @@ export function CheckInWarning({ me, bandId, gigId }: WarningProps) {
   const copy = useRosterCopy(me, gigId);
   const [, setGone] = useState(false);
   const [sheetHost, setSheetHost] = useState<Element | null>(null);
-  const [named, setNamed] = useState<{ view: GigView; band: BandView } | null>(null);
+  const [read, setRead] = useState<{ key: string; view: GigView; band: BandView } | null>(null);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
   const leading = copy !== null && copy.leader === me;
   const count = copy ? notReady(copy.rows, copy.packRev, me) : 0;
   const key = copyKey(me, gigId);
+  const named = read?.key === key ? read : null;
+  // The warning waits for the first read of the names, so it never shows without See who. A read that fails, or has no
+  // answer in FIRST_READ_WAIT_MS, shows the warning without it, and the next read after the line comes back adds it.
+  const settled = named !== null || failedFor === key;
 
   // Read again when the line comes back too, so a leader whose read failed with no signal gets See who once there is one.
   useEffect(() => {
     if (!leading) return;
     let live = true;
-    Promise.all([api<GigView>("/api/bands/gig/open", { bandId, gigId }), api<BandView>("/api/bands/open", { bandId })]).then(
-      ([view, band]) => live && setNamed({ view, band }),
-      () => {},
-    );
+    const fail = () => live && setFailedFor(key);
+    const late = setTimeout(fail, FIRST_READ_WAIT_MS);
+    Promise.all([api<GigView>("/api/bands/gig/open", { bandId, gigId }), api<BandView>("/api/bands/open", { bandId })])
+      .then(([view, band]) => live && setRead({ key, view, band }), fail)
+      .finally(() => clearTimeout(late));
     return () => {
       live = false;
+      clearTimeout(late);
     };
-  }, [leading, bandId, gigId, copy?.packRev, copy?.rows.length, copy?.line]);
+  }, [leading, key, bandId, gigId, copy?.packRev, copy?.rows.length, copy?.line]);
 
   const players = copy && named ? livePlayers(withCheckIn(playersFrom(named.view, named.band, me), copy), me, NO_STATUSES, Date.now()) : null;
   const panel = sheetHost && players ? createPortal(<BandStatusPanel players={players} note={staleNote(copy)} onClose={() => setSheetHost(null)} />, sheetHost) : null;
-  if (!leading || count === 0 || dismissed.has(key)) return panel;
+  if (!leading || count === 0 || dismissed.has(key) || !settled) return panel;
 
   return (
     <>

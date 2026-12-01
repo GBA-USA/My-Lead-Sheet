@@ -1,3 +1,14 @@
+# VERIFY: route-metro-polish, session 2 re-check (head f384d73, src and tests identical to 67388b7)
+
+Result: no open P0, P1 or P2. This is self-check pass 2 of 2.
+
+- Gates: four full rounds in a row (6 to 9), each with build, check:routes, check:metronome, check:portable and check:one-copy at exit=0. In rounds 3 to 5, check:routes alone was exit=1 on the shared scripts/chrome.ts:128 profile-delete EPERM, with 38 of 38 cases ok. The untouched base 4bd95af gave 2 of 3 exit=1 with the same EPERM in this session. It is an existing laptop flake, and no check or timeout was changed.
+- The B21 red-on-head proof stands from sessions 0 and 1 (`7 failed`, `"selectedTab":"tab-songs"`). The frozen tests are unchanged since dd201b0.
+- Real screen at 360 px, signed out: "That page isn't here." / Back to Setlists / Back to My Songs.
+- A12 is green here (Playing/Off). The #154 seam is still noted.
+- P3: the printed label at scripts/check-metronome.ts:362 still says "a working start shows On". It is a console label, not an assertion: the assertions at :326 and :343 require Playing and Off. The file is frozen after commit 1, so I left it for the owner or #154's side of the merge.
+- check:settings-panel R1 is still an owner question (QUESTIONS.md). It is not a P0-P2 defect in this branch's code. It is a neighbour check that pins the fallback B21 removes.
+
 # VERIFY: route-metro-polish (self-check, P0-P2)
 
 Head under check: 67388b7 (product + tests). Base: origin/mls-int-20261113 = 4bd95af. Two passes allowed; one pass was enough.

@@ -3,10 +3,10 @@ GOAL: A bad address such as `#/setlists/nope` shows an honest missing page and a
 DECIDED: Opus 5.5 (`claude-opus-5-5`, effort high), branch `cook/route-metro-polish` off `origin/mls-int-20261113` 4bd95af. B21: `parseHash` (src/route.ts) now matches `/songs` explicitly and returns `{ name: "missing", from, link }` for any address the app never writes (`from` = the tab named by a `/setlists/`, `/bands/` or `/songs/` prefix, else songs; `link` = a `/c/...` code link). New src/missing-page.tsx: "That page isn't here." or "That link isn't working. Ask for a fresh one.", plus two 44 px links (Back to that tab, and My Songs or Setlists); the header Back goes to `#/<from>` too. D2 `#/c/BADCODE123QA` goes through `parseHash`, so it is covered (case 9d). A10 `#/song/99999` keeps its missing-song page (9e). src/App.tsx needed 3 lines (import, `missing` hides the tabs, one render line) because the existing render had no generic missing page; 484 lines, under the cap. A12: on this base the pad still said "On", so it now says "Playing"/"Off" (src/metronome-view.tsx, one line). p5-metronome-icon (PR #154, open, not in the base) removes the status word entirely. When #154 merges, take #154's side of metronome-view.tsx and check-metronome.ts; A12 is then closed because no word remains. Dot/Sound "On" labels untouched.
 REJECTED: a router redesign; tab renames; metronome retiming; the amber-dot cook; a "Playing" label added on top of #154's icon.
 Ruled out: treating "On" as finished copy (it was still visible on this base, so A12 shipped green here, with the #154 seam noted).
-DONE MEANS: met. B21 cases red on the head (`check:routes: 7 failed`, 9/9a-9d/9f/9g FAIL with `"selectedTab":"tab-songs"`) and green here. A12 red on the head (`got "MetronomeOn"`) and green here. `npm run build`, `check:routes`, `check:metronome`, `check:portable`, `check:one-copy` exit=0 three rounds in a row at 67388b7 (r1-r3, plus a 4th) and again in rounds A, B and C at 4357e81, whose tested code is identical to the final head. Later check:routes runs hit an intermittent gig-page teardown EPERM on Windows, with every case ok; it fails the untouched base 4 of 4 times (see Session 1 proof runs). VERIFY.md (prepended section) has no open P0-P2. No lint script exists.
+DONE MEANS: met. B21 cases red on the head (`check:routes: 7 failed`, 9/9a-9d/9f/9g FAIL with `"selectedTab":"tab-songs"`) and green here. A12 red on the head (`got "MetronomeOn"`) and green here. `npm run build`, `check:routes`, `check:metronome`, `check:portable`, `check:one-copy` exit=0 three rounds in a row at 67388b7 (r1-r3, plus a 4th) and again in rounds A, B and C at 4357e81, whose tested code is identical to the final head. Later check:routes runs hit an intermittent gig-page teardown EPERM on Windows, with every case ok; it fails the untouched base 4 of 4 times (see Session 1 proof runs). Session 2, head f384d73 (src and tests byte-identical to 67388b7): rounds 6, 7, 8 and 9 had all five gates exit=0, four rounds in a row. Earlier rounds 1 and 2 were green, and in rounds 3, 4 and 5 check:routes alone was exit=1 on that same teardown EPERM with 38 of 38 cases ok. The untouched base in a scratch worktree gave 2 of 3 exit=1 with the same EPERM in the same session. VERIFY.md (prepended section) has no open P0-P2. No lint script exists.
 SOURCE: DataMuse report (A12, B21, D2, A10), Nov 29 2026; Battery B, Nov 13 2026; `src/route.ts` `parseHash`; `src/metronome-view.tsx` status line; Terry t827u.
 NEEDS TERRY: yes, one decision (QUESTIONS.md top entry). check:settings-panel R1 (scripts/check-settings-panel.ts, not owned, not one of the brief's named checks) pins the silent Songs fallback B21 removes, so it exits 1 on this branch (`#/live//0?from=setlists parses differently from the base`). The file is unchanged here; the proposed `asBefore` patch is in QUESTIONS.md for you to apply or refuse. src/App.tsx (+2/-1) was needed: with it at the base, the bad address draws an empty page under a Songs tab (9a `{"missing":null,"links":[]}`). No advisor tool was available, so none was consulted.
-Context budget: 140K (session 0 hit it and handed off; session 1 finished).
+Context budget: 140K (sessions 0 and 1 each hit it and handed off; session 2 finished).
 
 # REPORT: route-metro-polish
 
@@ -60,6 +60,28 @@ check:settings-panel exit=1 on R1 only, with the file reverted to the base (owne
   - Three diagnostic runs at e561e56 gave exit=0, 1, 0, with 0 msedge.exe processes alive right after each one.
 - So the gig-page EPERM is an existing Windows laptop flake in the shared Edge cleanup, worse on the untouched base, and not caused by this branch. I stopped re-running rather than shop for a green streak. Every run is listed here.
 - The path jail also blocked a memory note about this flake (outside the worktree); it was not retried.
+
+## Session 2 proof runs (head f384d73; logs `*-s3-*` in the same tool-logs folder)
+- Before round 1, I removed the 80 `%TEMP%\check-*` folders this run had created since 05:44. Older folders belong to other runs and were left alone.
+- Each round runs build, check:routes, check:metronome, check:portable and check:one-copy. Every row is shown:
+
+| round | build | check:routes | metronome | portable | one-copy |
+|---|---|---|---|---|---|
+| 1 | exit=0 | exit=0 (all passed) | exit=0 | exit=0 | exit=0 |
+| 2 | exit=0 | exit=0 | exit=0 | exit=0 | exit=0 |
+| 3 | exit=0 | exit=1 (gig-page EPERM only, 38/38 ok) | exit=0 | exit=0 | exit=0 |
+| 4 | exit=0 | exit=1 (gig-page EPERM only, 38/38 ok) | exit=0 | exit=0 | exit=0 |
+| 5 | exit=0 | exit=1 (gig-page EPERM only, 38/38 ok) | exit=0 | exit=0 | exit=0 |
+| 6 | exit=0 | exit=0 (all passed, 38 ok) | exit=0 | exit=0 | exit=0 |
+| 7 | exit=0 | exit=0 | exit=0 | exit=0 | exit=0 |
+| 8 | exit=0 | exit=0 | exit=0 | exit=0 | exit=0 |
+| 9 | exit=0 | exit=0 | exit=0 | exit=0 | exit=0 |
+
+- Rounds 6 through 9 are four full rounds in a row with every gate at exit=0. Rounds 3 to 5 are listed, not hidden.
+- Untouched base 4bd95af, in a scratch `git worktree` under %TEMP% (removed after): check:routes exit=1, exit=1, exit=0. Both failures were `FAIL the gig page could not run` with all 30 base cases ok.
+- The EPERM comes from `rmSync(profile, … maxRetries: 10)` at scripts/chrome.ts:128, a shared file this cook does not own. After the round 3 failure, the left-over `check-routes-gig-chrome-4av707` folder still held 339 files, and no msedge.exe or check process was running. A plain Remove-Item then deleted it, so the lock is brief. Defender real-time protection is on, and the CPU load was 4%. The likely cause is a scan or a late Edge child process holding fresh profile files. The probe in route-metro-polish-proof hit the same EPERM at chrome.ts:128. The two services started just before the flake began are gpsvc (Group Policy) and wlidsvc (Microsoft Account sign-in). Neither was stopped.
+- Real screen re-read: route-metro-polish-proof/__setlists_nope.png at 360 px, signed out (Guest), reads "That page isn't here." with "Back to Setlists" and "Back to My Songs".
+- check:settings-panel R1 is still parked on the owner. Its generator includes `/nowhere`, `/settingsx` and `//songs`, and it pins each one to the base's `{name:"songs"}`. B21 requires unknown addresses to show the missing page. Keeping the old fallback only for R1's shapes would game the check, so this needs the owner's call (QUESTIONS.md top entry). The brief's Checks line names `check:routes`, `check:metronome` if edited, `npm run build`, `check:portable` and `check:one-copy`. It does not name check:settings-panel.
 
 ## HANDOFF
 GOAL: After the slim leader bar is back, give the leading phone a quiet pull-up drawer for the C22 stage controls (section jump, count-in, stop, tempo, order, lock, hand-off) that barely shows until wanted and never covers most of the chart.

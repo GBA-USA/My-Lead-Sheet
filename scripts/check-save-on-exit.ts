@@ -2,10 +2,10 @@
  * Save on exit: the Revert/Save bar is gone, a change shows at once, and leaving a changed song asks
  * "Save this as your version?" over the page it went to, with Save and Don't save. A tap outside or Escape keeps the
  * change for later. Live Prev and Next never ask, a pick of another version asks first, locked songs never ask.
- * X1 to X20 are the behavior; G1 to G3 are guards that hold before and after.
+ * X1 to X20 are the behavior; G1 to G3 are guards that hold before and after; G4 keeps the bar's styles gone.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
@@ -938,6 +938,15 @@ try {
   await test("G3 App.tsx (guard): no more lines than at this cook's first commit", async () => {
     const lines = (readFileSync(join(root, "src", "App.tsx"), "utf8").match(/\n/g) ?? []).length;
     expect(lines <= APP_LINES_AT_START, `src/App.tsx has ${lines} lines, more than ${APP_LINES_AT_START}`);
+  });
+
+  await test("G4 no dead bar styles: no stylesheet in src/ styles the retired Revert/Save bar classes", async () => {
+    const retired = /\.(revert-btn|save-btn|song-save|song-line-error)(?![\w-])/g;
+    const styled = readdirSync(join(root, "src"), { recursive: true })
+      .map(String)
+      .filter((file) => file.endsWith(".css"))
+      .flatMap((file) => [...readFileSync(join(root, "src", file), "utf8").matchAll(retired)].map((hit) => `${file} ${hit[0]}`));
+    expect(styled.length === 0, `still styled: ${js(styled)}`);
   });
 
   await test("X16 focus kept: Tab and Shift+Tab never move focus out of the question onto the dimmed page", async () => {

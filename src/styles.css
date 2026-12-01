@@ -438,9 +438,7 @@ a:focus-visible {
   font-size: 18px;
 }
 
-.version-chip,
-.revert-btn,
-.save-btn {
+.version-chip {
   height: 48px;
   min-width: 48px;
   padding: 0 16px;
@@ -466,26 +464,6 @@ a:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: top;
-}
-
-.song-save {
-  flex: none;
-  display: flex;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.save-btn {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.song-line-error {
-  grid-column: 1 / -1;
-  margin: 6px 0 0;
-  color: var(--danger);
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .shell-title {
@@ -590,7 +568,7 @@ a:focus-visible {
   display: contents;
 }
 
-.song-chrome-bar[data-folded="song"] :is(.tabs, .text-size, .song-line, .song-line-error, .scroll-caret, .send-btn, .key-kicker, .shell-header > .menu-anchor) {
+.song-chrome-bar[data-folded="song"] :is(.tabs, .text-size, .song-line, .scroll-caret, .send-btn, .key-kicker, .shell-header > .menu-anchor) {
   display: none;
 }
 

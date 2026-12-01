@@ -162,6 +162,18 @@ type BuilderModel = {
         assert.equal(typeof m.moved, "function", "moved is exported");
         assert.equal(typeof m.added, "function", "added is exported");
         assert.equal(typeof m.removedAt, "function", "removedAt is exported");
+        assert.equal(typeof m.setlistRuntimeLabel, "function", "setlistRuntimeLabel is exported");
+
+        const runtime = (secs: Record<string, number | null | undefined>) => (ref: SongRef) => secs[ref];
+        assert.equal(m.setlistRuntimeLabel([], runtime({})), null, "an empty setlist has no runtime line");
+        assert.equal(m.setlistRuntimeLabel(["local/1", "local/2", "local/3"], runtime({})), "3 songs untimed", "every missing length reads as untimed");
+        assert.equal(m.setlistRuntimeLabel(["local/1"], runtime({ "local/1": null })), "1 song untimed", "one untimed song uses singular words");
+        assert.equal(m.setlistRuntimeLabel(["local/1", "local/2"], runtime({ "local/1": 240, "local/2": 210 })), "7:30", "two timed songs sum to m:ss");
+        assert.equal(
+          m.setlistRuntimeLabel(["local/1", "local/2", "local/3"], runtime({ "local/1": 240, "local/2": 210, "local/3": null })),
+          "7:30 + 1 song untimed",
+          "a mix shows the timed total and an untimed count",
+        );
 
         // Oracle written straight from the brief
         const oracleNamed = (raw: string): { ok: true; name: string } | { ok: false } => {
@@ -356,6 +368,7 @@ const BROWSER_CASES = [
   "B46 a held finger drags the song at 360 and 390 px and keeps it",
   "B47 a short tap or click moves nothing",
   "B48 arrow keys on the handle move the song both ways and keep it",
+  "B49 setlist running total stays visible and honest",
 ] as const;
 
 let apiBase = "";
@@ -2608,6 +2621,128 @@ try {
     } finally {
       await phoneAt(WIDTH, HEIGHT);
     }
+  });
+
+  await check("B49 setlist running total stays visible and honest", async () => {
+    const RUNTIME_SET = { id: 908, name: "Runtime Sum", songIds: [801, 802, 803] };
+    const ALL_UNTIMED = { id: 909, name: "Runtime Untimed", songIds: [805, 806, 807] };
+    const setSongRuntime = async (id: number, officialRuntimeSec: number | null) => {
+      await s.evaluate(`localStorage.setItem("leadSheetsSongData.${id}", ${js(JSON.stringify({ officialRuntimeSec }))})`);
+    };
+    const clearSongRuntime = async (ids: number[]) => {
+      await s.evaluate(`(() => { for (const id of ${js(ids)}) localStorage.removeItem("leadSheetsSongData." + id); })()`);
+    };
+    const builderRuntime = async () =>
+      s.evaluate<string>(`document.querySelector(".setlist-builder .setlist-runtime-total")?.textContent?.trim() ?? ""`);
+    const cardRuntimeFor = async (name: string) =>
+      s.evaluate<string>(`(() => {
+        const section = [...document.querySelectorAll("section.setlist")].find((el) => el.querySelector(".setlist-name-btn")?.textContent?.trim() === ${js(name)});
+        return section?.querySelector(".setlist-runtime-total")?.textContent?.trim() ?? "";
+      })()`);
+    const measureTotals = async (label: string) =>
+      s.evaluate<{ label: string; text: string; unclipped: boolean }[]>(
+        `(() => {
+          const nodes = [...document.querySelectorAll(".setlist-runtime-total")];
+          return nodes.map((el) => ({
+            label: ${js(label)},
+            text: el.textContent?.trim() ?? "",
+            unclipped: el.scrollWidth <= el.clientWidth + 0.5,
+          }));
+        })()`,
+      );
+
+    await setSongRuntime(801, 240);
+    await setSongRuntime(802, 210);
+    await setSongRuntime(804, 120);
+    await clearSongRuntime([803, 805, 806, 807, 808, 809, 810, 811]);
+    await seedOwnData([RUNTIME_SET, ALL_UNTIMED]);
+    await s.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+      const stripDuration = (id) => {
+        const row = (lib.songs || []).find((song) => song.id === id);
+        if (row && typeof row.chordpro === "string") {
+          row.chordpro = row.chordpro.split("\\n").filter((line) => !line.startsWith("{duration:")).join("\\n");
+        }
+      };
+      for (const id of [803, 805, 806, 807]) stripDuration(id);
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    await reloadSetlists();
+    await setInputValue('input[aria-label="Search setlists"]', "");
+    await settle(100);
+
+    const mixedCard = await cardRuntimeFor("Runtime Sum");
+    assert.equal(mixedCard, "7:30 + 1 song untimed", `My Setlists shows the mixed total (got ${js(mixedCard)})`);
+    const untimedCard = await cardRuntimeFor("Runtime Untimed");
+    assert.equal(untimedCard, "3 songs untimed", `My Setlists shows every untimed song (got ${js(untimedCard)})`);
+    assert.equal(await cardRuntimeFor("Empty Private"), "", "an empty setlist shows no runtime line on the card");
+
+    await openBuilderFor("Runtime Sum");
+    assert.equal(await builderRuntime(), "7:30 + 1 song untimed", "the builder shows the mixed total");
+    await shoot("runtime-builder-mixed-360");
+
+    await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
+    await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens");
+    const pickWindmill = await s.evaluate<boolean>(`(() => {
+      const row = [...document.querySelectorAll(".setlist-picker-row")].find((el) => el.querySelector(".song-title")?.textContent?.trim() === "Windmill Waltz");
+      row?.querySelector('input[type="checkbox"]')?.click();
+      return !!row;
+    })()`);
+    assert.ok(pickWindmill, "Windmill Waltz is in the picker");
+    await app.click("Add", `document.querySelector(".setlist-builder")`);
+    await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
+    assert.equal(await builderRuntime(), "9:30 + 1 song untimed", "adding a 2:00 song updates the builder total");
+    await closeBuilder();
+    assert.equal(await cardRuntimeFor("Runtime Sum"), "9:30 + 1 song untimed", "My Setlists matches the builder after add");
+
+    const sizes: { w: number; h: number; mobile: boolean; tag: string }[] = [
+      { w: 390, h: 844, mobile: true, tag: "390x844" },
+      { w: 820, h: 1180, mobile: false, tag: "820x1180" },
+      { w: 1440, h: 900, mobile: false, tag: "1440x900" },
+    ];
+    const measure: { size: string; totals: { label: string; text: string; unclipped: boolean }[] }[] = [];
+    for (const { w, h, mobile, tag } of sizes) {
+      await s.send("Emulation.setDeviceMetricsOverride", {
+        width: w,
+        height: h,
+        deviceScaleFactor: mobile ? 3 : 1,
+        mobile,
+      });
+      await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+      await goSetlists();
+      const totals = await measureTotals(`setlists at ${tag}`);
+      assert.ok(totals.length >= 2, `runtime lines render at ${tag} (${js(totals)})`);
+      for (const row of totals) {
+        assert.ok(row.unclipped, `runtime line is unclipped at ${tag}: ${js(row)}`);
+        assert.ok(row.text.length > 0, `runtime line has text at ${tag}`);
+      }
+      measure.push({ size: tag, totals });
+      await shoot(`runtime-setlists-${tag}`);
+    }
+    if (shotsDir) {
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(join(shotsDir, "measure.json"), JSON.stringify(measure, null, 2));
+    }
+    await phone360();
+    await openBuilderFor("Runtime Sum");
+    for (const { w, h, mobile, tag } of sizes) {
+      await s.send("Emulation.setDeviceMetricsOverride", {
+        width: w,
+        height: h,
+        deviceScaleFactor: mobile ? 3 : 1,
+        mobile,
+      });
+      await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+      const builderLine = await s.evaluate<{ text: string; unclipped: boolean }>(`(() => {
+        const el = document.querySelector(".setlist-builder .setlist-runtime-total");
+        if (!el) return { text: "", unclipped: false };
+        return { text: el.textContent?.trim() ?? "", unclipped: el.scrollWidth <= el.clientWidth + 0.5 };
+      })()`);
+      assert.equal(builderLine.text, "9:30 + 1 song untimed", `builder total at ${tag} (got ${js(builderLine.text)})`);
+      assert.ok(builderLine.unclipped, `builder runtime line unclipped at ${tag}`);
+      await shoot(`runtime-builder-${tag}`);
+    }
+    await closeBuilder();
   });
 
   // Page errors check

@@ -46,6 +46,7 @@
                     "check:headers":  "node --experimental-strip-types scripts/check-headers.ts",
                     "check:heard":  "node --experimental-strip-types scripts/check-heard.ts",
                     "check:join-links":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-join-links.ts",
+                    "check:leader-drawer":  "node --experimental-strip-types scripts/check-leader-drawer.ts",
                     "check:learn":  "node --experimental-strip-types scripts/check-learn.ts",
                     "check:learned":  "node --experimental-strip-types scripts/check-learned.ts",
                     "check:learn-file":  "node --experimental-strip-types scripts/check-learn-file.ts",

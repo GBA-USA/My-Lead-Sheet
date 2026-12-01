@@ -673,7 +673,8 @@ async function run(site: Site, script: string, css: string) {
     }
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     try {
-      await still(CORNERS);
+      await still(TEXT_PAIR);
+      await still(SPEED_PAIR);
       const moving = await page<string[]>(`[...document.querySelectorAll(".gig-corners, .gig-corners *")].filter((el) => { const s = getComputedStyle(el); return s.transitionDuration.split(",").some((d) => parseFloat(d) > 0) || s.animationName !== "none"; }).map((el) => el.className || el.tagName)`);
       check(moving.length === 0, `with reduced motion the pairs have no transition and no animation (${js(moving)})`);
     } finally {

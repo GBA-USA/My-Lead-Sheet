@@ -428,6 +428,29 @@ async function pureChecks() {
       assert.equal(`${fran.sync.state()?.status} epoch ${fran.sync.state()?.epoch} leader ${fran.sync.state()?.leader}`, "live epoch 1 leader sam", "Fran stays with Sam's live gig");
       assert.equal(fran.sync.heard().at(-1)?.result, "old-epoch", "Fran drops Lee's ended copy as old-epoch");
     });
+    await check("pure t951u: Sam, the backup, takes over while his room socket is down, Lee and Fran follow on Wi-Fi, the admin ends: all three end", () => {
+      const wifi = fakeLink("wifi");
+      const [lee, fran, sam] = ["lee", "fran", "sam"].map((me) => Object.assign(phone(me, [wifi]), { me }));
+      const room = bandRoom([lee, fran, sam]);
+      clock.now += 1000;
+      sam.room.state = "down";
+      assert.ok(sam.sync.tap(op(sam.sync.state()!, { kind: "takeOver" })).ok, "Sam's own reduce takes the take-over");
+      flush(wifi);
+      const who = (p: ReturnType<typeof phone>) => `${p.sync.state()?.status} epoch ${p.sync.state()?.epoch} leader ${p.sync.state()?.leader}`;
+      assert.equal(who(fran), "live epoch 1 leader sam", "Fran follows Sam's take-over over Wi-Fi");
+      room.end();
+      room.serve();
+      flush(wifi);
+      assert.equal(lee.sync.state()?.status, "ended", `the room's ended copy ends Lee while Sam is offline (${who(lee)})`);
+      assert.equal(fran.sync.state()?.status, "ended", `the room's ended copy ends Fran while Sam is offline (${who(fran)})`);
+      sam.room.state = "open";
+      sam.room.deliver({ kind: "hello" });
+      room.serve();
+      flush(wifi);
+      assert.equal(sam.sync.state()?.status, "ended", `Sam's phone ends when his socket comes back (${who(sam)})`);
+      wifi.deliver(copy({ ...sam.sync.state()!, status: "live", rev: sam.sync.state()!.rev + 3 }));
+      assert.equal(fran.sync.state()?.status, "ended", `a live epoch-1 copy at a higher rev leaves Fran ended (${who(fran)})`);
+    });
   } finally {
     globalThis.setTimeout = realTimeout;
     globalThis.setInterval = realInterval;

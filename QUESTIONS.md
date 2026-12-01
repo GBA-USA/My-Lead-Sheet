@@ -1,3 +1,14 @@
+# p4-cleanup: 2026-12-01: P5's "exactly one component under src/" is met for the live speed only (note for the owner, not blocking)
+
+The case table says: under `src/`, the labels `Scroll slower` and `Scroll faster` are each written in exactly one
+component. After this cook the live scroll speed (`useScrollSpeed`, 5% a tap, 50 to 150) writes them in one component,
+`SpeedSteps` in `src/controls.tsx`, used by the song page group and the leader's corner pair. A second writer remains:
+`src/scroll-sheet.tsx` (lines 64 and 66) writes the same two labels for the song's saved pace in the Scroll settings
+sheet (`SCROLL_STEP`, `SCROLL_MIN`, `SCROLL_MAX`). That is a different rule (it edits the saved pace, not the live
+speed), the file is not owned by this cook, and merging it in would change what the sheet does. So P5 counts the
+components that read the live speed or call `stepSpeed`, and `scroll-sheet.tsx` is left as it is. If the owner wants
+one component for both, it is a later cook that owns `src/scroll-sheet.tsx`.
+
 # unsaved-edit-guard: 2026-11-29: one file outside the brief's owned list (note for the owner, not blocking)
 
 **Update.** Item 2 is gone: the note's style now lives in `src/song-editor.tsx` (owned) as inline styles, and

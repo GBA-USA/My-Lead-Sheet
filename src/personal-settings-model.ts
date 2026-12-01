@@ -3,11 +3,11 @@ import type { Notation } from "./music";
 import type { RouteChoice } from "./routes";
 
 /**
- * What the player set for themselves. `textSize` is an index into `TEXT_SCALES`. `clickAsked` says this account has
- * answered "Click out loud on this phone, or dot only?" once; the answer itself is the metronome's Sound and Dot.
+ * What the player set for themselves. `clickAsked` says this account has answered "Click out loud on this phone, or dot
+ * only?" once; the answer itself is the metronome's Sound and Dot.
  */
-export type PersonalSettings = ClickPrefs & { textSize: number; chordStyle: Notation; transpose: number; clickAsked: boolean };
-/** The part of the player's settings kept per account. Sound and Dot live in the metronome prefs, text size in `leadSheetsTextScale`. */
+export type PersonalSettings = ClickPrefs & { chordStyle: Notation; transpose: number; clickAsked: boolean };
+/** The part of the player's settings kept per account. Sound and Dot live in the metronome prefs, text sizes in song-text-size.ts. */
 export type PersonalDefaults = Pick<PersonalSettings, "chordStyle" | "transpose" | "clickAsked">;
 /** All a gig changes on a phone (PLAN.md 8.3 rule 11): the admin's route, and the band's Scroll with the leader. */
 export type GigImposed = { route: RouteChoice; scrollWithLeader: boolean };

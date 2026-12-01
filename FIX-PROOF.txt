@@ -1,25 +1,21 @@
-CHECK=check:save-on-exit (G4), with check:chords and check:ux-theme-tokens as the review asked
-CLASS=other (dead code)
-WHY=Standards P2 on PR #156 at fa77f47. The PR removed the Revert/Save bar from SongLine (src/teach.tsx), which was the only thing that rendered .revert-btn, .save-btn, .song-save and .song-line-error. It left their rules in src/styles.css: the shared .version-chip/.revert-btn/.save-btn rule, the .song-save, .save-btn and .song-line-error blocks, and .song-line-error inside the folded song-chrome-bar :is(...). CoS ruling (4) said to delete them. The cook skipped it because styles.css was not an owned file (QUESTIONS.md item 7). The fix deletes those selectors and keeps .version-chip's rule exactly as it was. No product code still uses the classes: rg over src/ and scripts/ finds them only in src/styles.css.
-NEW CASE (scripts/check-save-on-exit.ts):
-  G4 "no dead bar styles: no stylesheet in src/ styles the retired Revert/Save bar classes". It reads every src/**/*.css and fails on any .revert-btn, .save-btn, .song-save or .song-line-error selector, and prints each file and selector it found.
-BEFORE (fa77f47 src/, G4 added to the check, npm run check:save-on-exit): exit 1, 1 case failed, the only FAIL is G4:
-  FAIL G4 ...: still styled: ["styles.css .revert-btn","styles.css .save-btn","styles.css .song-save","styles.css .save-btn","styles.css .song-line-error","styles.css .song-line-error"]
-  q: [before-save-on-exit] exit=1, log tool-logs/20261201-083147-83776-before-save-on-exit.log
-AFTER (this commit's tree):
-  q: [after-save-on-exit] exit=0, "ok   G4 no dead bar styles ...", "save-on-exit ok: ...", log tool-logs/20261201-083538-83838-after-save-on-exit.log
-  q: [after-chords] exit=0, "chords ok: 15584 chords over their notated syllables ...", log tool-logs/20261201-083850-83867-after-chords.log
-  q: [after-theme-tokens] exit=0, "check:ux-theme-tokens passed ...", log tool-logs/20261201-083920-83896-after-theme-tokens.log
-  q: [after-one-copy] exit=0, "all passed", log tool-logs/20261201-083951-83925-after-one-copy.log
-  q: [after-build] exit=0 (npm run build), log tool-logs/20261201-083521-83809-after-build.log
-OTHER CHECKS (the checks that paint the song screen), rerun in the foreground at 72d7c2c, whose src/ and scripts/ are the same as d69b87e:
-  q: [head-stage] exit=0 lines=148, log tool-logs/20261201-085405-84312-head-stage.log
-  q: [head-ux-theme-sweep] exit=0 lines=21, log tool-logs/20261201-085617-84343-head-ux-theme-sweep.log
-  q: [head-view-pill] exit=0 lines=21, log tool-logs/20261201-085934-84374-head-view-pill.log
-  q: [head-save-on-exit] exit=0, log tool-logs/20261201-084913-84204-head-save-on-exit.log
-  q: [head-chords] exit=0, log tool-logs/20261201-085230-84234-head-chords.log
-  q: [head-ux-theme-tokens] exit=0, log tool-logs/20261201-085303-84264-head-ux-theme-tokens.log
-  q: [after-tsc-rerun] exit=0 (npx tsc --noEmit -p ., no output), log tool-logs/20261201-084649-84147-after-tsc-rerun.log
-MUTATION: the BEFORE run is the mutation. Putting back any one of the deleted selectors turns G4 red and names it.
-EDGE-CASES.md: not changed. The file is outside the path jail, so the proposed rows are in cooks/reports/EDGE-CASES-rows-p3-save-on-exit.md for the CoS.
-Logs are under C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-save-on-exit-fix-deep_20261201-083057/.
+CHECK=check:save-on-exit (X22, X22-gig, X22b), with check:save-model, tsc and build
+CLASS=state-machine
+WHY=Spec P2 on PR #156 at 6fd82bd (src/song-version.ts:293). The question "Save this as your version?" was keyed to the song ref on screen. A band song opened by typed address and a gig song both resolve after the first render, so the leave asked with at: null. When the song arrived, at !== ref and the question closed with no tap. That broke brief line 26 (same question on every way out). The fix keys the question to the page it was asked over: App passes its screen address (under) as the hook's page, so the question holds while that page stays, and a move to another page still closes it and keeps the change. A hook called with no page keys on the song, as before (check:save-model's probe).
+NEW CASES (scripts/check-save-on-exit.ts, committed red first in 0f95570):
+  X22     a changed own song left by a typed band song address keeps the question open once that song shows, until the player answers (tap outside keeps the change; Back from the song asks again).
+  X22-gig the same for a gig link #/gig/<band>/<gig>/0, whose song comes from the gig pack.
+  X22b    failure pair: a band song link that never loads keeps the question with a non-blank page behind it; a typed address to another song then closes it and keeps the change.
+BEFORE (6fd82bd src/, cases added, npm run check:save-on-exit): exit 1, 2 cases failed, X22b ok:
+  FAIL X22 ...: after a typed band song address loaded its song the question reads null
+  FAIL X22-gig ...: after a gig link loaded its song the question reads null
+  q: [before3-save-on-exit] exit=1, log tool-logs/20261201-095359-84821-before3-save-on-exit.log
+AFTER (b3f2043):
+  q: [after-save-on-exit] exit=0, "ok   X22 ...", "ok   X22-gig ...", "ok   X22b ...", "save-on-exit ok: ...", log tool-logs/20261201-095805-84902-after-save-on-exit.log
+  q: [after-save-model] exit=0, "ok   the Save model: 12908 states, 55475 transitions within 6 moves of 36 phones, 55475 replayed in 129.2s", log tool-logs/20261201-100139-84931-after-save-model.log
+  q: [tsc] exit=0 (npx tsc -p . --noEmit, no output), log tool-logs/20261201-100350-84960-tsc.log
+  q: [build] exit=0 (npm run build), log tool-logs/20261201-100401-84989-build.log
+MUTATION: App.tsx calls useSongVersion without under, so the page falls back to the song ref (the old key). X22 and X22-gig go red with the BEFORE lines, X22b and every earlier case stay ok:
+  q: [mutant-no-page] exit=1, 2 case(s) failed, log tool-logs/20261201-100431-85026-mutant-no-page.log
+  The tree was restored with git checkout -- src/App.tsx; git status shows only the untracked .npm-ci.out files from setup.
+Earlier X and G assertions: unchanged. G3 (App.tsx no more lines) ok, the seam is one argument on line 176.
+Logs are under C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-save-on-exit-fix-third_20261201-094406/.

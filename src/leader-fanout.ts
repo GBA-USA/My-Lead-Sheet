@@ -133,13 +133,25 @@ export function gigSync(options: GigSyncOptions): GigSync {
   };
   const ask = () => room.send({ kind: "gig-state", gigId } satisfies GigAsk);
 
+  /** A copy on every direct link. The room's forward carries the followers on a server link. */
+  function spread(copy: GigCopy) {
+    relink();
+    for (const link of options.links()) if (link.state === "open" && link.route !== "server") link.send(copy);
+  }
+
   function send(message: GigSend) {
     mine = message;
     state = message.state;
-    relink();
-    const copy: GigCopy = { kind: "gig-state", state: message.state, at: message.at };
-    for (const link of options.links()) if (link.state === "open" && link.route !== "server") link.send(copy);
+    spread({ kind: "gig-state", state: message.state, at: message.at });
     room.send(message);
+    changed();
+  }
+
+  /** The gig ended while this phone held it live: it stops leading, and the phones it links to hear the end from it too. */
+  function end(ended: GigState) {
+    state = ended;
+    mine = null;
+    spread({ kind: "gig-state", state: ended, at: options.bandNow() ?? ended.changedAt });
     changed();
   }
 
@@ -151,7 +163,8 @@ export function gigSync(options: GigSyncOptions): GigSync {
     const heardAt = options.bandNow();
     const lateMs = result === "applied" && incoming.last && heardAt !== null ? heardAt - incoming.last.at : null;
     keep(heard, { rev: incoming.rev, epoch: incoming.epoch, result, via, heardAt, lateMs }, HEARD_KEPT);
-    if (result === "applied") {
+    if (result === "applied" && next.status === "ended" && state?.status === "live") end(next);
+    else if (result === "applied") {
       state = next;
       mine = null;
       changed();
@@ -194,6 +207,7 @@ export function gigSync(options: GigSyncOptions): GigSync {
     }
     if (message.kind === "gig-refused") {
       keep(refusals, { kind: "gig-refused", opId: (message.opId as string | null) ?? null, refused: message.refused as RoomRefusal }, REFUSED_KEPT);
+      if (message.refused === "ended" && state?.status === "live") return end({ ...state, status: "ended" });
       return changed();
     }
     if (message.kind === "room-down" || message.kind === "room-refused") changed();

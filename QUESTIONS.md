@@ -1,4 +1,19 @@
-# p3-save-on-exit: 2026-12-01 (self-fix pass 1, 06:10): edits for the owner to know, and one ruling needed
+# p3-save-on-exit: 2026-12-01 (self-fix pass 2, 06:35): stopped, the P2 still waits for a ruling
+
+The self-check's one P2 is the check:ux-chords-only entry further down. Re-run at HEAD d947285: it is still red the same way
+(`scrollTop 664 vs 608`, tool-logs of run self-fix2 `20261201-063544-81500-chords-only-head.log`, exit=1). The other
+five cases are ok. No product change in the owned files can make it green. It would have to drop X1 (no `.song-line` for a
+changed song with no version) or the version chip that this cook keeps, or add an empty placeholder just to match a
+height. The finish brief rejects touching a check not named in its table or in ruling (2), and brief line 42 says to write
+here and stop. So this pass changed no code and no check. The nits in the self-check are either FIXED or already listed
+in items 1 to 7 of the pass 1 entry below.
+
+Needed, one of:
+- (a) Re-aim `scripts/check-ux-chords-only.ts:474`: `atForty("", 40)` becomes
+  `atForty(versions(FIRE_AWAY, { versions: [{ name: "Even" }], selected: 0 }), 40)`. Same assertion and the same 3 px
+  tolerance. The scratch probe at d8e319a was green with this (`20261201-050840-79755-chords-probe.log`, exit=0).
+- (b) Hold the case red until p3-version-pill moves the chip out of the header, and accept the suite as not green for this PR.
+
 
 The check:ux-chords-only entry below is still open and unchanged by this pass (re-run at a8576d4: scrollTop 664 vs 608
 on both runs). This pass fixed the judge's :277 race (72aaa59 red, a8576d4 green) and added a case for the :290 guard.

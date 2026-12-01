@@ -5,6 +5,11 @@
  * this check is a drills table run with a fake clock, like `check:gig`. Two headless Chrome pages follow: the real app for
  * Settings > Connection across a reload, and a page that mounts the same Connection entry with a gig in progress at 390 px.
  * Routes are Wi-Fi link, Over the internet and the server only (Terry t28u): no relay anywhere.
+ *
+ * Section 9 is the other kind of route, the app's hash address (`src/route.ts` `parseHash`, DataMuse B21 and D2, Nov 29
+ * 2026): an address the app does not know, such as `#/setlists/nope` or `#/c/BADCODE123QA`, shows a page that says it is
+ * missing and links back, never a silent Songs list. Good addresses, and the missing-song page of `#/song/99999` (A10),
+ * stay as they were. A pure table runs first, then the real app, signed out, from 360 px.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -65,6 +70,22 @@ try {
 const P = (): Policy => {
   if (!policy) throw new Error(`src/route-policy.ts did not load: ${loadError}`);
   return policy;
+};
+
+type Hash = typeof import("../src/route.ts");
+let hashRoutes: Hash | null = null;
+let hashError = "";
+try {
+  const bundled = await build({ entryPoints: [join(root, "src", "route.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
+  const file = join(mkdtempSync(join(tmpdir(), "check-routes-hash-")), "route.mjs");
+  writeFileSync(file, bundled.outputFiles[0].text);
+  hashRoutes = (await import(pathToFileURL(file).href)) as Hash;
+} catch (error) {
+  hashError = String((error as Error)?.message ?? error).split("\n")[0];
+}
+const H = (): Hash => {
+  if (!hashRoutes) throw new Error(`src/route.ts did not load: ${hashError}`);
+  return hashRoutes;
 };
 
 /** A link the attempt holds, open unless said otherwise. The policy only reads its route and state. */
@@ -275,6 +296,61 @@ async function sourceChecks() {
   });
 }
 
+// ---------------------------------------------------------------- hash addresses: a bad one is a missing page, a good one is unchanged
+
+/** Every address the app writes or has written, with the screen it opens. None of them may become a missing page. */
+const GOOD_HASHES: [string, string][] = [
+  ["", "songs"],
+  ["#", "songs"],
+  ["#/", "songs"],
+  ["#/songs", "songs"],
+  ["#/songs/", "songs"],
+  ["#/setlists", "setlists"],
+  ["#/setlists/", "setlists"],
+  ["#/bands", "bands"],
+  ["#/song/3", "song"],
+  ["#/song/99999", "song"],
+  ["#/song/3?from=setlists", "song"],
+  ["#/live/2", "live"],
+  ["#/live/2/1", "live"],
+  ["#/settings", "settings"],
+  ["#/settings?from=setlists", "settings"],
+  ["#/settings/setlists", "setlists"],
+  ["#/settings/song/3", "song"],
+  ["#/messages", "messages"],
+  ["#/messages/room-1", "room"],
+  ["#/band/b-1", "band"],
+  ["#/band/b-1?s=chat", "band"],
+  ["#/band/b-1/song/s-1", "band-song"],
+  ["#/band/b-1/plan/g-1?setlist=x", "band-plan"],
+  ["#/live/band/b-1/s-1/2", "band-live"],
+  ["#/gig/b-1/g-1", "gig"],
+  ["#/gig/b-1/g-1/0", "gig"],
+];
+/** Addresses the app never wrote, each with the tab Back returns to and whether it was a code link. */
+const BAD_HASHES: [string, string, boolean][] = [
+  ["#/setlists/nope", "setlists", false],
+  ["#/setlists/nope/", "setlists", false],
+  ["#/not-a-route", "songs", false],
+  ["#/song/abc", "songs", false],
+  ["#/bands/nope", "bands", false],
+  ["#/settings/setlists/nope", "setlists", false],
+  ["#/c/BADCODE123QA", "songs", true],
+];
+
+function hashChecks() {
+  return check("9. parseHash: a bad address is the missing page with Back to its tab, every good address opens as before", () => {
+    const { parseHash, backHref, songHref, bandHref, bandSongHref, bandPlanHref, roomHref, bandLiveHref, gigHref, messagesHref, settingsHref } = H();
+    for (const [hash, name] of GOOD_HASHES) same(parseHash(hash).name, name, `parseHash(${js(hash)})`);
+    const written = [songHref(4, "songs"), songHref(4, "setlists"), bandHref("b-1"), bandHref("b-1", "gigs"), bandSongHref("b-1", "s-1"), bandPlanHref("b-1", "g-1", null), bandPlanHref("b-1", "g-1", "s-2"), roomHref("r-1"), bandLiveHref("b-1", "s-1", 0), gigHref("b-1", "g-1"), gigHref("b-1", "g-1", 2), messagesHref, settingsHref("songs"), settingsHref("bands")];
+    for (const hash of written) truly(parseHash(hash).name !== "missing", `the app's own link ${js(hash)} opens a screen, got ${js(parseHash(hash))}`);
+    for (const [hash, from, link] of BAD_HASHES) {
+      same(parseHash(hash), { name: "missing", from, link }, `parseHash(${js(hash)})`);
+      same(backHref(parseHash(hash)), `#/${from}`, `Back from ${js(hash)}`);
+    }
+  });
+}
+
 // ---------------------------------------------------------------- Chrome: the real app, Settings > Connection
 
 type Site = import("./chrome.ts").Site;
@@ -400,10 +476,144 @@ async function appCase(openSite: typeof import("./chrome.ts").openSite, startApi
         await page.evaluate("window.__restoreSetItem()");
       }
     });
+
+    await missingCases(site, page, load);
   } finally {
     await site.close();
     await worker.dispose();
   }
+}
+
+// ---------------------------------------------------------------- Chrome: bad and good hash addresses in the real app, signed out
+
+const MISSING_PAGE = "That page isn't here.";
+const MISSING_LINK = "That link isn't working. Ask for a fresh one.";
+const MISSING_SONG = "That song isn't in this library.";
+/** What the scroll area shows: the missing page's words and links, and which library screen, if any, is drawn. */
+const SCREEN = `(() => {
+  const missing = document.querySelector("#sheet-scroll .missing");
+  const back = document.querySelector(".shell-header [aria-label=Back]");
+  return {
+    missing: missing ? missing.innerText.replace(/\\s+/g, " ").trim() : null,
+    links: missing ? [...missing.querySelectorAll("a")].map((a) => ({ name: a.textContent.trim(), href: a.getAttribute("href"), height: a.getBoundingClientRect().height, width: a.getBoundingClientRect().width })) : [],
+    songList: !!document.querySelector("#sheet-scroll .song-list"),
+    setlists: !!document.querySelector("#sheet-scroll .setlists-actions"),
+    sheet: !!document.querySelector("#sheet-scroll article.sheet"),
+    selectedTab: document.querySelector("[role=tab][aria-selected=true]")?.id ?? null,
+    back: back ? !back.disabled : false,
+    hash: location.hash,
+  };
+})()`;
+type Screen = { missing: string | null; links: { name: string; href: string; height: number; width: number }[]; songList: boolean; setlists: boolean; sheet: boolean; selectedTab: string | null; back: boolean; hash: string };
+
+async function missingCases(site: Site, page: ReturnType<typeof pageTools>, load: (hash: string) => Promise<void>) {
+  const screen = () => page.evaluate<Screen>(SCREEN);
+  const go = async (hash: string) => {
+    await page.evaluate(`location.hash = ${js(hash)}`);
+    await settle(400);
+  };
+  /** The missing page with `words`, not the Songs or Setlists list, a link back to `#/<tab>`, and Back on. */
+  const isMissing = (shown: Screen, words: string, tab: string, what: string) => {
+    truly(shown.missing !== null, `${what}: no missing page, got ${js(shown)}`);
+    truly(shown.missing!.includes(words), `${what}: the page says ${js(shown.missing)}, want ${js(words)}`);
+    truly(!shown.songList && !shown.setlists && !shown.sheet, `${what}: a library screen is drawn under the missing page: ${js(shown)}`);
+    same(shown.selectedTab, null, `${what}: the selected tab`);
+    truly(shown.links.some((link) => link.href === `#/${tab}`), `${what}: a link back to #/${tab}, got ${js(shown.links)}`);
+    truly(shown.back, `${what}: the header's Back is on`);
+  };
+  await site.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 780, deviceScaleFactor: 2, mobile: true });
+  await load("#/songs");
+
+  await check("9a. #/setlists/nope, typed into the open app at 360 px, says the page is missing and Back to Setlists opens Setlists", async () => {
+    await go("#/setlists/nope");
+    isMissing(await screen(), MISSING_PAGE, "setlists", "#/setlists/nope");
+    await page.evaluate(`[...document.querySelectorAll("#sheet-scroll .missing a")].find((a) => a.getAttribute("href") === "#/setlists").click()`);
+    await page.until(`document.querySelector("#sheet-scroll .setlists-actions")`, "Setlists after Back to Setlists");
+    const after = await screen();
+    same([after.missing, after.selectedTab, after.hash], [null, "tab-setlists", "#/setlists"], "Setlists after the link");
+  });
+
+  await check("9b. #/setlists/nope/ opened fresh (a reload, signed out) is the same missing page, and the header's Back opens Setlists", async () => {
+    await load("#/setlists/nope/");
+    await site.send("Page.reload");
+    await page.until(`document.readyState === "complete" && document.querySelector(".shell-header")`, "the reload", 20_000);
+    await settle(400);
+    same(await page.evaluate("localStorage.getItem('leadSheetsSignedIn')"), null, "this phone is signed out");
+    isMissing(await screen(), MISSING_PAGE, "setlists", "#/setlists/nope/ after a reload");
+    await page.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+    await page.until(`document.querySelector("#sheet-scroll .setlists-actions")`, "Setlists after the header's Back");
+    same((await screen()).missing, null, "no missing page left on Setlists");
+  });
+
+  await check("9c. #/not-a-route is the missing page with Back to My Songs, not a silent Songs tab", async () => {
+    await go("#/not-a-route");
+    const shown = await screen();
+    isMissing(shown, MISSING_PAGE, "songs", "#/not-a-route");
+    truly(shown.links.some((link) => link.name === "Back to My Songs"), `a Back to My Songs link: ${js(shown.links)}`);
+  });
+
+  await check("9d. #/c/BADCODE123QA says the link isn't working, not a silent library (D2)", async () => {
+    await go("#/c/BADCODE123QA");
+    isMissing(await screen(), MISSING_LINK, "songs", "#/c/BADCODE123QA");
+  });
+
+  await check("9e. #/song/99999 still shows the missing-song page and Back to My Songs (A10)", async () => {
+    await go("#/song/99999");
+    const shown = await screen();
+    truly(shown.missing?.includes(MISSING_SONG) && !shown.missing.includes(MISSING_PAGE), `the missing-song page: ${js(shown.missing)}`);
+    same(shown.links.map((link) => [link.name, link.href]), [["Back to My Songs", "#/songs"]], "its link");
+  });
+
+  await check("9f. good addresses open as before, and a bad one between them leaves nothing behind (no reload)", async () => {
+    await go("#/songs");
+    await page.until(`document.querySelector("#sheet-scroll .song-list a.song-row")`, "a song row");
+    const songLink = await page.evaluate<string>(`document.querySelector("#sheet-scroll .song-list a.song-row").getAttribute("href")`);
+    const steps: [string, (shown: Screen) => boolean, string][] = [
+      ["#/setlists", (s) => s.setlists && s.selectedTab === "tab-setlists", "Setlists"],
+      ["#/setlists/nope", (s) => s.missing?.includes(MISSING_PAGE) === true, "the missing page"],
+      ["#/songs", (s) => s.songList && s.selectedTab === "tab-songs", "My Songs"],
+      ["#/not-a-route", (s) => s.missing?.includes(MISSING_PAGE) === true, "the missing page"],
+      ["#/", (s) => s.songList && s.selectedTab === "tab-songs", "My Songs"],
+      [songLink, (s) => s.sheet, "a song sheet"],
+      ["#/c/BADCODE123QA", (s) => s.missing?.includes(MISSING_LINK) === true, "the bad-link page"],
+      ["#/bands", (s) => s.selectedTab === "tab-bands" && s.missing === null, "Bands"],
+    ];
+    for (const [hash, opens, what] of steps) {
+      await go(hash);
+      let shown = await screen();
+      for (const end = Date.now() + 5000; !opens(shown) && Date.now() < end; await settle(100)) shown = await screen();
+      truly(opens(shown), `${hash} opens ${what}: ${js(shown)}`);
+      if (!what.includes("missing") && !what.includes("bad-link")) truly(shown.missing === null, `${hash} keeps no missing page: ${js(shown.missing)}`);
+    }
+  });
+
+  await check("9g. the missing page fits phone, tablet and desktop widths in day and stage themes, with 44 px links that have names", async () => {
+    const problems: string[] = [];
+    for (const width of [360, 390, 768, 1024, 1280, 1440]) {
+      await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 780 : 900, deviceScaleFactor: 2, mobile: width < 700 });
+      await go("#/songs");
+      await go("#/setlists/nope");
+      for (const theme of ["day", "stage"]) {
+        await page.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        await settle(150);
+        const shown = await screen();
+        const fit = await page.evaluate<{ page: number; right: number; ink: string; ground: string }>(`(() => {
+          const box = document.querySelector("#sheet-scroll .missing");
+          let ground = "rgba(0, 0, 0, 0)";
+          for (let el = box; el && ground === "rgba(0, 0, 0, 0)"; el = el.parentElement) ground = getComputedStyle(el).backgroundColor;
+          return { page: document.documentElement.scrollWidth, right: box ? Math.round(box.getBoundingClientRect().right) : -1, ink: box ? getComputedStyle(box).color : "", ground };
+        })()`);
+        const at = `${width} px ${theme}`;
+        if (shown.missing === null) problems.push(`${at}: no missing page`);
+        if (fit.page > width || fit.right > width) problems.push(`${at}: overflow ${js(fit)}`);
+        if (!fit.ink || fit.ink === fit.ground) problems.push(`${at}: text the color of its background ${js(fit)}`);
+        if (shown.links.length < 2) problems.push(`${at}: want links back to Setlists and My Songs, got ${js(shown.links)}`);
+        for (const link of shown.links) if (link.height < 44 || link.width < 44 || !link.name) problems.push(`${at}: link ${js(link)} under 44 px or unnamed`);
+      }
+    }
+    await page.evaluate(`delete document.documentElement.dataset.theme`);
+    truly(problems.length === 0, problems.join("\n"));
+  });
 }
 
 // ---------------------------------------------------------------- Chrome: the same entry during a gig, at 390 px
@@ -502,6 +712,7 @@ async function gigCase(openSite: typeof import("./chrome.ts").openSite) {
 
 for (const [name, run] of drills) await check(name, run);
 await sourceChecks();
+await hashChecks();
 
 const { openSite } = await import("./chrome.ts");
 const { startApi } = await import("./api-session.ts");

@@ -2,6 +2,60 @@ VERDICT: FAIL
 P2 | CLASS=layout-width | scripts/check-ux-chords-only.ts:474 | Still open, no owner ruling given: check:ux-chords-only is red at a8576d4, which has the same product code as HEAD d947285 (self-fix1 verify-subset 20261201-055349-80724-verify-subset.log: `check:ux-chords-only 1 166s 2`, red after the retry), scrollTop 664 vs 608. X1 removed the `.song-line` from the unversioned "even" run, and the seeded "fast" run still draws the chip, so the suite is not green. QUESTIONS.md entry 2 asks the CoS to re-aim line 474 with a seeded version, or to hold the case until p3-version-pill. No owned file can fix it.
 
 # VERIFY: p4-cleanup, from origin/mls-int-20261113 (judge PASS, head 14cf527)
+# VERIFY: route-metro-polish, session 3 after the CoS rulings (head 0242f9a)
+
+Result: no open P0, P1 or P2.
+
+- Ruling 1 (0242f9a): the R1 `asBefore` patch applied exactly as in QUESTIONS.md. Non-missing addresses are still deep-equal to c37ec28. A missing address must have been the base's bare `{name:"songs"}` and must not be `#`, `#/`, `#/songs` or `#/songs/`. check:settings-panel exit=0 in three rounds in a row, R1 ok each time.
+- Ruling 3 (ad44407): the EPERM is the profile `rmSync` at chrome.ts:128, after every case ran (path `<name>-chrome-*` is only the :79 profile, the FAIL follows `ok 4e`). The first run after the change printed the WARN line for that exact profile and `all passed`. The change is teardown only: a bounded 10 s exit wait, maxRetries kept, warn instead of throw.
+- Gates at 0242f9a: build, check:routes, check:settings-panel, check:metronome, check:portable and check:one-copy, 3 rounds, 18 of 18 exit=0, 0 FAIL lines.
+- No weakened check: check-routes.ts and check-metronome.ts are unchanged since dd201b0 (`git diff --stat dd201b0 HEAD` on them is empty). The only other check edit is the ruled R1 patch.
+- P3: a teardown that cannot remove a profile now leaves the folder in %TEMP%, by ruling. The laptop disk sweep clears it.
+
+# VERIFY: route-metro-polish, session 2 re-check (head f384d73, src and tests identical to 67388b7)
+
+Result: no open P0, P1 or P2. This is self-check pass 2 of 2.
+
+- Gates: four full rounds in a row (6 to 9), each with build, check:routes, check:metronome, check:portable and check:one-copy at exit=0. In rounds 3 to 5, check:routes alone was exit=1 on the shared scripts/chrome.ts:128 profile-delete EPERM, with 38 of 38 cases ok. The untouched base 4bd95af gave 2 of 3 exit=1 with the same EPERM in this session. It is an existing laptop flake, and no check or timeout was changed.
+- The B21 red-on-head proof stands from sessions 0 and 1 (`7 failed`, `"selectedTab":"tab-songs"`). The frozen tests are unchanged since dd201b0.
+- Real screen at 360 px, signed out: "That page isn't here." / Back to Setlists / Back to My Songs.
+- A12 is green here (Playing/Off). The #154 seam is still noted.
+- P3: the printed label at scripts/check-metronome.ts:362 still says "a working start shows On". It is a console label, not an assertion: the assertions at :326 and :343 require Playing and Off. The file is frozen after commit 1, so I left it for the owner or #154's side of the merge.
+- R1 probe (cooks/reports/route-metro-polish-proof/r1-probe.log): of 426 compared addresses, 263 are identical to the base. All 163 that differ are the silent songs-fallback now reading missing, and 0 are anything else. That includes `#/nowhere` x19, the brief's case 2. "Old good links still work" holds across R1's whole set.
+- check:settings-panel R1 is still an owner question (QUESTIONS.md). It is not a P0-P2 defect in this branch's code. It is a neighbour check that pins the fallback B21 removes.
+
+# VERIFY: route-metro-polish (self-check, P0-P2)
+
+Head under check: 67388b7 (product + tests). Base: origin/mls-int-20261113 = 4bd95af. Two passes allowed; one pass was enough.
+
+## Result: no open P0, P1 or P2
+
+| # | Claim | Evidence | Verdict |
+|---|-------|----------|---------|
+| 1 | `#/setlists/nope` fell to the silent Songs list on the head | at 4bd95af `check:routes: 7 failed`: case 9 `parseHash("#/setlists/nope"): got {"name":"songs"}, want {"name":"missing","from":"setlists","link":false}`; 9a-9d, 9f, 9g FAIL with `"songList":true,"selectedTab":"tab-songs"` (log 20261201-054914-503483-routes-head.log) | red on head, proven |
+| 2 | It passes on this head | `check:routes: all passed`, exit=0, three runs in a row (r1/r2/r3 logs 060144, 060239, 060320); 9a `#/setlists/nope` at 360 px, 9b `#/setlists/nope/` after a reload signed out, 9c `#/not-a-route`, 9d `#/c/BADCODE123QA` (D2) | pass |
+| 3 | Real screen | headless Edge at 360 px, signed out, real build: `That page isn't here.` / `Back to Setlists` / `Back to My Songs`; `#/c/BADCODE123QA`: `That link isn't working. Ask for a fresh one.` Screenshots in cooks/reports/route-metro-polish-proof/ | pass |
+| 4 | Good routes unchanged | case 9 GOOD_HASHES table deep-equals as before; every app-written href parses to a real route (grep of `#/` literals in src: songs, setlists, bands, band/..., gig/..., live/..., messages, settings); 9e `#/song/99999` is still the missing-song page (A10, ok on the head too); 9f good-bad-good with no reload, nothing left behind | pass |
+| 5 | A12 | on this base the pad still showed a status word (`got "MetronomeOn"` at 4bd95af, log 054948). Now `Playing` while it runs and `Off` when it stops; check:metronome exit=0 three runs. Dot/Sound `On` choice labels untouched (no assertion on them changed) | green |
+| 6 | A12 seam with p5-metronome-icon (PR #154, open, not in base) | `git show origin/cook/p5-metronome-icon:src/metronome-view.tsx` has no status word. When #154 merges, take #154's side of metronome-view.tsx and check-metronome.ts; A12 is then closed because no word remains | noted, not a defect |
+| 7 | No weakened check | check-routes.ts and check-metronome.ts only gained assertions (metronome: `endsWith("On")` became `endsWith("Playing")`, and the stop now also needs `Off`). scripts/check-settings-panel.ts (outside owned files) is NOT changed: session 0's R1 narrowing was reverted to the base in session 1. R1 asserts every made-up address parses exactly as at c37ec28, which pins the silent Songs fallback B21 removes, so check:settings-panel exits 1 with `#/live//0?from=setlists parses differently from the base` (log 061741). It is not a named check of this brief. It goes to the owner with the proposed patch in QUESTIONS.md (top entry), per the brief's "write QUESTIONS.md, commit, and stop" | no check edited outside owned files; one open owner question |
+| 8 | Signed out, 360 px, widths, themes, 44 px | 9a/9b signed out at 360; 9g 360/390/768/1024/1280/1440 x data-theme day/stage, no overflow, each link 44 px with a name | pass |
+| 9 | No data loss | the change is parse-only plus one view; no storage key, no saved shape touched | pass |
+
+## Neighbours
+
+check:screens, check:bar exit=0; check:beat-red exit=0 on the rerun (run 1 EPERM teardown, every case ok). check:ux-metronome-sheet exit=1 with the known Windows font FAIL, identical case lines on the untouched base 4bd95af (not caused here).
+
+## P3 / notes
+
+- `/?open=...&code=BAD` (search-param landing, src/codes.tsx `landedCode`) still drops silently. Not a hash, not in owned files: SKIP. The path form `/c/BAD` is already an honest Worker page (worker/codes.ts `codeLanding`).
+- src/App.tsx got 3 lines (import, `missing` in the no-tabs list, one render line). Proven needed: App.tsx at the base with this branch's route.ts and missing page makes 9a read `{"missing":null,"links":[],...,"selectedTab":"tab-songs"}` (an empty page), and 9a-9d, 9f and 9g FAIL (log 061917). 484 lines, under the cap (G1 ok). No advisor tool was available on the escalation ladder.
+- The pstack:poteto-mode Skill refuses model invocation (disable-model-invocation); the brief was worked without it.
+- The path jail blocked one read-only grep that carried `2>/dev/null` in session 0; no write was intended or retried.
+- No `lint` script in package.json.
+- Session 1: red on the head re-proven live (base product src with the frozen tests: check:routes `7 failed`, check:metronome `got "MetronomeOn"`; src restored). A run of four check:routes exit=1 was the EPERM on the Edge profile in the gig-page teardown, with the same ok cases as green. It cleared once the stale %TEMP% profile folders from this cook's runs were removed, and then rounds A, B and C of all five gates were each exit=0. Not a product defect. At e561e56 (same tested code) it came back: rounds X/Y/Z gave check:routes 1/0/1 and diagnostic runs 0/1/0, every case ok each time and no Edge process alive after. The untouched base 4bd95af gave 4 of 4 exit=1 with the same EPERM. It is an existing laptop flake in the shared scripts/chrome.ts cleanup.
+
+# VERIFY: p4-cleanup (from origin/mls-int-20261113)
 
 VERDICT: PASS
 P3 | CLASS=scope | scripts/check-p4-pins.ts:339 | P5 counts only components that call useScrollSpeed( and write "Scroll slower", plus stepSpeed callers. The case table's literal "exactly one component under src/" can't be met, because src/scroll-sheet.tsx:64,66 writes both labels for the saved pace and that file is not owned. Disclosed in QUESTIONS.md; I accept it. M5 shows the narrowed case goes red on a second live-speed copy. A copy that took speed as a prop and called setSpeed(x - 0.05) would get past both P5 tests.

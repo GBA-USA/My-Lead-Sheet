@@ -24,6 +24,7 @@ import {
   moved,
   named,
   removedAt,
+  setlistRuntimeLabel,
   type DragState,
 } from "./setlist-builder-model";
 import { CodeOfferButton } from "./setlist-code";
@@ -65,6 +66,17 @@ const MESSAGES = {
 } as const;
 
 type SlotBox = { top: number; mid: number; bottom: number };
+
+/** One-line running total for a setlist's song rows. */
+export function SetlistRuntimeTotal({ refs, songs }: { refs: readonly SongRef[]; songs: Song[] }) {
+  const label = setlistRuntimeLabel(refs, (ref) => songByRef(songs, ref)?.officialRuntimeSec);
+  if (!label) return null;
+  return (
+    <p className="setlist-runtime-total" role="status">
+      {label}
+    </p>
+  );
+}
 
 const EDGE_PX = 48;
 const EDGE_STEP_PX = 24;
@@ -736,6 +748,8 @@ export function SetlistBuilder({
                 })}
               </ol>
             )}
+
+            <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
 
             <div className="setlist-builder-footer">
               <button

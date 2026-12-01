@@ -33,7 +33,7 @@ The icon change removed every JSX user of the old pad but left its stylesheet ru
 
 ## Principles applied
 
-- Subtract Before You Add: this fix deletes 96 lines and adds one case, with no product line added.
+- Subtract Before You Add: this fix deletes 99 lines of CSS and adds one case, with no product line added.
 - Fix Root Causes: the fault is deleting JSX without deleting the CSS it used. The fix covers the whole family (metro and lamp classes, keyframes and properties), not just the reviewer's line range, so `--lamp-off`, `--metro-bpm` and `.metro-stop` went too.
 - Encode Lessons in Structure: S1 is a scan, not a note, so the next dead metronome rule fails the check.
 - Prove It Works: red at 22e3ae6, red midway with the leftovers, green at f429168. The full named checks were rerun on the commit.

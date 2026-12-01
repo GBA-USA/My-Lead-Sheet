@@ -322,7 +322,8 @@ if (/double/i.test(dom.container.textContent + (pad().getAttribute("aria-label")
 const heardFrom = (shift: number) => started.map((time) => time + shift);
 const sinceTap = started.length;
 await tap(pad());
-if (pad().getAttribute("aria-pressed") !== "true" || !pad().textContent.endsWith("On")) fail("one tap on Metronome must turn it on");
+// The pad's status word reads Playing while it runs and Off when it stops (DataMuse A12, Battery B, Nov 13 2026).
+if (pad().getAttribute("aria-pressed") !== "true" || !pad().textContent.endsWith("Playing")) fail(`one tap on Metronome must turn it on and say Playing, got ${JSON.stringify(pad().textContent)}`);
 const playing = run(3, sheetDot);
 if (started.length <= sinceTap) fail("one tap on Metronome scheduled no clicks");
 inSync("one tap on: sheet dot", playing, heardFrom(0.01));
@@ -339,8 +340,8 @@ console.log(`hard flash: only on and off in ${playing.length} frames, each flash
 await tap(pad());
 const offClicks = started.length;
 const afterOff = run(2, sheetDot);
-if (pad().getAttribute("aria-pressed") !== "false" || afterOff.some((frame) => frame.state !== "none") || started.length !== offClicks) {
-  fail("a second single tap must turn the metronome off: no clicks, no dot");
+if (pad().getAttribute("aria-pressed") !== "false" || !pad().textContent.endsWith("Off") || afterOff.some((frame) => frame.state !== "none") || started.length !== offClicks) {
+  fail("a second single tap must turn the metronome off and say Off: no clicks, no dot");
 }
 console.log("on/off: one tap starts, the next single tap stops; no double tap involved");
 

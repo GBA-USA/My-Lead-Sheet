@@ -1040,6 +1040,58 @@ try {
     await answer("Don't save");
   });
 
+  await test("X6d history.back() with the question open: the move back to the song closes it and asks nothing there; the change stays and Back asks again", async () => {
+    await freshPhone();
+    await openSong(TRAIN);
+    await keyUp();
+    const moved = await keyName();
+    await back();
+    await asked("Back");
+    const versions = await stored(VERSIONS(TRAIN));
+    await evaluate(`history.back(); 0`);
+    await until(`location.hash === ${js(`#/song/${TRAIN}`)} && !!document.querySelector(".controls .key-name")`, "the move back to the song");
+    await settle(300);
+    expect((await dialogs()) === 0, `over the song ${await dialogs()} dialogs are open`);
+    expect((await keyName()) === moved && (await stored(DRAFT(TRAIN))) !== null && (await stored(VERSIONS(TRAIN))) === versions, `the song reads ${await keyName()} (want ${moved}) with draft ${await stored(DRAFT(TRAIN))}`);
+    await back();
+    const shown = await asked("Back again");
+    expect((await dialogs()) === 1 && shown.title === TRAIN_TITLE, `the question names ${js(shown.title)} with ${await dialogs()} dialogs`);
+    await answer("Don't save");
+  });
+
+  await test("X11b a refused Save on a pick, then a second pick: the pick waits, the change stays, and once there is room the next pick asks again with no alert and Save keeps both", async () => {
+    await freshPhone("#/songs", `localStorage.setItem(${js(VERSIONS(TRAIN))}, ${js(js({ versions: [MINE], selected: 0 }))})`);
+    await openSong(TRAIN);
+    await keyUp();
+    await tap("My version ▾", HEADER);
+    await tap("Default (even pace)");
+    await asked("a pick of the original");
+    await evaluate(`(() => {
+      const real = Storage.prototype.setItem;
+      window.__room = () => { Storage.prototype.setItem = real; };
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).startsWith("leadSheetsScrollVersions")) throw new DOMException("full", "QuotaExceededError");
+        return real.call(this, key, value);
+      };
+    })()`);
+    const before = await stored(VERSIONS(TRAIN));
+    await answer("Save");
+    const alertIn = () => evaluate<string>(`[...(${QUESTION}?.querySelectorAll("[role=alert]") ?? [])].map((el) => el.textContent.trim()).join(" | ")`);
+    expect((await question()) !== null && (await alertIn()) === REFUSAL, `after a refused Save the question is ${js(await question())} with the alert ${js(await alertIn())}`);
+    expect((await stored(VERSIONS(TRAIN))) === before && (await chip()) === "My version ▾" && (await stored(DRAFT(TRAIN))) !== null, `the refused Save moved the pick or lost the change: chip ${js(await chip())}`);
+    await evaluate(`window.__room(); 0`);
+    await tapOutside();
+    expect((await dialogs()) === 0 && (await chip()) === "My version ▾", `after a tap outside ${await dialogs()} dialogs, chip ${js(await chip())}`);
+    await tap("My version ▾", HEADER);
+    await tap("Default (even pace)");
+    await asked("the second pick");
+    expect((await alertIn()) === "", `the second pick shows the old alert ${js(await alertIn())}`);
+    await answer("Save");
+    const saved = await parsed(VERSIONS(TRAIN));
+    expect(saved?.versions?.length === 1 && saved.versions[0].semitones === 2 && saved.selected === null && (await chip()) === "Default ▾", `after Save: ${js(saved)}, chip ${js(await chip())}`);
+    expect((await keysLike("leadSheetsSongDraft")).length === 0, `drafts are stored: ${js(await keysLike("leadSheetsSongDraft"))}`);
+  });
+
   await test("X21 drafts key full: a change the phone cannot store as a draft still asks on Back, survives a tap outside, and Save keeps it", async () => {
     await freshPhone();
     await evaluate(FULL_FOR_DRAFTS);

@@ -7,7 +7,8 @@
  * with its refusal and a pick waiting on it, the song's versions, and a phone that refuses version or draft writes. The
  * explorer walks every model state it can reach in DEPTH moves from each SEEDS phone, and replays every move from
  * every reached state on the real `useAccount`, `useSongVersion`, `SongLine` and `VersionExit` in fake-dom, with a
- * `fetch` whose /api/me answer the explorer releases. After each move every observable must equal the model's: the key
+ * `fetch` whose /api/me answer the explorer releases, alone or in the render that leaves the song, and a sign-in over an
+ * open question. After each move every observable must equal the model's: the key
  * the sheet plays, the question, Couldn't save, both stored drafts, the stored versions, the stored mark and whether
  * /api/me is still asked. The first mismatch of each kind is printed as the moves that reach it.
  *
@@ -144,6 +145,22 @@ function open(s: State): State {
 }
 
 type Move = string;
+type Reply = "A" | "401" | "offline";
+
+/** Leaving the song asks about a change held for its keeper. */
+function leave(s: State) {
+  if (changed(s) && heldOf(s, s.keeper) !== null) s.question = { s: s.held!, keeper: s.keeper, selected: s.selected, refused: false };
+  s.page = "away";
+  s.held = null;
+}
+
+/** What each /api/me answer does to the account and the mark. */
+const REPLY: Record<Reply, (s: State) => void> = {
+  A: (s) => Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT }),
+  "401": (s) => Object.assign(s, { asking: false, account: false, mark: null, storedMark: null }),
+  offline: (s) => (s.asking = false),
+};
+const REPLY_MOVE: Record<Reply, string> = { A: "me answers A", "401": "me answers 401", offline: "me offline" };
 
 /** Every move the player, the server or the phone can make from `s`, each with the state it leads to. */
 function next(from: State): [Move, State][] {
@@ -153,14 +170,17 @@ function next(from: State): [Move, State][] {
     const value = shown(from)!;
     if (value < TOP) moves.push(["up", (s) => keepDraft(s, value + 1)]);
     if (value > 0) moves.push(["down", (s) => keepDraft(s, value - 1)]);
-    moves.push([
-      "leave",
-      (s) => {
-        if (changed(s) && heldOf(s, s.keeper) !== null) s.question = { s: s.held!, keeper: s.keeper, selected: s.selected, refused: false };
-        s.page = "away";
-        s.held = null;
-      },
-    ]);
+    moves.push(["leave", leave]);
+    // /api/me answers in the render that leaves the song: the leave still asks, and the question is the owner's it names.
+    if (from.asking)
+      for (const reply of ["A", "401", "offline"] as const)
+        moves.push([
+          `leave as ${REPLY_MOVE[reply]}`,
+          (s) => {
+            leave(s);
+            REPLY[reply](s);
+          },
+        ]);
     if (from.versions.length > 0) {
       for (const index of [...from.versions.keys(), null]) {
         moves.push([
@@ -210,11 +230,9 @@ function next(from: State): [Move, State][] {
         s.held = heldOf(s, s.keeper);
       },
     ]);
-  if (from.asking) {
-    moves.push(["me answers A", (s) => Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT })]);
-    moves.push(["me answers 401", (s) => Object.assign(s, { asking: false, account: false, mark: null, storedMark: null })]);
-    moves.push(["me offline", (s) => (s.asking = false)]);
-  }
+  if (from.asking) for (const reply of ["A", "401", "offline"] as const) moves.push([REPLY_MOVE[reply], REPLY[reply]]);
+  // An account arrives while the signed-out player's question is open, as a sign-in sheet or a Preview server's own account can: the question closes and the signed-out draft stays.
+  if (asked && ownerOf(from) === "out") moves.push(["sign in A", (s) => Object.assign(s, { account: true, mark: ACCOUNT, storedMark: ACCOUNT })]);
   moves.push(["reload", (s) => open(s)]);
   for (const full of ["none", "versions", "drafts"] as const) if (full !== from.full) moves.push([`full ${full}`, (s) => (s.full = full)]);
   return moves.map(([move, apply]) => {
@@ -298,9 +316,15 @@ const PROBE = `
   export { createRoot } from "react-dom/client";
   export { h, saveDraft, loadDraft, songDefaults, loadPersonal, loadScrollVersions, saveScrollVersions };
   export const song = (ref) => songByRef(loadLibrary().songs, ref);
+  let setter = null;
+  /** An account arriving as a sign-in sheet hands it to App: through useAccount's setAccount. */
+  export function signIn(account) {
+    setter?.(account);
+  }
   /** App's song screen cut to the Save model: the account, its owner, the hook, the key buttons, the song line and the question. A null song is the list the player left for. */
   export function Probe({ song: shown }) {
     const signedIn = useAccount();
+    setter = signedIn.setAccount;
     // App named the owner from the answered account alone until useAccount returned one (d802ab3).
     const owner = "owner" in signedIn ? signedIn.owner : (signedIn.account?.userId ?? null);
     const personal = useMemo(() => loadPersonal(owner ?? null), [owner]);
@@ -373,6 +397,7 @@ const real: {
   createRoot: (container: unknown) => { render: (element: unknown) => void; unmount: () => void };
   Probe: unknown;
   Forget: unknown;
+  signIn: (account: { userId: string; name: string; handle: string }) => void;
   song: (ref: string) => unknown;
   saveDraft: (owner: string | null, ref: string, draft: object | null) => boolean;
   loadDraft: (owner: string | null, ref: string) => { semitones: number } | null;
@@ -446,13 +471,31 @@ async function plant(seed: Seed) {
   await mount();
 }
 
-async function answer(reply: "A" | "401" | "offline") {
+const SAM = { userId: ACCOUNT, name: "Sam", handle: "sam" };
+
+function release(reply: Reply) {
   const asked = pending;
   if (!asked) throw new Mismatch("the app never asked /api/me");
   pending = null;
   if (reply === "offline") asked.fail(new TypeError("Failed to fetch"));
-  else if (reply === "A") asked.answer({ ok: true, status: 200, json: async () => ({ account: { userId: ACCOUNT, name: "Sam", handle: "sam" } }) });
+  else if (reply === "A") asked.answer({ ok: true, status: 200, json: async () => ({ account: SAM }) });
   else asked.answer({ ok: false, status: 401, json: async () => ({ error: "signed-out" }) });
+}
+
+async function answer(reply: Reply) {
+  release(reply);
+  await settle();
+}
+
+/** /api/me answers and the player leaves the song before React renders the answer, so one render takes both. */
+async function leaveAsAnswered(reply: Reply) {
+  release(reply);
+  // Microtasks only: the answer reaches useAccount's setAccount, whose render React's scheduler holds for a later task.
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  const mark = store.get(MARK_KEY) ?? null;
+  if ((reply === "A" && mark !== ACCOUNT) || (reply === "401" && mark !== null)) throw new Error(`the ${reply} answer had not reached useAccount before the leave (mark ${mark})`);
+  current = null;
+  mounted!.render(real.h(real.Probe, { song: null }));
   await settle();
 }
 
@@ -472,6 +515,13 @@ async function play(move: Move) {
   if (move === "me answers A") return answer("A");
   if (move === "me answers 401") return answer("401");
   if (move === "me offline") return answer("offline");
+  if (move === "leave as me answers A") return leaveAsAnswered("A");
+  if (move === "leave as me answers 401") return leaveAsAnswered("401");
+  if (move === "leave as me offline") return leaveAsAnswered("offline");
+  if (move === "sign in A") {
+    real.signIn(SAM);
+    return settle();
+  }
   if (move === "reload") {
     await forget();
     return mount();
@@ -553,7 +603,7 @@ async function replay(path: Path): Promise<{ at: number; field: Field; want: unk
         await play(move);
       } catch (error) {
         if (!(error instanceof Mismatch)) throw error;
-        return { at, field: move.startsWith("me ") ? "asking" : "move", want: move, got: error.message };
+        return { at, field: move.includes("me ") ? "asking" : "move", want: move, got: error.message };
       }
     }
     if (at < path.moves.length) continue;

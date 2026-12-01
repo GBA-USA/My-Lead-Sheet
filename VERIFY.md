@@ -27,7 +27,7 @@ check:screens, check:bar exit=0; check:beat-red exit=0 on the rerun (run 1 EPERM
 - The pstack:poteto-mode Skill refuses model invocation (disable-model-invocation); the brief was worked without it.
 - The path jail blocked one read-only grep that carried `2>/dev/null` in session 0; no write was intended or retried.
 - No `lint` script in package.json.
-- Session 1: red on the head re-proven live (base product src with the frozen tests: check:routes `7 failed`, check:metronome `got "MetronomeOn"`; src restored). A run of four check:routes exit=1 was the EPERM on the Edge profile in the gig-page teardown, with the same ok cases as green. It cleared once the stale %TEMP% profile folders from this cook's runs were removed, and then rounds A, B and C of all five gates were each exit=0. Not a product defect.
+- Session 1: red on the head re-proven live (base product src with the frozen tests: check:routes `7 failed`, check:metronome `got "MetronomeOn"`; src restored). A run of four check:routes exit=1 was the EPERM on the Edge profile in the gig-page teardown, with the same ok cases as green. It cleared once the stale %TEMP% profile folders from this cook's runs were removed, and then rounds A, B and C of all five gates were each exit=0. Not a product defect. At e561e56 (same tested code) it came back: rounds X/Y/Z gave check:routes 1/0/1 and diagnostic runs 0/1/0, every case ok each time and no Edge process alive after. The untouched base 4bd95af gave 4 of 4 exit=1 with the same EPERM. It is an existing laptop flake in the shared scripts/chrome.ts cleanup.
 
 # VERIFY: leader-drawer, self-check pass 3 (s4 escalated retry, head e3b5086), base origin/mls-int-20261113 f5007f4
 

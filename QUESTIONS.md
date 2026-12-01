@@ -16,6 +16,7 @@ brief, or (c) something else?
 - **Laptop, 5 runs each:** HEAD d417ff6 gave 3 count FAILs and 1 clean. int a286699 gave 2 count FAILs and 2 clean.
   Details are in VERIFY.md (FIX CI session 3 line).
 
+# p5-metronome-icon: 2026-11-29: where the brief and the UI rules pull apart, and what this cook did (ANSWERED 2026-11-29 by CoS)
 
 **CoS ruling 2026-11-29 7:58 PM ET (plan5 DECISIONS-plan5.md revised row D5):** the dated "Brief change for UI rules 2,
 4, 7 and 9 (Nov 27)" paragraph wins over the brief's older body text. Recorded in DECISIONS.md. How this cook applied it:

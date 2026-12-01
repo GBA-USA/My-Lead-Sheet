@@ -1,3 +1,30 @@
+# REPORT: PR #160 settle-checks, deep fix (2026-12-01)
+
+Goal: the four "sends nothing / does not unlock" asserts wait their original 200/100 ms window again, so a delayed wrong send fails. A committed check case is red at 92e393c. Worktree wt-fix-deep-pr160, detached at 92e393c. Commits c5ed017 (the four windows), bf30c01 (the check:settle guard) and this docs commit. Nothing pushed. No src/ or worker/ change. Logs are in runs/My-Lead-Sheet_mlsb-ux-settle-checks-fix-deep_20261201-173003/tool-logs. FIX-PROOF.txt (top block) has the full proof.
+
+## Failing items
+- [x] `## P0`: the section heading. Its one item is P0-1, answered next.
+- [x] **P0-1 CLASS=state-machine** (three absence windows got shorter): FIXED in c5ed017. Each settle stays as the precondition, and the old window follows it: `await sleep(200)` after `steady("[data-stage-note]", 200)` and after `steady(CTRL("unlock"), 200)` in check-leader-drawer.ts, and `await sleep(100)` after both `settle(evaluate, '[data-stage="more"]', { capMs: 100 })` in check-stage.ts. Proof with the reviewer's mutate.mjs: B + check:leader-drawer passed at 92e393c and is exit=1 at c5ed017 with FAIL "a tap on Count in sends nothing" and FAIL "a tap on Hold to unlock does not unlock". A and C now FAIL on their own lines ("tapping the backup already picked sends nothing and closes the list", "and sends nothing"), not only by spilling into the next assert. Encoded in bf30c01: the new check:settle case "settle: no \"sends nothing\" assert reads right after a settle" is exit=1 at 92e393c, naming leader-drawer 483/577 and stage 613/618, and exit=0 at bf30c01.
+- [x] `## P1, P2`: the reviewer found none. Nothing to fix.
+- [x] standards P0 `scripts/check-stage.ts:613 and :618`: FIXED in c5ed017 (`await sleep(100)` after each settle, now before the asserts at :615 and :622). Proven by mutations A and C above and by the bf30c01 guard (check-stage.ts:614 and :620 FAIL at 92e393c, ok at bf30c01).
+- [x] standards P0 `scripts/check-leader-drawer.ts:577`: FIXED in c5ed017 (`await sleep(200)` after `steady(CTRL("unlock"), 200)`). Proven by mutation B (FAIL "a tap on Hold to unlock does not unlock" at c5ed017) and by the guard (:579 FAIL at 92e393c).
+- [x] standards P0 `scripts/check-leader-drawer.ts:483`: FIXED in c5ed017 (`await sleep(200)` after `steady("[data-stage-note]", 200)`). Proven by mutation B (FAIL "a tap on Count in sends nothing" at c5ed017) and by the guard (:484 FAIL at 92e393c).
+
+## Checks rerun (laptop Edge, one at a time)
+- c5ed017: check:leader-drawer passed, check:stage passed, check:gig-corners passed, check:settle passed (fix-clean-*). The tested check files are the same at bf30c01 (`git diff c5ed017 HEAD -- scripts/check-stage.ts scripts/check-leader-drawer.ts scripts/check-gig-corners.ts` is empty).
+- bf30c01: check:settle exit=0 (guard-green-fix). check:settle with the two checks at 92e393c: exit=1, 4 FAIL (guard-red-92e393c).
+
+## WHY NOT (reviewer nits, off the failing-item list, left as follow-ups)
+- P3 check-leader-drawer.ts:387, `sleep(1200)` -> two settles before "the drawer starts closed and has not opened by itself". The brief says to touch only the listed items. The guard is scoped to "sends/sent nothing" and "does not unlock" for the same reason. Widened to "has not", it would flag this site. The follow-up is to hold the 1200/400 ms there and widen ABSENT.
+- P3 gig-corners `after()` waits two frames where `__frames(3)` waited three, and the A+/A? relayout read. Off-list. The reviewer judged that these fail rather than pass wrongly.
+- P3 the check:settle `pending` branch survives mutation (M9). Off-list.
+- P3 the b4a78da commit message no longer matches. History is not rewritten on a shared PR branch. c5ed017 and bf30c01 state the rule as it now stands.
+
+## Cook lessons
+- state-machine: the bad transition here is a late wrong send after a tap. Mutations A, B and C are those transition cases, and each now FAILs its own assert.
+- test-pair: the guard has a failure case (red at 92e393c, 4 FAIL) and a happy path (green at bf30c01), plus sanity floors (files >= 3, asserts >= 9) so it cannot pass empty.
+- stale-ui, hit-target, data-shape, layout-width: not applicable. No screen, control, saved data or layout changed, only check scripts.
+
 ## HANDOFF
 GOAL: A bad address such as `#/setlists/nope` shows an honest missing page and a way back, not the Songs list. If the sheet still shows a metronome status word, it says "Playing" while it runs and "Off" when stopped. DONE on cook/route-metro-polish (dd201b0 tests, 67388b7 product, ad44407 chrome.ts teardown per CoS ruling 3, 0242f9a R1 patch per CoS ruling 1, last commit docs). Not pushed; the runner pushes and opens the PR into mls-int-20261113.
 DECIDED: Opus 5.5 (`claude-opus-5-5`, effort high), branch `cook/route-metro-polish` off `origin/mls-int-20261113` 4bd95af. B21: `parseHash` (src/route.ts) now matches `/songs` explicitly and returns `{ name: "missing", from, link }` for any address the app never writes (`from` = the tab named by a `/setlists/`, `/bands/` or `/songs/` prefix, else songs; `link` = a `/c/...` code link). New src/missing-page.tsx: "That page isn't here." or "That link isn't working. Ask for a fresh one.", plus two 44 px links (Back to that tab, and My Songs or Setlists); the header Back goes to `#/<from>` too. D2 `#/c/BADCODE123QA` goes through `parseHash`, so it is covered (case 9d). A10 `#/song/99999` keeps its missing-song page (9e). src/App.tsx needed 3 lines (import, `missing` hides the tabs, one render line) because the existing render had no generic missing page; 484 lines, under the cap. A12: on this base the pad still said "On", so it now says "Playing"/"Off" (src/metronome-view.tsx, one line). p5-metronome-icon (PR #154, open, not in the base) removes the status word entirely. When #154 merges, take #154's side of metronome-view.tsx and check-metronome.ts; A12 is then closed because no word remains. Dot/Sound "On" labels untouched.

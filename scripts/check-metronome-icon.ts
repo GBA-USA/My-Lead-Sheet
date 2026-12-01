@@ -786,6 +786,53 @@ try {
     assert.equal(await iconState(site), "sound", "the hold steps nothing");
     await phone.closePanel();
   });
+
+  await check("M24 a hold opens Settings in time: a finger and a mouse press held down open dialog.settings-panel under 1000 ms after the press, and not before 450 ms", async () => {
+    // Every other hold case lifts at 600 ms, which opens on the lift, or waits 3 s with the press down; neither sees a slow hold timer.
+    const CAP_MS = 1000;
+    const FLOOR_MS = 450;
+    /** Notes the press's pointerdown time and when the panel first appears, both on the page's performance.now() clock. */
+    const armClock = () =>
+      phone.evaluate(`(() => {
+        window.__hold = { down: null, open: null };
+        addEventListener("pointerdown", (event) => { window.__hold.down = event.timeStamp; }, { capture: true, once: true });
+        const seen = new MutationObserver(() => {
+          if (!document.querySelector("dialog.settings-panel")) return;
+          window.__hold.open = performance.now();
+          seen.disconnect();
+        });
+        seen.observe(document, { childList: true, subtree: true });
+        return true;
+      })()`);
+    const gap = async (what: string) => {
+      const hold = await phone.evaluate<{ down: number | null; open: number | null }>("window.__hold");
+      assert.ok(hold.down !== null && hold.open !== null, `${what}: the press and the panel were both seen (${js(hold)})`);
+      return hold.open! - hold.down!;
+    };
+    await phone.fresh();
+    await phone.stepTo("sound", "tap 1");
+    const at = await iconAt();
+    await armClock();
+    await fingers("touchStart", [{ ...at, id: 1 }]);
+    await phone.until(`!!document.querySelector("dialog.settings-panel")`, "Settings while the finger is still down", 3000);
+    await fingers("touchEnd", []);
+    const finger = await gap("a finger hold");
+    assert.ok(finger < CAP_MS, `a finger hold opened Settings ${finger.toFixed(0)} ms after the press, not under ${CAP_MS}`);
+    assert.ok(finger >= FLOOR_MS, `a finger hold opened Settings ${finger.toFixed(0)} ms after the press, before ${FLOOR_MS}`);
+    assert.ok(await phone.atMetronome(), "the finger hold opened Settings at its Metronome group");
+    await phone.closePanel();
+    await armClock();
+    await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y, button: "none", buttons: 0 });
+    await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+    await phone.until(`!!document.querySelector("dialog.settings-panel")`, "Settings while the mouse button is still down", 3000);
+    await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+    const mouse = await gap("a mouse hold");
+    assert.ok(mouse < CAP_MS, `a mouse hold opened Settings ${mouse.toFixed(0)} ms after the press, not under ${CAP_MS}`);
+    assert.ok(mouse >= FLOOR_MS, `a mouse hold opened Settings ${mouse.toFixed(0)} ms after the press, before ${FLOOR_MS}`);
+    assert.equal(await iconState(site), "sound", "the holds step nothing");
+    console.log(`     M24 press to panel: finger ${finger.toFixed(0)} ms, mouse ${mouse.toFixed(0)} ms (cap ${CAP_MS})`);
+    await phone.closePanel();
+  });
 } finally {
   for (const each of sites.splice(0)) await each.close();
 }

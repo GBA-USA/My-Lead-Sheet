@@ -1,3 +1,89 @@
+# REPORT: PR 154 tests-only cook, long-press timing case
+
+## HANDOFF
+GOAL: Make PR #154 (p5-metronome-icon, branch cook/p5-metronome-icon, head 3c27626) carry one new check:metronome-icon case that fails if a long-press takes longer than about 1 second to open Settings, then pass a fresh Deep verify so the PR can merge into mls-int-20261113.
+DECIDED: Terry Dec 1, 2026, 2:39 PM ET (card t1020s4897): tests-only cook, then a fresh Deep verify. Model claude-opus-5-5, effort high, 60-minute cap, context 140K. Work in this detached worktree at 3c27626 and commit here. The launcher plain-pushes cook/p5-metronome-icon (fast-forward, no force) and re-queues verify:154 (Opus Deep). If that verify FAILs, park PR 154 for good and tell Terry.
+REJECTED: Any product-code change (src/, worker/, CSS). Weakening, skipping, renaming or loosening any existing case. Retries, wider until() timeouts or looser comparisons. Importing or copying scripts/settle.ts. Merging current int. A new PR. Force-push. Preview or Live. Touching main or Brian's repo. Editing PR #155 or #156.
+Ruled out: Treating M6/M7/M15 as enough. Waiting for settle.ts. Touching files outside scripts/check-metronome-icon.ts, except a row in cooks\EDGE-CASES.md and this REPORT.
+DONE MEANS: (1) a new named case records press start and the moment dialog.settings-panel appears and asserts the gap is under about 1000 ms; (2) a named mutation makes it FAIL and the real hold makes it PASS; (3) npm run build, check:portable and check:metronome-icon exit 0; (4) one new EDGE-CASES.md row, copied to reports\pr154-tests-hold\EDGE-CASES-rows.md; (5) this REPORT starts with the HANDOFF. No src/ or other product files in the diff.
+SOURCE: scripts/check-metronome-icon.ts (M6 long press ~364, holdIcon from scripts/metronome-page.ts, HOLD_MS 600). The reviewer's finding at 3c27626 was that no case proves a long press opens Settings quickly.
+NEEDS TERRY: none.
+
+## Map (written before editing the check)
+
+- The product hold lives in `src/hooks.ts` `useHold`. `HOLD_MS = 500` (:396). There are two ways it opens. The timer path is `onPointerDown` then `setTimeout(due, HOLD_MS)` (:482), then `due`, then `holdNow` (it waits `HOLD_LATE_MS` 250 more only after a busy spell). The lift path is `ends` (:467), which opens on a lift at or past 500 ms.
+- Why the existing cases miss a slow open. M6, M7, M19 and M23 use `holdIcon`, a mouse press lifted at 600 ms (the check's `HOLD_MS`). The lift path opens there, whatever the timer does. M15 and M17 hold a finger down but wait up to 3000 ms in `until`, so a 2 s timer passes them.
+- New case: **M24**, "a hold opens Settings in time". It runs a finger press (touch) and a mouse press. Each stays down, with no lift, until the panel appears, so the timer path is what gets measured.
+  - Press start: a capturing `pointerdown` listener on `document`, installed in the page, records `event.timeStamp`. That is the same clock as `performance.now()` and the same stamp `useHold` keys on.
+  - Appear time: a `MutationObserver` on `document` records `performance.now()` the first time `document.querySelector("dialog.settings-panel")` is non-null.
+  - Cap: gap < 1000 ms (product 500 ms hold, 250 ms busy-spell wait, 250 ms render slack). Floor: gap >= 450 ms, so a press that opens at once (a tap would too) also fails.
+- Named mutation: **MUT-TIMER-2000**. In `src/hooks.ts:482`, `window.setTimeout(due, HOLD_MS)` becomes `window.setTimeout(due, 2000)`. The open is then 2 s late for a held finger, while a 600 ms mouse lift still opens on time. I expect M24 red and M6/M15/M17 green, which proves the reviewer's point. It is applied only in a scratch run and reverted before commit.
+
+## What changed
+
+- `scripts/check-metronome-icon.ts`: one new case, **M24**, appended after M23 (hunk `@@ -788,0 +789,47 @@`, insertions only). No existing case, `until()` limit, helper or comparison changed. No file under `src/`, `worker/` or any CSS is in the diff (`git diff --stat 3c27626` lists only the check and this REPORT).
+- M24 prints its two measured gaps on a `     M24 press to panel:` line, so the next verify can read the numbers without a probe.
+- The mutation tool is `.verify-logs/tests-hold/mutate.mjs` (gitignored). Rerun it from the worktree root as `node .verify-logs/tests-hold/mutate.mjs` (MUT-TIMER-2000), or with `DELAY=300` or `DELAY=0`. It replaces one exact string in `src/hooks.ts`, runs the check and restores the file from memory. It printed `restored: true` all three times, and `git status --short src` was empty after each run.
+
+## Red, then green (Edge on Windows, motion pinned as on CI)
+
+Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-tests-hold_20261201-144204\tool-logs\`.
+
+| Run | Tree | Result |
+|---|---|---|
+| m24-real | 3c27626 + M24, `CASE=M24` | exit=0, `ok   M24` |
+| mut-timer-2000 | + MUT-TIMER-2000, whole check | exit=1, `check:metronome-icon: 1 failed`, the one FAIL being `M24 ... a finger hold opened Settings 2411 ms after the press, not under 1000`. M1 to M23 and M14 are all ok, M6, M7, M15, M17, M19 and M23 included. That proves the reviewer's point and that M24 closes it. |
+| mut-timer-300 | + `setTimeout(due, 300)`, `CASE=M24` | exit=1, `FAIL M24 ... a finger hold opened Settings 330 ms after the press, before 450` (the floor) |
+| mut-timer-0 | + `setTimeout(due, 0)`, `CASE=M24` | exit=1, but at M24's setup tap (`tap 1: data-state reads "off"... Settings panels open: 1`), not at the floor. That is why I added the 300 ms mutation. |
+| build | 3c27626 + M24 | exit=0 |
+| portable | 3c27626 + M24 | exit=0, `check:portable passed` |
+| metronome-icon (1) | 3c27626 + M24 | exit=1. `ok M24` (finger 806 ms, mouse 522 ms). `FAIL M4` (off in contrast 1.51:1) and `FAIL M23` (a tap through a busy page opened Settings). |
+| metronome-icon (2), the rerun | same | exit=1. `ok M24` (finger 528, mouse 522). M4 and M23 ok. `FAIL M5` (tap 5 opened Settings, panels open 1). |
+| metronome-icon (3) | same | **exit=0**, 25 ok, `check:metronome-icon passed`, M24 finger 531 ms and mouse 511 ms |
+
+### The three non-M24 FAILs (rule 5)
+
+- They are three different cases (M4, M23, M5), each red once and green in every other full run (mut-timer-2000, run 2 or 3, run 3).
+- All three run before M24. Their lines are byte-identical to 3c27626, since the hunk only adds lines after M23. Measured: CPU load was 66% with no other check of mine running.
+- M5 and M23 have the shape the earlier fix round logged under "Open: M12 and M23 on the laptop under motion" (below): a 40 ms CDP tap that `useHold` judges a hold because the page stalled. M4's contrast miss (1.51:1 for off in contrast) has not been seen before on this branch. It passed in the 3 other full runs, and M24 cannot reach it (inferred: M24 runs after it and changes no theme).
+- I did not shop for more green runs. Every run is listed above.
+
+### The numbers (Explain the Number)
+
+- Gaps from 3 real-hold runs: finger 806, 528, 531 ms; mouse 522, 522, 511 ms. The cap is 1000 ms and the floor 450 ms.
+- What bounds them (inferred from `src/hooks.ts` `due`): the 500 ms timer plus about 10 to 30 ms to mount the panel. 806 ms is 500 + `HOLD_LATE_MS` 250 + about 56 ms. That is the busy-spell path, taken when a frame gap of 50 ms or more was seen during the press. It came in run 1, the same run where M4 and M23 failed under load.
+- Risk for the Deep verify: on a loaded Linux runner, the busy path leaves about 190 ms of slack under the 1000 ms cap. Raising the cap is outside the brief (at most about 1000).
+- What else the gap could measure, and why it doesn't: `down` is the pointerdown's own `event.timeStamp`, the stamp `useHold` keys on. A CDP lag before the event reaches the page is therefore not counted, and the timer starts from the same stamp. `open` is the first DOM mutation where the panel exists, not a 50 ms poll. Both are on `performance.now()`'s clock. The assertion that both were seen rules out a null subtraction.
+
+## DONE MEANS, one by one
+
+1. A named case records press start and panel appearance and asserts the gap is under 1000 ms: **M24** (`down` = pointerdown timeStamp, `open` = MutationObserver on `dialog.settings-panel`, `CAP_MS = 1000`).
+2. A named mutation turns it red and the real hold turns it green: MUT-TIMER-2000 gives exit=1 with only M24 failing at 2411 ms. The real hold gives exit=0 (m24-real, run 3).
+3. `npm run build` exit=0, `check:portable` exit=0, `check:metronome-icon` exit=0 (run 3, after runs 1 and 2 above).
+4. EC-61 is appended to `cooks\EDGE-CASES.md`, and the same row is in `cooks\reports\pr154-tests-hold\EDGE-CASES-rows.md`.
+5. This REPORT starts with the HANDOFF. No src/ or product file is in the diff.
+
+## Lessons (cook lessons from the brief)
+
+- test-pair: the happy path is M24 green on the real hold. The failure cases are the too-slow open (cap, MUT-TIMER-2000) and the too-early open (floor, MUT-TIMER-300).
+- state-machine: M24 covers both ways a hold opens. A finger and a mouse press stay down, which is the timer path. The lift path (`holdIcon` lift at 600 ms) stays with M6, M7, M19 and M23. A tap before the hold is in M24's setup.
+- hit-target, layout-width, stale-ui, data-shape: no control, screen, shared state or stored shape changed. The existing phone, tablet and computer cases (M12, M19, M21) are untouched.
+
+## Principles applied
+
+- Test Behavior, Not Implementation. M24 asserts what a player sees, the panel appearing a set time after the press, and drives it with real CDP input. It does not read `useHold` internals, so a different timer mechanism that still opens on time stays green. Imagined edit 1 (break the behavior) is MUT-TIMER-2000 and MUT-TIMER-300, and both turn it red.
+- Explain the Number. This changed the clock choice: the press's own timeStamp and a MutationObserver instead of Date.now() around CDP calls. It also added the printed gaps, and it is why the 806 ms outlier is written down with its probable path, not dropped.
+
+## Process notes
+
+- The path jail blocked a read-only `awk` of `cooks\EDGE-CASES.md` run with `cooks\` as cwd. I did not retry it in Bash and read the file with the Read tool instead.
+- My first Write of REPORT.md replaced the tracked report from earlier rounds. I restored it in full below the separator (`git diff --numstat REPORT.md` shows 0 deletions).
+- This ran on Edge for Windows (`CHROME` = msedge.exe, mute import on NODE_OPTIONS, no path shim needed since the check uses `fileURLToPath`), not on CI's Chrome for Linux.
+
+---
+
+# Earlier PR 154 reports (kept as they were at 3c27626)
+
 # PR #154 focused fix: Settings closes after a menu-key open (M7, M18, M22 on Linux CI)
 
 ## HANDOFF

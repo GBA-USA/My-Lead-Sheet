@@ -178,12 +178,13 @@ function flushMemory(owner: string | null) {
   }
 }
 
-/** One song's unsaved change, whose it is, and the version in use when it was made: what Save and Don't save act on. */
+/** One song's unsaved change, whose it is, and the version in use when it was asked about, by index and as stored then: what Save and Don't save act on. */
 export interface Change {
   keeper: Owner;
   ref: SongRef;
   draft: Draft;
   selected: number | null;
+  over: StoredVersion | null;
 }
 
 /** The name of a new version: My version, then My version 2, 3 and on past any name the song already has. */
@@ -196,12 +197,15 @@ export function versionName(versions: readonly { name: string }[]): string {
 
 /**
  * Save: the change goes over the version in use, or becomes a new version in use when none was, so a saved version the
- * player was not looking at is never overwritten. The song's runtime, tempo and time signature go to its data as well.
+ * player was not looking at is never overwritten. When the versions changed under the question, as a backup restore
+ * from a second phone can, and that index no longer holds the version the change was made over, the change becomes a
+ * new version instead. The song's runtime, tempo and time signature go to its data as well.
  * Null when the phone refused the write; the change is kept.
  */
-export function saveChange({ keeper, ref, draft, selected }: Change): ScrollVersions | null {
+export function saveChange({ keeper, ref, draft, selected, over }: Change): ScrollVersions | null {
   const next = updateScrollVersions(ref, (current) => {
-    const at = selected !== null && selected < current.versions.length ? selected : null;
+    const unmoved = selected !== null && selected < current.versions.length && JSON.stringify(current.versions[selected]) === JSON.stringify(over);
+    const at = unmoved ? selected : null;
     if (at === null) return { versions: [...current.versions, toStored(versionName(current.versions), draft)], selected: current.versions.length };
     return { versions: current.versions.map((each, i) => (i === at ? toStored(each.name, draft) : each)), selected: at };
   });
@@ -281,7 +285,9 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const left = leaving && leaving.ref === slot.ref && !live && heldDraft(leaving.keeper, leaving.ref) !== null ? leaving : null;
   const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored.selected) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
   if (visit !== slot) setVisit(visit);
-  const asking = left ? { ...left, at: ref } : question;
+  const pending = left ? { ...left, at: ref } : question;
+  // Asked before the phone could name its account: once it can, the change is the new owner's (see `renamed`), and so is the question.
+  const asking = pending && pending.owner === undefined && pending.keeper === undefined && owner !== undefined ? { ...pending, owner, keeper: owner } : pending;
   const shown = asking && asking.owner === owner && asking.at === ref && (asking.pick || asking.ref !== ref) ? asking : null;
   if (shown !== question) setQuestion(shown);
 
@@ -295,7 +301,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const latest = useRef(draft);
   latest.current = draft;
 
-  const unsaved: Asked | null = song && ref && changed && visit.draft ? { keeper, ref, draft: visit.draft, selected, title: song.title, owner, at: ref, refused: false } : null;
+  const unsaved: Asked | null = song && ref && changed && visit.draft ? { keeper, ref, draft: visit.draft, selected, over: selected == null ? null : (stored.versions[selected] ?? null), title: song.title, owner, at: ref, refused: false } : null;
   useEffect(() => {
     seen.current = unsaved;
   });

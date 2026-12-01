@@ -872,7 +872,7 @@ try {
       model.saveScrollVersions(ref, { versions: names.slice(0, count).map((name, k) => ({ name, bpm: 90 + k, marks: marks([0, 0], [180, 1]), semitones: k })), selected });
       const others = (JSON.parse(store.get(VERSIONS(TRAIN)) ?? "{}").versions as unknown[]).map((each) => js(each));
       store.set(DRAFT(TRAIN, "acct-x"), js(draft));
-      const written = saveChange({ keeper: "acct-x", ref, draft, selected });
+      const written = saveChange({ keeper: "acct-x", ref, draft, selected, over: model.loadScrollVersions(ref).versions[selected] });
       const raw = JSON.parse(store.get(VERSIONS(TRAIN)) ?? "{}");
       const want: Record<string, unknown> = { name: names[selected] };
       if (plan) {

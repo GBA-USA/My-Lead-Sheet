@@ -1,3 +1,83 @@
+# VERIFY: route-metro-polish, session 3 after the CoS rulings (head 0242f9a)
+
+Result: no open P0, P1 or P2.
+
+- Ruling 1 (0242f9a): the R1 `asBefore` patch applied exactly as in QUESTIONS.md. Non-missing addresses are still deep-equal to c37ec28. A missing address must have been the base's bare `{name:"songs"}` and must not be `#`, `#/`, `#/songs` or `#/songs/`. check:settings-panel exit=0 in three rounds in a row, R1 ok each time.
+- Ruling 3 (ad44407): the EPERM is the profile `rmSync` at chrome.ts:128, after every case ran (path `<name>-chrome-*` is only the :79 profile, the FAIL follows `ok 4e`). The first run after the change printed the WARN line for that exact profile and `all passed`. The change is teardown only: a bounded 10 s exit wait, maxRetries kept, warn instead of throw.
+- Gates at 0242f9a: build, check:routes, check:settings-panel, check:metronome, check:portable and check:one-copy, 3 rounds, 18 of 18 exit=0, 0 FAIL lines.
+- No weakened check: check-routes.ts and check-metronome.ts are unchanged since dd201b0 (`git diff --stat dd201b0 HEAD` on them is empty). The only other check edit is the ruled R1 patch.
+- P3: a teardown that cannot remove a profile now leaves the folder in %TEMP%, by ruling. The laptop disk sweep clears it.
+
+# VERIFY: route-metro-polish, session 2 re-check (head f384d73, src and tests identical to 67388b7)
+
+Result: no open P0, P1 or P2. This is self-check pass 2 of 2.
+
+- Gates: four full rounds in a row (6 to 9), each with build, check:routes, check:metronome, check:portable and check:one-copy at exit=0. In rounds 3 to 5, check:routes alone was exit=1 on the shared scripts/chrome.ts:128 profile-delete EPERM, with 38 of 38 cases ok. The untouched base 4bd95af gave 2 of 3 exit=1 with the same EPERM in this session. It is an existing laptop flake, and no check or timeout was changed.
+- The B21 red-on-head proof stands from sessions 0 and 1 (`7 failed`, `"selectedTab":"tab-songs"`). The frozen tests are unchanged since dd201b0.
+- Real screen at 360 px, signed out: "That page isn't here." / Back to Setlists / Back to My Songs.
+- A12 is green here (Playing/Off). The #154 seam is still noted.
+- P3: the printed label at scripts/check-metronome.ts:362 still says "a working start shows On". It is a console label, not an assertion: the assertions at :326 and :343 require Playing and Off. The file is frozen after commit 1, so I left it for the owner or #154's side of the merge.
+- R1 probe (cooks/reports/route-metro-polish-proof/r1-probe.log): of 426 compared addresses, 263 are identical to the base. All 163 that differ are the silent songs-fallback now reading missing, and 0 are anything else. That includes `#/nowhere` x19, the brief's case 2. "Old good links still work" holds across R1's whole set.
+- check:settings-panel R1 is still an owner question (QUESTIONS.md). It is not a P0-P2 defect in this branch's code. It is a neighbour check that pins the fallback B21 removes.
+
+# VERIFY: route-metro-polish (self-check, P0-P2)
+
+Head under check: 67388b7 (product + tests). Base: origin/mls-int-20261113 = 4bd95af. Two passes allowed; one pass was enough.
+
+## Result: no open P0, P1 or P2
+
+| # | Claim | Evidence | Verdict |
+|---|-------|----------|---------|
+| 1 | `#/setlists/nope` fell to the silent Songs list on the head | at 4bd95af `check:routes: 7 failed`: case 9 `parseHash("#/setlists/nope"): got {"name":"songs"}, want {"name":"missing","from":"setlists","link":false}`; 9a-9d, 9f, 9g FAIL with `"songList":true,"selectedTab":"tab-songs"` (log 20261201-054914-503483-routes-head.log) | red on head, proven |
+| 2 | It passes on this head | `check:routes: all passed`, exit=0, three runs in a row (r1/r2/r3 logs 060144, 060239, 060320); 9a `#/setlists/nope` at 360 px, 9b `#/setlists/nope/` after a reload signed out, 9c `#/not-a-route`, 9d `#/c/BADCODE123QA` (D2) | pass |
+| 3 | Real screen | headless Edge at 360 px, signed out, real build: `That page isn't here.` / `Back to Setlists` / `Back to My Songs`; `#/c/BADCODE123QA`: `That link isn't working. Ask for a fresh one.` Screenshots in cooks/reports/route-metro-polish-proof/ | pass |
+| 4 | Good routes unchanged | case 9 GOOD_HASHES table deep-equals as before; every app-written href parses to a real route (grep of `#/` literals in src: songs, setlists, bands, band/..., gig/..., live/..., messages, settings); 9e `#/song/99999` is still the missing-song page (A10, ok on the head too); 9f good-bad-good with no reload, nothing left behind | pass |
+| 5 | A12 | on this base the pad still showed a status word (`got "MetronomeOn"` at 4bd95af, log 054948). Now `Playing` while it runs and `Off` when it stops; check:metronome exit=0 three runs. Dot/Sound `On` choice labels untouched (no assertion on them changed) | green |
+| 6 | A12 seam with p5-metronome-icon (PR #154, open, not in base) | `git show origin/cook/p5-metronome-icon:src/metronome-view.tsx` has no status word. When #154 merges, take #154's side of metronome-view.tsx and check-metronome.ts; A12 is then closed because no word remains | noted, not a defect |
+| 7 | No weakened check | check-routes.ts and check-metronome.ts only gained assertions (metronome: `endsWith("On")` became `endsWith("Playing")`, and the stop now also needs `Off`). scripts/check-settings-panel.ts (outside owned files) is NOT changed: session 0's R1 narrowing was reverted to the base in session 1. R1 asserts every made-up address parses exactly as at c37ec28, which pins the silent Songs fallback B21 removes, so check:settings-panel exits 1 with `#/live//0?from=setlists parses differently from the base` (log 061741). It is not a named check of this brief. It goes to the owner with the proposed patch in QUESTIONS.md (top entry), per the brief's "write QUESTIONS.md, commit, and stop" | no check edited outside owned files; one open owner question |
+| 8 | Signed out, 360 px, widths, themes, 44 px | 9a/9b signed out at 360; 9g 360/390/768/1024/1280/1440 x data-theme day/stage, no overflow, each link 44 px with a name | pass |
+| 9 | No data loss | the change is parse-only plus one view; no storage key, no saved shape touched | pass |
+
+## Neighbours
+
+check:screens, check:bar exit=0; check:beat-red exit=0 on the rerun (run 1 EPERM teardown, every case ok). check:ux-metronome-sheet exit=1 with the known Windows font FAIL, identical case lines on the untouched base 4bd95af (not caused here).
+
+## P3 / notes
+
+- `/?open=...&code=BAD` (search-param landing, src/codes.tsx `landedCode`) still drops silently. Not a hash, not in owned files: SKIP. The path form `/c/BAD` is already an honest Worker page (worker/codes.ts `codeLanding`).
+- src/App.tsx got 3 lines (import, `missing` in the no-tabs list, one render line). Proven needed: App.tsx at the base with this branch's route.ts and missing page makes 9a read `{"missing":null,"links":[],...,"selectedTab":"tab-songs"}` (an empty page), and 9a-9d, 9f and 9g FAIL (log 061917). 484 lines, under the cap (G1 ok). No advisor tool was available on the escalation ladder.
+- The pstack:poteto-mode Skill refuses model invocation (disable-model-invocation); the brief was worked without it.
+- The path jail blocked one read-only grep that carried `2>/dev/null` in session 0; no write was intended or retried.
+- No `lint` script in package.json.
+- Session 1: red on the head re-proven live (base product src with the frozen tests: check:routes `7 failed`, check:metronome `got "MetronomeOn"`; src restored). A run of four check:routes exit=1 was the EPERM on the Edge profile in the gig-page teardown, with the same ok cases as green. It cleared once the stale %TEMP% profile folders from this cook's runs were removed, and then rounds A, B and C of all five gates were each exit=0. Not a product defect. At e561e56 (same tested code) it came back: rounds X/Y/Z gave check:routes 1/0/1 and diagnostic runs 0/1/0, every case ok each time and no Edge process alive after. The untouched base 4bd95af gave 4 of 4 exit=1 with the same EPERM. It is an existing laptop flake in the shared scripts/chrome.ts cleanup.
+
+# VERIFY: p4-cleanup (from origin/mls-int-20261113)
+
+VERDICT: PASS
+P3 | CLASS=scope | scripts/check-p4-pins.ts:339 | P5 counts only components that call useScrollSpeed( and write "Scroll slower", plus stepSpeed callers. The case table's literal "exactly one component under src/" can't be met, because src/scroll-sheet.tsx:64,66 writes both labels for the saved pace and that file is not owned. Disclosed in QUESTIONS.md; I accept it. M5 shows the narrowed case goes red on a second live-speed copy. A copy that took speed as a prop and called setSpeed(x - 0.05) would get past both P5 tests.
+P3 | CLASS=test-gap | scripts/check-p4-pins.ts:364 | P6 only finds size rules whose selector contains `.text-size … button`. A width or height rule that reaches the A− A+ buttons another way (`.gig-corner-text button`, `.settings-step button`) passes P6. Also, the "every other place sets only the variable" loop (line 373) checks only custom properties.
+P3 | CLASS=css-semantics | src/settings.css:123 | Settings (48) and corner (56) A− A+ lost their fixed `width`, so the box is now max(min-width, content) where it used to be exactly the width. With the shipped fonts the content is about 22–25 px, so nothing changes: the 144-view snapshot compare is empty and P1 measures 48x48 and 56x56. The base's fixed width is gone, though.
+P3 | CLASS=dead-default | src/styles.css:763 | `.text-size { --text-size-btn: 32px }` and the tablet 36px (styles.css:1577) size no place in the app. All three TextSizeButtons hosts (shell header App.tsx:290/305, Settings, corners) override them. This was already true in the base, so keeping them matches "three subtractions and no others".
+P3 | CLASS=coupling | src/controls.tsx:297 | SpeedSteps without `readout` writes the corner's `gig-corner-percent` class, but its CSS lives in gig-corners.css, which only gig-corners.tsx imports. The DOM is identical to the base corner pair (span, slower, faster), and the class names didn't change.
+P3 | CLASS=comment | src/personal-settings-model.ts:10 | The PersonalDefaults line was rewritten too, not only the textSize sentence. It now points at a module ("text sizes in song-text-size.ts") where the old text named a storage key (leadSheetsTextScale, still live in storage.ts:15). That's accurate enough and not a history comment, but it goes beyond "its stale comment".
+P3 | CLASS=nit | scripts/check-p4-pins.ts:673 | `corner ? ["slower","faster"] : ["slower","faster"]` returns the same value on both branches.
+P3 | CLASS=evidence | package.json:7 | The cook never ran `npm run build` by name: no log, nothing in the transcript. In substance it's covered. `tsc --noEmit` exits 0 (my run, and P7 in all three p4 runs), and openSite (scripts/chrome.ts:51) runs a full vite build of the head tree in every p4-run and head-* browser check, all of which reached their cases.
+P3 | CLASS=env | scripts/check-ux-layout-fix.ts | "samples cover open and folded" failed 3 of 7 on head and 1 of 7 on base (base-ux-layout-fix plus probe-layout-base-1..6). It's the same signature both times (first sample false, an open run then folded), so I read it as a pre-existing race, not this diff. check:privacy EPERM and the ux-sheet-controls-save chord x (112.00 vs 109.59) are identical on base and head.
+Checked: src numstat +35/-39. Only src, the new check, one package.json line and notes are in the diff: no existing check, no App.tsx, no hard-coded colors, no class or aria renames. Specificity and cascade hold at 360, 390 and 768 for top bar, Settings and corner, and the custom property inherits through `display: contents`. useScrollSpeed is a module store, so mounting SpeedSteps only while scrolling loses no state.
+Evidence: p4-base-full on 871b95b shows P1-P4 ok and P5/P6/P7 FAIL. p4-run1/2/3 are 7/7 ok with seeds 1270295672, 774157947 and 180852583. All four cmp/compare logs show 144 vs 144 views, 0 differences, and snap-final was taken 1 s after 827d8f9. Mutations M1/M3/M4/M6/M7 went red; M2/M5 went red on the m2m5 rerun, and the first run's GREEN lines had no FAIL line at all. tsc: exit 0.
+
+Judge: fresh Opus 5.5 session (claude -p), given only git diff origin/mls-int-20261113...HEAD (head 14cf527), DONE MEANS and the case table. The judge's lines end above; the writer's self-check follows.
+
+SELF-CHECK: p4-cleanup, pass 1 (writer, Opus 5.5). No P0, P1 or P2 found; P3 notes below.
+P3 | CLASS=css-cascade | src/styles.css:780 | Computed min-height of A− A+ is now auto where the old shared tablet rule set 36px (top bar, Settings, plain pair) and the corner rule set 56px. Each box is set by `height: var(--text-size-btn)` (36/48/56), never below the old floor, so no box moves: the snapshot (144 views, 3 widths, stage/day, both reduced-motion settings, rest and end states) compares with 0 differences against the base build.
+P3 | CLASS=scope | src/styles.css:1585 | The tablet `.more-btn` height and min-height (36px) moved into its own tablet rule because the shared `.text-size button, .more-btn` rule split. Same values, same media query; the More button's box is unchanged (the button is outside the six groups the snapshot covers; it is the only non-.text-size line touched, and check:phone-layout and check:ux-layout-fix select it).
+P3 | CLASS=scope | src/gig-corners.css:33 | `.gig-corners .step` keeps its own 56px width/height rule (it shared one with the corner A− A+); the scroll slower/faster steps are not A− A+, so P6 does not count them.
+P3 | CLASS=test-scope | scripts/check-p4-pins.ts:335 | P5 counts components that read the live speed (`useScrollSpeed`) and write Scroll slower / Scroll faster, plus callers of `stepSpeed`. src/scroll-sheet.tsx also writes those two labels, but for the saved pace (SCROLL_STEP, SCROLL_MIN/MAX) in the Scroll settings sheet; it holds a different rule, is not an owned file, and is not counted. The brief's literal "exactly one component under src/" cannot be reached inside the owned files.
+P3 | CLASS=comment | src/controls.tsx:288 | The old ScrollSpeed comment's "held in the bottom corner where a thumb reaches them" went: placement now lives in each caller's class (`scroll-speed`, `gig-corner gig-corner-speed`). No comment in the diff tells the history of the code.
+P3 | CLASS=env | scripts/check-privacy.ts:187 | On this laptop check:privacy dies with EPERM removing Edge's temp profile (scripts/chrome.ts:128) before it prints a case, so check:song-text-size S10 reads "exited 1: no FAIL line". Identical on the base src (4bd95af); no privacy, chrome or song-text-size file is in the diff. Linux Deep verify runs both.
+P3 | CLASS=env | scripts/check-ux-sheet-controls-save.ts | First chord 112.00 vs 109.59 at 390 and 1280 px, identical lines on the base src (Windows font metrics). Not touched by this change.
+P3 | CLASS=env | scripts/check-ux-layout-fix.ts:439 | "the samples cover open and folded" fails on this laptop on both trees: head 3 of 7 runs, base src 1 of 6, same signature (the first rAF sample after `until(folded)` sees the chrome open, `first false`). It is a race between the check's wait and its first frame; the six control groups' boxes and looks compare empty. Named for the Linux Deep verify, not rerun a third time.
+
 # VERIFY: leader-drawer, self-check pass 3 (s4 escalated retry, head e3b5086), base origin/mls-int-20261113 f5007f4
 
 Self-check by the cook, not a fresh judge. No code or test changed.

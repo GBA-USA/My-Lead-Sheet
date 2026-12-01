@@ -1,3 +1,68 @@
+# route-metro-polish: 2026-12-01: check:settings-panel R1 pins the silent Songs fallback that B21 removes (ANSWERED 2026-12-01 by CoS)
+
+**ANSWERED 2026-12-01 6:55 AM ET by CoS.** Ruling 1: YES, apply the proposed `asBefore` patch exactly as written. B21
+(DataMuse, Terry t827u pre-approved the fix) removes the silent Songs fallback, so R1's "parses as at c37ec28" pinned the
+retired behavior for those addresses only. A ruled assertion update, not a loosened check. Applied in 0242f9a;
+check:settings-panel exits 0 (R1 ok). Ruling 2: keep src/App.tsx (+2/-1). See DECISIONS.md.
+
+**The conflict.** scripts/check-settings-panel.ts is not on this brief's owned list. Its R1 fuzz asserts that every made-up
+address without the Settings layer parses exactly as `parseHash` did at c37ec28. On that base an unknown address is
+`{ name: "songs" }`: the silent fallback DataMuse B21 asks to remove. This brief's frozen case 9 in check-routes.ts (commit
+dd201b0) requires the opposite, `{ name: "missing", from, link }`. No parseHash can satisfy both. At this head
+check:settings-panel exits 1 with one line:
+`FAIL R1 ... every address without it parses as before: #/live//0?from=setlists parses differently from the base`
+(log 20261201-061741-505801-honest-settings-panel.log). Every other case is ok, including G1 (App.tsx 484 lines, cap 488).
+
+**What I did.** Session 0 narrowed R1 in place. The judge read that as editing a check to get past it, which CLAUDE.md
+forbids, so session 1 reverted check-settings-panel.ts to the base. The branch does not change that file. Per the brief
+("If one is wrong, write QUESTIONS.md, commit, and stop"), the decision is yours.
+
+**Proposed patch (not applied).** Replace both `assert.deepEqual(parseNew(address), oldRoute.parseHash(address), ...)` lines
+in R1 with `asBefore(address)`:
+
+```ts
+const asBefore = (address: string) => {
+  const before = oldRoute.parseHash(address);
+  const after = parseNew(address);
+  if (after.name !== "missing") return assert.deepEqual(after, before, `${address} parses differently from the base`);
+  assert.deepEqual(before, { name: "songs" }, `${address} is the missing page, but the base opened ${js(before)}`);
+  const path = (address.replace(/^#/, "").split("?")[0] || "/songs").replace(/\/$/, "") || "/songs";
+  assert.notEqual(path, "/songs", `${address} is a Songs address but opens the missing page`);
+};
+```
+
+With the patch, every address that does not become the missing page is still deep-equal to the base. An address that does
+become missing must have been the base's bare Songs fallback, and must not be a real Songs address (`#`, `#/`, `#/songs`,
+`#/songs/`). With it, check:settings-panel exits 0 (session 0 log 20261201-055657-503914-n2-settings-panel.log,
+session 1 log 20261201-060402-504551-n3-settings-panel.log).
+
+**Also for the record.**
+- src/App.tsx is touched (+2/-1). The brief allows that only when the existing render cannot draw the missing page. I
+  proved that it cannot: with App.tsx at the base and this branch's route.ts plus missing-page.tsx, check:routes 9a reads
+  `{"missing":null,"links":[],"songList":false,"setlists":false,"sheet":false,"selectedTab":"tab-songs"}`, an empty page
+  under a Songs tab, and 9a-9d, 9f and 9g FAIL (log 20261201-061917-505838-noapp-routes.log).
+- The escalation ladder names a Fable advisor. This session has no advisor tool, so no advisor was consulted.
+
+# p4-cleanup: 2026-12-01: UI rule 3 and the A− A+ and speed buttons at their ends (note for Brian, not blocking)
+
+Rule 3 says nothing disabled or greyed is ever shown. This brief pins today's end stops ("Empty and error states", P3, P4):
+A− off and dim at the smallest text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%. The brief also
+forbids any change a player can see. So the buttons stay as they are, the same reading as the p4-gig-corners entry below:
+rule 3 is about controls that do not work. A stepper at its end still works and shows where the end is, and rule 9 asks
+every stepper to look and behave the same. This cook did not add or change an end stop.
+**Asking:** only if Brian reads rule 3 as covering a stepper's end stop. That would be a later cook, with P3 and P4 changed.
+
+# p4-cleanup: 2026-12-01: P5's "exactly one component under src/" is met for the live speed only (note for the owner, not blocking)
+
+The case table says: under `src/`, the labels `Scroll slower` and `Scroll faster` are each written in exactly one
+component. After this cook the live scroll speed (`useScrollSpeed`, 5% a tap, 50 to 150) writes them in one component,
+`SpeedSteps` in `src/controls.tsx`, used by the song page group and the leader's corner pair. A second writer remains:
+`src/scroll-sheet.tsx` (lines 64 and 66) writes the same two labels for the song's saved pace in the Scroll settings
+sheet (`SCROLL_STEP`, `SCROLL_MIN`, `SCROLL_MAX`). That is a different rule (it edits the saved pace, not the live
+speed), the file is not owned by this cook, and merging it in would change what the sheet does. So P5 counts the
+components that read the live speed or call `stepSpeed`, and `scroll-sheet.tsx` is left as it is. If the owner wants
+one component for both, it is a later cook that owns `src/scroll-sheet.tsx`.
+
 # unsaved-edit-guard: 2026-11-29: one file outside the brief's owned list (note for the owner, not blocking)
 
 **Update.** Item 2 is gone: the note's style now lives in `src/song-editor.tsx` (owned) as inline styles, and

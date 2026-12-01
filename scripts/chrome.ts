@@ -124,8 +124,18 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
     socket.close();
     chrome.kill();
     server.close();
-    await new Promise((resolve) => (chrome.exitCode === null ? chrome.once("exit", resolve) : resolve(null)));
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
+    // Wait (at most 10 s) for the browser to exit, so it lets go of its profile before the profile is removed.
+    await new Promise((resolve) => {
+      if (chrome.exitCode !== null || chrome.signalCode !== null) return resolve(null);
+      const timer = setTimeout(resolve, 10_000);
+      chrome.once("exit", () => resolve(clearTimeout(timer)));
+    });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
+    } catch (error) {
+      // Windows can keep a lock on the profile after the browser exits; the TEMP sweep clears what is left.
+      console.error(`WARN leftover temp profile ${profile}: ${(error as NodeJS.ErrnoException).code ?? error}`);
+    }
     rmSync(out, { recursive: true, force: true });
   };
   return { origin, send, evaluate, close };

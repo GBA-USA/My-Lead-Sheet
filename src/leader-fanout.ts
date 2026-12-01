@@ -163,7 +163,9 @@ export function gigSync(options: GigSyncOptions): GigSync {
     const heardAt = options.bandNow();
     const lateMs = result === "applied" && incoming.last && heardAt !== null ? heardAt - incoming.last.at : null;
     keep(heard, { rev: incoming.rev, epoch: incoming.epoch, result, via, heardAt, lateMs }, HEARD_KEPT);
-    if (result === "applied" && next.status === "ended" && state?.status === "live") end(next);
+    // The room refuses every send once its gig ended, so its ended copy ends this phone even past a take-over it never took.
+    const ends = state?.status === "live" && incoming.status === "ended" && (result === "applied" || via === "room");
+    if (ends) end(result === "applied" ? next : { ...state!, status: "ended" });
     else if (result === "applied") {
       state = next;
       mine = null;

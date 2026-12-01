@@ -1,3 +1,13 @@
+# VERIFY: route-metro-polish, session 3 after the CoS rulings (head 0242f9a)
+
+Result: no open P0, P1 or P2.
+
+- Ruling 1 (0242f9a): the R1 `asBefore` patch applied exactly as in QUESTIONS.md. Non-missing addresses are still deep-equal to c37ec28. A missing address must have been the base's bare `{name:"songs"}` and must not be `#`, `#/`, `#/songs` or `#/songs/`. check:settings-panel exit=0 in three rounds in a row, R1 ok each time.
+- Ruling 3 (ad44407): the EPERM is the profile `rmSync` at chrome.ts:128, after every case ran (path `<name>-chrome-*` is only the :79 profile, the FAIL follows `ok 4e`). The first run after the change printed the WARN line for that exact profile and `all passed`. The change is teardown only: a bounded 10 s exit wait, maxRetries kept, warn instead of throw.
+- Gates at 0242f9a: build, check:routes, check:settings-panel, check:metronome, check:portable and check:one-copy, 3 rounds, 18 of 18 exit=0, 0 FAIL lines.
+- No weakened check: check-routes.ts and check-metronome.ts are unchanged since dd201b0 (`git diff --stat dd201b0 HEAD` on them is empty). The only other check edit is the ruled R1 patch.
+- P3: a teardown that cannot remove a profile now leaves the folder in %TEMP%, by ruling. The laptop disk sweep clears it.
+
 # VERIFY: route-metro-polish, session 2 re-check (head f384d73, src and tests identical to 67388b7)
 
 Result: no open P0, P1 or P2. This is self-check pass 2 of 2.

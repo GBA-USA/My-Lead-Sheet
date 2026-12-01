@@ -1,3 +1,15 @@
+# route-metro-polish DECISIONS
+
+## 2026-12-01 6:55 AM ET  -  CoS rulings 1-3 (resume brief, queue_blocked wake 6:44 AM ET)
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| 1 | Apply the proposed `asBefore` patch to check:settings-panel R1 (QUESTIONS.md top entry)? | YES, exactly as written. Applied in 0242f9a. | B21 (DataMuse, Terry t827u pre-approved the fix) removes the silent Songs fallback, so R1's "parses as at c37ec28" pinned the retired behavior for those addresses only. Every address that does not become the missing page is still deep-equal to the base. A missing address must have been the base's bare Songs fallback and not a real Songs address. A ruled assertion update, not a loosened check. |
+| 2 | Keep src/App.tsx (+2/-1)? | YES. | The no-App.tsx experiment proved the existing render cannot draw the missing page, which is the brief's own condition. |
+| 3 | check:routes "the gig page could not run: EPERM ... Temp\check-routes-gig-chrome-*" (untouched base fails it 4 of 4 on this laptop) | If the EPERM is the temp-profile removal in scripts/chrome.ts teardown after every case ran, change ONLY that teardown: bounded wait (10 s) for the browser to exit, keep `maxRetries`, and on failure print one `WARN leftover temp profile <path>: <code>` line to stderr and continue. Confirmed (`check-routes-gig-chrome-*` is only the chrome.ts:79 profile, removed only at chrome.ts:128, failure lands after 4e ok), and the first run after the change printed `WARN leftover temp profile ...check-routes-gig-chrome-P5nUAf: EPERM` then `check:routes: all passed`. Applied in ad44407. | An environment teardown fault, not this branch; the laptop disk sweep clears TEMP profiles. |
+
+Rejected: any other check edit, loosening an assertion, skip, test retry, wider timeout, editing chrome.ts beyond the teardown, force-push, pushing mls-int-20261113.
+
 # unsaved-edit-guard DECISIONS
 
 ## 2026-11-29  -  CoS ruling on check:unsaved-edit-guard cases 5 and 6

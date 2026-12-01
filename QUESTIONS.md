@@ -1,4 +1,9 @@
-# route-metro-polish: 2026-12-01: check:settings-panel R1 pins the silent Songs fallback that B21 removes (owner decision)
+# route-metro-polish: 2026-12-01: check:settings-panel R1 pins the silent Songs fallback that B21 removes (ANSWERED 2026-12-01 by CoS)
+
+**ANSWERED 2026-12-01 6:55 AM ET by CoS.** Ruling 1: YES, apply the proposed `asBefore` patch exactly as written. B21
+(DataMuse, Terry t827u pre-approved the fix) removes the silent Songs fallback, so R1's "parses as at c37ec28" pinned the
+retired behavior for those addresses only. A ruled assertion update, not a loosened check. Applied in 0242f9a;
+check:settings-panel exits 0 (R1 ok). Ruling 2: keep src/App.tsx (+2/-1). See DECISIONS.md.
 
 **The conflict.** scripts/check-settings-panel.ts is not on this brief's owned list. Its R1 fuzz asserts that every made-up
 address without the Settings layer parses exactly as `parseHash` did at c37ec28. On that base an unknown address is

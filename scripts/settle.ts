@@ -5,7 +5,9 @@
  * (`getAnimations({ subtree: true })`) or on an element above it, and read the same box on two frames in a row.
  *
  * `capMs` bounds one call. Past it the call rejects, never resolves: "not found: <selector>" when nothing matched on the
- * last frame, else "not settled: <selector>" with what was still wrong.
+ * last frame, else "not settled: <selector>" with what was still wrong. A still element first seen on a frame that came
+ * after the cap (a long task held the page's frames) gets the one further frame its box compare needs; a page that makes
+ * no frame for `capMs + 400` ms rejects regardless.
  */
 export type Evaluate = <T>(expression: string) => Promise<T>;
 export type Box = { x: number; y: number; width: number; height: number };
@@ -65,7 +67,7 @@ const IN_PAGE = `(selector, cap) => new Promise((done) => {
         last = box;
       }
     }
-    if (performance.now() - start >= cap) return finish({ ok: false, why, ms: performance.now() - start });
+    if (performance.now() - start >= cap && why !== "waiting for a second frame") return finish({ ok: false, why, ms: performance.now() - start });
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);

@@ -1,6 +1,37 @@
 import type { SongRef } from "./types";
 
 export const MAX_SETLIST_NAME = 60;
+
+function formatMmSs(totalSec: number): string {
+  const seconds = Math.max(0, Math.floor(totalSec));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function untimedPhrase(count: number): string {
+  return `${count} song${count === 1 ? "" : "s"} untimed`;
+}
+
+/**
+ * Running time for a setlist from each row's length. Missing rows and songs without a length count as untimed.
+ * Returns null when the setlist has no songs.
+ */
+export function setlistRuntimeLabel(
+  refs: readonly string[],
+  runtimeSec: (ref: string) => number | null | undefined,
+): string | null {
+  if (refs.length === 0) return null;
+  let totalSec = 0;
+  let untimed = 0;
+  for (const ref of refs) {
+    const sec = runtimeSec(ref);
+    if (typeof sec === "number" && sec > 0) totalSec += Math.floor(sec);
+    else untimed += 1;
+  }
+  if (untimed === refs.length) return untimedPhrase(untimed);
+  const timed = formatMmSs(totalSec);
+  if (untimed === 0) return timed;
+  return `${timed} + ${untimedPhrase(untimed)}`;
+}
 export const HOLD_MS = 500;
 const MOVE_LIMIT_PX = 10;
 

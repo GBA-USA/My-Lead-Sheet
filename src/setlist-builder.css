@@ -226,6 +226,25 @@
   }
 }
 
+.setlist-runtime-total {
+  flex: none;
+  margin: 0;
+  padding: 0 16px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-dim);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.setlist-builder .setlist-runtime-total {
+  padding: 0 2px 4px;
+}
+
+.band-setlist-view .setlist-runtime-total {
+  padding: 0 0 4px;
+}
+
 .setlist-builder-footer {
   flex: none;
   display: flex;

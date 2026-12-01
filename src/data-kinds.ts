@@ -49,6 +49,11 @@ export const DATA_KINDS: readonly DataKind[] = [
     what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, and a timing you taught or learned. Removed when you save them as your version or choose not to save them. Never backed up.",
   },
   {
+    key: "leadSheetsEditDraft",
+    place: "phone",
+    what: "For each account on this phone, a change you made in Edit to one of your songs and have not saved yet: its title, artist, key, speed, time signature, chart text and key note, so a reload or leaving the song does not lose it. Removed when you save, cancel or discard it, or delete the song. Never backed up.",
+  },
+  {
     key: "leadSheetsGigDraft",
     place: "phone",
     what: "For each account on this phone, a gig or rehearsal plan you started and have not sent yet, with the band and setlist it is for: everything you typed or picked on the form. Removed when you send it or tap Cancel. Never backed up.",

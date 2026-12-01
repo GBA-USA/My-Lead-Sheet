@@ -1,14 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
+import { dropKeptEdit, loadKeptEdit, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { useMetronome } from "./metronome-view";
-import { songHref } from "./route";
+import { parseHash, songHref } from "./route";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
 import { LeadSheet } from "./sheet";
 import { BpmField, parseBpm, SongDataEditor } from "./song-data-editor";
+import { LoadNote } from "./song-editor-loader";
 // The half with no screen is "./song-search.js", as it is in song-search.tsx.
 import { chordsSearchUrl, lengthText, pasteLookup, type CatalogSong, type Lookup } from "./song-search.js";
 // @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
@@ -16,9 +19,8 @@ import { browserSearcher, SongSearch, WebSearchLink } from "./song-search.tsx";
 import type { Draft } from "./song-import.js";
 import { CAPO_VIEW, capoNote, readPaste, type CapoView, type LeftOut, type Pasted } from "./song-paste";
 import { KEY_ROOTS, ownSong, parseSheet, sectionsToText, sheetProblem, type SongFacts, type SongMeta } from "./song-text";
-import { addOwnSong, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
-import type { ChartSection, KeyMode, Song, SongData } from "./types";
-import "./song-editor.css";
+import { addOwnSong, loadLibrary, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
+import type { ChartSection, Song, SongData, SongRef } from "./types";
 
 /** Which song sheet is open over the page: timing, a new song, the open song's chart, the Delete question, Import files, or a paste from the start panel. */
 export type SongEdit = "timing" | "new" | "chart" | "delete" | "import" | { paste: string };
@@ -28,8 +30,8 @@ type ImportProps = { songs: Song[]; files: File[]; editor: (start: Draft, done: 
 const SongImport = lazySheet<ImportProps>(
   // @ts-expect-error TS5097: song-import.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
   () => import("./song-import.tsx").then((module: { SongImport: (props: ImportProps) => ReactNode }) => module.SongImport),
-  (props) => <ImportNote {...props} failed />,
-  (props) => <ImportNote {...props} failed={false} />,
+  (props) => <LoadNote title="Import files" words={IMPORT_NOTE} failed onClose={props.onClose} />,
+  (props) => <LoadNote title="Import files" words={IMPORT_NOTE} failed={false} onClose={props.onClose} />,
 );
 
 const IMPORT_NOTE = {
@@ -37,38 +39,10 @@ const IMPORT_NOTE = {
   opening: "Opening Import files…",
 };
 
-/** Stands where Import files will be: while its code is on its way, or `failed` once it cannot load. */
-function ImportNote({ onClose, failed }: ImportProps & { failed: boolean }) {
-  const titleId = useId();
-  useEscape(onClose);
-  return (
-    <div className="song-data-backdrop" onClick={onClose}>
-      <div
-        className="song-data"
-        role={failed ? "alertdialog" : undefined}
-        aria-modal={failed || undefined}
-        aria-labelledby={titleId}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <h2 id={titleId}>Import files</h2>
-        <p className={failed ? "song-editor-problem" : undefined} role={failed ? "alert" : "status"}>
-          {failed ? IMPORT_NOTE.notLoaded : IMPORT_NOTE.opening}
-        </p>
-        <div className="song-data-actions">
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 const NOT_SAVED = "This phone couldn't save the song. Free some space and try again.";
 const BAD_BPM = "BPM must be a whole number the metronome can play";
 const SECTION_BUTTONS = ["Verse", "Chorus", "Bridge"] as const;
 
-type Form = { title: string; artist: string; keyRoot: string; keyMode: KeyMode; bpm: string; timeSignature: string; chart: string; keyNote: string };
 /** The fields under Song details, which fold away once the song has a title. */
 const DETAILS: readonly (keyof Form)[] = ["title", "artist", "keyRoot", "keyMode", "bpm", "timeSignature"];
 /** Why a lookup gave no guess, for the part of the song it was looking for. */
@@ -87,6 +61,25 @@ const formOf = (song?: Song): Form => ({
   chart: song ? sectionsToText(song.body) : "",
   keyNote: song?.keyNote ?? "",
 });
+
+/**
+ * A library song as one text, so an edit can tell whether the song was saved again after it started. Only the
+ * library's copy counts: Song timing's values live beside it and are written without a word to the page.
+ */
+const printOf = (song: Song | undefined) => (song ? JSON.stringify(content(song)) : "");
+/** The library's copy of a song as stored now, read past this page's copy: another tab may have saved it since. */
+const storedNow = (ref: SongRef) => songByRef(loadLibrary().songs, ref);
+/** A change Save would store: a detail typed differently, or a chart that reads as other sections. */
+const changedFrom = (saved: Form, form: Form, savedSections: ChartSection[], sections: ChartSection[]) =>
+  (Object.keys(saved) as (keyof Form)[]).some((field) => field !== "chart" && saved[field] !== form[field]) || JSON.stringify(savedSections) !== JSON.stringify(sections);
+
+const EDIT_WORDS = {
+  restored: "Your changes from before are back. They aren't saved yet.",
+  "other-tab": "This song is open in Edit in another tab or window too. Your changes here are kept only in this tab until you save.",
+  "not-kept": "This phone couldn't keep a copy of your changes. Save before you leave this page.",
+  changed: "This song changed since you opened it here: it was saved in another tab or window. Replace with mine puts your version in its place. Cancel keeps the saved one and drops yours.",
+  kept: "You have changes to this song that you haven't saved.",
+};
 
 /** One paste: the raw text, what the box held before it, and which reading of it the box shows. */
 type Paste = { raw: string; before: string; view: CapoView | "raw"; pasted: Pasted };
@@ -167,6 +160,7 @@ export function SongEditors({
   song,
   songs,
   userId,
+  owner,
   files = [],
   onSongData,
   onTempo,
@@ -177,6 +171,8 @@ export function SongEditors({
   songs: Song[];
   /** The signed-in account. Import files belongs to it, and closes when it changes. */
   userId: string | null;
+  /** Whose unsaved edits on this phone the editor keeps and shows: an account, null signed out, undefined while unnamed. */
+  owner: Owner;
   /** Files dropped on the page, for Import files to read first. */
   files?: File[];
   onSongData: (song: Song, data: SongData) => void;
@@ -185,22 +181,45 @@ export function SongEditors({
   onClose: () => void;
 }) {
   // The pile belongs to the account that picked it. Another account, or none, closes the sheet with no question.
-  const owner = useRef(userId);
+  const picker = useRef(userId);
   useEffect(() => {
-    if (owner.current === userId) return;
-    owner.current = userId;
+    if (picker.current === userId) return;
+    picker.current = userId;
     if (editing === "import") onClose();
   }, [userId]);
+  /** The song whose kept edit Keep editing opened. Another song, or none, ends it. */
+  const [reopened, setReopened] = useState<SongRef | null>(null);
+  const [dropped, setDropped] = useState(0);
+  const ref = song?.ref ?? null;
+  useEffect(() => setReopened(null), [ref]);
+  const onSongPage = editing === null && ref !== null && reopened !== ref && parseHash(window.location.hash).name === "song";
+  const elsewhere = useKeptEditElsewhere(owner, ref);
+  /** The open song's kept edit, for the note. Read again when this page throws it away, and when another tab keeps, changes or removes it. */
+  const kept = useMemo(() => (onSongPage && ref ? loadKeptEdit(owner, ref) : null), [onSongPage, ref, owner, dropped, elsewhere]);
+  if (editing === null && song && reopened === song.ref) {
+    return <SongEditor song={song} songs={songs} owner={owner} onTempo={(tempo) => onTempo(song, tempo)} onClose={() => setReopened(null)} />;
+  }
+  if (editing === null && song && kept) {
+    return (
+      <KeptNote
+        onKeep={() => setReopened(song.ref)}
+        onDiscard={() => {
+          dropKeptEdit(owner, song.ref);
+          setDropped((count) => count + 1);
+        }}
+      />
+    );
+  }
   if (editing === "import") {
-    if (!userId || owner.current !== userId) return null;
+    if (!userId || picker.current !== userId) return null;
     const editor = (start: Draft, done: (songId: number | null) => void): ReactNode => <SongEditor songs={songs} start={start} onSaved={done} onClose={() => done(null)} />;
     return <SongImport key={userId} songs={songs} files={files} editor={editor} onClose={onClose} />;
   }
   if (editing === "new") return <SongEditor songs={songs} onClose={onClose} />;
   if (!song) return null;
-  if (editing === "chart") return <SongEditor song={song} songs={songs} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
+  if (editing === "chart") return <SongEditor song={song} songs={songs} owner={owner} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
   if (typeof editing === "object" && editing !== null) {
-    return <SongEditor song={song} songs={songs} initialPaste={editing.paste} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
+    return <SongEditor song={song} songs={songs} owner={owner} initialPaste={editing.paste} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
   }
   if (editing === "delete") return <DeleteSong song={song} onClose={onClose} />;
   if (editing === "timing") return <SongDataEditor song={song} original={withSongData(songByRef(songs, song.ref)!, {})} onSave={(data) => onSongData(song, data)} onClose={onClose} />;
@@ -209,23 +228,23 @@ export function SongEditors({
 
 /**
  * Initial editor state: the open song, or a draft such as a row of Import files (a field the file named none of takes
- * the form's default), plus a paste handed in from the start panel.
+ * the form's default), or the player's kept unsaved edit of the song, plus a paste handed in from the start panel.
  */
-function initialEditor(song: Song | undefined, initialPaste: string | undefined, draft: Draft | undefined) {
-  const base = draft ? { ...draft, keyRoot: draft.keyRoot || "C", timeSignature: draft.timeSignature || "4/4" } : formOf(song);
-  if (initialPaste === undefined) return { form: base, paste: null as Paste | null, short: false, note: "", wordsBelow: false };
-  if (!initialPaste.trim()) return { form: base, paste: null as Paste | null, short: false, note: "Paste your sheet into the box.", wordsBelow: false };
+function initialEditor(song: Song | undefined, initialPaste: string | undefined, draft: Draft | undefined, kept?: Form) {
+  const base = kept ?? (draft ? { ...draft, keyRoot: draft.keyRoot || "C", timeSignature: draft.timeSignature || "4/4" } : formOf(song));
+  if (initialPaste === undefined) return { form: base, paste: null as Paste | null, short: false, waiting: false, wordsBelow: false };
+  if (!initialPaste.trim()) return { form: base, paste: null as Paste | null, short: false, waiting: true, wordsBelow: false };
   const pasted = readPaste(initialPaste);
   const existing = base.chart;
   if (!pasted.chart.trim()) {
     const rawPaste: Paste = { raw: initialPaste, before: existing, view: "raw", pasted: { facts: {}, chart: "", leftOut: [] } };
-    return { form: formWithPaste(base, rawPaste, () => false), paste: rawPaste, short: false, note: "", wordsBelow: false };
+    return { form: formWithPaste(base, rawPaste, () => false), paste: rawPaste, short: false, waiting: false, wordsBelow: false };
   }
   const chordsOnlySong = Boolean(song && hasChords(song.body) && !hasLyrics(song.body));
   const pastedSections = parseSheet(pasted.chart).sections;
   const wordsBelow = Boolean(chordsOnlySong && hasLyrics(pastedSections) && !hasChords(pastedSections));
   const next: Paste = { raw: initialPaste, before: wordsBelow ? existing : "", view: CAPO_VIEW, pasted };
-  return { form: formWithPaste(base, next, (field) => base[field].trim() === ""), paste: next, short: true, note: "", wordsBelow };
+  return { form: formWithPaste(base, next, (field) => base[field].trim() === ""), paste: next, short: true, waiting: false, wordsBelow };
 }
 
 /**
@@ -239,6 +258,7 @@ function SongEditor({
   start,
   onSaved,
   initialPaste,
+  owner,
   onTempo,
   onClose,
 }: {
@@ -249,12 +269,23 @@ function SongEditor({
   /** Takes a new song's id in place of opening it. */
   onSaved?: (id: number) => void;
   initialPaste?: string;
+  /** Whose kept unsaved edit of `song` this editor opens on and keeps. A new song keeps none. */
+  owner?: Owner;
   onTempo?: (tempo: number | null) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
-  const ids = { title: useId(), artist: useId(), key: useId(), mode: useId(), time: useId(), chart: useId(), hint: useId(), details: useId() };
-  const [initial] = useState(() => initialEditor(song, initialPaste, start));
+  const ids = { title: useId(), artist: useId(), key: useId(), mode: useId(), time: useId(), chart: useId(), hint: useId(), details: useId(), pasteHere: useId() };
+  const [initial] = useState(() => {
+    const loaded = song ? loadKeptEdit(owner, song.ref) : null;
+    const over = loaded?.kept.over ?? printOf(song && songByRef(songs, song.ref));
+    return { ...initialEditor(song, initialPaste, start, loaded?.kept.form), over, raw: loaded?.raw ?? null };
+  });
+  /** The song as saved when the editor opened, to tell a change from it. */
+  const [saved] = useState(() => {
+    const form = formOf(song);
+    return { form, sections: parseSheet(form.chart).sections };
+  });
   const [form, setForm] = useState(() => initial.form);
   const [short, setShort] = useState(() => initial.short);
   const [wordsBelow, setWordsBelow] = useState(() => initial.wordsBelow);
@@ -266,7 +297,12 @@ function SongEditor({
   const searcher = useMemo(browserSearcher, []);
   const titleRef = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState("");
-  const [pasteNote, setPasteNote] = useState(() => initial.note);
+  /**
+   * How many times Paste a sheet found nothing it could read, while the chart box waits for the player's own paste; 0
+   * when it does not. The box is then the place to paste: a paste there is taken as the sheet.
+   */
+  const [waiting, setWaiting] = useState(() => (initial.waiting ? 1 : 0));
+  const pasteHereRef = useRef<HTMLParagraphElement>(null);
   const [have, setHave] = useState<Song | null>(null);
   const [pasting, setPasting] = useState<Paste | null>(() => initial.paste);
   /** How many pastes the editor has taken. Each one brings the preview into view; a switch of the same paste does not. */
@@ -275,6 +311,11 @@ function SongEditor({
   const chartRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLElement>(null);
   const parsed = useMemo(() => parseSheet(form.chart), [form.chart]);
+  /** A change Save would store, kept on this phone while it lasts. A chart of nothing but spaces is nothing to keep. */
+  const unsaved = Boolean(song) && form.chart.trim() !== "" && changedFrom(saved.form, form, saved.sections, parsed.sections);
+  const keeping = useKeptEdit(owner, song?.ref ?? null, unsaved ? { form, over: initial.over } : null, initial.raw);
+  /** Save found the song saved somewhere else since this edit began, and waits for Replace with mine. */
+  const [savedElsewhere, setSavedElsewhere] = useState(false);
   const tempo = parseBpm(form.bpm);
   const meta: SongMeta = { title: form.title, artist: form.artist, keyRoot: form.keyRoot, keyMode: form.keyMode, tempo, timeSignature: form.timeSignature };
   const guessLength = took && took.title === form.title && took.artist === form.artist ? took.lengthSec : null;
@@ -299,11 +340,20 @@ function SongEditor({
     setLookup({ kind: "idle" });
   };
 
-  useEscape(onClose);
+  /** Cancel, or Escape: the change is thrown away, kept copy and all. The saved song stays as it is. */
+  const cancel = () => {
+    keeping.drop();
+    onClose();
+  };
+
+  useEscape(cancel);
   useEffect(() => searcher.stop, [searcher]);
+  // The place to paste comes on screen, with the cursor in the box, each time Paste a sheet finds nothing.
   useEffect(() => {
-    if (initial.note) chartRef.current?.focus();
-  }, [initial.note]);
+    if (!waiting) return;
+    chartRef.current?.focus({ preventScroll: true });
+    pasteHereRef.current?.scrollIntoView({ block: "center" });
+  }, [waiting]);
   useEffect(() => {
     if (!taken) return;
     previewRef.current?.scrollIntoView({ block: "start" });
@@ -317,6 +367,8 @@ function SongEditor({
     setHave(null);
     // A detail the player is typing stays on the page.
     if (DETAILS.includes(field)) setDetailsWanted(true);
+    // A chart the player writes is no paste: the box stops waiting for one.
+    if (field === "chart") setWaiting(0);
     // Guesses were for the title and artist as they stood. A lookup that never ran keeps its Try again.
     if (field === "title" || field === "artist") {
       searcher.stop();
@@ -334,7 +386,7 @@ function SongEditor({
 
   const show = (next: Paste) => {
     setPasting(next);
-    setPasteNote("");
+    setWaiting(0);
     setProblem("");
     setHave(null);
     setForm((current) => formWithPaste(current, next, open));
@@ -389,9 +441,9 @@ function SongEditor({
       /* No clipboard, or the player said no: the box takes a paste instead. */
     }
     if (text.trim()) return takePaste(text, form.chart);
+    // Never nothing: the box becomes the place to paste, on screen with words that say so.
     setPasting(null);
-    setPasteNote("Paste your sheet into the box.");
-    chartRef.current?.focus();
+    setWaiting((count) => count + 1);
   };
 
   const save = (anyway = false) => {
@@ -413,7 +465,10 @@ function SongEditor({
       window.location.hash = songHref(id, "songs");
       return;
     }
+    // A song saved somewhere else since this edit began is not written over until the player says so.
+    if (!anyway && printOf(storedNow(song.ref)) !== initial.over) return setSavedElsewhere(true);
     if (!replaceOwnSong(song.id, stored(content(song)))) return setProblem(NOT_SAVED);
+    keeping.drop();
     // What Song timing held is now part of the song itself, so it no longer sits over the edit.
     saveSongData(song.ref, {});
     onTempo?.(tempo);
@@ -470,6 +525,11 @@ function SongEditor({
         }}
       >
         <h2 id={titleId}>{short ? (wordsBelow ? "Add words" : "Paste chart") : song ? "Edit song" : "New song"}</h2>
+        {keeping.unkept || (initial.raw !== null && unsaved) ? (
+          <p className="song-editor-hint" role="status">
+            {EDIT_WORDS[keeping.unkept ?? "restored"]}
+          </p>
+        ) : null}
         {short ? (
           pasteSummary
         ) : (
@@ -540,13 +600,19 @@ function SongEditor({
                   Paste a sheet
                 </button>
               </div>
-              {pasteNote ? <p className="song-editor-hint" role="status">{pasteNote}</p> : null}
+              {waiting ? (
+                <p className="song-editor-hint" id={ids.pasteHere} ref={pasteHereRef} role="status">
+                  <strong>Paste your sheet into the box.</strong> The app could not read what you copied. Press Ctrl+V, or touch and hold the box.
+                </p>
+              ) : null}
               {pasteSummary}
               <textarea
                 id={ids.chart}
                 ref={chartRef}
                 className="song-editor-text"
-                aria-describedby={ids.hint}
+                aria-describedby={waiting ? `${ids.pasteHere} ${ids.hint}` : ids.hint}
+                // An accent ring, not only a border: the focus ring the browser draws on the box covers a border.
+                style={waiting ? { borderColor: "var(--accent)", outline: "2px solid var(--accent)" } : undefined}
                 spellCheck={false}
                 autoCapitalize="off"
                 wrap="off"
@@ -557,11 +623,12 @@ function SongEditor({
                 onPaste={(event) => {
                   const text = event.clipboardData.getData("text/plain");
                   const box = event.currentTarget;
-                  // A paste over the whole box takes its place, as a paste into an empty box does.
+                  // A paste over the whole box takes its place, as a paste into an empty box does. While the box waits
+                  // for Paste a sheet, a paste anywhere in it is that sheet, after the chart the box holds.
                   const whole = box.selectionStart === 0 && box.selectionEnd === box.value.length;
-                  if (!text.trim() || (form.chart.trim() && !whole)) return;
+                  if (!text.trim() || (form.chart.trim() && !whole && !waiting)) return;
                   event.preventDefault();
-                  const chart = takePaste(text, "");
+                  const chart = takePaste(text, whole ? "" : form.chart);
                   // The browser's own edit, so Ctrl+Z brings back what the box held. Where insertText is gone, the state above still shows the chart.
                   box.setSelectionRange(0, box.value.length);
                   document.execCommand("insertText", false, chart);
@@ -628,8 +695,16 @@ function SongEditor({
 
         {problem ? <p className="song-editor-problem" role="alert">{problem}</p> : null}
         {have ? <YouHaveIt have={have} onAdd={() => save(true)} /> : null}
+        {savedElsewhere ? (
+          <div className="song-editor-paste-actions song-editor-capo" role="alert">
+            <span className="song-editor-problem">{EDIT_WORDS.changed}</span>
+            <button type="button" onClick={() => save(true)}>
+              Replace with mine
+            </button>
+          </div>
+        ) : null}
         <div className="song-data-actions">
-          <button type="button" onClick={onClose}>
+          <button type="button" onClick={cancel}>
             Cancel
           </button>
           {short ? (
@@ -642,6 +717,44 @@ function SongEditor({
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/**
+ * On the song page: the player left Edit, by a reload or another page, with a change kept on this phone and not saved.
+ * Its `bottom` is in song-editor.css `.kept-note`, which lifts it above Scroll speed while Scroll is on.
+ */
+const KEPT_NOTE: CSSProperties = {
+  position: "fixed",
+  left: 12,
+  right: 12,
+  zIndex: 20,
+  display: "grid",
+  gap: 8,
+  maxWidth: 560,
+  margin: "0 auto",
+  padding: 12,
+  boxSizing: "border-box",
+  border: "var(--control-border)",
+  borderRadius: 14,
+  background: "var(--surface-2)",
+  color: "var(--text)",
+  boxShadow: "0 4px 16px var(--shadow)",
+};
+
+function KeptNote({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => void }) {
+  return (
+    <div role="status" className="kept-note" style={KEPT_NOTE}>
+      <p style={{ margin: 0, fontSize: 15, overflowWrap: "anywhere" }}>{EDIT_WORDS.kept}</p>
+      <div className="song-editor-paste-actions">
+        <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={onKeep}>
+          Keep editing
+        </button>
+        <button type="button" onClick={onDiscard}>
+          Discard changes
+        </button>
+      </div>
     </div>
   );
 }

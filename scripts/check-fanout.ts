@@ -411,8 +411,9 @@ async function pureChecks() {
       assert.equal(race.lee.sync.refused().at(-1)?.refused, "ended", `the room refused Lee's op (${js(race.lee.sync.refused())})`);
       bothEnded(race);
     });
-    await check("pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over", () => {
-      const wifi = fakeLink("wifi");
+    /** Lee, cut off at epoch 0, ends his own copy while Fran follows Sam's epoch-1 take-over, over one peer route. */
+    const cutOffEnd = (route: "wifi" | "internet") => {
+      const wifi = fakeLink(route);
       const lee = phone("lee", [wifi]);
       const fran = phone("fran", [wifi]);
       lee.sync.start(base());
@@ -427,6 +428,12 @@ async function pureChecks() {
       assert.equal(lee.sync.state()?.status, "ended");
       assert.equal(`${fran.sync.state()?.status} epoch ${fran.sync.state()?.epoch} leader ${fran.sync.state()?.leader}`, "live epoch 1 leader sam", "Fran stays with Sam's live gig");
       assert.equal(fran.sync.heard().at(-1)?.result, "old-epoch", "Fran drops Lee's ended copy as old-epoch");
+    };
+    await check("pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over", () => {
+      cutOffEnd("wifi");
+    });
+    await check("pure t951u: a cut-off epoch-0 leader's own End over the internet does not end a follower of the backup's take-over", () => {
+      cutOffEnd("internet");
     });
     await check("pure t951u: Sam, the backup, takes over while his room socket is down, Lee and Fran follow on Wi-Fi, the admin ends: all three end", () => {
       const wifi = fakeLink("wifi");
@@ -471,6 +478,191 @@ async function pureChecks() {
       sam.room.sent.length = 0;
       assert.deepEqual(sam.sync.tap(op(sam.sync.state()!, { kind: "goTo", key: "b" })), { ok: false, refused: "ended" }, "Sam's next tap is refused ended");
       assert.equal(wifi.sent.length + sentKinds(sam.room.sent, "gig-op").length, 0, "Sam sends nothing more");
+    });
+
+    // t951u P2-1, the reviewer's seeded "gig ends mid-change" property (PR #155 verify, end-fuzz.mjs) as a project case.
+    // Four phones on the real gigSync, the real room-relay on a stand-in gigs row. Each pair of phones gets one peer
+    // route, Wi-Fi or internet, picked per run; every link is a FIFO (a data channel is ordered). Room sockets drop and
+    // come back with hello, the room serves sends in random order, the admin, the backup and whoever leads their own
+    // copy tap take-overs and Ends. After a full drain every phone must hold what the room holds: ended if the room's
+    // gig ended, live if it did not. And the room's word that the gig ended must end a live phone on the spot.
+    const FUZZ_SEED = 155;
+    const FUZZ_RUNS = 1000;
+    const FUZZ_NAMES = ["lee", "sam", "fran", "gus"];
+    const fuzzRng = (seed: number) => {
+      let s = seed >>> 0 || 1;
+      return () => {
+        s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0;
+        s ^= s + Math.imul(s ^ (s >>> 7), 61 | s);
+        return ((s ^ (s >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    type FuzzPhone = { me: string; room: ReturnType<typeof fuzzSocket>; sync: ReturnType<typeof F.gigSync> };
+    function fuzzSocket() {
+      const listeners = new Set<(message: Message) => void>();
+      const socket = {
+        state: "open" as "open" | "down",
+        toRoom: [] as Message[],
+        fromRoom: [] as Message[],
+        listeners,
+        send(message: Message) {
+          if (socket.state !== "open") return false;
+          socket.toRoom.push(message);
+          return true;
+        },
+        listen(cb: (message: Message) => void) {
+          listeners.add(cb);
+          return () => listeners.delete(cb);
+        },
+      };
+      return socket;
+    }
+    /** One seeded run. `roomEnd` puts the End route at a random step; otherwise only the phones' own Ends can end it. */
+    function endFuzz(seed: number, roomEnd: boolean) {
+      const r = fuzzRng(seed);
+      const pick = <T,>(list: T[]) => list[Math.floor(r() * list.length)];
+      const at = { now: 10_000 };
+      const fuzzPlan = { ...plan, gigId: "gig-fuzz", lineup: FUZZ_NAMES };
+      const row = { leader: "lee", lineup: js(FUZZ_NAMES), status: "planned", state: js(F.startGig({ ...fuzzPlan, now: band(at.now) })) };
+      const opIds = new Set<unknown>();
+      const sql = {
+        exec(query: string, ...args: unknown[]) {
+          if (/^SELECT leader/.test(query)) return { toArray: () => [row] };
+          if (/^SELECT 1 FROM gig_ops/.test(query)) return { toArray: () => (opIds.has(args[1]) ? [1] : []) };
+          if (/^INSERT INTO gig_ops/.test(query)) opIds.add(args[1]);
+          if (/^UPDATE gigs SET state = \?/.test(query)) row.state = args[0] as string;
+          return { toArray: () => [] };
+        },
+      };
+      // queue[a][b] is the FIFO from a to b, hears[`${b}<${a}`] is what b hears from a, on the pair's one route.
+      const queue: Record<string, Record<string, Message[]>> = {};
+      const hears: Record<string, Set<(message: unknown) => void>> = {};
+      const routes: Record<string, "wifi" | "internet"> = {};
+      const ends: Record<string, unknown[]> = {};
+      for (const a of FUZZ_NAMES) [queue[a], ends[a]] = [{}, []];
+      FUZZ_NAMES.forEach((a, i) => FUZZ_NAMES.slice(i + 1).forEach((b) => (routes[`${a}|${b}`] = routes[`${b}|${a}`] = pick(["wifi", "internet"]))));
+      for (const a of FUZZ_NAMES)
+        for (const b of FUZZ_NAMES) {
+          if (a === b) continue;
+          queue[a][b] = [];
+          const heard = (hears[`${a}<${b}`] = new Set());
+          ends[a].push({ route: routes[`${a}|${b}`], state: "open", reason: null, send: (m: Message) => queue[a][b].push(m), onMessage: (cb: (message: unknown) => void) => (heard.add(cb), () => heard.delete(cb)), ping: () => Promise.reject(new Error("no ping in the property")), close() {} });
+        }
+      const phones: FuzzPhone[] = FUZZ_NAMES.map((me) => {
+        const room = fuzzSocket();
+        const sync = F.gigSync({ me, gigId: fuzzPlan.gigId, room: room as never, links: () => ends[me] as never, bandNow: () => band(at.now), lead: () => LEAD, onChange: () => {} });
+        sync.relink();
+        return { me, room, sync };
+      });
+      const late: string[] = [];
+      const deliverRoom = (p: FuzzPhone) => {
+        const message = p.room.fromRoom.shift();
+        if (!message || p.room.state !== "open") return;
+        const was = p.sync.state()?.status;
+        for (const cb of [...p.room.listeners]) cb(message);
+        const says = (message.kind === "gig-state" && (message.state as GigState | null)?.status === "ended") || (message.kind === "gig-refused" && message.refused === "ended");
+        if (says && was === "live" && p.sync.state()?.status !== "ended") late.push(`${p.me} stayed live on the room's ${message.kind}`);
+      };
+      const toOpen = (message: Message) => phones.forEach((p) => p.room.state === "open" && p.room.fromRoom.push(message));
+      const serveOne = (p: FuzzPhone) => {
+        const message = p.room.toRoom.shift();
+        if (!message) return;
+        if (message.kind === "gig-state") return void p.room.fromRoom.push(gigRelay.copy(sql as never, fuzzPlan.gigId) as Message);
+        if (message.kind !== "gig-op" && message.kind !== "gig-start") return;
+        const taken = gigRelay.take(sql as never, fuzzPlan.gigId, p.me, message as never, at.now);
+        if (taken.stored) toOpen(taken.copy as Message);
+        else p.room.fromRoom.push({ kind: "gig-refused", opId: (message.op as Op | undefined)?.opId ?? null, refused: taken.refused });
+      };
+      const peerOne = (a: string, b: string) => {
+        const message = queue[a][b].shift();
+        if (message) for (const cb of [...hears[`${b}<${a}`]]) cb(message);
+      };
+      const up = (p: FuzzPhone) => {
+        if (p.room.state === "open") return;
+        p.room.state = "open";
+        p.room.fromRoom.length = 0;
+        p.room.fromRoom.push({ kind: "hello" });
+      };
+      const down = (p: FuzzPhone) => {
+        p.room.state = "down";
+        p.room.fromRoom.length = 0;
+      };
+      let made = 0;
+      const tap = (p: FuzzPhone, body: Body) => {
+        const s = p.sync.state();
+        if (s) p.sync.tap({ ...body, opId: `fuzz-${seed}-${(made += 1)}`, epoch: s.epoch } as Op);
+      };
+      phones.forEach((p) => p.room.fromRoom.push({ kind: "hello" }));
+      const steps = 20 + Math.floor(r() * 60);
+      const endAt = roomEnd ? Math.floor(r() * steps) : -1;
+      for (let i = 0; i < steps; i += 1) {
+        at.now += 50 + Math.floor(r() * 400);
+        if (i === endAt) {
+          row.status = "ended";
+          const ended = gigRelay.end(sql as never, fuzzPlan.gigId);
+          if (ended) toOpen(ended as Message);
+        }
+        const x = r();
+        const p = pick(phones);
+        if (x < 0.22) tap(p, pick<Body>([{ kind: "goTo", key: pick(fuzzPlan.order) }, { kind: "section", index: Math.floor(r() * 5) }]));
+        else if (x < 0.27) tap(pick(phones.filter((o) => o.me === fuzzPlan.admin || o.me === fuzzPlan.backup)), { kind: "takeOver" });
+        else if (x < 0.3) {
+          const leading = phones.filter((o) => o.sync.state()?.leader === o.me);
+          if (leading.length) tap(pick(leading), { kind: "end" });
+        } else if (x < 0.37) (p.room.state === "open" ? down : up)(p);
+        else if (x < 0.55) serveOne(p);
+        else if (x < 0.72) deliverRoom(p);
+        else peerOne(p.me, pick(phones.filter((o) => o !== p)).me);
+      }
+      // The drain: every socket comes back, then everything in flight is delivered until nothing moves.
+      phones.forEach(up);
+      let quiet = false;
+      for (let round = 0; round < 500 && !quiet; round += 1) {
+        quiet = true;
+        for (const p of phones) {
+          if (p.room.toRoom.length) {
+            serveOne(p);
+            quiet = false;
+          }
+          if (p.room.fromRoom.length) {
+            deliverRoom(p);
+            quiet = false;
+          }
+          for (const b of FUZZ_NAMES) {
+            if (b === p.me || !queue[p.me][b].length) continue;
+            peerOne(p.me, b);
+            quiet = false;
+          }
+        }
+      }
+      const held = JSON.parse(row.state) as GigState;
+      const roomEnded = row.status === "ended" || held.status === "ended";
+      const said = (s: GigState | null) => `${s?.status} epoch ${s?.epoch} rev ${s?.rev} leader ${s?.leader}`;
+      const wrong = phones.filter((p) => (p.sync.state()?.status === "ended") !== roomEnded);
+      const where = FUZZ_NAMES.flatMap((a, i) => FUZZ_NAMES.slice(i + 1).map((b) => `${a}-${b} ${routes[`${a}|${b}`]}`)).join(", ");
+      const why = wrong.length || late.length || !quiet ? `seed ${seed}: room ${said(held)}; ${phones.map((p) => `${p.me} ${said(p.sync.state())}`).join("; ")}; ${late.join("; ") || "no late End"}; ${quiet ? "drained" : "never drained"}; routes ${where}` : null;
+      return { roomEnded, why, routes: Object.values(routes) };
+    }
+    function fuzzCase(roomEnd: boolean) {
+      const failed: string[] = [];
+      const seen = { wifi: 0, internet: 0, roomEnded: 0 };
+      for (let i = 0; i < FUZZ_RUNS; i += 1) {
+        const run = endFuzz(FUZZ_SEED * 1_000_003 + i, roomEnd);
+        if (run.why) failed.push(run.why);
+        if (run.roomEnded) seen.roomEnded += 1;
+        for (const route of run.routes) seen[route] += 1;
+      }
+      assert.ok(seen.wifi > 0 && seen.internet > 0, `both peer routes were played (${js(seen)})`);
+      assert.equal(failed.length, 0, `${failed.length} of ${FUZZ_RUNS} seeded runs (seed ${FUZZ_SEED}) broke the property; first: ${failed.slice(0, 3).join(" | ")}`);
+      return seen;
+    }
+    await check(`pure t951u property: the gig ends in the room mid-change, ${FUZZ_RUNS} seeded runs over random Wi-Fi and internet routes: after the drain every phone is ended`, () => {
+      const seen = fuzzCase(true);
+      assert.equal(seen.roomEnded, FUZZ_RUNS, "the room ended the gig in every run");
+    });
+    await check(`pure t951u property: no End from the room, only the phones' own, ${FUZZ_RUNS} seeded runs over random Wi-Fi and internet routes: no follower of a live leader ends`, () => {
+      const seen = fuzzCase(false);
+      assert.ok(seen.roomEnded < FUZZ_RUNS, `the room kept the gig live in some runs (${js(seen)})`);
     });
   } finally {
     globalThis.setTimeout = realTimeout;

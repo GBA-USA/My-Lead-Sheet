@@ -112,13 +112,16 @@ async function drill() {
   let leaderSent = 0;
   let refused = 0;
   let sentRev = 0;
+  let answering = true;
+  let unanswered = 0;
   const send = (msg) => {
     leaderSent++;
     leader.send(JSON.stringify(msg));
   };
   leader.onmessage = ({ data }) => {
     const msg = JSON.parse(data);
-    if (msg.k === "ping") send({ k: "pong", to: msg.from, t0: msg.t0, band: now() + BAND_OFFSET_MS });
+    if (msg.k === "ping" && answering) send({ k: "pong", to: msg.from, t0: msg.t0, band: now() + BAND_OFFSET_MS });
+    else if (msg.k === "ping") unanswered++;
     else if (msg.k === "refused") refused++;
   };
 
@@ -163,6 +166,8 @@ async function drill() {
   const rejoined = await rejoin;
   await Promise.race([rejoined.joinedPromise, sleep(REJOIN_TARGET_MS * 3)]);
   await sleep(1500);
+  answering = false;
+  await sleep(1500);
   const stats = await (await fetch(new URL(`/room/${room}/stats`, base))).json();
   for (const run of runs) run.child.kill("SIGTERM");
   leader.close();
@@ -190,7 +195,8 @@ async function drill() {
   expect(spreadP95 <= SPREAD_TARGET_MS, `relayed-ping spread p95 ${round2(spreadP95)} ms <= ${SPREAD_TARGET_MS}`);
 
   const inbound = stats.leader + stats.follower;
-  const inboundPerPing = inbound > changes && stats.follower ? (inbound - changes) / stats.follower : 2;
+  const answeredPings = stats.follower - unanswered;
+  const inboundPerPing = inbound > changes && answeredPings > 0 ? (inbound - changes - unanswered) / answeredPings : 2;
   const pingsPerGig = GIG.followers * ((GIG.hours * 3600) / GIG.pingEveryS + GIG.burst);
   const gigRequests = 1 + GIG.followers + (GIG.changes + pingsPerGig * inboundPerPing) / WS_MESSAGES_PER_REQUEST;
   const gigGbS = GIG.hours * 3600 * GB_PER_DO;

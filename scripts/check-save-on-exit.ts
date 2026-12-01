@@ -928,6 +928,31 @@ try {
     await answer("Don't save");
   });
 
+  await test("X6c two changed songs: A changed, then B changed, then the list asks about B only; A keeps its change and asks when next left", async () => {
+    await freshPhone();
+    await openSong(TRAIN);
+    await keyUp();
+    const movedTrain = await keyName();
+    await openSong(KETTLE);
+    const first = await asked("the move to the second song");
+    expect(first.title === TRAIN_TITLE, `over the second song the question names ${js(first.title)}`);
+    await tapOutside();
+    expect((await dialogs()) === 0, `after the tap outside ${await dialogs()} dialogs are open`);
+    await keyUp();
+    await back();
+    const second = await asked("Back from the second song");
+    expect((await dialogs()) === 1 && second.title === KETTLE_TITLE, `Back from the second song shows ${await dialogs()} dialogs naming ${js(second.title)}`);
+    expect((await stored(DRAFT(TRAIN))) !== null, "the first song's change is gone while the second song is asked about");
+    await answer("Don't save");
+    expect((await stored(DRAFT(KETTLE))) === null && (await stored(DRAFT(TRAIN))) !== null, `after Don't save the drafts are ${js(await keysLike("leadSheetsSongDraft"))}`);
+    await openSong(TRAIN);
+    expect((await keyName()) === movedTrain, `the first song opens in ${await keyName()}, not ${movedTrain}`);
+    await back();
+    const third = await asked("Back from the first song");
+    expect((await dialogs()) === 1 && third.title === TRAIN_TITLE, `Back from the first song shows ${await dialogs()} dialogs naming ${js(third.title)}`);
+    await answer("Don't save");
+  });
+
   await test("X21 drafts key full: a change the phone cannot store as a draft still asks on Back, survives a tap outside, and Save keeps it", async () => {
     await freshPhone();
     await evaluate(FULL_FOR_DRAFTS);

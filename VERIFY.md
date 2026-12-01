@@ -1,3 +1,72 @@
+# VERIFY: leader-drawer, self-check pass 3 (s4 escalated retry, head e3b5086), base origin/mls-int-20261113 f5007f4
+
+Self-check by the cook, not a fresh judge. No code or test changed.
+- Lock is closed as a decision, not an open finding. It is this phone's own state, as in C22 (da2ce97). `gig-state.ts` has
+  never had a lock op, and the brief forbids adding one. Proven: the handle stays when locked; the locked drawer has only
+  Count in, Stop and Hold to unlock; countIn and stop still go out; a tap does not unlock, a 0.5 s hold does. Details are in REPORT.md under s4.
+- Three rounds on e3b5086: build and the seven named checks, 24 of 24 `exit=0`. The 360 px screenshots were remade and looked at:
+  closed shows only the small chevron over Scroll; open is the three-row drawer, 153 px.
+
+Open P0–P2: none.
+
+VERDICT: PASS (self-check)
+
+# VERIFY: leader-drawer, self-check pass 2 (escalated retry, head 2e53a67), base origin/mls-int-20261113 660b874
+
+Self-check by the cook, not a fresh judge. This pass covers what pass 1 left open: Impeccable.
+
+- Impeccable ran from a worktree-local install (`.agent/`, self-ignored, telemetry off): context, init (PRODUCT.md,
+  inferred), document (DESIGN.md), craft floor read, critique, then detect. Before: 1 finding (side-tab,
+  `.stage-chip::after`). After 2e53a67: 0 findings on stage-bar.tsx, stage.css and gig-corners.css, and 0 with `--changed`.
+- The craft floor's glyph-as-icon refusal: the drawer's ••• and the Order arrows are now drawn SVGs. Three new
+  check:leader-drawer cases were red on 1b4f70b (3 FAIL) and are green on 2e53a67 (218 ok, 0 FAIL).
+- No op, timing, height or layout change: the per-width numbers are the same as in pass 1 (chart 76.2–81.1% closed,
+  drawer 153 px = 16.4–20.7% open, handle 0 px off centre, pairs 8 px above the bar).
+- Files vs base: src/stage-bar.tsx, src/stage.css, scripts/check-leader-drawer.ts, package.json (one line), REPORT.md,
+  VERIFY.md. PRODUCT.md and DESIGN.md sit in the self-ignored `.agent/`; plain `git status --porcelain` is empty.
+- Build and the seven named checks: three rounds on 2e53a67, all exit 0 (table in REPORT.md "Proof").
+
+Open P0–P2: none.
+
+P3 (leftover): the detector's page-level rules did not run (no URL scan, by the brief); Impeccable ran after the build,
+not before it; plus the pass 1 P3 list below, minus "Impeccable did not run".
+
+VERDICT: PASS (self-check)
+
+# VERIFY: leader-drawer, self-check pass 1 (head 8da764b), base origin/mls-int-20261113 660b874
+
+Self-check by the cook, not a fresh judge. P0 to P2 are searched for; P3 is noted as leftover risk. Browser: headless
+Microsoft Edge (Chromium), `CHROME` pointed at msedge.exe on this laptop.
+
+- Closed room: check:band-chart-room unchanged and green (chart 76.2/79.1/80.8/81.1%, bar 81 px against 81 px base, no
+  `.stage-sections`/`.stage-click`/`.stage-tools`, pairs 8 px above the bar). The handle is outside the bar's box, on a
+  zero-height layer, so the bar is not taller.
+- Closed handle: centred on the bar (0 px off), 4 px above it, over Scroll, between the pairs at all four widths. Never
+  opens by itself: checked after boot, after Scroll on and after Next.
+- Open: 153 px (16.4–20.7%), all 15 controls reachable at ≥ 44 px (`elementFromPoint` at each centre after a
+  scrollIntoView), bar and pairs unmoved. The Order panel open is still under 40%.
+- Gestures: tap open/close, real CDP touch swipe up/down, Escape, at every width with Scroll off and on.
+- Ops through `send()` → `apply()`: section, countIn, tempo ±, stop, undo, reorder, setBackup, handOff from the
+  leader's drawer; takeOver from the admin's •••. Each is seen leaving the room and raising Sam's rev. A tap on a hold
+  control sends nothing.
+- Lock: handle stays, open and closed; the locked drawer has only Count in, Stop, Hold to unlock, and no Undo. Count
+  in and Stop still send. A tap does not unlock; a hold does.
+- Neighbours: check:stage (the leader's closed bar has no •••, admin/member/backup rows), check:stage-selectors (no
+  `data-stage="section"` rendered; chips use `data-stage-section`), check:gig-corners, check:phone-layout,
+  check:portable (two owner-name comments in stage.css caught on round 0 and fixed before commit), check:one-copy,
+  `npm run build`.
+- Files: src/stage-bar.tsx, src/stage.css, scripts/check-leader-drawer.ts, package.json (one script line), REPORT.md,
+  VERIFY.md. No App.tsx, gig-state.ts, gig-live.* or gig-corners.css change.
+
+Open P0–P2: none.
+
+P3 (leftover, not blocking): Prev and Next on the slim bar stay taps while locked; with the drawer closed a note still
+grows the bar and lifts the handle and pairs (post-revert behaviour); swipe is on the handle only; Escape is
+document-wide; the Order list's end arrows are disabled (C22); Impeccable did not run (no worktree install, and the path
+jail blocked the shared copy).
+
+VERDICT: PASS (self-check)
+
 # VERIFY: paste-title-fallback, s2 fresh session, Nov 30 2026 3:55 AM ET (code head 87200d4, int tip still 660b874)
 
 No P0, P1 or P2 is open. No code or test changed. Three more rounds, all 18 `q:` lines exit=0: build; check:song-paste 86 ok, 0 FAIL, with R8 R11s R12s R18 R18s R19 R19s R20s R21s ok each round; check:new-song 36 ok; check:song-import 61 ok (perf 1 237.06 KB, perf 2 1872/1964/1872 ms); check:portable; check:one-copy 33 ok. Red on the base re-run in-tree (base reader and editor, this head's check): exit=1, ok=81, FAIL=5, exactly R18, R18s, R19s, R20s and R21s; then restored, `git diff --quiet HEAD` exit 0. Logs: run tool-logs `s3r1-*`, `s3r2-*`, `s3r3-*`, `s3-red-base-song-paste`.

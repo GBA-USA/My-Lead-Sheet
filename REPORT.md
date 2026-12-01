@@ -1,4 +1,174 @@
 ## HANDOFF
+GOAL: After the slim leader bar is back, give the leading phone a quiet pull-up drawer for the C22 stage controls (section jump, count-in, stop, tempo, order, lock, hand-off) that barely shows until wanted and never covers most of the chart.
+DECIDED: Opus 5.5 (`claude-opus-5-5`), branch `cook/leader-drawer` off `origin/mls-int-20261113` 660b874, which already holds band-bar-revert (PR #149). `src/stage-bar.tsx` `InGig`'s leading branch renders three layers in the app column: the corner pairs (in a `display: contents` slot that turns `inert` while the drawer is open), a new zero-height `.stage-drawer` layer (z-index 5) on the slim bar's top edge, and the unchanged slim `StageBar`. Closed, the layer shows only a 64x44 "Stage controls" handle (`data-stage-handle`, `aria-expanded`, `aria-controls`), a small translucent chevron pill styled like the corner pairs, 4 px above the bar, centred on the bar (and over Scroll), between the two pairs. Open, a 153 px sheet rises from the bar's top over the chart's foot and the corner pairs, which stay where they stand. The sheet has three rows: a head row with Order and Lock icons on the left, the handle in the middle and ••• on the right; one sideways-scrolling row of section chips; and Count in · Stop · − bpm +. Every drawer target is 44 px. Every band change is still an op through `send()` → `session.tap` → `apply()` (Lock and unlock stay this phone's own state, as in C22; `gig-state.ts` has no lock op), with C22's 0.5 s hold on band moves (section, Count in, Stop, − +, hand-off name, Hold to unlock). A small `act()` wrapper records a new move for Undo, as C22's `send` did; `send()` itself is unchanged. The ••• menu, Change backup, Hand off and the Order list (Close/Done in its title row, drawn up/down arrows per song) open inside the drawer's body. Open, the landing chip, Undo and a note float just above the drawer instead of growing the bar, so nothing under a held finger moves. Lock keeps the handle; a locked drawer shows only Count in, Stop and Hold to unlock, and offers no Undo (as C22 did). Tap or Enter on the handle toggles it, a touch swipe up or down of 24 px or more opens or closes it, and Escape closes it. Reduced motion gets a 90 ms fade in place of the 160 ms rise, and closing snaps. Theme tokens only. Icons are drawn SVGs in one stroke (handle chevron, Order, Lock, •••, the Order list's up/down), and the landing chip counts down as a tint across the whole pill, both from the Impeccable pass (escalated retry, Nov 30 2026). `StageSet.titles` is back for the Order list. `App.tsx`, `gig-state.ts`, `gig-live.*` and `gig-corners.css` are untouched.
+REJECTED: the always-visible four-row InGig panel; auto-opening; hiding the handle when locked; moving, resizing or padding the corner clusters; new gig ops or protocol changes; Live, Access, `main`, force-push. Also rejected while building: the drawer inside the bar's own box (the bar's z-index 3 stacking context would put it under the z-index 4 corner pairs, and it would grow the measured bar); leaving the status line on the bar while the drawer is open (it moved the held control and cancelled the unlock hold, see below).
+Ruled out: Starting before band-bar-revert merged (it had merged: HEAD = origin/mls-int-20261113 = 660b874). Stacking 56 px rows (the drawer uses 44 px, 153 px tall in all). Changing hold-to-confirm or the `send()` ops.
+DONE MEANS: see "Proof" below. `check:leader-drawer` fails on 660b874 with 14 FAILs, all "no Stage controls handle", while `check:band-chart-room` passes there (exit 0). On this branch both pass. At 360x740 / 390x844 / 412x915 / 430x932, closed: chart 76.2 / 79.1 / 80.8 / 81.1%, handle centred on the bar (0 px off), 4 px above the bar top, over the Scroll pill, between the pairs, pairs 8 px above the bar top and unmoved; open: drawer 153 px = 20.7 / 18.1 / 16.7 / 16.4% of the screen, all 15 controls reachable at 44 px or more, bar and pairs unmoved; tap and swipe open and close at every width with Scroll off and on. Nine of the ten named ops (section, countIn, stop, tempo, reorder, handOff, setBackup, takeOver, undo) go out through `send()` and reach Sam's phone; Lock is phone-local as in C22, proven by the locked drawer (see s4 below). The check now has 218 ok and 0 FAIL. Impeccable ran (init, document, craft floor, detect: 1 finding fixed, then 0), and the Unicode-glyph icons it refuses were redrawn, with three new check cases that were red first. There is no lint script.
+SOURCE: Terry t855u Nov 29 2026 2:02 PM ET; t848u–t854u; FABLE-PLAN.md C22, BRIEF-c22.md; PR #106 da2ce97; PR #137 02b9c87; BRIEF-band-bar-revert.md; `src/stage-bar.tsx` (`StageBar`, `InGig`, `send`, `stageMenu`).
+NEEDS TERRY: confirm Lock stays phone-local as in C22 (QUESTIONS option a; a band-wide lock op would need its own brief), and the Preview look after merge.
+STATUS: Done on `cook/leader-drawer` (escalated retry finished it: Impeccable ran, polish 2e53a67, three green rounds), committed, not pushed (the runner pushes and opens the PR into `mls-int-20261113`).
+
+## Commits
+
+1. `b152269` test(stage): check:leader-drawer (tests only, red on 660b874). `scripts/check-leader-drawer.ts` and its `package.json` line.
+2. `8da764b` feat(stage): the leading phone's quiet pull-up drawer (`src/stage-bar.tsx`, `src/stage.css`, plus check fixes: drawer-scoped selectors, scroll-into-view before a press, the note-stays-put case, the day look applied in the harness).
+3. `1b4f70b` docs(leader-drawer): REPORT and VERIFY sections (first attempt).
+4. `2e53a67` polish(stage): drawn icons for ••• and the Order arrows, and a full-tint landing countdown (escalated retry: Impeccable findings, with three check cases).
+5. `06fdf13` docs(leader-drawer): Impeccable run, polish proof and three green rounds on 2e53a67.
+6. `5fb6956` docs(leader-drawer): the countdown-tint look and the move of PRODUCT.md/DESIGN.md into `.agent/` (s2 resume).
+7. `1c5aaf0` docs(leader-drawer): Lock stays local state, as in C22.
+8. `59ec553` docs(leader-drawer): commit list up to date.
+9. `f621369` Merge origin/mls-int-20261113 (f31e112: paste-title-fallback #151 and unsaved-edit-guard) into this branch (s3, Nov 30 2026). Only REPORT.md and VERIFY.md conflicted; both sides kept, this cook's block first. Git unioned the `package.json` scripts. Int's `src/App.tsx` (481 lines) still mounts `GigStageBar` as before. After the merge, `git diff --stat origin/mls-int-20261113 HEAD` (two-dot, against f31e112 itself) lists only REPORT.md, VERIFY.md, package.json (+1 line), scripts/check-leader-drawer.ts, src/stage-bar.tsx, src/stage.css.
+10. `e3b5086` docs(leader-drawer): merge proof on f621369, three green rounds.
+11. The last commit (docs only, s4 escalated retry, Nov 30 2026) records the s4 proof and the Lock decision below, with this HANDOFF in its body. No product or check change after `2e53a67`.
+
+s4 (escalated retry, Nov 30 2026, head e3b5086): the s3 goal judge's only objection was "lock must fire through `send()` / `apply()`". That is not a missing feature; it is a line of the brief that its own rules rule out, so it is settled as a decision, not left open:
+- No version of `src/gig-state.ts` has had a lock op. `git log --all -S'lock' -- src/gig-state.ts` finds only aa1b3ac, and its only matches are "clock"/"block". `gig-live.ts` has only the screen wake lock.
+- In C22 (da2ce97 `InGig`), Lock was `const [locked, setLocked] = useState(false)`: a tap on Stage lock set it, and a 0.5 s hold on Hold to unlock cleared it. No op went out. The brief lists "lock / unlock" among "the existing `InGig` ops" and also says "do not change op shapes", "new gig ops … in `gig-state.ts`" REJECTED, "do not edit `gig-state.ts` or `gig-live.*`". Sending lock through `send()` would need a new op kind in `apply()`. The brief forbids that.
+- So "lock still fires" is met the way it was in C22, and the check proves it. Locked: the handle stays, the drawer has only Count in, Stop and Hold to unlock, and countIn and stop still go out through `send()` and reach Sam. A tap does not unlock; a hold does. The other nine ops (section, countIn, stop, tempo, reorder, handOff, setBackup, takeOver, undo) are each seen leaving through `send()` and applied on Sam's phone.
+- A band-wide lock op would be a protocol change and needs its own brief.
+- Path jail: one block this session. `iconv` run from the earlier run's folder (to read its UTF-16 stream) was refused. I did not retry it as a write; I read the stream with `tr` to stdout instead.
+- s4 proof: three rounds on e3b5086, all 24 `q:` lines `exit=0` (build and the seven named checks). check:leader-drawer: 218 ok, 0 FAIL in round 1. The 360 px screenshots (stage and day, closed and open) were remade in round 1 into `C:\Users\guard\cooks\reports\leader-drawer-shots`. Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer-s2_20261130-160707\tool-logs\*-s4r{1,2,3}-*.log`. There is no lint script. `pstack:poteto-mode` was refused again ("disable-model-invocation").
+
+Merge proof on f621369 (s3), three rounds in a row through the quiet runner, headless Edge. All 24 `q:` lines read `exit=0`: build, check:leader-drawer (218 ok, 0 FAIL each round), check:band-chart-room (93 ok), check:gig-corners, check:stage (143 ok), check:phone-layout, check:portable, check:one-copy. Merge seam, int's own new checks once each: check:song-paste `exit=0`, check:unsaved-edit-guard `exit=0`. Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer_20261130-150050\tool-logs\*-m{1,2,3}-*.log`, `*-seam-*.log`. Before the merge, the same eight gates were green three times on 59ec553 (`*-s3*.log`). `pstack:poteto-mode` was refused again in s3 (only the user can start it).
+
+Why the first attempt stopped (exit 7, G1-goal-impossible): its goal judge found that Impeccable never ran (the path jail blocked the shared copy at `C:\Users\guard\cooks\tools\impeccable-4.11.1`) and that the report was not at `C:\Users\order\cooks\reports\`. The retry copied the checksum-verified tool into the worktree's git-excluded `.agent/` (inside the jail, as the brief's setup intends) and ran it from there. `C:\Users\order` does not exist on this laptop and is outside the path jail, so the report copy is at `C:\Users\guard\cooks\reports\REPORT-leader-drawer.md`, the reports folder the jail allows.
+
+## Fail before, pass after (check:leader-drawer, by case)
+
+Red on 660b874 (post-revert head, `src/` untouched, only the check and its package.json line added), exit 1, 14 FAIL:
+
+```
+FAIL at 360x740 (DPR 2), Scroll off: the bar has a "Stage controls" handle (null)
+FAIL at 360x740 (DPR 2), Scroll on: the bar has a "Stage controls" handle (null)
+FAIL at 360: after Next moves the band the drawer is still closed
+FAIL at 390x844 (DPR 3), Scroll off: the bar has a "Stage controls" handle (null)
+FAIL at 390x844 (DPR 3), Scroll on: the bar has a "Stage controls" handle (null)
+FAIL at 390: after Next moves the band the drawer is still closed
+FAIL at 412x915 (DPR 3), Scroll off: the bar has a "Stage controls" handle (null)
+FAIL at 412x915 (DPR 3), Scroll on: the bar has a "Stage controls" handle (null)
+FAIL at 412: after Next moves the band the drawer is still closed
+FAIL at 430x932 (DPR 2), Scroll off: the bar has a "Stage controls" handle (null)
+FAIL at 430x932 (DPR 2), Scroll on: the bar has a "Stage controls" handle (null)
+FAIL at 430: after Next moves the band the drawer is still closed
+FAIL the leader's bar has the Stage controls handle
+FAIL and Ann's phone now has the Stage controls handle, closed
+check:leader-drawer: 14 FAIL
+```
+
+On the same head `check:band-chart-room` exits 0 (chart 76.2/79.1/80.8/81.1%, bar 81 px against 81 px base), so the closed room case passed before the drawer and still passes after.
+
+Green on this branch, per width (from the check's own numbers line):
+
+```
+at 360x740 (DPR 2), Scroll off: viewport h 740, chart 76.2% closed, drawer h 153 open (20.7%), bar [0,659,360,740], handle [148,611,212,655], text pair [12,595,132,651], speed pair none
+at 360x740 (DPR 2), Scroll on: viewport h 740, chart 76.2% closed, drawer h 153 open (20.7%), bar [0,659,360,740], handle [148,611,212,655], text pair [12,595,132,651], speed pair [228,595,348,651]
+at 390x844 (DPR 3), Scroll off: viewport h 844, chart 79.1% closed, drawer h 153 open (18.1%), bar [0,763,390,844], handle [163,715,227,759], text pair [12,699,132,755], speed pair none
+at 390x844 (DPR 3), Scroll on: viewport h 844, chart 79.1% closed, drawer h 153 open (18.1%), bar [0,763,390,844], handle [163,715,227,759], text pair [12,699,132,755], speed pair [258,699,378,755]
+at 412x915 (DPR 3), Scroll off: viewport h 915, chart 80.8% closed, drawer h 153 open (16.7%), bar [0,834,412,915], handle [174,786,238,830], text pair [12,770,132,826], speed pair none
+at 412x915 (DPR 3), Scroll on: viewport h 915, chart 80.8% closed, drawer h 153 open (16.7%), bar [0,834,412,915], handle [174,786,238,830], text pair [12,770,132,826], speed pair [280,770,400,826]
+at 430x932 (DPR 2), Scroll off: viewport h 932, chart 81.1% closed, drawer h 153 open (16.4%), bar [0,851,430,932], handle [183,803,247,847], text pair [12,787,132,843], speed pair none
+at 430x932 (DPR 2), Scroll on: viewport h 932, chart 81.1% closed, drawer h 153 open (16.4%), bar [0,851,430,932], handle [183,803,247,847], text pair [12,787,132,843], speed pair [298,787,418,843]
+```
+
+Per width, Scroll off and Scroll on, each `ok`: handle present and named "Stage controls"; starts closed and never opens by itself (also after Next moves the band); chart ≥ 70%; handle within 8 px of the bar's centre; handle 0–16 px above the bar and over the Scroll pill; handle ≥ 44x44; handle between the pairs; each pair 0–16 px above the bar; nothing jumps while closed; tap opens; drawer ≤ 40%; drawer rises from the bar and the bar does not move; pairs stay on the bar; handle still there open; all 15 controls reachable; tap closes; closed again, everything back in place; swipe up opens; swipe down closes.
+
+Ops at 390x844 with Sam following, each `ok`: a tap on Count in sends nothing and says "Hold to move the band"; while that note shows, the drawer, its controls and the bar stay put; the note shows above the drawer; hold Count in → `countIn` 100 bpm in 4, Sam applies it; hold + → `tempo` 101, Sam applies it, the drawer reads 101; hold − → `tempo` 100; hold chip 4 → `section` 3, Sam applies it; Undo shows above the drawer; Undo → `undo` with that move's opId, Sam applies it; hold Stop → `stop`, Sam applies it; Order lists the three songs; with Order open the drawer is still ≤ 40%; ▼ then Done → `reorder` [s_room, s_last, s_next], Sam applies it; Done goes back to the controls; Lock → only Count in, Stop, Hold to unlock; handle still there locked and open; locked, tap closes and the handle stays; locked, swipe up reopens it still locked; locked hold Count in → `countIn` reaches Sam; locked hold Stop → `stop`; a tap on Hold to unlock does not unlock, with no Undo shown; a hold unlocks; ••• → Change backup → Sam → `setBackup` sam, Sam applies it; ••• → Hand off → hold Mike → `handOff` mike, Sam applies it; Escape closes the drawer; a phone that isn't leading has no handle; the admin's ••• hold on Take the lead → `takeOver`, Ann leads, and Ann's phone then has the handle, closed. `lock` is not a gig op (it is this phone's own state, as in C22), so it is proved by what the locked drawer shows and still sends.
+
+Impeccable polish cases (escalated retry), red on 1b4f70b, exit 1, 3 FAIL, every other case `ok`:
+
+```
+FAIL the landing chip's countdown is a full tint, not a stripe along its edge ("content: \"\"; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; ...")
+FAIL the Order list's up and down buttons draw an icon, not a glyph (["▲","▼","▲","▼","▲","▼"])
+FAIL the drawer's ••• draws an icon, not a glyph ({"svg":false,"text":"•••"})
+check:leader-drawer: 3 FAIL
+```
+
+Green on 2e53a67, exit 0, 218 ok, 0 FAIL: `ok the landing chip's countdown is a full tint ... (inset: 0; z-index: -1; background: color-mix(in srgb, var(--on-accent) 22%, transparent) ...)`, `ok the Order list's up and down buttons draw an icon, not a glyph ([])`, `ok the drawer's ••• draws an icon, not a glyph ({"svg":true,"text":""})`. The per-width numbers are the same as above.
+
+Two real bugs the check caught on the way, both fixed in the code, with no check loosened:
+1. The unlock hold was cancelled: a landing chip leaving the bar shrank it, the drawer above moved, and the held button slid out from under the pointer (pointerleave). Fix: while the drawer is open, the chip, Undo and note float above the drawer, not on the bar. A new case guards it ("while the note shows, the drawer, its controls and the bar stay put").
+2. A locked drawer showed Undo after a Stop. Fix: no Undo while locked, as C22 had it.
+
+## Proof
+
+Escalated retry: three clean rounds in a row on 2e53a67 (the last code change), one check at a time, through the quiet runner, `CHROME` = headless Edge (logs in `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer-s2_20261130-060256\tool-logs\*-s2r{1,2,3}-*.log`). Each log has 0 FAIL lines and the check's own "passed" line:
+
+| step | round 1 | round 2 | round 3 |
+|---|---|---|---|
+| `npm run build` | exit=0 | exit=0 | exit=0 |
+| `check:leader-drawer` (218 ok, 0 FAIL) | exit=0 | exit=0 | exit=0 |
+| `check:band-chart-room` | exit=0 | exit=0 | exit=0 |
+| `check:gig-corners` | exit=0 | exit=0 | exit=0 |
+| `check:stage` | exit=0 | exit=0 | exit=0 |
+| `check:phone-layout` | exit=0 | exit=0 | exit=0 |
+| `check:portable` | exit=0 | exit=0 | exit=0 |
+| `check:one-copy` | exit=0 | exit=0 | exit=0 |
+
+First attempt, on 8da764b, same three rounds (logs in `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer_20261130-050052\tool-logs\r{1,2,3}-*.log`):
+
+| step | round 1 | round 2 | round 3 |
+|---|---|---|---|
+| `npm run build` | exit=0 | exit=0 | exit=0 |
+| `check:leader-drawer` (215 ok, 0 FAIL) | exit=0 | exit=0 | exit=0 |
+| `check:band-chart-room` | exit=0 | exit=0 | exit=0 |
+| `check:gig-corners` | exit=0 | exit=0 | exit=0 |
+| `check:stage` | exit=0 | exit=0 | exit=0 |
+| `check:phone-layout` | exit=0 | exit=0 | exit=0 |
+| `check:portable` | exit=0 | exit=0 | exit=0 |
+| `check:one-copy` | exit=0 | exit=0 | exit=0 |
+
+`check:stage-selectors` exit 0 too (no `data-stage="section"` rendered). Before the commit, round 0 had `check:portable` at exit 1: two `src/stage.css` comments named the owner. They name the cook now, and it exits 0. There is no `lint` script in package.json.
+
+Screenshots, 360x740 DPR 2, Scroll off, made by the check with `LEADER_DRAWER_SHOTS` (remade on 2e53a67 and looked at in the retry): `C:\Users\guard\cooks\reports\leader-drawer-shots\leader-drawer-360-{stage,day}-{closed,open}.png` (stage = the dark look, day = the light look).
+
+## Impeccable
+
+Ran in the escalated retry, **after** the drawer was built (the first attempt could not run it), so the order was build, then critique, then polish, not critique first.
+
+Setup: the first attempt was blocked running `C:\Users\guard\cooks\tools\impeccable-4.11.1` from outside the worktree. The retry copied that tree into the worktree's `.agent/tools/` (the engine's sha256 `f6606bbf…27ff47` matches `engine-checksums.txt`), with `IMPECCABLE_HOME` in `.agent/home`, `DO_NOT_TRACK=1` (`telemetry: off`), and then ran `impeccable install --project --providers=antigravity --no-hooks -y`. That wrote `.agent/skills/impeccable/` (SKILL.md, reference/, `scripts\impeccable.cmd`). The install downloaded the skill files and engine 0.1.32 from the project's public release channel. That was the only network use. After that every call went through `.agent\skills\impeccable\scripts\impeccable.cmd`. `.agent/` ignores itself with its own `.gitignore` (`*`). PRODUCT.md and DESIGN.md were written at the worktree root, then moved into the self-ignored `.agent/` (the shared `info/exclude` lives in the main checkout's `.git`, outside the path jail), so plain `git status --porcelain` prints nothing. No live mode, generate, URL scan, image generation or hooks.
+
+Steps:
+1. `impeccable.cmd context`: no PRODUCT.md, incumbent visual system, manual detector required.
+2. Init: wrote PRODUCT.md (Platform web, phone-first, Operate surface). The brief says no questions, and this runner has no question tool, so every fact is marked inferred from the brief and the repo.
+3. Document: wrote DESIGN.md from `src/styles.css` tokens (stage and day), `stage.css` and `gig-corners.css`. Its descriptive words are the cook's own.
+4. Read `reference/craft-floor.md` and `reference/mode-operate.md` before the UI edits.
+5. Critique, from the 360 px screenshots and the floor:
+   - The closed state is quiet: a 40x22 chevron pill between A−/A+ and the bar.
+   - Open, the drawer is three compact rows and 20.7% of the screen.
+   - Two floor refusals applied. "Unicode glyphs standing in for an icon system" covered the drawer's `•••` and the Order list's `▲ ▼`. The detector's side-tab covered the chip.
+6. Detect, before: `impeccable.cmd detect src/stage-bar.tsx src/stage.css src/gig-corners.css` exited 2 with 1 finding: `stage.css line 81: [side-tab] .stage-chip::after — absolute 3px pseudo-element stripe (bottom: 0)`.
+7. Polish (2e53a67): the landing countdown is now a tint over the whole pill, behind its words, with the same timing. `•••` and the up/down arrows are drawn SVGs in the handle's stroke. The handle reuses the same chevron.
+8. Detect, after: the same files exited 0 with 0 findings, and `detect --changed` also exited 0. The detector ran regex-only on .tsx/.css. Its element rules (contrast, tiny text) need a parsed page, and a URL scan is outside the brief, so contrast rests on the theme tokens, which the app's other checks already hold.
+
+The hand critique from the first attempt, against Brian's standing UI rules (`GROOVIST-UI-RULES.md`), still holds:
+- Rule 1, icons over words: Order, Lock and ••• are drawn icons with names (Edit order, Stage lock, More gig controls). Count in, Stop and Hold to unlock stay words, since they have no universal icon.
+- Rule 3, no dead controls: Count in hides when no tempo is known, in place of C22's greyed button. The Order list's up arrow on the first song and down arrow on the last are still disabled, as in C22 (leftover, P3).
+- Rule 6, 44 px targets with spacing: all drawer targets measured ≥ 44 px by the check, with 6 px gaps.
+- Rule 11, meta format: "100 bpm".
+- Rule 12, gold only for the active element: the current section chip, Done, the pressed Order or ••• icon, and the current backup.
+- Theme tokens only, light and dark: the check fails on any hex, rgb() or hsl() in `src/stage.css`. The screenshots show the stage and day looks.
+
+## Leftover risk (P3)
+
+- The slim bar's Prev and Next stay plain taps when locked. Lock covers the drawer, as the brief scopes it. The bar is the revert's, kept as is.
+- With the drawer closed, a note or landing chip still grows the bar and lifts the handle and pairs with it, as on the post-revert head. "Does not jump when the drawer stays closed" is measured with no note showing.
+- Lock and unlock are this phone's own state (`setLocked`), as in C22 (da2ce97 `InGig`). `gig-state.ts` has no lock op, and the brief forbids new ops, so the brief's "lock … still fire through `send()` / `apply()`" is met as C22 had it: Lock is a tap, unlock is a 0.5 s hold, and the check proves the locked drawer (Count in, Stop and Hold to unlock only, with countIn and stop still sent) and the hold back. The other nine ops are each seen going out through `send()` and landing on Sam's phone.
+- Swipe is on the handle only, not anywhere on the drawer.
+- Escape is document-wide (`useEscape`), so an Escape meant for a sheet over the gig also closes the drawer.
+- The Order list's disabled up and down arrows at its ends (rule 3, carried from C22).
+- Impeccable's detector ran regex-only on the owned .tsx/.css; its page-level rules (contrast, tiny text) did not run, since a URL scan is outside the brief.
+- PRODUCT.md and DESIGN.md live in `.agent/` (git-ignored by its own `.gitignore`), not at the root. Impeccable looks for them at the root, so a later Impeccable run here should copy them out first.
+- The landing countdown tint (22% `--on-accent` over the accent) was looked at after the polish (s2 resume, temporary uncommitted shots: `leader-drawer-shots/TEMP-chip-stage.png`, `TEMP-chip-day.png`). The filled part is plainly darker than the unfilled gold in both looks, and the words stay readable. It is not a 3:1 boundary, but the words ("On 4") carry the meaning and the tint is an extra cue, so it stays at 22%.
+- Headless Edge (`CHROME` = msedge.exe) stands in for a phone. Touch is real CDP touch input, but there is no real device check.
+
+## Skills
+
+`pstack:poteto-mode` did not load, in the first attempt or the escalated retry: the Skill tool refuses it ("disable-model-invocation", only the user can start it). Both worked the brief without it. No other pstack skill loaded. The Impeccable skill ran through its CLI, not the Skill tool.
+
+---
+
+## HANDOFF
 GOAL: An unsaved chart or title edit is not silently thrown away. A reload brings the edit back, or the player is honestly warned. Two tabs editing the same song cannot silently overwrite each other.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/unsaved-edit-guard` off `origin/mls-int-20261113` (5138f31). Autosave of the open song's Edit form to `leadSheetsEditDraft.<song id>[.<account id>]` on this phone, per account like `leadSheetsSongDraft` (pattern only; `src/song-version.ts` untouched). After a reload or leaving the song, the song page shows "You have changes to this song that you haven't saved." with Keep editing and Discard changes, and More > Edit opens on the kept change too. Cancel / Escape / Discard throw it away; Save drops it. No draft is kept when the form matches the saved song, or when the chart is only spaces. Two tabs: Save compares the library's stored song with the one the edit began from; if another tab saved since, it says "This song changed since you opened it hereΓÇª" and waits for Replace with mine. A tab whose stored change another tab wrote leaves it alone and says the song is open in another tab; an account change while Edit is open never writes the edit under the new owner's key (d78db00); while a change is not kept, `beforeunload` asks first (second guard only).
 REJECTED: redoing `p3-save-on-exit` (version dialog untouched); a new cloud sync; merging two charts; `beforeunload` as the main guard; reading the account mark a second way inside the editor (App passes `owner` on its existing line instead).

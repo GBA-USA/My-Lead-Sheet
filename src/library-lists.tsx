@@ -12,6 +12,7 @@ import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
+import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
 // @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
@@ -322,6 +323,7 @@ export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist
                   Live
                 </a>
               </div>
+              <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
               {setlist.songRefs.length === 0 ? (
                 <p className="setlist-empty">This setlist is empty.</p>
               ) : (

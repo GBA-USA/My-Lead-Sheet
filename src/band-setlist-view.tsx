@@ -5,6 +5,7 @@ import type { GigPack } from "./gig-pack";
 import type { GigView } from "./gig-plan-model";
 import { getFromPhone, heldFor, onPhoneChange, phoneGeneration } from "./phone-db";
 import { bandLiveHref, type Route } from "./route";
+import { setlistRuntimeLabel } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
@@ -110,6 +111,7 @@ export function BandSetlistView({
   const byId = new Map(songs.map((item) => [item.songId, item]));
   const onPhone = new Set(Object.values(packs).flatMap((pack) => (pack.gig.bandId === bandId ? pack.songs.map((item) => item.songId) : [])));
   const count = setlist.songIds.length;
+  const runtimeLabel = setlistRuntimeLabel(setlist.songIds, (songId) => byId.get(songId)?.song.officialRuntimeSec);
   return (
     <div className="band-setlist-view">
       <div className="band-setlist-top">
@@ -122,6 +124,11 @@ export function BandSetlistView({
       <p className="account-note band-setlist-lock">
         <span aria-hidden="true">🔒 </span>Band songs stay in {bandName}. They don't go into My Songs.
       </p>
+      {runtimeLabel ? (
+        <p className="setlist-runtime-total" role="status">
+          {runtimeLabel}
+        </p>
+      ) : null}
       {count === 0 ? (
         <p className="account-note">No songs in this setlist yet.</p>
       ) : (

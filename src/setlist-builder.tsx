@@ -26,6 +26,7 @@ import {
   removedAt,
   type DragState,
 } from "./setlist-builder-model";
+import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
@@ -736,6 +737,8 @@ export function SetlistBuilder({
                 })}
               </ol>
             )}
+
+            <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
 
             <div className="setlist-builder-footer">
               <button

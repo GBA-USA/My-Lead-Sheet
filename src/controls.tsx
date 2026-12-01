@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useScrollSpeed } from "./hooks";
+import { useHold, useScrollSpeed } from "./hooks";
 import { MetronomeSheet } from "./metronome-sheet";
-import { useSharedMetronome } from "./metronome-view";
+import { MODE_NAMES, MetronomeIcon, useSharedMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import { SPEED_MAX, SPEED_MIN, stepSpeed } from "./scroll-timing";
 
@@ -311,9 +311,8 @@ export function SpeedSteps({ className, readout }: { className: string; readout?
 
 /**
  * The song's control rows. Key strip and Chords | Nashville | Chords only (on its own row under 430 px), plus the Scroll pill with its caret to the
- * Scroll sheet, the Metronome pill and its sheet, and Send when `onSend` is given. A take puts `take` in row 2's place.
+ * Scroll sheet, the metronome icon, and Send when `onSend` is given. A take puts `take` in row 2's place.
  * While the scroll runs, outside a take, the live speed group shows too.
- * `onMetronome` is unused since the pill opens its own sheet.
  */
 export function SongControls({
   keyLabel,
@@ -337,13 +336,9 @@ export function SongControls({
   scrolling: boolean;
   onToggleScroll: () => void;
   onScrollSheet: () => void;
-  onMetronome?: () => void;
   onSend?: () => void;
   take?: ReactNode;
 }) {
-  const shared = useSharedMetronome();
-  const [metronomeSheet, setMetronomeSheet] = useState(false);
-  const bpm = shared?.metronome.playing ? shared.metronome.bpm : null;
   return (
     <div className="controls">
       <div className="control-row">
@@ -359,9 +354,7 @@ export function SongControls({
           <button type="button" className="scroll-caret" aria-label="Scroll settings" aria-haspopup="dialog" onClick={onScrollSheet}>
             <CaretIcon />
           </button>
-          <button type="button" className="metronome-pill" aria-haspopup="dialog" onClick={() => setMetronomeSheet(true)}>
-            {bpm == null ? "Metronome" : `${bpm} bpm`}
-          </button>
+          <MetronomeButton />
           {onSend ? (
             <button type="button" className="send-btn" aria-label="Send" onClick={onSend}>
               <SendIcon />
@@ -370,10 +363,49 @@ export function SongControls({
         </div>
       )}
       {scrolling && !take ? <SpeedSteps className="scroll-speed" readout /> : null}
-      {metronomeSheet && shared
-        ? createPortal(<MetronomeSheet songTempo={shared.songTempo} metronome={shared.metronome} onClose={() => setMetronomeSheet(false)} />, document.body)
-        : null}
     </div>
+  );
+}
+
+/**
+ * The metronome icon. A tap steps off, sound only, beat dot only, sound and beat dot; on a song with no tempo it opens
+ * the Tempo sheet at the speed field instead. A hold, or the menu key, opens Settings at its Metronome group and steps
+ * nothing. Beside the icon, the speed opens the Tempo sheet's − bpm +.
+ */
+function MetronomeButton() {
+  const shared = useSharedMetronome();
+  const [sheet, setSheet] = useState<"closed" | "open" | "speed">("closed");
+  // Settings imports this file's controls, so it is reached once the app has loaded, not while modules load.
+  const hold = useHold<HTMLButtonElement>(() => void import("./settings").then((settings) => settings.openSettings(settings.METRONOME_GROUP)));
+  const metronome = shared?.metronome;
+  const mode = metronome?.mode ?? "off";
+  const speed = metronome?.bpm ?? null;
+  const bpm = metronome?.playing ? speed : null;
+  return (
+    <>
+      <button
+        type="button"
+        className="metronome-pill"
+        data-state={mode}
+        aria-label={bpm == null ? MODE_NAMES[mode] : `${MODE_NAMES[mode]}, ${bpm} bpm`}
+        {...hold}
+        onClick={() => {
+          if (!metronome) return;
+          if (metronome.bpm == null) setSheet("speed");
+          else metronome.step();
+        }}
+      >
+        <MetronomeIcon mode={mode} />
+      </button>
+      {speed == null ? null : (
+        <button type="button" className="metronome-bpm" aria-label={`Tempo ${speed} bpm`} aria-haspopup="dialog" onClick={() => setSheet("open")}>
+          {speed} bpm
+        </button>
+      )}
+      {sheet !== "closed" && shared
+        ? createPortal(<MetronomeSheet songTempo={shared.songTempo} metronome={shared.metronome} focusSpeed={sheet === "speed"} onClose={() => setSheet("closed")} />, document.body)
+        : null}
+    </>
   );
 }
 

@@ -9,6 +9,7 @@ import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
 /**
  * P6, Write your own song. One case per pass condition, named by it. The cases fix this contract, which the build
@@ -660,7 +661,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     const speed = `document.querySelector('input[aria-label="Metronome speed in bpm"]')`;
     /** The BPM the metronome sheet opens at. */
     const metronomeBpm = async () => {
-      await site.evaluate(`document.querySelector(".controls .metronome-pill").click()`);
+      await openMetronomeSheet(site);
       await page.until(`!!${speed}`, "the metronome sheet");
       const bpm = await site.evaluate<string>(`${speed}.value`);
       await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);

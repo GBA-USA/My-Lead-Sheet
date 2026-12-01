@@ -10,6 +10,7 @@ import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", "worker"], { cwd: root, stdio: "inherit" });
@@ -423,8 +424,7 @@ try {
   await test("changing the metronome bpm, the scroll speed or Notes | Nashville shows Save, and Save as keeps all three in the new version", async () => {
     await freshPhone();
     const inMetronome = async <T>(run: () => Promise<T>) => {
-      await evaluate(`document.querySelector(".controls .metronome-pill").click()`);
-      await until(`!!${DIALOG}?.querySelector(".metro-pad")`, "the Metronome sheet");
+      await openMetronomeSheet(site);
       const out = await run();
       await tap("Close", DIALOG);
       return out;

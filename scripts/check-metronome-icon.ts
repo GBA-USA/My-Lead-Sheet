@@ -195,9 +195,22 @@ function phoneOn(site: Site) {
   /** How many Settings panels are open, and whether the one open has focus in its Metronome group. */
   const panelCount = () => evaluate<number>(`document.querySelectorAll("dialog.settings-panel").length`);
   const atMetronome = () => evaluate<boolean>(`!!${SETTINGS_AT_METRONOME}`);
-  /** A touch tap at the middle of the element `expression` finds, scrolled into view first. */
+  /**
+   * A touch tap at the middle of the element `expression` finds, scrolled into view first. A finger aims where the
+   * control comes to rest, so the point is read once the element and its ancestors finish any running entrance (the
+   * Settings panel slides in over 220 ms); a point read mid-slide lands beside the control.
+   */
   const touch = async (expression: string, what: string) => {
-    const at = await evaluate<{ x: number; y: number } | null>(`(() => { const el = ${expression}; if (!el) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const at = await evaluate<{ x: number; y: number } | null>(`(async () => {
+      const el = ${expression};
+      if (!el) return null;
+      const moving = document.getAnimations().filter((a) => a.playState === "running" && a.effect?.target?.contains(el) && Number.isFinite(a.effect.getComputedTiming().endTime));
+      await Promise.all(moving.map((a) => a.finished.catch(() => null)));
+      if (!el.isConnected) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    })()`);
     assert.ok(at, `${what} to tap at ${await evaluate<string>("location.hash")}`);
     await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
     await sleep(40);

@@ -1171,6 +1171,62 @@ try {
     expect((await keysLike(DRAFT(TRAIN))).length === 0, `drafts left after Save: ${js(await keysLike(DRAFT(TRAIN)))}`);
   });
 
+  const late = await (async () => {
+    const tess = await passwordPlayer(base, origin, "Tess Late", "tesslate");
+    const bandId = (await tess.call("/api/bands/create", { name: "The Late Trains" })).body.bandId as string;
+    const code = (await tess.call("/api/codes", { kind: "band", bandId })).body.code as string;
+    if ((await sam.call("/api/bands/join", { code })).status !== 200) throw new Failed("Sam could not join the band");
+    const shared = await tess.call("/api/bands/library/share-song", { bandId, song: { chordpro: chart("Lantern Mile", "D", 88, ["[D]Lantern on the [G]long mile [D]home", "[G]Carry it [A]on for the [D]road"]) }, choice: "public", localId: null }, { "x-song-shape": "chordpro" });
+    const songId = shared.body.songId as string;
+    const setlistId = (await tess.call("/api/bands/library/share-setlist", { bandId, name: "Late Set", songIds: [songId], tags: [], choice: "public", localId: null })).body.setlistId as string;
+    const planned = await tess.call("/api/bands/gig/plan", { bandId, setlistId, name: "Late Show", date: new Date().toISOString().slice(0, 10), lineup: [tess.userId, sam.userId], leader: tess.userId });
+    if (shared.status !== 200 || planned.status !== 200) throw new Failed(`the band setup answered ${shared.status} and ${planned.status}`);
+    return { bandId, songId, gigId: planned.body.gig.gigId as string, title: "Lantern Mile" };
+  })();
+  const SHEET_OF = (title: string) => `document.querySelector(".sheet .sheet-name")?.textContent?.includes(${js(title)})`;
+
+  const ways = [
+    { id: "X22", name: "a typed band song address", hash: `#/band/${late.bandId}/song/${late.songId}` },
+    { id: "X22-gig", name: "a gig link", hash: `#/gig/${late.bandId}/${late.gigId}/0` },
+  ];
+  for (const way of ways) {
+    await test(`${way.id} a song that loads late: a changed own song left by ${way.name} keeps the question open once that song shows, until the player answers`, async () => {
+      await signedInPhone(sam);
+      await go(`#/band/${late.bandId}?s=songs`, `document.querySelectorAll(".band-library-songs li").length === 1`);
+      await openSong(TRAIN);
+      await keyUp();
+      await go(way.hash, SHEET_OF(late.title));
+      await settle(600);
+      const shown = await question();
+      if (!expect(shown?.title === TRAIN_TITLE, `after ${way.name} loaded its song the question reads ${js(shown)}`)) return;
+      await tapOutside();
+      expect((await dialogs()) === 0 && (await stored(DRAFT(TRAIN, sam.userId))) !== null, `a tap outside over ${way.name} left ${await dialogs()} dialogs and draft ${await stored(DRAFT(TRAIN, sam.userId))}`);
+      await openSong(TRAIN);
+      await back();
+      await asked(`Back after ${way.name}`);
+      await answer("Don't save");
+    });
+  }
+
+  await test("X22b a band song link that never loads: the question stays over it with no blank page; a typed address to another song then closes it and keeps the change", async () => {
+    await signedInPhone(sam);
+    await openSong(TRAIN);
+    await keyUp();
+    await go(`#/band/${late.bandId}/song/song_gone`);
+    await settle(900);
+    const shown = await question();
+    expect(shown?.title === TRAIN_TITLE, `over the song that never loads the question reads ${js(shown)}`);
+    expect((await evaluate<number>(`document.body.innerText.trim().length`)) > 0, "the page behind the question is blank");
+    await go(`#/song/${KETTLE}`, `!!document.querySelector(".controls .key-name")`);
+    await settle(300);
+    expect((await dialogs()) === 0, `over the next song ${await dialogs()} dialogs are open`);
+    expect((await stored(DRAFT(TRAIN, sam.userId))) !== null, "the move off the page dropped the change");
+    await openSong(TRAIN);
+    await back();
+    await asked("Back after the move off the page");
+    await answer("Don't save");
+  });
+
   await test("no page errors", async () => {
     const errors = await evaluate<string[]>("window.__errors ?? []");
     expect(errors.length === 0, errors.join("; "));

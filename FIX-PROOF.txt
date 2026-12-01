@@ -1,34 +1,19 @@
-CHECK=check:save-on-exit (X23 typed-band-plain, typed-band-with-query, typed-band-slash, query-only-rewrite-is-same-screen, leave-to-other-screen, views-typed-band-plain), with check:save-model, tsc and build
-CLASS=state-machine
-WHY=Deep verify P2 on PR #156 at 9ecc7f2 (src/song-version.ts:294). The third fix keyed "Save this as your version?" to the full page address. A typed #/band/<id> lands on the band page, which replaces the address with #/band/<id>?s=members on arrival (src/bands.tsx:445), so at !== page and the question closed with no tap. A trailing slash #/band/<id>/ did the same. The fix keys the question to the screen: the hook drops the query after "?" and a trailing slash from the page App passes (one line, const screen, used at the three places page was). A same-screen query rewrite keeps the question, and a move to another screen still closes it and keeps the change. src/bands.tsx and src/App.tsx are untouched.
-NEW CASES (scripts/check-save-on-exit.ts, committed red first in 4b7a68a; each waits with steady(): the question visible, its box unchanged for 10 frames and no running animations, at the expected address; no fixed sleep before a read):
-  X23 typed-band-plain          happy path: leave a changed own song by typing #/band/<id>; the question holds over #/band/<id>?s=members until Don't save, which closes it and drops the draft.
-  X23 typed-band-with-query     address variant #/band/<id>?s=members (no rewrite). Guard, ok before and after.
-  X23 typed-band-slash          address variant #/band/<id>/ (parseHash accepts it); the band page rewrites it to ?s=members.
-  X23 query-only-rewrite-is-same-screen  failure pair: with the question open over ?s=members, location.replace(?s=songs) keeps it; a move to #/bands then closes it and keeps the change, and Back from the song asks again.
-  X23 leave-to-other-screen     existing contract: typing #/bands asks and the question holds until a tap outside, which keeps the change. Guard, ok before and after.
-  X23 views-typed-band-plain    the plain case at 360, 390 (mobile), 768, 1024, 1280, 1440 px.
-BEFORE (988891f^ = 4b7a68a, merged src/ with the cases added, npm run check:save-on-exit): exit 1, 5 case(s) failed:
-  FAIL G3 App.tsx (guard): src/App.tsx has 483 lines, more than 481   (pre-existing merge seam, see below)
-  FAIL X23 typed-band-plain: timed out waiting for the question to hold still over the band page typed as #/band/<id> at #/band/<id>?s=members
-  FAIL X23 typed-band-slash: timed out waiting for the question to hold still over the band page typed as #/band/<id>/
-  FAIL X23 query-only-rewrite-is-same-screen: timed out waiting for the question to hold still over the band page's songs section
-  FAIL X23 views-typed-band-plain: at 360 px timed out waiting for the question to hold still ... at #/band/<id>?s=members
-  ok   X23 typed-band-with-query, ok   X23 leave-to-other-screen, every X and X22 case ok
-  q: [red-save-on-exit] exit=1, log tool-logs/20261201-144928-90142-red-save-on-exit.log
-AFTER (988891f):
-  q: [green-save-on-exit] exit=1, 1 case(s) failed: only G3; all six X23 cases, X22, X22-gig, X22b and every earlier case ok, log tool-logs/20261201-145543-90234-green-save-on-exit.log
-  q: [save-model] exit=0, "ok   the Save model: 12908 states, 55475 transitions within 6 moves of 36 phones, 55475 replayed in 138.4s", log tool-logs/20261201-145946-90266-save-model.log
-  q: [build] exit=0 (npm run build = tsc --noEmit && vite build), log tool-logs/20261201-150206-90295-build.log
-  q: [tsc-worker] exit=0 (tsc -p worker, no output), log tool-logs/20261201-150221-90324-tsc-worker.log
-MUTATIONS (cooks/reports/pr156-fourth-fix/mutants.sh: one exact swap of the const screen line, the file restored by git checkout after each, git status clean at the end):
-  M1 full address, the third fix's key (const screen = page): FAIL typed-band-plain, typed-band-slash, query-only-rewrite-is-same-screen, views-typed-band-plain; the rest ok (log tool-logs/20261201-150254-90357-mutants.log)
-  M2 query dropped, trailing slash kept: FAIL typed-band-slash only (same log)
-  M3 one key for every screen (const screen = null): FAIL query-only-rewrite-is-same-screen (the move to #/bands keeps it open), X22b and X6b (same log)
-  M4 a new key each render (the question closes on its next render): FAIL all six X23 cases, including typed-band-with-query and leave-to-other-screen, and every asking case (41 case(s) failed, log tool-logs/20261201-151701-90530-mutant-m4.log)
-G3 is red on the merged head before this fix and after it: origin/mls-int-20261113 grew src/App.tsx from 481 to 483 lines (67388b7, merged here in 8b6c624). This fix adds no App.tsx line. Earlier X, G and X22 assertions are unchanged, G3 included; rebaselining APP_LINES_AT_START is a CoS call.
-Logs are under C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-save-on-exit-fix-fourth_20261201-144704/.
-Earlier round of this PR (third fix, CHECK=check:save-on-exit X22): git show 09bd0f9:FIX-PROOF.txt
+CHECK=check:save-on-exit (G3 rebaseline; X16 focus kept on the shared trap), with check:settings-panel (P6 Tab), check:one-copy, check:save-model, tsc and build
+CLASS=standards
+WHY=Deep verify at 2aa8674. P1: G3 pinned src/App.tsx at 481 lines; the base holds 483 (67388b7, merge base ab63b5d), and this PR is App.tsx line-neutral (git diff --numstat ab63b5d 2aa8674 -- src/App.tsx = 3 3; same against the merged head). Per the CoS ruling (Dec 1 2026 4:20 PM ET) APP_LINES_AT_START is 483, with a comment naming ab63b5d. P2: src/version-exit.tsx kept a second Tab trap; trapTab and focusable now live in src/hooks.ts and both sheets import them. Settings keeps its algorithm (event.currentTarget is the dialog panel.current was); the question keeps its Tab order over its two buttons.
+NEW CASES: none. No X or G assertion changed except the G3 constant.
+BEFORE (2aa8674 merged, from the deep verify and the fourth fix's own AFTER): check:save-on-exit exit 1, only FAIL G3 "src/App.tsx has 483 lines, more than 481".
+AFTER (4a17fa6, logs under C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-save-on-exit-fix-fifth_20261201-161314/tool-logs/):
+  q: [save-on-exit-after] exit=0, 48 ok 0 FAIL (47 cases and "no page errors"), G3 ok, X16 focus kept ok, 20261201-162320-92698-save-on-exit-after.log
+  q: [settings-panel-after] exit=0, 34 ok 0 FAIL, P6 "a real switch, and focus" ok, "check:settings-panel passed", 20261201-162716-92727-settings-panel-after.log
+  q: [one-copy] exit=0, 33 ok, "all passed", 20261201-162046-92639-one-copy.log
+  q: [save-model] exit=0, "ok   the Save model: 12908 states, 55475 transitions within 6 moves of 36 phones, 55475 replayed in 143.1s", 20261201-162048-92668-save-model.log
+  q: [build] exit=0 (tsc --noEmit && vite build), 20261201-162017-92576-build.log; q: [tsc-worker] exit=0, 20261201-162039-92605-tsc-worker.log; q: [tsc-app] exit=0 (after the last import reorder), 20261201-162933-92772-tsc-app.log
+MUTATIONS ($TEMP/mls-fifth-mutants.sh on the committed tree; git checkout restores after each; tree clean at 4a17fa6 at the end):
+  A App.tsx gains one line: q: [mutantA-app-plus-line] exit=1, 47 ok 1 FAIL, only "G3 ... src/App.tsx has 484 lines, more than 483", 20261201-162957-92810-mutantA-app-plus-line.log
+  B shared trap never wraps (both wrap conditions to false): q: [mutantB-trap-no-wrap] exit=1, 47 ok 1 FAIL, only X16 focus kept "[true,true,false,true,true,false]", 20261201-163409-93014-mutantB-trap-no-wrap.log
+    and q: [mutantB-trap-no-wrap-settings] exit=1, 33 ok 1 FAIL, only P6 "Tab 14 left the panel for <body>", 20261201-163842-93336-mutantB-trap-no-wrap-settings.log
+Earlier round of this PR (fourth fix, CHECK=check:save-on-exit X23): git show 2aa8674:FIX-PROOF.txt
 CHECK=check:fanout
 CLASS=state-machine
 WHY=Spec P2-1. The room's ended copy is held.rev + 1, and src/gig-state.ts receive ranked states by (epoch, claim, leader, rev) only. A leader whose tap the room never took (socket down, or the op still in flight when End landed) and every follower fed that tap on Wi-Fi already held that rev, so they dropped the ended copy as duplicate or old and stayed live until the 30 s poll. A room refusal 'ended' changed nothing on the phone either. The fix is on the phone, as the CoS ruled: receive ranks ended above live at the same epoch, claim and leader, whatever the rev (after the leader key, so a cut-off old-epoch leader's own End never ends a follower of the take-over). In src/leader-fanout.ts, a phone that goes from live to ended this way, or hears the room refuse a send 'ended', drops its pending send and passes the ended state once on its direct links. reduce already refuses every tap on an ended state, so nothing live goes out after it. The same fault had an epoch twin: a backup who takes over while his room socket is down puts his Wi-Fi followers at epoch 1, and the room's epoch-0 ended copy read as old-epoch. Since the room refuses every send once its gig ended, a room copy that says ended now ends a live phone whatever receive orders it (84d3622); copies heard on a link still go through receive.

@@ -1,3 +1,42 @@
+# p3-save-on-exit: 2026-12-01 (self-fix pass 1, 06:10): edits for the owner to know, and one ruling needed
+
+The check:ux-chords-only entry below is still open and unchanged by this pass (re-run at a8576d4: scrollTop 664 vs 608
+on both runs). This pass fixed the judge's :277 race (72aaa59 red, a8576d4 green) and added a case for the :290 guard.
+Read these:
+
+1. **Ruling needed: X19b-401 against brief line 189.** Brief line 189 says: "The song was deleted, or the account
+   changed: the question closes or never opens; nothing is written." The code instead keeps a question asked before the
+   phone could name its account (mark `1`, /api/me not yet answered) open after a 401, as the signed-out player's
+   question, with its change as the signed-out draft. That matches `renamed()`, which gives the same change to the
+   signed-out player on the same 401. X19b-401 and the model pin it. If you read line 189 literally (the question
+   closes), the change should still stay as the signed-out draft and only the question should close. That change would land
+   in the `asking` line (`src/song-version.ts:292`) and the model's `settled()`. I have not made or tried it. Please say which reading holds.
+2. **A model rule beyond ruling (2): `scripts/check-save-model.ts`, the `settled()` line that passes a question asked
+   with keeper undefined to the owner /api/me names, "out" after a 401 included (8047d24).** Without it the model was red
+   (5 divergences at d8e319a). It is not a loosening: the base model had no question, the rule mirrors the product line
+   above, and the replay stays exact. Ruling (2) does not name it.
+3. **The new moves in check-save-model (72aaa59)** are also beyond ruling (2):
+   - "leave as me answers A/401/offline": /api/me answers in the render that leaves the song.
+   - "sign in A": an account arrives over the signed-out player's open question.
+   No existing rule changed for them.
+4. **The X20 edit in `scripts/check-save-on-exit.ts:875`, made after commit 1:** `saveChange` now takes `over`, the
+   version as stored when asked. X20 asserts the same bytes as before.
+5. **The `:207` moved-version check compares the stored version's JSON.** Versions have no ids and the stored shape is
+   frozen, so content is the only handle. If the compare errs, Save adds a version rather than overwriting one.
+6. **The judge's `:290` mutant is equivalent.** Every `Asked` has `keeper === owner`, because `unsaved` needs
+   `!isLocked` and `keeper = isLocked ? undefined : owner`. The `pending.keeper === undefined` conjunct still blocks a
+   signed-out question, so `pending.owner === undefined` to `== null` changes nothing (green at a8576d4).
+   The mutant that isolates "a signed-out question never passes to an account" adds the disjunct
+   `|| (pending.owner === null && owner != null)`. It was green on the old check and is red on the new "sign in A" move.
+7. **Carried items, outside the owned files or the path jail:**
+   - The dead `.song-save`, `.revert-btn`, `.save-btn` and `.song-line-error` rules are in `src/styles.css`.
+   - The check-teach.ts:328 V2 to V1 re-aim is not in the table.
+   - The gig route is not passed as `live`.
+   - The check-teach BPM case relies on `!draft.plan`.
+   - A change held only in memory (drafts key full) is lost on reload.
+   - Focus returns to body after the version exit.
+   - No EDGE-CASES.md row was added from the fix rounds.
+
 # p3-save-on-exit: 2026-12-01: check:ux-chords-only is red, and no brief lets me edit it
 
 Deep verify at d8e319a: `check:ux-chords-only` case **the fill follows the song's learned version, take, or tempo and

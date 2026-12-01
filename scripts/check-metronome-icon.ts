@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,6 +106,49 @@ await check("P. for 500 seeded inputs four steps come back, every Sound and Beat
     const input = random() < 0.08 ? pick(JUNK) : stored;
     assert.deepEqual(now.parseMetronomePrefs(input), base.parseMetronomePrefs(input), `input ${i}: ${js(input)} parses as on the base`);
   }
+});
+
+// ---------------------------------------------------------------------------------------------- no dead metronome CSS
+
+/** Metronome-family names (holding "metro" or "lamp") in `css` that nothing uses: a class no file in `code` names, a
+ * keyframes no `animation` plays, a custom property set and never read or read and never set. */
+function deadMetronomeCss(css: string, code: string): string[] {
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const family = (name: string) => /metro|lamp/.test(name);
+  const named = (text: string, name: string) => new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(text);
+  const dead: string[] = [];
+  for (const name of new Set([...rules.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]).filter(family))) {
+    if (!named(code, name)) dead.push(`class .${name}`);
+  }
+  for (const name of new Set([...rules.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]).filter(family))) {
+    if (!new RegExp(`animation(-name)?\\s*:[^;}]*\\b${name}\\b`).test(rules)) dead.push(`keyframes ${name}`);
+  }
+  const all = `${rules}\n${code}`;
+  for (const name of new Set([...all.matchAll(/(--[\w-]+)/g)].map((m) => m[1]).filter(family))) {
+    const read = new RegExp(`var\\(\\s*${name}[\\s,)]`).test(all);
+    const set = new RegExp(`${name}["']?\\s*:|["']${name}["']\\s*[,)]`).test(all);
+    if (set && !read) dead.push(`property ${name} (set, never read)`);
+    if (read && !set) dead.push(`property ${name} (read, never set)`);
+  }
+  return dead;
+}
+
+await check("S1 no dead metronome CSS: every metro or lamp class, keyframes and custom property in src/*.css has a user, and a planted dead rule is caught", () => {
+  const live = deadMetronomeCss(
+    ".metronome-lamp { --metro-glow: 1; opacity: var(--metro-glow); animation: metro-pulse 1s; } @keyframes metro-pulse { to { opacity: 0; } }",
+    '<i className="metronome-lamp" />',
+  );
+  assert.deepEqual(live, [], "a used class, its keyframes and its property are not dead");
+  const planted = deadMetronomeCss(
+    ".metro-ghost { color: red; } .lamp-x { background: var(--lamp-dim); --lamp-spare: 2px; } @keyframes metro-fade { to { opacity: 0; } }",
+    '<i className="lamp-x" />',
+  );
+  assert.deepEqual(planted, ["class .metro-ghost", "keyframes metro-fade", "property --lamp-dim (read, never set)", "property --lamp-spare (set, never read)"], "a planted dead class, keyframes and properties are caught");
+  const files = (readdirSync(join(root, "src"), { recursive: true }) as string[]).map((file) => join(root, "src", file));
+  const css = files.filter((file) => file.endsWith(".css")).map((file) => readFileSync(file, "utf8")).join("\n");
+  const code = [...files.filter((file) => /\.tsx?$/.test(file)), join(root, "index.html")].map((file) => readFileSync(file, "utf8")).join("\n");
+  const dead = deadMetronomeCss(css, code);
+  assert.deepEqual(dead, [], `src CSS has metronome rules nothing uses: ${dead.join(", ")}`);
 });
 
 // ---------------------------------------------------------------------------------------------- the app

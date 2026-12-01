@@ -35,7 +35,8 @@ const onHashChange = (listener: () => void) => {
   window.addEventListener("hashchange", listener);
   return () => window.removeEventListener("hashchange", listener);
 };
-const onGigStage = () => parseHash(screenHash(window.location.hash)).name === "gig";
+/** With no page address (a sheet rendered outside the app's page) there is no gig stage. */
+const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name === "gig";
 
 /**
  * Performance tempo for the current song. A song change restores song.tempo
@@ -137,7 +138,12 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   };
 
   const step = () => (onGigStage() ? stageStep(state) : toMode(nextMode(modeRef.current)));
-  const toggle = () => toMode(modeRef.current === "off" ? "sound" : "off");
+  /** Start plays with the saved Metronome sound and Beat dot switches, so Sound off stays silent; both off still runs, silent. */
+  const startMode = (): MetronomeMode => {
+    const saved = modeOf(prefsRef.current);
+    return saved === "off" ? "dot" : saved;
+  };
+  const toggle = () => toMode(modeRef.current === "off" ? startMode() : "off");
 
   const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, stop, prefs, setPrefs, mode, click, step };
   const [owner] = useState(() => ({}));

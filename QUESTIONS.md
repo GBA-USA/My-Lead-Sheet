@@ -1,3 +1,29 @@
+# p3-save-on-exit: 2026-12-01: check:ux-chords-only is red, and no brief lets me edit it
+
+Deep verify at d8e319a: `check:ux-chords-only` case **the fill follows the song's learned version, take, or tempo and
+bars, and stays in sync with auto-scroll and the metronome** fails: `with the metronome at 232 instead of 116, the fill
+and the scroll reach in 20 s where they reach in 40 s (chord 13 at 0.35 vs 13 at 0.35, scrollTop 664 vs 608)`.
+Reproduced on this laptop at d8e319a (tool-logs 20261201-045914-79528-chords-only.log, exit=1).
+
+The fill is in sync (same chord, same share). Only `scrollTop` differs, by 56 px, the height of the header's `.song-line`.
+The case compares two runs of Fire Away: "even" with no stored version and "fast" seeded with one version (`Fast`,
+232 bpm). Each run taps Chords only, which is a change. On the base build, `SongLine` drew whenever a song was changed,
+so both runs had the line. Now X1 requires no `.song-line` for a changed song with no version, while the seeded version
+still shows today's chip (brief: "Today's version chip stays for this cook"). So the "fast" scroller is 56 px shorter than
+the "even" one, and the same progress lands on a different `scrollTop`.
+
+Probe (an uncommitted scratch copy, deleted after): with the "even" run seeded as
+`versions(FIRE_AWAY, { versions: [{ name: "Even" }], selected: 0 })`, so that both runs draw the chip line, every case is
+ok with the same assertion and the same 3 px tolerance (tool-logs 20261201-050840-79755-chords-probe.log, exit=0).
+
+No product fix in the owned files keeps both X1 (no line without a version) and the chip (a line with one). Moving the
+chip out of the header is the next cook's work (p3-version-pill). The finish brief rejects touching a check not named in
+the table or in ruling (2), so I have not edited it.
+
+Needed: a CoS ruling on whether to re-aim this one scene-setting line in `scripts/check-ux-chords-only.ts` (line 474,
+`atForty("", 40)` becomes the seeded call above; the assertion and tolerance stay as they are), or to hold the case until
+p3-version-pill.
+
 # p3-save-on-exit: 2026-11-29: answered
 
 Answered by CoS 2026-11-29 11:05 PM ET in BRIEF-p3-save-on-exit-finish.md (both entries below: sharpen X16/X17 or keep X16-fill and X17-marks; re-aim view-pill V5, song-info I10/I12/I17, song-start S9 and save-model).

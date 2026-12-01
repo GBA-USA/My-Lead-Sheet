@@ -84,7 +84,7 @@ function writeDraft(s: State, who: Who | undefined, value: number | null) {
   } else s.refused[who] = value;
 }
 
-/** What a render settles to: once the owner is named, each refused change is tried again for its own owner, then the owner takes the changes made before it was named; a new owner takes the visit, carrying a change made before the phone could name it, and an owner change closes the question. */
+/** What a render settles to: once the owner is named, each refused change is tried again for its own owner, then the owner takes the changes made before it was named; a new owner takes the visit, carrying a change made before the phone could name it; a question asked before the phone could name its account passes to the owner it names, and any other owner change closes the question. */
 function settled(s: State): State {
   const owner = ownerOf(s);
   if (owner !== undefined && s.full !== "drafts") {
@@ -106,6 +106,7 @@ function settled(s: State): State {
     } else s.held = null;
     s.keeper = owner;
   }
+  if (s.question && s.question.keeper === undefined && owner !== undefined) s.question = { ...s.question, keeper: owner };
   if (s.question && s.question.keeper !== owner) s.question = null;
   return s;
 }

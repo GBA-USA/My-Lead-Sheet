@@ -200,6 +200,15 @@ function InGig({ gig, set, canMove, scroll, bpm, song, text }: BarProps & { gig:
     setPanel(null);
     setDraft(null);
   }, []);
+  // The drawer, its Lock and an open panel belong to one stretch of leading. Losing the lead or winning it starts them
+  // closed, here in the render, so a follower never sees the leader's Order list for even a frame.
+  const [ledHere, setLedHere] = useState(leading);
+  if (ledHere !== leading) {
+    setLedHere(leading);
+    setOpen(false);
+    setLocked(false);
+    close();
+  }
   // Escape closes a panel and the drawer with it.
   const shut = useCallback(() => {
     close();

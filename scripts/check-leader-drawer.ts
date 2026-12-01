@@ -53,14 +53,14 @@ function check(ok: boolean, message: string) {
 const SECTIONS = ["INTRO", "VERSE 1", "PRE-CHORUS 1", "CHORUS", "VERSE 2", "PRE-CHORUS 2", "CHORUS", "OUTRO"];
 const WORDS = ["amber", "bicycle", "canvas", "dandelion", "ember", "fiddle", "granite", "harbor", "ivy", "juniper", "kestrel", "lantern", "meadow"];
 const line = (n: number) => ({ chords: "G       C", lyrics: `${WORDS[n % WORDS.length]} ${WORDS[(n * 5 + 2) % WORDS.length]} ${n + 1}` });
-const song = (title: string, headings: string[]) => ({
+const song = (title: string, headings: string[], tempo: number | null = 100) => ({
   title,
   artist: "The Test Pressings",
   keyLabel: "G major",
   keyRoot: "G",
   keyMode: "major",
   keyNote: "",
-  tempo: 100,
+  tempo,
   tempoNote: "",
   timeSignature: "4/4",
   officialRuntimeSec: null,
@@ -76,6 +76,8 @@ const SONGS = [
   { songId: "s_next", song: song("Second Song", ["VERSE", "CHORUS"]), bandTiming: null },
   { songId: "s_last", song: song("Third Song", ["VERSE", "CHORUS"]), bandTiming: null },
 ];
+/** A set whose first song has no tempo and no sections yet: nothing to count in from, and no chips. */
+const BARE = [{ songId: "s_bare", song: song("Bare Song", [], null), bandTiming: null }, ...SONGS.slice(1)];
 
 // ---------------------------------------------------------------- the page
 
@@ -130,6 +132,8 @@ const HARNESS = `
       listen(cb) { listeners.add(cb); return () => listeners.delete(cb); },
       close() { listeners.clear(); if (hub.rooms.get(me) === room) hub.rooms.delete(me); },
       hear(m) { later(() => tell(m)); },
+      drop() { hub.down.add(me); tell({ kind: "room-down" }); },
+      back() { hub.down.delete(me); tell({ kind: "hello", you: me + "-sock", peers: [], lineups: [GIG] }); },
     };
     hub.rooms.set(me, room);
     later(() => tell({ kind: "hello", you: me + "-sock", peers: [], lineups: [GIG] }));
@@ -141,7 +145,7 @@ const HARNESS = `
     pack: async () => w.__pack,
     room: () => fakeRoom(w.__me),
     names: async () => ({ terry: "Terry", mike: "Mike", sam: "Sam", ann: "Ann" }),
-    admins: async () => ["ann"],
+    admins: async () => [w.__adminId],
     screenOn: async () => () => {},
   };
 
@@ -150,10 +154,13 @@ const HARNESS = `
     if (mounted) mounted.unmount();
     if (w.__follower) w.__follower.close();
     w.__follower = null;
+    if (w.__admin) w.__admin.close();
+    w.__admin = null;
     for (const room of [...hub.rooms.values()]) room.close();
     hub.sends = [];
     hub.down = new Set();
     w.__me = cfg.me;
+    w.__adminId = cfg.admin || "ann";
     localStorage.clear();
     localStorage.setItem("leadSheetsTextScale", "1");
     localStorage.setItem("leadSheetsSignedIn", cfg.me);
@@ -163,13 +170,17 @@ const HARNESS = `
     w.__pack = { gig: null, songs: cfg.songs, scrollWithLeader: false, secret: null, packRev: 1, expiresAt: null };
     w.__gig = { gigId: GIG, bandId: BAND, setlistId: "set_room", name: "Sunday at the Mill", date: "2026-11-29", lineup: ["terry", "mike", "sam", "ann"], leader: "terry", backup: "mike", route: "auto", status: "live" };
     w.__pack.gig = w.__gig;
-    hub.held = startGig({ gigId: GIG, order: cfg.songs.map((s) => s.songId), leader: "terry", admin: "ann", backup: "mike", lineup: ["terry", "mike", "sam", "ann"], route: "auto", scrollAlong: false, now: localNow() });
+    hub.held = startGig({ gigId: GIG, order: cfg.songs.map((s) => s.songId), leader: "terry", admin: w.__adminId, backup: "mike", lineup: ["terry", "mike", "sam", "ann"], route: "auto", scrollAlong: false, now: localNow() });
     history.replaceState(null, "", "#/bands");
     mounted = createRoot(document.getElementById("root"));
     mounted.render(<App />);
   };
   w.__follow = () => {
     w.__follower = liveGig({ me: "sam", gigId: GIG, room: fakeRoom("sam"), stun: [], rows: ["server"] });
+  };
+  /** A bandmate who may take the lead (the admin, or the backup), on their own phone in the same page. */
+  w.__takerJoin = (who) => {
+    w.__admin = liveGig({ me: who, gigId: GIG, room: fakeRoom(who), stun: [], rows: ["server"] });
   };
   w.__session = () => (w.__live && w.__live.joined ? w.__live.joined.session : null);
   w.__now = () => localNow();
@@ -317,8 +328,8 @@ async function run(site: Site, app: { script: string; css: string }) {
   const isOpen = async () => (await attr(HANDLE, "aria-expanded")) === "true" && (await has(BODY));
   const isShut = async () => (await attr(HANDLE, "aria-expanded")) === "false" && !(await has(BODY));
 
-  async function lead(theme?: string) {
-    await page(`window.__boot(${js({ me: "terry", songs: SONGS, theme })})`);
+  async function lead(theme?: string, songs: typeof SONGS = SONGS, admin = "ann") {
+    await page(`window.__boot(${js({ me: "terry", songs, theme, admin })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
@@ -614,6 +625,118 @@ async function run(site: Site, app: { script: string; css: string }) {
     check(leads === "ann", `the gig names Ann the leader (${js(leads)})`);
     check(!!(await soon("Ann's handle", () => box(HANDLE), Boolean, 3000)), "and Ann's phone now has the Stage controls handle, closed");
   }
+
+  // ------------------------------------------------ refusals, no click, offline (verify P2-2)
+  const NOTE = "[data-stage-note]";
+  const noteNow = () => text(NOTE);
+  await lead();
+  await tap(HANDLE);
+  await soon("the drawer to open", isOpen, Boolean);
+  // Nothing is running yet: a hold on Stop goes to the gig, which refuses it, and the refusal is the leader's note.
+  let quiet = await opsNow();
+  await hold(CTRL("stop"));
+  const stopWords = await soon("the refusal note", noteNow, (t) => t === "The click isn't running", 1500);
+  check(stopWords === "The click isn't running" && (await opsNow()) === quiet, `a hold on Stop with nothing running sends nothing and says "The click isn't running" (${js(stopWords)}, ops ${(await opsNow()) - quiet})`);
+  // − and + need a running click; with none they say so and send nothing.
+  await sleep(2700);
+  quiet = await opsNow();
+  await hold(CTRL("faster"));
+  const tempoWords = await soon("the no-click note", noteNow, (t) => t === "The click isn't running", 1500);
+  check(tempoWords === "The click isn't running" && (await opsNow()) === quiet && (await text(`${BODY} [data-stage-bpm]`)) === "100", `a hold on + with no click running sends no tempo and says "The click isn't running" (${js(tempoWords)}, ops ${(await opsNow()) - quiet}, bpm ${js(await text(`${BODY} [data-stage-bpm]`))})`);
+  // The gig refuses a second hold on the section the band is already going to.
+  quiet = await opsNow();
+  await hold(CHIP(2));
+  check((await sent("section", quiet)) !== null, "a hold on the third section chip sends section 2");
+  await sleep(2700);
+  quiet = await opsNow();
+  await hold(CHIP(2));
+  const againWords = await soon("the same-target note", noteNow, (t) => t === "Already there", 1500);
+  check(againWords === "Already there" && (await opsNow()) === quiet && (await isOpen()), `a second hold on that chip sends nothing, says "Already there" and leaves the drawer open (${js(againWords)}, ops ${(await opsNow()) - quiet})`);
+  // Offline with the drawer open: the leader is told, and the drawer and its controls stay where they are.
+  await sleep(2700);
+  const online = { drawer: await box(DRAWER), stop: await box(CTRL("stop")) };
+  await page(`window.__hub.rooms.get("terry").drop()`);
+  const offWords = await soon("the offline note", noteNow, (t) => t === "Your phone isn't reaching anyone", 4000);
+  const offNote = await box(NOTE);
+  const offline = { drawer: await box(DRAWER), stop: await box(CTRL("stop")) };
+  check(offWords === "Your phone isn't reaching anyone", `offline with the drawer open, the leader reads "Your phone isn't reaching anyone" (${js(offWords)})`);
+  check((await isOpen()) && same(offline.drawer, online.drawer) && same(offline.stop, online.stop) && !!offNote && !!offline.drawer && offNote.bottom <= offline.drawer.y, `and the drawer stays open and put, with the note above it (note ${boxWords(offNote)}, drawer ${boxWords(offline.drawer)} was ${boxWords(online.drawer)})`);
+  await page(`window.__hub.rooms.get("terry").back()`);
+  const backWords = await soon("the offline note to go", noteNow, (t) => t !== "Your phone isn't reaching anyone", 6000);
+  check(backWords !== "Your phone isn't reaching anyone", `back online, the offline note goes (${js(backWords)})`);
+
+  // ------------------------------------------------ the lead lost and won back (verify P2-1)
+  const leaderNow = () => page<string | null>("window.__leaderState()?.leader ?? null");
+  /** `who` (the admin, or the backup) joins on their own phone and gets the band's clock. */
+  async function takerJoins(who: string) {
+    await page(`window.__takerJoin(${js(who)})`);
+    await until(`${who}'s phone has the gig state`, () => page<unknown>("window.__admin.view().state"), (state) => state !== null);
+    return (await until(`${who}'s band clock`, () => page<number | null>("window.__admin.bandNow()"), (t) => t !== null, 20_000).catch(() => null)) !== null;
+  }
+  /** The taker holds Take the lead on their phone; Terry's phone drops to the follower's bar. */
+  async function takesOver(who: string) {
+    const out = await page<{ ok: boolean }>(`window.__admin.tap({ kind: "takeOver" })`);
+    const leader = await soon(`Terry's phone to hear ${who} leads`, leaderNow, (id) => id === who, 4000);
+    await soon("Terry's handle to go", () => has(HANDLE), (h) => !h, 3000);
+    await settle();
+    return out.ok && leader === who;
+  }
+  /** The taker hands the lead back and Terry's phone accepts; nothing touches Terry's drawer. */
+  async function terryLeadsAgain() {
+    const offer = await page<{ ok: boolean }>(`window.__admin.tap({ kind: "handOff", to: "terry" })`);
+    await soon("Terry's phone to hear the offer", () => page<string | null>("window.__leaderState()?.handoff?.to ?? null"), (to) => to === "terry", 4000);
+    const took = await page<{ ok: boolean }>(`window.__session().tap({ kind: "accept" })`);
+    const leader = await soon("Terry to lead again", leaderNow, (id) => id === "terry", 4000);
+    await soon("Terry's handle", () => has(HANDLE), Boolean, 3000);
+    await settle();
+    return offer.ok && took.ok && leader === "terry";
+  }
+  const shownButtons = () => page<string[]>(`[...document.querySelectorAll("${DRAWER} button:not([data-stage-handle])")].filter(window.__look.shown).map((b) => b.dataset.stage || b.dataset.stageSection || b.textContent)`);
+
+  // Open and locked when the admin takes the lead: won back, the drawer is closed and unlocked, as on a first lead.
+  await lead();
+  if (check(await takerJoins("ann"), "Ann's phone joins the gig and has the band's clock")) {
+    await tap(HANDLE);
+    await soon("the drawer to open", isOpen, Boolean);
+    await tap(CTRL("lock"));
+    await soon("the locked drawer", shownButtons, (list) => list.includes("unlock"));
+    check(await takesOver("ann"), "Ann takes the lead while Terry's drawer is open and locked");
+    check(!(await has(HANDLE)) && !(await has(BODY)), "Terry's phone, no longer leading, shows no drawer");
+    check(await terryLeadsAgain(), "Ann hands the lead back and Terry accepts");
+    check(await isShut(), `won back, Terry's drawer is closed: it did not open by itself (aria-expanded ${js(await attr(HANDLE, "aria-expanded"))}, body ${await has(BODY)})`);
+    await tap(HANDLE);
+    await soon("the drawer to open", isOpen, Boolean);
+    const fresh = await shownButtons();
+    check(fresh.includes("lock") && fresh.includes("0") && !fresh.includes("unlock"), `opened again, it is not still locked: the chips, − + and Lock are back (${js(fresh)})`);
+  }
+
+  // Terry leads and is the band's admin, with the Order list open, when Mike (the backup) takes the lead. As a follower
+  // Terry still has the admin's •••, so a stale panel would show there: "Tonight's order" with a Done that can't reorder.
+  await lead(undefined, SONGS, "terry");
+  if (check(await takerJoins("mike"), "Mike's phone joins the gig and has the band's clock")) {
+    await tap(HANDLE);
+    await soon("the drawer to open", isOpen, Boolean);
+    await tap(CTRL("edit-order"));
+    await soon("the order list", () => has(`${BODY} [data-stage-order]`), Boolean);
+    check(await takesOver("mike"), "Mike takes the lead while Terry's Order list is open");
+    check(await has('[data-stage="more"]'), "Terry, following now, keeps the admin's •••");
+    const orderShown = await page<boolean>(`!!document.querySelector("[data-stage-order]") || [...document.querySelectorAll(".stage-panel-title")].some((p) => p.textContent === "Tonight's order")`);
+    check(!orderShown, `Terry's phone, now following, does not show "Tonight's order" with its Done (shown ${orderShown})`);
+    check(await terryLeadsAgain(), "Mike hands the lead back and Terry accepts");
+    check(await isShut(), `won back, Terry's drawer is closed (aria-expanded ${js(await attr(HANDLE, "aria-expanded"))}, body ${await has(BODY)})`);
+    await tap(HANDLE);
+    await soon("the drawer to open", isOpen, Boolean);
+    const back = await shownButtons();
+    check(!(await has(`${BODY} [data-stage-order]`)) && back.includes("0"), `opened again, the drawer shows its controls, not the old Order list (${js(back)})`);
+  }
+
+  // ------------------------------------------------ a song with no tempo and no sections (verify P2-2)
+  await lead(undefined, BARE);
+  await tap(HANDLE);
+  await soon("the drawer to open", isOpen, Boolean);
+  const bare = await shownButtons();
+  check(!bare.includes("count-in") && !(await has(`${DRAWER} .drawer-sections`)), `on a song with no tempo and no sections, the drawer has no Count in and no chips row (${js(bare)})`);
+  check(bare.includes("stop") && bare.includes("slower") && bare.includes("faster") && (await text(`${BODY} [data-stage-bpm]`)) === "–", `and still has Stop and − + with the bpm shown as "–" (${js(bare)}, bpm ${js(await text(`${BODY} [data-stage-bpm]`))})`);
 
   // ------------------------------------------------ screenshots for the report
   if (SHOTS) {

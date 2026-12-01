@@ -21,9 +21,10 @@ async function junkFromLeaderLeavesTheRoomWorking(base) {
   const follower = await socket(base, "follower");
   for (const junk of ["not json", "null", "[]", '{"k":"state"}', '{"k":"state","rev":"7"}']) leader.ws.send(junk);
   leader.ws.send(JSON.stringify({ k: "state", rev: 1, sentAt: 0, body: {} }));
-  for (let waited = 0; !follower.inbox.length && waited < 3000; waited += 50) await new Promise((r) => setTimeout(r, 50));
+  const refusals = () => leader.inbox.filter((m) => m.k === "refused").length;
+  for (let waited = 0; (!follower.inbox.length || refusals() < 2) && waited < 3000; waited += 50) await new Promise((r) => setTimeout(r, 50));
   assert.deepEqual(follower.inbox.map((m) => m.rev), [1], "after junk from the leader, the next real change still reaches the follower");
-  assert.equal(leader.inbox.filter((m) => m.k === "refused").length, 2, "a state without an integer rev is refused");
+  assert.equal(refusals(), 2, "a state without an integer rev is refused");
   leader.ws.close();
   follower.ws.close();
 }

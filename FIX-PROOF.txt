@@ -1,18 +1,28 @@
-CHECK=check:stage
-CLASS=state-machine
-WHY=P2-1 (spec). The leader's slim-bar Prev and Next took App's set, whose index is the song at band time now (livePosition), while a goTo waits for the next song snap, about a bar with the click running. A second tap inside that bar counted from the song on screen: Next, Next sent song 2 twice (the second refused same-target, and position.goTo dropped the outcome, so no note), and Next, Prev on song 2 sent song 1. The fix (src/stage-bar.tsx InGig, leading branch): the bar's set counts from latest(state.current) in latest(state.order) and its go sends goTo itself through send(), so a refusal lands on the note row; Undo is armed from the new state.last. latest is exported from src/gig-state.ts, its one home, not copied. P2-2 (spec) is a test gap only: the admin's "re-pick the same backup sends nothing" guard was already right; its fail-before is by mutation (below), not by the before head. EC-41/EC-42 rows added to C:\Users\order\cooks\EDGE-CASES.md (standards P2).
-NEW CASES (scripts/check-stage.ts, before "every stage bar target is at least 56 px tall"):
-  1 "Next, Next inside one bar steps from the move already on its way: the band goes two songs on"
-  2 "Next, Prev inside one bar on song 2 takes back the move: the band stays on song 2"
-  3 "a Prev or Next the gig refuses says why on the bar's note row" (stubs session.tap once with stale-epoch)
-  and in "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu": Sam's phone holds Sam as the backup; tapping the backup already picked sends nothing and closes the list.
-BEFORE (git archive 8c02163 plus the new scripts/check-stage.ts, npm run --silent check:stage, unshimmed): exit 1, 8 FAIL:
-  case 1: sent ["s_brown"]; Next not disabled; leader on "2 of 3"; Sam on s_brown
-  case 2: sent ["s_brown","s_reason","s_bayou"]; leader on "1 of 3"; Sam on s_bayou
-  case 3: row null
-AFTER (worktree with this commit's files): check:stage exit 0, 0 FAIL.
-MUTATIONS (.verify-logs/deep/mutate.mjs, one exact-string edit each, file restored from memory, git diff clean after):
-  backup-repick (drop `state.backup === id || `): exit 1, FAIL "tapping the backup already picked sends nothing and closes the list" (sent one more setBackup)
-  step-from-screen (`index: set.index`): exit 1, cases 1 and 2 red as BEFORE, plus "nothing is refused (row ...Already there)"
-  drop-refusal (no say() on a refused send): exit 1, case 3 red (row null)
-OTHER CHECKS (Edge on Windows, this tree): build, check:band-chart-room, check:gig-corners, check:stage-selectors, check:one-copy, check:settings-panel (path shim) all exit 0; npx tsc --noEmit -p . exit 0. check:stage-selectors on e31e451's own src+scripts: exit 1, FAIL scripts/check-settings-panel.ts:1086 data-stage=next. The full npm run verify was not run here.
+CHECK=check:leader-drawer
+CLASS=stale-ui (also state-machine)
+WHY=P2-1. GigStageBar keys InGig on `${gig.me}/${state.gigId}`, so the drawer's open, locked, panel and draft state lived on after the phone lost the lead and came back when it won the lead again. The drawer reopened by itself, or came back still locked. A follower who is the admin saw the leader's "Tonight's order" with a Done that the gig refuses. The fix is in src/stage-bar.tsx InGig: `ledHere` holds the `leading` value the drawer state belongs to. When `leading` flips either way, the render resets open and locked and calls close() (panel and draft). It is not a useEffect, because an effect would commit one frame of the stale Order panel in the follower branch. InGig is not remounted on a lead change, because that would drop notes, Undo tracking and the low-power sample.
+P2-2 is a test gap only. The refusal, no-click, empty-song and offline paths were already right at df595a2, so their fail-before comes from the mutants below.
+NEW CASES (scripts/check-leader-drawer.ts; the harness gains fake-room drop()/back() as check:stage has, __boot cfg.admin, __takerJoin(who) and a BARE song set):
+  P2-2  "a hold on Stop with nothing running sends nothing and says \"The click isn't running\""
+  P2-2  "a hold on + with no click running sends no tempo and says \"The click isn't running\""
+  P2-2  "a second hold on that chip sends nothing, says \"Already there\" and leaves the drawer open"
+  P2-2  "offline with the drawer open, the leader reads \"Your phone isn't reaching anyone\"", the drawer stays open and put with the note above it, and the note goes back online
+  P2-2  "a Done the gig refuses sends no reorder and says \"You're not leading now\"" and "the Order list stays open with the swap kept" (session.tap stubbed once with stale-epoch)
+  P2-2  "on a song with no tempo and no sections, the drawer has no Count in and no chips row", and it still has Stop and − + with the bpm shown as "–"
+  P2-1  Ann (admin) takes the lead while Terry's drawer is open and locked, then hands it back: "won back, Terry's drawer is closed", "opened again, it is not still locked"
+  P2-1  Terry is the admin with Order open when Mike (backup) takes over: "Terry's phone, now following, does not show \"Tonight's order\"", then "won back, Terry's drawer is closed", "opened again, the drawer shows its controls, not the old Order list"
+BEFORE (df595a2's src/stage-bar.tsx plus the final check from c6fa783, npm run --silent check:leader-drawer): exit 1, 5 FAIL, all P2-1:
+  won back, Terry's drawer is closed (aria-expanded "true", body true), twice
+  opened again, it is not still locked ([])
+  Terry's phone, now following, does not show "Tonight's order" (shown true)
+  opened again, the drawer shows its controls, not the old Order list ([])
+  log tool-logs/20261130-214409-71127-before-final.log
+AFTER (committed tree, c6fa783 plus this file): check:leader-drawer exit 0, "check:leader-drawer passed", three runs in a row:
+  tool-logs/20261130-213859-71062-after-refused-done.log, 20261130-214611-71185-stable-1.log, 20261130-214741-71227-stable-2.log
+MUTATIONS (.verify-logs/deep/mutate-drawer.mjs, gitignored; one exact-string edit to src/stage-bar.tsx each, the file is restored from memory, git status clean afterwards):
+  no-lead-reset (`if (ledHere !== leading) {` to `if (false) {`): exit 1, the same 5 P2-1 FAILs as BEFORE
+  drop-refusal (no say() on a refused send): exit 1, 3 FAIL (Stop refusal, "Already there", refused Done)
+  done-closes-anyway (Done closes the Order list even when refused): exit 1, 1 FAIL "the Order list stays open with the swap kept ([])"
+  tempo-silent: exit 1 (1). count-in-always: exit 1 (1). chips-always: exit 1 (1). offline-silent: exit 1 (2)
+  logs tool-logs/20261130-212619-70847-mutate-drawer.log, 20261130-214110-71093-mutate-done.log
+OTHER CHECKS (Edge on Windows, committed tree, each exit 0): npm run build, npx tsc --noEmit -p ., check:one-copy, check:stage-selectors, check:gig-corners, check:band-chart-room, check:stage.

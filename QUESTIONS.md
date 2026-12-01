@@ -147,6 +147,26 @@ could own that.
 
 Until then `check:save-model` is red on this branch. `npm run verify` and the Deep verify will show it.
 
+# p4-cleanup: 2026-12-01: UI rule 3 and the A− A+ and speed buttons at their ends (note for Brian, not blocking)
+
+Rule 3 says nothing disabled or greyed is ever shown. This brief pins today's end stops ("Empty and error states", P3, P4):
+A− off and dim at the smallest text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%. The brief also
+forbids any change a player can see. So the buttons stay as they are, the same reading as the p4-gig-corners entry below:
+rule 3 is about controls that do not work. A stepper at its end still works and shows where the end is, and rule 9 asks
+every stepper to look and behave the same. This cook did not add or change an end stop.
+**Asking:** only if Brian reads rule 3 as covering a stepper's end stop. That would be a later cook, with P3 and P4 changed.
+
+# p4-cleanup: 2026-12-01: P5's "exactly one component under src/" is met for the live speed only (note for the owner, not blocking)
+
+The case table says: under `src/`, the labels `Scroll slower` and `Scroll faster` are each written in exactly one
+component. After this cook the live scroll speed (`useScrollSpeed`, 5% a tap, 50 to 150) writes them in one component,
+`SpeedSteps` in `src/controls.tsx`, used by the song page group and the leader's corner pair. A second writer remains:
+`src/scroll-sheet.tsx` (lines 64 and 66) writes the same two labels for the song's saved pace in the Scroll settings
+sheet (`SCROLL_STEP`, `SCROLL_MIN`, `SCROLL_MAX`). That is a different rule (it edits the saved pace, not the live
+speed), the file is not owned by this cook, and merging it in would change what the sheet does. So P5 counts the
+components that read the live speed or call `stepSpeed`, and `scroll-sheet.tsx` is left as it is. If the owner wants
+one component for both, it is a later cook that owns `src/scroll-sheet.tsx`.
+
 # unsaved-edit-guard: 2026-11-29: one file outside the brief's owned list (note for the owner, not blocking)
 
 **Update.** Item 2 is gone: the note's style now lives in `src/song-editor.tsx` (owned) as inline styles, and

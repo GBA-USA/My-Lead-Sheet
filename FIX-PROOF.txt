@@ -1,14 +1,21 @@
-CHECK=check:mirror
-CLASS=auth-check
-WHY=Standards P2 is a test gap. The product was already right: worker/room.ts gigEnd runs gigRoom.end (the role check, which throws not-allowed) before gigRelay.end stores the ended copy and sends it, but no check ended a gig as a refused caller and then looked at the live state. This round adds that case and changes no product code. The case is green at f83b307 by construction, so holds=False is by design. Fail-before is shown by mutation below.
-NEW CASE (scripts/check-mirror.ts realTabs, just before "ended:", while the gig is live):
-  "t951u. a refused End (Ben off the lineup, Sam on it but not leading) answers 403 not-allowed and leaves the gig live: no ended copy stored or sent"
-  A raw Sam socket asks gig-state (enrolled as a gig socket by askGig) and gets live. Ben, then Sam, call /api/bands/gig/end and each gets [403, "not-allowed"]. After 1.5 s that socket has received only the one live copy. A second, fresh socket's gig-state ask is still live, /gig/live still lists the gig live, and Sam's tab still holds it live.
-MUTATIONS (.verify-logs/deep/mutate.mjs, one exact CRLF edit of gigEnd per run, exactly one match asserted, file restored from memory, git diff -- worker/ src/ empty after each):
-  M1 the reviewer's swap (gigRelay.end before gigRoom.end): check:mirror exit 1, FAIL on the new case "a gig-state ask on a fresh socket after the refused End still returns the live state" (the stored copy was ended though the End was refused). Knock-on: the later "after End ... hears it ended" case also fails, because the real End finds the copy already ended and sends nothing.
-  M2 relay end and broadcast both before gigRoom.end: check:mirror exit 1, FAIL on the new case "no copy reached a gig socket after the refused End". Only that case failed.
-  In both runs every real-tab case before the new one read ok.
-AFTER (this commit): see REPORT. On this box check:mirror can exit 1 at any head from the known Windows timing cases 1 and 10 (CoS ruling 2026-11-30); the new case reads ok.
+CHECK=check:fanout
+CLASS=state-machine
+WHY=Spec P2-1. The room's ended copy is held.rev + 1, and src/gig-state.ts receive ranked states by (epoch, claim, leader, rev) only. A leader whose tap the room never took (socket down, or the op still in flight when End landed) and every follower fed that tap on Wi-Fi already held that rev, so they dropped the ended copy as duplicate or old and stayed live until the 30 s poll. A room refusal 'ended' changed nothing on the phone either. The fix is on the phone, as the CoS ruled: receive ranks ended above live at the same epoch, claim and leader, whatever the rev (after the leader key, so a cut-off old-epoch leader's own End never ends a follower of the take-over). In src/leader-fanout.ts, a phone that goes from live to ended this way, or hears the room refuse a send 'ended', drops its pending send and passes the ended state once on its direct links. reduce already refuses every tap on an ended state, so nothing live goes out after it.
+NEW CASES (scripts/check-fanout.ts pure part, after "the fan-out holds no timers"; the real gigSync and the real worker/room-relay.ts gigRelay on a stand-in gigs row; no existing case edited):
+  "pure t951u: Lee taps Next while his room socket is down, the admin ends, his socket comes back: Lee and Fran (on Wi-Fi) both end"
+  "pure t951u: after that End, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
+  "pure t951u: Lee taps Next, Fran gets it on Wi-Fi, End reaches the room before Lee's op: both end and the room refuses the op 'ended'"
+  "pure t951u: after End beat Lee's op, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
+  "pure t951u: a room that ended the gig but still holds a live copy refuses Lee's tap 'ended', and that refusal ends Lee and Fran"
+  "pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over" (the guard; green before and after)
+BEFORE (test commit d6921ad, src/ at fda8af3): check:fanout exit 1, 5 FAIL, exactly the first five cases above (Lee's phone ends (live rev 1); a live copy at a higher rev leaves Fran ended (live rev 4)); the guard and every existing case read ok. Measured twice (tool-logs fanout-red, fanout-red2).
+AFTER (fix commit ac4df51): every case reads ok, 34 ok 0 FAIL. On this laptop the run can still exit 1 after "closing: every tab ends with no timer" reads ok, from an EPERM in scripts/chrome.ts close rmSync of an Edge profile dir. That EPERM also hits src/ at fda8af3 (fanout-red2), so it is the Windows box, not the fix; the baseline at fda8af3 read exit 0 with no EPERM.
+MUTATIONS (.verify-logs/deep2/mutate.mjs, one exact edit per run, exactly one match asserted, file restored from memory, git diff -- src/ worker/ empty after each): all 4 red.
+  M1 no ended rank in receive (gap made 0): the five t951u FAILs.
+  M2 a refusal 'ended' does not close the phone: FAIL "a room that ended the gig but still holds a live copy ...".
+  M3 an ended phone does not pass it on its links: FAIL on that same case (Fran hears the end only from Lee).
+  M4 ended ranked ahead of epoch: FAIL the guard case, plus the existing "pure: a change from an old epoch is refused ..." and "3. a change from an old epoch is refused on every phone".
+Earlier round of this PR (1fc63d0, CHECK=check:mirror, the refused-End auth case): git show 1fc63d0:FIX-PROOF.txt
 
 # Incoming from origin/mls-int-20261113 (the leader-drawer round, kept for the record; this PR's proof is the CHECK= above)
   | CHECK=check:leader-drawer

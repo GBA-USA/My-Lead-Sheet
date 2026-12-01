@@ -172,6 +172,8 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
   const [version, changed] = useReducer((n: number) => n + 1, 0);
   const [, setFrame] = useState("");
   const release = useRef<(() => void) | null>(null);
+  const joinedGig = useRef<string | null>(null);
+  joinedGig.current = joined?.gig.gigId ?? null;
 
   useEffect(() => {
     setGigs([]);
@@ -181,11 +183,15 @@ export function useLiveGig({ me, stage = null, metronome, personal, onPersonal, 
     load();
     const timer = setInterval(load, LIVE_POLL_MS);
     const onShow = () => document.visibilityState === "visible" && load();
+    // Leaving the joined gig's screens, as End does on its way to the band page, asks again now, not at the next poll.
+    const onMove = () => joinedGig.current !== null && bandOnScreen(window.location.hash)?.gigId !== joinedGig.current && load();
     document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("hashchange", onMove);
     return () => {
       live = false;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("hashchange", onMove);
     };
   }, [me, use]);
 

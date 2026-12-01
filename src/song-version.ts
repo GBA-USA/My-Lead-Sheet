@@ -281,8 +281,10 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const seen = useRef<Asked | null>(null);
 
   const leaving = slot.ref !== ref ? seen.current : null;
-  if (leaving) forgetIfDeleted(leaving.keeper, leaving.ref);
-  const left = leaving && leaving.ref === slot.ref && !live && heldDraft(leaving.keeper, leaving.ref) !== null ? leaving : null;
+  // A change made before the phone could name its account, left in the render that names it: the flush above handed it to the owner.
+  const holder = leaving && leaving.keeper === undefined && owner !== undefined ? owner : leaving?.keeper;
+  if (leaving) forgetIfDeleted(holder, leaving.ref);
+  const left = leaving && leaving.ref === slot.ref && !live && heldDraft(holder, leaving.ref) !== null ? leaving : null;
   const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored.selected) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
   if (visit !== slot) setVisit(visit);
   const pending = left ? { ...left, at: ref } : question;

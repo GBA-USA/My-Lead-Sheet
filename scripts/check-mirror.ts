@@ -1067,6 +1067,29 @@ async function fakeScreens() {
     await until("the gig's screen lock let go", async () => released, (n) => n > held, 2_000);
   });
 
+  await check("t951u. (screen) leaving the gig's screen for the band page, as End does, asks again at once: an ended listing ends the gig in 2 s, not at the 30 s poll", async () => {
+    const win = (globalThis as unknown as { window: { addEventListener: unknown; removeEventListener: unknown; location: { hash: string } } }).window;
+    const was = { add: win.addEventListener, remove: win.removeEventListener, hash: win.location.hash };
+    const heard = new Map<string, Set<() => void>>();
+    win.addEventListener = (type: string, cb: () => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type)!).add(cb);
+    win.removeEventListener = (type: string, cb: () => void) => void heard.get(type)?.delete(cb);
+    try {
+      gigs = [liveRow()];
+      win.location.hash = "#/gig/band_1/gig_1";
+      await open("sam");
+      await tap("Join gig");
+      await settle(30);
+      assert.ok(!text().includes("That's the gig"), `joined and still live (${text()})`);
+      gigs = [liveRow("ended")];
+      win.location.hash = "#/band/band_1";
+      for (const cb of [...(heard.get("hashchange") ?? [])]) cb();
+      await until("the ended words after the move", async () => text(), (t) => t.includes("That's the gig. Nice playing."), 2_000);
+    } finally {
+      Object.assign(win, { addEventListener: was.add, removeEventListener: was.remove });
+      win.location.hash = was.hash;
+    }
+  });
+
   await check("5. (screen) the take-over button only for the backup after a drop and for the admin", async () => {
     const strip = (extra: object) => ({ key: "dropped", words: "Terry's phone dropped · still on 7", tone: "amber", flash: false, bars: 2, quiet: false, takeOver: false, askToLead: false, accept: false, waiting: null, join: false, start: false, ...extra });
     root.unmount();

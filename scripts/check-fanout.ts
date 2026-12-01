@@ -447,9 +447,30 @@ async function pureChecks() {
       sam.room.deliver({ kind: "hello" });
       room.serve();
       flush(wifi);
-      assert.equal(sam.sync.state()?.status, "ended", `Sam's phone ends when his socket comes back (${who(sam)})`);
+      assert.equal(sam.sync.state()?.status, "ended", `Sam's phone ends, from Lee and Fran's ended copy on Wi-Fi (${who(sam)})`);
       wifi.deliver(copy({ ...sam.sync.state()!, status: "live", rev: sam.sync.state()!.rev + 3 }));
       assert.equal(fran.sync.state()?.status, "ended", `a live epoch-1 copy at a higher rev leaves Fran ended (${who(fran)})`);
+    });
+    await check("pure t951u: Sam takes over alone while his room socket is down, the admin ends, his socket comes back: Sam's phone ends and his next tap goes nowhere", () => {
+      const wifi = fakeLink("wifi");
+      const sam = Object.assign(phone("sam", [wifi]), { me: "sam" });
+      const room = bandRoom([sam]);
+      const who = () => `${sam.sync.state()?.status} epoch ${sam.sync.state()?.epoch} leader ${sam.sync.state()?.leader}`;
+      clock.now += 1000;
+      sam.room.state = "down";
+      assert.ok(sam.sync.tap(op(sam.sync.state()!, { kind: "takeOver" })).ok, "Sam's own reduce takes the take-over");
+      assert.equal(who(), "live epoch 1 leader sam", "Sam leads his own take-over");
+      room.end();
+      room.serve();
+      assert.equal(sam.sync.state()?.status, "live", "Sam, offline, has not heard the End yet");
+      sam.room.state = "open";
+      sam.room.deliver({ kind: "hello" });
+      room.serve();
+      assert.equal(sam.sync.state()?.status, "ended", `Sam's phone ends when his socket comes back (${who()})`);
+      wifi.sent.length = 0;
+      sam.room.sent.length = 0;
+      assert.deepEqual(sam.sync.tap(op(sam.sync.state()!, { kind: "goTo", key: "b" })), { ok: false, refused: "ended" }, "Sam's next tap is refused ended");
+      assert.equal(wifi.sent.length + sentKinds(sam.room.sent, "gig-op").length, 0, "Sam sends nothing more");
     });
   } finally {
     globalThis.setTimeout = realTimeout;

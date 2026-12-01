@@ -219,7 +219,16 @@ async function run(site: Site) {
   it("settle: a long task holds the first frame past the cap", async () => {
     await inject();
     const cap = 300;
-    const hold = () => evaluate(`requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < ${cap + 150}) {} })`);
+    // The helper's first frame callback (its `tick`) runs a long task first, so the stall always falls between the call's start and its first look.
+    const hold = () =>
+      evaluate(`(() => {
+        const raf = window.requestAnimationFrame;
+        window.requestAnimationFrame = (cb) => {
+          if (cb.name !== "tick") return raf.call(window, cb);
+          window.requestAnimationFrame = raf;
+          return raf.call(window, (t) => { const s = performance.now(); while (performance.now() - s < ${cap + 150}) {} cb(t); });
+        };
+      })()`);
     try {
       await hold();
       const still = await outcome("#settle-still", cap);

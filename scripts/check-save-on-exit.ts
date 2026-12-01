@@ -115,7 +115,8 @@ const ASK = "Save this as your version?";
 const REFUSAL = "Couldn't save. Free some space and try again.";
 const marks = (...at: [number, number][]) => at.map(([time, progress]) => ({ at: time, progress }));
 const MINE = { name: "My version", bpm: 96, marks: marks([0, 0], [60, 0.4], [185, 1]), semitones: 1, metronomeBpm: 96, scrollPercent: 100, notation: "notes" };
-const APP_LINES_AT_START = 481;
+// src/App.tsx at merge base ab63b5d (mls-int, after 67388b7 added 2 lines); this PR changes App.tsx +3 -3.
+const APP_LINES_AT_START = 483;
 
 let apiBase = "";
 const site = await openSite(root, "check-save-on-exit", () => apiBase);

@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
-import { useEscape } from "./hooks";
+import { useEffect, useId, useRef } from "react";
+import { trapTab, useEscape } from "./hooks";
 import { SAVE_REFUSED, type SongVersionState } from "./song-version";
 import "./version-exit.css";
 
@@ -27,19 +27,9 @@ function Question({ title, refused, onSave, onDrop, onLater }: { title: string; 
       if (before?.isConnected) before.focus();
     };
   }, []);
-  const keepFocus = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab") return;
-    const buttons = [...event.currentTarget.querySelectorAll("button")];
-    const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const step = event.shiftKey ? -1 : 1;
-    const next = at < 0 ? (event.shiftKey ? buttons.length - 1 : 0) : (at + step + buttons.length) % buttons.length;
-    event.preventDefault();
-    buttons[next]?.focus();
-  };
-
   return (
     <div className="version-exit-backdrop" onClick={(event) => event.target === event.currentTarget && onLater()}>
-      <div ref={sheet} className="version-exit" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={keepFocus}>
+      <div ref={sheet} className="version-exit" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
         <h2 id={titleId}>{WORDS.ask}</h2>
         <p className="version-exit-song">{title}</p>
         {refused ? (

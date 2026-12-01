@@ -7,6 +7,7 @@ Result: no open P0, P1 or P2. This is self-check pass 2 of 2.
 - Real screen at 360 px, signed out: "That page isn't here." / Back to Setlists / Back to My Songs.
 - A12 is green here (Playing/Off). The #154 seam is still noted.
 - P3: the printed label at scripts/check-metronome.ts:362 still says "a working start shows On". It is a console label, not an assertion: the assertions at :326 and :343 require Playing and Off. The file is frozen after commit 1, so I left it for the owner or #154's side of the merge.
+- R1 probe (cooks/reports/route-metro-polish-proof/r1-probe.log): of 426 compared addresses, 263 are identical to the base. All 163 that differ are the silent songs-fallback now reading missing, and 0 are anything else. That includes `#/nowhere` x19, the brief's case 2. "Old good links still work" holds across R1's whole set.
 - check:settings-panel R1 is still an owner question (QUESTIONS.md). It is not a P0-P2 defect in this branch's code. It is a neighbour check that pins the fallback B21 removes.
 
 # VERIFY: route-metro-polish (self-check, P0-P2)

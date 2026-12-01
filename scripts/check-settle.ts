@@ -41,6 +41,9 @@ const TEST_CSS = `
   #settle-gone { display: none; width: 40px; height: 40px; }
   #settle-flat { position: fixed; left: 56px; top: 8px; width: 40px; height: 0; }
   #settle-still { position: fixed; left: 104px; top: 8px; width: 40px; height: 40px; background: currentColor; }
+  #settle-fade { position: fixed; left: 152px; top: 8px; width: 40px; height: 40px; animation: settle-pulse 400ms linear infinite alternate; }
+  #settle-kid { width: 40px; height: 40px; background: currentColor; }
+  #settle-drift { position: fixed; left: 200px; top: 8px; width: 40px; height: 40px; background: currentColor; }
 `;
 
 async function main() {
@@ -160,8 +163,12 @@ async function run(site: Site) {
       document.getElementById("settle-test")?.remove();
       const box = document.createElement("div");
       box.id = "settle-test";
-      box.innerHTML = '<style>' + ${js(TEST_CSS)} + '</style><div id="settle-pulse"></div><div id="settle-gone"></div><div id="settle-flat"></div><div id="settle-still"></div>';
+      box.innerHTML = '<style>' + ${js(TEST_CSS)} + '</style><div id="settle-pulse"></div><div id="settle-gone"></div><div id="settle-flat"></div><div id="settle-still"></div><div id="settle-fade"><div id="settle-kid"></div></div><div id="settle-drift"></div>';
       document.body.append(box);
+      const drift = document.getElementById("settle-drift");
+      let x = 0;
+      const step = () => { if (!drift.isConnected) return; x = (x + 1) % 40; drift.style.left = 200 + x + "px"; requestAnimationFrame(step); };
+      requestAnimationFrame(step);
     })()`);
   const unject = () => evaluate(`document.getElementById("settle-test")?.remove()`);
 
@@ -176,8 +183,12 @@ async function run(site: Site) {
       const cap = 600;
       const out = await outcome("#settle-pulse", cap);
       check(!out.ok, `settle() on an element with an infinite animation rejects (${out.ok ? `resolved after ${out.ms} ms` : out.message})`);
-      check(/not settled/.test(out.message) && out.message.includes("#settle-pulse"), `the error says "not settled" and names #settle-pulse (${js(out.message)})`);
+      check(/^not settled: #settle-pulse /.test(out.message) && /animation/.test(out.message), `the error says "not settled", names #settle-pulse and the animation (${js(out.message)})`);
       check(out.ms >= cap - 50 && out.ms <= cap + 500, `it waits out its ${cap} ms cap and rejects within cap + 500 ms (${out.ms} ms)`);
+      const kid = await outcome("#settle-kid", 300);
+      check(!kid.ok && /^not settled: #settle-kid .*animation/.test(kid.message), `a still element inside a parent that fades forever is "not settled" for the parent's animation (${kid.ok ? `resolved after ${kid.ms} ms` : js(kid.message)})`);
+      const drift = await outcome("#settle-drift", 300);
+      check(!drift.ok && /^not settled: #settle-drift .*moved/.test(drift.message), `an element a script moves on every frame, with no animation, is "not settled" because its box moved (${drift.ok ? `resolved after ${drift.ms} ms` : js(drift.message)})`);
     } finally {
       await unject();
     }
@@ -187,16 +198,16 @@ async function run(site: Site) {
     const cap = 300;
     const out = await outcome("#settle-nobody", cap);
     check(!out.ok, `settle() on a selector that matches nothing rejects (${out.ok ? `resolved after ${out.ms} ms` : out.message})`);
-    check(/not found/.test(out.message) && out.message.includes("#settle-nobody"), `the error says "not found" and names #settle-nobody (${js(out.message)})`);
+    check(/^not found: #settle-nobody /.test(out.message), `the error says "not found" and names #settle-nobody (${js(out.message)})`);
     check(out.ms <= cap + 500, `it rejects within cap + 500 ms (${out.ms} ms)`);
   });
 
   it("settle: hidden element", async () => {
     await inject();
     try {
-      for (const [selector, what] of [["#settle-gone", "display:none"], ["#settle-flat", "a zero-size box"]] as const) {
+      for (const [selector, what, why] of [["#settle-gone", "display:none", /hidden/], ["#settle-flat", "a zero-size box", /zero-size/]] as const) {
         const out = await outcome(selector, 300);
-        check(!out.ok && /not settled/.test(out.message) && out.message.includes(selector), `an element with ${what} is "not settled", named ${selector} (${out.ok ? `resolved after ${out.ms} ms` : js(out.message)})`);
+        check(!out.ok && out.message.startsWith(`not settled: ${selector} `) && why.test(out.message), `an element with ${what} is "not settled", named ${selector}, and says why (${out.ok ? `resolved after ${out.ms} ms` : js(out.message)})`);
       }
       const still = await outcome("#settle-still", 300);
       check(still.ok && still.value!.frames <= 2 && same(still.value!.box, { x: 104, y: 8, width: 40, height: 40 }), `beside them a still, shown element settles within two frames at its box (${still.ok ? `${still.value!.frames} frames, ${words(still.value!.box)}` : still.message})`);

@@ -2625,21 +2625,20 @@ try {
 
   await check("B49 setlist running total stays visible and honest", async () => {
     const RUNTIME_SET = { id: 908, name: "Runtime Sum", songIds: [801, 802, 803] };
-    const ALL_UNTIMED = { id: 909, name: "Runtime Untimed", songIds: [803, 804, 805] };
+    const ALL_UNTIMED = { id: 909, name: "Runtime Untimed", songIds: [805, 806, 807] };
     const setSongRuntime = async (id: number, officialRuntimeSec: number | null) => {
-      await s.evaluate(
-        `localStorage.setItem("leadSheetsSongData.local/${id}", ${js(JSON.stringify({ officialRuntimeSec }))})`,
-      );
+      await s.evaluate(`localStorage.setItem("leadSheetsSongData.${id}", ${js(JSON.stringify({ officialRuntimeSec }))})`);
     };
     const clearSongRuntime = async (ids: number[]) => {
-      await s.evaluate(`(() => { for (const id of ${js(ids)}) localStorage.removeItem("leadSheetsSongData.local/" + id); })()`);
+      await s.evaluate(`(() => { for (const id of ${js(ids)}) localStorage.removeItem("leadSheetsSongData." + id); })()`);
     };
     const builderRuntime = async () =>
       s.evaluate<string>(`document.querySelector(".setlist-builder .setlist-runtime-total")?.textContent?.trim() ?? ""`);
-    const cardRuntimeFor = async (name: string) => {
-      const section = `[...document.querySelectorAll("section.setlist")].find((el) => el.querySelector(".setlist-name-btn")?.textContent?.trim() === ${js(name)})`;
-      return s.evaluate<string>(`${section}?.querySelector(".setlist-runtime-total")?.textContent?.trim() ?? ""`);
-    };
+    const cardRuntimeFor = async (name: string) =>
+      s.evaluate<string>(`(() => {
+        const section = [...document.querySelectorAll("section.setlist")].find((el) => el.querySelector(".setlist-name-btn")?.textContent?.trim() === ${js(name)});
+        return section?.querySelector(".setlist-runtime-total")?.textContent?.trim() ?? "";
+      })()`);
     const measureTotals = async (label: string) =>
       s.evaluate<{ label: string; text: string; unclipped: boolean }[]>(
         `(() => {
@@ -2654,14 +2653,28 @@ try {
 
     await setSongRuntime(801, 240);
     await setSongRuntime(802, 210);
-    await setSongRuntime(803, null);
     await setSongRuntime(804, 120);
-    await clearSongRuntime([805, 806, 807, 808, 809, 810, 811]);
+    await clearSongRuntime([803, 805, 806, 807, 808, 809, 810, 811]);
     await seedOwnData([RUNTIME_SET, ALL_UNTIMED]);
+    await s.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+      const stripDuration = (id) => {
+        const row = (lib.songs || []).find((song) => song.id === id);
+        if (row && typeof row.chordpro === "string") {
+          row.chordpro = row.chordpro.split("\\n").filter((line) => !line.startsWith("{duration:")).join("\\n");
+        }
+      };
+      for (const id of [803, 805, 806, 807]) stripDuration(id);
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
     await reloadSetlists();
+    await setInputValue('input[aria-label="Search setlists"]', "");
+    await settle(100);
 
-    assert.equal(await cardRuntimeFor("Runtime Sum"), "7:30 + 1 song untimed", "My Setlists shows the mixed total");
-    assert.equal(await cardRuntimeFor("Runtime Untimed"), "3 songs untimed", "My Setlists shows every untimed song");
+    const mixedCard = await cardRuntimeFor("Runtime Sum");
+    assert.equal(mixedCard, "7:30 + 1 song untimed", `My Setlists shows the mixed total (got ${js(mixedCard)})`);
+    const untimedCard = await cardRuntimeFor("Runtime Untimed");
+    assert.equal(untimedCard, "3 songs untimed", `My Setlists shows every untimed song (got ${js(untimedCard)})`);
     assert.equal(await cardRuntimeFor("Empty Private"), "", "an empty setlist shows no runtime line on the card");
 
     await openBuilderFor("Runtime Sum");
@@ -2720,9 +2733,13 @@ try {
         mobile,
       });
       await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
-      const totals = await measureTotals(`builder at ${tag}`);
-      assert.equal(totals[0]?.text, "9:30 + 1 song untimed", `builder total at ${tag}`);
-      assert.ok(totals[0]?.unclipped, `builder runtime line unclipped at ${tag}`);
+      const builderLine = await s.evaluate<{ text: string; unclipped: boolean }>(`(() => {
+        const el = document.querySelector(".setlist-builder .setlist-runtime-total");
+        if (!el) return { text: "", unclipped: false };
+        return { text: el.textContent?.trim() ?? "", unclipped: el.scrollWidth <= el.clientWidth + 0.5 };
+      })()`);
+      assert.equal(builderLine.text, "9:30 + 1 song untimed", `builder total at ${tag} (got ${js(builderLine.text)})`);
+      assert.ok(builderLine.unclipped, `builder runtime line unclipped at ${tag}`);
       await shoot(`runtime-builder-${tag}`);
     }
     await closeBuilder();

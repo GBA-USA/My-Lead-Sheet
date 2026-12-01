@@ -16,8 +16,8 @@ function untimedPhrase(count: number): string {
  * Returns null when the setlist has no songs.
  */
 export function setlistRuntimeLabel(
-  refs: readonly SongRef[],
-  runtimeSec: (ref: SongRef) => number | null | undefined,
+  refs: readonly string[],
+  runtimeSec: (ref: string) => number | null | undefined,
 ): string | null {
   if (refs.length === 0) return null;
   let totalSec = 0;

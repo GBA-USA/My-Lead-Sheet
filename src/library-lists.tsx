@@ -11,7 +11,8 @@ import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSon
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
-import { SetlistRuntimeTotal, type BuilderTarget, type SetlistBuilder as Builder } from "./setlist-builder";
+import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
+import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
 // @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.

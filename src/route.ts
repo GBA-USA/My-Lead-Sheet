@@ -17,7 +17,9 @@ export type Route =
   | { name: "band-song"; bandId: string; songId: string }
   | { name: "band-plan"; bandId: string; gigId: string; setlistId: string | null }
   | { name: "band-live"; bandId: string; setlistId: string; index: number }
-  | { name: "gig"; bandId: string; gigId: string; index: number | null };
+  | { name: "gig"; bandId: string; gigId: string; index: number | null }
+  /** An address the app never writes. `from` is the tab Back returns to; `link` is a mistyped code link (`#/c/...`). */
+  | { name: "missing"; from: TabName; link: boolean };
 
 const ID = "([\\w-]+)";
 
@@ -68,7 +70,8 @@ export function parseHash(hash: string): Route {
   if (path === "/settings") return { name: "settings", from: TABS.find((tab) => tab === query.get("from")) ?? "songs" };
   if (path === "/setlists") return { name: "setlists" };
   if (path === "/bands") return { name: "bands" };
-  return { name: "songs" };
+  if (path === "/songs") return { name: "songs" };
+  return { name: "missing", from: TABS.find((tab) => path.startsWith(`/${tab}/`)) ?? "songs", link: path.startsWith("/c/") };
 }
 
 export function settingsHref(from: TabName): string {
@@ -102,7 +105,7 @@ export function backHref(route: Route): string | null {
   if (route.name === "song") return route.from === "setlists" ? "#/setlists" : "#/songs";
   if (route.name === "live") return "#/setlists";
   if (route.name === "gig") return route.index === null ? bandHref(route.bandId) : gigHref(route.bandId, route.gigId);
-  if (route.name === "settings") return `#/${route.from}`;
+  if (route.name === "settings" || route.name === "missing") return `#/${route.from}`;
   if (route.name === "band") return "#/bands";
   if (route.name === "messages") return "#/settings";
   if (route.name === "room") return messagesHref;

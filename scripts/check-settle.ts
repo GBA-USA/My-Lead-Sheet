@@ -10,6 +10,7 @@
  *
  * `loaded()` is the wait for a navigation made with the page's script held back, the start of every harness check.
  */
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openSite, type Site } from "./chrome.ts";
@@ -27,6 +28,7 @@ const DOOR = ".settings-door";
 const OPEN_CAP_MS = 1000;
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+const ABSENT = /check\(.*(\b(sends|sent) nothing\b|\bdoes not unlock\b)/;
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -287,6 +289,26 @@ async function run(site: Site) {
     } finally {
       await send("Emulation.setScriptExecutionDisabled", { value: false });
     }
+  });
+
+  it("settle: no \"sends nothing\" assert reads right after a settle", async () => {
+    const files = readdirSync(join(root, "scripts")).filter((name) => /^check-.*\.ts$/.test(name) && name !== "check-settle.ts" && /from "\.\/settle\.ts"/.test(readFileSync(join(root, "scripts", name), "utf8")));
+    check(files.length >= 3, `the checks that wait through settle() are found (${js(files)})`);
+    let seen = 0;
+    for (const name of files) {
+      const lines = readFileSync(join(root, "scripts", name), "utf8").split(/\r?\n/);
+      const shape = new Set(["settle", ...lines.flatMap((line) => [...line.matchAll(/const (\w+) = \([^)]*\) => settle\(/g)].map((m) => m[1]))]);
+      const wait = new RegExp(`await (sleep|until|soon|${[...shape].join("|")})\\(`, "g");
+      lines.forEach((line, i) => {
+        if (!ABSENT.test(line)) return;
+        seen += 1;
+        let j = i - 1;
+        while (j >= 0 && !lines[j].match(wait) && !/^\s*it\(/.test(lines[j])) j -= 1;
+        const last = j >= 0 ? [...lines[j].matchAll(wait)].at(-1)?.[1] : undefined;
+        if (last && shape.has(last)) check(false, `scripts/${name}:${i + 1} reads that nothing was sent right after ${last}() at line ${j + 1}, which returns once a still box reads twice (about two frames): hold the old window with a sleep after it`);
+      });
+    }
+    check(seen >= 9, `the "sends nothing" and "does not unlock" asserts in those checks are found (${seen})`);
   });
 
   for (const [name, body] of cases) {

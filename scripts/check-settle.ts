@@ -7,11 +7,13 @@
  * A settled element is on screen with a box that is not zero, nothing animates on it, under it or above it, and its box
  * reads the same on two frames in a row. Past its cap `settle()` rejects with "not found" or "not settled" and the
  * selector, never a pass.
+ *
+ * `loaded()` is the wait for a navigation made with the page's script held back, the start of every harness check.
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openSite, type Site } from "./chrome.ts";
-import { settle, type Box } from "./settle.ts";
+import { loaded, settle, type Box } from "./settle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
@@ -221,6 +223,31 @@ async function run(site: Site) {
 
   it("settle: widths", async () => {
     for (const metrics of WIDTHS) await slideIn(metrics, `at ${metrics.width} px`);
+  });
+
+  it("settle: loaded waits for a page whose script is held back", async () => {
+    await evaluate(`location.assign("/?settle-load")`);
+    await send("Emulation.setScriptExecutionDisabled", { value: true });
+    try {
+      let out;
+      try {
+        out = await loaded(evaluate, "?settle-load");
+      } catch (error) {
+        check(false, `loaded() resolves once ?settle-load has loaded (${(error as Error).message})`);
+        return;
+      }
+      const page = await evaluate<{ search: string; state: string; app: number }>(`({ search: location.search, state: document.readyState, app: document.getElementById("root")?.childElementCount ?? -1 })`);
+      check(page.search === "?settle-load" && page.state === "complete", `read right after loaded(), the page is ?settle-load and complete (${js(page)}, waited ${out.waitedMs} ms)`);
+      check(page.app === 0, `the app's script was held back: #root is empty (${page.app} children)`);
+      const cap = 300;
+      const start = Date.now();
+      const never = await loaded(evaluate, "?settle-never", { capMs: cap }).then(() => "", (error: Error) => error.message);
+      const ms = Date.now() - start;
+      check(/^not loaded: \?settle-never/.test(never), `loaded() for a page that never comes rejects "not loaded" naming it (${js(never)})`);
+      check(ms >= cap && ms <= cap + 500, `it waits out its ${cap} ms cap and rejects within cap + 500 ms (${ms} ms)`);
+    } finally {
+      await send("Emulation.setScriptExecutionDisabled", { value: false });
+    }
   });
 
   for (const [name, body] of cases) {

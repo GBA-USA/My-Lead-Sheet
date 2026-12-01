@@ -76,3 +76,24 @@ export async function settle(evaluate: Evaluate, selector: string, options: { ca
   if (out.why.startsWith("not found")) throw new Error(`not found: ${selector} (no element matched in ${cap} ms)`);
   throw new Error(`not settled: ${selector} (${out.why} after ${Math.round(out.ms)} ms, cap ${cap} ms)`);
 }
+
+export const LOADED_CAP_MS = 1500;
+
+/**
+ * Waits for a navigation to `search` (for example "?stage-harness") to finish loading while
+ * `Emulation.setScriptExecutionDisabled` holds the page's script back: the page reports that `search` and
+ * `document.readyState === "complete"`. With script execution off the page runs no timer, frame or event callback, so
+ * this one wait reads the page from here, a plain read every 20 ms. A read that throws while the old page goes away
+ * counts as not loaded yet. Past `capMs` it rejects with "not loaded: <search>".
+ */
+export async function loaded(evaluate: Evaluate, search: string, options: { capMs?: number } = {}): Promise<{ waitedMs: number }> {
+  const cap = options.capMs ?? LOADED_CAP_MS;
+  const start = Date.now();
+  let last = "no read yet";
+  for (;;) {
+    last = await evaluate<string>(`location.search + " " + document.readyState`).catch((error: Error) => `read failed: ${error.message.split("\n")[0]}`);
+    if (last === `${search} complete`) return { waitedMs: Date.now() - start };
+    if (Date.now() - start >= cap) throw new Error(`not loaded: ${search} (last read "${last}" after ${Date.now() - start} ms, cap ${cap} ms)`);
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}

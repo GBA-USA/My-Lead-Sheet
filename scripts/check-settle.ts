@@ -216,6 +216,25 @@ async function run(site: Site) {
     }
   });
 
+  it("settle: a long task holds the first frame past the cap", async () => {
+    await inject();
+    const cap = 300;
+    const hold = () => evaluate(`requestAnimationFrame(() => { const t = performance.now(); while (performance.now() - t < ${cap + 150}) {} })`);
+    try {
+      await hold();
+      const still = await outcome("#settle-still", cap);
+      check(still.ok && same(still.value!.box, { x: 104, y: 8, width: 40, height: 40 }), `a still element whose first frame comes after the cap still gets its second look and settles at its box (${still.ok ? `${still.value!.frames} frames, ${Math.round(still.value!.waitedMs)} ms, ${words(still.value!.box)}` : js(still.message)})`);
+      check(still.ok && still.value!.waitedMs >= cap, `the page really held its frames past the ${cap} ms cap (${still.ok ? `${Math.round(still.value!.waitedMs)} ms` : "rejected"})`);
+      for (const [selector, why] of [["#settle-pulse", /animation/], ["#settle-drift", /moved/]] as const) {
+        await hold();
+        const out = await outcome(selector, cap);
+        check(!out.ok && out.message.startsWith(`not settled: ${selector} `) && why.test(out.message) && !/no frame came/.test(out.message) && out.ms <= cap + 500, `behind the same long task ${selector} is still "not settled" on its own frame, not the backstop, within cap + 500 ms (${out.ok ? `resolved after ${out.ms} ms` : `${out.ms} ms, ${js(out.message)}`})`);
+      }
+    } finally {
+      await unject();
+    }
+  });
+
   it("settle: reduced motion", async () => {
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     try {

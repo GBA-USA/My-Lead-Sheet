@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { openSite, type Site } from "./chrome.ts";
+import { loaded, settle, SETTLE_CAP_MS } from "./settle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SMALL = { width: 360, height: 740, deviceScaleFactor: 2, mobile: true };
@@ -286,9 +287,8 @@ async function run(site: Site, script: string, css: string) {
   /** Loads the page afresh: the app's own page with its script held back gives the harness a real origin, with localStorage, that the app never ran on. */
   async function load() {
     await send("Emulation.setScriptExecutionDisabled", { value: true });
-    const loaded = new Promise((resolve) => setTimeout(resolve, 1500));
     await send("Page.navigate", { url: `${site.origin}/?corner-harness` });
-    await loaded;
+    await loaded(evaluate, "?corner-harness");
     await send("Emulation.setScriptExecutionDisabled", { value: false });
     await evaluate(`(() => {
       document.open();
@@ -313,7 +313,7 @@ async function run(site: Site, script: string, css: string) {
     }
     return last;
   };
-  const settle = () => page("window.__frames(3)");
+  const still = (selector: string, capMs = SETTLE_CAP_MS) => settle(evaluate, selector, { capMs });
   const box = (selector: string) => page<Box>(`window.__look.box(${js(selector)})`);
   const boxes = (selector: string) => page<Box[]>(`[...document.querySelectorAll(${js(selector)})].filter(window.__look.shown).map(window.__look.rect)`);
   const shown = (selector: string) => box(selector).then((found) => found !== null);
@@ -323,6 +323,7 @@ async function run(site: Site, script: string, css: string) {
   async function press(selector: string, ms: number) {
     // A control at the end of a stage panel's own scroll is brought into the panel's view first, as a thumb would.
     await page(`document.querySelector(${js(selector)})?.scrollIntoView({ block: "nearest" })`);
+    await still(selector);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const x = at.x + at.width / 2;
@@ -334,16 +335,21 @@ async function run(site: Site, script: string, css: string) {
   }
   const tap = async (selector: string) => {
     await press(selector, TAP_MS);
-    await settle();
+    await after(selector);
+  };
+  /** After a tap: the control tapped, when it stays on screen, is shown and still again. */
+  const after = async (selector: string) => {
+    if (await has(selector)) await still(selector);
   };
   async function touch(selector: string) {
+    await still(selector);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const point = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
     await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     await sleep(TAP_MS);
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
+    await after(selector);
   }
   const key = async (name: "Tab" | "Enter") => {
     const code = name === "Tab" ? 9 : 13;
@@ -377,10 +383,12 @@ async function run(site: Site, script: string, css: string) {
   async function joinAs(me: string, options: { scrollAlong?: boolean; at?: number; follower?: boolean; keepGig?: boolean; keepStorage?: boolean } = {}) {
     await page(`window.__boot(${js({ me, hash: "#/bands", songs: SONGS, scrollAlong: options.scrollAlong, at: options.at, keepGig: options.keepGig, keepStorage: options.keepStorage })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
+    await still(".gig-strip", SETTLE_CAP_MS);
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     // A phone that answered the click question before, and kept its storage, is not asked again.
     if (!options.keepStorage) {
       await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
+      await still(".gig-question", SETTLE_CAP_MS);
       await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
     }
     await until("the gig sheet", () => page<string>("location.hash"), (hash) => hash.startsWith("#/gig/band_corners/gig_corners/") && !hash.endsWith("/"));
@@ -390,19 +398,19 @@ async function run(site: Site, script: string, css: string) {
       await page("window.__follow()");
       await until("Sam's phone has the gig state", () => followerState(), (state) => state !== null);
     }
-    await settle();
+    await still(".sheet .sheet-name");
   }
   const asLeader = async (options: { scrollAlong?: boolean; at?: number } = {}) => {
     await joinAs("terry", options);
     await until("the stage bar", () => has(BAR), Boolean);
-    await settle();
+    await still(BAR);
   };
   const asMember = () => joinAs("sam", { follower: false });
   /** Signed out on this phone's own songs: `#/song/<id>` or `#/live/<setlist>/0`. */
   async function solo(hash: string, keepStorage = false) {
     await page(`window.__boot(${js({ me: null, hash, songs: SONGS, own: keepStorage ? undefined : OWN, keepStorage })})`);
     await until("the sheet", () => has(".sheet .sheet-name"), Boolean);
-    await settle();
+    await still(".sheet .sheet-name");
   }
   const SOLO_SONG = "#/song/{song}";
   const SOLO_LIVE = "#/live/{set}/0";
@@ -425,7 +433,8 @@ async function run(site: Site, script: string, css: string) {
   }
   /** The corner control `selector`, or a FAIL that says it is not there. */
   async function need(selector: string, what: string) {
-    return check(await shown(selector), `${what}: no ${selector} on screen`);
+    const why = await still(selector).then(() => "", (error: Error) => error.message);
+    return check(why === "" && (await shown(selector)), `${what}: no ${selector} on screen${why ? ` (${why})` : ""}`);
   }
   const stageGap = async () => {
     const bar = await box(BAR);
@@ -539,7 +548,7 @@ async function run(site: Site, script: string, css: string) {
     check(await shown(TEXT_PAIR), "after Stop the text pair stays");
     await tap(NEXT);
     await until("song 2", () => text(".shell-title"), (words) => words?.startsWith("2 of 12") ?? false);
-    await settle();
+    await still(".sheet .sheet-name");
     await countIn();
     if (!(await need(FASTER, "on the next song, once the scroll runs, Scroll faster"))) return;
     check((await text(PERCENT)) === "", `on the next song the speed is back at 100% (label ${js(await text(PERCENT))})`);
@@ -605,12 +614,12 @@ async function run(site: Site, script: string, css: string) {
     check(took?.ok === true, `Sam takes the lead (${js(took?.refused ?? took?.ok)})`);
     await until("Terry's phone to hear Sam leads", () => leaderState(), (state) => state?.leader === "sam");
     await until("Terry's stage bar to go", () => has(BAR), (there) => !there, 4000);
-    await settle();
+    await still(".sheet .sheet-name");
     check(!(await has(CORNERS)), "Terry's pairs are gone once Sam leads");
     check((await shown(H_SMALLER)) && (await shown(H_LARGER)), "Terry's top bar has A− A+ again");
     await joinAs("sam", { follower: false, keepGig: true });
     await until("Sam's stage bar", () => has(BAR), Boolean, 20_000);
-    await settle();
+    await still(BAR);
     check(await shown(TEXT_PAIR), "Sam, now leading, has the text pair");
     check(!(await shown(H_SMALLER)) && !(await shown(H_LARGER)), "Sam's top bar shows no A− A+");
   });
@@ -659,12 +668,12 @@ async function run(site: Site, script: string, css: string) {
       check(reached, `Tab reaches ${selector}`);
       if (!reached) continue;
       await key("Enter");
-      await settle();
+      await still(selector);
       check(await did(), `Enter on ${selector} works (font ${await sheetFont()}, label ${js(await text(PERCENT))})`);
     }
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     try {
-      await settle();
+      await still(CORNERS);
       const moving = await page<string[]>(`[...document.querySelectorAll(".gig-corners, .gig-corners *")].filter((el) => { const s = getComputedStyle(el); return s.transitionDuration.split(",").some((d) => parseFloat(d) > 0) || s.animationName !== "none"; }).map((el) => el.className || el.tagName)`);
       check(moving.length === 0, `with reduced motion the pairs have no transition and no animation (${js(moving)})`);
     } finally {
@@ -678,8 +687,7 @@ async function run(site: Site, script: string, css: string) {
       await asLeader();
       if (!(await need(TEXT_PAIR, `at ${phone.width} px the text pair`))) continue;
       await page(`(() => { const el = document.getElementById("sheet-scroll"); el.scrollTop = el.scrollHeight; })()`);
-      await sleep(300);
-      await settle();
+      await still("#chord-section", 350);
       const last = await page<Box>(`window.__look.rect(window.__look.rows().at(-1))`);
       const pair = (await box(TEXT_PAIR))!;
       check(!!last && last.bottom <= pair.y, `at ${phone.width} px, at the sheet's end, the last chart row's bottom (${last?.bottom}) is above the pairs' top (${pair.y})`);
@@ -740,7 +748,7 @@ async function run(site: Site, script: string, css: string) {
           const open = async (at: number) => {
             await (who === "leader" ? asLeader({ at }) : joinAs("sam", { follower: false, at }));
             await until(`the ${who}'s top bar to name song ${at + 1}`, () => text(".shell-title"), (words) => (narrow ? words === `${at + 1}/12` : words?.startsWith(`${at + 1} of 12 ·`)) ?? false, 20_000);
-            await settle();
+            await still(".shell-title");
           };
           const read = () => page<{ text: string; lines: number; header: number; whole: boolean; clean: boolean }>(`(() => {
             const title = document.querySelector(".shell-title");
@@ -790,11 +798,9 @@ async function run(site: Site, script: string, css: string) {
       for (let i = 0; i < 3; i += 1) await tap(larger);
       await below("after three A+ taps");
       await page(`document.getElementById("sheet-scroll").scrollTop = 200`);
-      await sleep(200);
-      await settle();
+      await still("#chord-section", 250);
       await tap(".shell-title");
-      await sleep(200);
-      await settle();
+      await still(".song-chrome-bar", 250);
       await below("after a 200 px scroll and a tap that opens the bar");
     }
     await metrics(PHONE);
@@ -803,13 +809,11 @@ async function run(site: Site, script: string, css: string) {
   /** Puts the sixth chart row right below the open top bar, with the scroll stopped. */
   async function sixthBelowBar() {
     await page(`(() => { const el = document.getElementById("sheet-scroll"); const row = window.__look.rows()[5]; el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top; })()`);
-    await sleep(200);
-    await settle();
+    await still("#chord-section", 250);
     if (await page<boolean>(`!!document.querySelector(".song-chrome-bar[data-folded]")`)) await tap(".shell-title");
-    await sleep(200);
+    await still(".song-chrome-bar", 250);
     await page(`(() => { const el = document.getElementById("sheet-scroll"); const row = window.__look.rows()[5]; el.scrollTop += row.getBoundingClientRect().top - window.__look.sheetTop(); })()`);
-    await sleep(200);
-    await settle();
+    await still("#chord-section", 250);
   }
   const sixth = () => page<{ top: number; height: number; words: string }>(`(() => { const row = [...window.__look.rows()].find((r) => r.textContent.includes(${js(rowWords(5))})); const r = row.getBoundingClientRect(); return { top: r.top - window.__look.sheetTop(), height: r.height, words: row.textContent.trim() }; })()`);
 
@@ -824,13 +828,13 @@ async function run(site: Site, script: string, css: string) {
       if (!(await need(larger, `${name}: A+`))) continue;
       const start = await sixth();
       await tap(larger);
-      await sleep(300);
+      await still("#chord-section");
       const up = await sixth();
       check(Math.abs(up.top - start.top) <= up.height, `on ${name} A+ leaves the sixth row within one row height (${start.top.toFixed(1)} → ${up.top.toFixed(1)}, row ${up.height.toFixed(1)} px)`);
       await sixthBelowBar();
       const mid = await sixth();
       await tap(smaller);
-      await sleep(300);
+      await still("#chord-section");
       const down = await sixth();
       check(Math.abs(down.top - mid.top) <= mid.height, `on ${name} A− leaves it within one row height (${mid.top.toFixed(1)} → ${down.top.toFixed(1)}, row ${mid.height.toFixed(1)} px)`);
     }
@@ -927,7 +931,7 @@ async function run(site: Site, script: string, css: string) {
         for (const hash of [SOLO_SONG, SOLO_LIVE]) {
           await page(`window.__boot(${js({ me: null, hash, songs: SONGS, own: [song(11), song(9)] })})`);
           await until("the sheet", () => has(".sheet .sheet-name"), Boolean);
-          await settle();
+          await still(".song-header");
           const name = await text(".sheet .sheet-name");
           const title = await page<{ text: string; lines: number }>(`({ text: document.querySelector(".song-header .shell-title").textContent, lines: window.__look.lines(document.querySelector(".song-header .shell-title")) })`);
           const bar = (await box(".song-header"))!.height;

@@ -20,13 +20,14 @@ const IN_PAGE = `(selector, cap) => new Promise((done) => {
   let last = null;
   let why = "not found";
   let over = false;
+  let lastFrame = start;
   const finish = (value) => {
     if (over) return;
     over = true;
     clearTimeout(timer);
     done(value);
   };
-  const timer = setTimeout(() => finish({ ok: false, why: why + " (no frame came)", ms: performance.now() - start }), cap + 100);
+  const timer = setTimeout(() => finish({ ok: false, why: why + " (no frame came for " + Math.round(performance.now() - lastFrame) + " ms)", ms: performance.now() - start }), cap + 400);
   const moving = (el) => {
     const list = el.getAnimations({ subtree: true });
     for (let up = el.parentElement; up; up = up.parentElement) list.push(...up.getAnimations());
@@ -35,6 +36,7 @@ const IN_PAGE = `(selector, cap) => new Promise((done) => {
   const tick = () => {
     if (over) return;
     frames += 1;
+    lastFrame = performance.now();
     const el = document.querySelector(selector);
     if (!el) {
       why = "not found";
@@ -73,7 +75,7 @@ export async function settle(evaluate: Evaluate, selector: string, options: { ca
   const cap = options.capMs ?? SETTLE_CAP_MS;
   const out = await evaluate<({ ok: true } & Settled) | { ok: false; why: string; ms: number }>(`(${IN_PAGE})(${JSON.stringify(selector)}, ${cap})`);
   if (out.ok) return { box: out.box, frames: out.frames, waitedMs: out.waitedMs, at: out.at };
-  if (out.why.startsWith("not found")) throw new Error(`not found: ${selector} (no element matched in ${cap} ms)`);
+  if (out.why.startsWith("not found")) throw new Error(`not found: ${selector} (${out.why} after ${Math.round(out.ms)} ms, cap ${cap} ms)`);
   throw new Error(`not settled: ${selector} (${out.why} after ${Math.round(out.ms)} ms, cap ${cap} ms)`);
 }
 

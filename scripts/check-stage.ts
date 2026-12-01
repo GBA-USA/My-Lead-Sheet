@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { openSite, type Site } from "./chrome.ts";
+import { loaded, settle } from "./settle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
@@ -217,9 +218,8 @@ async function run(site: Site, script: string, css: string) {
   await send("Emulation.setDeviceMetricsOverride", PHONE);
   // The app's own page with its script held back gives the harness a real origin, with localStorage, that the app never ran on.
   await send("Emulation.setScriptExecutionDisabled", { value: true });
-  const loaded = new Promise((resolve) => setTimeout(resolve, 1500));
   await send("Page.navigate", { url: `${site.origin}/?stage-harness` });
-  await loaded;
+  await loaded(evaluate, "?stage-harness");
   await send("Emulation.setScriptExecutionDisabled", { value: false });
   await evaluate(`(() => {
     document.open();
@@ -248,6 +248,7 @@ async function run(site: Site, script: string, css: string) {
   const has = (selector: string) => page<boolean>(`!!document.querySelector(${js(selector)})`);
   const mouse = (type: string, x: number, y: number) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse" });
   async function press(selector: string, ms: number, during?: () => Promise<void>) {
+    await settle(evaluate, selector);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const x = at.x + at.width / 2;
@@ -285,8 +286,10 @@ async function run(site: Site, script: string, css: string) {
   async function joinAs(me: string, options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean } = {}) {
     await page(`window.__boot(${js({ me, hash: "#/bands", songs: options.songs ?? SONGS, wake: options.wake })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
+    await settle(evaluate, ".gig-strip");
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
+    await settle(evaluate, ".gig-question");
     await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);    await until("the gig sheet", () => page<string>("location.hash"), (hash) => hash.startsWith("#/gig/band_stage/gig_stage/0"));
     await until(`${me}'s session has the gig state`, () => leaderState(), (state) => state !== null);
     if (options.follower !== false) {
@@ -577,7 +580,9 @@ async function run(site: Site, script: string, css: string) {
 
     await joinAs("ann", { follower: false });
     check(!(await has("[data-stage-bar]")), "the admin who isn't leading gets no stage bar");
-    const annItems = await page<string[]>(`(() => { document.querySelector('[data-stage="more"]')?.click(); return new Promise((done) => setTimeout(() => done([...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)), 100)); })()`);
+    await page(`document.querySelector('[data-stage="more"]')?.click()`);
+    await settle(evaluate, "[data-stage-menu]", { capMs: 100 });
+    const annItems = await page<string[]>(`[...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)`);
     check(!annItems.includes("hand-off") && annItems.includes("change-backup") && annItems.includes("take-lead"), `the admin's ••• has Change backup and Take the lead (${js(annItems)})`);
     await joinAs("sam", { follower: false });
     check(!(await has('[data-stage="more"]')) && !(await has("[data-stage-bar]")), "a member gets no ••• and no stage bar");
@@ -602,16 +607,17 @@ async function run(site: Site, script: string, css: string) {
     const f = await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
     check(f.backup === "sam", `Sam's phone holds Sam as the backup (${js(f.backup)})`);
     await tap('[data-stage="more"]');
+    await settle(evaluate, '[data-stage="change-backup"]', { capMs: 300 });
     check((await text('[data-stage="change-backup"]')) === "Change backup · Sam", `the menu names the new backup (${js(await text('[data-stage="change-backup"]'))})`);
     await tap('[data-stage="change-backup"]');
     await until("the backup list", () => has('[data-stage-backup="sam"]'), Boolean);
     await tap('[data-stage-backup="sam"]');
-    await sleep(100);
+    await settle(evaluate, '[data-stage="more"]', { capMs: 100 });
     check((await ops("ann")).length === 1 && !(await has("[data-stage-panel]")), `tapping the backup already picked sends nothing and closes the list (sent ${js(await ops("ann"))})`);
     await tap('[data-stage="more"]');
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await sleep(100);
+    await settle(evaluate, '[data-stage="more"]', { capMs: 100 });
     check(!(await has("[data-stage-menu]")), "Escape closes the ••• menu");
     check((await ops("ann")).length === 1, "and sends nothing");
   });
@@ -684,7 +690,7 @@ async function run(site: Site, script: string, css: string) {
 
   it("a leader who lost every route sees 'Your phone isn't reaching anyone', and the controls still move the leader's own chart", async () => {
     await asLeader();
-    await sleep(300);
+    await settle(evaluate, "[data-stage-bar]", { capMs: 300 });
     check(!(await has("[data-stage-now]")), "with nothing to say the bar has no note row");
     await page(`window.__hub.rooms.get("terry").drop()`);
     const note = await until("the note", () => text("[data-stage-note]"), (words) => words === "Your phone isn't reaching anyone", 3000).catch(() => text("[data-stage-note]"));
@@ -694,7 +700,6 @@ async function run(site: Site, script: string, css: string) {
     const after = await until("the leader's chart to flip", title, (words) => words?.startsWith("2 of 3") ?? false, 3000).catch(title);
     check(after?.startsWith("2 of 3") ?? false, `the leader's own chart moves to song 2 (${js(after)})`);
     check((await followerAt(await now()))?.song.key === "s_bayou", "Sam's phone, out of reach, stays on song 1");
-    await sleep(300);
     await tap(NEXT);
     await until("the leader's chart to flip again", title, (words) => words?.startsWith("3 of 3") ?? false, 3000).catch(title);
     check((await ops()).length === 0, "nothing was sent while out of reach");
@@ -723,7 +728,7 @@ async function run(site: Site, script: string, css: string) {
 
   it("the gig stage bar shows only while this phone leads a live gig, and it is the slim Prev · Scroll · Next bar", async () => {
     await page(`window.__boot(${js({ me: "terry", hash: "#/bands", songs: SONGS })})`);
-    await sleep(300);
+    await settle(evaluate, ".gig-strip", { capMs: 300 });
     check(!(await has("[data-stage-bar]")), "before joining, no stage bar");
     await asLeader();
     check(await has("[data-stage-bar]"), "leading the live gig, the stage bar is up");

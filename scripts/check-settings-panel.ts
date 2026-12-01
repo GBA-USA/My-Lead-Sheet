@@ -391,6 +391,14 @@ try {
     const plain = () => `${pick(paths)()}${pick(["", "", "/"])}${pick(queries)}`;
     const junk = () => Array.from({ length: Math.floor(rand() * 24) }, () => pick([..."/#?&=%_-.aZ09 ", "é", "🎸"])).join("");
     const parseNew = (h: string) => newRoute.parseHash(h);
+    const asBefore = (address: string) => {
+      const before = oldRoute.parseHash(address);
+      const after = parseNew(address);
+      if (after.name !== "missing") return assert.deepEqual(after, before, `${address} parses differently from the base`);
+      assert.deepEqual(before, { name: "songs" }, `${address} is the missing page, but the base opened ${js(before)}`);
+      const path = (address.replace(/^#/, "").split("?")[0] || "/songs").replace(/\/$/, "") || "/songs";
+      assert.notEqual(path, "/songs", `${address} is a Songs address but opens the missing page`);
+    };
     let layered = 0;
     let compared = 0;
     for (let i = 0; i < 600; i++) {
@@ -407,7 +415,7 @@ try {
       const address = `#${path}`;
       if (!path.startsWith("/settings")) {
         compared += 1;
-        assert.deepEqual(parseNew(address), oldRoute.parseHash(address), `${address} parses differently from the base`);
+        asBefore(address);
         assert.equal(newRoute.screenHash!(address), address, `${address} has no Settings layer but reads as ${newRoute.screenHash!(address)}`);
         assert.equal(newRoute.underSettings!(address), null, `${address} reads as Settings open`);
         if (path.startsWith("/") && !path.startsWith("//")) {
@@ -421,7 +429,7 @@ try {
         }
       } else if (path.split("?")[0].replace(/\/$/, "") === "/settings") {
         compared += 1;
-        assert.deepEqual(parseNew(address), oldRoute.parseHash(address), `${address} parses differently from the base`);
+        asBefore(address);
         const from = new URLSearchParams(path.includes("?") ? path.slice(path.indexOf("?") + 1) : "").get("from");
         const tab = ["songs", "setlists", "bands"].includes(from ?? "") ? from : "songs";
         assert.equal(newRoute.screenHash!(address), `#/${tab}`, `${address} opens Settings over ${newRoute.screenHash!(address)}, not #/${tab}`);

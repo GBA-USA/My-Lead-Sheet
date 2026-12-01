@@ -1,18 +1,28 @@
-CHECK=check:stage
+CHECK=check:metronome-icon
 CLASS=state-machine
-WHY=P2-1 (spec). The leader's slim-bar Prev and Next took App's set, whose index is the song at band time now (livePosition), while a goTo waits for the next song snap, about a bar with the click running. A second tap inside that bar counted from the song on screen: Next, Next sent song 2 twice (the second refused same-target, and position.goTo dropped the outcome, so no note), and Next, Prev on song 2 sent song 1. The fix (src/stage-bar.tsx InGig, leading branch): the bar's set counts from latest(state.current) in latest(state.order) and its go sends goTo itself through send(), so a refusal lands on the note row; Undo is armed from the new state.last. latest is exported from src/gig-state.ts, its one home, not copied. P2-2 (spec) is a test gap only: the admin's "re-pick the same backup sends nothing" guard was already right; its fail-before is by mutation (below), not by the before head. EC-41/EC-42 rows added to C:\Users\order\cooks\EDGE-CASES.md (standards P2).
-NEW CASES (scripts/check-stage.ts, before "every stage bar target is at least 56 px tall"):
-  1 "Next, Next inside one bar steps from the move already on its way: the band goes two songs on"
-  2 "Next, Prev inside one bar on song 2 takes back the move: the band stays on song 2"
-  3 "a Prev or Next the gig refuses says why on the bar's note row" (stubs session.tap once with stale-epoch)
-  and in "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu": Sam's phone holds Sam as the backup; tapping the backup already picked sends nothing and closes the list.
-BEFORE (git archive 8c02163 plus the new scripts/check-stage.ts, npm run --silent check:stage, unshimmed): exit 1, 8 FAIL:
-  case 1: sent ["s_brown"]; Next not disabled; leader on "2 of 3"; Sam on s_brown
-  case 2: sent ["s_brown","s_reason","s_bayou"]; leader on "1 of 3"; Sam on s_bayou
-  case 3: row null
-AFTER (worktree with this commit's files): check:stage exit 0, 0 FAIL.
-MUTATIONS (.verify-logs/deep/mutate.mjs, one exact-string edit each, file restored from memory, git diff clean after):
-  backup-repick (drop `state.backup === id || `): exit 1, FAIL "tapping the backup already picked sends nothing and closes the list" (sent one more setBackup)
-  step-from-screen (`index: set.index`): exit 1, cases 1 and 2 red as BEFORE, plus "nothing is refused (row ...Already there)"
-  drop-refusal (no say() on a refused send): exit 1, case 3 red (row null)
-OTHER CHECKS (Edge on Windows, this tree): build, check:band-chart-room, check:gig-corners, check:stage-selectors, check:one-copy, check:settings-panel (path shim) all exit 0; npx tsc --noEmit -p . exit 0. check:stage-selectors on e31e451's own src+scripts: exit 1, FAIL scripts/check-settings-panel.ts:1086 data-stage=next. The full npm run verify was not run here.
+WHY=Two P2s (spec) in useHold (src/hooks.ts), both proven red before the fix with the product code of the failed head 844d1fb.
+(1) The hold timer decided before a lift that was still on its way. Measured with an event log in useHold: down ts628, timer ran at 1137, pointerup ran at 1138 with ts686. The tap lasted 58 ms by its own event times, but the page was busy until 1137, the 500 ms timer ran first and held. Yielding once to queued input did not help (measured: setTimeout 0 left M23 red 3 of 3, log 20261201-011917-479079-after-M23-yield.log; a frame plus a task was worse, the 910 ms busy tap went red too, log 20261201-012131-479225-proto-raf-M23.log). The reason, inferred from those two runs and not measured directly: the lift reaches the page more than a frame after it frees up. A timer cannot see a lift in flight. It can see whether the page stalled during the press. The fix: while a press lasts, each frame notes the longest wait between frames. At 500 ms a press on a page that never stalled for 50 ms (BUSY_GAP_MS) holds at once, as before. After a stall the hold waits HOLD_LATE_MS 250 for the lift, and the lift ends the press by its own timeStamp in `ends` (>= 500 ms is a hold, less is a tap).
+(2) `swallow` was a sticky boolean, so after a touch hold, a right-click, a drag or the menu key it ate the next click even when that click had no press of its own (assistive tech, a script). It is now a Set of pointerIds. A click is eaten only when its own pointerId is in the set, the entry goes when that click comes, and a fresh primary press clears the set. A click with no pointerId is never eaten.
+Also: M6, M7, M15, M16, M17 and M18 wait on the state (phone.until) instead of asserting after a fixed sleep (spec P2-2). A sleep stays only before an "opens nothing" negative. scripts/chrome.ts close() no longer throws EPERM/EBUSY when Edge on Windows still holds its temp profile after exit, which turned runs with every case ok red. K30 (check:gig-check-in) covers the K7 first-read wait (standards P1). M12, M19 and M21 loop over 360/390/768/1024/1280/1440 (standards P2).
+NEW CASES (scripts/check-metronome-icon.ts):
+  M22 "a press that ends with no click eats nothing after it" (touch hold, right-click, touch drag, menu key, then element.click() steps)
+  M23 "a busy page" (a 40 ms tap with the page busy until 910, 505, 515 and 530 ms steps once and opens nothing; a 600 ms hold through a busy page opens Settings and steps nothing). The 505 ms tap is the measured shape: the timer is a few ms late with the lift still in flight.
+  K30 in scripts/check-gig-check-in.ts (the leader's warning waits for the first read of the names; the answered read shows See who, the read that never answers shows the warning without it after 4 s)
+BEFORE (844d1fb src/hooks.ts + src/metronome-view.tsx, new checks):
+  q: [before-M22] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013610-480097-before-M22.log
+    FAIL M22 ... timed out waiting for after a touch hold and a tap on Close: the next activation to step off to sound at #/song/801
+  q: [before-M23] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013621-480122-before-M23.log
+    FAIL M23 ... a tap through a page busy until 505 ms: data-state reads "sound", not dot (Metronome: sound only, 96 bpm; Settings panels open: 1)
+  q: [before-K30] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013639-480158-before-K30.log  (src/gig-check-in.tsx from 9170f9c~1)
+    FAIL K30 ... no warning while the names are still being read ("3 not ready")
+  WIP grace code (e4c329f hooks, timer grace only when the timer ran > 750 ms after the press): M23 red 3 of 3, "a tap through a page busy until 505 ms: data-state reads "sound", not dot", log 20261201-011824-479026-before-M23-wip-grace.log
+AFTER (this commit):
+  loop, 3 x each of M2 M4 M5 M6 M7 M15 M16 M18 M22 M23 at the 61c57ef hooks: 30 of 30 exit 0, log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013022-479765-loop-after.log (q reports exit=1 for the loop script's own trailing test, not a case)
+  q: [after-K30] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015422-480951-after-K30.log
+  three serial full runs with the final src (unmount cleanup included), nothing else running:
+  q: [after-full-icon-1] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014615-480520-after-full-icon-1.log
+  q: [after-full-icon-2] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014912-480671-after-full-icon-2.log
+  q: [after-full-icon-3] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015147-480796-after-full-icon-3.log
+  Residual: after a stall during the press, a lift that reaches the page more than 250 ms after the hold was due still reads as a hold. Linux CI has not run this head.
+pointerId note: Chrome and Edge give the click from a tap or mouse press the pointerId of the press (a PointerEvent click). A click from element.click(), the keyboard or assistive tech has pointerId -1 or none, so it never matches a swallowed press. Checked in Chrome and Edge only.
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456\tool-logs

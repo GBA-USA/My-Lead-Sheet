@@ -138,7 +138,7 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   };
 
   const step = () => (onGigStage() ? stageStep(state) : toMode(nextMode(modeRef.current)));
-  /** Start plays with the saved Metronome sound and Beat dot switches, so Sound off stays silent; both off still runs, silent. */
+  /** Start plays with the saved Metronome sound and Beat dot switches, so Sound off stays silent; with both off it runs the beat dot, since off would not run. */
   const startMode = (): MetronomeMode => {
     const saved = modeOf(prefsRef.current);
     return saved === "off" ? "dot" : saved;

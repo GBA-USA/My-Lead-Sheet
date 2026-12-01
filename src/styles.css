@@ -400,12 +400,11 @@ a:focus-visible {
 }
 
 .shell-header .text-size {
+  --text-size-btn: 48px;
   gap: 8px;
 }
 
 .shell-header .text-size button {
-  min-width: 48px;
-  height: 48px;
   border-radius: 50%;
   background: var(--surface);
   font-size: 16px;
@@ -762,6 +761,7 @@ a:focus-visible {
 }
 
 .text-size {
+  --text-size-btn: 32px;
   display: inline-flex;
   align-items: center;
 }
@@ -777,8 +777,8 @@ a:focus-visible {
 }
 
 .text-size button {
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--text-size-btn);
+  height: var(--text-size-btn);
   padding: 0 4px;
   border-radius: 8px;
   font-size: 15px;
@@ -1574,20 +1574,19 @@ a:focus-visible {
     padding: 10px 20px 12px;
   }
 
-  .text-size button,
-  .more-btn {
-    height: 36px;
-    min-height: 36px;
+  .text-size {
+    --text-size-btn: 36px;
   }
 
   .text-size button {
-    min-width: 36px;
     font-size: 16px;
   }
 
   .more-btn {
     width: 36px;
     min-width: 36px;
+    height: 36px;
+    min-height: 36px;
   }
 
   .sheet {

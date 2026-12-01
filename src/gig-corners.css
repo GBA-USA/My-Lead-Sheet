@@ -25,16 +25,20 @@
 }
 
 .gig-corners .text-size {
+  --text-size-btn: 56px;
   display: flex;
   gap: 8px;
 }
 
-.gig-corners .text-size button,
 .gig-corners .step {
   width: 56px;
   height: 56px;
   min-width: 56px;
   min-height: 56px;
+}
+
+.gig-corners .text-size button,
+.gig-corners .step {
   padding: 0;
   border: var(--control-border);
   border-radius: 50%;

@@ -405,10 +405,14 @@ await site.send("Page.addScriptToEvaluateOnNewDocument", {
     window.__calls = [];
     const realFetch = window.fetch.bind(window);
     window.__failPath = null;
+    window.__holdPath = null;
+    window.__held = [];
+    window.__release = () => { for (const go of window.__held.splice(0)) go(); };
     window.fetch = (input, init) => {
       let path = "";
       try { path = new URL(typeof input === "string" ? input : input.url, location.href).pathname; window.__calls.push({ path, body: init && typeof init.body === "string" ? init.body : null }); } catch {}
       if (path && path === window.__failPath) return Promise.reject(new TypeError("Failed to fetch"));
+      if (path && path === window.__holdPath) return new Promise((resolve, reject) => window.__held.push(() => realFetch(input, init).then(resolve, reject)));
       return realFetch(input, init);
     };
     const Real = window.WebSocket;
@@ -489,13 +493,14 @@ const openBandPage = async (band: Band) => {
 const visibleAgain = () => evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
 
 /** Lee's phone on the gig's screen: downloads tonight's set, holds Start, answers the click question if asked, and comes back to the gig's screen. */
-async function leaderStarts(band: Band, gigId: string) {
+async function leaderStarts(band: Band, gigId: string, armBeforeStart = "0") {
   await openGigScreen(band, gigId);
   if (await evaluate<boolean>(`[...${gigView(gigId)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Get ready")`)) {
     await clickButton("Get ready", gigView(gigId));
     await until(`!!${gigView(gigId)}?.querySelector(".gig-count")`, "tonight's set on Lee's phone", 15000);
   }
   await until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, "Hold to start on Lee's strip", 15000);
+  await evaluate(armBeforeStart);
   await evaluate(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent.trim() === "Hold to start the gig").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`);
   await waitFor("Lee's start to go through", 10000, async () => {
     if (await has(".gig-question")) await evaluate(`document.querySelectorAll(".gig-question button")[1].click()`);
@@ -1323,6 +1328,30 @@ try {
     await until(`!!document.querySelector(${js(SHEET)})`, "See who opens Band status");
     await closePanel();
     await endPageGig(band, gigId);
+    await closeAll();
+  });
+
+  await check("K30 the warning waits for the names: while the leader's first read of the names is out, no warning; it answers, the warning comes with See who; it never answers, the warning comes without See who", async () => {
+    await pageAs(lee);
+    const hold = `window.__holdPath = "/api/bands/gig/open"`;
+    const answered = await newBand("Slow Names");
+    const answeredGig = await planGig(answered, "Slow names");
+    await leaderStarts(answered, answeredGig, hold);
+    await pause(2500);
+    assert.ok(!(await has(WARNING)), `no warning while the names are still being read (${js(await warningText())})`);
+    await evaluate(`window.__holdPath = null; window.__release()`);
+    await until(`!!document.querySelector(${js(`${WARNING} .check-in-see`)})`, "the warning with See who once the names arrive");
+    await warningSays(3, 2000, "the warning says 3 not ready");
+    await endPageGig(answered, answeredGig);
+    await closeAll();
+
+    const silent = await newBand("No Names");
+    const silentGig = await planGig(silent, "No names");
+    await leaderStarts(silent, silentGig, hold);
+    await warningSays(3, 8000, "the warning says 3 not ready with the read of the names never answered");
+    assert.ok(!(await has(`${WARNING} .check-in-see`)), "no See who while the names have no answer");
+    await evaluate(`window.__holdPath = null; window.__release()`);
+    await endPageGig(silent, silentGig);
     await closeAll();
   });
 

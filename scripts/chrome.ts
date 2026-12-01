@@ -125,8 +125,15 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
     chrome.kill();
     server.close();
     await new Promise((resolve) => (chrome.exitCode === null ? chrome.once("exit", resolve) : resolve(null)));
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
-    rmSync(out, { recursive: true, force: true });
+    // Edge on Windows keeps helper processes holding its profile after the browser exits (EPERM); a temp folder left
+    // behind must not turn a check whose cases all passed red.
+    for (const dir of [profile, out]) {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EPERM" && (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+      }
+    }
   };
   return { origin, send, evaluate, close };
 }

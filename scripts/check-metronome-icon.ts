@@ -146,6 +146,7 @@ const PAGE_SETUP = `(() => {
   OscillatorNode.prototype.start = function (...args) { window.__clicks += 1; return start.apply(this, args); };
 })()`;
 
+const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const flags = ["--autoplay-policy=no-user-gesture-required"];
 const sites: Site[] = [];
 
@@ -240,7 +241,7 @@ function phoneOn(site: Site) {
   /** Taps the icon once and checks it now reads `state`, by `data-state` and the name's literal. */
   const stepTo = async (state: State, what: string) => {
     const read = await tapIcon(site);
-    assert.equal(read, state, `${what}: data-state reads ${js(read)}, not ${state} (${await label()})`);
+    assert.equal(read, state, `${what}: data-state reads ${js(read)}, not ${state} (${await label()}; Settings panels open: ${await panelCount()})`);
     assert.ok((await label()).startsWith(NAMES[state]), `${what}: the name ${js(await label())} starts ${js(NAMES[state])}`);
   };
   return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, panelCount, atMetronome, touch, closeSheet, closePanel, switchFor, switchOn, storedRaw, stored, watch, width, stepTo };
@@ -357,6 +358,7 @@ try {
     assert.equal(await phone.panelCount(), 0, "a hold that moves 20 px opens no Settings");
     assert.equal(await iconState(site), "sound", "a hold that moves 20 px changes nothing");
     await holdIcon(site, { ms: 100 });
+    await phone.until(`document.querySelector(${js(METRONOME_ICON)})?.dataset.state === "dot"`, "a 100 ms press to step to beat dot only");
     await sleep(400);
     assert.equal(await phone.panelCount(), 0, "a 100 ms press opens no Settings");
     assert.equal(await iconState(site), "dot", "a 100 ms press is a tap");
@@ -364,20 +366,18 @@ try {
 
   await check("M7 keys, and Android's menu: Enter and Space step the focused icon, the menu key's contextmenu opens Settings at its Metronome group, and a long press that also fires contextmenu opens one panel one Close closes", async () => {
     await phone.fresh();
-    const key = async (keyName: string, code: string, keyCode: number, text: string) => {
+    /** Presses a key on the focused icon and waits until the state reads `next`. */
+    const key = async (keyName: string, code: string, keyCode: number, text: string, next: State, what: string) => {
       await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).focus()`);
       await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: keyName, code, windowsVirtualKeyCode: keyCode, text });
       await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: keyName, code, windowsVirtualKeyCode: keyCode });
-      await sleep(300);
+      await phone.until(`document.querySelector(${js(METRONOME_ICON)})?.dataset.state === ${js(next)}`, what);
     };
-    await key("Enter", "Enter", 13, "\r");
-    assert.equal(await iconState(site), "sound", "Enter steps off to sound only");
-    await key(" ", "Space", 32, " ");
-    assert.equal(await iconState(site), "dot", "Space steps sound only to beat dot only");
+    await key("Enter", "Enter", 13, "\r", "sound", "Enter to step off to sound only");
+    await key(" ", "Space", 32, " ", "dot", "Space to step sound only to beat dot only");
     const prevented = await phone.evaluate<boolean>(`!document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
-    await sleep(300);
     assert.ok(prevented, "the menu key's contextmenu is taken, so the browser's own menu does not open");
-    assert.ok(await phone.atMetronome(), "the menu key opens Settings at its Metronome group");
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "the menu key to open Settings at its Metronome group");
     assert.equal(await iconState(site), "dot", "the menu key does not step the state");
     await phone.closePanel();
     await holdIcon(site, {
@@ -386,6 +386,7 @@ try {
         await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
       },
     });
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "a long press that fires contextmenu too to open Settings");
     await sleep(400);
     assert.equal(await phone.panelCount(), 1, `a long press that fires contextmenu too opens one panel (${await phone.panelCount()})`);
     assert.ok(await phone.atMetronome(), "at its Metronome group");
@@ -494,8 +495,8 @@ try {
     assert.ok(await headerHas("Save"), "a speed change still shows Save");
   });
 
-  await check("M12 fits, and motion: at 360 and 390 px the icon is at least 48 px, row 2 is one line and nothing scrolls sideways in every state; reduced motion stills it", async () => {
-    for (const pixels of [360, 390]) {
+  await check("M12 fits, and motion: at phone, tablet and computer widths the icon is at least 48 px, row 2 is one line and nothing scrolls sideways in every state; reduced motion stills it", async () => {
+    for (const pixels of WIDTHS) {
       await phone.width(pixels);
       await phone.fresh();
       for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
@@ -547,14 +548,13 @@ try {
   const iconAt = () => phone.evaluate<{ x: number; y: number }>(`(() => { const r = document.querySelector(${js(METRONOME_ICON)}).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const fingers = (type: "touchStart" | "touchEnd", touchPoints: { x: number; y: number; id: number }[]) => site.send("Input.dispatchTouchEvent", { type, touchPoints });
 
-  await check("M15 a finger hold: a touch held 650 ms opens Settings at its Metronome group, and lifting the finger leaves it open, changes no setting, and keeps the state", async () => {
+  await check("M15 a finger hold: a touch held down opens Settings at its Metronome group, and lifting the finger leaves it open, changes no setting, and keeps the state", async () => {
     await phone.fresh();
     await phone.stepTo("sound", "tap 1");
     const before = { prefs: await phone.storedRaw(), theme: await phone.evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`) };
     const at = await iconAt();
     await fingers("touchStart", [{ ...at, id: 1 }]);
-    await sleep(HOLD_MS + 150);
-    assert.ok(await phone.atMetronome(), "Settings opens at its Metronome group while the finger is still down");
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "Settings at its Metronome group while the finger is still down", 3000);
     await fingers("touchEnd", []);
     await sleep(500);
     assert.ok(await phone.atMetronome(), "lifting the finger leaves Settings open at its Metronome group");
@@ -572,7 +572,8 @@ try {
     const first = tap();
     await sleep(80);
     await Promise.all([first, tap()]);
-    await sleep(400);
+    await phone.until(`document.querySelector(${js(METRONOME_ICON)})?.dataset.state === "dot"`, "two taps to step off to beat dot only", 3000);
+    await sleep(HOLD_MS);
     assert.equal(await iconState(site), "dot", "two taps are two steps");
     assert.equal(await phone.sheetCount(), 0, "and open no sheet");
     assert.equal(await phone.panelCount(), 0, "and no Settings");
@@ -586,8 +587,7 @@ try {
     await fingers("touchStart", [{ ...at, id: 1 }, { x: at.x + 8, y: at.y, id: 2 }]);
     await sleep(50);
     await fingers("touchEnd", [{ x: at.x + 8, y: at.y, id: 2 }]);
-    await sleep(HOLD_MS);
-    assert.ok(await phone.atMetronome(), "the first finger's hold opens Settings at its Metronome group");
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "the first finger's hold to open Settings at its Metronome group", 3000);
     await fingers("touchEnd", []);
     await sleep(500);
     assert.ok(await phone.atMetronome(), "and lifting it leaves Settings open");
@@ -599,18 +599,16 @@ try {
     await phone.fresh();
     const menu = () => phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
     await menu();
-    await sleep(300);
-    assert.ok(await phone.atMetronome(), "the menu key opens Settings at its Metronome group");
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "the menu key to open Settings at its Metronome group");
     await phone.closePanel();
     await menu();
-    await sleep(300);
-    assert.ok(await phone.atMetronome(), "the menu key right after Close opens it again");
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "the menu key right after Close to open it again");
     await phone.closePanel();
     assert.equal(await iconState(site), "off", "and steps nothing");
   });
 
-  await check("M19 the group in view: at 360 and 390 px a hold opens Settings with the Metronome heading and its first row below the panel's header and inside the panel", async () => {
-    for (const pixels of [360, 390]) {
+  await check("M19 the group in view: at phone, tablet and computer widths a hold opens Settings with the Metronome heading and its first row below the panel's header and inside the panel", async () => {
+    for (const pixels of WIDTHS) {
       await phone.width(pixels);
       await phone.fresh();
       await holdIcon(site);
@@ -648,7 +646,7 @@ try {
     assert.ok(saved?.sound === true && saved?.indicator === true, `both defaults are stored true (${js(saved)})`);
   });
 
-  await check("M21 the speed beside Send: signed in, with Send on row 2, at 360 and 390 px the speed's whole label sits inside its own button and left of Send, for a two- and a three-digit tempo, in every state", async () => {
+  await check("M21 the speed beside Send: signed in, with Send on row 2, at phone, tablet and computer widths the speed's whole label sits inside its own button and left of Send, for a two- and a three-digit tempo, in every state", async () => {
     const api = createServer((request, response) => {
       response.setHeader("content-type", "application/json");
       if (new URL(request.url ?? "/", "http://check").pathname === "/api/me") return void response.end(js({ account: { userId: "u_check", handle: "check", displayName: "Check Player", ways: [] } }));
@@ -676,7 +674,7 @@ try {
       })()`);
       await signed.send("Page.reload");
       await other.until(`!!document.querySelector("article.sheet") && !!document.querySelector(".controls .send-btn")`, "the signed-in song with Send", 15000);
-      for (const pixels of [360, 390]) {
+      for (const pixels of WIDTHS) {
         await other.width(pixels);
         for (const [id, speed] of [[TEMPO_SONG, TEMPO], [FAST_SONG, FAST_TEMPO]] as const) {
           await other.toSong(id);
@@ -706,6 +704,69 @@ try {
     } finally {
       api.close();
     }
+  });
+
+  await check("M22 a press that ends with no click eats nothing after it: after a touch hold, a right-click, a touch drag or the menu key, the next activation with no press of its own (a scripted or assistive click) steps the icon", async () => {
+    const activate = async (from: State, to: State, what: string) => {
+      assert.equal(await iconState(site), from, `${what}: the icon reads ${from} before the activation`);
+      await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).click()`);
+      await phone.until(`document.querySelector(${js(METRONOME_ICON)})?.dataset.state === ${js(to)}`, `${what}: the next activation to step ${from} to ${to}`, 2000);
+    };
+    await phone.fresh();
+    const at = await iconAt();
+    await fingers("touchStart", [{ ...at, id: 1 }]);
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "Settings at its Metronome group while the finger is down", 4000);
+    await fingers("touchEnd", []);
+    await phone.closePanel();
+    await activate("off", "sound", "after a touch hold and a tap on Close");
+
+    await phone.fresh();
+    await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "right", buttons: 2, clickCount: 1 });
+    await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "right", buttons: 0, clickCount: 1 });
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "Settings at its Metronome group after a right-click", 4000);
+    await phone.closePanel();
+    await activate("off", "sound", "after a right-click");
+
+    await phone.fresh();
+    await fingers("touchStart", [{ ...at, id: 1 }]);
+    for (let step = 1; step <= 4; step += 1) {
+      await sleep(20);
+      await site.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y - 10 * step, id: 1 }] });
+    }
+    await fingers("touchEnd", []);
+    await sleep(300);
+    assert.equal(await phone.panelCount(), 0, "a drag opens no Settings");
+    await activate("off", "sound", "after a touch drag that started on the icon");
+
+    await phone.fresh();
+    await phone.evaluate(`document.querySelector(${js(METRONOME_ICON)}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "Settings at its Metronome group after the menu key", 4000);
+    await phone.closePanel();
+    await activate("off", "sound", "after the menu key");
+  });
+
+  await check("M23 a busy page: a 40 ms tap while the page is busy past the hold's time steps once and opens nothing; a press held 600 ms while the page is busy past the hold still opens Settings and steps nothing", async () => {
+    // A song loading or the clock starting can keep the page busy when the hold's time comes; the press keeps its length.
+    const busy = (afterMs: number, forMs: number) =>
+      phone.evaluate(`addEventListener("pointerdown", () => setTimeout(() => { const end = performance.now() + ${forMs}; while (performance.now() < end); }, ${afterMs}), { once: true, capture: true })`);
+    await phone.fresh();
+    await busy(10, 900);
+    await phone.stepTo("sound", "a tap through a busy page");
+    await sleep(300);
+    assert.equal(await phone.panelCount(), 0, "a tap through a busy page opens no Settings");
+    // The hold's timer comes due a few ms before the queued lift is handled: the measured shape of M4's tap-to-hold.
+    for (const [forMs, state] of [[495, "dot"], [505, "both"], [520, "off"]] as const) {
+      await busy(10, forMs);
+      await phone.stepTo(state, `a tap through a page busy until ${10 + forMs} ms`);
+      await sleep(300);
+      assert.equal(await phone.panelCount(), 0, `a tap through a page busy until ${10 + forMs} ms opens no Settings`);
+    }
+    await phone.stepTo("sound", "a tap after the busy taps");
+    await busy(300, 700);
+    await holdIcon(site);
+    await phone.until(`!!${SETTINGS_AT_METRONOME}`, "Settings at its Metronome group after a hold through a busy page", 4000);
+    assert.equal(await iconState(site), "sound", "the hold steps nothing");
+    await phone.closePanel();
   });
 } finally {
   for (const each of sites.splice(0)) await each.close();

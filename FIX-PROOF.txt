@@ -1,28 +1,28 @@
-CHECK=check:leader-drawer
-CLASS=stale-ui (also state-machine)
-WHY=P2-1. GigStageBar keys InGig on `${gig.me}/${state.gigId}`, so the drawer's open, locked, panel and draft state lived on after the phone lost the lead and came back when it won the lead again. The drawer reopened by itself, or came back still locked. A follower who is the admin saw the leader's "Tonight's order" with a Done that the gig refuses. The fix is in src/stage-bar.tsx InGig: `ledHere` holds the `leading` value the drawer state belongs to. When `leading` flips either way, the render resets open and locked and calls close() (panel and draft). It is not a useEffect, because an effect would commit one frame of the stale Order panel in the follower branch. InGig is not remounted on a lead change, because that would drop notes, Undo tracking and the low-power sample.
-P2-2 is a test gap only. The refusal, no-click, empty-song and offline paths were already right at df595a2, so their fail-before comes from the mutants below.
-NEW CASES (scripts/check-leader-drawer.ts; the harness gains fake-room drop()/back() as check:stage has, __boot cfg.admin, __takerJoin(who) and a BARE song set):
-  P2-2  "a hold on Stop with nothing running sends nothing and says \"The click isn't running\""
-  P2-2  "a hold on + with no click running sends no tempo and says \"The click isn't running\""
-  P2-2  "a second hold on that chip sends nothing, says \"Already there\" and leaves the drawer open"
-  P2-2  "offline with the drawer open, the leader reads \"Your phone isn't reaching anyone\"", the drawer stays open and put with the note above it, and the note goes back online
-  P2-2  "a Done the gig refuses sends no reorder and says \"You're not leading now\"" and "the Order list stays open with the swap kept" (session.tap stubbed once with stale-epoch)
-  P2-2  "on a song with no tempo and no sections, the drawer has no Count in and no chips row", and it still has Stop and − + with the bpm shown as "–"
-  P2-1  Ann (admin) takes the lead while Terry's drawer is open and locked, then hands it back: "won back, Terry's drawer is closed", "opened again, it is not still locked"
-  P2-1  Terry is the admin with Order open when Mike (backup) takes over: "Terry's phone, now following, does not show \"Tonight's order\"", then "won back, Terry's drawer is closed", "opened again, the drawer shows its controls, not the old Order list"
-BEFORE (df595a2's src/stage-bar.tsx plus the final check from c6fa783, npm run --silent check:leader-drawer): exit 1, 5 FAIL, all P2-1:
-  won back, Terry's drawer is closed (aria-expanded "true", body true), twice
-  opened again, it is not still locked ([])
-  Terry's phone, now following, does not show "Tonight's order" (shown true)
-  opened again, the drawer shows its controls, not the old Order list ([])
-  log tool-logs/20261130-214409-71127-before-final.log
-AFTER (committed tree, c6fa783 plus this file): check:leader-drawer exit 0, "check:leader-drawer passed", three runs in a row:
-  tool-logs/20261130-213859-71062-after-refused-done.log, 20261130-214611-71185-stable-1.log, 20261130-214741-71227-stable-2.log
-MUTATIONS (.verify-logs/deep/mutate-drawer.mjs, gitignored; one exact-string edit to src/stage-bar.tsx each, the file is restored from memory, git status clean afterwards):
-  no-lead-reset (`if (ledHere !== leading) {` to `if (false) {`): exit 1, the same 5 P2-1 FAILs as BEFORE
-  drop-refusal (no say() on a refused send): exit 1, 3 FAIL (Stop refusal, "Already there", refused Done)
-  done-closes-anyway (Done closes the Order list even when refused): exit 1, 1 FAIL "the Order list stays open with the swap kept ([])"
-  tempo-silent: exit 1 (1). count-in-always: exit 1 (1). chips-always: exit 1 (1). offline-silent: exit 1 (2)
-  logs tool-logs/20261130-212619-70847-mutate-drawer.log, 20261130-214110-71093-mutate-done.log
-OTHER CHECKS (Edge on Windows, committed tree, each exit 0): npm run build, npx tsc --noEmit -p ., check:one-copy, check:stage-selectors, check:gig-corners, check:band-chart-room, check:stage.
+CHECK=check:metronome-icon
+CLASS=state-machine
+WHY=Two P2s (spec) in useHold (src/hooks.ts), both proven red before the fix with the product code of the failed head 844d1fb.
+(1) The hold timer decided before a lift that was still on its way. Measured with an event log in useHold: down ts628, timer ran at 1137, pointerup ran at 1138 with ts686. The tap lasted 58 ms by its own event times, but the page was busy until 1137, the 500 ms timer ran first and held. Yielding once to queued input did not help (measured: setTimeout 0 left M23 red 3 of 3, log 20261201-011917-479079-after-M23-yield.log; a frame plus a task was worse, the 910 ms busy tap went red too, log 20261201-012131-479225-proto-raf-M23.log). The reason, inferred from those two runs and not measured directly: the lift reaches the page more than a frame after it frees up. A timer cannot see a lift in flight. It can see whether the page stalled during the press. The fix: while a press lasts, each frame notes the longest wait between frames. At 500 ms a press on a page that never stalled for 50 ms (BUSY_GAP_MS) holds at once, as before. After a stall the hold waits HOLD_LATE_MS 250 for the lift, and the lift ends the press by its own timeStamp in `ends` (>= 500 ms is a hold, less is a tap).
+(2) `swallow` was a sticky boolean, so after a touch hold, a right-click, a drag or the menu key it ate the next click even when that click had no press of its own (assistive tech, a script). It is now a Set of pointerIds. A click is eaten only when its own pointerId is in the set, the entry goes when that click comes, and a fresh primary press clears the set. A click with no pointerId is never eaten.
+Also: M6, M7, M15, M16, M17 and M18 wait on the state (phone.until) instead of asserting after a fixed sleep (spec P2-2). A sleep stays only before an "opens nothing" negative. scripts/chrome.ts close() no longer throws EPERM/EBUSY when Edge on Windows still holds its temp profile after exit, which turned runs with every case ok red. K30 (check:gig-check-in) covers the K7 first-read wait (standards P1). M12, M19 and M21 loop over 360/390/768/1024/1280/1440 (standards P2).
+NEW CASES (scripts/check-metronome-icon.ts):
+  M22 "a press that ends with no click eats nothing after it" (touch hold, right-click, touch drag, menu key, then element.click() steps)
+  M23 "a busy page" (a 40 ms tap with the page busy until 910, 505, 515 and 530 ms steps once and opens nothing; a 600 ms hold through a busy page opens Settings and steps nothing). The 505 ms tap is the measured shape: the timer is a few ms late with the lift still in flight.
+  K30 in scripts/check-gig-check-in.ts (the leader's warning waits for the first read of the names; the answered read shows See who, the read that never answers shows the warning without it after 4 s)
+BEFORE (844d1fb src/hooks.ts + src/metronome-view.tsx, new checks):
+  q: [before-M22] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013610-480097-before-M22.log
+    FAIL M22 ... timed out waiting for after a touch hold and a tap on Close: the next activation to step off to sound at #/song/801
+  q: [before-M23] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013621-480122-before-M23.log
+    FAIL M23 ... a tap through a page busy until 505 ms: data-state reads "sound", not dot (Metronome: sound only, 96 bpm; Settings panels open: 1)
+  q: [before-K30] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013639-480158-before-K30.log  (src/gig-check-in.tsx from 9170f9c~1)
+    FAIL K30 ... no warning while the names are still being read ("3 not ready")
+  WIP grace code (e4c329f hooks, timer grace only when the timer ran > 750 ms after the press): M23 red 3 of 3, "a tap through a page busy until 505 ms: data-state reads "sound", not dot", log 20261201-011824-479026-before-M23-wip-grace.log
+AFTER (this commit):
+  loop, 3 x each of M2 M4 M5 M6 M7 M15 M16 M18 M22 M23 at the 61c57ef hooks: 30 of 30 exit 0, log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013022-479765-loop-after.log (q reports exit=1 for the loop script's own trailing test, not a case)
+  q: [after-K30] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015422-480951-after-K30.log
+  three serial full runs with the final src (unmount cleanup included), nothing else running:
+  q: [after-full-icon-1] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014615-480520-after-full-icon-1.log
+  q: [after-full-icon-2] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014912-480671-after-full-icon-2.log
+  q: [after-full-icon-3] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015147-480796-after-full-icon-3.log
+  Residual: after a stall during the press, a lift that reaches the page more than 250 ms after the hold was due still reads as a hold. Linux CI has not run this head.
+pointerId note: Chrome and Edge give the click from a tap or mouse press the pointerId of the press (a PointerEvent click). A click from element.click(), the keyboard or assistive tech has pointerId -1 or none, so it never matches a swallowed press. Checked in Chrome and Edge only.
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456\tool-logs

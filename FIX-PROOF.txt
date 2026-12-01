@@ -1,4 +1,26 @@
 CHECK=check:metronome-icon
+CLASS=other
+WHY=Standards P2 at 22e3ae6 (src/styles.css:1646, dead code). The icon change deleted the metronome pad JSX and kept its CSS. No src .ts/.tsx file or index.html uses .metro-pad, .metro-name, .metro-status, .metro-lamp, .metro-step or .metro-stop. Those rules were the only readers of @keyframes metro-blink, its prefers-reduced-motion block and the --lamp-off token (five theme blocks). --metro-bpm was read and never set. Fix f429168 deletes all of it, 96 lines. The grouped rule `.metro-step, .metro-stop, .metro-input` keeps only .metro-input, merged with the next .metro-input rule. Their properties do not overlap and no rule sits between them, so the cascade is unchanged. .metronome-controls, .metro-input, .metro-unit and .metro-hint are live and stay.
+NEW CASE (scripts/check-metronome-icon.ts, static, runs before Chrome):
+  S1 "no dead metronome CSS". deadMetronomeCss(css, code) is a pure scan over strings. It lists every class, keyframes and custom property whose name holds "metro" or "lamp" when nothing uses it: a class no src .ts/.tsx or index.html names, a keyframes no `animation` plays, a property set and never read or read and never set.
+  Test pair inside S1: a live sample (used class, its keyframes and property) gives [], and a planted sample gives exactly [class .metro-ghost, keyframes metro-fade, property --lamp-dim (read, never set), property --lamp-spare (set, never read)]. Both samples live in memory, never in src/.
+BEFORE (22e3ae6 product code, only the check edited, `git diff --stat -- src` empty):
+  q: [s1-red] exit=1  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163526-93083-s1-red.log
+    FAIL S1 ... src CSS has metronome rules nothing uses: class .metro-pad, class .metro-name, class .metro-status, class .metro-lamp, class .metro-step, class .metro-stop, property --metro-bpm (read, never set)
+  MIDWAY (rules deleted, @keyframes metro-blink and --lamp-off left in, to prove leftovers are caught):
+  q: [s1-leftovers] exit=1  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163627-93132-s1-leftovers.log
+    FAIL S1 ... src CSS has metronome rules nothing uses: keyframes metro-blink, property --lamp-off (set, never read)
+AFTER (f429168):
+  q: [s1-green] exit=0  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163719-93193-s1-green.log
+  q: [build] exit=0  log .../tool-logs/20261201-163751-93233-build.log
+  q: [metronome-icon] exit=0  log .../tool-logs/20261201-163814-93285-metronome-icon.log  (26 ok, 0 FAIL; M24 finger 540 ms, mouse 516 ms)
+  q: [ux-metronome-sheet] exit=0  log .../tool-logs/20261201-164223-93635-ux-metronome-sheet.log  (17 ok, 0 FAIL)
+  q: [metronome] exit=0  log .../tool-logs/20261201-164419-93771-metronome.log  ("metronome checks passed")
+  q: [ux-theme-sweep] exit=0  log .../tool-logs/20261201-164422-93804-ux-theme-sweep.log  (10 ok, 0 FAIL; the five theme blocks lost --lamp-off)
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119\tool-logs
+
+# Earlier PR 154 proof (kept as it was at 22e3ae6)
+CHECK=check:metronome-icon
 CLASS=state-machine
 WHY=Two P2s (spec) in useHold (src/hooks.ts), both proven red before the fix with the product code of the failed head 844d1fb.
 (1) The hold timer decided before a lift that was still on its way. Measured with an event log in useHold: down ts628, timer ran at 1137, pointerup ran at 1138 with ts686. The tap lasted 58 ms by its own event times, but the page was busy until 1137, the 500 ms timer ran first and held. Yielding once to queued input did not help (measured: setTimeout 0 left M23 red 3 of 3, log 20261201-011917-479079-after-M23-yield.log; a frame plus a task was worse, the 910 ms busy tap went red too, log 20261201-012131-479225-proto-raf-M23.log). The reason, inferred from those two runs and not measured directly: the lift reaches the page more than a frame after it frees up. A timer cannot see a lift in flight. It can see whether the page stalled during the press. The fix: while a press lasts, each frame notes the longest wait between frames. At 500 ms a press on a page that never stalled for 50 ms (BUSY_GAP_MS) holds at once, as before. After a stall the hold waits HOLD_LATE_MS 250 for the lift, and the lift ends the press by its own timeStamp in `ends` (>= 500 ms is a hold, less is a tap).

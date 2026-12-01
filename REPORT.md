@@ -1,4 +1,50 @@
-# REPORT: PR 154 tests-only cook, long-press timing case
+# REPORT: PR 154 deep fix, dead metronome CSS (standards P2)
+
+## HANDOFF
+GOAL: Clear the one standards FAIL on PR #154 at 22e3ae6. The finding is dead CSS left in src/styles.css after the metronome pad JSX was deleted. A check case fails before the fix and passes after.
+DONE: f429168 adds case S1 to check:metronome-icon and deletes the dead rules. A second commit holds this REPORT and FIX-PROOF.txt. Nothing was pushed, merged or deployed.
+NEEDS TERRY: none.
+
+## The failing item
+
+- [x] P2 | CLASS=other | src/styles.css:1646 | dead `.metro-pad`, `.metro-name`, `.metro-status`, `.metro-lamp`, `@keyframes metro-blink` (and its reduced-motion block), `.metro-step`.
+  **FIXED in f429168.** Proved by `check:metronome-icon` case S1. Red at 22e3ae6: `q: [s1-red] exit=1`, naming the six dead classes and `--metro-bpm`. Green at f429168: `q: [s1-green] exit=0`, then the full check, `q: [metronome-icon] exit=0` (26 ok, 0 FAIL). The exact lines and logs are in FIX-PROOF.txt.
+
+## Root cause
+
+The icon change removed every JSX user of the old pad but left its stylesheet rules in place. No check ties a CSS rule to a user, so nothing noticed. S1 is that tie for the metronome family. It is a pure scan over the src CSS and the src code. It flags a class nobody names, a keyframes nobody plays, and a custom property that is set and never read, or read and never set.
+
+## What was deleted, and two items beyond the reviewer's list
+
+- The reviewer's list: `.metro-pad` (two rules), `.metro-name`, `.metro-status`, `.metro-lamp` (two rules), `@keyframes metro-blink` and its `prefers-reduced-motion` block, `.metro-step` and `.metro-step:disabled`.
+- `.metro-stop`. It sat in the same grouped selector as `.metro-step` and had its own rule. The reviewer listed it as P3 PRE-EXISTING, and `git grep` at origin/mls-int-20261113 finds no user in src either. I deleted it because S1 cannot pass with a family member left dead, and an allowlist for one dead rule would be worse than deleting it.
+- `--lamp-off`, five theme lines. Its only reader was `.metro-lamp`, so the deletion would have left it set and never read. The midway run proved S1 catches that (`q: [s1-leftovers] exit=1`, "keyframes metro-blink, property --lamp-off (set, never read)"). `check:ux-theme-sweep` stays green after the removal (10 ok, 0 FAIL).
+- Kept, because they are live: `.metronome-controls`, `.metro-input` (its grouped rule merged into the next `.metro-input` rule, with no overlapping property and no rule between them), `.metro-input::placeholder`, `.metro-unit` and `.metro-hint`.
+- Not touched, but outside this PR's family: a whole-src scan with the same logic also finds `account-mono` and `account-codes` (src/account.css) and `chat-line-mine` (src/chat.css) with no literal user, plus `--paper-2` and `--chord-set-fill` set and never read. They may be built dynamically. They are not in this diff, so they are left for their owners.
+
+## Checks rerun at f429168
+
+`npm run build` exit 0. `check:metronome-icon` exit 0 (26 ok, M24 finger 540 ms, mouse 516 ms). `check:ux-metronome-sheet` exit 0 (17 ok). `check:metronome` exit 0. `check:ux-theme-sweep` exit 0 (10 ok). Each was run once, with no rerun needed.
+
+## Lessons (cook lessons from the brief)
+
+- test-pair: S1 carries a happy sample (a used class, keyframes and property give `[]`) and a failure sample (a planted dead class, keyframes and two properties give exactly those four). The real-tree assertion is the third part.
+- state-machine: no state or transition changed. This fix deletes CSS only, and the hold and mode cases (M1 to M24, P) all stay green.
+
+## Principles applied
+
+- Subtract Before You Add: this fix deletes 96 lines and adds one case, with no product line added.
+- Fix Root Causes: the fault is deleting JSX without deleting the CSS it used. The fix covers the whole family (metro and lamp classes, keyframes and properties), not just the reviewer's line range, so `--lamp-off`, `--metro-bpm` and `.metro-stop` went too.
+- Encode Lessons in Structure: S1 is a scan, not a note, so the next dead metronome rule fails the check.
+- Prove It Works: red at 22e3ae6, red midway with the leftovers, green at f429168. The full named checks were rerun on the commit.
+
+## Process notes
+
+- `/deslop` (cursor-team-kit) is not installed in this Claude Code session. Skipped in Claude Code: deslop. The diff was reviewed by hand.
+- No subagent was used. The fix was about 100 deleted CSS lines and one static case, smaller than a subagent handoff.
+- The reviewer's P3 nits (hooks.ts bang, BeatDot fallbacks, stale header comments, the hard-coded base ref) are untouched, as the brief says "do not touch anything else".
+
+# Earlier PR 154 report: tests-only cook, long-press timing case
 
 ## HANDOFF
 GOAL: Make PR #154 (p5-metronome-icon, branch cook/p5-metronome-icon, head 3c27626) carry one new check:metronome-icon case that fails if a long-press takes longer than about 1 second to open Settings, then pass a fresh Deep verify so the PR can merge into mls-int-20261113.

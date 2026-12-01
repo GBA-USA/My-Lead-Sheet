@@ -12,10 +12,13 @@ AFTER (this commit's tree):
   q: [after-theme-tokens] exit=0, "check:ux-theme-tokens passed ...", log tool-logs/20261201-083920-83896-after-theme-tokens.log
   q: [after-one-copy] exit=0, "all passed", log tool-logs/20261201-083951-83925-after-one-copy.log
   q: [after-build] exit=0 (npm run build), log tool-logs/20261201-083521-83809-after-build.log
-OTHER CHECKS (same tree, the checks that paint the song screen). The q exit lines for the first three were in a background job output that is gone, so these are judged from the log: each log ends in its pass line with 0 FAIL lines.
-  check:stage passed (from log), 143 ok, 0 FAIL, "check:stage passed", log tool-logs/20261201-084007-83963-after-stage.log
-  check:ux-theme-sweep passed (from log), 10 ok, 0 FAIL, "check:ux-theme-sweep passed", log tool-logs/20261201-084217-84015-after-ux-theme-sweep.log
-  check:view-pill passed (from log), 16 ok, 0 FAIL, "all passed", log tool-logs/20261201-084532-84057-after-view-pill.log
+OTHER CHECKS (the checks that paint the song screen), rerun in the foreground at 72d7c2c, whose src/ and scripts/ are the same as d69b87e:
+  q: [head-stage] exit=0 lines=148, log tool-logs/20261201-085405-84312-head-stage.log
+  q: [head-ux-theme-sweep] exit=0 lines=21, log tool-logs/20261201-085617-84343-head-ux-theme-sweep.log
+  q: [head-view-pill] exit=0 lines=21, log tool-logs/20261201-085934-84374-head-view-pill.log
+  q: [head-save-on-exit] exit=0, log tool-logs/20261201-084913-84204-head-save-on-exit.log
+  q: [head-chords] exit=0, log tool-logs/20261201-085230-84234-head-chords.log
+  q: [head-ux-theme-tokens] exit=0, log tool-logs/20261201-085303-84264-head-ux-theme-tokens.log
   q: [after-tsc-rerun] exit=0 (npx tsc --noEmit -p ., no output), log tool-logs/20261201-084649-84147-after-tsc-rerun.log
 MUTATION: the BEFORE run is the mutation. Putting back any one of the deleted selectors turns G4 red and names it.
 EDGE-CASES.md: not changed. The file is outside the path jail, so the proposed rows are in cooks/reports/EDGE-CASES-rows-p3-save-on-exit.md for the CoS.

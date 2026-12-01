@@ -958,14 +958,14 @@ try {
     await back();
     await asked("Back for the Tab presses");
     const inside: boolean[] = [];
-    for (const shift of [false, false, false, true, true, true]) {
+    for (const shift of [true, false, false, false, true, true, true]) {
       const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 };
       await site.send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...key });
       await site.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
       await settle(100);
       inside.push(await evaluate<boolean>(`!!${QUESTION}?.contains(document.activeElement)`));
     }
-    expect(inside.every(Boolean), `focus inside the question after Tab, Tab, Tab, Shift+Tab, Shift+Tab, Shift+Tab: ${js(inside)}`);
+    expect(inside.every(Boolean), `focus inside the question after Shift+Tab from the question itself, Tab, Tab, Tab, Shift+Tab, Shift+Tab, Shift+Tab: ${js(inside)}`);
     await answer("Don't save");
   });
 

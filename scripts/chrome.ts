@@ -124,14 +124,21 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
     socket.close();
     chrome.kill();
     server.close();
-    await new Promise((resolve) => (chrome.exitCode === null ? chrome.once("exit", resolve) : resolve(null)));
+    // Wait (at most 10 s) for the browser to exit, so it lets go of its profile before the profile is removed.
+    await new Promise((resolve) => {
+      if (chrome.exitCode !== null || chrome.signalCode !== null) return resolve(null);
+      const timer = setTimeout(resolve, 10_000);
+      chrome.once("exit", () => resolve(clearTimeout(timer)));
+    });
     // Edge on Windows keeps helper processes holding its profile after the browser exits (EPERM); a temp folder left
-    // behind must not turn a check whose cases all passed red.
+    // behind must not turn a check whose cases all passed red. The TEMP sweep clears what is left.
     for (const dir of [profile, out]) {
       try {
         rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EPERM" && (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "EPERM" && code !== "EBUSY") throw error;
+        console.error(`WARN leftover temp folder ${dir}: ${code}`);
       }
     }
   };

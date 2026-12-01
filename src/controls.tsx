@@ -285,18 +285,25 @@ export function OverflowMenu({
 }
 
 /**
- * Live − and + for the scroll while it runs, held in the bottom corner where a thumb reaches them, folded bar or not.
- * The middle shows the speed against the song's own pace; a tap puts it back to 100%.
+ * Live − and + for the scroll while it runs, against the song's own pace. With `readout` the middle shows the speed and a
+ * tap puts it back to 100%; without it the percent shows above the pair, and only while it is off 100%.
  */
-function ScrollSpeed() {
+export function SpeedSteps({ className, readout }: { className: string; readout?: boolean }) {
   const [speed, setSpeed] = useScrollSpeed();
   const percent = Math.round(speed * 100);
   return (
-    <div className="scroll-speed" role="group" aria-label="Scroll speed">
+    <div className={className} role="group" aria-label="Scroll speed">
+      {readout ? null : (
+        <span className="gig-corner-percent" role="status">
+          {percent === 100 ? "" : `${percent}%`}
+        </span>
+      )}
       <StepButton label="Scroll slower" onClick={() => setSpeed(stepSpeed(speed, -1))} disabled={speed <= SPEED_MIN} />
-      <button type="button" className="speed-readout" aria-label={`Speed ${percent}%. Tap for 100%.`} onClick={() => setSpeed(1)}>
-        {percent}%
-      </button>
+      {readout ? (
+        <button type="button" className="speed-readout" aria-label={`Speed ${percent}%. Tap for 100%.`} onClick={() => setSpeed(1)}>
+          {percent}%
+        </button>
+      ) : null}
       <StepButton label="Scroll faster" onClick={() => setSpeed(stepSpeed(speed, 1))} disabled={speed >= SPEED_MAX} />
     </div>
   );
@@ -355,7 +362,7 @@ export function SongControls({
           ) : null}
         </div>
       )}
-      {scrolling && !take ? <ScrollSpeed /> : null}
+      {scrolling && !take ? <SpeedSteps className="scroll-speed" readout /> : null}
     </div>
   );
 }

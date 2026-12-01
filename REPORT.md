@@ -2,7 +2,7 @@
 
 ## HANDOFF
 GOAL: Clear the one standards FAIL on PR #154 at 22e3ae6. The finding is dead CSS left in src/styles.css after the metronome pad JSX was deleted. A check case fails before the fix and passes after.
-DONE: f429168 adds case S1 to check:metronome-icon and deletes the dead rules. A second commit holds this REPORT and FIX-PROOF.txt. Nothing was pushed, merged or deployed.
+DONE: f429168 adds case S1 to check:metronome-icon and deletes the dead rules. Docs commits 31f56e4 and 1fbcc19 hold this REPORT and FIX-PROOF.txt, and a third commit from fresh session 1 adds its re-proof. Nothing was pushed, merged or deployed.
 NEEDS TERRY: none.
 
 ## The failing item
@@ -25,6 +25,8 @@ The icon change removed every JSX user of the old pad but left its stylesheet ru
 ## Checks rerun at f429168
 
 `npm run build` exit 0. `check:metronome-icon` exit 0 (26 ok, M24 finger 540 ms, mouse 516 ms). `check:ux-metronome-sheet` exit 0 (17 ok). `check:metronome` exit 0. `check:ux-theme-sweep` exit 0 (10 ok). Each was run once, with no rerun needed.
+
+Fresh session 1 proved it again at 1fbcc19. With the 22e3ae6 `src/styles.css` swapped in, `CASE=S1` printed `q: [s1-red-s1] exit=1`. With the file restored, the full check printed `q: [s1-green-s1] exit=0` (26 ok). Build, `check:ux-theme-sweep`, `check:metronome`, `check:ux-metronome-sheet` and `check:chords` (top rule 1, since styles.css is layout) all exited 0. In FIX-PROOF.txt the earlier block is now prefixed `  | `, as the Incoming block is, so only the top `CHECK=`/`CLASS=` pair is live.
 
 ## Lessons (cook lessons from the brief)
 

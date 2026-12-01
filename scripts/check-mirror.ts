@@ -399,6 +399,31 @@ async function realTabs() {
       assert.ok(terryNow.strip.takeOver, "Terry, the admin, has the take-over button");
     });
 
+    await check("t951u. a refused End (Ben off the lineup, Sam on it but not leading) answers 403 not-allowed and leaves the gig live: no ended copy stored or sent", async () => {
+      const ws = new WebSocket(sam.socketUrl(bandId), { headers: { origin, cookie: sam.cookie } } as unknown as string[]);
+      sockets.push(ws);
+      const received: { kind: string; state?: { status: string } | null }[] = [];
+      ws.addEventListener("message", (event) => received.push(JSON.parse(String(event.data))));
+      await until("a fresh socket's hello", async () => received.length, (n) => n > 0, 5000);
+      ws.send(js({ kind: "gig-state", gigId }));
+      const copies = () => received.filter((m) => m.kind === "gig-state");
+      await until("the room's live copy", async () => copies().length, (n) => n > 0, 5000);
+      assert.equal(copies()[0].state?.status, "live", "the gig is live before the refused End");
+      for (const player of [ben, sam]) {
+        const refused = await player.call("/api/bands/gig/end", { bandId, gigId });
+        assert.deepEqual([refused.status, refused.body.error], [403, "not-allowed"], `${player.name} may not end the gig (${js(refused.body)})`);
+      }
+      await sleep(1500);
+      assert.deepEqual(copies().map((m) => m.state?.status), ["live"], "no copy reached a gig socket after the refused End");
+      ws.send(js({ kind: "gig-state", gigId }));
+      await until("the room's copy asked again", async () => copies().length, (n) => n > 1, 5000);
+      assert.equal(copies()[1].state?.status, "live", "a gig-state ask after the refused End still returns the live state");
+      ws.close();
+      const listed = await sam.call("/api/bands/gig/live", {});
+      assert.deepEqual(listed.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "live"]], "/gig/live still lists it live");
+      assert.equal((await view(samSite)).state?.status, "live", "Sam's tab still holds the live gig");
+    });
+
     await check("ended: /gig/live lists a gig ended today for its lineup, so a joined phone hears it is over", async () => {
       const ended = await terry.call("/api/bands/gig/end", { bandId, gigId });
       assert.equal(ended.status, 200, js(ended.body));

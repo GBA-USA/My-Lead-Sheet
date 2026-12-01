@@ -39,6 +39,21 @@ Also check:settings-panel exit=0 (n3), check:screens and check:bar exit=0, check
 - pstack:poteto-mode cannot be model-invoked (disable-model-invocation), so the brief was worked without it.
 - The path jail blocked one read-only grep with `2>/dev/null` in session 0; no write was intended or retried.
 - Session 1 first wrote VERIFY.md over the shared log, caught it before committing, restored it, and prepended (30 added, 0 deleted).
+- The path jail blocked a second read-only command in session 1: an awk loop that printed the brief (its `do` keyword was read as a write). It was not retried in Bash; the brief was read with the Read tool.
+
+## Files vs the brief (`git diff --stat origin/mls-int-20261113...HEAD`, 9 files)
+- src/route.ts, scripts/check-routes.ts: owned.
+- src/missing-page.tsx: owned ("a small missing-page view only if one does not already exist"). The base has only "That song isn't in this library." (library-lists.tsx:92) and "That setlist isn't in this library." (App.tsx:463); neither is true for `#/not-a-route` or a bad code.
+- src/metronome-view.tsx, scripts/check-metronome.ts: owned for A12 (a status word still remained on this base).
+- src/App.tsx (+2/-1 lines): "Do not touch App.tsx if you can route the missing page from existing render". The base render draws a screen only for songs, setlists, bands and the song/band/gig/live routes, so no existing branch could draw a generic missing page.
+- REPORT.md, VERIFY.md: required by DONE MEANS. Both are prepended, nothing deleted.
+- scripts/check-settings-panel.ts: not owned. Before the narrowing, its R1 fuzz FAILed at 67388b7 with `#/live//0?from=setlists parses differently from the base`: it pinned the silent fallback B21 removes, and `npm run verify` runs it. The narrowing is described in VERIFY row 7.
+- check-routes.ts and check-metronome.ts are unchanged since commit 1 dd201b0 (`git diff --stat dd201b0 HEAD` on them is empty).
+
+## Session 1 proof runs
+- Red on the head, re-proven live: base src/route.ts, App.tsx and metronome-view.tsx checked out from 4bd95af and missing-page.tsx moved aside, with the frozen tests kept. check:routes exit=1 `7 failed` (9, 9a-9d, 9f, 9g) and check:metronome exit=1 `got "MetronomeOn"` (logs 060951 redo-head-routes, 061023 redo-head-metronome). src was then restored to HEAD, with an empty status. Those two red runs are the required proof, not a gate failure.
+- Green rounds at 4357e81 (same src/scripts as 67388b7): r1, r2, r3 and final were all exit=0.
+- After that, check:routes exited 1 four times in a row (061039, 061131, 061159, 061225). Each time it was `FAIL the gig page could not run: EPERM ... check-routes-gig-chrome-*`, with the same ok case list as the green run (diff empty). No Edge process was running and load was 9%, but six old `check-routes-gig-chrome-*` profile folders from earlier runs sat in %TEMP% with files still inside. After removing those leftovers (all from this cook's own runs), check:routes exit=0 and left no folder. Then three fresh rounds A, B and C of all five gates were each exit=0 (logs 061407 to 061611). The teardown sits in the shared scripts/chrome.ts, which this cook did not touch.
 
 ## HANDOFF
 GOAL: After the slim leader bar is back, give the leading phone a quiet pull-up drawer for the C22 stage controls (section jump, count-in, stop, tempo, order, lock, hand-off) that barely shows until wanted and never covers most of the chart.

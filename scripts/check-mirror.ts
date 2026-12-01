@@ -406,6 +406,24 @@ async function realTabs() {
       assert.deepEqual(samLive.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "ended"]]);
       assert.deepEqual((await ben.call("/api/bands/gig/live", {})).body.gigs, [], "and still not to Ben, off the lineup");
     });
+
+    await check("t951u. after End the room's copy names no live leader, and every tab still in the gig hears it ended within 5 s, with no poll", async () => {
+      const listed = await sam.call("/api/bands/gig/live", {});
+      assert.deepEqual(listed.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "ended"]], "the listing is ended");
+      const ws = new WebSocket(sam.socketUrl(bandId), { headers: { origin, cookie: sam.cookie } } as unknown as string[]);
+      sockets.push(ws);
+      const received: { kind: string; state?: { status: string; leader: string } | null }[] = [];
+      ws.addEventListener("message", (event) => received.push(JSON.parse(String(event.data))));
+      await until("a fresh socket's hello", async () => received.length, (n) => n > 0, 5000);
+      ws.send(js({ kind: "gig-state", gigId }));
+      const copy = (await until("the room's copy", async () => received.find((m) => m.kind === "gig-state") ?? null, (m) => m !== null, 5000))!;
+      assert.ok(copy.state?.status !== "live", `a gig-state ask after End returns no live leader (got ${js(copy.state && { status: copy.state.status, leader: copy.state.leader })})`);
+      ws.close();
+      for (const [who, site] of [["Terry, who ended it", terrySite], ["Sam, a second phone", samSite]] as const) {
+        const seen = await until(`${who} hears the gig ended`, () => view(site), (v) => v.state?.status === "ended", 5000);
+        assert.equal(seen.strip.key, "ended", `${who}: the strip says the gig is over (${js(seen.strip)})`);
+      }
+    });
   } catch (error) {
     failures += 1;
     console.log(`FAIL the real tabs could not run\n     ${String((error as Error)?.stack ?? error).split("\n").slice(0, 8).join("\n     ")}`);

@@ -66,6 +66,18 @@ export const gigRelay = {
   },
 
   /**
+   * The End route's half of ending the gig: a live state ends with the row, one rev on so every phone's `receive` takes
+   * it, and comes back as the copy for every gig socket. A gig never started, or ended already, has nothing to send.
+   */
+  end(sql: SqlStorage, gigId: string): GigCopy | null {
+    const held = heldOf(rowOf(sql, gigId));
+    if (!held || held.status === "ended") return null;
+    const ended: GigState = { ...held, status: "ended", rev: held.rev + 1 };
+    sql.exec(`UPDATE gigs SET state = ? WHERE gig_id = ?`, JSON.stringify(ended), gigId);
+    return { kind: "gig-state", state: ended, at: ended.changedAt };
+  },
+
+  /**
    * Stores the op id before the state, like `chatRoom.post` stores a message id. Only a send this call stored is kept as
    * the gig's state and comes back as the copy to forward, so the same op on two routes, or a retry after a drop, goes
    * out once. `at` in `gig_ops` is the room's own clock, for the record; the band time is in the state.

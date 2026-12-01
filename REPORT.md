@@ -99,8 +99,9 @@ rejects. A person aims at where Close is, so a tap measured one frame into a sli
 ## Open: M12 and M23 on the laptop under motion
 
 Runs green-1 and green-2 each failed one case where a 40 ms CDP touch tap on the icon opened Settings instead of
-stepping. That is `useHold`'s busy-page judgment from f80d901 (src/hooks.ts `due`, `BUSY_GAP_MS`), which taps go
-through `tapIcon` in scripts/metronome-page.ts, not the `touch()` this fix changed. The motion pin is the only change that reaches it.
+stepping. That is `useHold`'s busy-page judgment from f80d901 (src/hooks.ts `due`, `BUSY_GAP_MS`). Those taps go
+through `tapIcon` in scripts/metronome-page.ts, not the `touch()` this fix changed, so the motion pin is the only
+change of mine that reaches them.
 Each case passed in the other five motion runs on this machine, and CI passed both in both attempts at 2d7900f (with
 motion). The handoff rules out reworking the f80d901 hold timing, so I left it alone. If the fresh Deep verify fails
 M12 or M23, that is this, not the close path: a press delivered late enough that the hook's 500 ms timer fires with

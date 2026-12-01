@@ -481,6 +481,7 @@ async function run(site: Site, app: { script: string; css: string }) {
     const quiet = { drawer: await box(DRAWER), stop: await box(CTRL("stop")), chip: await box(CHIP(0)), bar: await box(BAR) };
     await tap(CTRL("count-in"));
     await steady("[data-stage-note]", 200);
+    await sleep(200); // the absence window under test: a late countIn would land here
     check((await opsNow()) === n && (await text("[data-stage-note]")) === "Hold to move the band", `a tap on Count in sends nothing and says "Hold to move the band" (${js(await text("[data-stage-note]"))})`);
     const noted = { drawer: await box(DRAWER), stop: await box(CTRL("stop")), chip: await box(CHIP(0)), bar: await box(BAR) };
     check(same(noted.drawer, quiet.drawer) && same(noted.stop, quiet.stop) && same(noted.chip, quiet.chip) && same(noted.bar, quiet.bar), `while the note shows, the drawer, its controls and the bar stay put, so a held finger stays on its control (drawer ${boxWords(noted.drawer)} was ${boxWords(quiet.drawer)}, bar ${boxWords(noted.bar)} was ${boxWords(quiet.bar)})`);
@@ -575,6 +576,7 @@ async function run(site: Site, app: { script: string; css: string }) {
     check((await sent("stop", n)) !== null, "locked, a hold on Stop still sends stop");
     await tap(CTRL("unlock"));
     await steady(CTRL("unlock"), 200);
+    await sleep(200); // the absence window under test: a late unlock would land here
     const afterTap = await lockedButtons();
     check(js(afterTap) === js(["count-in", "stop", "unlock"]), `a tap on Hold to unlock does not unlock, and a pending move offers no Undo while locked (${js(afterTap)})`);
     await hold(CTRL("unlock"));

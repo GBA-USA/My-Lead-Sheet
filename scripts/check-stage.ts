@@ -611,11 +611,13 @@ async function run(site: Site, script: string, css: string) {
     await until("the backup list", () => has('[data-stage-backup="sam"]'), Boolean);
     await tap('[data-stage-backup="sam"]');
     await settle(evaluate, '[data-stage="more"]', { capMs: 100 });
+    await sleep(100); // the absence window under test: a late setBackup would land here
     check((await ops("ann")).length === 1 && !(await has("[data-stage-panel]")), `tapping the backup already picked sends nothing and closes the list (sent ${js(await ops("ann"))})`);
     await tap('[data-stage="more"]');
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await settle(evaluate, '[data-stage="more"]', { capMs: 100 });
+    await sleep(100); // the absence window under test: a late send would land here
     check(!(await has("[data-stage-menu]")), "Escape closes the ••• menu");
     check((await ops("ann")).length === 1, "and sends nothing");
   });

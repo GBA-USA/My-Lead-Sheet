@@ -335,10 +335,8 @@ async function run(site: Site, app: { script: string; css: string }) {
   async function lead(theme?: string, songs: typeof SONGS = SONGS, admin = "ann") {
     await page(`window.__boot(${js({ me: "terry", songs, theme, admin })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-    await steady(".gig-strip");
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
-    await steady(".gig-question");
     await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
     await until("the gig sheet", () => page<string>("location.hash"), (hash) => hash.startsWith("#/gig/band_room/gig_room/") && !hash.endsWith("/"));
     await until("the sheet", () => has(".sheet .sheet-name"), Boolean);

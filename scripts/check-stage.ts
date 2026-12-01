@@ -286,10 +286,8 @@ async function run(site: Site, script: string, css: string) {
   async function joinAs(me: string, options: { songs?: typeof SONGS; wake?: boolean; follower?: boolean } = {}) {
     await page(`window.__boot(${js({ me, hash: "#/bands", songs: options.songs ?? SONGS, wake: options.wake })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-    await settle(evaluate, ".gig-strip");
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
-    await settle(evaluate, ".gig-question");
     await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);    await until("the gig sheet", () => page<string>("location.hash"), (hash) => hash.startsWith("#/gig/band_stage/gig_stage/0"));
     await until(`${me}'s session has the gig state`, () => leaderState(), (state) => state !== null);
     if (options.follower !== false) {
@@ -690,7 +688,7 @@ async function run(site: Site, script: string, css: string) {
 
   it("a leader who lost every route sees 'Your phone isn't reaching anyone', and the controls still move the leader's own chart", async () => {
     await asLeader();
-    await settle(evaluate, "[data-stage-bar]", { capMs: 300 });
+    await sleep(300);
     check(!(await has("[data-stage-now]")), "with nothing to say the bar has no note row");
     await page(`window.__hub.rooms.get("terry").drop()`);
     const note = await until("the note", () => text("[data-stage-note]"), (words) => words === "Your phone isn't reaching anyone", 3000).catch(() => text("[data-stage-note]"));
@@ -728,7 +726,7 @@ async function run(site: Site, script: string, css: string) {
 
   it("the gig stage bar shows only while this phone leads a live gig, and it is the slim Prev · Scroll · Next bar", async () => {
     await page(`window.__boot(${js({ me: "terry", hash: "#/bands", songs: SONGS })})`);
-    await settle(evaluate, ".gig-strip", { capMs: 300 });
+    await sleep(300);
     check(!(await has("[data-stage-bar]")), "before joining, no stage bar");
     await asLeader();
     check(await has("[data-stage-bar]"), "leading the live gig, the stage bar is up");

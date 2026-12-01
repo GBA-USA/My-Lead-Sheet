@@ -383,12 +383,10 @@ async function run(site: Site, script: string, css: string) {
   async function joinAs(me: string, options: { scrollAlong?: boolean; at?: number; follower?: boolean; keepGig?: boolean; keepStorage?: boolean } = {}) {
     await page(`window.__boot(${js({ me, hash: "#/bands", songs: SONGS, scrollAlong: options.scrollAlong, at: options.at, keepGig: options.keepGig, keepStorage: options.keepStorage })})`);
     await until("Join gig on the strip", () => page<boolean>(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent === "Join gig")`), Boolean);
-    await still(".gig-strip", SETTLE_CAP_MS);
     await page(`[...document.querySelectorAll(".gig-strip button")].find((b) => b.textContent === "Join gig").click()`);
     // A phone that answered the click question before, and kept its storage, is not asked again.
     if (!options.keepStorage) {
       await until("the click question", () => page<boolean>(`[...document.querySelectorAll(".gig-question button")].some((b) => b.textContent === "Dot only")`), Boolean);
-      await still(".gig-question", SETTLE_CAP_MS);
       await page(`[...document.querySelectorAll(".gig-question button")].find((b) => b.textContent === "Dot only").click()`);
     }
     await until("the gig sheet", () => page<string>("location.hash"), (hash) => hash.startsWith("#/gig/band_corners/gig_corners/") && !hash.endsWith("/"));

@@ -1227,6 +1227,87 @@ try {
     await answer("Don't save");
   });
 
+  /** The question is on screen and its box holds still for ten frames, at the address `hash`. */
+  const steady = (hash: string, what: string) =>
+    until(`location.hash === ${js(hash)} && new Promise((done) => {
+      const box = () => { const d = ${QUESTION}; const r = d?.getClientRects().length ? d.getBoundingClientRect() : null; return r && !d.getAnimations({ subtree: true }).length ? [r.left, r.top, r.width, r.height].join() : null; };
+      const first = box();
+      let frames = 0;
+      const tick = () => { const now = box(); if (!first || now !== first) return done(false); if (++frames === 10) return done(true); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    })`, `the question to hold still over ${what}`);
+  const MEMBERS = `#/band/${late.bandId}?s=members`;
+  /** Leave a changed own song by typing `hash`; the band page lands on its members section and the question holds over it. */
+  async function leaveByTyping(hash: string) {
+    await openSong(TRAIN);
+    await keyUp();
+    await evaluate(`location.hash = ${js(hash)}; 0`);
+    await steady(MEMBERS, `the band page typed as ${hash}`);
+    const shown = await question();
+    expect(shown?.title === TRAIN_TITLE, `over ${MEMBERS} the question reads ${js(shown)}`);
+  }
+  for (const [id, label, hash] of [
+    ["X23 typed-band-plain", "#/band/<id> with no query", `#/band/${late.bandId}`],
+    ["X23 typed-band-with-query", "#/band/<id>?s=members", MEMBERS],
+    ["X23 typed-band-slash", "#/band/<id>/ with a trailing slash", `#/band/${late.bandId}/`],
+  ] as const) {
+    await test(`${id}: a changed own song left by typing ${label} keeps the question open after the band page settles its address, until the player answers`, async () => {
+      await signedInPhone(sam);
+      await leaveByTyping(hash);
+      await answer("Don't save");
+      expect((await dialogs()) === 0 && (await keysLike(DRAFT(TRAIN))).length === 0, `Don't save over the band page left ${await dialogs()} dialogs and drafts ${js(await keysLike(DRAFT(TRAIN)))}`);
+    });
+  }
+
+  await test("X23 query-only-rewrite-is-same-screen: a same-screen replace that only changes the query keeps the question; a move to another screen then closes it and keeps the change", async () => {
+    await signedInPhone(sam);
+    await leaveByTyping(MEMBERS);
+    const songs = `#/band/${late.bandId}?s=songs`;
+    await evaluate(`location.replace(${js(songs)}); 0`);
+    await steady(songs, "the band page's songs section");
+    await go("#/bands", `!document.querySelector(".band-page")`);
+    await until(`!${QUESTION}`, "the move to #/bands to close the question");
+    expect((await stored(DRAFT(TRAIN, sam.userId))) !== null, "the move to another screen dropped the change");
+    await openSong(TRAIN);
+    await back();
+    await asked("Back after the move to another screen");
+    await answer("Don't save");
+  });
+
+  await test("X23 leave-to-other-screen: a changed own song left by typing #/bands asks and the question holds until the player answers", async () => {
+    await signedInPhone(sam);
+    await openSong(TRAIN);
+    await keyUp();
+    await evaluate(`location.hash = "#/bands"; 0`);
+    await steady("#/bands", "#/bands");
+    await tapOutside();
+    expect((await dialogs()) === 0 && (await stored(DRAFT(TRAIN, sam.userId))) !== null, `a tap outside over #/bands left ${await dialogs()} dialogs and draft ${await stored(DRAFT(TRAIN, sam.userId))}`);
+    await openSong(TRAIN);
+    await back();
+    await asked("Back after the tap outside");
+    await answer("Don't save");
+  });
+
+  await test("X23 views-typed-band-plain: the question holds over the rewritten band address at 360, 390, 768, 1024, 1280 and 1440 px", async () => {
+    await signedInPhone(sam);
+    try {
+      for (const pixels of [360, 390, 768, 1024, 1280, 1440]) {
+        await site.send("Emulation.setDeviceMetricsOverride", { width: pixels, height: pixels < 768 ? 740 : 900, deviceScaleFactor: pixels < 768 ? 2 : 1, mobile: pixels < 768 });
+        const before = problems.length;
+        await leaveByTyping(`#/band/${late.bandId}`).catch((error) => void problems.push(error instanceof Error ? error.message : String(error)));
+        for (let i = before; i < problems.length; i += 1) problems[i] = `at ${pixels} px ${problems[i]}`;
+        if (!(await question())) {
+          await openSong(TRAIN);
+          await back();
+          await asked(`Back at ${pixels} px`);
+        }
+        await answer("Don't save");
+      }
+    } finally {
+      await width(360);
+    }
+  });
+
   await test("no page errors", async () => {
     const errors = await evaluate<string[]>("window.__errors ?? []");
     expect(errors.length === 0, errors.join("; "));

@@ -309,6 +309,18 @@ const STAND_INS = `(() => {
   window.__errors = [];
   addEventListener("error", (event) => window.__errors.push(String(event.message)));
   addEventListener("unhandledrejection", (event) => window.__errors.push(String(event.reason)));
+  // With __holdMe set, /api/me waits for __releaseMe, so a case can act while the phone cannot name its account yet.
+  const realFetch = window.fetch.bind(window);
+  let held = [];
+  window.__releaseMe = () => {
+    localStorage.removeItem("__holdMe");
+    for (const go of held.splice(0)) go();
+  };
+  window.fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    if (localStorage.getItem("__holdMe") === "1" && /\\/api\\/me(\\?|$)/.test(url)) return new Promise((go) => held.push(go)).then(() => realFetch(input, init));
+    return realFetch(input, init);
+  };
 })()`;
 
 /** Seeded random numbers, so a failing draft can be found again from the seed it prints. */
@@ -774,6 +786,63 @@ try {
     }
   });
 
+  /** Asked while /api/me has not answered, then it answers: as the account (sam) or 401 (signed out). */
+  async function askedBeforeNamed(answers: "account" | "401") {
+    await useCookie(await sessionFor(sam));
+    await freshPhone("#/songs", `localStorage.setItem(${js(SIGNED_IN)}, "1"); localStorage.setItem("__holdMe", "1")`);
+    await openSong(TRAIN);
+    const original = await keyName();
+    await keyUp();
+    await back();
+    const before = await asked("Back while the account is not named");
+    expect(before.title === TRAIN_TITLE, `the question names ${js(before.title)}`);
+    expect((await stored(SIGNED_IN)) === "1" && (await stored(DRAFT(TRAIN, sam.userId))) === null, `the account answered before the question: mark ${await stored(SIGNED_IN)}`);
+    if (answers === "401") await site.send("Network.clearBrowserCookies");
+    await evaluate(`window.__releaseMe(); 0`);
+    await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${answers === "401" ? "null" : js(sam.userId)}`, "the account to answer", 12000);
+    await settle(400);
+    const after = await question();
+    expect(after?.title === TRAIN_TITLE, `once /api/me answered (${answers}) the open question ${after ? `names ${js(after.title)}` : "closed"}`);
+    return original;
+  }
+  await test("X19b asked before the account is named: the question stays open when /api/me answers, Save writes the version and leaves no draft under any key", async () => {
+    try {
+      await askedBeforeNamed("account");
+      await answer("Save");
+      const saved = await parsed(VERSIONS(TRAIN));
+      expect(saved?.versions?.[0]?.semitones === 1 && saved.selected === 0, `Save stored ${js(saved)}`);
+      expect((await keysLike("leadSheetsSongDraft")).length === 0, `drafts are stored: ${js(await keysLike("leadSheetsSongDraft"))}`);
+    } finally {
+      await evaluate(`window.__releaseMe?.(); 0`).catch(() => undefined);
+    }
+  });
+  await test("X19b-drop asked before the account is named, then Don't save: the song opens in its own key and Back asks nothing", async () => {
+    try {
+      const original = await askedBeforeNamed("account");
+      await answer("Don't save");
+      expect((await keysLike("leadSheetsSongDraft")).length === 0, `after Don't save drafts are stored: ${js(await keysLike("leadSheetsSongDraft"))}`);
+      await openSong(TRAIN);
+      expect((await keyName()) === original, `the key reads ${await keyName()}, not ${original}`);
+      await back();
+      expect((await dialogs()) === 0, "Back asked again after Don't save");
+    } finally {
+      await evaluate(`window.__releaseMe?.(); 0`).catch(() => undefined);
+    }
+  });
+  await test("X19b-401 asked before the account is named, then /api/me answers 401: the change is the signed-out player's, the question stays, and Don't save leaves nothing", async () => {
+    try {
+      const original = await askedBeforeNamed("401");
+      await answer("Don't save");
+      expect((await keysLike("leadSheetsSongDraft")).length === 0, `after Don't save drafts are stored: ${js(await keysLike("leadSheetsSongDraft"))}`);
+      await openSong(TRAIN);
+      expect((await keyName()) === original, `the key reads ${await keyName()}, not ${original}`);
+      await back();
+      expect((await dialogs()) === 0, "Back asked again after Don't save");
+    } finally {
+      await evaluate(`window.__releaseMe?.(); 0`).catch(() => undefined);
+    }
+  });
+
   await test("X20 same bytes as before: 500 seeded drafts saved over the version in use store exactly the documented fields", async () => {
     const seed = Number(process.env.SAVE_SEED ?? 20261129);
     const next = random(seed);
@@ -827,6 +896,24 @@ try {
         throw new Failed(`seed ${seed}, draft ${i}: stored ${got} with selected ${raw.selected}, want ${js(want)}`);
       }
     }
+  });
+
+  await test("X20b versions moved under the question: a restore puts a version at index 0 before Save, and Save writes over no version the player was not over", async () => {
+    const ref = "local/801" as const;
+    store.clear();
+    const two = [{ name: "Sunday", bpm: 90, marks: marks([0, 0], [180, 1]), semitones: 0 }, { name: "Gig take", bpm: 91, marks: marks([0, 0], [180, 1]), semitones: 2 }];
+    model.saveScrollVersions(ref, { versions: two, selected: 1 });
+    // The player is over Gig take (index 1) and moves the key; the question holds selected 1 and the version it was made over.
+    const change = { keeper: "acct-x", ref, draft: { semitones: 5, bpm: null, scrollPercent: 100, notation: "notes" as const, plan: null }, selected: 1, over: model.loadScrollVersions(ref).versions[1] };
+    const restored = { name: "Restored", bpm: 80, marks: marks([0, 0], [180, 1]), semitones: 0 };
+    model.updateScrollVersions(ref, (current) => ({ versions: [restored, ...current.versions], selected: current.selected === null ? null : current.selected + 1 }));
+    const before = model.loadScrollVersions(ref).versions.map((each) => js(each));
+    const written = model.saveChange(change);
+    const after = model.loadScrollVersions(ref);
+    const overwritten = before.filter((each, k) => js(after.versions[k]) !== each && JSON.parse(each).name !== "Gig take").map((each) => JSON.parse(each).name);
+    expect(written !== null, "Save was refused");
+    expect(overwritten.length === 0, `Save wrote over ${js(overwritten)}: the versions are now ${js(after.versions.map((each) => [each.name, each.semitones]))}`);
+    expect(after.selected !== null && after.versions[after.selected]?.semitones === 5, `the version in use is ${js(after.selected === null ? null : after.versions[after.selected])}, not the change`);
   });
 
   await test("G1 text size (guard): A+ twice then Back asks nothing and stores no draft", async () => {

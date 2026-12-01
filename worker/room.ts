@@ -255,8 +255,12 @@ export class Room extends DurableObject<Env> {
     return gigRoom.setSongs(this.band, userId, gigId, songIds);
   }
 
+  /** Ending is checked first; only then does the live state end too, and every phone in the gig, the leader's included, is told at once. */
   gigEnd(userId: string, gigId: string, now: number) {
-    return gigRoom.end(this.band, userId, gigId, now);
+    const view = gigRoom.end(this.band, userId, gigId, now);
+    const copy = gigRelay.end(this.ctx.storage.sql, gigId);
+    if (copy) for (const ws of this.gigSockets(gigId)) send(ws, copy);
+    return view;
   }
 
   /** A pack download writes the player's receipt, which can turn them synced on the roster. */

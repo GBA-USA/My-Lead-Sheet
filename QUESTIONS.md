@@ -1,3 +1,12 @@
+# p4-cleanup: 2026-12-01: UI rule 3 and the A− A+ and speed buttons at their ends (note for Brian, not blocking)
+
+Rule 3 says nothing disabled or greyed is ever shown. This brief pins today's end stops ("Empty and error states", P3, P4):
+A− off and dim at the smallest text size, A+ at the largest, Scroll slower at 50% and Scroll faster at 150%. The brief also
+forbids any change a player can see. So the buttons stay as they are, the same reading as the p4-gig-corners entry below:
+rule 3 is about controls that do not work. A stepper at its end still works and shows where the end is, and rule 9 asks
+every stepper to look and behave the same. This cook did not add or change an end stop.
+**Asking:** only if Brian reads rule 3 as covering a stepper's end stop. That would be a later cook, with P3 and P4 changed.
+
 # p4-cleanup: 2026-12-01: P5's "exactly one component under src/" is met for the live speed only (note for the owner, not blocking)
 
 The case table says: under `src/`, the labels `Scroll slower` and `Scroll faster` are each written in exactly one

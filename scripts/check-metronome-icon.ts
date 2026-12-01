@@ -248,10 +248,14 @@ function phoneOn(site: Site) {
 }
 type Phone = ReturnType<typeof phoneOn>;
 
+/** Linux CI's Chrome allows motion and laptop Edge reports reduced motion; every case runs with motion, as on CI. */
+const MOTION = { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] };
+
 const site = await openSite(root, "check-metronome-icon", undefined, flags);
 sites.push(site);
 try {
   await site.send("Page.enable");
+  await site.send("Emulation.setEmulatedMedia", MOTION);
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SETUP });
   const phone: Phone = phoneOn(site);
   await phone.width(360);
@@ -518,7 +522,7 @@ try {
         const all = [icon, ...icon.querySelectorAll("*")].map((el) => getComputedStyle(el));
         return { transitions: all.map((s) => s.transitionDuration).filter((d) => d.split(",").some((one) => parseFloat(one) > 0)), animations: all.map((s) => s.animationName).filter((n) => n !== "none") };
       })()`);
-    await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    await site.send("Emulation.setEmulatedMedia", MOTION);
     await phone.fresh();
     await phone.stepTo("sound", "tap 1");
     const moving = await motion();
@@ -526,7 +530,7 @@ try {
     await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
     await sleep(100);
     assert.deepEqual(await motion(), { transitions: [], animations: [] }, "with reduced motion the icon has no transition or animation");
-    await site.send("Emulation.setEmulatedMedia", { features: [] });
+    await site.send("Emulation.setEmulatedMedia", MOTION);
   });
 
   await check("M13 the pill agrees: running at sound only the card's beat pill says so, a pill tap moves the icon, an icon tap moves the pill, and the pill's tap to off removes it", async () => {
@@ -659,6 +663,7 @@ try {
     sites.push(signed);
     try {
       await signed.send("Page.enable");
+      await signed.send("Emulation.setEmulatedMedia", MOTION);
       await signed.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE_SETUP });
       const other: Phone = phoneOn(signed);
       await other.width(360);
@@ -902,6 +907,7 @@ async function stagePhone(name: string, me: string) {
   const stage = await openSite(root, name, undefined, flags);
   sites.push(stage);
   await stage.send("Page.enable");
+  await stage.send("Emulation.setEmulatedMedia", MOTION);
   await stage.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
   await stage.send("Emulation.setScriptExecutionDisabled", { value: true });
   await stage.send("Page.navigate", { url: `${stage.origin}/?metronome-stage` });

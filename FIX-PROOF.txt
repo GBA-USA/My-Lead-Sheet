@@ -1,18 +1,11 @@
-CHECK=check:stage
-CLASS=state-machine
-WHY=P2-1 (spec). The leader's slim-bar Prev and Next took App's set, whose index is the song at band time now (livePosition), while a goTo waits for the next song snap, about a bar with the click running. A second tap inside that bar counted from the song on screen: Next, Next sent song 2 twice (the second refused same-target, and position.goTo dropped the outcome, so no note), and Next, Prev on song 2 sent song 1. The fix (src/stage-bar.tsx InGig, leading branch): the bar's set counts from latest(state.current) in latest(state.order) and its go sends goTo itself through send(), so a refusal lands on the note row; Undo is armed from the new state.last. latest is exported from src/gig-state.ts, its one home, not copied. P2-2 (spec) is a test gap only: the admin's "re-pick the same backup sends nothing" guard was already right; its fail-before is by mutation (below), not by the before head. EC-41/EC-42 rows added to C:\Users\order\cooks\EDGE-CASES.md (standards P2).
-NEW CASES (scripts/check-stage.ts, before "every stage bar target is at least 56 px tall"):
-  1 "Next, Next inside one bar steps from the move already on its way: the band goes two songs on"
-  2 "Next, Prev inside one bar on song 2 takes back the move: the band stays on song 2"
-  3 "a Prev or Next the gig refuses says why on the bar's note row" (stubs session.tap once with stale-epoch)
-  and in "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu": Sam's phone holds Sam as the backup; tapping the backup already picked sends nothing and closes the list.
-BEFORE (git archive 8c02163 plus the new scripts/check-stage.ts, npm run --silent check:stage, unshimmed): exit 1, 8 FAIL:
-  case 1: sent ["s_brown"]; Next not disabled; leader on "2 of 3"; Sam on s_brown
-  case 2: sent ["s_brown","s_reason","s_bayou"]; leader on "1 of 3"; Sam on s_bayou
-  case 3: row null
-AFTER (worktree with this commit's files): check:stage exit 0, 0 FAIL.
-MUTATIONS (.verify-logs/deep/mutate.mjs, one exact-string edit each, file restored from memory, git diff clean after):
-  backup-repick (drop `state.backup === id || `): exit 1, FAIL "tapping the backup already picked sends nothing and closes the list" (sent one more setBackup)
-  step-from-screen (`index: set.index`): exit 1, cases 1 and 2 red as BEFORE, plus "nothing is refused (row ...Already there)"
-  drop-refusal (no say() on a refused send): exit 1, case 3 red (row null)
-OTHER CHECKS (Edge on Windows, this tree): build, check:band-chart-room, check:gig-corners, check:stage-selectors, check:one-copy, check:settings-panel (path shim) all exit 0; npx tsc --noEmit -p . exit 0. check:stage-selectors on e31e451's own src+scripts: exit 1, FAIL scripts/check-settings-panel.ts:1086 data-stage=next. The full npm run verify was not run here.
+CHECK=check:mirror
+CLASS=auth-check
+WHY=Standards P2 is a test gap. The product was already right: worker/room.ts gigEnd runs gigRoom.end (the role check, which throws not-allowed) before gigRelay.end stores the ended copy and sends it, but no check ended a gig as a refused caller and then looked at the live state. This round adds that case and changes no product code. The case is green at f83b307 by construction, so holds=False is by design. Fail-before is shown by mutation below.
+NEW CASE (scripts/check-mirror.ts realTabs, just before "ended:", while the gig is live):
+  "t951u. a refused End (Ben off the lineup, Sam on it but not leading) answers 403 not-allowed and leaves the gig live: no ended copy stored or sent"
+  A raw Sam socket asks gig-state (enrolled as a gig socket by askGig) and gets live. Ben, then Sam, call /api/bands/gig/end and each gets [403, "not-allowed"]. After 1.5 s that socket has received only the one live copy. A second, fresh socket's gig-state ask is still live, /gig/live still lists the gig live, and Sam's tab still holds it live.
+MUTATIONS (.verify-logs/deep/mutate.mjs, one exact CRLF edit of gigEnd per run, exactly one match asserted, file restored from memory, git diff -- worker/ src/ empty after each):
+  M1 the reviewer's swap (gigRelay.end before gigRoom.end): check:mirror exit 1, FAIL on the new case "a gig-state ask on a fresh socket after the refused End still returns the live state" (the stored copy was ended though the End was refused). Knock-on: the later "after End ... hears it ended" case also fails, because the real End finds the copy already ended and sends nothing.
+  M2 relay end and broadcast both before gigRoom.end: check:mirror exit 1, FAIL on the new case "no copy reached a gig socket after the refused End". Only that case failed.
+  In both runs every real-tab case before the new one read ok.
+AFTER (this commit): see REPORT. On this box check:mirror can exit 1 at any head from the known Windows timing cases 1 and 10 (CoS ruling 2026-11-30); the new case reads ok.

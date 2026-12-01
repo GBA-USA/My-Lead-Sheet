@@ -415,10 +415,16 @@ async function realTabs() {
       }
       await sleep(1500);
       assert.deepEqual(copies().map((m) => m.state?.status), ["live"], "no copy reached a gig socket after the refused End");
-      ws.send(js({ kind: "gig-state", gigId }));
-      await until("the room's copy asked again", async () => copies().length, (n) => n > 1, 5000);
-      assert.equal(copies()[1].state?.status, "live", "a gig-state ask after the refused End still returns the live state");
       ws.close();
+      const fresh = new WebSocket(sam.socketUrl(bandId), { headers: { origin, cookie: sam.cookie } } as unknown as string[]);
+      sockets.push(fresh);
+      const after: { kind: string; state?: { status: string } | null }[] = [];
+      fresh.addEventListener("message", (event) => after.push(JSON.parse(String(event.data))));
+      await until("a second fresh socket's hello", async () => after.length, (n) => n > 0, 5000);
+      fresh.send(js({ kind: "gig-state", gigId }));
+      const asked = await until("the room's copy on a fresh socket", async () => after.find((m) => m.kind === "gig-state") ?? null, (m) => m !== null, 5000);
+      assert.equal(asked?.state?.status, "live", "a gig-state ask on a fresh socket after the refused End still returns the live state");
+      fresh.close();
       const listed = await sam.call("/api/bands/gig/live", {});
       assert.deepEqual(listed.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "live"]], "/gig/live still lists it live");
       assert.equal((await view(samSite)).state?.status, "live", "Sam's tab still holds the live gig");

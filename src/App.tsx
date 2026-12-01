@@ -173,7 +173,7 @@ export function App() {
   const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs);
 
   const performance = useScrolling(activeSong?.ref ?? null);
-  const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute);
+  const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute, under);
   const draft = songVersion.draft;
   const shownSong = activeSong && draft?.data ? withSongData(activeSong, draft.data) : activeSong;
   const shownLibrary = shownSong && draft?.data ? { ...library, songs: library.songs.map((each) => (each.ref === shownSong.ref ? shownSong : each)) } : library;

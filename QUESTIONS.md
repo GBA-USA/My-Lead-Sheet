@@ -1,4 +1,21 @@
-# p5-metronome-icon: 2026-11-29: where the brief and the UI rules pull apart, and what this cook did (ANSWERED 2026-11-29 by CoS)
+# p5-metronome-icon: 2026-11-30: check:spike-server count race, needs a CoS ruling (OPEN)
+
+**Question for CoS:** check:spike-server's "room counted N leader messages, leader sent M" fails on int as well as on this
+branch, so the FIX CI brief's step 3 ("fix the app side so counts match") has no app side to fix. Drill edits are
+REJECTED in the brief. Which do you want: (a) accept it as a known flake and rerun Deep verify, (b) a separate drill-fix
+brief, or (c) something else?
+
+- **Race:** spike/server/drill.mjs keeps answering follower pings with pongs after the 40 changes (`send` at :121
+  increments `leaderSent` at :116). It then fetches `/room/<id>/stats` at :166 with pongs still in flight and compares at
+  :184, so the leader's count can run ahead of the room's by the pongs not yet counted (CI 9f22426: 274 sent = 40
+  states + 234 pongs, room 267).
+- **Not this branch:** `git diff origin/mls-int-20261113...HEAD -- spike worker package-lock.json` is empty. The drill
+  loads nothing from src/. The shard neighbour before it is check:google at both int and HEAD, and verify.sh runs
+  checks one at a time.
+- **Same red elsewhere:** cook/paste-title-fallback 8321607 failed the same assertion on CI (run 46395935457, "272 vs 274").
+- **Laptop, 5 runs each:** HEAD d417ff6 gave 3 count FAILs and 1 clean. int a286699 gave 2 count FAILs and 2 clean.
+  Details are in VERIFY.md (FIX CI session 3 line).
+
 
 **CoS ruling 2026-11-29 7:58 PM ET (plan5 DECISIONS-plan5.md revised row D5):** the dated "Brief change for UI rules 2,
 4, 7 and 9 (Nov 27)" paragraph wins over the brief's older body text. Recorded in DECISIONS.md. How this cook applied it:

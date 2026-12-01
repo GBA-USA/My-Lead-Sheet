@@ -59,6 +59,22 @@ async function loadPure(): Promise<Fanout & Pick<Gig, "startGig" | "reduce" | "p
   return import(pathToFileURL(file).href);
 }
 
+/** The room's half, worker/room-relay.ts, for the pure End races. */
+async function loadRelay(): Promise<typeof import("../worker/room-relay.ts")> {
+  const bundled = await build({
+    stdin: { contents: `export { gigRelay } from "./worker/room-relay.ts";`, resolveDir: root, loader: "ts" },
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "node",
+    external: ["cloudflare:*"],
+    logLevel: "silent",
+  });
+  const file = join(mkdtempSync(join(tmpdir(), "check-fanout-relay-")), "relay.mjs");
+  writeFileSync(file, bundled.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+}
+
 /** A link that is open until closed, keeps what was sent on it, and hands `deliver`ed messages to its listeners. */
 function fakeLink(route: "wifi" | "internet" | "server") {
   const listeners = new Set<(message: unknown) => void>();
@@ -298,6 +314,119 @@ async function pureChecks() {
       }
       assert.ok(followers.every((f) => f.sync.state()?.rev === 200), "every follower applied all 200");
       assert.equal(timers.made - before, 0, `timers started: ${timers.made - before}`);
+    });
+
+    // t951u P2-1: End racing the leader's tap. The room's ended copy is one rev on from what the room holds, so a phone
+    // that already holds a tap the room never took is at or past that rev. An ended state must still end it.
+    const { gigRelay } = await loadRelay();
+    /** The real worker/room-relay.ts on a stand-in gigs row, serving each phone's fake room socket in order. */
+    function bandRoom(phones: (ReturnType<typeof phone> & { me: string })[]) {
+      const row = { leader: plan.leader, lineup: js(plan.lineup), status: "planned", state: js(base()) as string | null };
+      const sql = {
+        exec(query: string, ...args: unknown[]) {
+          if (/^SELECT leader/.test(query)) return { toArray: () => [row] };
+          if (/^UPDATE gigs SET state = \?/.test(query)) row.state = args[0] as string;
+          return { toArray: () => [] };
+        },
+      };
+      const open = () => phones.filter((p) => p.room.state === "open");
+      /** What the room does with every send that reached it: answers asks, takes or refuses gig sends. */
+      const serve = () => {
+        for (const p of phones)
+          for (const message of p.room.sent.splice(0)) {
+            if (message.kind === "gig-state") p.room.deliver(gigRelay.copy(sql, plan.gigId) as Message);
+            if (message.kind !== "gig-op" && message.kind !== "gig-start") continue;
+            const taken = gigRelay.take(sql, plan.gigId, p.me, message, clock.now);
+            if (taken.stored) for (const q of open()) q.room.deliver(taken.copy as Message);
+            else p.room.deliver({ kind: "gig-refused", opId: (message.op as Op | undefined)?.opId ?? null, refused: taken.refused });
+          }
+      };
+      /** Room.gigEnd: the row ends, then the relay's ended copy goes to every open gig socket. */
+      const end = () => {
+        row.status = "ended";
+        const ended = gigRelay.end(sql, plan.gigId);
+        if (ended) for (const q of open()) q.room.deliver(ended as Message);
+      };
+      serve();
+      return { row, serve, end };
+    }
+    /** Every send on the shared Wi-Fi link reaches both ends, until nothing more is sent. */
+    const flush = (link: ReturnType<typeof fakeLink>) => {
+      for (let i = 0; link.sent.length && i < 20; i += 1) for (const message of link.sent.splice(0)) link.deliver(message);
+    };
+    const said = (p: ReturnType<typeof phone>) => `${p.sync.state()?.status} rev ${p.sync.state()?.rev}`;
+    function endRace(race: "lee-room-down" | "op-in-flight" | "ended-before-relay") {
+      const wifi = fakeLink("wifi");
+      const lee = Object.assign(phone("lee", [wifi]), { me: "lee" });
+      const fran = Object.assign(phone("fran", [wifi]), { me: "fran" });
+      const room = bandRoom([lee, fran]);
+      assert.equal(lee.sync.state()?.status, "live", "Lee holds the room's live copy");
+      clock.now += 1000;
+      if (race === "lee-room-down") lee.room.state = "down";
+      if (race === "ended-before-relay") room.row.status = "ended";
+      assert.ok(lee.sync.tap(op(lee.sync.state()!, { kind: "goTo", key: "b" })).ok, "Lee's own reduce takes Next");
+      const live = lee.sync.state()!;
+      flush(wifi);
+      assert.equal(said(fran), `live rev ${live.rev}`, "Fran follows Lee's Next over Wi-Fi");
+      if (race !== "ended-before-relay") room.end();
+      if (race === "lee-room-down") {
+        lee.room.state = "open";
+        lee.room.deliver({ kind: "hello" });
+      }
+      room.serve();
+      flush(wifi);
+      return { lee, fran, wifi, live };
+    }
+    const bothEnded = ({ lee, fran }: ReturnType<typeof endRace>) => {
+      assert.equal(lee.sync.state()?.status, "ended", `Lee's phone ends (${said(lee)})`);
+      assert.equal(fran.sync.state()?.status, "ended", `Fran's phone ends (${said(fran)})`);
+    };
+    const staysEnded = ({ lee, fran, wifi, live }: ReturnType<typeof endRace>) => {
+      wifi.deliver(copy({ ...live, rev: live.rev + 3 }));
+      assert.equal(fran.sync.state()?.status, "ended", `a live copy at a higher rev leaves Fran ended (${said(fran)})`);
+      wifi.sent.length = 0;
+      lee.room.sent.length = 0;
+      const next = lee.sync.tap(op(lee.sync.state()!, { kind: "goTo", key: "c" }));
+      assert.deepEqual(next, { ok: false, refused: "ended" }, "Lee's next tap is refused ended");
+      assert.equal(wifi.sent.length, 0, "Lee sends nothing more on Wi-Fi");
+      assert.equal(sentKinds(lee.room.sent, "gig-op").length, 0, "Lee sends nothing more to the room");
+    };
+
+    await check("pure t951u: Lee taps Next while his room socket is down, the admin ends, his socket comes back: Lee and Fran (on Wi-Fi) both end", () => {
+      bothEnded(endRace("lee-room-down"));
+    });
+    await check("pure t951u: after that End, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere", () => {
+      staysEnded(endRace("lee-room-down"));
+    });
+    await check("pure t951u: Lee taps Next, Fran gets it on Wi-Fi, End reaches the room before Lee's op: both end and the room refuses the op 'ended'", () => {
+      const race = endRace("op-in-flight");
+      bothEnded(race);
+      assert.equal(race.lee.sync.refused().at(-1)?.refused, "ended", `the room refused Lee's op (${js(race.lee.sync.refused())})`);
+    });
+    await check("pure t951u: after End beat Lee's op, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere", () => {
+      staysEnded(endRace("op-in-flight"));
+    });
+    await check("pure t951u: a room that ended the gig but still holds a live copy refuses Lee's tap 'ended', and that refusal ends Lee and Fran", () => {
+      const race = endRace("ended-before-relay");
+      assert.equal(race.lee.sync.refused().at(-1)?.refused, "ended", `the room refused Lee's op (${js(race.lee.sync.refused())})`);
+      bothEnded(race);
+    });
+    await check("pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over", () => {
+      const wifi = fakeLink("wifi");
+      const lee = phone("lee", [wifi]);
+      const fran = phone("fran", [wifi]);
+      lee.sync.start(base());
+      flush(wifi);
+      clock.now += 1000;
+      const took = F.reduce(fran.sync.state()!, op(fran.sync.state()!, { kind: "takeOver" }), { by: "sam", now: band(clock.now), lead: LEAD });
+      assert.ok(took.ok, "Sam, the backup, may take over");
+      fran.room.deliver(copy(took.state) as Message);
+      assert.equal(fran.sync.state()?.epoch, 1, "Fran follows Sam at epoch 1");
+      assert.ok(lee.sync.tap(op(lee.sync.state()!, { kind: "end" })).ok, "Lee, cut off at epoch 0, may end his own copy");
+      flush(wifi);
+      assert.equal(lee.sync.state()?.status, "ended");
+      assert.equal(`${fran.sync.state()?.status} epoch ${fran.sync.state()?.epoch} leader ${fran.sync.state()?.leader}`, "live epoch 1 leader sam", "Fran stays with Sam's live gig");
+      assert.equal(fran.sync.heard().at(-1)?.result, "old-epoch", "Fran drops Lee's ended copy as old-epoch");
     });
   } finally {
     globalThis.setTimeout = realTimeout;

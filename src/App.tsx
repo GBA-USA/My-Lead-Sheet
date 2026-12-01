@@ -19,6 +19,7 @@ import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";
 import { useSendSong } from "./send-song";
 import { initialMetronomeBpm } from "./metronome";
 import { MessagesScreen } from "./messages";
+import { MissingPage } from "./missing-page";
 import { useInvite } from "./pending-invite";
 import { useMetronome } from "./metronome-view";
 import { clampScrollPercent, displayKeyLabel } from "./music";
@@ -150,7 +151,7 @@ export function App() {
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;
   const liveRoute = route.name === "live" || route.name === "band-live";
-  const showTabs = !["live", "band-live", "gig", "messages", "room"].includes(route.name);
+  const showTabs = !["live", "band-live", "gig", "messages", "room", "missing"].includes(route.name);
   const tab: TabName =
     route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
   const entering = usePreviewEntry(tab === "bands" || invite !== null, owner, checking, onAccount);
@@ -419,6 +420,7 @@ export function App() {
           <LearnedCues learned={learned} clock={clock} rate={motion.rate} metronomeOn={metronome.playing} />
         ) : null}
         {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onAdd={account ? () => setEditing("new") : undefined} onImport={account ? (files) => { if (editing && editing !== "import") return; setDropped(files); setEditing("import"); } : undefined} /></SongScales> : null}
+        {route.name === "missing" ? <MissingPage route={route} /> : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} /> : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
         {route.name === "bands" && !holding ? <BandsTab me={owner ?? null} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={() => setAccount(null)} /> : null}

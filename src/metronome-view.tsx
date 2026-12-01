@@ -329,7 +329,7 @@ export function MetronomeControl({ songTempo, metronome }: { songTempo: number |
     metronome.toggle();
   };
 
-  const status = playing ? "On" : "Off";
+  const status = playing ? "Playing" : "Off";
   const hint =
     bpm == null
       ? "No tempo stored. Tap the number to set a speed."

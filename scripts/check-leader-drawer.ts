@@ -664,6 +664,19 @@ async function run(site: Site, app: { script: string; css: string }) {
   await page(`window.__hub.rooms.get("terry").back()`);
   const backWords = await soon("the offline note to go", noteNow, (t) => t !== "Your phone isn't reaching anyone", 6000);
   check(backWords !== "Your phone isn't reaching anyone", `back online, the offline note goes (${js(backWords)})`);
+  // The gig refuses a new order: the leader reads why, and the Order list stays open with the swap kept.
+  await tap(CTRL("edit-order"));
+  if (await soon("the order list", () => has(`${BODY} [data-stage-order] li[data-song="s_next"]`), Boolean)) {
+    await tap(`${BODY} [data-stage-order] li[data-song="s_next"] [data-stage-move="down"]`);
+    await page(`(() => { const s = window.__session(); const real = s.tap; s.tap = (body) => body.kind === "reorder" ? (s.tap = real, { ok: false, refused: "stale-epoch" }) : real.call(s, body); })()`);
+    quiet = await opsNow();
+    await tap(`${BODY} [data-stage="done"]`);
+    const doneWords = await soon("the refused-order note", noteNow, (t) => t === "You're not leading now", 1500);
+    const kept = await page<string[]>(`[...document.querySelectorAll("${BODY} [data-stage-order] li")].map((li) => li.dataset.song)`);
+    check(doneWords === "You're not leading now" && (await opsNow()) === quiet, `a Done the gig refuses sends no reorder and says "You're not leading now" (${js(doneWords)}, ops ${(await opsNow()) - quiet})`);
+    check(js(kept) === js(["s_room", "s_last", "s_next"]), `and the Order list stays open with the swap kept (${js(kept)})`);
+    await tap(CTRL("edit-order"));
+  } else check(false, "the Order list opens for the refused-Done case");
 
   // ------------------------------------------------ the lead lost and won back (verify P2-1)
   const leaderNow = () => page<string | null>("window.__leaderState()?.leader ?? null");

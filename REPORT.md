@@ -1,4 +1,46 @@
 ## HANDOFF
+GOAL: A bad address such as `#/setlists/nope` shows an honest missing page and a way back, not the Songs list. If the sheet still shows a metronome status word, it says "Playing" while it runs and "Off" when stopped. DONE on cook/route-metro-polish (dd201b0 tests, 67388b7 product, last commit docs). Not pushed.
+DECIDED: Opus 5.5 (`claude-opus-5-5`, effort high), branch `cook/route-metro-polish` off `origin/mls-int-20261113` 4bd95af. B21: `parseHash` (src/route.ts) now matches `/songs` explicitly and returns `{ name: "missing", from, link }` for any address the app never writes (`from` = the tab named by a `/setlists/`, `/bands/` or `/songs/` prefix, else songs; `link` = a `/c/...` code link). New src/missing-page.tsx: "That page isn't here." or "That link isn't working. Ask for a fresh one.", plus two 44 px links (Back to that tab, and My Songs or Setlists); the header Back goes to `#/<from>` too. D2 `#/c/BADCODE123QA` goes through `parseHash`, so it is covered (case 9d). A10 `#/song/99999` keeps its missing-song page (9e). src/App.tsx needed 3 lines (import, `missing` hides the tabs, one render line) because the existing render had no generic missing page; 484 lines, under the cap. A12: on this base the pad still said "On", so it now says "Playing"/"Off" (src/metronome-view.tsx, one line). p5-metronome-icon (PR #154, open, not in the base) removes the status word entirely. When #154 merges, take #154's side of metronome-view.tsx and check-metronome.ts; A12 is then closed because no word remains. Dot/Sound "On" labels untouched.
+REJECTED: a router redesign; tab renames; metronome retiming; the amber-dot cook; a "Playing" label added on top of #154's icon.
+Ruled out: treating "On" as finished copy (it was still visible on this base, so A12 shipped green here, with the #154 seam noted).
+DONE MEANS: met. B21 cases red on the head (`check:routes: 7 failed`, 9/9a-9d/9f/9g FAIL with `"selectedTab":"tab-songs"`) and green here. A12 red on the head (`got "MetronomeOn"`) and green here. `npm run build`, `check:routes`, `check:metronome`, `check:portable`, `check:one-copy` exit=0 three rounds in a row at 67388b7. VERIFY.md (prepended section) has no open P0-P2. No lint script exists.
+SOURCE: DataMuse report (A12, B21, D2, A10), Nov 29 2026; Battery B, Nov 13 2026; `src/route.ts` `parseHash`; `src/metronome-view.tsx` status line; Terry t827u.
+NEEDS TERRY: none. FYI: scripts/check-settings-panel.ts R1 (outside owned files) was narrowed, not loosened. Its fuzz pinned the silent Songs fallback that B21 removes (see VERIFY row 7).
+Context budget: 140K (session 0 hit it and handed off; session 1 finished).
+
+# REPORT: route-metro-polish
+
+## What the player sees
+Signed out at 360 px in Edge (real build, `route-metro-polish-proof/__setlists_nope.png`): `#/setlists/nope` reads "That page isn't here." with "Back to Setlists" and "Back to My Songs", and the header Back arrow. `#/c/BADCODE123QA` reads "That link isn't working. Ask for a fresh one." `#/setlists` still opens Setlists. The metronome pad ends in "Playing" while it runs and "Off" when it stops.
+
+## Tests first (commit dd201b0, not edited after)
+- scripts/check-routes.ts case 9 (pure parseHash table: good addresses unchanged, every app-written href real, bad addresses missing with Back to their tab), browser 9a `#/setlists/nope` typed in at 360 px, 9b `#/setlists/nope/` after a reload signed out, 9c `#/not-a-route`, 9d `#/c/BADCODE123QA` (D2), 9e `#/song/99999` (A10), 9f good/bad/good with no reload (stale-ui, state-machine), 9g 360/390/768/1024/1280/1440 x day/stage, no overflow, 44 px named links (layout-width, hit-target).
+- scripts/check-metronome.ts: one tap ends with "Playing", the second tap needs "Off".
+- Head 4bd95af: check:routes `7 failed`, check:metronome `got "MetronomeOn"` (logs 20261201-054914-503483-routes-head.log, 20261201-054948-503514-metronome-head.log).
+
+## Checks at 67388b7 (q exit lines; logs in runs/My-Lead-Sheet_route-metro-polish_20261201-054437/tool-logs)
+| round | build | check:routes | check:metronome | check:portable | check:one-copy |
+|---|---|---|---|---|---|
+| r1 | exit=0 | exit=0 (all passed) | exit=0 | exit=0 | exit=0 |
+| r2 | exit=0 | exit=0 | exit=0 | exit=0 | exit=0 |
+| r3 | exit=0 | exit=0 | exit=0 | exit=0 | exit=0 |
+Also check:settings-panel exit=0 (n3), check:screens and check:bar exit=0, check:beat-red exit=0 on the rerun (run 1 was the known EPERM teardown). check:ux-metronome-sheet exit=1 with the known Windows font FAIL, identical to the untouched base.
+
+## Cook lessons, proved
+- stale-ui: 9f walks good, bad, good routes in one page with no reload; nothing stays behind.
+- hit-target: 9g asserts each missing-page link is at least 44 px and has a name.
+- state-machine: 9a (typed into the open app) and 9b (fresh reload) are the two ways in; 9f covers the transition back out.
+- data-shape: case 9 GOOD_HASHES are old saved and shared links, all of which parse as before; the R1 fuzz covers 600 made-up addresses.
+- layout-width: 9g covers 360/390/768/1024/1280/1440 in day and stage, failing on overflow.
+- test-pair: good routes (happy path) and bad addresses (failure case), both written before the product code.
+
+## SKIP / notes
+- `/?open=...&code=BAD` search-param landing (src/codes.tsx `landedCode`) still drops silently: not a hash, not owned. SKIP. `/c/BAD` as a path is already an honest Worker page (worker/codes.ts `codeLanding`).
+- pstack:poteto-mode cannot be model-invoked (disable-model-invocation), so the brief was worked without it.
+- The path jail blocked one read-only grep with `2>/dev/null` in session 0; no write was intended or retried.
+- Session 1 first wrote VERIFY.md over the shared log, caught it before committing, restored it, and prepended (30 added, 0 deleted).
+
+## HANDOFF
 GOAL: After the slim leader bar is back, give the leading phone a quiet pull-up drawer for the C22 stage controls (section jump, count-in, stop, tempo, order, lock, hand-off) that barely shows until wanted and never covers most of the chart.
 DECIDED: Opus 5.5 (`claude-opus-5-5`), branch `cook/leader-drawer` off `origin/mls-int-20261113` 660b874, which already holds band-bar-revert (PR #149). `src/stage-bar.tsx` `InGig`'s leading branch renders three layers in the app column: the corner pairs (in a `display: contents` slot that turns `inert` while the drawer is open), a new zero-height `.stage-drawer` layer (z-index 5) on the slim bar's top edge, and the unchanged slim `StageBar`. Closed, the layer shows only a 64x44 "Stage controls" handle (`data-stage-handle`, `aria-expanded`, `aria-controls`), a small translucent chevron pill styled like the corner pairs, 4 px above the bar, centred on the bar (and over Scroll), between the two pairs. Open, a 153 px sheet rises from the bar's top over the chart's foot and the corner pairs, which stay where they stand. The sheet has three rows: a head row with Order and Lock icons on the left, the handle in the middle and ••• on the right; one sideways-scrolling row of section chips; and Count in · Stop · − bpm +. Every drawer target is 44 px. Every band change is still an op through `send()` → `session.tap` → `apply()` (Lock and unlock stay this phone's own state, as in C22; `gig-state.ts` has no lock op), with C22's 0.5 s hold on band moves (section, Count in, Stop, − +, hand-off name, Hold to unlock). A small `act()` wrapper records a new move for Undo, as C22's `send` did; `send()` itself is unchanged. The ••• menu, Change backup, Hand off and the Order list (Close/Done in its title row, drawn up/down arrows per song) open inside the drawer's body. Open, the landing chip, Undo and a note float just above the drawer instead of growing the bar, so nothing under a held finger moves. Lock keeps the handle; a locked drawer shows only Count in, Stop and Hold to unlock, and offers no Undo (as C22 did). Tap or Enter on the handle toggles it, a touch swipe up or down of 24 px or more opens or closes it, and Escape closes it. Reduced motion gets a 90 ms fade in place of the 160 ms rise, and closing snaps. Theme tokens only. Icons are drawn SVGs in one stroke (handle chevron, Order, Lock, •••, the Order list's up/down), and the landing chip counts down as a tint across the whole pill, both from the Impeccable pass (escalated retry, Nov 30 2026). `StageSet.titles` is back for the Order list. `App.tsx`, `gig-state.ts`, `gig-live.*` and `gig-corners.css` are untouched.
 REJECTED: the always-visible four-row InGig panel; auto-opening; hiding the handle when locked; moving, resizing or padding the corner clusters; new gig ops or protocol changes; Live, Access, `main`, force-push. Also rejected while building: the drawer inside the bar's own box (the bar's z-index 3 stacking context would put it under the z-index 4 corner pairs, and it would grow the measured bar); leaving the status line on the bar while the drawer is open (it moved the held control and cancelled the unlock hold, see below).

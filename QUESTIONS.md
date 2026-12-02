@@ -1,4 +1,4 @@
-# p5-metronome-start: 2026-12-01: two lines added to check:metronome-start after commit 1 (no case edited or loosened)
+# p5-metronome-start: 2026-12-01: three additions to check:metronome-start after commit 1 (no case edited or loosened)
 
 **Status: decided by the escalated writer under the brief's mutation rule ("A case that stays green is rewritten or
 deleted"); open for CoS to overrule.** No existing assertion, timeout or comparison changed.
@@ -16,6 +16,18 @@ deleted"); open for CoS to overrule.** No existing assertion, timeout or compari
    a tap to off, Next at sound only at song 2's tempo, Previous at sound only again, nothing stored. It is green on the
    product code as it is (the band song passes through no song while the next one loads, so the hook resets), and it
    turns red under M12. It is a guard for the brief's "every song change", not a new requirement.
+3. **A11 into and out of the gig** (new case, after commit 1 and after the feature; it never printed FAIL on the
+   tests-only commit and is not in the A1 to A9 fail-before table). Band songs and gig songs both reach the metronome
+   with id 0, so a band song started by Settings and followed straight to `#/gig/…/0` could keep its running state and
+   make the leader's phone count the band in. A11 (leader alone, real Worker, leading the gig) opens a band song at sound
+   only, sets the address straight to the gig sheet, and asserts no count-in and no click; then straight back to another
+   band song, which opens at sound only. Green on the product code with no change. Why, traced from the code: the gig
+   sheet's song comes from the gig pack, which loads after the route changes (`src/gig-live.tsx:74-77`), and a band
+   song comes from a phone read that answers after the route changes (`src/band-setlist-view.tsx:61` returns no song
+   until it does). So `useMetronome` sees no song in between and resets to off; and the start effect (keyed on
+   `[songId]`, the one place the opening mode is applied) can only have fired on the way out because the id left 0.
+   Mutation M13 (skip the reset when the song id is none) turns A11 red: "into: the gig sheet opened straight from a
+   running band song sends no count-in". No product code changed for A11: there was no failure to reproduce.
 
 # p5-metronome-start: 2026-12-01: edits outside the owned list that the new field forces (scripts/check-metronome-icon.ts P, scripts/check-settings-panel.ts P5, src/settings.css)
 

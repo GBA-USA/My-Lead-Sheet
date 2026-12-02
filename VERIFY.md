@@ -1,5 +1,10 @@
 VERDICT: PENDING (the Opus judge has not run yet)
 
+# VERIFY: p5-metronome-start, writer self-pass 3 (escalated retry session 1, head after A11)
+
+P2 | CLASS=state-machine | scripts/check-metronome-start.ts:A11 | Untested transition: band songs and gig songs both reach useMetronome with id 0, so band song to gig sheet with no stop between could carry a running sheet onto the gig stage and send the leader's count-in (gig-live.tsx:553). Checked with new case A11 (leader leading, real Worker, address set straight from a running band song to `#/gig/…/0`, then straight back to a band song). Green with no product change; mutation M13 (no reset through no song) turns it red with "into: ... sends no count-in". Traced: the gig pack loads after the route changes (gig-live.tsx:74-77) and a band song's phone read answers after it (band-setlist-view.tsx:61), so the hook sees no song in between and resets. No product code changed.
+Checked and clean: src/settings.css is needed. With the line reverted to the base, check:settings-panel prints `FAIL P9 shared phone: Metronome sound is covered where a finger would tap it at #/settings/songs` (log ...-settings-panel-no-css.log); restored, it is ok.
+
 # VERIFY: p5-metronome-start, writer self-pass 2 (escalated retry, head 08ca02f)
 
 P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A3 | Mutation M5 (drop `!onGigStage()` from mayStart) left A3 green, so pass 1's "gig stage never reaches the start (A3, M5)" was unproven. A traced M5 run showed the mutant does start the leader's sheet at `#/gig/…/0` and a count-in goes out once the leader is leading (gig-live.tsx:553), but A3 takes its count-in baseline after the leader is already on the gig sheet; and every band song has id 0 (band-setlist-view.tsx:30), so Next on the gig never re-fires the start. FIXED: a baseline before the hold on Start gig and a new named line `A3 a gig never starts by itself, from Start gig`; red under M5, ok unmutated (QUESTIONS.md, top entry). No A3 assertion changed.

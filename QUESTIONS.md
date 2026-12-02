@@ -1,3 +1,31 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 1, s3): check:view-pill is red, ruling needed
+
+`check:view-pill` is in the brief's list of checks to run (line 116) but not in its table of existing checks to edit. Brief
+line 81 says not to edit a red check that is outside the table, so `scripts/check-view-pill.ts` is unchanged. Two cases fail:
+
+- **V9 menu rows** (`scripts/check-view-pill.ts:623-624`): it waits for `.shell-header button.version-chip` on song 701
+  and clicks it to measure the version menu rows. This cook replaces that chip with the pill and More, as the brief asks,
+  so the wait times out.
+- **V12 folded bar** (`scripts/check-view-pill.ts:815`): `bar.querySelector("[role=radiogroup] [role=radio][aria-checked=true]")`
+  takes the first radio group in the bar. That is now the version pill (`My version`), not the notes switch, so it reads
+  "My version" instead of the view.
+
+Evidence (tool-logs of run self-fix1-s2):
+- At HEAD: exit=1 on both runs, V9 and V12 (`final-view-pill`, then `rerun-view-pill` 20261202-052507). That rules out a flake.
+- At base 7c07d57 src: exit=0, all passed (`base-view-pill` 20261202-052604).
+- At cook head 628529f src: exit=1, the same V9 and V12 (`cookhead-view-pill` 20261202-052645). The original cook caused
+  it. Fix1 neither caused it nor fixed it.
+- No product change in the owned files makes it green without bringing back the chip (which P6 and P13 forbid) or moving
+  the pill out of the bar (which the brief forbids).
+
+Proposed re-aim, same assertions, needing a ruling:
+- V9: open `.shell-header .version-more` instead of `button.version-chip`, and read `[role=menu] [role=menuitemradio], [role=menu] [role=menuitem]` rows. The same row height rule (>= 44 px) applies.
+- V12: scope the selector to the notes switch: `bar.querySelector(".notes-switch [role=radio][aria-checked=true]")`.
+  The line above it already reads `bar.querySelector(".notes-switch")`.
+
+The p3-save-on-exit entry below asked for option (b) to wait on this cook. `check:ux-chords-only` is now green at HEAD
+(exit=0, `final-ux-chords-only` 20261202-052748), so that entry can close.
+
 # p3-save-on-exit: 2026-12-01 (self-fix pass 2, 06:35): stopped, the P2 still waits for a ruling
 
 The self-check's one P2 is the check:ux-chords-only entry further down. Re-run at HEAD d947285: it is still red the same way

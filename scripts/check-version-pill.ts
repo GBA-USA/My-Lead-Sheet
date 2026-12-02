@@ -239,6 +239,13 @@ await test("P16 My version is found again after the backup merge renames it", ()
   expect(js(merged.map((each) => each.name)) === js(["Gig take", "Scratch", "Scratch · Phone", "My version"]), `merge gave ${js(merged.map((each) => each.name))}`);
   expect(got === "Scratch · Phone", `My version after the merge renamed B's Scratch is ${js(got)}, want "Scratch · Phone"`);
 
+  // B also holds a same-bytes "Scratch · Phone", which the merge renames a second time ("Scratch · Phone · Phone"): that one is not B's Scratch.
+  const twinB = [v("Scratch", 1), v("Scratch · Phone", 1)];
+  const twice = merge([v("Scratch", 4), v("Scratch · Phone", 5)], twinB, null);
+  const gotTwice = twice[findVersion(twice, twinB[0])]?.name;
+  expect(js(twice.map((each) => each.name)) === js(["Scratch", "Scratch · Phone", "Scratch · Phone 2", "Scratch · Phone · Phone"]), `merge gave ${js(twice.map((each) => each.name))}`);
+  expect(gotTwice === "Scratch · Phone 2", `My version after the merge renamed B's Scratch beside a renamed twin is ${js(gotTwice)}, want "Scratch · Phone 2"`);
+
   // Gone is gone: another version's bytes under the renamed name, or the version deleted, is not found, so My version falls back to the newest.
   expect(findVersion([v("Scratch · Phone", 2)], v("Scratch", 1)) === -1, "a renamed name with other bytes was taken for the version used last");
   expect(findVersion([v("Scratch", 2), v("Gig take", 1)], v("Scratch", 1)) === -1, "a version with the same name and other bytes was taken for the version used last");
@@ -253,14 +260,17 @@ await test("P16 My version is found again after the backup merge renames it", ()
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return (((t ^ (t >>> 14)) >>> 0) % n + n) % n;
   };
-  const NAMES = ["Scratch", "My version", "Gig take", "My version · Phone", "Scratch · Phone", "My version 2"];
+  // Names the merge made before, under this phone's label and another's, so the rename runs into them.
+  const NAMES = ["Scratch", "My version", "Gig take", "My version · Phone", "Scratch · Phone", "Scratch · iPad", "My version · iPad 2", "My version 2"];
   const list = (count: number) => {
     const names = [...NAMES];
     return Array.from({ length: count }, () => v(names.splice(rand(names.length), 1)[0], rand(3), [100, 110][rand(2)]));
   };
-  const RUNS = 1000;
+  const RUNS = 5000;
+  const body = (version: Stored) => js({ ...version, name: "" });
   let misses = 0;
   let renamed = 0;
+  let twins = 0;
   let first = "";
   for (let run = 0; run < RUNS; run += 1) {
     const phone = list(1 + rand(4));
@@ -276,13 +286,17 @@ await test("P16 My version is found again after the backup merge renames it", ()
     }
     if (real[at[k]].name !== phone[k].name) renamed += 1;
     const found = findVersion(real, phone[k]);
-    if (found !== at[k]) {
-      misses += 1;
-      first ||= `phone ${js(phone.map((each) => each.name))} used ${js(phone[k].name)}, merged ${js(real.map((each) => each.name))}, found ${found}, want ${at[k]}`;
+    if (found === at[k]) continue;
+    // The one pick the rule cannot tell apart: another of B's own versions holding the very same bytes under a "<name> · <phone>" name from an earlier merge. The sheet plays the same.
+    if (found >= 0 && at.includes(found) && body(real[found]) === body(phone[k])) {
+      twins += 1;
+      continue;
     }
+    misses += 1;
+    first ||= `phone ${js(phone.map((each) => each.name))} used ${js(phone[k].name)}, merged ${js(real.map((each) => each.name))}, found ${found}, want ${at[k]}`;
   }
-  console.log(`     P16 seeded loop: ${RUNS} merges, ${renamed} renamed B's version, ${misses} misses`);
-  expect(renamed >= 100, `only ${renamed} of ${RUNS} merges renamed B's version; the loop does not reach the rename path`);
+  console.log(`     P16 seeded loop: ${RUNS} merges, ${renamed} renamed B's version, ${twins} found B's own same-bytes twin, ${misses} misses`);
+  expect(renamed >= 500, `only ${renamed} of ${RUNS} merges renamed B's version; the loop does not reach the rename path`);
   expect(misses === 0, `${misses} of ${RUNS} merges lost the version used last, first: ${first}`);
 });
 

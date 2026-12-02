@@ -218,11 +218,21 @@ export function saveChange({ keeper, ref, draft, selected, over }: Change): Scro
 /** Don't save: the change goes and the song keeps what it had. */
 export const dropChange = ({ keeper, ref }: Pick<Change, "keeper" | "ref">) => holdDraft(keeper, ref, null);
 
-/** Where a version the visit used is in the list now, found by its bytes the way the backup merge finds it. -1 when it is gone. */
+/**
+ * Where a version the visit used is in the list now: by its bytes, the way the backup merge finds it, or by its bytes
+ * under the name the merge gives it when another phone's version took its name ("<name> · <phone>" or "<name> · <phone> 2",
+ * a phone label holding no " · "). The merge puts that renamed copy after every version already on the server, so of
+ * several such copies it is the last. -1 when it is gone.
+ */
 export function findVersion(versions: readonly StoredVersion[], wanted: StoredVersion | null): number {
   if (wanted == null) return -1;
   const print = JSON.stringify(wanted);
-  return versions.findIndex((each) => JSON.stringify(each) === print);
+  const same = versions.findIndex((each) => JSON.stringify(each) === print);
+  if (same >= 0) return same;
+  const prefix = `${wanted.name} · `;
+  const body = JSON.stringify({ ...wanted, name: "" });
+  const renamed = (each: StoredVersion) => each.name.startsWith(prefix) && !each.name.slice(prefix.length).includes(" · ") && JSON.stringify({ ...each, name: "" }) === body;
+  return versions.map(renamed).lastIndexOf(true);
 }
 
 const NONE: ScrollVersions = { versions: [], selected: null };
@@ -313,7 +323,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const selected = isLocked ? visit.selected : stored.selected;
   const version = selected == null ? null : (versions[selected] ?? null);
   const inUse = selected == null ? null : (stored.versions[selected] ?? null);
-  const last = findVersion(stored.versions, visit.lastVersion);
+  const last = inUse != null ? -1 : findVersion(stored.versions, visit.lastVersion);
   const mine = inUse != null ? selected : last >= 0 ? last : versions.length > 0 ? versions.length - 1 : null;
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;

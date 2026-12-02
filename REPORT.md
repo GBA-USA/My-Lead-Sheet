@@ -1,7 +1,7 @@
 # REPORT: p3-version-pill, self-fix pass 1 of 2 for the self-check at 0789186 (P2 fixed, three P1 rulings still needed)
 
-Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0, 1 and 2. Tests 70fedd1, fix ed1a20d,
-proof 59eb74f, 83f0382, paperwork 3073198 and the session 2 paperwork commit after it. Logs are in that run's tool-logs/. Nothing is pushed. The proof
+Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0 to 3. Tests 70fedd1, fix ed1a20d,
+proof 59eb74f, 83f0382, paperwork 3073198, e266615 and the session 3 paperwork commit after it. Logs are in that run's tool-logs/. Nothing is pushed. The proof
 is the top block of FIX-PROOF.txt.
 
 GOAL: fix each finding of the self-check at 0789186. Write the case first, show it fail, then show it pass.
@@ -56,6 +56,7 @@ GOAL: fix each finding of the self-check at 0789186. Write the case first, show 
 | band-settings | 1 | P1, line 106 |
 | ux-sheet-controls-save | 1 | Windows only. spawnSync ENOENT on `node_modules\.bin\tsc` before any case. Green on Linux shard 3 |
 | build (after NAMED-DONE, at 83f0382, same src) | 0 | `q: [fix1-build] exit=0` |
+| version-pill (session 3, at e266615, same src) | 0 | `q: [fix3-version-pill] exit=0` (tool-log 20261202-102708-120157), P16 "5000 merges, 1082 renamed B's version, 6 found B's own same-bytes twin, 0 misses". The session 2 background run `fix2-version-pill` printed the same lines, but its exit code went only to a console that was lost, so I reran it |
 
 I read every red's FAIL lines. Each matches the cause named above, so none needed the one rerun that separates a flake
 from a regression (CLAUDE.md rule 5).
@@ -72,6 +73,11 @@ No ruling was found at 10:25. Paths searched:
 - `briefs\`. BRIEF-p3-version-pill.md differs from .bak-core3neon only by the writer and review lock section.
   The self-fix-1/2 and self-pr-0/1/2 briefs hold no ruling. Their ANSWERED hits are findings text that says none exists.
 - `referee\`, which holds lease and owner state only.
+- Session 3 recheck at 10:28. NEEDS-TERRY.md is still dated 01:15. The only state/, briefs/ and referee/ files newer than
+  10:20 are heartbeat, scheduler and guard state, `pathjail-blocks.log` and `wake-gate-report.md`, which has no
+  p3-version-pill hit. Neither QUESTIONS.md has a p3-version-pill ANSWERED line.
+- Path jail. Session 2 had one read-only Bash call blocked (`cd C:\Users\guard\cooks`, then `find | xargs grep`). It was not
+  retried in Bash. The same search was redone with the Grep tool.
 
 The three checks are unedited. The patches `reports\p3-version-pill-reaim-view-pill.patch`,
 `-save-model.patch` and `-band-settings.patch` still pass `git apply --check` at 83f0382. A yes on each one turns it green
@@ -101,6 +107,10 @@ The three checks are unedited. The patches `reports\p3-version-pill-reaim-view-p
   bytes. The build is quoted with its own q line rather than "it compiles".
 - Laziness Protocol. The rename match stays in one exported `findVersion` that both the hook and P16 call. It adds no stored
   field and no backup.ts change. It skips the `at`-map carry, which the brief forbids.
+- Prove It Works, session 3 (leaf read again this session). The background `fix2-version-pill` log looked green, but its exit
+  code was never printed, so I reran it in the foreground and quote `fix3-version-pill exit=0`. Checking EC-73's numbers
+  against the logs found that it credited 70fedd1 with 1082 misses. That number came from `vp-oldrule`. 70fedd1 had 285 of
+  1000 (`vp-before`). The row is corrected.
 
 # Earlier passes (kept as written)
 

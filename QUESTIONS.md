@@ -10,7 +10,7 @@ unchanged.
 New facts. All three patches pass `git apply --check` at 83f0382. Each check is still red at ed1a20d with the same lines
 (`fix1-view-pill`, `fix1-save-model`, `fix1-band-settings`, each exit=1). The rest of the brief's named checks are
 exit=0, except ux-sheet-controls-save, which is red on Windows only (tsc spawn ENOENT). check:backup is exit=0
-(`fix1-backup`, session 2). At 10:25 no ruling was found in: this file, `My-Lead-Sheet\QUESTIONS.md`,
+(`fix1-backup`, session 2). At 10:25, and again at 10:28, no ruling was found in: this file, `My-Lead-Sheet\QUESTIONS.md`,
 `state\NEEDS-TERRY.md` (last written 01:15), `state\brief-p3-version-pill-corrective.md` and `-escalate.md` (the re-aim
 table names six other checks, and the babysitter retry names check:view-pill as failing but grants no re-aim),
 `briefs\` (the main brief vs .bak-core3neon, self-fix-1/2, self-pr-0/1/2) and `referee\` (lease state only).

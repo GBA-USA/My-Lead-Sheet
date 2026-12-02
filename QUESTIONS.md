@@ -1,3 +1,28 @@
+# p3-version-pill: 2026-12-02 (corrective retry 2 of 2, run s2_20261202-085559): stopped, check:view-pill still needs a ruling
+
+The corrective names only `check:view-pill` and says to fix it. No src change inside the brief can turn it green, and
+`scripts/check-view-pill.ts` is not in the brief's existing-check table, so it is not edited. The corrective names the
+failing check, not that file as editable, and it says to stop and say why if a small focused fix is not possible.
+
+- **V9** waits for `.shell-header button.version-chip` and wants at least 3 menu rows on song 701 with one untimed version.
+  The brief removes the chip (P1). With one version in use, More holds only Delete (P6: Rename needs two or more versions,
+  Edit tempo needs a timing). Only an edit to the check gets past this.
+- **V12** reads the first `[role=radiogroup]` in the folded bar. That is now the version pill, which `src/App.tsx:313`
+  mounts before `.controls`. G2 forbids changing App.tsx.
+
+New facts since the entry below:
+- Head 210dced: `git diff --stat b79eae5 HEAD -- src scripts package.json` is empty.
+- `q: [repro-view-pill] exit=1` (tool-log `20261202-085936-819-20696-95267-repro-view-pill.log`) shows the same FAIL V9 and V12 lines.
+- `q: [build] exit=0`, `q: [version-pill] exit=0` ("P1-P15 and G1-G2 passed"), `q: [portable] exit=0`.
+- Deep verify run 46892035571 also has `check:band-settings` and `check:save-model` red, plus 19 shard 2 checks that "never
+  reported". The failed-job log gives no cause for the shard 2 stop.
+- I found no ruling in `state/` (newest relevant file: the corrective brief itself), in `referee/`, or in an ANSWERED line in this file.
+- `origin/cook/settle-checks` and `origin/cook/settle-checks-rest` do not touch the three checks.
+
+Ruling still needed: apply `C:\Users\guard\cooks\reports\p3-version-pill-reaim-view-pill.patch`, yes or no. It
+re-seeds V9 with two versions, aims V9 at `button.version-more`, and aims V12 at `.notes-switch`. `git apply --check`
+still accepts it at 210dced. The band-settings and save-model patches beside it are unchanged.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 2 of 2): `lastVersion` ruled (b) by the cook, three P1 rulings still needed
 
 **`lastVersion` (P2, `src/song-version.ts:307`): the cook picked (b) without waiting, at b79eae5.** The self-check

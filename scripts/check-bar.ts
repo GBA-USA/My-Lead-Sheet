@@ -350,6 +350,8 @@ try {
       await openSong(CHAIN_BREAKER, { versions: [LEARNED, long], selected: 1 }, scale);
       const fitted = await bar();
       check(!fitted.overflow && fitted.rows === 1, `at text size ${scale} and ${width} px wide, a long version name fits on one row without spilling (${fitted.rows} rows, ${fitted.controls[0]})`);
+      const list = await moreList();
+      check(list.inside && JSON.stringify(list.checked) === JSON.stringify([`✓ ${long.name}`]), `at text size ${scale} and ${width} px wide, More lists the long name in use inside the screen (${list.checked}, inside ${list.inside})`);
     }
     await send("Emulation.setDeviceMetricsOverride", PHONE);
   });

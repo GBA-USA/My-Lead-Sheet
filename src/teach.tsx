@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Menu, SegmentedPill } from "./controls";
+import { useEscape } from "./hooks";
 import {
   clockAt,
   finishTake,
@@ -87,21 +88,20 @@ export function SongLine({
   const [retiming, setRetiming] = useState(false);
   const lineRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef(false);
+  const openMenu = useRef(menu);
+  openMenu.current = menu;
   const { versions, selected, version } = state;
 
+  // Registered once at mount, before More first opens, so it runs ahead of the menu's own Escape close.
+  useEscape(
+    useCallback(() => {
+      if (openMenu.current === "versions") returnFocus.current = true;
+    }, []),
+  );
   useEffect(() => {
-    if (menu !== "versions") {
-      if (returnFocus.current) {
-        returnFocus.current = false;
-        lineRef.current?.querySelector<HTMLButtonElement>(".version-more")?.focus();
-      }
-      return;
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") returnFocus.current = true;
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    if (menu === "versions" || !returnFocus.current) return;
+    returnFocus.current = false;
+    lineRef.current?.querySelector<HTMLButtonElement>(".version-more")?.focus();
   }, [menu]);
 
   if (!state.locked && versions.length === 0) return null;
@@ -183,7 +183,7 @@ export function SongLine({
                 if (next === "original") {
                   if (version) state.select(null);
                 } else if (!version && state.mine != null) {
-                  state.select(state.mine);
+                  state.select("mine");
                 }
               }}
             />

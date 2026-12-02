@@ -433,8 +433,17 @@ try {
       expect(js(items) === js(["✓ V1 · learned", "Sunday", "Rename", "Edit tempo", "Delete"]), `the list reads ${js(items)}`);
       const inside = await evaluate<boolean>(`(() => { const r = document.querySelector("[role=menu]").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`);
       expect(inside, "the list runs off the screen");
+      const ticked = async () => {
+        await tap("More version options", HEADER);
+        const on = await evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role=menuitemradio][aria-checked=true]")].map((el) => el.textContent.trim())`);
+        await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+        await settle();
+        return js(on);
+      };
       await tap("Sunday");
       expect((await chip()) === "My version" && JSON.parse((await stored(VERSIONS)) ?? "{}").selected === 1, `picking Sunday left the pill at ${await chip()}`);
+      const sunday = await ticked();
+      expect(sunday === js(["✓ Sunday"]), `picking Sunday ticks ${sunday} in More`);
       await tap("More version options", HEADER);
       await tap("Rename");
       await until(`document.activeElement?.getAttribute("aria-label") === "Version name"`, "the rename field");
@@ -444,6 +453,8 @@ try {
       await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await settle();
       expect((await chip()) === "My version" && JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1]?.name === "Gig", `Rename left the pill at ${await chip()}`);
+      const gig = await ticked();
+      expect(gig === js(["✓ Gig"]), `Rename ticks ${gig} in More`);
       await tap("More version options", HEADER);
       await tap("Edit tempo");
       const opening = await evaluate<string>(`${DIALOG}?.querySelector("input[aria-label='Opening BPM']")?.value ?? ""`);

@@ -257,8 +257,10 @@
   white-space: nowrap;
 }
 
-.version-more:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .version-more:hover {
+    background: var(--hover);
+  }
 }
 
 .song-line .menu {

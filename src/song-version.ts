@@ -235,12 +235,15 @@ interface Visit {
   lastVersion: number | null;
 }
 
+/** A version to pick: an index, null for Original, or "mine", the version My version means once any question is answered. */
+export type Target = number | null | "mine";
+
 /** The question on screen: the change it is about, the song's title, the owner it was asked under, the page it was asked over, a pick waiting on the answer, and whether the phone refused the last Save. */
 export interface Asked extends Change {
   title: string;
   owner: Owner;
   at: string | null;
-  pick?: { index: number | null };
+  pick?: { to: Target };
   refused: boolean;
 }
 
@@ -335,6 +338,8 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     return next !== null;
   };
 
+  const resolve = (to: Target) => (to === "mine" ? mine : to);
+
   const pick = (index: number | null) => {
     const remembered = index ?? (selected != null && selected < versions.length ? selected : null);
     if (isLocked) return setVisit((current) => ({ ...current, selected: index, draft: null, lastVersion: remembered ?? current.lastVersion }));
@@ -350,7 +355,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     if (asked.ref !== ref) return;
     if (saved) setStored(saved);
     setVisit((current) => ({ ...current, draft: null, lastVersion: saved?.selected ?? asked.selected ?? current.lastVersion }));
-    if (asked.pick) pick(asked.pick.index);
+    if (asked.pick) pick(asked.pick.to === "mine" && saved ? saved.selected : resolve(asked.pick.to));
   };
 
   const edit = (index: number, change: (version: StoredVersion) => StoredVersion) =>
@@ -365,7 +370,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     locked: isLocked,
     question: shown,
     set,
-    select: (index: number | null) => (unsaved ? setQuestion({ ...unsaved, pick: { index } }) : pick(index)),
+    select: (to: Target) => (unsaved ? setQuestion({ ...unsaved, pick: { to } }) : pick(resolve(to))),
     save: () => {
       if (!shown) return;
       const saved = saveChange(shown);

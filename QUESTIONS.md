@@ -1,4 +1,10 @@
-# p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): last pass, the same three rulings still needed
+# p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): three check re-aims (ANSWERED 2026-12-02 by CoS)
+
+**ANSWERED 2026-12-02 11:40 AM ET by CoS (RESOLVED by CoS).** YES to all three re-aim patches, applied in commit `8931edbe` (CoS third fix):
+1. `scripts/check-view-pill.ts` (10 lines, +4/-6): V9 seeds two versions (`Acoustic`, `Electric`) and clicks `.shell-header button.version-more`; V12 scopes its selector to `.notes-switch`.
+2. `scripts/check-save-model.ts` (17 lines, +10/-7): driver re-aimed off the removed chip onto the pill and `.version-more`, plus the two model rules (re-picking the checked choice is inert; `My version` resolves after Save).
+3. `scripts/check-band-settings.ts:106` (2 lines, +1/-1): waits for `.song-line .version-pill [role=radio][aria-checked=true]` reading `"My version"` instead of the stored name in body text; all privacy assertions unchanged.
+Reason: brief P1, P7 and P13 remove the old version chip, its `Default (even pace)` row, and the stored version name on the sheet; each re-aim keeps equal assertion strength. Covered by EC-68 and EC-71.
 
 This was the last self-fix pass. No product code changed. The three questions stand unchanged:
 

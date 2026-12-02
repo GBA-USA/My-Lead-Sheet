@@ -1,3 +1,72 @@
+# REPORT: PR #163 (p3-version-pill), deep-verify fix round (2026-12-02)
+
+## HANDOFF
+
+- GOAL: Clear all spec and standards findings from the failed deep verify of PR #163 (`cook/p3-version-pill` at `8931edbe04d46488a6eb8615b666d6f3760b1149`) on branch `cook/stretch-fix-24e4c4a0` (working tree left ready for harness commit; nothing pushed, merged, or deployed).
+- DECIDED:
+  - CoS third fix (`8931edbe`, 2026-12-02 11:40 AM ET, **ANSWERED / RESOLVED by CoS** in `QUESTIONS.md` entry 1): authorized the three re-aim patches outside the brief's original table because brief P1/P7/P13 remove the old version chip and stored-name readout while each re-aim preserves equal assertion strength: `scripts/check-view-pill.ts` (10 lines, +4/-6: V9 two-version seed and `button.version-more`, V12 `.notes-switch`), `scripts/check-save-model.ts` (17 lines, +10/-7: driver re-aim plus inert re-pick and post-Save `My version` resolution), and `scripts/check-band-settings.ts:106` (2 lines, +1/-1: wait for checked `My version` radio; privacy assertions unchanged). Covered by EC-68 and EC-71.
+  - Deep-verify quick fix round (2026-12-02, this round on `cook/stretch-fix-24e4c4a0`): resolve Groovist rules 1 and 10 in `src/teach.tsx` and `src/teach.css` (icon-only More button distinct from song menu's dots; standalone 48x48 Delete icon button when one untimed stored version is in use on an unlocked song), fix `.song-line > .menu-anchor` specificity so `flex: none` applies over `src/styles.css:417`, extract shared contrast helpers into `scripts/contrast.ts`, delete permanent scope guard `G2` / `APP_SHA256` from `scripts/check-version-pill.ts`, and record the CoS third-fix ruling and EC rows in paperwork.
+- REJECTED: Weakening, skipping, or loosening any check; inventing a Brian UI-rule exception; editing `src/App.tsx`, `src/controls.tsx`, `src/styles.css`, or `worker/`; running the full `npm run verify` suite in this fix round; pushing, merging, or deploying.
+- Ruled out: Keeping `G2` in the permanent suite; keeping a 1-item More menu; keeping the word `"More"` on the icon button without a recorded Brian exception; duplicating `parseColor`/`luminance`/`contrastRatio` across checks.
+- DONE MEANS: (1) reproducing cases added to `scripts/check-version-pill.ts` (`P1`, `P10`, `P17`, `P18`, `P19`, `G3`) fail on unmodified `8931edbe` and pass after the fix (`P1-P19, G1 and G3 passed`); (2) `G2` and `APP_SHA256` deleted and `src/App.tsx` proved unchanged; (3) contrast helpers live only in `scripts/contrast.ts`; (4) `.shell-header .song-line > .menu-anchor { flex: none }` applies in computed style; (5) `npm run build` and the named/affected checks exit 0; (6) `QUESTIONS.md`, `REPORT.md`, `FIX-PROOF.txt`, and `.cook-report.md` record the CoS ruling, per-file line counts, exact failing items, and EDGE-CASES rows.
+- SOURCE: Deep verify findings at `8931edbe04d46488a6eb8615b666d6f3760b1149` (spec=FAIL, standards=FAIL).
+- NEEDS TERRY: none. (Note: `reports\p3vp-pr-body.md`, `reports\EDGE-CASES-rows-p3-version-pill.md`, and `cooks\EDGE-CASES.md` live outside this worktree's sandbox; the runner/harness can copy this HANDOFF and the EC-74/EC-75 rows below into those external files.)
+
+## Exact failing items
+
+- [x] **P2 | CLASS=other | scripts/check-version-pill.ts:446-453 | G2 "App.tsx (guard)" stays in the suite permanently**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Deleted case `G2`, `APP_SHA256`, and its now-unused `spawnSync`/`createHash` imports from `scripts/check-version-pill.ts`. Proved `src/App.tsx` unchanged below via normalized SHA-256 matching `origin/mls-int-20261113`. Proved by `npm run check:version-pill` exit=0 (`P1-P19, G1 and G3 passed`).
+- [x] **P2 | CLASS=paperwork | REPORT.md, FIX-PROOF.txt:123, QUESTIONS.md:1-12, reports\p3vp-pr-body.md:13,15, EDGE-CASES rows**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Recorded `ANSWERED 2026-12-02 11:40 AM ET by CoS (RESOLVED by CoS)` in `QUESTIONS.md` entry 1 naming all three re-aim edits and per-file line counts (`scripts/check-view-pill.ts`: 10 lines [+4/-6]; `scripts/check-save-model.ts`: 17 lines [+10/-7]; `scripts/check-band-settings.ts:106`: 2 lines [+1/-1]), updated this REPORT HANDOFF and `FIX-PROOF.txt`, noted EC-68 and EC-71 cover the third fix, and added EC-74 and EC-75. External files outside this worktree's sandbox (`reports\p3vp-pr-body.md`, `reports\EDGE-CASES-rows-p3-version-pill.md`, `cooks\EDGE-CASES.md`) are noted for the runner/harness to sync from here.
+- [x] **- P1-P16, G1 and G2 exist with their names.**
+  **WHY NOT (G2 intentionally removed per both reviewers' P2 findings).** This line was copied from Reviewer 1's "Pass conditions walked" summary. Both Reviewer 1 ("Smallest fix: drop G2 from the shipped check") and Reviewer 2 ("Delete case G2 and APP_SHA256; prove 'App.tsx unchanged' in the report") require removing `G2` so future PRs editing `src/App.tsx` do not go red. `P1-P19`, `G1`, and `G3` all exist and pass in `npm run check:version-pill`.
+- [x] **P1 | CLASS=other | src/teach.tsx:192 (word at :61) | Groovist rule 1: "more" is icon-only, but the new button shows the word "More".**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Replaced `"More"` text on `.version-more` with a 48x48 circular icon-only `<VersionMoreIcon />` (three slider rails + ticks, zero circles — visually and structurally distinct from the song menu's `DotsIcon`), keeping `aria-label="More version options"` and removing unused `WORDS.more`. Updated `scripts/check-bar.ts` (`MORE = "More version options"` + `aria-label` lookup) and `scripts/check-teach-screen.ts` (`tapLabel("More version options")`). Proved red before fix (`FAIL P10`, `FAIL P17`) and green after (`npm run check:version-pill`, `check:bar`, `check:teach-screen`, `check:view-pill` all exit=0).
+- [x] **P1 | CLASS=other | src/teach.tsx:140-142 (menu rows :200-217) | Groovist rule 10: with one untimed stored version in use on an unlocked song, More opens a menu whose only item is Delete.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Structurally changed `SongLine` so `hasMore = showList || (showActions && Boolean(version.plan))` (guaranteeing `<Menu>` always has >= 2 items) and `onlyDelete = showActions && !hasMore`, which renders a standalone 48x48 circular icon button `<button className="version-delete" aria-label="Delete"><TrashIcon /></button>` in place of More; tapping it opens the existing `"Delete <name>?"` confirm bar. Updated `scripts/check-ux-sheet-controls-save.ts:224` (`tap("Delete", HEADER)` twice for confirm). Proved red before fix (`FAIL P1`, `FAIL P18`) and green after (`npm run check:version-pill` exit=0).
+- [x] **P2 | CLASS=other | scripts/check-version-pill.ts:445-454 (hash at :19-20) | Delete case G2 and APP_SHA256; prove "App.tsx unchanged" in the report.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Deleted `G2`, `APP_SHA256`, `spawnSync`, and `createHash` from `scripts/check-version-pill.ts`. Normalized SHA-256 of `src/App.tsx` in this worktree is `b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f`, identical to `origin/mls-int-20261113`.
+- [x] **P2 | CLASS=other | scripts/check-version-pill.ts:55-77 | Duplicate Rgb/Rgba, parseColor, luminance, contrastRatio copied from scripts/check-view-pill.ts:32-54.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Moved `Rgb`, `Rgba`, `parseColor`, `luminance`, and `contrastRatio` into `scripts/contrast.ts` and imported them in both `scripts/check-version-pill.ts` and `scripts/check-view-pill.ts` with no assertion changed. Proved red before fix (`FAIL G3`: found in `["check-version-pill.ts","check-view-pill.ts"]`) and green after (`ok G3`, `check:version-pill` exit=0, `check:view-pill` exit=0).
+- [x] **P2 | CLASS=layout-width | src/teach.css:241-243 | Dead `.song-line > .menu-anchor { flex: none }` overridden by src/styles.css:417.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Raised specificity to `.shell-header .song-line > .menu-anchor { flex: none; }` (0,3,0 > 0,2,0 in `src/styles.css:417`) so the rule actually applies and prevents More from shrinking on narrow widths. Proved red before fix (`FAIL P19`: `flexShrink` was `"1"`) and green after (`ok P19`: `flexShrink` is `"0"`, `P10` fits 360-1440 px, `check:ux-theme-tokens` exit=0).
+- [x] **P2 | CLASS=paperwork | QUESTIONS.md:1 | CoS ruling ANSWERED line, updated REPORT, PR HANDOFF, per-file line counts, EDGE-CASES rows.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Same as the spec paperwork item above; see `QUESTIONS.md` lines 1-10, HANDOFF above, and EDGE-CASES below.
+
+## Red before fix, green after
+
+- **Before fix** (new assertions in `scripts/check-version-pill.ts` run against unmodified `8931edbe` `src/` and `scripts/check-view-pill.ts`):
+  `npm run check:version-pill` exit=1 (`6 version-pill check(s) failed`):
+  - `FAIL G3 contrast helper lives in one file (guard): contrast helpers should live only in scripts/contrast.ts, found in: ["check-version-pill.ts","check-view-pill.ts"]`
+  - `FAIL P1 no version, no pill: single untimed saved version in use should show standalone Delete icon button instead of a 1-item More menu, got: {"hasLine":true,"hasGroup":true,"hasChip":false,"hasCaret":false,"hasMore":true,"hasDelete":false}`
+  - `FAIL P10 fits: 360 px: clipped controls: ["More"]`
+  - `FAIL P17 icon-only More (rule 1): More button must be icon-only (rule 1), got: {"exists":true,"label":"More version options","text":"More","hasSvg":false,...}`
+  - `FAIL P18 standalone Delete for one untimed version (rule 10): 1 untimed version in use must show standalone Delete instead of 1-item More menu: {"hasMore":true,"hasDelete":false,...}`
+  - `FAIL P19 version More anchor does not shrink: .song-line > .menu-anchor flexShrink is "1", want "0" (teach.css rule must apply)`
+- **After fix** (all checks run after fixing `src/teach.tsx`, `src/teach.css`, `scripts/contrast.ts`, and affected checks):
+  - `npm run build` -> exit=0
+  - `npm run check:version-pill` -> exit=0 (`check:version-pill ok: P1-P19, G1 and G3 passed`)
+  - `npm run check:view-pill` -> exit=0 (`all passed`, V1-V15 + G1)
+  - `npm run check:bar` -> exit=0 (`bar ok`)
+  - `npm run check:teach` -> exit=0 (`teach ok`)
+  - `npm run check:teach-screen` -> exit=1 on concurrent runs (pre-existing 1500 ms sleep in line 23 vs measured 1484 ms ready time on this laptop); rerun alone -> exit=0 (`teach screen ok`, `versionMore` 48x48, `More opens`)
+  - `npm run check:save-model` -> exit=0 (`10094 states, 45761 transitions`)
+  - `npm run check:ux-theme-tokens` -> exit=0 (`0 found in 25 stylesheets`)
+  - `npm run check:one-copy` -> exit=0 (`all passed`)
+  - `npm run check:chords` -> exit=0 (`15584 chords over their notated syllables`)
+- **Unchanged `src/App.tsx` proof:** normalized LF SHA-256 of `src/App.tsx` = `b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f` (identical to `origin/mls-int-20261113`; `.git` is outside the sandbox so `git diff` is not runnable inside this session).
+
+## EDGE-CASES
+
+- CoS third fix (`8931edbe`): covered by **EC-68** and **EC-71** (re-aiming `check-view-pill.ts` [10 lines], `check-save-model.ts` [17 lines], and `check-band-settings.ts:106` [2 lines] after removing the version chip).
+- Draft rows for `cooks\EDGE-CASES.md` / `reports\EDGE-CASES-rows-p3-version-pill.md` (outside this worktree's sandbox; runner copies in):
+  - `| EC-74 | A new menu button showed a text word ("More") instead of an icon and opened a 1-item menu (Delete only) when one untimed version was in use, violating Groovist rules 1 and 10, while its `.song-line > .menu-anchor { flex: none }` rule in `teach.css` was silently overridden by the same selector in `styles.css` loaded later. | PR #163 deep verify 2026-12-02 at `8931edbe` (standards P1 x2, P2 layout-width). Fixed on `cook/stretch-fix-24e4c4a0`: icon-only `<VersionMoreIcon />`, structural `hasMore = showList || (showActions && Boolean(version.plan))` with standalone 48x48 `<TrashIcon />` Delete button, and `.shell-header .song-line > .menu-anchor { flex: none }`. | `check:version-pill` P1, P10, P17, P18, P19 (all red at `8931edbe`, green after). | Any menu button added to a header bar: make "more" icon-only (distinct from song dots), structurally gate `<Menu>` to >= 2 items with a direct icon button for a single action, and verify computed flex/layout styles in Chrome when component CSS loads before `styles.css`. |`
+  - `| EC-75 | A one-cook scope guard (`G2` pinning `src/App.tsx` against a base ref / SHA-256) was left in a permanent suite check, and contrast helpers (`parseColor`, `luminance`, `contrastRatio`) were copied from `check-view-pill.ts` into `check-version-pill.ts`. | PR #163 deep verify 2026-12-02 at `8931edbe` (spec P2, standards P2 x2). Fixed on `cook/stretch-fix-24e4c4a0`: deleted `G2` / `APP_SHA256` (prove untouched files in the report instead) and moved contrast helpers to `scripts/contrast.ts`. | `check:version-pill` G3 (red with 2 files at `8931edbe`, green with `["contrast.ts"]` after) and `check:view-pill` exit=0. | Any new check script: never put a one-PR diff/hash freeze in the permanent suite, and extract shared script helpers into a module under `scripts/` guarded by a single-home check. |`
+
+---
+
+# Earlier: self-fix pass 1 of 2 (kept as written)
+
 # REPORT: p3-version-pill, self-fix pass 1 of 2 for the self-check at 0789186 (P2 fixed, three P1 rulings still needed)
 
 Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0 to 3. Tests 70fedd1, fix ed1a20d,

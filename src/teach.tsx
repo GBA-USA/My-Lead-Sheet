@@ -58,7 +58,6 @@ const VERSION_OPTIONS: readonly [VersionChoice, string][] = [
 
 const WORDS = {
   group: "Version",
-  more: "More",
   moreLabel: "More version options",
   rename: "Rename",
   editTempo: "Edit tempo",
@@ -139,7 +138,8 @@ export function SongLine({
 
   const showList = versions.length >= 2;
   const showActions = version != null && !state.locked;
-  const hasMore = showList || showActions;
+  const hasMore = showList || (showActions && Boolean(version.plan));
+  const onlyDelete = showActions && !hasMore;
 
   return (
     <>
@@ -187,9 +187,21 @@ export function SongLine({
                 }
               }}
             />
-            {hasMore ? (
+            {onlyDelete ? (
+              <button
+                type="button"
+                className="version-delete"
+                aria-label={WORDS.remove}
+                onClick={() => {
+                  onCloseMenu();
+                  setDeleting(true);
+                }}
+              >
+                <TrashIcon />
+              </button>
+            ) : hasMore ? (
               <Menu
-                button={WORDS.more}
+                button={<VersionMoreIcon />}
                 label={WORDS.moreLabel}
                 className="version-more"
                 open={menu === "versions"}
@@ -436,5 +448,23 @@ function TempoSheet({ version, onSave, onClose }: { version: ScrollPlan & { name
         </div>
       </div>
     </div>
+  );
+}
+
+function VersionMoreIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+      <path d="M6 2.5v3M10.5 6.5v3M5 10.5v3" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4 4.5l.7 8.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4.5" />
+      <path d="M6.5 7.5v4M9.5 7.5v4" />
+    </svg>
   );
 }

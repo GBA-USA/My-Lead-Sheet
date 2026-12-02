@@ -238,27 +238,28 @@
   padding: 0 10px;
 }
 
-.song-line > .menu-anchor {
+.shell-header .song-line > .menu-anchor {
   flex: none;
 }
 
-.version-more {
+.version-more,
+.version-delete {
   flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
   height: 48px;
   min-width: 48px;
-  padding: 0 12px;
+  padding: 0;
   border: var(--control-border);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1;
-  white-space: nowrap;
 }
 
 @media (hover: hover) {
-  .version-more:hover {
+  .version-more:hover,
+  .version-delete:hover {
     background: var(--hover);
   }
 }

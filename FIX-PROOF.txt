@@ -1,3 +1,33 @@
+CHECK=npm run check:version-pill (P1, P10, P17, P18, P19, G3)
+CLASS=other
+WHY=Groovist rule 1 (icon-only More distinct from song dots), rule 10 (standalone 48px Delete icon button instead of a 1-item menu for one untimed version, enforced structurally by `hasMore = showList || (showActions && Boolean(version.plan))`), `.shell-header .song-line > .menu-anchor { flex: none }` specificity over `styles.css:417`, single `scripts/contrast.ts` home, deletion of permanent `G2`/`APP_SHA256` guard, and CoS third-fix ruling paperwork are all verified by `check:version-pill` (6 FAIL before at `8931edbe`, 0 FAIL after).
+
+PR #163 DEEP-VERIFY FIX ROUND (2026-12-02, branch cook/stretch-fix-24e4c4a0 on top of 8931edbe):
+- FAIL BEFORE (unmodified 8931edbe src + new cases in scripts/check-version-pill.ts):
+  `npm run check:version-pill` exit=1 (`6 version-pill check(s) failed`):
+  FAIL G3 (contrast helpers found in ["check-version-pill.ts","check-view-pill.ts"])
+  FAIL P1 (hasMore:true, hasDelete:false for single untimed saved version)
+  FAIL P10 (360 px: clipped controls: ["More"])
+  FAIL P17 (More button text:"More", hasSvg:false)
+  FAIL P18 (1 untimed version in use had hasMore:true, hasDelete:false)
+  FAIL P19 (.song-line > .menu-anchor flexShrink is "1", want "0")
+- PASS AFTER:
+  npm run build exit=0
+  npm run check:version-pill exit=0 (P1-P19, G1 and G3 passed)
+  npm run check:view-pill exit=0 (all passed)
+  npm run check:bar exit=0
+  npm run check:teach exit=0
+  npm run check:teach-screen exit=0 (after quiet-machine rerun; concurrent run missed pre-existing 1500 ms sleep vs 1484 ms ready time)
+  npm run check:save-model exit=0 (10094 states, 45761 transitions)
+  npm run check:ux-theme-tokens exit=0
+  npm run check:one-copy exit=0
+  npm run check:chords exit=0
+- APP.TSX UNCHANGED PROOF: normalized LF SHA-256 = b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f (matches origin/mls-int-20261113).
+- COS THIRD FIX RULING (8931edbe, 2026-12-02 11:40 AM ET): recorded ANSWERED / RESOLVED by CoS in QUESTIONS.md entry 1 and REPORT.md HANDOFF with per-file line counts (check-view-pill.ts 10 lines [+4/-6], check-save-model.ts 17 lines [+10/-7], check-band-settings.ts:106 2 lines [+1/-1]); covered by EC-68 and EC-71.
+- EDGE-CASES: EC-74 and EC-75 drafted in REPORT.md (cooks\EDGE-CASES.md is outside this worktree's sandbox).
+
+---
+EARLIER BLOCKS (kept as written):
 SELF-FIX 2 (run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-103541, self-check at 016a6aa, VERDICT: FAIL)
 CHECK=reports\p3-version-pill-handoff-check.mjs (P2 paperwork); check:view-pill, check:save-model, check:band-settings (P1 x3, open, no ruling)
 CLASS=paperwork (P2), other (P1 x3)

@@ -690,6 +690,7 @@ try {
         await touchEnd();
         await steady(BUILDER_STILL, 150);
       }
+      await sleep(150); // EC-63: hold the old absence window after Escape, so a builder that closes itself just after is caught
       assert.deepEqual(await builderTitles(), order, "Escape put the held song back");
       await closeBuilder();
     } finally {
@@ -767,6 +768,7 @@ try {
     await openBuilderFor("Drag Trio");
     const first = await rowCenter(0);
     await holdAndDrag(2, first.top - 10, { holdMs: 600, cancelWithEscape: true });
+    await sleep(150); // EC-63: hold the old absence window after Escape, so a builder that closes itself just after is caught
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "builder stays open after Escape cancels drag");
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Evening Ferry", "Copper Kettle"], "Escape during drag restores original order");
     await closeBuilder();
@@ -2525,6 +2527,7 @@ try {
       const cancelled = await mouseDrag(await handleCenter(0), await dropYFor(3, 0), { cancelWithEscape: true });
       assert.ok(cancelled.liftedBeforeDrop, "the row was lifted before Escape");
       assert.equal(await isLifted(), false, "no row stays lifted after Escape and letting go");
+      await sleep(150); // EC-63: hold the old absence window after Escape, so a builder that closes itself just after is caught
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "Escape in a drag leaves the builder open");
       assert.deepEqual(await builderTitles(), titlesOf(order), "Escape in a mouse drag moves nothing");
       await mouseAt("mouseMoved", 640, 700, 0);

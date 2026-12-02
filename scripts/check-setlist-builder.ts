@@ -396,6 +396,8 @@ try {
   const s = site;
   const steady = (selector: string, capMs: number) => settle(s.evaluate, selector, { capMs });
   const BUILDER = ".setlist-builder[role=dialog]";
+  /** A builder part that is not a row and holds none, so a dropped row's 160 ms put-down transition does not hold its wait. */
+  const BUILDER_STILL = ".setlist-builder[role=dialog] .setlist-builder-name-wrap";
   const SETLISTS = "section.setlist";
   const ROW = ".setlist-builder [data-builder-row]";
   const origin = s.origin.replace("127.0.0.1", "localhost");
@@ -540,7 +542,7 @@ try {
       await sleep(120);
     }
     await touchEnd();
-    await steady(BUILDER, 150);
+    await steady(BUILDER_STILL, 150);
   };
 
   // Navigate to app and seed our test songs + setlists (signed out initially)
@@ -686,7 +688,7 @@ try {
         await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
         await sleep(120);
         await touchEnd();
-        await steady(BUILDER, 150);
+        await steady(BUILDER_STILL, 150);
       }
       assert.deepEqual(await builderTitles(), order, "Escape put the held song back");
       await closeBuilder();
@@ -1084,7 +1086,7 @@ try {
       assert.equal(during.scrollTop, during.maxScroll, `holding the lifted song at the bottom edge scrolls the list to its end (${js(during)})`);
     } finally {
       await touchEnd();
-      await steady(BUILDER, 150);
+      await steady(BUILDER_STILL, 150);
     }
 
     const expected = [...titles.slice(1), "Lantern Road"];
@@ -2431,15 +2433,33 @@ try {
     }
     await sleep(60);
     const liftedBeforeDrop = await isLifted();
-    if (options.cancelWithEscape) await pressEscape(BUILDER);
+    if (options.cancelWithEscape) await pressEscape(BUILDER_STILL);
     await mouseAt("mouseReleased", from.x, targetY, 0);
-    await steady(BUILDER, 150);
+    await steady(BUILDER_STILL, 150);
     return { liftedOnMove, liftCheckedAfterMs, liftedBeforeDrop };
   };
-  const touchHoldDrag = async (from: { x: number; y: number }, targetY: number) => {
+  /** The rows that stay down while another row of the same list is lifted; found only once the lift is on screen. */
+  const ROWS_BESIDE_LIFT = '.setlist-builder-list:has(> [data-dragging="true"]) > [data-builder-row]:not([data-dragging])';
+  /**
+   * Holds a finger still on the handle of row `index`, then drags it to `targetY`. The lift is read through the settle
+   * helper inside the old window of BRIEF_HOLD_MS + 150 ms, counted on the page's clock from the page's own pointerdown.
+   */
+  const touchHoldDrag = async (index: number, targetY: number) => {
+    await s.evaluate(`(() => {
+      window.__holdPressAt = undefined;
+      addEventListener("pointerdown", () => { window.__holdPressAt = performance.now(); }, { capture: true, once: true });
+    })()`);
+    const from = await handleCenter(index);
     await touchStart(from.x, from.y);
-    await sleep(BRIEF_HOLD_MS + 150);
-    const liftedAfterHold = await isLifted();
+    const sincePress = await s.evaluate<number | null>(`window.__holdPressAt === undefined ? null : performance.now() - window.__holdPressAt`);
+    assert.ok(sincePress !== null, "the finger on the handle reached the page as a pointerdown");
+    const liftedAfterHold = await settle(s.evaluate, ROWS_BESIDE_LIFT, { capMs: Math.max(0, BRIEF_HOLD_MS + 150 - sincePress) }).then(
+      () => true,
+      (error: Error) => {
+        if (error.message.startsWith("not found:")) return false;
+        throw error;
+      },
+    );
     const steps = 10;
     for (let step = 1; step <= steps; step += 1) {
       await touchMove(from.x, from.y + ((targetY - from.y) * step) / steps);
@@ -2447,7 +2467,7 @@ try {
     }
     const liftedBeforeLift = await isLifted();
     await touchEnd();
-    await steady(BUILDER, 150);
+    await steady(BUILDER_STILL, 150);
     return { liftedAfterHold, liftedBeforeLift };
   };
   /** A y that drops the lifted row into slot `slot` (0 = top), between the middles of the rows around that slot. */
@@ -2530,7 +2550,7 @@ try {
       assert.deepEqual(await builderTitles(), titlesOf(order), `${width} px: Thumb Set opens in its stored order`);
       await watchPointers();
       await watchFetches();
-      const moved = await touchHoldDrag(await handleCenter(2), await dropYFor(0, 2));
+      const moved = await touchHoldDrag(2, await dropYFor(0, 2));
       assert.ok(moved.liftedAfterHold, `${width} px: a still ${BRIEF_HOLD_MS} ms hold on the handle lifts the row`);
       assert.ok(moved.liftedBeforeLift, `${width} px: the row stays lifted while the finger drags`);
       order = expectMove(order, 2, 0);

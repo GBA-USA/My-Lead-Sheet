@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Battery } from "./battery";
 import {
-  audioRuns,
   highLatencyOutput,
   secondsSinceHeardClick,
   setMetronomeBpm,
@@ -9,6 +8,7 @@ import {
   startMetronome,
   stopMetronome,
   unlockAudioOnTap,
+  whenAudioRuns,
 } from "./metronome-audio";
 import {
   METRONOME_MAX,
@@ -51,7 +51,8 @@ const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name
  * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. On
  * the gig stage the band runs the click, so a tap there moves and saves the defaults and never starts or stops a clock.
  * With Start with each song on, a song opens in the mode the two defaults give, once the audio clock runs; until a tap
- * lets the browser sound, it opens at off. The gig stage and a metronome with no song id never start by themselves.
+ * lets the browser sound, it waits at off, and starts when the clock turns running if it is still in view at off. The
+ * gig stage and a metronome with no song id never start by themselves.
  */
 export function useMetronome(songId: number | null, tempo: number | null, held?: { bpm: number | null; setBpm: (bpm: number | null) => void }) {
   const own = useState<number | null>(() => initialMetronomeBpm(tempo));
@@ -99,8 +100,12 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   }, [playing, songId, unset]);
 
   useEffect(() => {
-    const opening = openingMode(prefsRef.current, initialMetronomeBpm(tempo) != null && bpmRef.current != null, songId != null && !onGigStage());
-    if (opening !== "off" && modeRef.current === "off" && audioRuns()) toMode(opening);
+    const opening = () => openingMode(prefsRef.current, initialMetronomeBpm(tempo) != null && bpmRef.current != null, songId != null && !onGigStage());
+    if (opening() === "off" || modeRef.current !== "off") return;
+    return whenAudioRuns(() => {
+      const mode = opening();
+      if (mode !== "off" && modeRef.current === "off") toMode(mode);
+    });
   }, [songId]);
 
   useEffect(() => (prefs.startWithSong ? unlockAudioOnTap() : undefined), [prefs.startWithSong]);

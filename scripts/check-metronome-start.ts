@@ -886,6 +886,32 @@ if (wanted("A4", "A5")) {
       await phone.until(titled(LANTERN.title), "the song tapped first");
       await phone.reads("sound", LANTERN.tempo, "the song whose row took the first tap");
     });
+
+    const liveNav = (name: string) => `document.querySelector(".live-nav [aria-label='${name}']")`;
+    const firstTapInLive = async (at: number, from: typeof PAPER, button: string, to: typeof PAPER, prefs: string) => {
+      await phone.fresh(`#/live/${SETLIST.id}/${at}`, prefs);
+      await phone.until(`${titled(from.title)} && !!${liveNav(button)}`, `${from.title} in Live`);
+      assert.equal(await phone.has("window.__contexts.some((c) => c.state === 'running')"), false, "no running audio clock before the first tap");
+      assert.equal(await iconState(site), "off", `${from.title}, deep linked with the audio clock locked, reads off`);
+      await phone.touch(liveNav(button), button);
+      await phone.until(titled(to.title), `${to.title} after ${button}`);
+    };
+
+    await check("A5 the first tap is Live's Next: deep linked to #/live/901/0 with the switch and Sound on and the audio clock locked, the first input is a real tap on Next, with no wait for the clock, and song 2 opens at sound only with the click sounding", async () => {
+      await firstTapInLive(0, PAPER, "Next song", LANTERN, SOUND_ONLY_ON);
+      await phone.reads("sound", LANTERN.tempo, "song 2, opened by the first tap");
+    });
+
+    await check("A5 the first tap is Live's Previous: deep linked to #/live/901/1 with the switch and Sound on and the audio clock locked, the first input is a real tap on Previous, with no wait for the clock, and song 1 opens at sound only with the click sounding", async () => {
+      await firstTapInLive(1, LANTERN, "Previous song", PAPER, SOUND_ONLY_ON);
+      await phone.reads("sound", PAPER.tempo, "song 1, opened by the first tap");
+    });
+
+    await check("A5 the first tap with the switch off: deep linked to #/live/901/0 with Sound on and Start with each song off, a real tap on Next opens song 2 at off with no click and no audio clock made", async () => {
+      await firstTapInLive(0, PAPER, "Next song", LANTERN, prefsWith(true, false, false));
+      await phone.reads("off", LANTERN.tempo, "song 2 with the switch off");
+      assert.deepEqual(await phone.evaluate<string[]>("window.__contexts.map((c) => c.state)"), [], "no audio clock made with the switch off");
+    });
   } finally {
     for (const each of sites.splice(0)) await each.close();
   }

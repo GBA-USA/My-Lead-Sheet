@@ -146,6 +146,13 @@ const PILL_CONTROLS = ["Original", "My version", MORE];
 const checkedPill = () => evaluate<string>(`document.querySelector(".shell-header .version-pill [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
 const BUTTONS = `${LINE} button`;
 const ITEMS = "[role=menu] button";
+/** Opens More, reads its list, and closes it again with Escape, so the version in use is read off the screen. */
+async function moreList(): Promise<Menu> {
+  await tap(BUTTONS, MORE);
+  const [open] = await menus();
+  await key("Escape");
+  return open ?? { items: [], checked: [], disabled: [], notes: [], shortest: 0, inside: false, expanded: [] };
+}
 const CARET = "[aria-label='Scroll settings']";
 const CHOOSER_ROWS = "[role=dialog] .learn-row";
 const chooser = () =>
@@ -223,7 +230,9 @@ try {
 
     await tap(BUTTONS, MORE);
     await tap(ITEMS, "Sunday");
-    check((await checkedPill()) === "My version" && (await stored(CHAIN_BREAKER)).selected === 1 && (await menus()).length === 0, "picking Sunday chooses it, saves it and closes the list");
+    const closedAfterPick = (await menus()).length === 0;
+    const sunday = await moreList();
+    check((await checkedPill()) === "My version" && JSON.stringify(sunday.checked) === '["✓ Sunday"]' && (await stored(CHAIN_BREAKER)).selected === 1 && closedAfterPick, `picking Sunday chooses it, saves it and closes the list (ticked in More: ${sunday.checked})`);
 
     await tap(BUTTONS, "Original");
     check((await checkedPill()) === "Original" && (await stored(CHAIN_BREAKER)).selected === null, "tapping Original goes back to the even pace");
@@ -240,7 +249,8 @@ try {
     await evaluate(`document.execCommand("selectAll")`);
     await send("Input.insertText", { text: "Gig" });
     await key("Enter");
-    check((await checkedPill()) === "My version" && (await stored(CHAIN_BREAKER)).versions[0].name === "Gig", "Enter saves the new name");
+    const renamed = await moreList();
+    check((await checkedPill()) === "My version" && JSON.stringify(renamed.checked) === '["✓ Gig · learned"]' && (await stored(CHAIN_BREAKER)).versions[0].name === "Gig", `Enter saves the new name and More lists it in use (${renamed.items.join(", ")})`);
 
     await tap(BUTTONS, MORE);
     await tap(ITEMS, "Delete");

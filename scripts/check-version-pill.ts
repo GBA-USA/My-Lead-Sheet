@@ -1,5 +1,5 @@
 /**
- * Version pill: cases P1 to P13 and guards G1 and G2.
+ * Version pill: cases P1 to P14 and guards G1 and G2.
  * Drives the built app in headless Chrome at 360 px and 390 px wide using made-up ChordPro songs.
  * Set VERSION_PILL_SHOTS to a directory path to save light and dark screenshots at 360 px and 390 px.
  */
@@ -640,6 +640,14 @@ try {
     expect(hasLock && hasPill, `locked copy with versions: lock=${hasLock}, pill=${hasPill}`);
     expect((await keyReadout()) === "G major", `locked initial key is ${js(await keyReadout())}, want "G major"`);
 
+    const noTools = async (when: string) => {
+      await openMore();
+      const tools = (await menuItems()).filter((i) => i.role === "menuitem");
+      expect(tools.length === 0, `locked copy offered tools in More with ${when} in use: ${js(tools)}`);
+      await pressKey("Escape", "Escape", 27);
+    };
+    await noTools("V1");
+
     await tapRadio("Original");
     expect((await keyReadout()) === "F major", `locked Original key is ${js(await keyReadout())}, want "F major"`);
     expect((await storedRaw(VERSIONS_KEY(COPY))) === seededRaw, "switching locked copy to Original wrote to storage");
@@ -651,6 +659,13 @@ try {
     await tapMenuItem("Sunday live");
     expect((await keyReadout()) === "A major", `locked Sunday live key is ${js(await keyReadout())}, want "A major"`);
     expect((await storedRaw(VERSIONS_KEY(COPY))) === seededRaw, "picking version on locked copy wrote to storage");
+    await noTools("Sunday live");
+
+    await tapRadio("Original");
+    expect((await keyReadout()) === "F major", `locked Original after Sunday live key is ${js(await keyReadout())}, want "F major"`);
+    await tapRadio("My version");
+    expect((await keyReadout()) === "A major", `locked My version brought back ${js(await keyReadout())}, want Sunday live's "A major"`);
+    expect((await storedRaw(VERSIONS_KEY(COPY))) === seededRaw, "switching locked copy back to My version wrote to storage");
 
     await tap("Back", HEADER);
     await app.until(`location.hash === "#/songs"`, "back to songs from locked copy", 3000);
@@ -725,7 +740,7 @@ try {
   // ------------------------------------------------------------------ P10 fits
   await test("P10 fits", async () => {
     const seeded = { versions: [COPY_V1, COPY_V2, COPY_V3], selected: 1 };
-    for (const w of [360, 390]) {
+    for (const w of [360, 390, 768, 1024, 1280, 1440]) {
       await setPhone(w);
       await freshPhone(`#/song/${COPY}`, `localStorage.setItem(${js(VERSIONS_KEY(COPY))}, ${js(js(seeded))})`);
 
@@ -788,6 +803,8 @@ try {
             if (rectOverlap(lineItems[i][1], lineItems[j][1])) overlaps.push(lineItems[i][0] + "/" + lineItems[j][0]);
           }
         }
+        const textSize = document.querySelectorAll(".shell-header .text-size button").length;
+        if (textSize !== 2) return { ok: false, reason: "expected 2 text-size buttons in the header, got " + textSize };
         const others = [
           ...document.querySelectorAll(".shell-header .shell-title, .shell-header .text-size button, .sheet .sheet-name"),
         ].map((el) => [el.getAttribute("aria-label") || el.className || el.textContent.trim(), el.getBoundingClientRect()]);
@@ -822,6 +839,19 @@ try {
         `${w} px: control height under 44 px: ${js(m.heights)}`,
       );
       expect((m.pageWidth ?? 9999) <= w + 0.5, `${w} px: page scrolls sideways (${m.pageWidth})`);
+
+      await openMore();
+      const menuBox = await evaluate<{ left: number; right: number; top: number; bottom: number; shortest: number }>(`(() => {
+        const r = document.querySelector(".song-line [role=menu]").getBoundingClientRect();
+        const items = [...document.querySelectorAll(".song-line [role=menu] [role^=menuitem]")];
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, shortest: Math.min(...items.map((el) => el.getBoundingClientRect().height)) };
+      })()`);
+      expect(
+        menuBox.left >= -0.5 && menuBox.right <= w + 0.5 && menuBox.top >= -0.5 && menuBox.bottom <= 780.5,
+        `${w} px: More menu leaves the screen: ${js(menuBox)}`,
+      );
+      expect(menuBox.shortest >= 44, `${w} px: a More menu item is under 44 px tall (${menuBox.shortest})`);
+      await pressKey("Escape", "Escape", 27);
     }
 
     // Folded header hides .song-line during scroll.
@@ -881,6 +911,73 @@ try {
       expect(
         (await dialogsCount()) === 0 && afterOutside?.selected === 0 && checkedOut === "My version" && (await storedRaw(DRAFT_KEY(PORCH))) !== null && (await keyReadout()) === "A major",
         `after tap outside: dialogs=${await dialogsCount()}, selected=${js(afterOutside?.selected)}, checked=${js(checkedOut)}, key=${js(await keyReadout())}`,
+      );
+    }
+  });
+
+  // ------------------------------------------------------------------ P14 Save from Original lands on the saved version
+  await test("P14 Save from Original lands on the saved version", async () => {
+    const checkedRadio = () => evaluate<string>(`${PILL_GROUP}?.querySelector("[role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
+    const changeOnOriginal = async (versions: object[]) => {
+      await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions, selected: null }))})`);
+      expect((await keyReadout()) === "G major", `Original key is ${js(await keyReadout())}, want "G major"`);
+      await tap("Transpose up", CONTROLS);
+      await tap("Transpose up", CONTROLS);
+      expect((await keyReadout()) === "A major", `after two Transpose up the key is ${js(await keyReadout())}, want "A major"`);
+    };
+    const asked = async (how: string) => {
+      await settle(200);
+      const shown = await evaluate<boolean>(`!!${QUESTION}`);
+      expect(shown, `${how} with an unsaved change on Original did not ask first`);
+      return shown;
+    };
+
+    // Save: the change becomes the new version, and that new version is the one in use.
+    await changeOnOriginal([TIMED_V1]);
+    await tapRadio("My version");
+    if (await asked("My version")) {
+      await tap("Save", QUESTION);
+      const after = await storedJson(VERSIONS_KEY(PORCH));
+      expect(
+        after?.versions?.length === 2 && after?.versions?.[1]?.semitones === 2 && after?.selected === 1,
+        `Save from Original: want the change stored as version 1 and in use, got ${js({ names: after?.versions?.map((v: { name: string }) => v.name), selected: after?.selected })}`,
+      );
+      expect((await keyReadout()) === "A major" && (await checkedRadio()) === "My version", `after Save the sheet shows ${js(await keyReadout())}, ${js(await checkedRadio())}; want "A major", "My version"`);
+      expect((await storedRaw(DRAFT_KEY(PORCH))) === null && (await dialogsCount()) === 0, "after Save the draft or the question is still there");
+    }
+
+    // Don't save: the change goes and My version brings back V1.
+    await changeOnOriginal([TIMED_V1]);
+    await tapRadio("My version");
+    if (await asked("My version")) {
+      await tap("Don't save", QUESTION);
+      const after = await storedJson(VERSIONS_KEY(PORCH));
+      expect(after?.versions?.length === 1 && after?.selected === 0 && (await keyReadout()) === "Ab major", `after Don't save: ${js(after)}, key ${js(await keyReadout())}; want V1 in use, "Ab major"`);
+      expect((await storedRaw(DRAFT_KEY(PORCH))) === null, "after Don't save the draft is still stored");
+    }
+
+    // Tap outside: nothing moves and the change is kept for later.
+    await changeOnOriginal([TIMED_V1]);
+    await tapRadio("My version");
+    if (await asked("My version")) {
+      await tapOutsideQuestion();
+      const after = await storedJson(VERSIONS_KEY(PORCH));
+      expect(
+        after?.selected === null && after?.versions?.length === 1 && (await checkedRadio()) === "Original" && (await keyReadout()) === "A major" && (await storedRaw(DRAFT_KEY(PORCH))) !== null,
+        `after tap outside: ${js(after)}, ${js(await checkedRadio())}, key ${js(await keyReadout())}`,
+      );
+    }
+
+    // A named pick from More still lands on the version picked once the change is saved as a new one.
+    await changeOnOriginal([TIMED_V1, GIG_TAKE]);
+    await openMore();
+    await tapMenuItem("V1");
+    if (await asked("Picking V1")) {
+      await tap("Save", QUESTION);
+      const after = await storedJson(VERSIONS_KEY(PORCH));
+      expect(
+        after?.versions?.length === 3 && after?.versions?.[2]?.semitones === 2 && after?.selected === 0 && (await keyReadout()) === "Ab major",
+        `More pick V1 then Save: ${js({ names: after?.versions?.map((v: { name: string }) => v.name), selected: after?.selected })}, key ${js(await keyReadout())}; want V1 in use`,
       );
     }
   });
@@ -1018,4 +1115,4 @@ if (failures > 0) {
   console.error(`${failures} version-pill check(s) failed`);
   process.exit(1);
 }
-console.log("check:version-pill ok: P1-P13 and G1-G2 passed");
+console.log("check:version-pill ok: P1-P14 and G1-G2 passed");

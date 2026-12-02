@@ -279,6 +279,11 @@ await scenario("The take reaches the end", async () => {
   const last = after.versions[1].marks.at(-1)!;
   check(after.versions[1].bpm === 78 && last.progress === 1 && Math.abs(last.at - RUNTIME) < 0.1, `the saved take ends where the song did (${last.at.toFixed(2)} s)`);
   check(!dialog() && !drafted() && chip() === "My version", `the question closes, the draft goes and the pill shows My version (${chip()})`);
+  await tap(moreButton(), "More");
+  const ticked = menuItems().filter((el) => el.getAttribute("aria-checked") === "true").map((el) => el.textContent);
+  const listed = menuItems().filter((el) => el.getAttribute("role") === "menuitemradio").map((el) => el.textContent);
+  check(JSON.stringify(ticked) === JSON.stringify([listed[1]]) && listed[1]?.endsWith("My version") === true, `More ticks the saved take, the second version (ticked ${JSON.stringify(ticked)} of ${JSON.stringify(listed)})`);
+  await tap(moreButton(), "More");
   check(!("tempo" in after.versions[1]), `a take with no BPM entered saves one BPM, as before (${JSON.stringify(after.versions[1])})`);
 });
 

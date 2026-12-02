@@ -9,6 +9,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { iconState, METRONOME_ICON, METRONOME_SHEET, openMetronomeSettings, openMetronomeSheet, SETTINGS_AT_METRONOME, setMetronome, tapIcon } from "./metronome-page.ts";
+import { settle } from "./settle.ts";
 
 /**
  * Start with each song: a third switch in Settings' Metronome group, under Beat dot. On, every sheet (a song from My
@@ -29,6 +30,8 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const PREFS_KEY = "leadSheetsMetronome";
 const LIBRARY_KEY = "leadSheetsLibraryV2";
 const SWITCH = "Start with each song";
+/** Every layout assert on the switch row runs at each of these widths, as in check:metronome-icon. */
+const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const HELP = "Each song opens with the metronome on, the way these two switches are set.";
 const PRIVACY_PART = "whether the metronome starts with each song";
 const STATES = ["off", "sound", "dot", "both"] as const;
@@ -439,6 +442,38 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       await phone.until(`!window.__beforeReload && !!${phone.switchFor("Beat dot")}`, "Settings after a reload", 15000);
       assert.equal(await phone.switchOn(SWITCH), "true", "on after a reload");
       assert.equal(await phone.stored(), SEEDED_ON, "the stored object after a reload");
+    });
+
+    await check(`A1 the switch row at every width (${WIDTHS.join(", ")} px): the hold on the icon opens Settings with Start with each song third in the Metronome group, at least 48 px tall, its name on one line, below the panel header and inside the panel, and the panel's scroll-padding-top clears the header`, async () => {
+      try {
+        for (const pixels of WIDTHS) {
+          await phone.width(pixels);
+          await phone.fresh(`#/song/${PAPER.id}`, null);
+          await phone.until(titled(PAPER.title), `the song at ${pixels} px`);
+          await openMetronomeSettings(site);
+          const marked = await phone.evaluate<boolean>(`(() => { const row = ${phone.switchFor(SWITCH, SETTINGS_AT_METRONOME)}?.closest(".settings-line-row"); if (!row) return false; row.dataset.check = "start-row"; return true; })()`);
+          assert.ok(marked, `the Start with each song row in the hold-opened Settings at ${pixels} px`);
+          const { box } = await settle(phone.evaluate, `dialog.settings-panel [data-check="start-row"]`);
+          const at = await phone.evaluate<{ names: string[]; nameFits: boolean; headBottom: number; headHeight: number; panelTop: number; panelBottom: number; padTop: number }>(`(() => {
+            const panel = document.querySelector("dialog.settings-panel");
+            const head = panel.querySelector(".settings-panel-head").getBoundingClientRect();
+            const group = [...panel.querySelectorAll(".settings-group")].find((g) => g.querySelector("h2")?.textContent.trim() === "Metronome");
+            const names = [...group.querySelectorAll("[role=switch]")].map((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() ?? "");
+            const name = panel.querySelector('[data-check="start-row"] .settings-row-name');
+            const box = panel.getBoundingClientRect();
+            return { names, nameFits: !!name && name.scrollWidth <= name.clientWidth && name.getClientRects().length === 1, headBottom: head.bottom, headHeight: head.height, panelTop: box.top, panelBottom: box.top + panel.clientHeight, padTop: parseFloat(getComputedStyle(panel).scrollPaddingTop) || 0 };
+          })()`);
+          const where = `at ${pixels} px (${js({ row: box, ...at })})`;
+          assert.deepEqual(at.names.slice(0, 3), ["Metronome sound", "Beat dot", SWITCH], `the Metronome group's switches ${where}`);
+          assert.ok(box.height >= 48, `the row is at least 48 px tall ${where}`);
+          assert.ok(at.nameFits, `the name sits on one line ${where}`);
+          assert.ok(box.y >= at.headBottom - 0.5, `the row's top is not under the panel header ${where}`);
+          assert.ok(box.y + box.height <= at.panelBottom + 0.5, `the row's bottom is inside the panel ${where}`);
+          assert.ok(at.padTop >= at.headHeight - 0.5, `scroll-padding-top clears the panel header ${where}`);
+        }
+      } finally {
+        await phone.width(360);
+      }
     });
 
     await check("A1 a live flip applies from the next song: at 390 px with no reload, the switch turned on leaves the song in view at off and the next song opens at sound only at its tempo; turned off, the song in view keeps running and the next song opens at off", async () => {

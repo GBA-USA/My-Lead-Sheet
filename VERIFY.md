@@ -1,3 +1,26 @@
+VERDICT: PENDING (the Opus judge has not run yet)
+
+# VERIFY: p5-metronome-start, writer self-pass 3 (escalated retry session 1, head after A11)
+
+P2 | CLASS=state-machine | scripts/check-metronome-start.ts:A11 | Untested transition: band songs and gig songs both reach useMetronome with id 0, so band song to gig sheet with no stop between could carry a running sheet onto the gig stage and send the leader's count-in (gig-live.tsx:553). Checked with new case A11 (leader leading, real Worker, address set straight from a running band song to `#/gig/…/0`, then straight back to a band song). Green with no product change; mutation M13 (no reset through no song) turns it red with "into: ... sends no count-in". Traced: the gig pack loads after the route changes (gig-live.tsx:74-77) and a band song's phone read answers after it (band-setlist-view.tsx:61), so the hook sees no song in between and resets. No product code changed.
+Checked and clean: src/settings.css is needed. With the line reverted to the base, check:settings-panel prints `FAIL P9 shared phone: Metronome sound is covered where a finger would tap it at #/settings/songs` (log ...-settings-panel-no-css.log); restored, it is ok.
+
+# VERIFY: p5-metronome-start, writer self-pass 2 (escalated retry, head 08ca02f)
+
+P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A3 | Mutation M5 (drop `!onGigStage()` from mayStart) left A3 green, so pass 1's "gig stage never reaches the start (A3, M5)" was unproven. A traced M5 run showed the mutant does start the leader's sheet at `#/gig/…/0` and a count-in goes out once the leader is leading (gig-live.tsx:553), but A3 takes its count-in baseline after the leader is already on the gig sheet; and every band song has id 0 (band-setlist-view.tsx:30), so Next on the gig never re-fires the start. FIXED: a baseline before the hold on Start gig and a new named line `A3 a gig never starts by itself, from Start gig`; red under M5, ok unmutated (QUESTIONS.md, top entry). No A3 assertion changed.
+P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A10 | Band songs all reach useMetronome with id 0, which could hide a missing start or a carried tap between band songs in Live. Checked with a new case A10 (real Worker, band setlist in Live, tap to off, Next, Previous): green on the product code (the band song passes through no song while the next loads, so the hook resets); red under M12.
+
+# VERIFY: p5-metronome-start, writer self-pass 1
+
+P2 | CLASS=state-machine | src/metronome-audio.ts:unlockAudioOnTap | The tap listeners removed themselves for good once the audio clock first ran, so a phone that later suspended audio (back from the background, an iPhone interruption) had no tap to resume it and every later song opened at off until an icon tap. Seen by reading the quit path against the brief's "After a tap, the next start works". FIXED: the listeners stay while the switch is on, and a tap resumes the clock only when it is not running.
+P2 | CLASS=ui-regression | src/settings.css:.settings-panel | check:settings-panel P9 red: the taller Metronome group lets scrollIntoView (and Shift+Tab focus) put Metronome sound under the sticky panel header. Probe at 360 and 390 px hit BUTTON.icon-btn in HEADER.settings-panel-head. FIXED: scroll-padding-top on the panel's scroller (QUESTIONS.md, top entry).
+P2 | CLASS=check-drift | scripts/check-settings-panel.ts:536 | P5 deep-compares the stored metronome object, which now carries startWithSong false. FIXED by pinning the new byte in the three literals (QUESTIONS.md).
+
+Checked and clean: the gig stage never reaches the start (mayStart needs !onGigStage(); A3, mutation M5). A metronome with no song id never starts (A8, M11). The icon never reads a running state over a stopped clock: the start applies only when audioRuns() reads running (A4, M6). With the switch off, which is every phone after the update, openingMode short-circuits to off before audioRuns() runs, so no AudioContext is made at song open, no listener is added, and every other parsed field equals the base parser's (A6, check:metronome-icon P): behavior equals the base. ClickPrefs is unchanged, so the gig click question cannot write startWithSong, and setPrefs spreads the current prefs so it keeps the field. The privacy sentence has no apostrophe or quote (A7).
+
+Nits:
+P3 | CLASS=ux | src/metronome-view.tsx:101 | Loading `#/settings/song/<id>` directly, with the switch on and audio already allowed, starts that song under the Settings panel, as opening the song does. A fresh launch has audio locked, so a tap cannot reach this; left as is.
+
 VERDICT: FAIL
 P2 | CLASS=layout-width | scripts/check-ux-chords-only.ts:474 | Still open, no owner ruling given: check:ux-chords-only is red at a8576d4, which has the same product code as HEAD d947285 (self-fix1 verify-subset 20261201-055349-80724-verify-subset.log: `check:ux-chords-only 1 166s 2`, red after the retry), scrollTop 664 vs 608. X1 removed the `.song-line` from the unversioned "even" run, and the seeded "fast" run still draws the chip, so the suite is not green. QUESTIONS.md entry 2 asks the CoS to re-aim line 474 with a seeded version, or to hold the case until p3-version-pill. No owned file can fix it.
 

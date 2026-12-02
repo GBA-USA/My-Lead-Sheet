@@ -2,7 +2,7 @@ import { useId } from "react";
 import { NOTATION_LABELS, TextSizeButtons } from "./controls";
 import type { MetronomePrefs, SyncMode } from "./metronome";
 import { TRANSPOSE_LIMIT, type PersonalDefaults } from "./personal-settings-model";
-import { ChordsIcon, DotIcon, PillRow, SoundIcon, StepIcon, SwitchRow, SyncIcon } from "./settings-rows";
+import { ChordsIcon, DotIcon, PillRow, SoundIcon, StartIcon, StepIcon, SwitchRow, SyncIcon } from "./settings-rows";
 import { TEXT_SCALES } from "./storage";
 
 const CHORD_DEFAULTS = NOTATION_LABELS.filter(([notation]) => notation !== "chords");
@@ -36,6 +36,13 @@ export function YourSettings({
         <div className="settings-lines">
           <SwitchRow icon={<SoundIcon />} name="Metronome sound" help="You hear the click." checked={click.sound} onChange={(sound) => onClick({ sound })} />
           <SwitchRow icon={<DotIcon />} name="Beat dot" help="A dot flashes on the beat." checked={click.indicator} onChange={(indicator) => onClick({ indicator })} />
+          <SwitchRow
+            icon={<StartIcon />}
+            name="Start with each song"
+            help="Each song opens with the metronome on, the way these two switches are set."
+            checked={click.startWithSong}
+            onChange={(startWithSong) => onClick({ startWithSong })}
+          />
           <PillRow icon={<SyncIcon />} name="Dot sync" help="Moves the dot to match a slow speaker, like Bluetooth." value={click.syncMode} options={SYNC_MODES} onChange={(syncMode) => onClick({ syncMode })} />
         </div>
       </section>

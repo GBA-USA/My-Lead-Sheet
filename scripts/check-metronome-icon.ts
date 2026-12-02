@@ -104,7 +104,7 @@ await check("P. for 500 seeded inputs four steps come back, every Sound and Beat
     const stored: Record<string, unknown> = {};
     for (const field of FIELDS) if (random() < 0.6) stored[field] = pick(JUNK);
     const input = random() < 0.08 ? pick(JUNK) : stored;
-    assert.deepEqual(now.parseMetronomePrefs(input), base.parseMetronomePrefs(input), `input ${i}: ${js(input)} parses as on the base`);
+    assert.deepEqual(now.parseMetronomePrefs(input), { ...base.parseMetronomePrefs(input), startWithSong: false }, `input ${i}: ${js(input)} parses as on the base`);
   }
 });
 

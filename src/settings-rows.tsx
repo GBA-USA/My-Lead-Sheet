@@ -58,6 +58,9 @@ const svg = (children: ReactNode) => (
 export const SoundIcon = () => svg(<><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /></>);
 export const DotIcon = () => svg(<><circle cx="12" cy="12" r="3.5" fill="currentColor" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21" /></>);
 export const SyncIcon = () => svg(<><circle cx="7" cy="12" r="2.5" fill="currentColor" /><path d="M13 8.5a5 5 0 0 1 0 7M16 6a8.5 8.5 0 0 1 0 12" /></>);
+export const METRONOME_BODY = "M8.5 20.5h7L13.6 4.5h-3.2z";
+export const METRONOME_ARM = "M12 17l4.5-9.5";
+export const StartIcon = () => svg(<><path d={METRONOME_BODY} /><path d={METRONOME_ARM} /></>);
 export const ChordsIcon = () => svg(<><path d="M6 4v16M10 4v16M14 4v16M18 4v16M4 8h16" /><circle cx="12" cy="12" r="1.6" fill="currentColor" /><circle cx="16" cy="15.5" r="1.6" fill="currentColor" /></>);
 
 /** The − and + of the song's steppers, so every stepper in the app looks the same. */

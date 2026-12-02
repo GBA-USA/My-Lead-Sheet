@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,8 +17,8 @@ import { iconState, METRONOME_ICON, METRONOME_SHEET, openMetronomeSettings, open
  * sheet never reads a running state while the audio clock is not running. The field is `startWithSong` in the
  * `leadSheetsMetronome` object, kept for the phone.
  *
- * Cases A1 to A9 and the guard G1. A1 to A3 and A6 to A9 run in Chrome with the autoplay flag; A4 and A5 run in a
- * second Chrome with no autoplay flag, where the page gets no input but the taps the case names. Songs, setlists and
+ * Cases A1 to A11 and the guards G1 and G2. A1 to A3 and A6 to A11 run in Chrome with the autoplay flag; A4 and A5
+ * run in a second Chrome with no autoplay flag, where the page gets no input but the taps the case names. Songs, setlists and
  * bands here are made up for this check.
  */
 
@@ -88,6 +88,15 @@ await check("G1 guard: src/App.tsx has no more lines than on the base commit", (
   const now = lines(readFileSync(join(root, "src", "App.tsx"), "utf8"));
   const base = lines(atBase("src/App.tsx"));
   assert.ok(now <= base, `src/App.tsx has ${now} lines, the base ${baseCommit.slice(0, 7)} has ${base}`);
+});
+
+await check("G2 guard: the metronome glyph's body and arm paths are written once in src, in src/settings-rows.tsx, and every icon that draws them imports them", () => {
+  const glyph = ["M8.5 20.5h7L13.6 4.5h-3.2z", "M12 17l4.5-9.5"];
+  const sources = readdirSync(join(root, "src"), { recursive: true, encoding: "utf8" }).filter((file) => /\.tsx?$/.test(file));
+  for (const path of glyph) {
+    const holders = sources.filter((file) => readFileSync(join(root, "src", file), "utf8").includes(path)).map((file) => file.replaceAll("\\", "/"));
+    assert.deepEqual(holders, ["settings-rows.tsx"], `the path ${js(path)} is written in ${js(holders)}; import METRONOME_BODY and METRONOME_ARM from src/settings-rows.tsx instead`);
+  }
 });
 
 type Prefs = Record<string, unknown>;
@@ -432,6 +441,29 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       assert.equal(await phone.stored(), SEEDED_ON, "the stored object after a reload");
     });
 
+    await check("A1 a live flip applies from the next song: at 390 px with no reload, the switch turned on leaves the song in view at off and the next song opens at sound only at its tempo; turned off, the song in view keeps running and the next song opens at off", async () => {
+      await phone.width(390);
+      try {
+        await phone.fresh("#/songs", SEEDED);
+        await phone.open(`#/song/${PAPER.id}`, PAPER.title);
+        await phone.reads("off", PAPER.tempo, "switch off, song 1 opens");
+        await phone.toSettings(`#/song/${PAPER.id}`);
+        await phone.flip(SWITCH, true);
+        await phone.go(`#/song/${PAPER.id}`, titled(PAPER.title), "back on song 1");
+        await phone.reads("off", PAPER.tempo, "song 1, in view when the switch turned on");
+        await phone.open(`#/song/${LANTERN.id}`, LANTERN.title);
+        await phone.reads("sound", LANTERN.tempo, "song 2, the first song opened after the live flip on");
+        await phone.toSettings(`#/song/${LANTERN.id}`);
+        await phone.flip(SWITCH, false);
+        await phone.go(`#/song/${LANTERN.id}`, titled(LANTERN.title), "back on song 2");
+        await phone.reads("sound", LANTERN.tempo, "song 2, in view when the switch turned off");
+        await phone.open(`#/song/${PAPER.id}`, PAPER.title);
+        await phone.reads("off", PAPER.tempo, "song 1, the first song opened after the live flip off");
+      } finally {
+        await phone.width(360);
+      }
+    });
+
     let signedIn = false;
     await check("A1 the switch, account switch: account A turns it on and signs out, account B signs in, and it is still on, like Metronome sound", async () => {
       await phone.fresh("#/songs", SEEDED);
@@ -561,8 +593,9 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       assert.equal(inImport.clicks, 0, `the import preview makes no click (${js(inImport)})`);
       assert.equal(importDot, false, "and shows no beat dot");
       await phone.evaluate(`${phone.buttonIn(sheet, "Close")}?.click()`);
-      await sleep(200);
+      await phone.until(`!!${phone.buttonIn("document", "Leave")}`, "the Leave without saving ask");
       await phone.evaluate(`${phone.buttonIn("document", "Leave")}?.click()`);
+      await phone.until(`!${sheet}`, "the import sheet closed");
     });
 
     await check("A9 each song starts fresh: in Live with Sound only on, song 1 opens at sound only, a tap takes it to off, Next opens song 2 at sound only at its tempo, Previous opens song 1 at sound only again, the song with no tempo opens at off with no error, and nothing a tap did is stored", async () => {
@@ -807,6 +840,16 @@ if (wanted("A4", "A5")) {
       const read = await tapIcon(site);
       assert.equal(read, "sound", `a real tap on the icon from off reads ${js(read)}`);
       await phone.reads("sound", PAPER.tempo, "the icon tapped from off");
+    });
+
+    await check("A5 a cold launch: with the switch and Sound on and no autoplay flag, the first input the page ever gets is a real tap on a song row, and that song opens at sound only with the click sounding", async () => {
+      const row = `document.querySelector(${js(`a.song-row[href="#/song/${LANTERN.id}"]`)})`;
+      await phone.fresh("#/songs", SOUND_ONLY_ON);
+      await phone.until(`!!${row}`, "My Songs");
+      assert.deepEqual(await phone.evaluate<string[]>("window.__contexts.map((c) => c.state)"), [], "no audio clock before the first tap");
+      await phone.touch(row, LANTERN.title);
+      await phone.until(titled(LANTERN.title), "the song tapped first");
+      await phone.reads("sound", LANTERN.tempo, "the song whose row took the first tap");
     });
   } finally {
     for (const each of sites.splice(0)) await each.close();

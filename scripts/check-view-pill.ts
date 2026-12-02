@@ -598,9 +598,7 @@ if (site) {
     await check("V9 menu rows", async () => {
       await phone(360);
       await s.evaluate(`(() => {
-        if (!localStorage.getItem("leadSheetsScrollVersions.701")) {
-          localStorage.setItem("leadSheetsScrollVersions.701", ${js(js({ versions: [{ name: "Acoustic", semitones: 0, scrollPercent: 100, notation: "notes" }], selected: 0 }))});
-        }
+        localStorage.setItem("leadSheetsScrollVersions.701", ${js(js({ versions: [{ name: "Acoustic", semitones: 0, scrollPercent: 100, notation: "notes" }, { name: "Electric", semitones: 0, scrollPercent: 100, notation: "notes" }], selected: 0 }))});
       })()`);
       await openSong(701);
 
@@ -620,8 +618,8 @@ if (site) {
       await app.until(`!document.querySelector("[role=menu]")`, "More menu closes");
 
       // Version menu rows on song 701
-      await app.until(`!!document.querySelector(".shell-header button.version-chip")`, "version chip");
-      await s.evaluate(`document.querySelector(".shell-header button.version-chip").click()`);
+      await app.until(`!!document.querySelector(".shell-header button.version-more")`, "version More");
+      await s.evaluate(`document.querySelector(".shell-header button.version-more").click()`);
       await app.until(`!!document.querySelector("[role=menu]")`, "version menu opens");
       await painted();
       const versionRows = await s.evaluate<{ text: string; h: number }[]>(
@@ -812,7 +810,7 @@ if (site) {
         }
         const pill = bar.querySelector(".notes-switch");
         const pillOverflow = pill ? pill.scrollWidth > pill.clientWidth + 1 : false;
-        const chosenFolded = bar.querySelector("[role=radiogroup] [role=radio][aria-checked=true]")?.textContent?.trim() ?? "";
+        const chosenFolded = bar.querySelector(".notes-switch [role=radio][aria-checked=true]")?.textContent?.trim() ?? "";
         return { barHeight: br.height, expectedHeight, clipped, outside, overlaps, pillOverflow, chosenFolded };
       })()`);
 

@@ -1,3 +1,29 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 2 of 2): `lastVersion` ruled (b) by the cook, three P1 rulings still needed
+
+**`lastVersion` (P2, `src/song-version.ts:307`): the cook picked (b) without waiting, at b79eae5.** The self-check
+reproduced the bug by hand (phone B taps My version after a sync and gets phone A's "Learned on iPad"). Choosing (a)
+keeps the bug. Choosing (c) loses the memory on every backup pull and song save. A version has no id, and the brief
+forbids a new stored field. So `Visit.lastVersion` now holds the version as stored, and `mine` finds it again with
+`JSON.stringify`, the same identity `combineVersions` (`src/backup.ts:46`) uses to merge. If there is no match, it
+falls back to the newest version. CLAUDE.md rule 5 and the obsolete "same song by content" pattern are about sharing
+and privacy between players. This is one phone re-finding a version in one song's own list, by the identity the merge
+already defines. It is reversible. To overrule it, revert the `src/song-version.ts` half of b79eae5. The two
+check:backup cases would then go red, and they show what (a) costs.
+
+**Still needed: the three P1 rulings below (apply each re-aim patch, yes or no).** I searched again at 8:20 AM ET.
+`state/NEEDS-TERRY.md` was last written at 01:15 and `state/brief-p3-version-pill-escalate.md` at 07:17. No
+p3-version-pill entry in this file is ANSWERED. Reproduced at b79eae5, whose only src change is the `lastVersion` fix
+(tool-logs of run self-fix2_20261202-080704):
+
+| Check | Log | Result at b79eae5 |
+|---|---|---|
+| view-pill | `20261202-081625-117092-p1-view-pill.log` | 2 failed: FAIL V9 "timed out waiting for version chip at .../#/song/701", FAIL V12 "got \"My version\"" |
+| save-model | `20261202-081717-117137-p1-save-model.log` | 10 FAIL lines (12908 states), every move line "no the version chip to tap" |
+| band-settings | `20261202-081931-117168-p1-band-settings.log` | "timed out waiting for the private version on Sam's sheet at .../#/song/1", thrown at check-band-settings.ts:106 |
+
+These are the same FAIL lines as run 073305, so the `lastVersion` fix did not change them. None of the three checks
+is edited (brief line 81). The patches in `C:\Users\guard\cooks\reports\p3-version-pill-reaim-*.patch` are unchanged.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 1, fresh session 1): no new ruling, the entry below stands
 
 I searched again after the handoff and found no ruling in `referee/`, `state/brief-p3-version-pill-escalate.md`,

@@ -1,4 +1,24 @@
-# REPORT: p3-version-pill, self-fix pass 1 of 2 (stopped, waiting on three rulings)
+# REPORT: p3-version-pill, self-fix pass 2 of 2 (P2 fixed, three P1 rulings still needed)
+
+The cook report of record is `C:\Users\guard\cooks\reports\REPORT-p3-version-pill.md`. The proof is the top block of
+FIX-PROOF.txt. The questions are the top entry of QUESTIONS.md.
+
+GOAL: fix each finding of the self-check at 21355b9, case first, fail before, pass after.
+
+| Finding | What happened | Proof |
+|---|---|---|
+| P2 stale-ui `src/song-version.ts:307` | FIXED in b79eae5. `lastVersion` holds the stored version and is found again by the merge's own identity. I picked ruling (b) without waiting (QUESTIONS.md). | Two new check:backup cases. Red on the old src (`q: [backup-before-fix] exit=1`, and again this session `q: [s1-before-backup] exit=1`, "check:backup failed (2)"). Green at HEAD (`q: [head-backup] exit=0`) |
+| P1 check:view-pill | Not edited (brief line 81). Waits on a ruling | `p1-view-pill` at b79eae5: V9 and V12 FAIL, the same as run 073305 |
+| P1 check:save-model | Not edited. Waits on a ruling | `p1-save-model` at b79eae5: 10 FAIL lines, "no the version chip to tap" |
+| P1 check:band-settings:106 | Not edited. Waits on a ruling | `p1-band-settings` at b79eae5: thrown at :106, "the private version on Sam's sheet" |
+| P3 EC rows | EC-72 now names the two check:backup cases, in FIX-PROOF.txt and `reports\EDGE-CASES-rows-p3-version-pill.md`. The runner copies EC-65 to EC-72 into `cooks\EDGE-CASES.md` (outside the jail) | |
+| P3 `src/controls.tsx:91` | Pre-existing. The brief forbids the edit, so it is untouched | |
+
+Checks at HEAD b79eae5 (session 1, logs in the tool-logs of run self-fix2_20261202-080704): `q: [head-build] exit=0`,
+`q: [head-backup] exit=0`, `q: [head-version-pill] exit=0`, `q: [head-one-copy] exit=0`, `q: [head-portable] exit=0`.
+No flock on this Windows box, so check:backup ran with no other check of mine beside it.
+
+# Earlier: self-fix pass 1 of 2 (stopped, waiting on three rulings)
 
 The full cook report is `C:\Users\guard\cooks\reports\REPORT-p3-version-pill.md`. The ruling questions are at the top of QUESTIONS.md.
 

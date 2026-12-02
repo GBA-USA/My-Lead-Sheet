@@ -11,6 +11,7 @@ import { newSalt } from "../src/password.ts";
 import { appPage } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { settle, SETTLE_CAP_MS } from "./settle.ts";
 
 /**
  * Import files: a pile of text files and documents becomes a review list, one row a file, and one tap saves every
@@ -984,6 +985,7 @@ if (site) {
   const s = site;
   try {
     const app = await appPage(s);
+    const steady = (selector: string, capMs: number) => settle(s.evaluate, selector, { capMs });
     await s.send("Page.addScriptToEvaluateOnNewDocument", { source: CATALOG_STUB });
     await s.send("DOM.enable");
     const HEIGHT = 780;
@@ -1109,9 +1111,12 @@ if (site) {
       assert.ok(set, `a Title field on ${name}`);
       await sleep(150);
     };
-    const tapIn = async (expression: string, what: string) => {
+    /** Taps `expression`; when the tap opens or closes something, waits for `after` to be on screen and still. */
+    const tapIn = async (expression: string, what: string, after?: string) => {
       assert.ok(await s.evaluate<boolean>(`(() => { const el = ${expression}; if (!el || el.disabled) return false; el.click(); return true; })()`), `a ${what} to tap`);
-      await sleep(200);
+      if (after === undefined) return sleep(200);
+      await app.until(`!!document.querySelector(${js(after)})`, `${after} after ${what}`);
+      await steady(after, 200);
     };
     /** Each drawn chord row in `scope`, with the lyric column every chord glyph starts over (the measure check:chords uses). */
     const drawn = (scope: string) =>
@@ -1205,12 +1210,13 @@ if (site) {
     });
 
     await check(SCREEN_CASES.U8, async () => {
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "harbor.txt")`, "harbor.txt row");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "harbor.txt")`, "harbor.txt row", ".song-import-preview");
       await app.until(`!!document.querySelector(".song-import-preview .chart .pair")`, "the row's sheet");
+      await steady(".song-import-preview .chart", SETTLE_CAP_MS);
       const preview = await drawn(".song-import-preview");
       assert.equal(preview.length, HARBOR_ROWS.length, `four chord rows drawn (${js(preview)})`);
       assert.deepEqual(places(preview), places(HARBOR_ROWS), `the preview draws each chord over its letter in the file (${js(preview)})`);
-      await tapIn(button("Back to the list", sheet), "Back to the list");
+      await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
     });
 
     await check(SCREEN_CASES.U3, async () => {
@@ -1225,10 +1231,10 @@ if (site) {
     });
 
     await check(SCREEN_CASES.U4, async () => {
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "harbor.txt")`, "harbor.txt row");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "harbor.txt")`, "harbor.txt row", ".song-import-preview");
       await app.until(`document.querySelectorAll(".song-import-preview .chart-heading").length >= 2`, "the row's headings");
       assert.deepEqual(await app.texts(".song-import-preview .chart-heading"), ["VERSE 1", "CHORUS"], "the real sheet's headings");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", ".song-editor[role=dialog]");
       const editor = `document.querySelector(".song-editor[role=dialog]")`;
       await app.until(`!!${editor}`, "the song editor");
       const field = (label: string) => `[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
@@ -1236,7 +1242,7 @@ if (site) {
       assert.equal(await s.evaluate<string>(`${field("Key")}?.value`), "D", "the row's key");
       assert.ok((await s.evaluate<string>(`${field("Chart")}?.value`)).includes("Bells are ringing on the water"), "the row's chart");
       const before = (await library()).length;
-      await tapIn(button("Save", editor), "Save in the editor");
+      await tapIn(button("Save", editor), "Save in the editor", ".song-import[role=dialog]");
       await app.until(`!${editor} && !!${sheet} && !document.querySelector(".song-import-preview")`, "back to the list");
       const row = (await rowsOf()).find((each) => each.name === "harbor.txt");
       assert.equal(row?.mark, "Saved", "the row is saved");
@@ -1245,14 +1251,14 @@ if (site) {
       assert.equal(await s.evaluate<string>(`location.hash`), "#/songs", "the list stays, with no jump to the song");
       assert.equal(await saveLabel(), "Save 3 songs", "three left to save");
       // A row with no title opens in the editor with nothing looked up: import makes no network call.
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "willow.docx")`, "willow.docx row");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit on willow.docx");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "willow.docx")`, "willow.docx row", ".song-import-preview");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit on willow.docx", ".song-editor[role=dialog]");
       await app.until(`!!${editor}`, "the song editor on a row with no title");
       await sleep(800);
       assert.deepEqual(await s.evaluate<string[]>(`window.__catalogCalls`), [], "the editor asks the catalog nothing");
-      await tapIn(button("Cancel", editor), "Cancel in the editor");
+      await tapIn(button("Cancel", editor), "Cancel in the editor", ".song-import-preview");
       await app.until(`!${editor} && !!document.querySelector(".song-import-preview")`, "back to the row's sheet");
-      await tapIn(button("Back to the list", sheet), "Back to the list");
+      await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
       assert.equal((await rowsOf()).find((each) => each.name === "willow.docx")?.mark, "Check this", "the row is as it was");
     });
 
@@ -1311,12 +1317,14 @@ if (site) {
       await s.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
       try {
         assert.equal(await s.evaluate<string>(`fetch("/api/me?probe=" + Date.now(), { cache: "no-store" }).then(() => "online", () => "offline")`), "offline", "the network is off");
+        await s.evaluate("window.__beforeReload = true");
         await s.send("Page.reload");
-        await sleep(500);
+        await app.until("!window.__beforeReload", "the reloaded page", 500);
         for (const title of [...SAVED_THREE, "Harbor Bells"]) {
           const [song] = await songsTitled(title);
           await s.evaluate(`location.hash = "#/song/${song.id}"`);
           await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(title)} && document.querySelectorAll(".sheet .chart .chart-heading").length >= 1`, `${title} with its chart, offline`, 15000);
+          await steady(".sheet .chart", SETTLE_CAP_MS);
         }
       } finally {
         await s.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -1331,6 +1339,7 @@ if (site) {
       assert.ok(song, "Harbor Bells is saved");
       await s.evaluate(`location.hash = "#/song/${song.id}"`);
       await app.until(`!!document.querySelector(".sheet .chart .pair")`, "the saved sheet");
+      await steady(".sheet .chart", SETTLE_CAP_MS);
       assert.deepEqual(places(await drawn(".sheet")), places(HARBOR_ROWS), "the saved sheet draws each chord over its letter in the file");
     });
 
@@ -1396,9 +1405,9 @@ if (site) {
       assert.ok(builtInRow.text.includes(`You already have ${builtIn.title}.`), `the built-in song is flagged (${builtInRow.text})`);
       assert.ok(builtInRow.text.includes("Keep both") && builtInRow.text.includes("Skip"), "Keep both and Skip for a built-in song");
       assert.equal(await s.evaluate<boolean>(`!!${rowButton("built-in.txt", "Replace")}`), false, "no Replace for a built-in song");
-      await tapIn(rowButton("lanterns-new.cho", "Replace"), "Replace on lanterns-new.cho");
+      await tapIn(rowButton("lanterns-new.cho", "Replace"), "Replace on lanterns-new.cho", ".song-import-ask");
       await app.until(`(${sheet}?.textContent ?? "").includes("Replace the chart of Paper Lanterns? This can't be undone.")`, "the Replace question");
-      await tapIn(`${sheet}.querySelector(".song-import-ask .is-danger")`, "Replace in the question");
+      await tapIn(`${sheet}.querySelector(".song-import-ask .is-danger")`, "Replace in the question", ".song-import[role=dialog]");
       await app.until(`[...document.querySelectorAll(".song-import-row")].find((r) => r.textContent.includes("lanterns-new.cho"))?.dataset.mark === "saved"`, "the row saved");
       const after = await songsTitled("Paper Lanterns");
       assert.equal(after.length, 1, "still one Paper Lanterns");
@@ -1470,16 +1479,16 @@ if (site) {
       await openImport();
       await pick([write("left-one.txt", chartOf("Leftover One")), write("left-two.txt", chartOf("Leftover Two"))]);
       await allRead(2);
-      await tapIn(button("Close", sheet), "Close");
+      await tapIn(button("Close", sheet), "Close", ".song-import-ask");
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".song-import-ask").length`), 1, "one question");
       assert.ok((await s.evaluate<string>(`${sheet}.querySelector(".song-import-ask").textContent`)).includes("Leave without saving 2 songs?"), "it asks");
-      await tapIn(button("Stay", sheet), "Stay");
+      await tapIn(button("Stay", sheet), "Stay", ".song-import[role=dialog]");
       assert.equal((await rowsOf()).length, 2, "Stay keeps the rows");
       await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
-      await sleep(200);
+      await steady(".song-import-ask", 200);
       assert.ok((await s.evaluate<string>(`${sheet}?.querySelector(".song-import-ask")?.textContent ?? ""`)).includes("Leave without saving 2 songs?"), "Escape asks the same question");
       assert.equal(await s.evaluate<boolean>(`!!${sheet}`), true, "and does not close yet");
-      await tapIn(button("Leave", sheet), "Leave");
+      await tapIn(button("Leave", sheet), "Leave", ".shell-header");
       await app.until(`!${sheet}`, "the sheet closed");
       assert.equal(await songsTitled("Leftover One").then((songs) => songs.length), 0, "nothing saved");
     });
@@ -1525,7 +1534,7 @@ if (site) {
     await check(SCREEN_CASES.U14, async () => {
       await closeImport();
       await onSongs();
-      await tapIn(button("+ Add a song"), "+ Add a song");
+      await tapIn(button("+ Add a song"), "+ Add a song", ".song-editor[role=dialog]");
       await app.until(`!!${editor}`, "the new-song editor");
       await typeInto(editorField("Title"), "Half Typed Song");
       await typeInto(`${editor}.querySelector("textarea")`, "[Verse 1]\n[G]Words I typed by [C]hand\n");
@@ -1556,8 +1565,8 @@ if (site) {
       await openImport();
       await pick([write("have-it-again.txt", chartOf("Pebble Have It").replace("Pebbles", "Cobbles")), write("not-yet.txt", chartOf("Pebble Not Yet"))]);
       await allRead(2);
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "have-it-again.txt")`, "the have-it-again.txt row");
-      await tapIn(button("Edit", sheet), "Edit");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "have-it-again.txt")`, "the have-it-again.txt row", ".song-import-preview");
+      await tapIn(button("Edit", sheet), "Edit", ".song-editor[role=dialog]");
       await app.until(`!!${editor}`, "the editor on the row");
       await tapIn(button("Save", editor), "Save in the editor");
       await app.until(`(${editor}?.textContent ?? "").includes("You already have")`, "the editor's You already have line", 4000);
@@ -1570,30 +1579,30 @@ if (site) {
       assert.equal(asked.sheet, true, `the sheet stays after Open (${js(asked)})`);
       assert.ok(asked.question.includes("Leave without saving 2 songs?"), `it asks first (${js(asked)})`);
       assert.equal(asked.editor, false, "the row's editor makes way for the question");
-      await tapIn(button("Stay", sheet), "Stay");
-      if (await s.evaluate<boolean>(`!!${button("Back to the list", sheet)}`)) await tapIn(button("Back to the list", sheet), "Back to the list");
+      await tapIn(button("Stay", sheet), "Stay", ".song-import[role=dialog]");
+      if (await s.evaluate<boolean>(`!!${button("Back to the list", sheet)}`)) await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
       assert.deepEqual(
         (await rowsOf()).map((row) => row.name),
         ["have-it-again.txt", "not-yet.txt"],
         "Stay keeps both rows",
       );
-      await tapIn(button("Close", sheet), "Close");
-      await tapIn(button("Leave", sheet), "Leave");
+      await tapIn(button("Close", sheet), "Close", ".song-import-ask");
+      await tapIn(button("Leave", sheet), "Leave", ".shell-header");
       await app.until(`!${sheet}`, "the sheet closed by Leave");
       await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === "Pebble Have It"`, "the song Open asked for");
       assert.equal((await songsTitled("Pebble Not Yet")).length, 0, "nothing saved by leaving");
 
       // The phone's back, to the page before My Songs.
       await s.evaluate(`location.hash = "#/setlists"`);
-      await sleep(300);
+      await steady('input[aria-label="Search setlists"]', 300);
       await openImport();
       await pick([write("back-one.txt", chartOf("Pebble Back One"))]);
       await allRead(1);
       await s.evaluate(`history.back()`);
       await app.until(`location.hash === "#/setlists"`, "the page before My Songs");
-      await sleep(400);
+      await steady(".song-import-ask", 400);
       assert.ok((await s.evaluate<string>(`${sheet}?.querySelector(".song-import-ask")?.textContent ?? ""`)).includes("Leave without saving 1 song?"), "back asks first");
-      await tapIn(button("Stay", sheet), "Stay");
+      await tapIn(button("Stay", sheet), "Stay", ".song-import[role=dialog]");
       assert.deepEqual(
         (await rowsOf()).map((row) => row.name),
         ["back-one.txt"],
@@ -1620,8 +1629,8 @@ if (site) {
       await openImport();
       await pick([write("timed.txt", chartOf(title))]);
       await allRead(1);
-      await tapIn(rowButton("timed.txt", "Replace"), "Replace on timed.txt");
-      await tapIn(`${sheet}.querySelector(".song-import-ask .is-danger")`, "Replace in the question");
+      await tapIn(rowButton("timed.txt", "Replace"), "Replace on timed.txt", ".song-import-ask");
+      await tapIn(`${sheet}.querySelector(".song-import-ask .is-danger")`, "Replace in the question", ".song-import[role=dialog]");
       await app.until(`document.querySelector(".song-import-row")?.dataset.mark === "saved"`, "the row saved");
       const after = (await library()).find((song) => song.id === id) as (Song & { officialRuntimeSec: number | null }) | undefined;
       await closeImport();
@@ -1638,14 +1647,14 @@ if (site) {
       await openImport();
       await pick([write(name, "Pebble Words Chords\nby The Made Up Band\n\n[Verse 1]\nPebbles tumble down the creek\nOver moss and over stone\n")]);
       await allRead(1);
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === ${js(name)})`, `the ${name} row`);
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === ${js(name)})`, `the ${name} row`, ".song-import-preview");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", ".song-editor[role=dialog]");
       const editor = `document.querySelector(".song-editor[role=dialog]")`;
       await app.until(`!!${editor}`, "the song editor");
       const field = (label: string) => `[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
       assert.equal(await s.evaluate<string>(`${field("Key")}?.value`), "C", "the editor's key");
       assert.equal(await s.evaluate<string>(`${field("Time signature")}?.value`), "4/4", "the editor's time");
-      await tapIn(button("Save", editor), "Save in the editor");
+      await tapIn(button("Save", editor), "Save in the editor", ".song-import[role=dialog]");
       await app.until(`!${editor} && document.querySelector(".song-import-row")?.dataset.mark === "saved"`, "the row saved");
       await closeImport();
       const [saved] = await songsTitled("Pebble Words");
@@ -1660,10 +1669,10 @@ if (site) {
       await allRead(1);
       assert.ok((await rowsOf())[0].text.includes("Chords may sit over the wrong word."), "the fonts reason");
       const shown = async () => {
-        await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === ${js(name)})`, `the ${name} row`);
+        await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === ${js(name)})`, `the ${name} row`, ".song-import-preview");
         await app.until(`!!document.querySelector(".song-import-preview .chart .pair")`, "the row's sheet");
         const text = await pairsIn(".song-import-preview");
-        await tapIn(button("Back to the list", sheet), "Back to the list");
+        await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
         return text;
       };
       const first = await shown();
@@ -1888,17 +1897,17 @@ if (site) {
       assert.ok((await rowsOf()).find((row) => row.name === "IMG_2041.txt")?.text.includes("Add a title"), "the row with no title says Add a title");
       await setTitle("river-notes.cho", "Lantern Song Live");
       assert.equal(await titleOf("river-notes.cho"), "Lantern Song Live", "the player edits a row's title");
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "river-notes.cho")`, "river-notes.cho row");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "river-notes.cho")`, "river-notes.cho row", ".song-import-preview");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", ".song-editor[role=dialog]");
       const editor = `document.querySelector(".song-editor[role=dialog]")`;
       await app.until(`!!${editor}`, "the song editor");
       assert.equal(await s.evaluate<string>(`[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Title")?.control?.value`), "Lantern Song Live", "Edit opens on the title the player typed");
-      await tapIn(button("Save", editor), "Save in the editor");
+      await tapIn(button("Save", editor), "Save in the editor", ".song-import[role=dialog]");
       await app.until(`!${editor} && !!${sheet} && !document.querySelector(".song-import-preview")`, "back to the list");
-      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "b2_labels.txt")`, "b2_labels.txt row");
+      await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "b2_labels.txt")`, "b2_labels.txt row", ".song-import-preview");
       await app.until(`document.querySelectorAll(".song-import-preview .chart-heading").length >= 1`, "the B2 row's sheet");
       assert.deepEqual(await app.texts(".song-import-preview .chart-heading"), ["VERSE 1", "VERSE 2", "CHORUS"], "the B2 row's sheet shows its real sections, with no 2 heading");
-      await tapIn(button("Back to the list", sheet), "Back to the list");
+      await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
       assert.equal(await saveLabel(), "Save 4 songs", "four rows left with a title");
       await tapIn(button("Save 4 songs", sheet), "Save 4 songs");
       await app.until(`(${sheet}?.querySelector(".song-import-done")?.textContent ?? "").includes("4 songs saved")`, "4 songs saved");

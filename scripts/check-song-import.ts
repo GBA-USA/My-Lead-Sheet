@@ -1243,6 +1243,7 @@ if (site) {
       assert.ok((await s.evaluate<string>(`${field("Chart")}?.value`)).includes("Bells are ringing on the water"), "the row's chart");
       const before = (await library()).length;
       await tapIn(button("Save", editor), "Save in the editor", ".song-import[role=dialog]");
+      await sleep(200);
       await app.until(`!${editor} && !!${sheet} && !document.querySelector(".song-import-preview")`, "back to the list");
       const row = (await rowsOf()).find((each) => each.name === "harbor.txt");
       assert.equal(row?.mark, "Saved", "the row is saved");

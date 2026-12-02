@@ -1512,6 +1512,7 @@ try {
       await resetWrites();
       await openBuilderFor("Drag Trio");
       await closeBuilder();
+      await sleep(100);
       const openCloseWrites = await writes();
       assert.equal(openCloseWrites, 0, `opening and closing builder writes 0 times (got ${openCloseWrites})`);
 
@@ -1527,6 +1528,7 @@ try {
       await resetWrites();
       const r0 = await rowCenter(0);
       await holdAndDrag(0, r0.y, { holdMs: 600 });
+      await sleep(150);
       const sameWrites = await writes();
       assert.equal(sameWrites, 0, `dropping back in the same place writes 0 times (got ${sameWrites})`);
 

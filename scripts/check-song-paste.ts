@@ -9,6 +9,7 @@ import { build } from "esbuild";
 import { appPage } from "./app-page.ts";
 import { chordAnchors, lyricWords, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { settle, SETTLE_CAP_MS } from "./settle.ts";
 
 /**
  * Smart paste: a chart copied from the web becomes the chart text `parseSheet` reads, with the facts it found and a
@@ -1360,6 +1361,7 @@ try {
 
 if (site) {
   const s = site;
+  const steady = (selector: string, capMs: number) => settle(s.evaluate, selector, { capMs });
   try {
     const app = await appPage(s);
     await s.send("Page.addScriptToEvaluateOnNewDocument", { source: CATALOG_STUB });
@@ -1495,6 +1497,7 @@ if (site) {
       await tap("Save");
       await app.until(`/^#\\/song\\/\\d+/.test(location.hash) && !document.querySelector(".song-editor")`, "the saved song's page");
       await app.until(`!!document.querySelector(".sheet .chart .pair")`, "the saved sheet's chart");
+      await steady(".sheet .chart", SETTLE_CAP_MS);
       const sheet = await drawn(".sheet");
       assert.deepEqual(places(sheet), want, `the saved sheet draws each chord over its pasted letter (${js(sheet)})`);
     });
@@ -1564,6 +1567,7 @@ if (site) {
       await app.until(`/^#\\/song\\/\\d+/.test(location.hash) && !document.querySelector(".song-editor")`, "the saved song's page");
       const shows = async (where: string) => {
         await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === "Paper Boats Live" && !!document.querySelector(".sheet .chart .pair")`, `the sheet ${where}`, 15000);
+        await steady(".sheet .chart", 500);
         assert.deepEqual(await app.texts(".sheet .chart-heading"), ["VERSE 1", "CHORUS"], `${where}: the headings`);
         assert.ok((await app.text(".sheet")).includes("Capo 2 for guitar"), `${where}: the capo note`);
         assert.deepEqual(places(await drawn(".sheet")), places(pastedPairs(LIVE)), `${where}: each chord over the word it was pasted over`);
@@ -1576,8 +1580,9 @@ if (site) {
       await s.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
       try {
         assert.equal(await s.evaluate<string>(`fetch("/api/me?probe=" + Date.now(), { cache: "no-store" }).then(() => "online", () => "offline")`), "offline", "the network is off");
+        await s.evaluate("window.__beforeReload = true");
         await s.send("Page.reload");
-        await sleep(500);
+        await app.until("!window.__beforeReload", "the reloaded page", 500);
         await shows("after a reload with the network off");
       } finally {
         await s.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -1791,14 +1796,14 @@ if (site) {
       await openNew();
       await fill("Title", "Scroll To The Preview");
       await s.evaluate(`${backdrop}.scrollTop = 0`);
-      await sleep(100);
+      await steady(".song-editor-preview", 100);
       assert.equal(await s.evaluate<boolean>(onScreen(previewBox)), false, "the preview starts below the screen");
       await pasteTap(CAPO_CHART);
       await app.until(`!!${button("Show guitar shapes")}`, "the capo switch");
       await app.until(onScreen(previewBox), "the preview scrolled into view after the paste");
       for (const label of ["Show guitar shapes", "Use it as pasted"]) {
         await s.evaluate(`${button(label)}.scrollIntoView({ block: "center" })`);
-        await sleep(150);
+        await steady(".song-editor-paste", 150);
         assert.ok(await s.evaluate<boolean>(onScreen(pasteBox)), `the paste controls are on screen before ${label}`);
         await tap(label);
         await sleep(300);
@@ -1876,12 +1881,12 @@ if (site) {
       const box = await s.evaluate<{ h: number; line: number }>(`(() => { const b = ${fold}; return { h: b.getBoundingClientRect().height, line: parseFloat(getComputedStyle(b).lineHeight) || 24 }; })()`);
       assert.ok(box.h < 44 + box.line, `the folded summary is one line (${box.h} px tall)`);
       await s.evaluate(`${fold}.click()`);
-      await sleep(150);
+      await steady(".song-editor-fields", 150);
       assert.equal(await foldOpen(), true, "a tap opens the details");
       assert.ok(await onPage(field("Title")), "and shows the Title field");
       assert.equal(await value("Title"), "Lantern Road", "with the title still in it");
       await s.evaluate(`${fold}.click()`);
-      await sleep(150);
+      await steady(".song-editor-fold", 150);
       assert.equal(await foldOpen(), false, "and a second tap folds them again");
     });
 
@@ -2116,6 +2121,7 @@ if (site) {
       await openNew();
       await pasteBy("Paste a sheet", fixture("tiny-dancer-ug-phone.txt"));
       const shows = async (scope: string, when: string) => {
+        await steady(`${scope} .chart`, SETTLE_CAP_MS);
         const all = await drawnSections(scope);
         assert.deepEqual(all.map((section) => section.heading.toUpperCase()), ["VERSE 1", "VERSE 2", "PRE-CHORUS", "CHORUS"], `${when}: the four sections (${js(all.map((section) => section.heading))})`);
         assert.deepEqual(all[0].lines.slice(0, 3), ["Blue jean baby,", "L.A. lady,", "seamstress for the band"], `${when}: the first lyric lines whole (${js(all[0].lines.slice(0, 6))})`);
@@ -2373,7 +2379,7 @@ if (site) {
           await fill("Chart", VERSE);
           await pasteTap(pasted);
           await app.until(`${editor}.textContent.includes("Paste your sheet into the box.")`, `${what}: the words`);
-          await sleep(300);
+          await steady(".song-editor-text", 300);
           const got = await place();
           assert.ok(got.focused, `${what}: the cursor is in the chart box`);
           assert.ok(got.boxOn, `${what}: the chart box is on screen`);
@@ -2386,7 +2392,7 @@ if (site) {
           assert.ok(box.startsWith(VERSE), `${what}: the chart the box held stays first (${js(box.slice(0, 80))})`);
           assert.ok(box.includes("Rain on the window pane") && !box.includes("Tuning:") && !box.includes("e|"), `${what}: the sheet comes after it, cleaned (${js(box)})`);
           assert.equal(await value("BPM"), "120", `${what}: and its facts fill the fields`);
-          await sleep(200);
+          await steady(".song-editor-text", 200);
           assert.ok(!(await editorText()).includes("Paste your sheet into the box."), `${what}: the words go once the paste is taken`);
           assert.equal((await place()).marked, false, `${what}: and the box is no longer marked`);
           assert.equal(await keyboard("Rain on the window pane"), false, `${what}: a later paste into the box that has text is left to the box`);
@@ -2467,12 +2473,12 @@ if (site) {
             await openNew();
             if (held === "a chart in the box") await fill("Chart", VERSE);
             await s.evaluate(`${field("Chart")}.scrollIntoView({ block: "center" })`);
-            await sleep(200);
+            await steady(".song-editor-text", 200);
             const before = await ring();
             assert.ok(before.accent < before.edge / 10, `${what}: no accent ring before the tap (${before.accent} accent pixels)`);
             await pasteTap(pasted);
             await app.until(`${editor}.textContent.includes("Paste your sheet into the box.")`, `${what}: the words`);
-            await sleep(300);
+            await steady(".song-editor-text", 300);
             assert.equal(await s.evaluate<boolean>(`document.activeElement === ${field("Chart")}`), true, `${what}: the cursor is in the chart box`);
             const after = await ring();
             assert.ok(after.accent >= after.edge, `${what}: a screenshot shows an accent ring round the chart box (${after.accent} accent pixels on an edge of ${after.edge})`);
@@ -2480,7 +2486,7 @@ if (site) {
             await app.until(`${field("Chart")}.value.includes("CHORUS")`, `${what}: the cleaned sheet in the box`);
             // The taken paste brings the preview into view, which can take the box off screen; a screenshot must see it.
             await s.evaluate(`${field("Chart")}.scrollIntoView({ block: "center" })`);
-            await sleep(300);
+            await steady(".song-editor-text", 300);
             const gone = await ring();
             assert.ok(gone.accent < gone.edge / 10, `${what}: the ring goes once the paste is taken (${gone.accent} accent pixels)`);
           }

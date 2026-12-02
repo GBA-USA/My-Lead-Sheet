@@ -10,8 +10,9 @@ import { newSalt, passwordKey } from "../src/password.ts";
 import type { ChordProStoredSong } from "../src/storage.ts";
 import type { Library, LibraryFile, Song, SongRef } from "../src/types.ts";
 import { Phone, TEST_ORIGIN, startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
+import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { settle, SETTLE_CAP_MS } from "./settle.ts";
 
 /**
  * Setlist builder (Plan 6, cook 2): cases B1 to B19 at 360 px wide, real touch events,
@@ -393,6 +394,12 @@ try {
 
 try {
   const s = site;
+  const steady = (selector: string, capMs: number) => settle(s.evaluate, selector, { capMs });
+  const BUILDER = ".setlist-builder[role=dialog]";
+  /** A builder part that is not a row and holds none, so a dropped row's 160 ms put-down transition does not hold its wait. */
+  const BUILDER_STILL = ".setlist-builder[role=dialog] .setlist-builder-name-wrap";
+  const SETLISTS = "section.setlist";
+  const ROW = ".setlist-builder [data-builder-row]";
   const origin = s.origin.replace("127.0.0.1", "localhost");
   const app = await appPage(s);
   await s.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -419,7 +426,7 @@ try {
   const goSetlists = async () => {
     await s.evaluate(`location.hash = "#/setlists"`);
     await app.until(`location.hash === "#/setlists" && document.querySelectorAll("section.setlist").length > 0`, "Setlists screen");
-    await settle(100);
+    await steady(SETLISTS, 100);
   };
 
   const reloadSetlists = async () => {
@@ -428,7 +435,7 @@ try {
     await app.library();
     await phone360();
     await app.until(`location.hash === "#/setlists" && document.querySelectorAll("section.setlist").length > 0`, "Setlists screen after reload");
-    await settle(150);
+    await steady(SETLISTS, 150);
   };
 
   const seedOwnData = async (extraSetlists: { id: number; name: string; songIds: number[]; copy?: { id: string; canSendOn: boolean; from?: { name: string } } }[]) => {
@@ -465,13 +472,13 @@ try {
     })()`);
     assert.ok(clicked, `setlist name ${js(name)} is not a tappable button`);
     await app.until(`!!document.querySelector(".setlist-builder[role=dialog]")`, `builder dialog for ${name}`);
-    await settle(100);
+    await steady(BUILDER, 100);
   };
 
   const closeBuilder = async () => {
     await s.evaluate(`document.querySelector('.setlist-builder [aria-label="Close"]')?.click()`);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "builder closes");
-    await settle(100);
+    await steady(SETLISTS, 100);
   };
 
   const builderTitles = () =>
@@ -491,10 +498,11 @@ try {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${js(value)});
       el.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
-    await settle(50);
+    await sleep(50);
   };
 
   const rowCenter = async (index: number) => {
+    await steady(BUILDER, SETTLE_CAP_MS);
     const box = await s.evaluate<{ x: number; y: number; top: number; bottom: number; height: number } | null>(`(() => {
       const rows = [...document.querySelectorAll(".setlist-builder [data-builder-row]")];
       const el = rows[${index}];
@@ -531,10 +539,10 @@ try {
     if (options.shotWhileDragging) await shoot(options.shotWhileDragging);
     if (options.cancelWithEscape) {
       await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
-      await settle(120);
+      await sleep(120);
     }
     await touchEnd();
-    await settle(150);
+    await steady(BUILDER_STILL, 150);
   };
 
   // Navigate to app and seed our test songs + setlists (signed out initially)
@@ -583,7 +591,7 @@ try {
       el.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
     await s.send("Input.insertText", { text: sixtyOne });
-    await settle(50);
+    await sleep(50);
     const typedLen = await s.evaluate<number>(`document.querySelector('.setlist-builder input[aria-label="Setlist name"]').value.length`);
     assert.ok(typedLen <= 60, `input caps at 60 characters (got ${typedLen})`);
 
@@ -616,14 +624,14 @@ try {
     // Escape closes it and restores focus to the setlist name button
     await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "Escape closes builder");
-    await settle(80);
+    await steady(SETLISTS, 80);
     const focusAfterEsc = await s.evaluate<string>(`document.activeElement?.textContent?.trim() ?? ""`);
     assert.equal(focusAfterEsc, "Drag Trio", `focus returned to tapped name after Escape (got ${js(focusAfterEsc)})`);
 
     // Reopen and close with Close button; focus returns again
     await openBuilderFor("Drag Trio");
     await closeBuilder();
-    await settle(80);
+    await steady(SETLISTS, 80);
     const focusAfterClose = await s.evaluate<string>(`document.activeElement?.textContent?.trim() ?? ""`);
     assert.equal(focusAfterClose, "Drag Trio", `focus returned to tapped name after Close (got ${js(focusAfterClose)})`);
   });
@@ -678,10 +686,11 @@ try {
         assert.deepEqual(held.durations, order.map(() => "0s"), "every row has no transition while one is held");
       } finally {
         await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
-        await settle(120);
+        await sleep(120);
         await touchEnd();
-        await settle(150);
+        await steady(BUILDER_STILL, 150);
       }
+      await sleep(150); // EC-63: hold the old absence window after Escape, so a builder that closes itself just after is caught
       assert.deepEqual(await builderTitles(), order, "Escape put the held song back");
       await closeBuilder();
     } finally {
@@ -709,14 +718,15 @@ try {
       await sleep(14);
     }
     await touchEnd();
-    await settle(250);
+    await steady(ROW, 250);
+    await sleep(250);
     const scrollTop = await s.evaluate<number>(`document.querySelector(".setlist-builder-list")?.scrollTop ?? 0`);
     assert.ok(scrollTop > 0, `quick upward swipe scrolled list (scrollTop=${scrollTop})`);
     assert.deepEqual(await builderTitles(), initialOrder, "order unchanged after quick swipe");
 
     // Reset scroll to top for second sub-case
     await s.evaluate(`document.querySelector(".setlist-builder-list").scrollTop = 0`);
-    await settle(100);
+    await steady(ROW, 100);
 
     // 2. Touch moving 12 px in its first 200 ms and then held does NOT lift the row
     const r1 = await rowCenter(1);
@@ -728,7 +738,8 @@ try {
     assert.equal(lifted, false, "moving 12 px in first 200 ms then holding does not lift the row");
     await touchMove(r1.x, r1.y - 120);
     await touchEnd();
-    await settle(150);
+    await steady(ROW, 150);
+    await sleep(150);
     assert.deepEqual(await builderTitles(), initialOrder, "order unchanged after 12 px move + hold");
     await closeBuilder();
   });
@@ -746,7 +757,7 @@ try {
       handle.focus();
       handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
     })()`);
-    await settle(150);
+    await steady(BUILDER, 150);
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Evening Ferry", "Copper Kettle"], "ArrowDown moved first song down one place");
 
     // Verify saved after reload
@@ -757,6 +768,7 @@ try {
     await openBuilderFor("Drag Trio");
     const first = await rowCenter(0);
     await holdAndDrag(2, first.top - 10, { holdMs: 600, cancelWithEscape: true });
+    await sleep(150); // EC-63: hold the old absence window after Escape, so a builder that closes itself just after is caught
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "builder stays open after Escape cancels drag");
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Evening Ferry", "Copper Kettle"], "Escape during drag restores original order");
     await closeBuilder();
@@ -781,16 +793,16 @@ try {
 
     // Search narrows My Songs; tick Windmill Waltz first, then Morning Freight (in that order!)
     await setInputValue('.setlist-picker input[type="search"]', "Windmill");
-    await settle(100);
+    await sleep(100);
     const narrowed = await s.evaluate<string[]>(`[...document.querySelectorAll(".setlist-picker-row .song-title")].map((el) => el.textContent.trim())`);
     assert.deepEqual(narrowed, ["Windmill Waltz"], "typing narrows picker to Windmill Waltz");
     await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
-    await settle(60);
+    await sleep(60);
 
     await setInputValue('.setlist-picker input[type="search"]', "Morning Freight");
-    await settle(100);
+    await sleep(100);
     await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
-    await settle(60);
+    await sleep(60);
 
     // Tap Add twice quickly -> adds each song ONCE in the order ticked
     await s.evaluate(`(() => {
@@ -800,7 +812,7 @@ try {
       btn.click();
     })()`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes after Add");
-    await settle(150);
+    await steady(BUILDER, 150);
 
     assert.deepEqual(
       await builderTitles(),
@@ -824,7 +836,7 @@ try {
     await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
     await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens");
     await setInputValue('.setlist-picker input[type="search"]', "Same Horizon");
-    await settle(100);
+    await sleep(100);
 
     const rows = await s.evaluate<{ disabled: boolean; already: boolean }[]>(`[...document.querySelectorAll(".setlist-picker-row")].map((el) => ({
       disabled: !!el.querySelector('input[type="checkbox"]')?.disabled,
@@ -834,10 +846,10 @@ try {
     assert.deepEqual(rows.map((r) => r.disabled).sort(), [false, true], "one is already in and disabled, the second can be ticked");
 
     await s.evaluate(`[...document.querySelectorAll('.setlist-picker-row input[type="checkbox"]')].find((b) => !b.disabled).click()`);
-    await settle(60);
+    await sleep(60);
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
-    await settle(120);
+    await steady(BUILDER, 120);
     assert.deepEqual(await builderTitles(), ["Same Horizon", "Same Horizon"], "both songs with same title are now in setlist");
     await closeBuilder();
 
@@ -851,7 +863,7 @@ try {
     await openBuilderFor("Remove One");
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Copper Kettle", "Evening Ferry"]);
     await s.evaluate(`document.querySelectorAll(".setlist-builder [data-builder-row] .setlist-builder-remove")[1].click()`);
-    await settle(150);
+    await steady(BUILDER, 150);
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Evening Ferry"], "Copper Kettle removed immediately in builder");
     await closeBuilder();
 
@@ -867,7 +879,7 @@ try {
     // Clearing box keeps old name and shows words
     await setInputValue('.setlist-builder input[aria-label="Setlist name"]', "");
     await s.evaluate(`document.querySelector('.setlist-builder input[aria-label="Setlist name"]').blur()`);
-    await settle(100);
+    await sleep(100);
     const alertText = await app.text(".setlist-builder [role=alert]");
     assert.ok(alertText.trim().length > 0, `clearing name box shows words (${js(alertText)})`);
     assert.ok((await readStoredLibrary()).setlists.some((entry) => entry.id === 904 && entry.name === "Remove One"), "old name kept when box cleared");
@@ -875,7 +887,7 @@ try {
     // Changing name and leaving box saves new name
     await setInputValue('.setlist-builder input[aria-label="Setlist name"]', "Renamed Porch");
     await s.evaluate(`document.querySelector('.setlist-builder input[aria-label="Setlist name"]').blur()`);
-    await settle(150);
+    await sleep(150);
     await closeBuilder();
 
     await reloadSetlists();
@@ -885,13 +897,14 @@ try {
   });
 
   const nameBox = '.setlist-builder input[aria-label="Setlist name"]';
-  const tapAt = async (x: number, y: number) => {
+  const tapAt = async (x: number, y: number, after: string) => {
     await touchStart(x, y);
     await sleep(40);
     await touchEnd();
-    await settle(150);
+    await steady(after, 150);
   };
   const centerOf = async (selector: string) => {
+    await steady(selector, SETTLE_CAP_MS);
     const spot = await s.evaluate<{ x: number; y: number } | null>(`(() => {
       const el = document.querySelector(${js(selector)});
       if (!el) return null;
@@ -901,10 +914,10 @@ try {
     assert.ok(spot, `${selector} is on screen`);
     return spot;
   };
-  const pressEscape = async () => {
+  const pressEscape = async (after: string) => {
     await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
     await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
-    await settle(150);
+    await steady(after, 150);
   };
   const storedSetlist = async (id: number) => (await readStoredLibrary()).setlists.find((entry) => entry.id === id);
 
@@ -921,7 +934,7 @@ try {
         how: "a tap on the backdrop",
         close: async () => {
           const spot = await backdropSpot();
-          await tapAt(spot.x, spot.y);
+          await tapAt(spot.x, spot.y, SETLISTS);
         },
       },
       {
@@ -930,15 +943,15 @@ try {
           const spot = await backdropSpot();
           await s.send("Input.dispatchMouseEvent", { type: "mousePressed", x: spot.x, y: spot.y, button: "left", clickCount: 1 });
           await s.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: spot.x, y: spot.y, button: "left", clickCount: 1 });
-          await settle(150);
+          await steady(SETLISTS, 150);
         },
       },
-      { how: "Escape", close: pressEscape },
+      { how: "Escape", close: () => pressEscape(SETLISTS) },
       {
         how: "a tap on Close",
         close: async () => {
           const spot = await centerOf('.setlist-builder [aria-label="Close"]');
-          await tapAt(spot.x, spot.y);
+          await tapAt(spot.x, spot.y, SETLISTS);
         },
       },
     ];
@@ -950,11 +963,12 @@ try {
         el.setSelectionRange(el.value.length, el.value.length);
       })()`);
       await s.send("Input.insertText", { text: " Draft" });
-      await settle(60);
+      await sleep(60);
       assert.equal(await s.evaluate<string>(`document.querySelector(${js(nameBox)}).value`), "Twin Check Draft", `a new name is typed before ${way.how}`);
       await way.close();
       await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, `${way.how} closes the builder`);
-      await settle(100);
+      await steady(SETLISTS, 100);
+      await sleep(250);
       assert.equal((await storedSetlist(903))?.name, "Twin Check", `${way.how} in the middle of a rename keeps the stored name`);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector('section.setlist[aria-label="Twin Check"]')`), true, `${way.how}: the Setlists screen keeps the old name`);
     }
@@ -974,32 +988,35 @@ try {
         await app.until(`!!document.querySelector(".setlist-picker")`, "the picker opens");
       }
       await setInputValue('.setlist-picker input[type="search"]', "Lantern Road");
-      await settle(80);
+      await sleep(80);
       assert.equal(await s.evaluate<boolean>(`${pickerBox}.checked`), false, "Lantern Road starts unticked");
       await s.evaluate(`${pickerBox}.click()`);
-      await settle(50);
+      await sleep(50);
       assert.equal(await s.evaluate<boolean>(`${pickerBox}.checked`), true, "Lantern Road is ticked");
     };
 
     await openBuilderFor("Twin Check");
     await tickLantern();
     const back = await centerOf('.setlist-builder [aria-label="Back"]');
-    await tapAt(back.x, back.y);
+    await tapAt(back.x, back.y, BUILDER);
     await app.until(`!document.querySelector(".setlist-picker")`, "Back closes the picker");
+    await sleep(150);
     assert.deepEqual(await builderTitles(), ["Same Horizon", "Same Horizon"], "Back adds nothing on screen");
     assert.deepEqual((await storedSetlist(903))?.songRefs, before, "Back adds nothing stored");
 
     await tickLantern();
-    await pressEscape();
+    await pressEscape(BUILDER);
     await app.until(`!document.querySelector(".setlist-picker")`, "Escape closes the picker");
+    await sleep(150);
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "Escape on the picker leaves the builder open");
     assert.deepEqual(await builderTitles(), ["Same Horizon", "Same Horizon"], "Escape adds nothing on screen");
     assert.deepEqual((await storedSetlist(903))?.songRefs, before, "Escape adds nothing stored");
 
     await tickLantern();
     const close = await centerOf('.setlist-builder [aria-label="Close"]');
-    await tapAt(close.x, close.y);
+    await tapAt(close.x, close.y, SETLISTS);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "Close shuts the builder from the picker");
+    await sleep(150);
     assert.deepEqual((await storedSetlist(903))?.songRefs, before, "Close from the picker adds nothing stored");
 
     await reloadSetlists();
@@ -1031,7 +1048,7 @@ try {
     assert.deepEqual((await storedSetlist(908))?.songRefs, ["local/899", "local/801", "local/802"], "the drag of the missing row is saved");
 
     await s.evaluate(`document.querySelectorAll(".setlist-builder [data-builder-row] .setlist-builder-remove")[0].click()`);
-    await settle(150);
+    await steady(BUILDER, 150);
     assert.deepEqual(await rowTexts().then((rows) => rows.length), 2, "Remove takes the missing row off");
     assert.deepEqual((await storedSetlist(908))?.songRefs, ["local/801", "local/802"], "the remove of the missing row is saved");
     await closeBuilder();
@@ -1074,7 +1091,7 @@ try {
       assert.equal(during.scrollTop, during.maxScroll, `holding the lifted song at the bottom edge scrolls the list to its end (${js(during)})`);
     } finally {
       await touchEnd();
-      await settle(150);
+      await steady(BUILDER_STILL, 150);
     }
 
     const expected = [...titles.slice(1), "Lantern Road"];
@@ -1107,14 +1124,14 @@ try {
       await sleep(20);
     }
     await s.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: outside.x, y: outside.y, button: "left", buttons: 0, clickCount: 1 });
-    await settle(200);
+    await sleep(200);
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "a press that began in the name box and ended on the backdrop leaves the builder open");
     assert.equal((await storedSetlist(903))?.name, "Twin Check", "the name is unchanged");
 
     await s.send("Input.dispatchMouseEvent", { type: "mousePressed", x: outside.x, y: outside.y, button: "left", buttons: 1, clickCount: 1 });
     await s.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: outside.x, y: outside.y, button: "left", buttons: 0, clickCount: 1 });
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "a click that begins and ends on the backdrop still closes the builder");
-    await settle(100);
+    await steady(SETLISTS, 100);
   });
 
   // ---------------------------------------------------------------------------------------------- B11 delete
@@ -1135,14 +1152,15 @@ try {
     await app.until(`(document.querySelector(".setlist-builder")?.textContent ?? "").includes("Delete this setlist? Your songs stay in My Songs.")`, "delete confirm text");
     await shoot("delete-confirm");
     await app.click("Keep", `document.querySelector(".setlist-builder")`);
-    await settle(100);
+    await steady(BUILDER, 100);
+    await sleep(100);
     assert.ok((await readStoredLibrary()).setlists.some((entry) => entry.id === 904), "Keep leaves the setlist intact");
 
     // 3. Yes, delete removes it immediately on screen (tests storageChanged!) and after reload, keeping its songs
     await app.click("Delete setlist", `document.querySelector(".setlist-builder")`);
     await app.click("Yes, delete", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "builder closes after delete");
-    await settle(100);
+    await steady(SETLISTS, 100);
     const stillOnScreen = await s.evaluate<boolean>(`!!document.querySelector('section.setlist[aria-label="Renamed Porch"]')`);
     assert.equal(stillOnScreen, false, "deleted setlist leaves the Setlists screen immediately");
 
@@ -1181,7 +1199,7 @@ try {
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Copper Kettle", "Lantern Road"]);
 
     await s.evaluate(`document.querySelectorAll(".setlist-builder [data-builder-row] .setlist-builder-remove")[2].click()`);
-    await settle(150);
+    await steady(BUILDER, 150);
     assert.deepEqual(await builderTitles(), ["Lantern Road", "Copper Kettle"], "removing third row leaves first duplicate intact");
     await closeBuilder();
 
@@ -1350,7 +1368,7 @@ try {
         handle.focus();
         handle.dispatchEvent(new KeyboardEvent("keydown", { key: ${js(key)}, bubbles: true, cancelable: true }));
       })()`);
-      await settle(150);
+      await steady(BUILDER, 150);
     };
     await s.evaluate(`(() => {
       window.__b31RealSetItem = Storage.prototype.setItem;
@@ -1369,9 +1387,9 @@ try {
         el.setSelectionRange(el.value.length, el.value.length);
       })()`);
       await s.send("Input.insertText", { text: " Live" });
-      await settle(50);
+      await sleep(50);
       await s.evaluate(`document.querySelector(${js(NAME_BOX)}).blur()`);
-      await settle(150);
+      await sleep(150);
       await refusedHere("rename", titles);
       const box = await s.evaluate<string>(`document.querySelector(${js(NAME_BOX)}).value`);
       assert.equal(box, NAME, `rename: the name box reads the stored name, not the unsaved one (${js(box)})`);
@@ -1391,7 +1409,7 @@ try {
       // Remove: the row stays.
       titles = await reopen("remove");
       await s.evaluate(`document.querySelectorAll(".setlist-builder [data-builder-row] .setlist-builder-remove")[0].click()`);
-      await settle(150);
+      await steady(BUILDER, 150);
       await refusedHere("remove", titles);
       await closeBuilder();
 
@@ -1406,9 +1424,9 @@ try {
         return box.closest(".setlist-picker-row")?.querySelector(".song-title")?.textContent?.trim() ?? "";
       })()`);
       assert.ok(tickedTitle, "add: the picker has a song to tick");
-      await settle(60);
+      await sleep(60);
       await app.click("Add", `document.querySelector(".setlist-builder")`);
-      await settle(150);
+      await sleep(150);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-picker")`), true, "add: a refused Add keeps the picker open");
       assert.equal(await alertNow(), FULL, `add: a refused Add shows the words (${js(await alertNow())})`);
       assert.equal(await rawLibrary(), stored, "add: a refused Add stores nothing");
@@ -1420,7 +1438,7 @@ try {
     // Room again: the same Add now goes through, so a refused Add did not leave the picker stuck.
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes once Add is saved");
-    await settle(150);
+    await steady(BUILDER, 150);
     const afterAdd = await builderTitles();
     assert.equal(afterAdd[afterAdd.length - 1], tickedTitle, `add: with room again Add puts the ticked song last (${js(afterAdd)})`);
     const withSong = await rawLibrary();
@@ -1440,7 +1458,7 @@ try {
       await app.click("Delete setlist", `document.querySelector(".setlist-builder")`);
       await app.until(`!!document.querySelector(".setlist-builder-confirm")`, "delete confirm");
       await app.click("Yes, delete", `document.querySelector(".setlist-builder")`);
-      await settle(150);
+      await sleep(150);
       assert.equal(await builderOpen(), true, "delete: a refused delete keeps the builder open");
       assert.equal(await alertNow(), FULL, `delete: a refused delete shows the words (${js(await alertNow())})`);
       assert.equal(await rawLibrary(), withSong, "delete: a refused delete stores nothing");
@@ -1452,7 +1470,7 @@ try {
       assert.equal(await alertNow(), "", "create: the sheet opens with no words");
       await setInputValue(NAME_BOX, "Never Stored");
       await app.click("Save", `document.querySelector(".setlist-builder")`);
-      await settle(150);
+      await sleep(150);
       assert.equal(await alertNow(), FULL, `create: a refused Save shows the words (${js(await alertNow())})`);
       assert.equal(await headingNow(), "New setlist", "create: the sheet stays on New setlist");
       assert.equal(await rawLibrary(), withSong, "create: a refused Save stores nothing");
@@ -1473,7 +1491,7 @@ try {
     await app.until(`!!document.querySelector(".setlist-builder-confirm")`, "delete confirm");
     await app.click("Yes, delete", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "builder closes once the delete is saved");
-    await settle(150);
+    await steady(SETLISTS, 150);
     assert.ok(!(await readStoredLibrary()).setlists.some((each) => each.id === 908), "the test setlist is deleted with room again");
   });
 
@@ -1496,6 +1514,7 @@ try {
       await resetWrites();
       await openBuilderFor("Drag Trio");
       await closeBuilder();
+      await sleep(100);
       const openCloseWrites = await writes();
       assert.equal(openCloseWrites, 0, `opening and closing builder writes 0 times (got ${openCloseWrites})`);
 
@@ -1511,6 +1530,7 @@ try {
       await resetWrites();
       const r0 = await rowCenter(0);
       await holdAndDrag(0, r0.y, { holdMs: 600 });
+      await sleep(150);
       const sameWrites = await writes();
       assert.equal(sameWrites, 0, `dropping back in the same place writes 0 times (got ${sameWrites})`);
 
@@ -1523,12 +1543,12 @@ try {
       })()`);
       for (const ch of ["!", "2", "3"]) {
         await s.send("Input.insertText", { text: ch });
-        await settle(30);
+        await sleep(30);
       }
       const typingWrites = await writes();
       assert.equal(typingWrites, 0, `typing in rename box writes 0 times (got ${typingWrites})`);
       await s.evaluate(`document.querySelector('.setlist-builder input[aria-label="Setlist name"]').blur()`);
-      await settle(150);
+      await sleep(150);
       const blurWrites = await writes();
       assert.equal(blurWrites, 1, `leaving rename box writes once (got ${blurWrites})`);
       console.log(`info B18 counts: openClose=${openCloseWrites} dropMove=${moveWrites} dropSame=${sameWrites} renameTyping=${typingWrites} renameBlur=${blurWrites}`);
@@ -1560,6 +1580,7 @@ try {
     );
     assert.equal(showOnScreenSignedOut, false, "signed out: no Show code on Setlists screen");
     await openBuilderFor("Worship Set");
+    await sleep(100);
     const showInBuilderSignedOut = await s.evaluate<boolean>(
       `[...document.querySelectorAll(".setlist-builder button")].some((b) => b.textContent.trim() === "Show code")`,
     );
@@ -1605,7 +1626,8 @@ try {
     await app.click("Show code", `document.querySelector(".setlist-builder")`);
     await app.until(`!!document.querySelector(".setlist-code-sheet")`, "the code sheet opens from the builder");
     await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
-    await settle(150);
+    await steady(".setlist-code-sheet", 150);
+    await sleep(150);
     const where = await s.evaluate<string>(`(() => {
       const el = document.activeElement;
       if (el?.closest("section.setlist")) return "setlists: " + el.textContent.trim();
@@ -1644,7 +1666,7 @@ try {
       handle.focus();
       handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
     })()`);
-    await settle(150);
+    await steady(BUILDER, 150);
     const moved = [before[1], before[0], ...before.slice(2)];
     assert.deepEqual(await builderTitles(), moved, "ArrowDown moved the first song down one place");
     assert.deepEqual((await storedSetlist(909))?.songRefs, ["local/802", "local/801", "local/803"], "the reorder is stored");
@@ -1658,9 +1680,9 @@ try {
       el.setSelectionRange(el.value.length, el.value.length);
     })()`);
     await s.send("Input.insertText", { text: " Live" });
-    await settle(50);
+    await sleep(50);
     await s.evaluate(`document.querySelector(${js(NAME_BOX)}).blur()`);
-    await settle(150);
+    await sleep(150);
     assert.equal((await storedSetlist(909))?.name, `${NAME} Live`, "the rename is stored");
     assert.deepEqual((await storedSetlist(909))?.copy, MARK, "a rename keeps the copy mark");
     await closeBuilder();
@@ -1678,7 +1700,7 @@ try {
     await app.until(`!!document.querySelector(".setlist-builder-confirm")`, "delete confirm");
     await app.click("Yes, delete", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "builder closes once the delete is saved");
-    await settle(150);
+    await steady(SETLISTS, 150);
     assert.ok(!(await readStoredLibrary()).setlists.some((each) => each.id === 909), "the test setlist is deleted");
   });
 
@@ -1727,7 +1749,7 @@ try {
       "Phone A backup finishes",
       15000,
     );
-    await settle(200);
+    await sleep(200);
   };
 
   // Initial sync for Phone A and Phone B
@@ -1750,9 +1772,9 @@ try {
     await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens");
     for (const title of ["Lantern Road", "Copper Kettle"]) {
       await setInputValue('.setlist-picker input[type="search"]', title);
-      await settle(80);
+      await sleep(80);
       await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
-      await settle(50);
+      await sleep(50);
     }
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
@@ -1797,7 +1819,7 @@ try {
     await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
     await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens");
     await setInputValue('.setlist-picker input[type="search"]', "Lantern Road");
-    await settle(80);
+    await sleep(80);
     await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
@@ -1826,9 +1848,9 @@ try {
     await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens");
     for (const title of ["Timberline", "Canyon Echo"]) {
       await setInputValue('.setlist-picker input[type="search"]', title);
-      await settle(80);
+      await sleep(80);
       await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
-      await settle(50);
+      await sleep(50);
     }
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
@@ -1867,7 +1889,7 @@ try {
     // Rename it
     await setInputValue('.setlist-builder input[aria-label="Setlist name"]', "Sunday Acoustics");
     await s.evaluate(`document.querySelector('.setlist-builder input[aria-label="Setlist name"]').blur()`);
-    await settle(150);
+    await sleep(150);
 
     // Move first song down one place
     await s.evaluate(`(() => {
@@ -1875,7 +1897,7 @@ try {
       handle.focus();
       handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
     })()`);
-    await settle(150);
+    await steady(BUILDER, 150);
     const expectedOrder = [beforeTitles[1], beforeTitles[0], ...beforeTitles.slice(2)];
     assert.deepEqual(await builderTitles(), expectedOrder, "built-in setlist reordered");
     await closeBuilder();
@@ -1914,9 +1936,9 @@ try {
     await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
     await app.until(`!!document.querySelector(".setlist-picker")`, "the picker opens");
     await setInputValue(pickerSearch, "Copper Kettle");
-    await settle(80);
+    await sleep(80);
     await tickFirst();
-    await settle(50);
+    await sleep(50);
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "the picker closes");
     const raceId = (await readStoredLibrary()).setlists.find((entry) => entry.name === "Race Set")?.id;
@@ -1931,9 +1953,9 @@ try {
     await app.until(`!!document.querySelector(".setlist-picker")`, "the picker opens again");
     for (const title of ["Lantern Road", "Windmill Waltz"]) {
       await setInputValue(pickerSearch, title);
-      await settle(80);
+      await sleep(80);
       await tickFirst();
-      await settle(50);
+      await sleep(50);
     }
     await setInputValue(pickerSearch, "");
     await runPhoneB(async (mod) => {
@@ -1988,12 +2010,12 @@ try {
         `JSON.stringify(JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).setlists.find((each) => each.id === ${raceId})?.songIds) === "[804,802,801]"`,
         "Phone B's order reaches Phone A while the finger is still down",
       );
-      await settle(100);
+      await sleep(100);
       assert.deepEqual(await builderTitles(), ["Windmill Waltz", "Copper Kettle", "Lantern Road"], "the screen shows Phone B's order, with no lifted row");
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".setlist-builder .is-dragging").length`), 0, "the sync puts the lifted row down");
     } finally {
       await touchEnd();
-      await settle(150);
+      await sleep(150);
     }
     assert.deepEqual(await builderTitles(), ["Windmill Waltz", "Copper Kettle", "Lantern Road"], "letting go after the sync moves no song");
     assert.deepEqual((await storedSetlist(raceId))?.songRefs, ["local/804", "local/802", "local/801"], "letting go after the sync saves nothing");
@@ -2048,7 +2070,7 @@ try {
         `JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).setlists.find((each) => each.id === ${fillId})?.name === ${js(name)}`,
         `Phone B's name ${name} reaches Phone A`,
       );
-      await settle(150);
+      await sleep(150);
     };
 
     // 1. Not typing: Phone B's rename shows in the open builder
@@ -2062,7 +2084,7 @@ try {
     await renameOnPhoneB("Filled Twice");
     assert.equal(await nameValue(), "Filled Twice", "with the name box focused but untouched, Phone B's rename shows");
     await s.evaluate(`document.querySelector(${js(nameBox)}).blur()`);
-    await settle(150);
+    await sleep(150);
     assert.equal((await storedSetlist(fillId))?.name, "Filled Twice", "leaving an untouched box keeps Phone B's name");
     await renameOnPhoneB("Filled Again");
 
@@ -2074,7 +2096,7 @@ try {
     })()`);
     for (const ch of [" ", "L", "i", "v", "e"]) {
       await s.send("Input.insertText", { text: ch });
-      await settle(30);
+      await sleep(30);
     }
     assert.equal(await nameValue(), "Filled Again Live", "Phone A has typed its new name");
     await renameOnPhoneB("Filled Third");
@@ -2091,7 +2113,7 @@ try {
 
     // 3. Leaving the box saves what Phone A typed
     await s.evaluate(`document.querySelector(${js(nameBox)}).blur()`);
-    await settle(150);
+    await sleep(150);
     assert.equal((await storedSetlist(fillId))?.name, "Filled Again Live", "leaving the box saves the typed name");
     assert.equal(await s.evaluate<string>(`document.querySelector(".setlist-builder h2")?.textContent?.trim() ?? ""`), "Filled Again Live", "the heading shows the saved name");
     await closeBuilder();
@@ -2121,14 +2143,15 @@ try {
     await app.until(`!!document.querySelector(".setlist-picker")`, "picker opens signed out");
     for (const title of ["Lantern Road", "Copper Kettle"]) {
       await setInputValue('.setlist-picker input[type="search"]', title);
-      await settle(80);
+      await sleep(80);
       await s.evaluate(`document.querySelector('.setlist-picker-row input[type="checkbox"]').click()`);
-      await settle(50);
+      await sleep(50);
     }
     await app.click("Add", `document.querySelector(".setlist-builder")`);
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
     const r0 = await rowCenter(0);
     await holdAndDrag(1, r0.top - 10, { holdMs: 600 });
+    await sleep(150);
     assert.deepEqual(await builderTitles(), ["Copper Kettle", "Lantern Road"], "signed-out reorder works");
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet")`), false, "no sign-in asked signed out");
     await closeBuilder();
@@ -2242,10 +2265,10 @@ try {
     await openBuilderFor("Worship Set");
     await s.evaluate(`document.querySelector(${js(nameBox)}).select()`);
     await s.send("Input.insertText", { text: "Enter Renamed" });
-    await settle(50);
+    await sleep(50);
     await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: "\r" });
     await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
-    await settle(150);
+    await sleep(150);
     assert.equal((await storedSetlist(worship.id))?.name, "Enter Renamed", "Enter saves the typed name");
     assert.equal(await s.evaluate<boolean>(`document.activeElement === document.querySelector(${js(nameBox)})`), true, "the name box keeps focus after Enter");
     await closeBuilder();
@@ -2264,10 +2287,10 @@ try {
     await app.click("+ Add songs", `document.querySelector(".setlist-builder")`);
     await app.until(`!!document.querySelector(".setlist-picker")`, "Add songs picker opens");
     await setInputValue('.setlist-picker input[type="search"]', "zzqx no such song");
-    await settle(100);
+    await sleep(100);
     assert.equal(await pickerStatus(), "No songs match.", "a search with no match says so");
     assert.equal(await s.evaluate<number>(`document.querySelectorAll(".setlist-picker-row").length`), 0, "no song rows under a search with no match");
-    await pressEscape();
+    await pressEscape(BUILDER);
     await closeBuilder();
 
     // 2. An empty song library: the real Setlists screen and builder, given no songs (the stored library always holds the built-in songs)
@@ -2363,6 +2386,7 @@ try {
     await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
   };
   const handleCenter = async (index: number) => {
+    await steady(BUILDER, SETTLE_CAP_MS);
     const spot = await s.evaluate<{ x: number; y: number; hit: boolean } | null>(`(() => {
       const handle = document.querySelectorAll(".setlist-builder [data-builder-row] .setlist-builder-handle")[${index}];
       if (!handle) return null;
@@ -2377,6 +2401,7 @@ try {
   };
   /** A spot on the song words of a row, away from the handle and the Remove button. */
   const rowBodySpot = async (index: number) => {
+    await steady(BUILDER, SETTLE_CAP_MS);
     const spot = await s.evaluate<{ x: number; y: number; hit: string } | null>(`(() => {
       const row = document.querySelectorAll(".setlist-builder [data-builder-row]")[${index}];
       const words = row?.querySelector(".setlist-builder-song");
@@ -2408,24 +2433,45 @@ try {
     const firstY = from.y + (targetY - from.y) / steps;
     assert.ok(Math.abs(firstY - from.y) >= BRIEF_MOVE_PX, `the first mouse step moves at least ${BRIEF_MOVE_PX} px (${Math.abs(firstY - from.y)})`);
     await mouseAt("mouseMoved", from.x, firstY, 1);
-    await settle(30);
+    await sleep(30);
     const liftedOnMove = await isLifted();
     const liftCheckedAfterMs = Date.now() - pressedAt;
     for (let step = 2; step <= steps; step += 1) {
       await sleep(15);
       await mouseAt("mouseMoved", from.x, from.y + ((targetY - from.y) * step) / steps, 1);
     }
-    await settle(60);
+    await sleep(60);
     const liftedBeforeDrop = await isLifted();
-    if (options.cancelWithEscape) await pressEscape();
+    if (options.cancelWithEscape) {
+      await pressEscape(BUILDER_STILL);
+      await sleep(150); // EC-63: base window before the release
+    }
     await mouseAt("mouseReleased", from.x, targetY, 0);
-    await settle(150);
+    await steady(BUILDER_STILL, 150);
     return { liftedOnMove, liftCheckedAfterMs, liftedBeforeDrop };
   };
-  const touchHoldDrag = async (from: { x: number; y: number }, targetY: number) => {
+  /** The rows that stay down while another row of the same list is lifted; found only once the lift is on screen. */
+  const ROWS_BESIDE_LIFT = '.setlist-builder-list:has(> [data-dragging="true"]) > [data-builder-row]:not([data-dragging])';
+  /**
+   * Holds a finger still on the handle of row `index`, then drags it to `targetY`. The lift is read through the settle
+   * helper inside a window of BRIEF_HOLD_MS + 150 ms, counted on the page's clock from the page's own pointerdown.
+   */
+  const touchHoldDrag = async (index: number, targetY: number) => {
+    await s.evaluate(`(() => {
+      window.__holdPressAt = undefined;
+      addEventListener("pointerdown", () => { window.__holdPressAt = performance.now(); }, { capture: true, once: true });
+    })()`);
+    const from = await handleCenter(index);
     await touchStart(from.x, from.y);
-    await sleep(BRIEF_HOLD_MS + 150);
-    const liftedAfterHold = await isLifted();
+    const sincePress = await s.evaluate<number | null>(`window.__holdPressAt === undefined ? null : performance.now() - window.__holdPressAt`);
+    assert.ok(sincePress !== null, "the finger on the handle reached the page as a pointerdown");
+    const liftedAfterHold = await settle(s.evaluate, ROWS_BESIDE_LIFT, { capMs: Math.max(0, BRIEF_HOLD_MS + 150 - sincePress) }).then(
+      () => true,
+      (error: Error) => {
+        if (error.message.startsWith("not found:")) return false;
+        throw error;
+      },
+    );
     const steps = 10;
     for (let step = 1; step <= steps; step += 1) {
       await touchMove(from.x, from.y + ((targetY - from.y) * step) / steps);
@@ -2433,11 +2479,12 @@ try {
     }
     const liftedBeforeLift = await isLifted();
     await touchEnd();
-    await settle(150);
+    await steady(BUILDER_STILL, 150);
     return { liftedAfterHold, liftedBeforeLift };
   };
   /** A y that drops the lifted row into slot `slot` (0 = top), between the middles of the rows around that slot. */
   const dropYFor = async (slot: number, fromIndex: number) => {
+    await steady(BUILDER, SETTLE_CAP_MS);
     const others = await s.evaluate<number[]>(`[...document.querySelectorAll(".setlist-builder [data-builder-row]")]
       .filter((_, i) => i !== ${fromIndex})
       .map((el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; })`);
@@ -2483,10 +2530,11 @@ try {
       const cancelled = await mouseDrag(await handleCenter(0), await dropYFor(3, 0), { cancelWithEscape: true });
       assert.ok(cancelled.liftedBeforeDrop, "the row was lifted before Escape");
       assert.equal(await isLifted(), false, "no row stays lifted after Escape and letting go");
+      await sleep(150); // EC-63: hold the old absence window after Escape, so a builder that closes itself just after is caught
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "Escape in a drag leaves the builder open");
       assert.deepEqual(await builderTitles(), titlesOf(order), "Escape in a mouse drag moves nothing");
       await mouseAt("mouseMoved", 640, 700, 0);
-      await settle(80);
+      await sleep(80);
       assert.equal(await isLifted(), false, "moving the mouse after the drop lifts nothing");
       assert.deepEqual((await storedSetlist(971))?.songRefs, refsOf(order), "Escape in a mouse drag stores nothing new");
 
@@ -2515,7 +2563,8 @@ try {
       assert.deepEqual(await builderTitles(), titlesOf(order), `${width} px: Thumb Set opens in its stored order`);
       await watchPointers();
       await watchFetches();
-      const moved = await touchHoldDrag(await handleCenter(2), await dropYFor(0, 2));
+      const moved = await touchHoldDrag(2, await dropYFor(0, 2));
+      await sleep(150);
       assert.ok(moved.liftedAfterHold, `${width} px: a still ${BRIEF_HOLD_MS} ms hold on the handle lifts the row`);
       assert.ok(moved.liftedBeforeLift, `${width} px: the row stays lifted while the finger drags`);
       order = expectMove(order, 2, 0);
@@ -2547,18 +2596,18 @@ try {
       const grip = await handleCenter(0);
       await mouseAt("mousePressed", grip.x, grip.y, 1);
       await mouseAt("mouseReleased", grip.x, grip.y, 0);
-      await settle(BRIEF_HOLD_MS + 150);
+      await sleep(BRIEF_HOLD_MS + 150);
       await unchanged("a click on the handle");
       const body = await rowBodySpot(1);
       await mouseAt("mousePressed", body.x, body.y, 1);
       await mouseAt("mouseReleased", body.x, body.y, 0);
-      await settle(BRIEF_HOLD_MS + 150);
+      await sleep(BRIEF_HOLD_MS + 150);
       await unchanged("a click on the row");
       const wobble = await rowBodySpot(2);
       await mouseAt("mousePressed", wobble.x, wobble.y, 1);
       await mouseAt("mouseMoved", wobble.x + 2, wobble.y - 3, 1);
       await mouseAt("mouseReleased", wobble.x + 2, wobble.y - 3, 0);
-      await settle(BRIEF_HOLD_MS + 150);
+      await sleep(BRIEF_HOLD_MS + 150);
       await unchanged("a click that wobbles 3 px");
       await closeBuilder();
     } finally {
@@ -2568,11 +2617,11 @@ try {
     // A quick finger tap on the handle and on the row, then a wait past the hold time with the finger up.
     await openBuilderFor("Tap Set");
     const grip = await handleCenter(0);
-    await tapAt(grip.x, grip.y);
+    await tapAt(grip.x, grip.y, BUILDER);
     await sleep(BRIEF_HOLD_MS + 100);
     await unchanged("a tap on the handle");
     const body = await rowBodySpot(2);
-    await tapAt(body.x, body.y);
+    await tapAt(body.x, body.y, BUILDER);
     await sleep(BRIEF_HOLD_MS + 100);
     await unchanged("a tap on the row");
     await closeBuilder();
@@ -2585,7 +2634,7 @@ try {
       const code = key === "ArrowDown" ? 40 : 38;
       await s.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
       await s.send("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code });
-      await settle(150);
+      await steady(BUILDER, 150);
     };
     const focusHandle = async (index: number) => {
       await s.evaluate(`document.querySelectorAll(".setlist-builder .setlist-builder-handle")[${index}]?.focus()`);
@@ -2669,7 +2718,7 @@ try {
     })()`);
     await reloadSetlists();
     await setInputValue('input[aria-label="Search setlists"]', "");
-    await settle(100);
+    await sleep(100);
 
     const mixedCard = await cardRuntimeFor("Runtime Sum");
     assert.equal(mixedCard, "7:30 + 1 song untimed", `My Setlists shows the mixed total (got ${js(mixedCard)})`);
@@ -2865,7 +2914,7 @@ try {
       await app.until(`!!document.querySelector("[role=alertdialog]")`, "the couldn't-load sheet");
       for (const theme of ["day", "stage"]) {
         await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
-        await settle(100);
+        await sleep(100);
         const seen = await s.evaluate<{ close: { w: number; h: number } | null; page: number; left: number; right: number; title: string }>(`(() => {
           const sheet = document.querySelector("[role=alertdialog]");
           const close = sheet.querySelector('[aria-label="Close"]')?.getBoundingClientRect();

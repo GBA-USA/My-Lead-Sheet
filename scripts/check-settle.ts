@@ -28,7 +28,7 @@ const DOOR = ".settings-door";
 const OPEN_CAP_MS = 1000;
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const ABSENT = /check\(.*(\b(sends|sent) nothing\b|\bdoes not unlock\b|\bhas not opened by itself\b)/;
+const ABSENT = /\b(check|assert\.\w+)\(.*(\b(sends|sent|adds) nothing\b|\bdoes not unlock\b|\bhas not opened by itself\b|\bkeeps the stored name\b|\bwrites 0 times\b|\bno jump\b|\bnothing asks for sign-in\b|\bno sign-in asked\b|\basked the network for nothing\b|\bstays after the paste\b|\bdoes not ask for a title\b|\bstays open\b|\bleaves the builder open\b|\bput the held song back\b)/;
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -298,16 +298,34 @@ async function run(site: Site) {
     for (const name of files) {
       const lines = readFileSync(join(root, "scripts", name), "utf8").split(/\r?\n/);
       const shape = new Set(["settle", ...lines.flatMap((line) => [...line.matchAll(/const (\w+) = \([^)]*\) => settle\(/g)].map((m) => m[1]))]);
-      const wait = new RegExp(`await (sleep|until|soon|${[...shape].join("|")})\\(`, "g");
+      let wait = /$^/g;
       const lastWait = (j: number) => [...lines[j].matchAll(wait)].at(-1)?.[1];
       const braces = (line: string) => (line.match(/}/g)?.length ?? 0) - (line.match(/{/g)?.length ?? 0);
+      // A helper whose own last wait is a settle (tapAt, pressEscape) hands its caller the same two-frame return.
+      for (let grew = true; grew; ) {
+        grew = false;
+        wait = new RegExp(`await (sleep|until|soon|${[...shape].join("|")})\\(`, "g");
+        lines.forEach((line, k) => {
+          const helper = /^\s*const (\w+) = async \([^)]*\) => \{\s*$/.exec(line)?.[1];
+          if (!helper || shape.has(helper)) return;
+          let end = k, depth = 0;
+          do depth -= braces(lines[end]); while (depth > 0 && ++end < lines.length);
+          let m = end;
+          while (m > k && !lastWait(m)) m -= 1;
+          const last = m > k ? lastWait(m) : undefined;
+          if (last && shape.has(last)) {
+            shape.add(helper);
+            grew = true;
+          }
+        });
+      }
       lines.forEach((line, i) => {
-        if (!ABSENT.test(line)) return;
+        if (!ABSENT.test(line) || /^\s*await check\("[^"]*", async\b/.test(line)) return;
         seen += 1;
         // Every path to the assert counts: a skippable `if` block is one path through it and one around it.
         const ends: number[] = [];
         let j = i - 1;
-        for (; j >= 0 && !lastWait(j) && !/^\s*it\(/.test(lines[j]); j -= 1) {
+        for (; j >= 0 && !lastWait(j) && !/^\s*(it|await check)\(/.test(lines[j]); j -= 1) {
           if (!/^\s*}\s*$/.test(lines[j])) continue;
           let k = j, depth = 0;
           do depth += braces(lines[k]); while (depth > 0 && --k >= 0);
@@ -324,7 +342,7 @@ async function run(site: Site) {
         }
       });
     }
-    check(seen >= 10, `the "sends nothing", "does not unlock" and "has not opened by itself" asserts in those checks are found (${seen})`);
+    check(seen >= 42, `the "sends nothing", "adds nothing", "does not unlock", "has not opened by itself", "keeps the stored name", "writes 0 times", "no jump", "nothing asks for sign-in", "no sign-in asked", "asked the network for nothing", "stays after the paste", "does not ask for a title", "stays open", "leaves the builder open" and "put the held song back" asserts in those checks are found (${seen})`);
   });
 
   for (const [name, body] of cases) {

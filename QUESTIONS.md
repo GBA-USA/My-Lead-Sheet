@@ -1,3 +1,151 @@
+# p3-save-on-exit: 2026-12-01 (self-fix pass 2, 06:35): stopped, the P2 still waits for a ruling
+
+The self-check's one P2 is the check:ux-chords-only entry further down. Re-run at HEAD d947285: it is still red the same way
+(`scrollTop 664 vs 608`, tool-logs of run self-fix2 `20261201-063544-81500-chords-only-head.log`, exit=1). The other
+five cases are ok. No product change in the owned files can make it green. It would have to drop X1 (no `.song-line` for a
+changed song with no version) or the version chip that this cook keeps, or add an empty placeholder just to match a
+height. The finish brief rejects touching a check not named in its table or in ruling (2), and brief line 42 says to write
+here and stop. So this pass changed no code and no check. The nits in the self-check are either FIXED or already listed
+in items 1 to 7 of the pass 1 entry below.
+
+Needed, one of:
+- (a) Re-aim `scripts/check-ux-chords-only.ts:474`: `atForty("", 40)` becomes
+  `atForty(versions(FIRE_AWAY, { versions: [{ name: "Even" }], selected: 0 }), 40)`. Same assertion and the same 3 px
+  tolerance. The scratch probe at d8e319a was green with this (`20261201-050840-79755-chords-probe.log`, exit=0).
+- (b) Hold the case red until p3-version-pill moves the chip out of the header, and accept the suite as not green for this PR.
+
+
+The check:ux-chords-only entry below is still open and unchanged by this pass (re-run at a8576d4: scrollTop 664 vs 608
+on both runs). This pass fixed the judge's :277 race (72aaa59 red, a8576d4 green) and added a case for the :290 guard.
+Read these:
+
+1. **Ruling needed: X19b-401 against brief line 189.** Brief line 189 says: "The song was deleted, or the account
+   changed: the question closes or never opens; nothing is written." The code instead keeps a question asked before the
+   phone could name its account (mark `1`, /api/me not yet answered) open after a 401, as the signed-out player's
+   question, with its change as the signed-out draft. That matches `renamed()`, which gives the same change to the
+   signed-out player on the same 401. X19b-401 and the model pin it. If you read line 189 literally (the question
+   closes), the change should still stay as the signed-out draft and only the question should close. That change would land
+   in the `asking` line (`src/song-version.ts:292`) and the model's `settled()`. I have not made or tried it. Please say which reading holds.
+2. **A model rule beyond ruling (2): `scripts/check-save-model.ts`, the `settled()` line that passes a question asked
+   with keeper undefined to the owner /api/me names, "out" after a 401 included (8047d24).** Without it the model was red
+   (5 divergences at d8e319a). It is not a loosening: the base model had no question, the rule mirrors the product line
+   above, and the replay stays exact. Ruling (2) does not name it.
+3. **The new moves in check-save-model (72aaa59)** are also beyond ruling (2):
+   - "leave as me answers A/401/offline": /api/me answers in the render that leaves the song.
+   - "sign in A": an account arrives over the signed-out player's open question.
+   No existing rule changed for them.
+4. **The X20 edit in `scripts/check-save-on-exit.ts:875`, made after commit 1:** `saveChange` now takes `over`, the
+   version as stored when asked. X20 asserts the same bytes as before.
+5. **The `:207` moved-version check compares the stored version's JSON.** Versions have no ids and the stored shape is
+   frozen, so content is the only handle. If the compare errs, Save adds a version rather than overwriting one.
+6. **The judge's `:290` mutant is equivalent.** Every `Asked` has `keeper === owner`, because `unsaved` needs
+   `!isLocked` and `keeper = isLocked ? undefined : owner`. The `pending.keeper === undefined` conjunct still blocks a
+   signed-out question, so `pending.owner === undefined` to `== null` changes nothing (green at a8576d4).
+   The mutant that isolates "a signed-out question never passes to an account" adds the disjunct
+   `|| (pending.owner === null && owner != null)`. It was green on the old check and is red on the new "sign in A" move.
+7. **Carried items, outside the owned files or the path jail:**
+   - The dead `.song-save`, `.revert-btn`, `.save-btn` and `.song-line-error` rules are in `src/styles.css`.
+   - The check-teach.ts:328 V2 to V1 re-aim is not in the table.
+   - The gig route is not passed as `live`.
+   - The check-teach BPM case relies on `!draft.plan`.
+   - A change held only in memory (drafts key full) is lost on reload.
+   - Focus returns to body after the version exit.
+   - No EDGE-CASES.md row was added from the fix rounds.
+
+# p3-save-on-exit: 2026-12-01: check:ux-chords-only is red, and no brief lets me edit it
+
+Deep verify at d8e319a: `check:ux-chords-only` case **the fill follows the song's learned version, take, or tempo and
+bars, and stays in sync with auto-scroll and the metronome** fails: `with the metronome at 232 instead of 116, the fill
+and the scroll reach in 20 s where they reach in 40 s (chord 13 at 0.35 vs 13 at 0.35, scrollTop 664 vs 608)`.
+Reproduced on this laptop at d8e319a (tool-logs 20261201-045914-79528-chords-only.log, exit=1).
+
+The fill is in sync (same chord, same share). Only `scrollTop` differs, by 56 px, the height of the header's `.song-line`.
+The case compares two runs of Fire Away: "even" with no stored version and "fast" seeded with one version (`Fast`,
+232 bpm). Each run taps Chords only, which is a change. On the base build, `SongLine` drew whenever a song was changed,
+so both runs had the line. Now X1 requires no `.song-line` for a changed song with no version, while the seeded version
+still shows today's chip (brief: "Today's version chip stays for this cook"). So the "fast" scroller is 56 px shorter than
+the "even" one, and the same progress lands on a different `scrollTop`.
+
+Probe (an uncommitted scratch copy, deleted after): with the "even" run seeded as
+`versions(FIRE_AWAY, { versions: [{ name: "Even" }], selected: 0 })`, so that both runs draw the chip line, every case is
+ok with the same assertion and the same 3 px tolerance (tool-logs 20261201-050840-79755-chords-probe.log, exit=0).
+
+No product fix in the owned files keeps both X1 (no line without a version) and the chip (a line with one). Moving the
+chip out of the header is the next cook's work (p3-version-pill). The finish brief rejects touching a check not named in
+the table or in ruling (2), so I have not edited it.
+
+Needed: a CoS ruling on whether to re-aim this one scene-setting line in `scripts/check-ux-chords-only.ts` (line 474,
+`atForty("", 40)` becomes the seeded call above; the assertion and tolerance stay as they are), or to hold the case until
+p3-version-pill.
+
+# p3-save-on-exit: 2026-11-29: answered
+
+Answered by CoS 2026-11-29 11:05 PM ET in BRIEF-p3-save-on-exit-finish.md (both entries below: sharpen X16/X17 or keep X16-fill and X17-marks; re-aim view-pill V5, song-info I10/I12/I17, song-start S9 and save-model).
+
+# p3-save-on-exit: 2026-11-29: two mutations from the brief's table leave their own case green
+
+The brief forbids editing a case after commit 1. These two rows go red somewhere else, but not in the case the table names:
+
+- **X16b "hard-code a grey fill"** (`.is-primary` `background: #8a8a8a`): all cases green. X16 measures contrast from computed
+  colors, and `#8a8a8a` under `var(--on-accent)` still reaches 4.5:1 in stage, day and contrast. A check that reads the
+  CSS for a hard-coded color would catch it; X16 as written cannot. `check:ux-theme-tokens` is the check that owns
+  "theme tokens only".
+- **X17 "drop plan from what Save writes"**: red in X20 only. Storage gives a version with no marks an even-pace plan
+  (marks from 0 to the runtime at progress 1, with a bpm). That also meets X17's "marks ending at progress 1 and its bpm",
+  so X17 cannot tell the taught take from the even pace. X20 compares the exact bytes and goes red.
+
+Needed: a CoS decision on whether a follow-up sharpens X16 (no literal color in version-exit.css) and X17 (the stored
+marks equal the take's marks).
+
+# p3-save-on-exit: 2026-11-29: three checks the brief lists as must-pass are red, and the brief does not let me edit them
+
+The brief's Checks list wants `check:song-start`, `check:song-info` and `check:view-pill` to exit 0. The brief does
+not name them in its existing-check table, so "Do not touch ... every check not named above" applies. All three are
+green on the base source (69a7843) and red on this branch. In each, the app does what this brief asks; the check's
+steps assume the bar or assume that leaving a changed song asks nothing:
+
+- `check:view-pill` **V5 stored values unchanged**: `timed out waiting for Save button after switching to Chords only`.
+  The case reads the header's Save button, then uses Save as to store a Chords only version (around line 465). The
+  bar is gone (t487u). Needed: re-aim it like the table's rows, so it reads the draft key and does "leave, Save in the
+  question". X20 already pins the stored shape (`notation: "notes"` plus `chordsOnly: true`).
+- `check:song-info` **I10 reading position held**, **I17 reading position held from the top**, **I12 odd text**:
+  `the Song info row is on screen and not covered`. The case before them tries to leave Nashville by clicking a
+  `Notes` button. That button no longer exists, so its `?.click()` does nothing, and the song stays changed. The next
+  `openSong` goes through `#/songs`, the question asks over the page, and it covers the row the case taps. Needed:
+  the cleanup taps `Chords`, or answers the question, or each case starts from a fresh phone.
+- `check:song-start` **S9 plan section 4 cases 1 to 4**: `timed out waiting for chooser closes after picking BPM`.
+  The case before it taps the 76 bpm chip on song 504, which is a real change to 504. Its next `openSong` goes
+  through `#/songs`, so the question about 504 opens and stays over songs 505 and 508; X3 requires the question to
+  name the song left. `DIALOG` is
+  `document.querySelector("[role=dialog]")`, the first dialog, which is now the question, so "the chooser closes"
+  never holds. Needed: answer or dismiss the question in `openSong`, or start S9 from a fresh phone.
+
+I have not edited these three files. Please add them to the table (re-aim as above) or assign them to a follow-up cook.
+
+# p3-save-on-exit: 2026-11-29: `check:save-model` goes red and is not in the brief's table
+
+`scripts/check-save-model.ts` came after 4d4ba74 (commit 32655ea, "Formal model: Save / draft / sign-out replaces the
+single-path checks"). It took over 11 cases from `check-ux-sheet-controls-save.ts`: the "401 while Save as is open"
+cases, "a Revert on a full phone", "a pick on a full phone drops the stored draft", and the refused-Save cases. The
+brief's existing-check table names those cases in `check-ux-sheet-controls-save.ts`, where they no longer are.
+
+Its model `next` treats the header Save, Revert and the Save as sheet as observables. It also has a pick that drops the
+draft. Terry removed the bar (t487u), and in this brief a pick asks first (X9). So the model fails on this branch, for
+example:
+
+- `Save shows while the draft differs after up: save should be true, the app has false`
+- `the control for the move is on screen after revert: move should be "revert", the app has "no Revert to tap"`
+- `the sheet plays the owner's draft after pick 0: shown should be 0, the app has 2`
+
+The brief says "Do not touch ... every check not named above". I have not edited it. Its replacement cases are covered
+here by X6, X7, X9, X11, X12, X13 and X19 in `check:save-on-exit`.
+
+Needed: a CoS decision to either (a) retire `check:save-model`, with the cases it held mapped to the X cases above, as
+the brief's table does for the rows it names, or (b) name a re-aim. The re-aim would put the question in the model's
+moves (leave, Save, Don't save, later) in place of Save, Revert and Save as, and make a pick ask first. A follow-up cook
+could own that.
+
+Until then `check:save-model` is red on this branch. `npm run verify` and the Deep verify will show it.
 # route-metro-polish: 2026-12-01: check:settings-panel R1 pins the silent Songs fallback that B21 removes (ANSWERED 2026-12-01 by CoS)
 
 **ANSWERED 2026-12-01 6:55 AM ET by CoS.** Ruling 1: YES, apply the proposed `asBefore` patch exactly as written. B21

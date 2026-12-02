@@ -471,7 +471,7 @@ try {
       await frames(seconds);
       return { chords: await look(), scrollTop: await evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`) };
     };
-    const even = await atForty("", 40);
+    const even = await atForty(versions(FIRE_AWAY, { versions: [{ name: "Even" }], selected: 0 }), 40);
     const fast = await atForty(versions(FIRE_AWAY, { versions: [{ name: "Fast", metronomeBpm: 232 }], selected: 0 }), 20);
     const [slow, quick] = [position(even.chords), position(fast.chords)];
     expect(

@@ -12,7 +12,7 @@ import {
   type Tempo,
 } from "./scroll-timing";
 import { formatRuntime, parseBpm, parseRuntime } from "./song-data-editor";
-import { SAVE_REFUSED, type SongVersion, type SongVersionState } from "./song-version";
+import type { SongVersion, SongVersionState } from "./song-version";
 import "./teach.css";
 
 /** What a take taught when it ends at `at`: a hold still on ends there, and the rest of the song runs at the take's pace. */
@@ -44,14 +44,15 @@ export function useFollowTempo(tempo: Tempo[] | undefined, clock: { current: num
   }, [tempo, clock]);
 }
 
-export type LineMenu = "versions" | "save";
+export { VersionExit } from "./version-exit";
+
+export type LineMenu = "versions";
 
 const versionLabel = (version: SongVersion) => (version.learned ? `${version.name} · learned` : version.name);
 
 /**
- * The header's second line: the lock on a locked song, the version chip when the song has versions, and Revert and
- * Save while the draft differs from the version in use. Rename and Delete take the line over until they finish. Save as
- * belongs to the draft it was opened for, so the hook ends it with that draft.
+ * The header's second line, shown only on a locked song or a song with versions, so a change never moves the sheet
+ * down: the lock, and the version chip. Rename and Delete take the line over until they finish.
  */
 export function SongLine({
   state,
@@ -67,9 +68,9 @@ export function SongLine({
   const [naming, setNaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [retiming, setRetiming] = useState(false);
-  const { versions, selected, version, refused, savingAs } = state;
+  const { versions, selected, version } = state;
 
-  if (!state.locked && versions.length === 0 && !state.changed && !refused) return null;
+  if (!state.locked && versions.length === 0) return null;
 
   const pick = (run: () => void) => () => {
     onCloseMenu();
@@ -167,73 +168,13 @@ export function SongLine({
             ) : null}
           </Menu>
         ) : null}
-        {state.changed ? (
-          <span className="song-save">
-            <button type="button" className="revert-btn" onClick={state.revert}>
-              Revert
-            </button>
-            <Menu button="Save" className="save-btn" open={menu === "save"} onToggle={() => onToggleMenu("save")} onClose={onCloseMenu}>
-              <button type="button" role="menuitem" disabled={version == null} onClick={pick(state.saveToVersion)}>
-                Save to this version
-              </button>
-              <button type="button" role="menuitem" onClick={pick(() => state.setSavingAs(true))}>
-                Save as…
-              </button>
-            </Menu>
-          </span>
-        ) : null}
       </div>
-      {refused && !savingAs ? (
-        <p className="song-line-error" role="alert">
-          {SAVE_REFUSED}
-        </p>
-      ) : null}
-      {savingAs ? (
-        <SaveAs name={state.nextName} refused={refused} onSave={state.saveAs} onCancel={() => state.setSavingAs(false)} />
-      ) : null}
     </>
   );
 }
 
 function Caret() {
   return <span aria-hidden="true"> ▾</span>;
-}
-
-/** The name for a new version. Nothing is saved until Save. */
-function SaveAs({ name, refused, onSave, onCancel }: { name: string; refused: boolean; onSave: (name: string) => void; onCancel: () => void }) {
-  const [draft, setDraft] = useState(name);
-  const titleId = useId();
-  const save = () => onSave(draft.trim() || name);
-
-  return (
-    <div className="teach-backdrop">
-      <div className="teach-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-        <h2 id={titleId}>Save as</h2>
-        <input
-          aria-label="Version name"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") save();
-            if (event.key === "Escape") onCancel();
-          }}
-        />
-        {refused ? (
-          <p className="teach-error" role="alert">
-            {SAVE_REFUSED}
-          </p>
-        ) : null}
-        <div className="teach-actions">
-          <button type="button" onClick={onCancel}>
-            Cancel
-          </button>
-          <button type="button" className="is-primary" onClick={save}>
-            Save
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function TakeBar({

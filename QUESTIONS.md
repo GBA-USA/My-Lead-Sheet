@@ -12,7 +12,7 @@ The three questions this pass asked, all ANSWERED YES by the CoS ruling above (a
 2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? ANSWERED: yes
 3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? ANSWERED: yes
 
-**ANSWERED 2026-12-02 2:25 PM ET by CoS: NO for this PR. src/styles.css stays untouched here (brief do-not-touch); the dead rules at styles.css:435-461 go to a follow-up cleanup cook, logged in cooks STATUS. Was: OPEN (deep fix 2026-12-02, needs an owner ruling): dead `.version-chip` / `.chip-name` rules in `src/styles.css:435-461`.**
+**ANSWERED 2026-12-02 2:14 PM ET by CoS: NO for this PR. src/styles.css stays untouched here (brief do-not-touch); the dead rules at styles.css:435-461 go to a follow-up cleanup cook, logged in cooks\STATUS.md (2026-12-02 3:00 PM ET). Was: OPEN (deep fix 2026-12-02, needs an owner ruling): dead `.version-chip` / `.chip-name` rules in `src/styles.css:435-461`.**
 The pill removed their only users. The brief lists `src/styles.css` as do-not-touch, so this cook left them. Delete the three rule
 blocks in a follow-up cleanup cook, or rule that this cook may touch styles.css? yes / no
 

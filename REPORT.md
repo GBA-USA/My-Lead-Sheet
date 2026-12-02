@@ -12,6 +12,7 @@
   Save your change? question") and the master's EC-65 ("a start that waits on audio running") are different rows with the same id. Not
   renumbered here; the master's owner picks the new id. (4) Add `.npm-ci.out*` to .gitignore, or write the npm ci logs outside the
   worktree. Untracked, they still show as `??` in `git status --short`. .gitignore is not in this cook's files.
+- RUNNER STEPS DONE (CoS 2026-12-02 3:00 PM ET): (1) PR body synced; (2)+(3) all 12 rows copied into cooks\EDGE-CASES.md renumbered +1 because the master already has a different EC-65 (rows-file EC-65..EC-76 = master EC-66..EC-77); (4) .gitignore goes to the follow-up cleanup cook.
 - Ruled out: a product-code change (src is identical to 9e0b472); a permanent guard for tracked stray files or dead CSS (a one-PR
   guard in the suite repeats EC-75); `CHECK=npm run check:teach` as the runner proof (see "Runner proof" below).
 - DONE MEANS: (1) each of the ten items below reads FIXED with a commit and a check, or WHY NOT; (2) every new or stricter assertion
@@ -20,8 +21,7 @@
   reports\p3vp-pr-body.md matches this HANDOFF; (6) FIX-PROOF.txt ends with the runner trailer `CHECK=none`.
 - SOURCE: verify findings at 9e0b47218a5d5b88acfa876dec662c85ae83b55d (spec=FAIL claude-opus-5-5, standards=FAIL claude-sonnet-5-5),
   C:\Users\guard\cooks\state\verify-p3-version-pill-pr163-findings.md.
-- NEEDS TERRY: (1) a ruling on the dead `.version-chip` / `.chip-name` rules in src/styles.css:435-461, which the brief marks do-not-touch
-  (QUESTIONS.md, OPEN entry); (2) optional: `.npm-ci.out*` in .gitignore (RUNNER STEP 4).
+- NEEDS TERRY: none. (1) styles.css dead `.version-chip` / `.chip-name` rules: ruled NO for this PR by CoS 2026-12-02 (QUESTIONS.md:15); the follow-up cleanup cook is logged in cooks\STATUS.md (2026-12-02 3:00 PM ET). (2) optional: `.npm-ci.out*` in .gitignore (RUNNER STEP 4).
 
 ## Runner proof (why FIX-PROOF says CHECK=none)
 

@@ -1,3 +1,40 @@
+# p3-version-pill: 2026-12-02 (escalated S0, Claude Opus): stopped, three checks outside the brief's table need a ruling
+
+The Deep verify failed on `check:band-settings`, `check:view-pill` and `check:save-model`. None of the three is in the
+brief's existing-check table. The brief says "do not edit it: write the case name and the reason in QUESTIONS.md, commit,
+and stop", so this pass has edited none of them. No product change inside the brief can turn them green: each one needs
+the old chip, its `Default (even pace)` row, or the version's name printed on the sheet. P1, P7 and P13 forbid all three.
+
+**check:band-settings (new, not in the entries below).** It is not a load flake. Case "Sam's phone holds a private timing
+version the app loads" (`scripts/check-band-settings.ts:106`) waits for `document.body.textContent` to include the stored
+version name `Sam private take 7F3A`. The old chip printed that name. The pill reads `My version` (P7). With one version,
+More lists no names (brief: names "when there are two or more"), so the name never shows.
+
+| Run (tool-logs of run p3-version-pill_20261202-070802) | Result |
+|---|---|
+| HEAD c62f71d src | `q: [band-settings-head] exit=1`, "timed out waiting for the private version on Sam's sheet" |
+| HEAD, the one logged rerun | `q: [band-settings-rerun] exit=1`, the same line 106 |
+| base origin/mls-int-20261113 src (restored after, tree clean) | `q: [band-settings-base] exit=0`, 6 ok lines |
+| Probe: a temp copy, `scripts/check-band-settings-probe.ts`, deleted after its run | `q: [band-settings-probe] exit=0`, 6 ok lines |
+
+The probe's only change is at line 106. The wait becomes
+`document.querySelector(".song-line .version-pill [role=radio][aria-checked=true]")?.textContent.trim() === "My version"`.
+That still proves the app loaded the stored version: the pill draws only for a song with a version, and `My version`
+is chosen only when the stored `selected` points at it. The privacy assertions (the pack, the socket, the 35 sends) are
+unchanged and green.
+
+**check:view-pill and check:save-model.** Still red at HEAD, exactly as the two entries below say:
+`q: [view-pill-head] exit=1` (FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version") and
+`q: [save-model-head] exit=1` (10 FAIL lines, 9 of them "no the version chip to tap").
+
+Ruling needed, one for each check:
+- band-settings: the line 106 re-aim above. Recommended.
+- view-pill: probe 4 below. Recommended.
+- save-model: probe C below. Recommended, but it changes two model rules, not only the driver.
+
+check:version-pill, the build and check:portable are green at HEAD (`exit=0` each, same run). Once the three re-aims are
+ruled, the next cook can apply them as named edits.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 2, s1): check:save-model is red and is not in the brief's table
 
 `scripts/check-save-model.ts` is not in the brief's Checks list or its existing-check table, so I have not edited it

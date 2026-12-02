@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { openSite, type Site } from "./chrome.ts";
+import { loaded, settle, SETTLE_CAP_MS } from "./settle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PHONES = [
@@ -187,7 +188,6 @@ const HARNESS = `
   w.__leaderState = () => { const s = w.__session(); return s ? s.view().state : null; };
   w.__followerState = () => (w.__follower ? w.__follower.view().state : null);
   w.__ops = (me) => hub.sends.filter((s) => s.kind === "gig-op" && (!me || s.me === me)).map((s) => s.op);
-  w.__frames = (n) => new Promise((done) => { const tick = () => (--n <= 0 ? done(null) : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
 
   const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
   const shown = (el) => !!el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -251,9 +251,8 @@ async function run(site: Site, app: { script: string; css: string }) {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await send("Emulation.setScriptExecutionDisabled", { value: true });
-  const loaded = new Promise((resolve) => setTimeout(resolve, 1500));
   await send("Page.navigate", { url: `${site.origin}/?leader-drawer` });
-  await loaded;
+  await loaded(evaluate, "?leader-drawer");
   await send("Emulation.setScriptExecutionDisabled", { value: false });
   await evaluate(`(() => {
     document.open();
@@ -277,7 +276,7 @@ async function run(site: Site, app: { script: string; css: string }) {
     return last;
   };
   const soon = <T>(what: string, read: () => Promise<T>, ok: (value: T) => boolean, timeoutMs = 3000) => until(what, read, ok, timeoutMs).catch(() => read());
-  const settle = () => page("window.__frames(4)");
+  const steady = (selector: string, capMs = SETTLE_CAP_MS) => settle(evaluate, selector, { capMs });
   const box = (selector: string) => page<Box>(`window.__look.box(${js(selector)})`);
   const has = (selector: string) => page<boolean>(`!!document.querySelector(${js(selector)})`);
   const attr = (selector: string, name: string) => page<string | null>(`document.querySelector(${js(selector)})?.getAttribute(${js(name)}) ?? null`);
@@ -287,6 +286,7 @@ async function run(site: Site, app: { script: string; css: string }) {
   async function press(selector: string, ms: number) {
     // A control at the end of the drawer's own scroll is brought into view first, as a thumb would.
     await page(`document.querySelector(${js(selector)})?.scrollIntoView({ block: "nearest", inline: "nearest" })`);
+    await steady(selector);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const x = at.x + at.width / 2;
@@ -295,12 +295,15 @@ async function run(site: Site, app: { script: string; css: string }) {
     await mouse("mousePressed", x, y);
     await sleep(ms);
     await mouse("mouseReleased", x, y);
-    await settle();
+    await shown();
   }
+  /** After a tap or swipe: the open drawer's body, else the handle, else the sheet, is shown and still. */
+  const shown = async () => steady((await has(BODY)) ? BODY : (await has(HANDLE)) ? HANDLE : ".sheet .sheet-name");
   const tap = (selector: string) => press(selector, TAP_MS);
   const hold = (selector: string) => press(selector, HOLD_MS);
   /** A finger on `selector` that slides `dy` px (up is negative) in eight steps and lifts, as real touch events. */
   async function swipe(selector: string, dy: number) {
+    await steady(selector);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const x = at.x + at.width / 2;
@@ -311,7 +314,7 @@ async function run(site: Site, app: { script: string; css: string }) {
       await send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (dy * i) / 8, id: 1 }] });
     }
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await settle();
+    await shown();
   }
 
   const BAR = "[data-stage-bar]";
@@ -340,8 +343,8 @@ async function run(site: Site, app: { script: string; css: string }) {
     await until("the stage bar", () => has(BAR), Boolean);
     await page("window.__follow()");
     await until("Sam's phone has the gig state", () => page<unknown>("window.__followerState()"), (state) => state !== null);
-    await sleep(300);
-    await settle();
+    await steady(BAR);
+    await steady(HANDLE);
   }
 
   type Room = { vh: number; header: number; bar: NonNullable<Box>; pill: Box; handle: Box; drawer: Box; text: Box; speed: Box; sections: number };
@@ -380,14 +383,16 @@ async function run(site: Site, app: { script: string; css: string }) {
   for (const phone of PHONES) {
     await send("Emulation.setDeviceMetricsOverride", phone);
     await lead();
-    await sleep(1200);
+    for (const selector of [".gig-strip", TEXT_PAIR]) await steady(selector);
+    await sleep(1200); // the absence window under test: a drawer that opens by itself after the lead starts would land here
     for (const scrolling of [false, true]) {
       const at = `at ${phone.width}x${phone.height} (DPR ${phone.deviceScaleFactor}), Scroll ${scrolling ? "on" : "off"}`;
       if (scrolling) {
         await tap(PILL);
         await soon("the Scroll pill to turn on", () => attr(PILL, "aria-pressed"), (on) => on === "true");
-        await sleep(400);
-        await settle();
+        await steady(SPEED_PAIR, 400);
+        await steady(BAR);
+        await sleep(400); // the absence window under test: a drawer that opens by itself once Scroll is on would land here
       }
       const shut = await measure();
       const share = (shut.bar.y - shut.header) / shut.vh;
@@ -476,7 +481,8 @@ async function run(site: Site, app: { script: string; css: string }) {
     let n = await opsNow();
     const quiet = { drawer: await box(DRAWER), stop: await box(CTRL("stop")), chip: await box(CHIP(0)), bar: await box(BAR) };
     await tap(CTRL("count-in"));
-    await sleep(200);
+    await steady("[data-stage-note]", 200);
+    await sleep(200); // the absence window under test: a late countIn would land here
     check((await opsNow()) === n && (await text("[data-stage-note]")) === "Hold to move the band", `a tap on Count in sends nothing and says "Hold to move the band" (${js(await text("[data-stage-note]"))})`);
     const noted = { drawer: await box(DRAWER), stop: await box(CTRL("stop")), chip: await box(CHIP(0)), bar: await box(BAR) };
     check(same(noted.drawer, quiet.drawer) && same(noted.stop, quiet.stop) && same(noted.chip, quiet.chip) && same(noted.bar, quiet.bar), `while the note shows, the drawer, its controls and the bar stay put, so a held finger stays on its control (drawer ${boxWords(noted.drawer)} was ${boxWords(quiet.drawer)}, bar ${boxWords(noted.bar)} was ${boxWords(quiet.bar)})`);
@@ -570,7 +576,8 @@ async function run(site: Site, app: { script: string; css: string }) {
     await hold(CTRL("stop"));
     check((await sent("stop", n)) !== null, "locked, a hold on Stop still sends stop");
     await tap(CTRL("unlock"));
-    await sleep(200);
+    await steady(CTRL("unlock"), 200);
+    await sleep(200); // the absence window under test: a late unlock would land here
     const afterTap = await lockedButtons();
     check(js(afterTap) === js(["count-in", "stop", "unlock"]), `a tap on Hold to unlock does not unlock, and a pending move offers no Undo while locked (${js(afterTap)})`);
     await hold(CTRL("unlock"));
@@ -602,7 +609,7 @@ async function run(site: Site, app: { script: string; css: string }) {
 
     // Escape closes the drawer.
     await page(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
-    await settle();
+    await steady(HANDLE);
     check(await soon("the drawer to close", isShut, Boolean), "Escape closes the drawer");
   }
 
@@ -691,7 +698,7 @@ async function run(site: Site, app: { script: string; css: string }) {
     const out = await page<{ ok: boolean }>(`window.__admin.tap({ kind: "takeOver" })`);
     const leader = await soon(`Terry's phone to hear ${who} leads`, leaderNow, (id) => id === who, 4000);
     await soon("Terry's handle to go", () => has(HANDLE), (h) => !h, 3000);
-    await settle();
+    await steady(".sheet .sheet-name");
     return out.ok && leader === who;
   }
   /** The taker hands the lead back and Terry's phone accepts; nothing touches Terry's drawer. */
@@ -701,7 +708,7 @@ async function run(site: Site, app: { script: string; css: string }) {
     const took = await page<{ ok: boolean }>(`window.__session().tap({ kind: "accept" })`);
     const leader = await soon("Terry to lead again", leaderNow, (id) => id === "terry", 4000);
     await soon("Terry's handle", () => has(HANDLE), Boolean, 3000);
-    await settle();
+    await steady(HANDLE);
     return offer.ok && took.ok && leader === "terry";
   }
   const shownButtons = () => page<string[]>(`[...document.querySelectorAll("${DRAWER} button:not([data-stage-handle])")].filter(window.__look.shown).map((b) => b.dataset.stage || b.dataset.stageSection || b.textContent)`);
@@ -756,7 +763,6 @@ async function run(site: Site, app: { script: string; css: string }) {
     await send("Emulation.setDeviceMetricsOverride", PHONES[0]);
     for (const theme of ["stage", "day"]) {
       await lead(theme);
-      await sleep(600);
       const shoot = async (name: string) => {
         const shot = await send("Page.captureScreenshot", { format: "png" });
         writeFileSync(join(SHOTS, `leader-drawer-360-${theme}-${name}.png`), Buffer.from(shot.data, "base64"));
@@ -764,7 +770,7 @@ async function run(site: Site, app: { script: string; css: string }) {
       await shoot("closed");
       if (await has(HANDLE)) {
         await tap(HANDLE);
-        await sleep(300);
+        await steady(BODY);
         await shoot("open");
       }
     }

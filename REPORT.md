@@ -263,6 +263,67 @@ EC-60 appended to cooks\EDGE-CASES.md and copied to cooks\reports\pr154-focused-
 # Merged from origin/mls-int-20261113 (route-metro-polish and leader-drawer reports, kept as written)
 
 ## HANDOFF
+GOAL: Check scripts wait for the screen to settle (element on screen, box stable, animations finished) through one shared helper instead of fixed sleeps, so a tap never lands on a panel that is still sliding; first adopted in check:stage, check:leader-drawer and check:gig-corners. DONE on cook/settle-checks (PR #160) at the fix(settle-checks-third) commit on top of e0d58b3. Not pushed; the launcher plain-pushes and re-queues a deep verify.
+DECIDED: Terry t1017u, Dec 1 2026 12:48 PM ET ("make those changes") on CoS's plan: timing-safe checks. Model claude-opus-5-5, effort high. Base origin/mls-int-20261113. Helper in the new file `scripts/settle.ts`. `.gitattributes` union lines for the shared logs. CoS third fix (Dec 1 2026 7:10 PM ET): an absence assert keeps settle as its precondition and its old window after it, for all five windows (c5ed017 the four "sends nothing / does not unlock", this round "has not opened by itself").
+REJECTED: Wider timeouts, retries, `.skip`, looser or removed asserts, fewer cases, a longer cap than the wait it replaces. Editing scripts/chrome.ts or files an open PR changes. Product code changes. Replacing a sleep that IS the behavior under test. Shortening any absence window.
+Ruled out: Fixing the checks on open PRs #154, #155, #156 here. Measuring UI pins on Windows. Re-running the full Windows verify (CI is the gate).
+DONE MEANS: `scripts/settle.ts` exports the helper; `scripts/check-settle.ts` proves it, failing first on a stub, and its source guard holds every absence window; `check:settle` is registered with one package.json line; check:stage, check:leader-drawer and check:gig-corners use the helper before every tap or read that follows an open, close, navigation or scroll, with no fixed sleep left there except the absence windows that follow a settle; `.gitattributes` has the four union lines; build and the named checks green; REPORT starts with this filled HANDOFF.
+SOURCE: CoS audit Dec 1 2026; PR #154 commit c09c931 as a model; deep verify e0d58b3 findings (cooks/state/verify-settle-checks-pr160-findings.md); cooks/reports/pr160-verify-deep-e0d58b3/mutate.mjs.
+NEEDS TERRY: none.
+
+# REPORT: PR #160 settle-checks, third fix (2026-12-01)
+
+Goal: the fifth absence window, "the drawer starts closed and has not opened by itself", gets its old time back after the settle, so a drawer that opens by itself 1.7 s after the lead fails again. Worktree wt-fix-third-pr160, detached at e0d58b3, one commit fix(settle-checks-third). No src/ or worker/ change. Logs in runs/My-Lead-Sheet_mlsb-ux-settle-checks-fix-third_20261201-190716/tool-logs.
+
+## Failing items
+- [x] **P0-1 CLASS=state-machine** (the "has not opened by itself" window shrank from about 1.6 s to about 0.15 s): FIXED. check-leader-drawer.ts keeps the steadies and adds `await sleep(1200)` after the `.gig-strip`/TEXT_PAIR steadies and `await sleep(400)` after `steady(SPEED_PAIR, 400)` + `steady(BAR)`, each with a one-line comment. Tests first: check:settle's guard ABSENT pattern now covers "has not opened by itself", and the guard follows both paths around a skippable `if` block (Scroll off skips the `if (scrolling)` block, so the nearest wait on that path is the `:387` steadies). Before the sleeps went back: exit=1 naming `:400` after steady() at 394 and at 387 (settle-red-guard). After: G0 exit=0; G1 (drop sleep(1200)) exit=1 at line 386; G2 (drop sleep(400)) exit=1 at line 394 (guard-mutate2, script in cooks/reports/pr160-third-fix/guard-mutate.sh). The floor rose from 9 to 10 asserts found.
+- [x] Bite proof: `mutate.mjs <tree> D1700` then check:leader-drawer: exit=1, 24 FAIL, including "at 430x932 (DPR 2), Scroll off: the drawer starts closed and has not opened by itself (aria-expanded "true", body true)" and "with the drawer left closed nothing jumps" at 360/390/412 (mutD1700-fix). The reviewer measured exit 0 at e0d58b3. `mutate.mjs <tree> none` restored it, the `.orig` copy was removed, and `git status src/` is empty. drawer-1 at the restored tree is exit=0.
+- [x] standards P2 dead `w.__frames`: deleted in check-leader-drawer.ts (was :191) and check-gig-corners.ts (was :228). No caller is left in either file.
+- [x] P3 REPORT does not start with the HANDOFF: it does now.
+- WHY NOT: P3 `value!` in check-settle.ts and P3 `.gitattributes` scope are left as they are. The brief says to leave them unless trivial, and neither changes what a check proves.
+
+## Checks rerun (laptop Edge, one at a time, through q)
+- build exit=0. check:leader-drawer exit=0 three in a row (drawer-1..3). check:gig-corners exit=0. check:stage exit=0. check:portable exit=0.
+- check:settle: settle-1, settle-2 exit=0. settle-3 exit=1 on case 1 only ("at 390 px ... settings-slide after 1012 ms, cap 1000 ms"), a case and helper this round does not touch (`git diff e0d58b3 -- scripts/settle.ts` is empty). The same tree's slide takes 252-298 ms in every other run. The red-guard run showed a stall too (360 px 717 ms over 16 frames). Rerun per rule 5: settle-4, settle-5, settle-6 exit=0, three in a row. Read as a machine stall under load, not a regression.
+
+## Self-check
+- The check-file diff adds two sleeps and deletes two dead `__frames` lines. Every base `check(` line in check-leader-drawer and check-stage is still present (94/94, 99/99). check-gig-corners differs from base in one line only, the `need()` helper from an earlier round that the standards reviewer judged stricter. This round leaves it unchanged.
+- check-settle.ts: the ABSENT pattern is wider, the walk is path-aware and the floor is 10. No case is removed.
+
+## Cook lessons
+- state-machine: the bad transition is the drawer opening by itself after the lead starts. D1700 is that case and fails the named line.
+- test-pair: the guard has its failure cases (G1, G2 red) and its happy path (G0 green), plus floors (files >= 3, asserts >= 10).
+- stale-ui, hit-target, data-shape, layout-width: not applicable. Only check scripts changed. The drawer check still runs 360/390/412/430.
+- EDGE-CASES row: cooks/reports/pr160-third-fix/EDGE-CASES-rows.md (EC-XX, the launcher numbers it).
+
+# REPORT: PR #160 settle-checks, deep fix (2026-12-01)
+
+Goal: the four "sends nothing / does not unlock" asserts wait their original 200/100 ms window again, so a delayed wrong send fails. A committed check case is red at 92e393c. Worktree wt-fix-deep-pr160, detached at 92e393c. Commits c5ed017 (the four windows), bf30c01 (the check:settle guard) and this docs commit. Nothing pushed. No src/ or worker/ change. Logs are in runs/My-Lead-Sheet_mlsb-ux-settle-checks-fix-deep_20261201-173003/tool-logs. FIX-PROOF.txt (top block) has the full proof.
+
+## Failing items
+- [x] `## P0`: the section heading. Its one item is P0-1, answered next.
+- [x] **P0-1 CLASS=state-machine** (three absence windows got shorter): FIXED in c5ed017. Each settle stays as the precondition, and the old window follows it: `await sleep(200)` after `steady("[data-stage-note]", 200)` and after `steady(CTRL("unlock"), 200)` in check-leader-drawer.ts, and `await sleep(100)` after both `settle(evaluate, '[data-stage="more"]', { capMs: 100 })` in check-stage.ts. Proof with the reviewer's mutate.mjs: B + check:leader-drawer passed at 92e393c and is exit=1 at c5ed017 with FAIL "a tap on Count in sends nothing" and FAIL "a tap on Hold to unlock does not unlock". A and C now FAIL on their own lines ("tapping the backup already picked sends nothing and closes the list", "and sends nothing"), not only by spilling into the next assert. Encoded in bf30c01: the new check:settle case "settle: no \"sends nothing\" assert reads right after a settle" is exit=1 at 92e393c, naming leader-drawer 483/577 and stage 613/618, and exit=0 at bf30c01.
+- [x] `## P1, P2`: the reviewer found none. Nothing to fix.
+- [x] standards P0 `scripts/check-stage.ts:613 and :618`: FIXED in c5ed017 (`await sleep(100)` after each settle, now before the asserts at :615 and :622). Proven by mutations A and C above and by the bf30c01 guard (check-stage.ts:614 and :620 FAIL at 92e393c, ok at bf30c01).
+- [x] standards P0 `scripts/check-leader-drawer.ts:577`: FIXED in c5ed017 (`await sleep(200)` after `steady(CTRL("unlock"), 200)`). Proven by mutation B (FAIL "a tap on Hold to unlock does not unlock" at c5ed017) and by the guard (:579 FAIL at 92e393c).
+- [x] standards P0 `scripts/check-leader-drawer.ts:483`: FIXED in c5ed017 (`await sleep(200)` after `steady("[data-stage-note]", 200)`). Proven by mutation B (FAIL "a tap on Count in sends nothing" at c5ed017) and by the guard (:484 FAIL at 92e393c).
+
+## Checks rerun (laptop Edge, one at a time)
+- c5ed017: check:leader-drawer passed, check:stage passed, check:gig-corners passed, check:settle passed (fix-clean-*). The tested check files are the same at bf30c01 (`git diff c5ed017 HEAD -- scripts/check-stage.ts scripts/check-leader-drawer.ts scripts/check-gig-corners.ts` is empty).
+- bf30c01: check:settle exit=0 (guard-green-fix). check:settle with the two checks at 92e393c: exit=1, 4 FAIL (guard-red-92e393c).
+
+## WHY NOT (reviewer nits, off the failing-item list, left as follow-ups)
+- P3 check-leader-drawer.ts:387, `sleep(1200)` -> two settles before "the drawer starts closed and has not opened by itself". The brief says to touch only the listed items. The guard is scoped to "sends/sent nothing" and "does not unlock" for the same reason. Widened to "has not", it would flag this site. The follow-up is to hold the 1200/400 ms there and widen ABSENT.
+- P3 gig-corners `after()` waits two frames where `__frames(3)` waited three, and the A+/A? relayout read. Off-list. The reviewer judged that these fail rather than pass wrongly.
+- P3 the check:settle `pending` branch survives mutation (M9). Off-list.
+- P3 the b4a78da commit message no longer matches. History is not rewritten on a shared PR branch. c5ed017 and bf30c01 state the rule as it now stands.
+
+## Cook lessons
+- state-machine: the bad transition here is a late wrong send after a tap. Mutations A, B and C are those transition cases, and each now FAILs its own assert.
+- test-pair: the guard has a failure case (red at 92e393c, 4 FAIL) and a happy path (green at bf30c01), plus sanity floors (files >= 3, asserts >= 9) so it cannot pass empty.
+- stale-ui, hit-target, data-shape, layout-width: not applicable. No screen, control, saved data or layout changed, only check scripts.
+
+## HANDOFF
 GOAL: A bad address such as `#/setlists/nope` shows an honest missing page and a way back, not the Songs list. If the sheet still shows a metronome status word, it says "Playing" while it runs and "Off" when stopped. DONE on cook/route-metro-polish (dd201b0 tests, 67388b7 product, ad44407 chrome.ts teardown per CoS ruling 3, 0242f9a R1 patch per CoS ruling 1, last commit docs). Not pushed; the runner pushes and opens the PR into mls-int-20261113.
 DECIDED: Opus 5.5 (`claude-opus-5-5`, effort high), branch `cook/route-metro-polish` off `origin/mls-int-20261113` 4bd95af. B21: `parseHash` (src/route.ts) now matches `/songs` explicitly and returns `{ name: "missing", from, link }` for any address the app never writes (`from` = the tab named by a `/setlists/`, `/bands/` or `/songs/` prefix, else songs; `link` = a `/c/...` code link). New src/missing-page.tsx: "That page isn't here." or "That link isn't working. Ask for a fresh one.", plus two 44 px links (Back to that tab, and My Songs or Setlists); the header Back goes to `#/<from>` too. D2 `#/c/BADCODE123QA` goes through `parseHash`, so it is covered (case 9d). A10 `#/song/99999` keeps its missing-song page (9e). src/App.tsx needed 3 lines (import, `missing` hides the tabs, one render line) because the existing render had no generic missing page; 484 lines, under the cap. A12: on this base the pad still said "On", so it now says "Playing"/"Off" (src/metronome-view.tsx, one line). p5-metronome-icon (PR #154, open, not in the base) removes the status word entirely. When #154 merges, take #154's side of metronome-view.tsx and check-metronome.ts; A12 is then closed because no word remains. Dot/Sound "On" labels untouched.
 REJECTED: a router redesign; tab renames; metronome retiming; the amber-dot cook; a "Playing" label added on top of #154's icon.

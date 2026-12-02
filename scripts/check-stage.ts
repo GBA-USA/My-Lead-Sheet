@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { openSite, type Site } from "./chrome.ts";
+import { loaded, settle } from "./settle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
@@ -217,9 +218,8 @@ async function run(site: Site, script: string, css: string) {
   await send("Emulation.setDeviceMetricsOverride", PHONE);
   // The app's own page with its script held back gives the harness a real origin, with localStorage, that the app never ran on.
   await send("Emulation.setScriptExecutionDisabled", { value: true });
-  const loaded = new Promise((resolve) => setTimeout(resolve, 1500));
   await send("Page.navigate", { url: `${site.origin}/?stage-harness` });
-  await loaded;
+  await loaded(evaluate, "?stage-harness");
   await send("Emulation.setScriptExecutionDisabled", { value: false });
   await evaluate(`(() => {
     document.open();
@@ -248,6 +248,7 @@ async function run(site: Site, script: string, css: string) {
   const has = (selector: string) => page<boolean>(`!!document.querySelector(${js(selector)})`);
   const mouse = (type: string, x: number, y: number) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "mouse" });
   async function press(selector: string, ms: number, during?: () => Promise<void>) {
+    await settle(evaluate, selector);
     const at = await box(selector);
     if (!at) throw new Error(`no ${selector} on screen`);
     const x = at.x + at.width / 2;
@@ -577,7 +578,9 @@ async function run(site: Site, script: string, css: string) {
 
     await joinAs("ann", { follower: false });
     check(!(await has("[data-stage-bar]")), "the admin who isn't leading gets no stage bar");
-    const annItems = await page<string[]>(`(() => { document.querySelector('[data-stage="more"]')?.click(); return new Promise((done) => setTimeout(() => done([...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)), 100)); })()`);
+    await page(`document.querySelector('[data-stage="more"]')?.click()`);
+    await settle(evaluate, "[data-stage-menu]", { capMs: 100 });
+    const annItems = await page<string[]>(`[...document.querySelectorAll("[data-stage-menu] button")].map((b) => b.dataset.stage)`);
     check(!annItems.includes("hand-off") && annItems.includes("change-backup") && annItems.includes("take-lead"), `the admin's ••• has Change backup and Take the lead (${js(annItems)})`);
     await joinAs("sam", { follower: false });
     check(!(await has('[data-stage="more"]')) && !(await has("[data-stage-bar]")), "a member gets no ••• and no stage bar");
@@ -602,16 +605,19 @@ async function run(site: Site, script: string, css: string) {
     const f = await until("Sam's phone to hear it", () => followerState(), (s) => s?.rev === state.rev);
     check(f.backup === "sam", `Sam's phone holds Sam as the backup (${js(f.backup)})`);
     await tap('[data-stage="more"]');
+    await settle(evaluate, '[data-stage="change-backup"]', { capMs: 300 });
     check((await text('[data-stage="change-backup"]')) === "Change backup · Sam", `the menu names the new backup (${js(await text('[data-stage="change-backup"]'))})`);
     await tap('[data-stage="change-backup"]');
     await until("the backup list", () => has('[data-stage-backup="sam"]'), Boolean);
     await tap('[data-stage-backup="sam"]');
-    await sleep(100);
+    await settle(evaluate, '[data-stage="more"]', { capMs: 100 });
+    await sleep(100); // the absence window under test: a late setBackup would land here
     check((await ops("ann")).length === 1 && !(await has("[data-stage-panel]")), `tapping the backup already picked sends nothing and closes the list (sent ${js(await ops("ann"))})`);
     await tap('[data-stage="more"]');
     await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    await sleep(100);
+    await settle(evaluate, '[data-stage="more"]', { capMs: 100 });
+    await sleep(100); // the absence window under test: a late send would land here
     check(!(await has("[data-stage-menu]")), "Escape closes the ••• menu");
     check((await ops("ann")).length === 1, "and sends nothing");
   });
@@ -694,7 +700,6 @@ async function run(site: Site, script: string, css: string) {
     const after = await until("the leader's chart to flip", title, (words) => words?.startsWith("2 of 3") ?? false, 3000).catch(title);
     check(after?.startsWith("2 of 3") ?? false, `the leader's own chart moves to song 2 (${js(after)})`);
     check((await followerAt(await now()))?.song.key === "s_bayou", "Sam's phone, out of reach, stays on song 1");
-    await sleep(300);
     await tap(NEXT);
     await until("the leader's chart to flip again", title, (words) => words?.startsWith("3 of 3") ?? false, 3000).catch(title);
     check((await ops()).length === 0, "nothing was sent while out of reach");

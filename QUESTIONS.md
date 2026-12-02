@@ -1,3 +1,16 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): last pass, the same three rulings still needed
+
+This was the last self-fix pass. No product code changed. The three questions stand unchanged:
+
+1. check:view-pill V9 and V12. Apply `reports\p3-version-pill-reaim-view-pill.patch`? yes / no
+2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? yes / no
+3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? yes / no
+
+New facts. All three patches still pass `git apply --check` at 47198b8. Rerun on this head: fix2-view-pill, fix2-save-model and fix2-band-settings each exit=1, the same lines as at ed1a20d (V9 and V12; 10 FAIL over 12908 states; the private version on Sam's sheet). No ruling found
+at 10:40 in this file, `My-Lead-Sheet\QUESTIONS.md`, `state\NEEDS-TERRY.md` (still dated 01:15, no p3-version-pill question),
+`referee\` or `briefs\` (newest: this pass's own brief, 10:35). `cooks\state` is outside this cook's write jail, so the
+question cannot be put in NEEDS-TERRY.md from here. The runner must carry it.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 1 of 2, run s2_20261202-093307): P2 fixed, the same three rulings still needed
 
 The P2 (re-find after a merge rename) is fixed in ed1a20d. It has nothing to ask. The three questions below still stand,

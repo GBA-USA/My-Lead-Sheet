@@ -1,3 +1,11 @@
+SELF-FIX 2 (run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-103541, self-check at 016a6aa, VERDICT: FAIL)
+CHECK=reports\p3-version-pill-handoff-check.mjs (P2 paperwork); check:view-pill, check:save-model, check:band-settings (P1 x3, open, no ruling)
+CLASS=paperwork (P2), other (P1 x3)
+WHY=
+  P2: the HANDOFF block lived only in the pass-2 section of the report and in no commit body, and its DONE MEANS said P1-P15 after P16 was added. Root cause: the HANDOFF was hand-copied text with nothing that read it back. Fix: a script that fails when the report's top section or the last commit's body lacks GOAL, DECIDED, REJECTED, Ruled out or DONE MEANS, or when DONE MEANS stops short of the highest P case in scripts/check-version-pill.ts. Red on 47198b8 (`q: [handoff-before] exit=1`, 11 FAIL; `q: [handoff-before2] exit=1` after the top-section split learned to skip "## HANDOFF"). Green after this commit: `q: [handoff-after]` on the commit that holds this block (exit line in REPORT-p3-version-pill.md).
+  P1 x3: not fixable inside the brief. Brief P7 makes the pill read My version, and the brief's re-aim table does not name these three checks. Rerun on this head: fix2-view-pill, fix2-save-model and fix2-band-settings each exit=1, the same lines as at ed1a20d (V9 and V12; 10 FAIL over 12908 states; the private version on Sam's sheet).
+  No src, scripts or package.json change in this pass.
+
 CHECK=check:version-pill P16, check:backup (P2); check:view-pill, check:save-model, check:band-settings (P1 x3, open, no ruling)
 CLASS=state-machine (P2 src/song-version.ts:309), other (P1 x3, checks outside the brief's table)
 Self-fix pass 1 of 2 for the self-check at 0789186 (VERDICT: FAIL), run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307. Tests 70fedd1, fix ed1a20d. Logs in that run's tool-logs/.

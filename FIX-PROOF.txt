@@ -1,4 +1,4 @@
-CHECK=npm run check:teach
+CHECK=none
 CLASS=other
 WHY=The re-aim in an earlier round turned check-teach:258 "nothing to delete" into `!moreButton()`, which cannot see the standalone `.version-delete` the rule-10 fix added. The root cause is in the check, not the product. The product was correct at 9e0b472, so "red" below is a mutant that shows Delete with Original chosen. The old line passes that mutant and the new line `!moreButton() && !button("Delete", line)` fails it.
 
@@ -23,6 +23,20 @@ M2, P19 (teach.css:241 drops `.shell-header `, so styles.css:417 `flex: 0 1 auto
   So at 360px no line is full enough for the rule to change what the player sees. The new behaviour case (More 48px inside its
   anchor and the line, beside the pill, centre hit, own song and locked copy) stays as a layout guard. The flexShrink assertion
   stays because it is the only thing that catches M2 and removing it would weaken an existing check (lesson:weakened-check).
+
+M5, the P19 behaviour case on its own (session s2). Mutant appended to src/teach.css:
+`.shell-header .song-line .version-more { width: 40px; min-width: 40px; }`, rebuilt (q: [m5-build] exit=0).
+- Temp copy of check-version-pill.ts with ONLY the `expect(anchorFlexShrink === "0"` line removed: q: [m5-behaviour] exit=1
+  FAIL P19 version More anchor does not shrink: own song at 360px: More squeezed out of its anchor (More 40px, anchor 40px)
+- P10 ("widths ... more:40") and P17 ("More icon button under 44x44") went red on the same mutant, so P19 is not the only catcher.
+- Reverted (`git checkout -- src`), temp copy deleted, rebuilt: q: [m5-restore-build] exit=0, q: [green-version-pill] exit=0
+So the behaviour case can go red. M2 (the flexShrink rule itself) is caught only by the flexShrink line, which is why it stays.
+
+Why CHECK=none (runner proof): Read-FixProof (C:\Users\guard\cooks\laptop-cycle.ps1:1022-1031) keeps the LAST CHECK=/CLASS=/WHY=
+line in this file, and Test-FixProof (:1012-1019) overlays the fix's scripts/ onto 9e0b472 and wants exit != 0 there. src is
+identical at 9e0b472 and at the fix, so no real check can be red at the failed head. The red runs are the mutants above. The
+quick round's "no npm script 'check:version-pill, check:bar, ...'" PROOF failure came from the runner reading the old CHECK= line 157
+(a four-script list). The trailer at the end of this file now sets the values the runner reads.
 
 Dead chip paths (G1, P13, openMore, P9, P10): no mutant needed. At 9e0b472 the build has no `.version-chip`, so the else-branches could not run. G1 and P13 now fail with "no Original | My version pill in the line" if the pill is missing. openMore, P9 and P10 assert the positive `.version-more` class. All ok at head (final-vp).
 
@@ -189,3 +203,8 @@ Self-fix pass 1 of 2, run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_202
 | EC-72 | A hook kept an in-memory index into a stored list (`lastVersion` in src/song-version.ts). Another writer (the backup merge, src/backup.ts combineVersions) puts the server's entries ahead of the phone's and remaps only the stored `selected`, so the remembered index can name a different entry after a restore mid-visit. | p3-version-pill self-check 2026-12-02 at 29be00a, P3 at src/song-version.ts:307 (inferred). The fix waits on a ruling because a version has no id and the brief forbids a stored field (QUESTIONS.md top entry). | None yet. Once ruled: a check:version-pill case that remembers a version, runs a backup merge that adds a server version, and asserts My version is the same version; plus a case where the remembered version is gone and My version falls back to the newest. | Any in-memory index or position into stored data that a sync, restore or merge can rewrite. Remember an id, or remap in the writer, or reread the reference after each storage generation. |
 
 CoS third fix 2026-12-02 11:40 AM ET: applied the three owner-ruling re-aim patches (the brief removes the version chip, P1) to check-view-pill V9/V12, check-save-model, check-band-settings:106. Same assertions, new controls. check:view-pill, check:save-model, check:band-settings exit=0; logs cooks\reports\p3vp-third-fix-20261202\.
+---
+RUNNER TRAILER (Read-FixProof, laptop-cycle.ps1:1022-1031, keeps the LAST CHECK=/CLASS=/WHY= line, so this round's values sit here):
+CHECK=none
+CLASS=other
+WHY=Product was correct at 9e0b472 (src identical at the fix); the findings were check quality and paperwork, so no check can be red at the failed head with the fix's scripts overlaid; red shown by mutants M1 (check:teach), M3 and M5 (check:version-pill), quoted at the top of this file.

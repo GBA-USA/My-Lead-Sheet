@@ -664,8 +664,8 @@ try {
     expect((await keysLike(DRAFT(KITE))).length === 0, `drafts are left: ${js(await keysLike(DRAFT(KITE)))}`);
   });
 
-  await test("X16 fits and reads: a named modal dialog with focus inside, two 44 px buttons on one line, nothing clipped at 360 and 390, 4.5:1 in stage, day and contrast", async () => {
-    for (const pixels of [360, 390]) {
+  await test("X16 fits and reads: a named modal dialog with focus inside, two 44 px buttons on one line, nothing clipped at 360, 390, 768, 1024, 1280 and 1440, 4.5:1 in stage, day and contrast", async () => {
+    for (const pixels of [360, 390, 768, 1024, 1280, 1440]) {
       await width(pixels);
       for (const id of [TRAIN, LONG]) {
         await freshPhone();

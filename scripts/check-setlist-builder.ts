@@ -716,6 +716,7 @@ try {
     }
     await touchEnd();
     await steady(ROW, 250);
+    await sleep(250);
     const scrollTop = await s.evaluate<number>(`document.querySelector(".setlist-builder-list")?.scrollTop ?? 0`);
     assert.ok(scrollTop > 0, `quick upward swipe scrolled list (scrollTop=${scrollTop})`);
     assert.deepEqual(await builderTitles(), initialOrder, "order unchanged after quick swipe");
@@ -735,6 +736,7 @@ try {
     await touchMove(r1.x, r1.y - 120);
     await touchEnd();
     await steady(ROW, 150);
+    await sleep(150);
     assert.deepEqual(await builderTitles(), initialOrder, "order unchanged after 12 px move + hold");
     await closeBuilder();
   });
@@ -962,6 +964,7 @@ try {
       await way.close();
       await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, `${way.how} closes the builder`);
       await steady(SETLISTS, 100);
+      await sleep(100);
       assert.equal((await storedSetlist(903))?.name, "Twin Check", `${way.how} in the middle of a rename keeps the stored name`);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector('section.setlist[aria-label="Twin Check"]')`), true, `${way.how}: the Setlists screen keeps the old name`);
     }

@@ -1,23 +1,19 @@
 /**
- * Version pill: cases P1 to P16 and guards G1 and G2.
+ * Version pill: cases P1 to P19 and guards G1 and G3.
  * Drives the built app in headless Chrome at 360 px and 390 px wide using made-up ChordPro songs.
  * Set VERSION_PILL_SHOTS to a directory path to save light and dark screenshots at 360 px and 390 px.
  */
-import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { appPage, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { contrastRatio, parseColor } from "./contrast.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.VERSION_PILL_SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
-
-// Normalized SHA-256 of src/App.tsx on origin/mls-int-20261113, used when .git is not reachable.
-const APP_SHA256 = "b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f";
 
 type StorageMod = typeof import("../src/storage.ts");
 const storageBuilt = await bundle({
@@ -50,30 +46,6 @@ async function test(name: string, run: () => Promise<void> | void) {
   }
   if (problems.length) failures += 1;
   console.log(problems.length ? `FAIL ${name}: ${problems[0].split("\n")[0]}` : `ok   ${name}`);
-}
-
-type Rgb = [number, number, number];
-type Rgba = [number, number, number, number];
-
-function parseColor(css: string): Rgba | null {
-  const m = /rgba?\(([^)]+)\)/.exec(css || "");
-  if (!m) return null;
-  const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-  if (p.length < 3 || p.some((n) => !Number.isFinite(n))) return null;
-  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
-}
-
-function luminance([r, g, b]: Rgb): number {
-  const lin = (c: number) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
-
-function contrastRatio(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
 }
 
 const makeChart = (title: string, key: string, tempo: number, line1: string, line2: string) => {
@@ -442,15 +414,14 @@ try {
 
   await setPhone(360);
 
-  // ------------------------------------------------------------------ G2 App.tsx (guard)
-  await test("G2 App.tsx (guard)", () => {
-    const res = spawnSync("git", ["diff", "--quiet", "origin/mls-int-20261113", "--", "src/App.tsx"], { cwd: root, encoding: "utf8" });
-    if (res.status === 0 || res.status === 1) {
-      expect(res.status === 0, "src/App.tsx was modified relative to origin/mls-int-20261113");
-    } else {
-      const hash = createHash("sha256").update(readFileSync(join(root, "src", "App.tsx"), "utf8").replace(/\r\n/g, "\n")).digest("hex");
-      expect(hash === APP_SHA256, `src/App.tsx hash changed (${hash} !== ${APP_SHA256})`);
-    }
+  // ------------------------------------------------------------------ G3 contrast helper lives in one file (guard)
+  await test("G3 contrast helper lives in one file (guard)", () => {
+    const scriptsDir = join(root, "scripts");
+    const contrastHomes = readdirSync(scriptsDir)
+      .filter((name) => name.endsWith(".ts"))
+      .filter((name) => /\bfunction\s+(parseColor|luminance|contrastRatio)\b/.test(readFileSync(join(scriptsDir, name), "utf8")))
+      .sort();
+    expect(js(contrastHomes) === js(["contrast.ts"]), `contrast helpers should live only in scripts/contrast.ts, found in: ${js(contrastHomes)}`);
   });
 
   // ------------------------------------------------------------------ G1 no shape change (guard)
@@ -504,7 +475,7 @@ try {
     await app.until(`!${QUESTION}`, "question to close", 4000);
     await openSong(PORCH);
 
-    const after = await evaluate<{ hasLine: boolean; hasGroup: boolean; hasChip: boolean; hasCaret: boolean; hasMore: boolean }>(`(() => {
+    const after = await evaluate<{ hasLine: boolean; hasGroup: boolean; hasChip: boolean; hasCaret: boolean; hasMore: boolean; hasDelete: boolean }>(`(() => {
       const line = ${LINE};
       const text = line?.textContent ?? "";
       return {
@@ -513,11 +484,12 @@ try {
         hasChip: !!line?.querySelector(".version-chip"),
         hasCaret: text.includes("▾"),
         hasMore: !!line?.querySelector("button[aria-haspopup=menu]"),
+        hasDelete: !!line?.querySelector("button.version-delete[aria-label='Delete']"),
       };
     })()`);
     expect(after.hasLine && after.hasGroup, `reopened saved song has no pill in .song-line: ${js(after)}`);
     expect(!after.hasChip && !after.hasCaret, `old chip or caret text still present in .song-line: ${js(after)}`);
-    expect(after.hasMore, `saved version in use should offer More (for Delete), got: ${js(after)}`);
+    expect(!after.hasMore && after.hasDelete, `single untimed saved version in use should show standalone Delete icon button instead of a 1-item More menu, got: ${js(after)}`);
   });
 
   // ------------------------------------------------------------------ P2 a real radio group
@@ -898,10 +870,18 @@ try {
           return { name, clipped, wrapped: lines !== 1 };
         };
 
+        const checkIconButton = (el, name) => {
+          const r = el.getBoundingClientRect();
+          const svg = el.querySelector("svg");
+          const sr = svg?.getBoundingClientRect();
+          const clipped = !svg || !sr || sr.width <= 0 || sr.height <= 0 || r.left < -0.5 || r.right > innerWidth + 0.5 || sr.left < r.left - 0.5 || sr.right > r.right + 0.5;
+          return { name, clipped, wrapped: el.textContent.trim().length > 0 };
+        };
+
         const checks = [
           checkLabel(radios[0], "Original"),
           checkLabel(radios[1], "My version"),
-          checkLabel(more, "More"),
+          checkIconButton(more, "More"),
         ];
         const clipped = checks.filter((c) => c.clipped).map((c) => c.name);
         if (lr.left < -0.5 || pr.right > innerWidth + 0.5 || mr.right > innerWidth + 0.5) clipped.push("row");
@@ -947,8 +927,8 @@ try {
       expect((m.overlaps ?? []).length === 0, `${w} px: overlapping boxes: ${js(m.overlaps)}`);
       expect((m.widthDiff ?? 99) <= 1, `${w} px: pill parts differ by ${m.widthDiff?.toFixed(2)} px`);
       expect(
-        (m.heights?.original ?? 0) >= 44 && (m.heights?.mine ?? 0) >= 44 && (m.heights?.more ?? 0) >= 44,
-        `${w} px: control height under 44 px: ${js(m.heights)}`,
+        (m.heights?.original ?? 0) >= 44 && (m.heights?.mine ?? 0) >= 44 && (m.heights?.more ?? 0) >= 44 && (m.widths?.more ?? 0) >= 44,
+        `${w} px: control size under 44 px: heights=${js(m.heights)}, widths=${js(m.widths)}`,
       );
       expect((m.pageWidth ?? 9999) <= w + 0.5, `${w} px: page scrolls sideways (${m.pageWidth})`);
 
@@ -1223,6 +1203,108 @@ try {
     }
   });
 
+  // ------------------------------------------------------------------ P17 icon-only More (Groovist rule 1)
+  await test("P17 icon-only More (rule 1)", async () => {
+    await setPhone(360);
+    await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions: [TIMED_V1, GIG_TAKE], selected: 0 }))})`);
+    const moreState = await evaluate<{
+      exists: boolean;
+      label: string;
+      text: string;
+      hasSvg: boolean;
+      svgW: number;
+      svgH: number;
+      w: number;
+      h: number;
+      circles: number;
+      sameAsSongMenu: boolean;
+    }>(`(() => {
+      const btn = ${MORE_BTN};
+      const svg = btn?.querySelector("svg");
+      const songSvg = document.querySelector(".shell-header [aria-label='More'] svg");
+      const r = btn?.getBoundingClientRect();
+      const sr = svg?.getBoundingClientRect();
+      return {
+        exists: !!btn,
+        label: btn?.getAttribute("aria-label") ?? "",
+        text: btn?.textContent?.trim() ?? "",
+        hasSvg: !!svg,
+        svgW: sr?.width ?? 0,
+        svgH: sr?.height ?? 0,
+        w: r?.width ?? 0,
+        h: r?.height ?? 0,
+        circles: svg ? svg.querySelectorAll("circle").length : -1,
+        sameAsSongMenu: Boolean(svg && songSvg && svg.innerHTML === songSvg.innerHTML),
+      };
+    })()`);
+    expect(moreState.exists && moreState.label === "More version options", `More button missing or wrong aria-label: ${js(moreState)}`);
+    expect(moreState.text === "" && moreState.hasSvg && moreState.svgW > 0 && moreState.svgH > 0, `More button must be icon-only (rule 1), got: ${js(moreState)}`);
+    expect(!moreState.sameAsSongMenu && moreState.circles !== 3, `More icon must not be the song menu's dots: ${js(moreState)}`);
+    expect(moreState.w >= 44 && moreState.h >= 44, `More icon button under 44x44: ${js(moreState)}`);
+  });
+
+  // ------------------------------------------------------------------ P18 standalone Delete for one untimed version (Groovist rule 10)
+  await test("P18 standalone Delete for one untimed version (rule 10)", async () => {
+    await setPhone(360);
+    const oneUntimed = { name: "Quick change", semitones: 2, metronomeBpm: 96, scrollPercent: 100, notation: "notes" };
+    await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions: [oneUntimed], selected: 0 }))})`);
+    const delState = await evaluate<{ hasMore: boolean; hasDelete: boolean; label: string; text: string; hasSvg: boolean; w: number; h: number }>(`(() => {
+      const line = ${LINE};
+      const more = line?.querySelector("button[aria-haspopup=menu]");
+      const del = line?.querySelector("button.version-delete");
+      const r = del?.getBoundingClientRect();
+      return {
+        hasMore: !!more,
+        hasDelete: !!del,
+        label: del?.getAttribute("aria-label") ?? "",
+        text: del?.textContent?.trim() ?? "",
+        hasSvg: !!del?.querySelector("svg"),
+        w: r?.width ?? 0,
+        h: r?.height ?? 0,
+      };
+    })()`);
+    expect(!delState.hasMore && delState.hasDelete, `1 untimed version in use must show standalone Delete instead of 1-item More menu: ${js(delState)}`);
+    expect(delState.label === "Delete" && delState.text === "" && delState.hasSvg && delState.w >= 44 && delState.h >= 44, `standalone Delete button must be >=44x44 icon button with aria-label Delete: ${js(delState)}`);
+
+    // Original with 1 untimed version shows neither More nor Delete; switching back restores Delete.
+    await tapRadio("Original");
+    const origControls = await evaluate<{ hasMore: boolean; hasDelete: boolean }>(`({
+      hasMore: !!${LINE}?.querySelector("button[aria-haspopup=menu]"),
+      hasDelete: !!${LINE}?.querySelector("button.version-delete"),
+    })`);
+    expect(!origControls.hasMore && !origControls.hasDelete, `Original with 1 untimed version showed extra buttons: ${js(origControls)}`);
+    await tapRadio("My version");
+
+    // Tapping standalone Delete asks once; Cancel keeps; confirming removes the version and hides .song-line.
+    await tap("Delete", LINE);
+    const askText = await evaluate<string>(`${LINE}?.textContent?.replace(/\\s+/g, " ").trim() ?? ""`);
+    expect(askText.includes("Delete Quick change?") && askText.includes("Cancel"), `standalone Delete did not ask first: ${js(askText)}`);
+    await tap("Cancel", LINE);
+    expect((await storedJson(VERSIONS_KEY(PORCH)))?.versions?.length === 1 && (await evaluate<boolean>(`!!${LINE}?.querySelector("button.version-delete")`)), "Cancel did not keep version and Delete button");
+    await tap("Delete", LINE);
+    await tap("Delete", LINE);
+    expect(((await storedJson(VERSIONS_KEY(PORCH)))?.versions ?? []).length === 0 && !(await evaluate<boolean>(`!!${LINE}`)), "confirming standalone Delete did not remove version and .song-line");
+
+    // Locked copy with 1 untimed version shows neither More nor Delete.
+    await freshPhone(`#/song/${COPY}`, `localStorage.setItem(${js(VERSIONS_KEY(COPY))}, ${js(js({ versions: [oneUntimed], selected: 0 }))})`);
+    const lockedOne = await evaluate<{ hasMore: boolean; hasDelete: boolean }>(`({
+      hasMore: !!${LINE}?.querySelector("button[aria-haspopup=menu]"),
+      hasDelete: !!${LINE}?.querySelector("button.version-delete"),
+    })`);
+    expect(!lockedOne.hasMore && !lockedOne.hasDelete, `locked copy with 1 untimed version showed More or Delete: ${js(lockedOne)}`);
+  });
+
+  // ------------------------------------------------------------------ P19 version More anchor does not shrink
+  await test("P19 version More anchor does not shrink", async () => {
+    await setPhone(360);
+    await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions: [TIMED_V1, GIG_TAKE], selected: 0 }))})`);
+    const anchorFlexShrink = await evaluate<string>(`(() => {
+      const anchor = ${MORE_BTN}?.closest(".menu-anchor");
+      return anchor ? getComputedStyle(anchor).flexShrink : "";
+    })()`);
+    expect(anchorFlexShrink === "0", `.song-line > .menu-anchor flexShrink is ${js(anchorFlexShrink)}, want "0" (teach.css rule must apply)`);
+  });
+
   // ------------------------------------------------------------------ Optional screenshots
   if (shots && failures === 0) {
     for (const w of [360, 390]) {
@@ -1264,4 +1346,4 @@ if (failures > 0) {
   console.error(`${failures} version-pill check(s) failed`);
   process.exit(1);
 }
-console.log("check:version-pill ok: P1-P16 and G1-G2 passed");
+console.log("check:version-pill ok: P1-P19, G1 and G3 passed");

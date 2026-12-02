@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import type { Song } from "../src/types.ts";
 import { appPage } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { contrastRatio, parseColor } from "./contrast.ts";
 
 /**
  * View pill and finger-sized rows: cases V1 to V13 and guard G1.
@@ -27,30 +28,6 @@ async function check(name: string, run: () => Promise<void> | void) {
     failed += 1;
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
   }
-}
-
-type Rgb = [number, number, number];
-type Rgba = [number, number, number, number];
-
-function parseColor(css: string): Rgba | null {
-  const m = /rgba?\(([^)]+)\)/.exec(css || "");
-  if (!m) return null;
-  const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-  if (p.length < 3 || p.some((n) => !Number.isFinite(n))) return null;
-  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
-}
-
-function luminance([r, g, b]: Rgb): number {
-  const lin = (c: number) => {
-    const v = c / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
-
-function contrastRatio(a: Rgb, b: Rgb): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
 }
 
 // Bundle src/storage.ts so made-up songs go through the real ChordPro writer (`songToStored`).

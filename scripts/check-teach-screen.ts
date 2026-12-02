@@ -97,7 +97,7 @@ try {
     !!versionPill && versionPill.h >= 48 && versionPill.x >= 0 && versionPill.x + versionPill.w <= 390 && !!versionMore && versionMore.h >= 48 && versionMore.x >= 0 && versionMore.x + versionMore.w <= 390,
     `the version pill and More in the header are 48px touch targets on the phone (${JSON.stringify({ versionPill, versionMore })})`,
   );
-  check(await click("More"), "More opens");
+  check(await tapLabel("More version options"), "More opens");
   await settle();
   check(await click("Edit tempo"), "Edit tempo opens");
   await settle();

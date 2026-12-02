@@ -221,8 +221,7 @@ try {
     await tap("Transpose up", CONTROLS);
     await leaveAndAnswer("Save");
     await go(`#/song/${CHAIN_BREAKER}`);
-    await tap("More version options", HEADER);
-    await tap("Delete");
+    await tap("Delete", HEADER);
     await tap("Delete", HEADER);
     expect((await chip()) === "", `the pill still reads ${await chip()}`);
     const left = JSON.parse((await stored(VERSIONS)) ?? "{}");

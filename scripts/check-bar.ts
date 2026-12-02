@@ -70,7 +70,7 @@ const until = async (expression: string, what: string) => {
   throw new Error(`timed out waiting for ${what}`);
 };
 const find = (selector: string, text: string) =>
-  `[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.innerText.trim() === ${JSON.stringify(text)})`;
+  `[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.innerText.trim() === ${JSON.stringify(text)} || (${JSON.stringify(text)} !== "" && el.getAttribute("aria-label") === ${JSON.stringify(text)}))`;
 /** A real tap at the element's centre, so outside-tap and focus behave as on a phone. */
 const tap = async (selector: string, text: string) => {
   const box = await evaluate<{ x: number; y: number } | null>(`(() => {
@@ -141,7 +141,7 @@ async function openSong(id: number, versions: object | null, scale = 1, route = 
   await pause(100);
 }
 
-const MORE = "More";
+const MORE = "More version options";
 const PILL_CONTROLS = ["Original", "My version", MORE];
 const checkedPill = () => evaluate<string>(`document.querySelector(".shell-header .version-pill [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
 const BUTTONS = `${LINE} button`;

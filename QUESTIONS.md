@@ -1,3 +1,40 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 1 of 2, s2 run 073305): still no ruling, three patches ready to apply
+
+The fix brief says to fix the code. Brief line 81 says not to edit a red check outside the table, and each P1 says "after
+a ruling". I searched the briefs, `state/`, `reports/`, DECISIONS.md and this file's ANSWERED lines and found no ruling
+that names the three checks. None of the three checks is edited, and no src changed.
+
+Reproduced at HEAD 29be00a (tool-logs of run 073305):
+
+| Check | Result at HEAD |
+|---|---|
+| view-pill | `q: [repro-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip at .../#/song/701", FAIL V12 "got \"My version\"" |
+| save-model | `q: [repro-save-model] exit=1`, 10 FAIL lines, 9 of them "no the version chip to tap" |
+| band-settings | `q: [repro-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" (line 106) |
+
+Each re-aim is now a patch that `git apply --check` accepts at HEAD. Each was run as a temp copy at HEAD, and the copy
+was deleted after its run:
+
+| Patch (in `C:\Users\guard\cooks\reports`) | Lines | Temp copy at HEAD |
+|---|---|---|
+| `p3-version-pill-reaim-view-pill.patch` (probe 4) | +4/-6 | `q: [probe-view-pill] exit=0`, V1 to V15 ok, "all passed" |
+| `p3-version-pill-reaim-band-settings.patch` (line 106) | +1/-1 | `q: [probe-band-settings] exit=0`, 6 ok lines, the privacy case included |
+| `p3-version-pill-reaim-save-model.patch` (probe C) | +10/-7 | `q: [probe-save-model] exit=0`, "10094 states, 45761 transitions", the same as the earlier probe C |
+
+Ruling needed: apply each patch, yes or no. With a yes, the next cook runs `git apply <patch>` and the full suite.
+
+The `lastVersion` nit (P3, `src/song-version.ts:307`) can happen. `combineVersions` (`src/backup.ts:46`) puts the
+server's versions ahead of the phone's, and the restore calls `storageChanged`, which reloads the visit's versions. A
+`lastVersion` of 0 would then point at the server's first version, not the one the player last used. Stored
+`selected` is also an index, but the merge remaps it (`at[theirs.selected]`). `lastVersion` lives only in memory, so the
+merge cannot remap it. A stored version has no id (`StoredVersion`, `src/storage.ts:954`), and the brief forbids a new
+stored field. The only fix left is to match the remembered version by its JSON, as the merge itself does at
+`src/backup.ts:48`. CLAUDE.md's obsolete-patterns list rules out content matching, so I have not made that change.
+Ruling needed: (a) keep the index (the guard falls back to the newest version), or (b) match by stored JSON as the merge does.
+
+The `src/controls.tsx:91` arrow-key focus nit is pre-existing in the shared `SegmentedPill`, and the brief rejects
+editing src/controls.tsx (REPORT, REJECTED). It is left for its owner.
+
 # p3-version-pill: 2026-12-02 (escalated S2, Claude Opus with a Fable advisor): still stopped, the same three rulings
 
 I found no ruling that names `scripts/check-view-pill.ts`, `scripts/check-save-model.ts` or `scripts/check-band-settings.ts`

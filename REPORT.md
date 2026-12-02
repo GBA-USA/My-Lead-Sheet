@@ -1,3 +1,35 @@
+# REPORT: PR #162 fix round (settle-checks-rest), spec P0 B21 absence windows
+
+## HANDOFF
+Done. Fix a788ae8 (test-only, 3 check scripts), proof and report in the next commit. Not pushed. Tree clean except the untracked .npm-ci.out files that were there at start. Reran only npm run build, check:settle, check:setlist-builder (clean and with M1) and check:song-search, as the brief says.
+
+## Failing items
+- [x] ### P0 CLASS=other: B21 lost the wait before its "adds nothing" asserts (EC-63 repeat). **FIXED in a788ae8.**
+  - Repro first: I widened check:settle (`settle: no "sends nothing" assert reads right after a settle`) and ran it against cc46fe3's check files. Exit 1, 6 FAIL: check-setlist-builder.ts:1001, :1002 (after tapAt), :1008, :1009 (after pressEscape), :1015 (after tapAt), and check-song-search.ts:1302 (after steady).
+  - Fix: `await sleep(150)` after each of the three B21 closes, which is base's 150 ms. B20 now waits `sleep(250)` before "keeps the stored name", which is base's 150 + 100, after the new steadies. check-song-search "Open adds nothing" gets `sleep(150)`, because the widened guard found the PR's new steady as the nearest wait before it. Base had no window after that `until` either, so the sleep only adds strength.
+  - Proof: check:settle is exit 0 at a788ae8 (19 asserts found). The reviewer's M1 (Back saves 110 ms late) makes check:setlist-builder exit 1 at a788ae8, and its one FAIL is `B21 closing the picker adds nothing: Back adds nothing on screen`, the line the reviewer asked for. Clean check:setlist-builder is exit 0 (B20 ok, B21 ok). check:song-search is exit 0. npm run build is exit 0. Logs are listed in FIX-PROOF.txt.
+
+## Make it impossible
+CHECK=check:settle (CLASS=other). The guard now:
+- reads `assert.x(` lines as well as `check(`;
+- matches "adds nothing" and "keeps the stored name";
+- treats a local `const f = async (...) => {}` whose last wait is settle-shaped as settle-shaped, through a fixpoint, so tapAt and pressEscape count;
+- skips case-title lines and stops its walk-back at `await check(`.
+It is red at the failed head and green at the fix (above).
+It cannot see B20's shrink, because the nearest wait there was already a sleep(100). Closing that would need a minimum-window rule per assert, and the leader-drawer and stage checks already use 100 ms windows, so I fixed B20 by hand only.
+
+## Not done, on purpose
+- Reviewer P3 nits (Escape-during-drag reads near :771, :690, :2521 after `steady(BUILDER_STILL, 150)`): the brief names that wait and says touch nothing else. Left for the owner.
+- EDGE-CASES row: cooks/EDGE-CASES.md is outside this session's write jail, so I did not write it. Proposed addendum to EC-63's Seen column: "PR #162 settle-checks-rest: tapAt/pressEscape ended in steady(), so B21 'adds nothing' read two frames after Back, Escape and Close (reviewer M1 passed at cc46fe3). a788ae8 restores sleep(150) and B20's 250 ms. check:settle now also reads assert lines, 'adds nothing' and 'keeps the stored name', and settle-ending helpers. Red at cc46fe3 (6 FAIL), green at a788ae8. M1 fails 'Back adds nothing on screen' at a788ae8."
+
+## Lessons (cook lessons from the brief)
+- cap-after-build: the fix was committed (a788ae8) before the proof paperwork.
+- state-machine, stale-ui, hit-target, data-shape: these don't apply. The diff touches only check scripts and has no product state, screen or stored shape.
+- neon-cleanup: this is not a cleanup cook, so it doesn't apply.
+
+## Principles
+I read no principle leaf skill this session, so I cite none. The approach was the smallest change: windows put back at the read sites, plus one guard widening in the PR's own check.
+
 # REPORT: PR 154 deep fix, dead metronome CSS (standards P2)
 
 ## HANDOFF

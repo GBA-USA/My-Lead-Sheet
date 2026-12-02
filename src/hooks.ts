@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
 import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
@@ -358,7 +358,7 @@ export function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-const focusable = (sheet: HTMLElement) =>
+export const focusable = (sheet: HTMLElement) =>
   [...sheet.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]")].filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
 
 /** A modal sheet's onKeyDown: Tab past its last control comes back to its first, and Shift+Tab from its first, or from the sheet itself, goes to its last. */
@@ -411,4 +411,121 @@ export function useKeyboardInset() {
     };
   }, []);
   return inset;
+}
+
+export const HOLD_MS = 500;
+const HOLD_SLOP_PX = 10;
+/** Android fires its own long-press contextmenu near when the hold's timer does; one of the two opens. */
+const HOLD_ECHO_MS = 1000;
+/** A wait this long between frames means the page was busy, and a lift during it can reach the page late. */
+const BUSY_GAP_MS = 50;
+/**
+ * How long a hold due after a busy spell waits for a lift still on its way. Edge delivered a lift from the busy spell
+ * just after the hold's timer, and up to 110 ms after the page freed up (PR #154 fix rounds).
+ */
+const HOLD_LATE_MS = 250;
+/** The first finger's press: `at` its pointerdown's event time, `frame` the last frame seen, `gap` the longest wait between frames. */
+type Press = { x: number; y: number; id: number; at: number; frame: number; gap: number };
+
+/**
+ * A long press for a button whose tap does something else: `onHold` runs once when a press stays within 10 px for
+ * 500 ms, or on `contextmenu` (the menu key, Shift+F10, Android's long press), whose own menu it keeps shut. A press is
+ * judged by its own event times, so a page busy when the 500 ms come neither turns a tap into a hold nor a hold into a
+ * tap. The click that ends a hold, or a press that moved, never reaches the button's onClick, and a finger lifted after a
+ * hold sends no click to whatever `onHold` put under it. Only that press's own click is eaten: a click from the keyboard,
+ * a script or assistive tech always steps. The finger that pressed first owns the hold: another finger's tap on the
+ * button meanwhile steps nothing and ends nothing. Spread the handlers on the button.
+ */
+export function useHold<T extends HTMLElement>(onHold: () => void) {
+  const held = useRef(onHold);
+  held.current = onHold;
+  const timer = useRef(0);
+  const press = useRef<Press | null>(null);
+  /** The pointers whose click is eaten: a press that held or moved, or a second finger. */
+  const swallow = useRef(new Set<number>());
+  const timerFiredAt = useRef(-Infinity);
+  const fingerHeld = useRef(false);
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    press.current = null;
+  }, []);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    timer.current = 0;
+    press.current = null;
+  };
+  const fire = () => {
+    const id = press.current?.id;
+    if (id !== undefined) {
+      fingerHeld.current = true;
+      swallow.current.add(id);
+    }
+    cancel();
+    held.current();
+  };
+  const holdNow = () => {
+    timerFiredAt.current = performance.now();
+    fire();
+  };
+  /** The press is still down at 500 ms. If the page stalled meanwhile, a lift may still be on its way, so wait for it. */
+  const due = () => {
+    const start = press.current!;
+    if (Math.max(start.gap, performance.now() - start.frame) < BUSY_GAP_MS) holdNow();
+    else timer.current = window.setTimeout(holdNow, HOLD_LATE_MS);
+  };
+  /** Each frame while the press lasts, notes the longest wait between frames. */
+  const beat = (start: Press) => {
+    if (press.current !== start) return;
+    const now = performance.now();
+    start.gap = Math.max(start.gap, now - start.frame);
+    start.frame = now;
+    requestAnimationFrame(() => beat(start));
+  };
+  const ends = (event: ReactPointerEvent<T>) => {
+    const start = press.current;
+    if (start?.id !== event.pointerId) return;
+    if (event.timeStamp - start.at >= HOLD_MS) holdNow();
+    else cancel();
+  };
+  return {
+    onPointerDown(event: ReactPointerEvent<T>) {
+      if (event.button !== 0) return;
+      if (press.current) {
+        swallow.current.add(event.pointerId);
+        return;
+      }
+      swallow.current.clear();
+      fingerHeld.current = false;
+      const start = { x: event.clientX, y: event.clientY, id: event.pointerId, at: event.timeStamp, frame: performance.now(), gap: 0 };
+      press.current = start;
+      requestAnimationFrame(() => beat(start));
+      timer.current = window.setTimeout(due, HOLD_MS);
+    },
+    onPointerMove(event: ReactPointerEvent<T>) {
+      const start = press.current;
+      if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= HOLD_SLOP_PX) return;
+      if (event.timeStamp - start.at >= HOLD_MS) return holdNow();
+      swallow.current.add(start.id);
+      cancel();
+    },
+    onPointerUp: ends,
+    onPointerCancel: ends,
+    onPointerLeave: ends,
+    onTouchEnd(event: ReactTouchEvent<T>) {
+      if (!fingerHeld.current) return;
+      event.preventDefault();
+      if (event.touches.length === 0) fingerHeld.current = false;
+    },
+    onContextMenu(event: ReactMouseEvent<T>) {
+      event.preventDefault();
+      if (performance.now() - timerFiredAt.current < HOLD_ECHO_MS) return;
+      fire();
+    },
+    onClickCapture(event: ReactMouseEvent<T>) {
+      const id = (event.nativeEvent as Partial<PointerEvent>).pointerId;
+      if (id === undefined || !swallow.current.delete(id)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
 }

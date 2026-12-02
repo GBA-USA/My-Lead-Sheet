@@ -3,7 +3,7 @@ import { backupLine, type Owner } from "./account";
 import type { BackupResult } from "./backup";
 import { ConnectionEntry } from "./connection-setting";
 import { PRIVACY_HREF } from "./data-kinds";
-import { trapTab } from "./hooks";
+import { focusable, trapTab } from "./hooks";
 import { parseMetronomePrefs, type MetronomePrefs } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { YourSettings } from "./personal-settings";
@@ -28,6 +28,17 @@ const DOOR = ".shell-header [aria-label=Settings]";
 
 /** True while the panel on screen was opened by the door, so closing it is the same step back as the phone's Back. */
 let pushed = false;
+/** The heading of the group the next panel opens at, as the metronome icon's hold asks. */
+let openAt: string | null = null;
+
+export const METRONOME_GROUP = "Metronome";
+
+/** Opens Settings over the screen in use, at the group headed `group` when one is given. */
+export function openSettings(group: string | null = null) {
+  pushed = true;
+  openAt = group;
+  window.location.hash = settingsOver(window.location.hash);
+}
 
 function closeSettings() {
   if (pushed) history.back();
@@ -78,10 +89,7 @@ export function SettingsDoor({ account, owner, unread }: { account: Account | nu
       type="button"
       className={member ? "icon-btn gear-btn settings-door is-signed-in" : "icon-btn gear-btn settings-door"}
       aria-label="Settings"
-      onClick={() => {
-        pushed = true;
-        window.location.hash = settingsOver(window.location.hash);
-      }}
+      onClick={() => openSettings()}
     >
       {member ? (
         <span className="settings-door-initial">{initial || <PersonIcon />}</span>
@@ -146,7 +154,15 @@ export function SettingsPanel({
   }, []);
 
   useEffect(() => {
-    panel.current?.focus();
+    const group = [...(panel.current?.querySelectorAll<HTMLElement>(".settings-group") ?? [])].find((section) => section.querySelector("h2")?.textContent === openAt);
+    openAt = null;
+    const first = group ? focusable(group)[0] : undefined;
+    const scroller = panel.current;
+    if (scroller && group && first) {
+      const head = scroller.querySelector<HTMLElement>(".settings-panel-head")?.getBoundingClientRect().bottom ?? scroller.getBoundingClientRect().top;
+      scroller.scrollTop += group.getBoundingClientRect().top - head - parseFloat(getComputedStyle(group).marginTop);
+      first.focus({ preventScroll: true });
+    } else panel.current?.focus();
     return () => {
       pushed = false;
       document.querySelector<HTMLElement>(DOOR)?.focus();

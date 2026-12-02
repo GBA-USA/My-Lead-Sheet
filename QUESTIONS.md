@@ -211,6 +211,79 @@ speed), the file is not owned by this cook, and merging it in would change what 
 components that read the live speed or call `stepSpeed`, and `scroll-sheet.tsx` is left as it is. If the owner wants
 one component for both, it is a later cook that owns `src/scroll-sheet.tsx`.
 
+# p5-metronome-icon: 2026-11-30: check:spike-server count race, needs a CoS ruling (OPEN)
+
+**Question for CoS:** check:spike-server's "room counted N leader messages, leader sent M" fails on int as well as on this
+branch, so the FIX CI brief's step 3 ("fix the app side so counts match") has no app side to fix. Drill edits are
+REJECTED in the brief. Which do you want: (a) accept it as a known flake and rerun Deep verify, (b) a separate drill-fix
+brief, or (c) something else?
+
+- **Race:** spike/server/drill.mjs keeps answering follower pings with pongs after the 40 changes (`send` at :121
+  increments `leaderSent` at :116). It then fetches `/room/<id>/stats` at :166 with pongs still in flight and compares at
+  :184, so the leader's count can run ahead of the room's by the pongs not yet counted (CI 9f22426: 274 sent = 40
+  states + 234 pongs, room 267).
+- **Not this branch:** `git diff origin/mls-int-20261113...HEAD -- spike worker package-lock.json` is empty. The drill
+  loads nothing from src/. The shard neighbour before it is check:google at both int and HEAD, and verify.sh runs
+  checks one at a time.
+- **Same red elsewhere:** cook/paste-title-fallback 8321607 failed the same assertion on CI (run 46395935457, "272 vs 274").
+- **Laptop, 5 runs each:** HEAD d417ff6 gave 3 count FAILs and 1 clean. int a286699 gave 2 count FAILs and 2 clean.
+  Details are in VERIFY.md (FIX CI session 3 line).
+
+# p5-metronome-icon: 2026-11-29: where the brief and the UI rules pull apart, and what this cook did (ANSWERED 2026-11-29 by CoS)
+
+**CoS ruling 2026-11-29 7:58 PM ET (plan5 DECISIONS-plan5.md revised row D5):** the dated "Brief change for UI rules 2,
+4, 7 and 9 (Nov 27)" paragraph wins over the brief's older body text. Recorded in DECISIONS.md. How this cook applied it:
+
+- **Rules 2 and 5: a hold, the menu key, Shift+F10 and Android's long-press menu open the one Settings panel at its
+  Metronome group.** Focus lands on the group's first switch (Metronome sound), scrolled to sit just below the panel's header (M19). Close is the same
+  step back as the door's. The song has no Metronome sound, Beat dot or Dot sync row anywhere, and no area named
+  "Metronome" other than Settings' group (M6, M7, M8, M15, M17, M18).
+  **Scope allowance used (named in the ruling):** `src/settings.tsx` gained `openSettings(group)` (the door now calls
+  it too, so `pushed` is set the same way) and `METRONOME_GROUP`; the panel's mount effect focuses inside the group
+  whose heading matches, and scrolls the panel so that group sits just below the panel's sticky header with its own
+  top margin (M19; `scrollIntoView` had put the heading under the header). `src/App.tsx` is unchanged. `src/controls.tsx` reaches `openSettings` by a dynamic `import()`,
+  because `settings.tsx` → `personal-settings.tsx` → `controls.tsx` is a cycle and a static import broke the app at
+  load (a TDZ ReferenceError, seen in `.verify-logs/s3/probe-load.ts`).
+- **Rule 9 and the icon map ("BPM stays a stepper next to it"): met one tap away, not inline.** Beside the icon, the
+  song's speed shows as its own button ("96 bpm", named "Tempo 96 bpm"), whenever the song has a tempo. A tap on it opens
+  the Tempo sheet: the app's one − value + stepper (`.step`, the same buttons as Transpose). A song with no tempo has no
+  speed button; a tap on the icon opens the same sheet at the speed field (M10). The full stepper cannot sit inline in
+  row 2 at 360 px: measured at 360 x 740 with the metronome running, row 2 is 336 px wide and holds Scroll 118 px, the
+  caret 48 px, the icon 50 px and the bpm button 61 px with three 8 px gaps, so 35 px are free (shots probe.txt), and the stepper is 223.5 px. Inline
+  it would need a third row (rule 7). M12 keeps row 2 on one line at 360 and 390 px in every state.
+  **Asking Brian:** is one tap from the bpm to its − value + stepper acceptable, or should a later cook make room in row
+  2 (the Scroll pill's words, rule 1)?
+- **Dot sync nudge: Settings does not show it** (`src/personal-settings.tsx` has the Dot sync mode only), so per the
+  ruling the nudge stays beside the tempo, in the Tempo sheet, shown only when Dot sync needs it (as before), labelled by
+  what it does: "Dot earlier" and "Dot later" around the offset. The visible "Dot sync" label is gone. The offset's
+  hidden accessible name stays "Dot sync offset", because `scripts/check-metronome.ts:413` and `:453` read it and that
+  check's allowed edits do not cover it.
+  **Asking Brian:** should a later cook move the nudge into Settings' Dot sync row (a `personal-settings.tsx` change)?
+- **Rule 4: the sheet's On/Off pad is gone.** The icon is the on/off, lit (filled) while running and struck through at
+  off. No On/Off words anywhere on the metronome.
+- **The stage beat pill (brief "On the gig stage").** The card draws the beat pill only while this phone's own
+  metronome plays (`src/sheet.tsx:36`, not this cook's file), and nothing on the gig stage (`#/gig/...`) starts it. So
+  on the real stage the pill appears only if a song was left running into it. M14 mounts the real `BeatDot` on App's
+  own metronome in a corner of the page, in a check:stage-style harness with a page-side band room. That departs from
+  the brief, which named the real Worker (the `tsc -p worker` prefix stays). It proves the order, the saving and that no
+  tap sends a count-in or a stop. The real Worker is exercised for a band song (`#/band/...`, each phone's own
+  metronome) by check:ux-metronome-sheet's Band mode case, which shows a member's pill tap changes no other phone.
+  **Asking:** should the stage card show the pill while the band's click runs? That is a `src/sheet.tsx` change.
+- **Existing-check lines outside the brief's list changed, with the same asserts and messages:**
+  `scripts/check-settings-panel.ts` P4 (it started the metronome with the pad; now taps through the helper; its
+  "playing" wait reads the icon's name, which ends in the bpm while it runs). `scripts/check-beat-red.ts` reads the
+  icon's lamp, which takes the same red token as the card's beat dot, in place of the pad's lamp.
+  `scripts/check-ux-collapse-everywhere.ts:406` finds the folded bar's metronome by its name, which starts
+  "Metronome: ". `scripts/check-ux-layout-fix.ts:371` and `scripts/check-ux-collapse-everywhere.ts:315` wait on the
+  icon's name ending in " bpm" in place of its text, since the bpm is now its own button beside the icon.
+  `scripts/check-teach.ts` reads the bpm through the speed button in place of the menu key.
+- **Rules left with no user in `src/styles.css`.** The pad and old stepper rules at lines 1647 to 1771 (`.metro-pad`,
+  `.metro-name`, `.metro-status`, `.metro-lamp`, `.metro-step`, `.metro-stop` and their reduced-motion block) no
+  longer match anything. This brief owns only the `.metronome-pill` rules in that file, so they stay.
+  **Asking:** may the plan's cleanup cook delete them?
+- **The beat pill's accessible names** are now the four state names, so check:ux-metronome-sheet's STATES literals
+  follow the new order and names.
+
 # unsaved-edit-guard: 2026-11-29: one file outside the brief's owned list (note for the owner, not blocking)
 
 **Update.** Item 2 is gone: the note's style now lives in `src/song-editor.tsx` (owned) as inline styles, and

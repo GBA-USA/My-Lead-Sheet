@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Battery } from "./battery";
 import {
   highLatencyOutput,
@@ -17,49 +17,72 @@ import {
   beatDotState,
   clampMetronomeBpm,
   clampSyncOffsetMs,
+  clickOf,
   initialMetronomeBpm,
-  nextClick,
+  modeOf,
+  nextMode,
   parseMetronomePrefs,
   type ClickPrefs,
+  type MetronomeMode,
   type MetronomePrefs,
-  type SyncMode,
 } from "./metronome";
+import { parseHash, screenHash } from "./route";
+import { StepIcon } from "./settings-rows";
 import { loadMetronomePrefs, saveMetronomePrefs } from "./storage";
 import "./metronome.css";
+
+const onHashChange = (listener: () => void) => {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+};
+/** With no page address (a sheet rendered outside the app's page) there is no gig stage. */
+const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name === "gig";
 
 /**
  * Performance tempo for the current song. A song change restores song.tempo
  * (or leaves the metronome unset when that tempo is null). Nothing here is
  * written back to the song, and nothing here feeds auto-scroll. With `held`,
  * the bpm is the song's draft (`src/song-version.ts`) instead.
+ *
+ * The mode belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
+ * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. On
+ * the gig stage the band runs the click, so a tap there moves and saves the defaults and never starts or stops a clock.
  */
 export function useMetronome(songId: number | null, tempo: number | null, held?: { bpm: number | null; setBpm: (bpm: number | null) => void }) {
   const own = useState<number | null>(() => initialMetronomeBpm(tempo));
   const [bpm, setBpmState] = held ? [held.bpm, held.setBpm] : own;
-  const [playing, setPlaying] = useState(false);
+  const [sheetMode, setSheetMode] = useState<MetronomeMode>("off");
   const [boundId, setBoundId] = useState<number | null>(songId);
   const [prefs, setPrefsState] = useState(() => parseMetronomePrefs(loadMetronomePrefs()));
+  const onStage = useSyncExternalStore(onHashChange, onGigStage, () => false);
   const bpmRef = useRef(bpm);
-  const playingRef = useRef(playing);
+  const modeRef = useRef(sheetMode);
+  const prefsRef = useRef(prefs);
   bpmRef.current = bpm;
-  playingRef.current = playing;
+  modeRef.current = sheetMode;
+  prefsRef.current = prefs;
 
   if (songId !== boundId) {
     const next = held ? held.bpm : initialMetronomeBpm(tempo);
     bpmRef.current = next;
-    playingRef.current = false;
+    modeRef.current = "off";
     setBoundId(songId);
     if (!held) setBpmState(next);
-    setPlaying(false);
+    setSheetMode("off");
   }
 
+  const playing = sheetMode !== "off";
+  const click: ClickPrefs = onStage ? { sound: prefs.sound, indicator: prefs.indicator } : clickOf(sheetMode);
+  const mode = onStage ? modeOf(prefs) : sheetMode;
+  /** The band's click plays through the same audio as this sheet's, so with the sheet's clock stopped it follows the default. */
+  const audible = sheetMode === "off" ? prefs.sound : click.sound;
   const unset = bpm == null;
 
   useEffect(() => {
     if (bpm != null) setMetronomeBpm(bpm);
   }, [bpm]);
 
-  useEffect(() => setMetronomeSound(prefs.sound), [prefs.sound]);
+  useEffect(() => setMetronomeSound(audible), [audible]);
 
   useEffect(() => {
     if (!playing || bpm == null) {
@@ -73,9 +96,9 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   const setBpm = (next: number | null) => {
     if (next == null) {
       bpmRef.current = null;
-      playingRef.current = false;
+      modeRef.current = "off";
       setBpmState(null);
-      setPlaying(false);
+      setSheetMode("off");
       return;
     }
     const clamped = clampMetronomeBpm(next);
@@ -89,29 +112,40 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   };
 
   const stop = () => {
-    playingRef.current = false;
-    setPlaying(false);
+    modeRef.current = "off";
+    setSheetMode("off");
   };
 
-  const toggle = () => {
+  /** Runs inside the tap, so a phone's audio may resume. */
+  const toMode = (next: MetronomeMode) => {
     const current = bpmRef.current;
-    if (current == null) return;
-    if (playingRef.current) {
-      stop();
-      return;
-    }
-    playingRef.current = true;
-    setPlaying(true);
-    startMetronome(current, stop);
+    if (current == null && next !== "off") return;
+    const was = modeRef.current;
+    modeRef.current = next;
+    setSheetMode(next);
+    setMetronomeSound(next === "off" ? prefsRef.current.sound : clickOf(next).sound);
+    if (was === "off" && next !== "off" && current != null) startMetronome(current, stop);
   };
 
   const setPrefs = (patch: Partial<MetronomePrefs>) => {
-    const next = { ...prefs, ...patch };
+    const next = { ...prefsRef.current, ...patch };
+    prefsRef.current = next;
     setPrefsState(next);
     saveMetronomePrefs(next);
+    if (onGigStage() || modeRef.current === "off") return;
+    const { sound, indicator } = { ...clickOf(modeRef.current), ...patch };
+    toMode(modeOf({ sound, indicator }));
   };
 
-  const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, stop, prefs, setPrefs };
+  const step = () => (onGigStage() ? stageStep(state) : toMode(nextMode(modeRef.current)));
+  /** Start plays with the saved Metronome sound and Beat dot switches, so Sound off stays silent; with both off it runs the beat dot, since off would not run. */
+  const startMode = (): MetronomeMode => {
+    const saved = modeOf(prefsRef.current);
+    return saved === "off" ? "dot" : saved;
+  };
+  const toggle = () => toMode(modeRef.current === "off" ? startMode() : "off");
+
+  const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, stop, prefs, setPrefs, mode, click, step };
   const [owner] = useState(() => ({}));
   useLayoutEffect(() => {
     if (songId != null) share({ owner, metronome: state, songTempo: tempo });
@@ -123,6 +157,7 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
 
 export type MetronomeState = {
   bpm: number | null;
+  /** This sheet's own clock runs: any mode but off. The band's click on the gig stage is not this. */
   playing: boolean;
   setBpm: (next: number | null) => void;
   nudge: (delta: number) => void;
@@ -130,10 +165,21 @@ export type MetronomeState = {
   stop: () => void;
   prefs: MetronomePrefs;
   setPrefs: (patch: Partial<MetronomePrefs>) => void;
+  /** What the icon and the beat pill show: the sheet's mode, or on the gig stage the saved defaults. */
+  mode: MetronomeMode;
+  /** Whether a click sounds and the beat dot shows now. */
+  click: ClickPrefs;
+  /** One tap on the icon or the beat pill. */
+  step: () => void;
 };
 
+/** The one path a tap takes on the gig stage: the next of the four, saved as this phone's Sound and Beat dot. */
+function stageStep({ prefs, setPrefs }: Pick<MetronomeState, "prefs" | "setPrefs">) {
+  setPrefs(clickOf(nextMode(modeOf(prefs))));
+}
+
 /**
- * App runs the song's metronome and hands the song controls nothing of it, so the Metronome pill and its sheet read it
+ * App runs the song's metronome and hands the song controls nothing of it, so the metronome icon and its sheet read it
  * here: the latest state and the song tempo the sheet's bpm field falls back to. Only a metronome bound to a song
  * shares itself; a band song opened from a gig plan search runs its own with no song id.
  */
@@ -167,20 +213,26 @@ function useKeepsScrolling<T extends HTMLElement>() {
   return ref;
 }
 
-const clickName = ({ sound, indicator }: ClickPrefs) => (sound ? (indicator ? "Sound and dot" : "Sound only") : indicator ? "Dot only" : "No sound or dot");
+export const MODE_NAMES: Record<MetronomeMode, string> = {
+  off: "Metronome: off",
+  sound: "Metronome: sound only",
+  dot: "Metronome: beat dot only",
+  both: "Metronome: sound and beat dot",
+};
 
 /**
- * Mount only while the metronome plays: the pill in the card's top-right corner. A tap moves Sound and Dot on to the
- * next of the four states. With Dot on it holds the beat dot, in the battery's color where the phone reports one.
+ * Mount only while the metronome plays: the pill in the card's top-right corner. A tap on it is a tap on the metronome
+ * icon. With the beat dot on it holds the dot, in the battery's color where the phone reports one.
  */
 export function BeatDot({ metronome, battery }: { metronome: MetronomeState; battery: Battery }) {
-  const { prefs, setPrefs } = metronome;
+  const mode = metronome.mode ?? modeOf(metronome.prefs);
+  const click = metronome.click ?? metronome.prefs;
   const ref = useKeepsScrolling<HTMLButtonElement>();
   return (
     <div className="beat-rail">
-      <button ref={ref} type="button" className="beat-pill" aria-label={`${clickName(prefs)}. Tap to change.`} onClick={() => setPrefs(nextClick(prefs))}>
-        {prefs.indicator ? <Flash offsetMs={prefs.syncOffsetMs} battery={battery} /> : null}
-        <SpeakerIcon on={prefs.sound} />
+      <button ref={ref} type="button" className="beat-pill" aria-label={MODE_NAMES[mode]} onClick={() => (metronome.step ? metronome.step() : stageStep(metronome))}>
+        {click.indicator ? <Flash offsetMs={metronome.prefs.syncOffsetMs} battery={battery} /> : null}
+        <SpeakerIcon on={click.sound} />
       </button>
     </div>
   );
@@ -223,6 +275,25 @@ function SpeakerIcon({ on }: { on: boolean }) {
   );
 }
 
+const BODY = "M8.5 20.5h7L13.6 4.5h-3.2z";
+const ARM = "M12 17l4.5-9.5";
+const STRIKE = "M3.5 3.5l17 17";
+const WAVES = "M18.5 10a3 3 0 0 1 0 4.5M20.8 7.8a6 6 0 0 1 0 9";
+
+/** The metronome glyph, drawn differently in each mode: struck through at off, with sound waves, with the beat dot, or both. */
+export function MetronomeIcon({ mode }: { mode: MetronomeMode }) {
+  const { sound, indicator } = clickOf(mode);
+  return (
+    <svg className="metronome-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d={BODY} />
+      <path d={ARM} />
+      {mode === "off" ? <path d={STRIKE} /> : null}
+      {sound ? <path d={WAVES} /> : null}
+      {indicator ? <circle className="metronome-lamp" cx="4.5" cy="9" r="2.6" stroke="none" /> : null}
+    </svg>
+  );
+}
+
 /** Auto polls because the browser fires no event when outputLatency changes. */
 function useHighLatencyOutput(watch: boolean): boolean {
   const [high, setHigh] = useState(false);
@@ -244,52 +315,16 @@ function useHighLatencyOutput(watch: boolean): boolean {
   return high;
 }
 
-const ON_OFF = [
-  { value: true, label: "On" },
-  { value: false, label: "Off" },
-];
-const SYNC_MODES: { value: SyncMode; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
-];
-
-function Choice<T>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (next: T) => void;
-}) {
-  return (
-    <div className="metro-choice" role="group" aria-label={label}>
-      <span className="metro-choice-label">{label}</span>
-      <span className="metro-segments">
-        {options.map((option) => (
-          <button
-            key={option.label}
-            type="button"
-            aria-pressed={option.value === value}
-            onClick={() => onChange(option.value)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </span>
-    </div>
-  );
-}
-
 function offsetText(ms: number): string {
   return `${ms > 0 ? "+" : ms < 0 ? "−" : ""}${Math.abs(ms)} ms`;
 }
 
-export function MetronomeControl({ songTempo, metronome }: { songTempo: number | null; metronome: MetronomeState }) {
-  const { bpm, playing, prefs, setPrefs } = metronome;
+/**
+ * The Metronome sheet's body: the speed as − bpm +, and the Dot sync nudge when Settings' Dot sync shows it. With
+ * `focusSpeed` the bpm field takes focus as the sheet opens, as it does on a song with no tempo.
+ */
+export function MetronomeControl({ songTempo, metronome, focusSpeed = false }: { songTempo: number | null; metronome: MetronomeState; focusSpeed?: boolean }) {
+  const { bpm, prefs, setPrefs } = metronome;
   const inputRef = useRef<HTMLInputElement>(null);
   const draftRef = useRef<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -298,6 +333,13 @@ export function MetronomeControl({ songTempo, metronome }: { songTempo: number |
   const offset = prefs.syncOffsetMs;
 
   const shown = draft != null ? draft : bpm == null ? "" : String(bpm);
+
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!focusSpeed || !input) return;
+    input.focus({ preventScroll: true });
+    requestAnimationFrame(() => input.select());
+  }, [focusSpeed]);
 
   const commit = () => {
     const text = draftRef.current;
@@ -313,63 +355,11 @@ export function MetronomeControl({ songTempo, metronome }: { songTempo: number |
     metronome.setBpm(clampMetronomeBpm(parsed));
   };
 
-  const openSpeed = () => {
-    const input = inputRef.current;
-    if (!input) return;
-    input.focus({ preventScroll: true });
-    requestAnimationFrame(() => input.select());
-  };
-
-  const onPadClick = () => {
-    if (bpm == null) {
-      openSpeed();
-      return;
-    }
-    inputRef.current?.blur();
-    metronome.toggle();
-  };
-
-  const status = playing ? "Playing" : "Off";
-  const hint =
-    bpm == null
-      ? "No tempo stored. Tap the number to set a speed."
-      : "Tap Metronome to turn it on or off. Tap the number to change speed.";
-
   return (
-    <div
-      className="metronome"
-      data-bpm={bpm ?? ""}
-      data-playing={playing ? "true" : "false"}
-    >
-      <button
-        type="button"
-        className={playing ? "metro-pad is-on" : "metro-pad"}
-        style={bpm != null ? ({ "--metro-bpm": String(bpm) } as CSSProperties) : undefined}
-        aria-pressed={playing}
-        aria-label={
-          bpm == null
-            ? "Metronome off. No tempo stored. Tap to set a speed."
-            : playing
-              ? `Metronome on at ${bpm} bpm. Tap to turn off.`
-              : `Metronome off, ${bpm} bpm. Tap to turn on.`
-        }
-        onClick={onPadClick}
-      >
-        <span className="metro-name">Metronome</span>
-        <span className="metro-status">
-          <span className="metro-lamp" aria-hidden="true" />
-          {status}
-        </span>
-      </button>
+    <div className="metronome" data-bpm={bpm ?? ""} data-playing={metronome.playing ? "true" : "false"}>
       <div className="metronome-controls">
-        <button
-          type="button"
-          className="metro-step"
-          aria-label="Slower metronome"
-          disabled={bpm == null || bpm <= METRONOME_MIN}
-          onClick={() => metronome.nudge(-1)}
-        >
-          −
+        <button type="button" className="step" aria-label="Slower metronome" disabled={bpm == null || bpm <= METRONOME_MIN} onClick={() => metronome.nudge(-1)}>
+          <StepIcon minus />
         </button>
         <input
           ref={inputRef}
@@ -414,47 +404,36 @@ export function MetronomeControl({ songTempo, metronome }: { songTempo: number |
             bpm
           </span>
         )}
-        <button
-          type="button"
-          className="metro-step"
-          aria-label="Faster metronome"
-          disabled={bpm == null || bpm >= METRONOME_MAX}
-          onClick={() => metronome.nudge(1)}
-        >
-          +
+        <button type="button" className="step" aria-label="Faster metronome" disabled={bpm == null || bpm >= METRONOME_MAX} onClick={() => metronome.nudge(1)}>
+          <StepIcon />
         </button>
       </div>
       {syncShown ? (
         <div className="metro-sync">
-          <span className="metro-choice-label">Dot sync</span>
           <button
             type="button"
-            className="metro-step"
+            className="step"
             aria-label="Dot earlier"
             disabled={offset <= SYNC_OFFSET_MIN_MS}
             onClick={() => setPrefs({ syncOffsetMs: clampSyncOffsetMs(offset - SYNC_OFFSET_STEP_MS) })}
           >
-            −
+            <StepIcon minus />
           </button>
           <output className="metro-sync-value" aria-label="Dot sync offset">
             {offsetText(offset)}
           </output>
           <button
             type="button"
-            className="metro-step"
+            className="step"
             aria-label="Dot later"
             disabled={offset >= SYNC_OFFSET_MAX_MS}
             onClick={() => setPrefs({ syncOffsetMs: clampSyncOffsetMs(offset + SYNC_OFFSET_STEP_MS) })}
           >
-            +
+            <StepIcon />
           </button>
         </div>
       ) : null}
-      <p className="metro-hint">{hint}</p>
-      <Choice label="Sound" value={prefs.sound} options={ON_OFF} onChange={(sound) => setPrefs({ sound })} />
-      <Choice label="Dot" value={prefs.indicator} options={ON_OFF} onChange={(indicator) => setPrefs({ indicator })} />
-      <Choice label="Dot sync" value={prefs.syncMode} options={SYNC_MODES} onChange={(syncMode) => setPrefs({ syncMode })} />
-      <p className="metro-hint">Auto shows Dot sync when the browser reports a delayed output, like Bluetooth.</p>
+      {bpm == null ? <p className="metro-hint">No tempo stored. Tap the number to set a speed.</p> : null}
     </div>
   );
 }

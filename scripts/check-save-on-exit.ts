@@ -13,6 +13,7 @@ import { passwordKey } from "../src/password.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 execFileSync(process.execPath, [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", "worker"], { cwd: root, stdio: "inherit" });
@@ -221,8 +222,7 @@ const noSignal = (on: boolean) => site.send("Network.setBlockedURLs", { urls: on
 const firstLineTop = () => evaluate<number>(`document.querySelector(".chart .chords, .chart .pair, .chart .lyrics")?.getBoundingClientRect().top ?? NaN`);
 const firstChord = () => evaluate<string>(`(document.querySelector(".chart .chords")?.textContent ?? "").trim().split(/\\s+/)[0] ?? ""`);
 async function inMetronome(run: () => Promise<void>) {
-  await evaluate(`document.querySelector(".controls .metronome-pill").click()`);
-  await until(`!!${DIALOG}?.querySelector(".metro-pad")`, "the Metronome sheet");
+  await openMetronomeSheet(site);
   await run();
   await tap("Close", DIALOG);
 }

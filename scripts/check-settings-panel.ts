@@ -8,6 +8,7 @@ import { passwordKey } from "../src/password.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
 /**
  * Settings as a panel (plan 5, p5-settings-panel). Cases P1 to P15 and guard G1, one named line each, plus R1, the
@@ -487,14 +488,9 @@ try {
   await check("P4 the sheet survives", async () => {
     await go(SONG, onSong(), "the song");
     await evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
-    await tap(`document.querySelector(".controls .metronome-pill")`, "the Metronome pill");
-    const metro = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Metronome")`;
-    await until(`!!${metro}`, "the Metronome sheet");
-    await evaluate(`${metro}.querySelector(".metro-pad").click()`);
-    await until(`${metro}.querySelector(".metro-pad").getAttribute("aria-pressed") === "true"`, "the metronome to play");
-    await evaluate(`__p5.button(${metro}, "Close").click()`);
-    await until(`!${metro}`, "the Metronome sheet to close");
-    const playing = () => evaluate<boolean>(`!!document.querySelector("article.sheet .beat-pill") && /bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "")`);
+    await setMetronome(site, "both");
+    await until(`document.querySelector(".controls .metronome-pill")?.dataset.state === "both"`, "the metronome to play");
+    const playing = () => evaluate<boolean>(`!!document.querySelector("article.sheet .beat-pill") && /bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "")`);
     assert.ok(await playing(), "the metronome is not playing before the panel opens");
     await tap(`document.querySelector(".controls .scroll-pill")`, "Scroll");
     await until(`document.getElementById("sheet-scroll").scrollTop >= 12`, "the chart to scroll", 15000);

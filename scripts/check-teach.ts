@@ -255,7 +255,7 @@ await scenario("Delete a saved version", async () => {
   const after = saved();
   check(after.versions.length === 1 && after.versions[0].name === "V1", `only the learned "Slow intro" is deleted (${JSON.stringify(after.versions.map((v) => v.name))})`);
   check(after.selected === null && chip() === "Original", `the selection falls back to the default even scroll (selected ${after.selected}, ${chip()})`);
-  check(!moreButton(), "with Original chosen and one version there is no More button and nothing to delete");
+  check(!moreButton() && !button("Delete", line), "with Original chosen and one version there is no More button and nothing to delete");
 
   await open({ versions: [V1, LEARNED], selected: 0 });
   await chooseVersion("Delete");

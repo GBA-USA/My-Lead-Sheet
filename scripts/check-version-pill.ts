@@ -347,7 +347,7 @@ try {
       if (!line) return { ok: false, reason: "no .song-line" };
       const btn = line.querySelector("button[aria-haspopup=menu]");
       if (!btn) return { ok: false, reason: "no More button in .song-line" };
-      if (btn.classList.contains("version-chip")) return { ok: false, reason: "old .version-chip is still rendered instead of More" };
+      if (!btn.classList.contains("version-more")) return { ok: false, reason: "the line's menu button is not the .version-more icon" };
       btn.click();
       return { ok: true };
     })()`);
@@ -431,27 +431,15 @@ try {
     await freshPhone("#/songs", `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(seededRaw)})`);
     await openSong(PORCH);
 
-    const hasPill = await evaluate<boolean>(`!!${PILL_GROUP}`);
-    if (hasPill) {
-      await tapRadio("Original");
-    } else {
-      await evaluate(`document.querySelector(".shell-header button.version-chip")?.click(); 0`);
-      await app.until(`!!document.querySelector("[role=menu]")`, "chip menu", 3000);
-      await tap("Default (even pace)");
-    }
+    if (!expect(await evaluate<boolean>(`!!${PILL_GROUP}`), "no Original | My version pill in the line")) return;
+    await tapRadio("Original");
 
     const mid = await storedJson<{ versions: unknown[]; selected: number | null }>(VERSIONS_KEY(PORCH));
     expect(mid !== null && mid.selected === null, `switching to Original left selected=${js(mid?.selected)}`);
     expect(js(mid?.versions) === js(seededObj.versions), `switching to Original modified versions bytes: ${js(mid?.versions)}`);
     expect(js(Object.keys(mid ?? {}).sort()) === js(["selected", "versions"]), `unexpected top-level keys: ${js(Object.keys(mid ?? {}))}`);
 
-    if (hasPill) {
-      await tapRadio("My version");
-    } else {
-      await evaluate(`document.querySelector(".shell-header button.version-chip")?.click(); 0`);
-      await app.until(`!!document.querySelector("[role=menu]")`, "chip menu", 3000);
-      await tap("V1");
-    }
+    await tapRadio("My version");
 
     await tap("Back", HEADER);
     await app.until(`location.hash === "#/songs"`, "return to songs list", 3000);
@@ -799,7 +787,7 @@ try {
     // More has an accessible name, opens with Enter, Escape closes it and returns focus to More.
     const moreInfo = await evaluate<{ exists: boolean; name: string }>(`(() => {
       const btn = ${MORE_BTN};
-      if (!btn || btn.classList.contains("version-chip")) return { exists: false, name: "" };
+      if (!btn || !btn.classList.contains("version-more")) return { exists: false, name: "" };
       const name = (btn.getAttribute("aria-label") || btn.textContent || "").trim();
       btn.focus();
       return { exists: true, name };
@@ -844,7 +832,7 @@ try {
         const lock = line?.querySelector(".song-lock");
         const group = ${PILL_GROUP};
         const more = ${MORE_BTN};
-        if (!line || !lock || !group || !more || more.classList.contains("version-chip")) {
+        if (!line || !lock || !group || !more || !more.classList.contains("version-more")) {
           return { ok: false, reason: "missing lock, pill radiogroup, or More button" };
         }
         const radios = [...group.querySelectorAll("[role=radio]")];
@@ -1142,30 +1130,20 @@ try {
     const seeded = { versions: [TIMED_V1, GIG_TAKE], selected: 0 };
     await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js(seeded))})`);
 
-    const hasGroup = await evaluate<boolean>(`!!${PILL_GROUP}`);
+    if (!expect(await evaluate<boolean>(`!!${PILL_GROUP}`), "no Original | My version pill in the line")) return;
     const checkWords = async (context: string) => {
       const found = await evaluate<boolean>(`document.body.innerText.includes("Default (even pace)")`);
       expect(!found, `"Default (even pace)" appeared on screen (${context})`);
     };
 
     await checkWords("closed line");
-    if (hasGroup) {
-      await openMore();
-      await checkWords("More open with My version");
-      await pressKey("Escape", "Escape", 27);
-      await tapRadio("Original");
-      await openMore();
-      await checkWords("More open with Original");
-      await pressKey("Escape", "Escape", 27);
-    } else {
-      await evaluate(`document.querySelector(".shell-header button.version-chip")?.click(); 0`);
-      await settle(200);
-      await checkWords("old version chip menu");
-      await pressKey("Escape", "Escape", 27);
-    }
-
-    expect(hasGroup, "no pill radiogroup to measure contrast");
-    if (!hasGroup) return;
+    await openMore();
+    await checkWords("More open with My version");
+    await pressKey("Escape", "Escape", 27);
+    await tapRadio("Original");
+    await openMore();
+    await checkWords("More open with Original");
+    await pressKey("Escape", "Escape", 27);
 
     try {
       for (const theme of ["stage", "day", "contrast"] as const) {
@@ -1245,26 +1223,58 @@ try {
 
   // ------------------------------------------------------------------ P18 standalone Delete for one untimed version (Groovist rule 10)
   await test("P18 standalone Delete for one untimed version (rule 10)", async () => {
-    await setPhone(360);
     const oneUntimed = { name: "Quick change", semitones: 2, metronomeBpm: 96, scrollPercent: 100, notation: "notes" };
+    // The pill + standalone Delete row, measured at every layout width the way P10 measures the pill + More row.
+    for (const w of [360, 390, 768, 1024, 1280, 1440]) {
+      await setPhone(w);
+      await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions: [oneUntimed], selected: 0 }))})`);
+      const delState = await evaluate<{
+        hasMore: boolean;
+        hasDelete: boolean;
+        label: string;
+        text: string;
+        hasSvg: boolean;
+        w: number;
+        h: number;
+        inView: boolean;
+        hit: boolean;
+        overlap: boolean;
+        sameRow: boolean;
+        pageWidth: number;
+        innerWidth: number;
+      }>(`(() => {
+        const line = ${LINE};
+        const more = line?.querySelector("button[aria-haspopup=menu]");
+        const del = line?.querySelector("button.version-delete");
+        const group = ${PILL_GROUP};
+        const r = del?.getBoundingClientRect();
+        const pr = group?.getBoundingClientRect();
+        const centre = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+        return {
+          hasMore: !!more,
+          hasDelete: !!del,
+          label: del?.getAttribute("aria-label") ?? "",
+          text: del?.textContent?.trim() ?? "",
+          hasSvg: !!del?.querySelector("svg"),
+          w: r?.width ?? 0,
+          h: r?.height ?? 0,
+          inView: !!r && r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5,
+          hit: !!centre && !!del && del.contains(centre),
+          overlap: !r || !pr || (r.right > pr.left + 0.5 && pr.right > r.left + 0.5 && r.bottom > pr.top + 0.5 && pr.bottom > r.top + 0.5),
+          sameRow: !!r && !!pr && Math.abs(r.top + r.height / 2 - (pr.top + pr.height / 2)) <= 4,
+          pageWidth: document.documentElement.scrollWidth,
+          innerWidth,
+        };
+      })()`);
+      expect(!delState.hasMore && delState.hasDelete, `at ${w}px 1 untimed version in use must show standalone Delete instead of 1-item More menu: ${js(delState)}`);
+      expect(delState.label === "Delete" && delState.text === "" && delState.hasSvg && delState.w >= 44 && delState.h >= 44, `at ${w}px standalone Delete button must be >=44x44 icon button with aria-label Delete: ${js(delState)}`);
+      expect(delState.w >= 47.5 && delState.h >= 47.5 && delState.inView && delState.hit, `at ${w}px standalone Delete must be a 48x48 target fully in view with nothing over its centre: ${js(delState)}`);
+      expect(!delState.overlap && delState.sameRow, `at ${w}px standalone Delete must sit beside the pill in one row without overlapping it: ${js(delState)}`);
+      expect(delState.pageWidth <= delState.innerWidth, `at ${w}px the pill + Delete row scrolls the page sideways: ${js(delState)}`);
+    }
+
+    await setPhone(360);
     await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions: [oneUntimed], selected: 0 }))})`);
-    const delState = await evaluate<{ hasMore: boolean; hasDelete: boolean; label: string; text: string; hasSvg: boolean; w: number; h: number }>(`(() => {
-      const line = ${LINE};
-      const more = line?.querySelector("button[aria-haspopup=menu]");
-      const del = line?.querySelector("button.version-delete");
-      const r = del?.getBoundingClientRect();
-      return {
-        hasMore: !!more,
-        hasDelete: !!del,
-        label: del?.getAttribute("aria-label") ?? "",
-        text: del?.textContent?.trim() ?? "",
-        hasSvg: !!del?.querySelector("svg"),
-        w: r?.width ?? 0,
-        h: r?.height ?? 0,
-      };
-    })()`);
-    expect(!delState.hasMore && delState.hasDelete, `1 untimed version in use must show standalone Delete instead of 1-item More menu: ${js(delState)}`);
-    expect(delState.label === "Delete" && delState.text === "" && delState.hasSvg && delState.w >= 44 && delState.h >= 44, `standalone Delete button must be >=44x44 icon button with aria-label Delete: ${js(delState)}`);
 
     // Original with 1 untimed version shows neither More nor Delete; switching back restores Delete.
     await tapRadio("Original");
@@ -1303,6 +1313,38 @@ try {
       return anchor ? getComputedStyle(anchor).flexShrink : "";
     })()`);
     expect(anchorFlexShrink === "0", `.song-line > .menu-anchor flexShrink is ${js(anchorFlexShrink)}, want "0" (teach.css rule must apply)`);
+
+    // What the player sees: on the fullest line (own song, and a locked copy with its lock) at 360px, More keeps its
+    // 48px box inside its anchor and inside the line, beside the pill, and nothing covers its centre.
+    for (const [id, label] of [[PORCH, "own song"], [COPY, "locked copy"]] as const) {
+      await freshPhone(`#/song/${id}`, `localStorage.setItem(${js(VERSIONS_KEY(id))}, ${js(js({ versions: id === COPY ? [COPY_V1, COPY_V2] : [TIMED_V1, GIG_TAKE], selected: 0 }))})`);
+      const fit = await evaluate<{ ok: boolean; reason?: string; more?: number; anchor?: number; lineRight?: number; moreRight?: number; overlap?: boolean; hit?: boolean }>(`(() => {
+        const line = ${LINE};
+        const more = ${MORE_BTN};
+        const anchor = more?.closest(".menu-anchor");
+        const group = ${PILL_GROUP};
+        if (!line || !more || !anchor || !group) return { ok: false, reason: "missing line, More, its anchor or the pill" };
+        const lr = line.getBoundingClientRect();
+        const mr = more.getBoundingClientRect();
+        const ar = anchor.getBoundingClientRect();
+        const pr = group.getBoundingClientRect();
+        const centre = document.elementFromPoint(mr.left + mr.width / 2, mr.top + mr.height / 2);
+        return {
+          ok: true,
+          more: mr.width,
+          anchor: ar.width,
+          lineRight: lr.right,
+          moreRight: mr.right,
+          overlap: mr.right > pr.left + 0.5 && pr.right > mr.left + 0.5,
+          hit: !!centre && more.contains(centre),
+        };
+      })()`);
+      expect(fit.ok, `${label}: ${fit.reason}`);
+      if (!fit.ok) continue;
+      expect(fit.more! >= 47.5 && fit.anchor! >= fit.more! - 0.5, `${label} at 360px: More squeezed out of its anchor (More ${fit.more}px, anchor ${fit.anchor}px)`);
+      expect(fit.moreRight! <= fit.lineRight! + 0.5 && fit.moreRight! <= 360.5, `${label} at 360px: More pokes past the line's edge (${js(fit)})`);
+      expect(!fit.overlap && fit.hit, `${label} at 360px: More overlaps the pill or is covered (${js(fit)})`);
+    }
   });
 
   // ------------------------------------------------------------------ Optional screenshots

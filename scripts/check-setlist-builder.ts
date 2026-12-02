@@ -2442,7 +2442,7 @@ try {
   const ROWS_BESIDE_LIFT = '.setlist-builder-list:has(> [data-dragging="true"]) > [data-builder-row]:not([data-dragging])';
   /**
    * Holds a finger still on the handle of row `index`, then drags it to `targetY`. The lift is read through the settle
-   * helper inside the old window of BRIEF_HOLD_MS + 150 ms, counted on the page's clock from the page's own pointerdown.
+   * helper inside a window of BRIEF_HOLD_MS + 150 ms, counted on the page's clock from the page's own pointerdown.
    */
   const touchHoldDrag = async (index: number, targetY: number) => {
     await s.evaluate(`(() => {

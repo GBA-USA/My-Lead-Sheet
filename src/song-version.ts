@@ -232,7 +232,8 @@ interface Visit {
   keeper: Owner;
   draft: Draft | null;
   selected: number | null;
-  lastVersion: number | null;
+  /** The version last in use, as stored. A sync can move it in the list, so it is found again the way the merge finds it. */
+  lastVersion: StoredVersion | null;
 }
 
 /** A version to pick: an index, null for Original, or "mine", the version My version means once any question is answered. */
@@ -247,12 +248,12 @@ export interface Asked extends Change {
   refused: boolean;
 }
 
-const opened = (ref: SongRef | null, keeper: Owner, kept: boolean, selected: number | null): Visit => ({
+const opened = (ref: SongRef | null, keeper: Owner, kept: boolean, { versions, selected }: ScrollVersions): Visit => ({
   ref,
   keeper,
   draft: ref != null && kept ? heldDraft(keeper, ref) : null,
   selected,
-  lastVersion: selected,
+  lastVersion: selected == null ? null : (versions[selected] ?? null),
 });
 
 /**
@@ -284,7 +285,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const keeper = isLocked ? undefined : owner;
   if (owner !== undefined && memory.size > 0) flushMemory(owner);
   const [stored, setStored] = useStored(() => (ref == null ? NONE : loadScrollVersions(ref)), ref);
-  const [slot, setVisit] = useState(() => opened(ref, keeper, !isLocked, stored.selected));
+  const [slot, setVisit] = useState(() => opened(ref, keeper, !isLocked, stored));
   const [question, setQuestion] = useState<Asked | null>(null);
   const seen = useRef<Asked | null>(null);
 
@@ -293,7 +294,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const holder = leaving && leaving.keeper === undefined && owner !== undefined ? owner : leaving?.keeper;
   if (leaving) forgetIfDeleted(holder, leaving.ref);
   const left = leaving && leaving.ref === slot.ref && !live && heldDraft(holder, leaving.ref) !== null ? leaving : null;
-  const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored.selected) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
+  const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
   if (visit !== slot) setVisit(visit);
   const pending = left ? { ...left, at: screen } : question;
   // Asked before the phone could name its account: once it can, the change is the new owner's (see `renamed`), and so is the question.
@@ -304,8 +305,9 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const versions = stored.versions.map(fromStored);
   const selected = isLocked ? visit.selected : stored.selected;
   const version = selected == null ? null : (versions[selected] ?? null);
-  const validLast = visit.lastVersion != null && visit.lastVersion >= 0 && visit.lastVersion < versions.length ? visit.lastVersion : null;
-  const mine = selected != null && selected >= 0 && selected < versions.length ? selected : (validLast ?? (versions.length > 0 ? versions.length - 1 : null));
+  const inUse = selected == null ? null : (stored.versions[selected] ?? null);
+  const last = visit.lastVersion == null ? -1 : stored.versions.findIndex((each) => JSON.stringify(each) === JSON.stringify(visit.lastVersion));
+  const mine = inUse != null ? selected : last >= 0 ? last : versions.length > 0 ? versions.length - 1 : null;
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;
   const changed = !isLocked && visit.draft != null && base != null && differs(visit.draft, base);
@@ -340,12 +342,12 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
 
   const resolve = (to: Target) => (to === "mine" ? mine : to);
 
-  const pick = (index: number | null, last = selected != null && selected < versions.length ? selected : null) => {
-    const remembered = index ?? last;
-    if (isLocked) return setVisit((current) => ({ ...current, selected: index, draft: null, lastVersion: remembered ?? current.lastVersion }));
+  const pick = (index: number | null, before = inUse, list = stored.versions) => {
+    const remember = (current: Visit): Visit => ({ ...current, draft: null, lastVersion: (index == null ? before : list[index]) ?? current.lastVersion });
+    if (isLocked) return setVisit((current) => ({ ...remember(current), selected: index }));
     if (write((current) => ({ ...current, selected: index }))) {
       if (ref != null) holdDraft(keeper, ref, null);
-      setVisit((current) => ({ ...current, draft: null, lastVersion: remembered ?? current.lastVersion }));
+      setVisit(remember);
     }
   };
 
@@ -354,8 +356,9 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     setQuestion(null);
     if (asked.ref !== ref) return;
     if (saved) setStored(saved);
-    setVisit((current) => ({ ...current, draft: null, lastVersion: saved?.selected ?? asked.selected ?? current.lastVersion }));
-    if (asked.pick) pick(asked.pick.to === "mine" && saved ? saved.selected : resolve(asked.pick.to), saved ? saved.selected : undefined);
+    const kept = saved ? (saved.selected == null ? null : (saved.versions[saved.selected] ?? null)) : asked.over;
+    setVisit((current) => ({ ...current, draft: null, lastVersion: kept ?? current.lastVersion }));
+    if (asked.pick) pick(asked.pick.to === "mine" && saved ? saved.selected : resolve(asked.pick.to), saved ? kept : undefined, saved?.versions);
   };
 
   const edit = (index: number, change: (version: StoredVersion) => StoredVersion) =>
@@ -386,17 +389,10 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     rename: (index: number, name: string) => edit(index, (each) => ({ ...each, name })),
     retime: (index: number, tempo: Tempo[]) => edit(index, (each) => (each.bpm !== undefined && each.marks !== undefined ? withTempo({ ...each, bpm: each.bpm, marks: each.marks }, tempo) : each)),
     remove: (index: number) => {
-      if (
-        !write((current) => ({
-          versions: current.versions.filter((_, i) => i !== index),
-          selected: current.selected === index || current.selected == null ? null : current.selected > index ? current.selected - 1 : current.selected,
-        }))
-      ) return false;
-      setVisit((current) => ({
-        ...current,
-        lastVersion: current.lastVersion === index ? null : current.lastVersion != null && current.lastVersion > index ? current.lastVersion - 1 : current.lastVersion,
+      return write((current) => ({
+        versions: current.versions.filter((_, i) => i !== index),
+        selected: current.selected === index || current.selected == null ? null : current.selected > index ? current.selected - 1 : current.selected,
       }));
-      return true;
     },
   };
 }

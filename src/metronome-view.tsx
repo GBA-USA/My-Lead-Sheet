@@ -7,6 +7,8 @@ import {
   setMetronomeSound,
   startMetronome,
   stopMetronome,
+  unlockAudioOnTap,
+  whenAudioRuns,
 } from "./metronome-audio";
 import {
   METRONOME_MAX,
@@ -22,12 +24,13 @@ import {
   modeOf,
   nextMode,
   parseMetronomePrefs,
+  openingMode,
   type ClickPrefs,
   type MetronomeMode,
   type MetronomePrefs,
 } from "./metronome";
 import { parseHash, screenHash } from "./route";
-import { StepIcon } from "./settings-rows";
+import { METRONOME_ARM, METRONOME_BODY, StepIcon } from "./settings-rows";
 import { loadMetronomePrefs, saveMetronomePrefs } from "./storage";
 import "./metronome.css";
 
@@ -47,6 +50,9 @@ const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name
  * The mode belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
  * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. On
  * the gig stage the band runs the click, so a tap there moves and saves the defaults and never starts or stops a clock.
+ * With Start with each song on, a song opens in the mode the two defaults give, once the audio clock runs; until a tap
+ * lets the browser sound, it waits at off, and starts when the clock turns running if it is still in view at off. The
+ * gig stage and a metronome with no song id never start by themselves.
  */
 export function useMetronome(songId: number | null, tempo: number | null, held?: { bpm: number | null; setBpm: (bpm: number | null) => void }) {
   const own = useState<number | null>(() => initialMetronomeBpm(tempo));
@@ -92,6 +98,17 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     startMetronome(bpmRef.current ?? bpm, stop);
     return () => stopMetronome();
   }, [playing, songId, unset]);
+
+  useEffect(() => {
+    const opening = () => openingMode(prefsRef.current, initialMetronomeBpm(tempo) != null && bpmRef.current != null, songId != null && !onGigStage());
+    if (opening() === "off" || modeRef.current !== "off") return;
+    return whenAudioRuns(() => {
+      const mode = opening();
+      if (mode !== "off" && modeRef.current === "off") toMode(mode);
+    });
+  }, [songId]);
+
+  useEffect(() => (prefs.startWithSong ? unlockAudioOnTap() : undefined), [prefs.startWithSong]);
 
   const setBpm = (next: number | null) => {
     if (next == null) {
@@ -275,8 +292,6 @@ function SpeakerIcon({ on }: { on: boolean }) {
   );
 }
 
-const BODY = "M8.5 20.5h7L13.6 4.5h-3.2z";
-const ARM = "M12 17l4.5-9.5";
 const STRIKE = "M3.5 3.5l17 17";
 const WAVES = "M18.5 10a3 3 0 0 1 0 4.5M20.8 7.8a6 6 0 0 1 0 9";
 
@@ -285,8 +300,8 @@ export function MetronomeIcon({ mode }: { mode: MetronomeMode }) {
   const { sound, indicator } = clickOf(mode);
   return (
     <svg className="metronome-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={BODY} />
-      <path d={ARM} />
+      <path d={METRONOME_BODY} />
+      <path d={METRONOME_ARM} />
       {mode === "off" ? <path d={STRIKE} /> : null}
       {sound ? <path d={WAVES} /> : null}
       {indicator ? <circle className="metronome-lamp" cx="4.5" cy="9" r="2.6" stroke="none" /> : null}

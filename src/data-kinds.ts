@@ -35,7 +35,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsMetronome",
     place: "phone",
-    what: "Your metronome settings: sound, the beat dot, the delay nudge for Bluetooth speakers, and the speaker delay set for this phone in Line up with the band. They belong to this phone, not to an account.",
+    what: "Your metronome settings: sound, the beat dot, whether the metronome starts with each song, the delay nudge for Bluetooth speakers, and the speaker delay set for this phone in Line up with the band. They belong to this phone, not to an account.",
   },
   { key: "leadSheetsSongData", place: "phone", what: "The runtime, tempo and time signature you entered for each song." },
   {

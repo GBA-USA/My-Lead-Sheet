@@ -1259,6 +1259,7 @@ if (site) {
       await tapIn(button("Cancel", editor), "Cancel in the editor", ".song-import-preview");
       await app.until(`!${editor} && !!document.querySelector(".song-import-preview")`, "back to the row's sheet");
       await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
+      await sleep(200);
       assert.equal((await rowsOf()).find((each) => each.name === "willow.docx")?.mark, "Check this", "the row is as it was");
     });
 
@@ -1483,12 +1484,15 @@ if (site) {
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".song-import-ask").length`), 1, "one question");
       assert.ok((await s.evaluate<string>(`${sheet}.querySelector(".song-import-ask").textContent`)).includes("Leave without saving 2 songs?"), "it asks");
       await tapIn(button("Stay", sheet), "Stay", ".song-import[role=dialog]");
+      await sleep(200);
       assert.equal((await rowsOf()).length, 2, "Stay keeps the rows");
       await s.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
       await steady(".song-import-ask", 200);
+      await sleep(200);
       assert.ok((await s.evaluate<string>(`${sheet}?.querySelector(".song-import-ask")?.textContent ?? ""`)).includes("Leave without saving 2 songs?"), "Escape asks the same question");
       assert.equal(await s.evaluate<boolean>(`!!${sheet}`), true, "and does not close yet");
       await tapIn(button("Leave", sheet), "Leave", ".shell-header");
+      await sleep(200);
       await app.until(`!${sheet}`, "the sheet closed");
       assert.equal(await songsTitled("Leftover One").then((songs) => songs.length), 0, "nothing saved");
     });
@@ -1581,6 +1585,7 @@ if (site) {
       assert.equal(asked.editor, false, "the row's editor makes way for the question");
       await tapIn(button("Stay", sheet), "Stay", ".song-import[role=dialog]");
       if (await s.evaluate<boolean>(`!!${button("Back to the list", sheet)}`)) await tapIn(button("Back to the list", sheet), "Back to the list", ".song-import[role=dialog]");
+      await sleep(200);
       assert.deepEqual(
         (await rowsOf()).map((row) => row.name),
         ["have-it-again.txt", "not-yet.txt"],
@@ -1588,6 +1593,7 @@ if (site) {
       );
       await tapIn(button("Close", sheet), "Close", ".song-import-ask");
       await tapIn(button("Leave", sheet), "Leave", ".shell-header");
+      await sleep(200);
       await app.until(`!${sheet}`, "the sheet closed by Leave");
       await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === "Pebble Have It"`, "the song Open asked for");
       assert.equal((await songsTitled("Pebble Not Yet")).length, 0, "nothing saved by leaving");
@@ -1603,6 +1609,7 @@ if (site) {
       await steady(".song-import-ask", 400);
       assert.ok((await s.evaluate<string>(`${sheet}?.querySelector(".song-import-ask")?.textContent ?? ""`)).includes("Leave without saving 1 song?"), "back asks first");
       await tapIn(button("Stay", sheet), "Stay", ".song-import[role=dialog]");
+      await sleep(200);
       assert.deepEqual(
         (await rowsOf()).map((row) => row.name),
         ["back-one.txt"],

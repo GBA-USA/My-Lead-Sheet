@@ -141,7 +141,9 @@ async function openSong(id: number, versions: object | null, scale = 1, route = 
   await pause(100);
 }
 
-const CHIP = "V1 · learned ▾";
+const MORE = "More";
+const PILL_CONTROLS = ["Original", "My version", MORE];
+const checkedPill = () => evaluate<string>(`document.querySelector(".shell-header .version-pill [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
 const BUTTONS = `${LINE} button`;
 const ITEMS = "[role=menu] button";
 const CARET = "[aria-label='Scroll settings']";
@@ -189,69 +191,68 @@ try {
     await openSong(CHAIN_BREAKER, { versions: [LEARNED, TAUGHT], selected: 0 });
     const closed = await bar();
     await shoot("bar-closed");
-    check(closed.rows === 1 && JSON.stringify(closed.controls) === JSON.stringify([CHIP]), `the header's version line is one row holding ${CHIP} (${closed.rows} rows: ${closed.controls.join(" | ")})`);
+    check(closed.rows === 1 && JSON.stringify(closed.controls) === JSON.stringify(PILL_CONTROLS), `the header's version line is one row holding ${PILL_CONTROLS.join(" | ")} (${closed.rows} rows: ${closed.controls.join(" | ")})`);
     check(closed.height <= 64 && !closed.overflow, `the version line is ${closed.height} px tall at 390 px wide and nothing spills out of it`);
     check(closed.shortest >= 44, `every control in the version line is a touch target at least 44 px tall (${closed.shortest} px)`);
   });
 
   await scenario("the version list", async () => {
     await openSong(CHAIN_BREAKER, { versions: [LEARNED, TAUGHT], selected: 0 });
-    await tap(BUTTONS, CHIP);
+    await tap(BUTTONS, MORE);
     const [open] = await menus();
     await shoot("menu-timing-open");
-    const want = ["✓ V1 · learned", "Sunday", "Default (even pace)", "Rename V1…", "Edit tempo…", "Delete V1…"];
+    const want = ["✓ V1 · learned", "Sunday", "Rename", "Edit tempo", "Delete"];
     check(JSON.stringify(open?.items) === JSON.stringify(want), `the version list shows ${want.join(", ")} (${open?.items.join(", ")})`);
-    check(JSON.stringify(open?.checked) === '["✓ V1 · learned"]' && JSON.stringify(open?.expanded) === JSON.stringify([CHIP]), `V1 is the checked choice and the chip says it is expanded (${open?.checked}, ${open?.expanded})`);
+    check(JSON.stringify(open?.checked) === '["✓ V1 · learned"]' && JSON.stringify(open?.expanded) === JSON.stringify([MORE]), `V1 is the checked choice and More says it is expanded (${open?.checked}, ${open?.expanded})`);
     check(open.shortest >= 44 && open.inside, `list items are at least 44 px tall and the list stays on screen (${open.shortest} px)`);
     const divider = await evaluate<string>(`(() => { const line = document.querySelector("[role=menu] .menu-divider[role=separator]"); return line ? line.previousElementSibling.innerText.trim() + " | " + line.nextElementSibling.innerText.trim() : "none"; })()`);
-    check(divider === "Default (even pace) | Rename V1…", `a divider separates the choices from Rename, Edit tempo and Delete (${divider})`);
+    check(divider === "Sunday | Rename", `a divider separates the choices from Rename, Edit tempo and Delete (${divider})`);
 
     await key("Escape");
     check((await menus()).length === 0, "Escape closes the list");
-    await tap(BUTTONS, CHIP);
+    await tap(BUTTONS, MORE);
     await tapAt(195, 700);
     check((await menus()).length === 0, "a tap on the sheet closes the list");
 
-    await evaluate(`${find(BUTTONS, CHIP)}.focus()`);
+    await evaluate(`${find(BUTTONS, MORE)}.focus()`);
     await key("Enter");
     await key("Tab");
     const focused = await evaluate<string>(`document.activeElement.getAttribute("role") + " " + document.activeElement.innerText.trim()`);
-    check((await menus()).length === 1 && focused === "menuitemradio ✓ V1 · learned", `the keyboard opens the chip with Enter and Tab reaches the first item (${focused})`);
+    check((await menus()).length === 1 && focused === "menuitemradio ✓ V1 · learned", `the keyboard opens More with Enter and Tab reaches the first item (${focused})`);
     await key("Escape");
 
-    await tap(BUTTONS, CHIP);
+    await tap(BUTTONS, MORE);
     await tap(ITEMS, "Sunday");
-    check((await bar()).controls[0] === "Sunday ▾" && (await stored(CHAIN_BREAKER)).selected === 1 && (await menus()).length === 0, "picking Sunday chooses it, saves it and closes the list");
+    check((await checkedPill()) === "My version" && (await stored(CHAIN_BREAKER)).selected === 1 && (await menus()).length === 0, "picking Sunday chooses it, saves it and closes the list");
 
-    await tap(BUTTONS, "Sunday ▾");
-    await tap(ITEMS, "Default (even pace)");
-    check((await bar()).controls[0] === "Default ▾" && (await stored(CHAIN_BREAKER)).selected === null, "picking Default goes back to the even pace");
-    await tap(BUTTONS, "Default ▾");
+    await tap(BUTTONS, "Original");
+    check((await checkedPill()) === "Original" && (await stored(CHAIN_BREAKER)).selected === null, "tapping Original goes back to the even pace");
+    await tap(BUTTONS, MORE);
     const fallback = (await menus())[0];
-    check(JSON.stringify(fallback.items) === '["V1 · learned","Sunday","✓ Default (even pace)"]', `with Default chosen there is nothing to rename or delete (${fallback.items.join(", ")})`);
+    check(JSON.stringify(fallback.items) === '["V1 · learned","Sunday"]', `with Original chosen there is nothing to rename or delete (${fallback.items.join(", ")})`);
     await tap(ITEMS, "V1 · learned");
   });
 
   await scenario("Rename and Delete", async () => {
-    await tap(BUTTONS, CHIP);
-    await tap(ITEMS, "Rename V1…");
+    await tap(BUTTONS, MORE);
+    await tap(ITEMS, "Rename");
     check(await evaluate<boolean>(`document.activeElement?.getAttribute("aria-label") === "Version name" && document.activeElement.value === "V1"`), "Rename opens the name field on V1");
     await evaluate(`document.execCommand("selectAll")`);
     await send("Input.insertText", { text: "Gig" });
     await key("Enter");
-    check((await bar()).controls[0] === "Gig · learned ▾" && (await stored(CHAIN_BREAKER)).versions[0].name === "Gig", "Enter saves the new name");
+    check((await checkedPill()) === "My version" && (await stored(CHAIN_BREAKER)).versions[0].name === "Gig", "Enter saves the new name");
 
-    await tap(BUTTONS, "Gig · learned ▾");
-    await tap(ITEMS, "Delete Gig…");
+    await tap(BUTTONS, MORE);
+    await tap(ITEMS, "Delete");
     const asking = await evaluate<string>(`document.querySelector(${JSON.stringify(LINE)}).innerText.replace(/\\s+/g, " ").trim()`);
     check(asking === "Delete Gig? Delete Cancel", `Delete asks once (${asking})`);
     await tap(BUTTONS, "Cancel");
     check((await stored(CHAIN_BREAKER)).versions.length === 2, "Cancel keeps it");
-    await tap(BUTTONS, "Gig · learned ▾");
-    await tap(ITEMS, "Delete Gig…");
+    await tap(BUTTONS, MORE);
+    await tap(ITEMS, "Delete");
     await tap(BUTTONS, "Delete");
     const after = await stored(CHAIN_BREAKER);
-    check(JSON.stringify(after.versions.map((version) => version.name)) === '["Sunday"]' && after.selected === null && (await bar()).controls[0] === "Default ▾", `confirming deletes Gig and goes back to Default (${JSON.stringify(after)})`);
+    check(JSON.stringify(after.versions.map((version) => version.name)) === '["Sunday"]' && after.selected === null && (await checkedPill()) === "Original", `confirming deletes Gig and goes back to Original (${JSON.stringify(after)})`);
   });
 
   await scenario("the Scroll sheet, the Learn chooser and Learn by user", async () => {
@@ -274,14 +275,14 @@ try {
     check(holding.controls.includes("Continue") && holding.rows === 1 && !holding.overflow, `Hold still pauses the take and Continue keeps the bar on one row (${holding.rows} rows: ${holding.controls.join(", ")})`);
     await tap(`${TAKE} button`, "Discard");
     await tap(`${TAKE} button`, "Discard");
-    check((await bar()).controls[0] === CHIP && !(await evaluate<boolean>(`!!document.querySelector(${JSON.stringify(TAKE)})`)), "Discard ends the take and the row comes back");
+    check(JSON.stringify((await bar()).controls) === JSON.stringify(PILL_CONTROLS) && !(await evaluate<boolean>(`!!document.querySelector(${JSON.stringify(TAKE)})`)), "Discard ends the take and the row comes back");
   });
 
   await scenario("one menu at a time", async () => {
     await tap("[aria-label='More']", "");
-    await tap(BUTTONS, CHIP);
+    await tap(BUTTONS, MORE);
     const open = await menus();
-    check(open.length === 1 && open[0].items[0] === "✓ V1 · learned", `opening the chip closes the More menu (${open.length} open)`);
+    check(open.length === 1 && open[0].items[0] === "✓ V1 · learned", `opening More closes the song menu (${open.length} open)`);
     await evaluate(`document.querySelector(${JSON.stringify(CARET)}).click()`);
     await pause(60);
     check((await menus()).length === 0 && (await evaluate<boolean>(`!!document.querySelector("[role=dialog]")`)), "opening the Scroll sheet from the keyboard closes the version list, which covers the caret");
@@ -314,18 +315,18 @@ try {
     await openChooser();
     check(JSON.stringify((await chooser()).items) === '["Learn by user","Find BPM"]', "a live setlist offers Learn by user but not Learn by listen");
     await key("Escape");
-    await tap(BUTTONS, CHIP);
-    await tap(ITEMS, "Delete V1…");
+    await tap(BUTTONS, MORE);
+    await tap(ITEMS, "Delete");
     await tap("[aria-label='Next song']", "Next");
     await until(`location.hash === "#/live/2/1"`, "the next song");
     const next = await bar();
-    check(next.controls[0] === CHIP && (await stored(EAST_TO_WEST)).versions.length === 2, `a Delete left unconfirmed does not follow to the next song (${next.controls.join(" | ")})`);
+    check(JSON.stringify(next.controls) === JSON.stringify(PILL_CONTROLS) && (await stored(EAST_TO_WEST)).versions.length === 2, `a Delete left unconfirmed does not follow to the next song (${next.controls.join(" | ")})`);
   });
 
   await scenario("a song with no tempo", async () => {
     await openSong(TAKE_ME_OUT, null);
-    const chips = await evaluate<number>(`document.querySelectorAll(".version-chip").length + [...document.querySelectorAll("button")].filter((b) => /^Timing/.test(b.innerText.trim())).length`);
-    check(chips === 0, `with no versions there is no version chip and no Timing control (${chips})`);
+    const chips = await evaluate<number>(`document.querySelectorAll(".version-pill").length + [...document.querySelectorAll("button")].filter((b) => /^Timing/.test(b.innerText.trim())).length`);
+    check(chips === 0, `with no versions there is no version pill and no Timing control (${chips})`);
     await openChooser();
     const open = await chooser();
     check(JSON.stringify(open.disabled) === `["Learn by user / Needs the song's length and BPM"]` && open.items[0] === "Learn by listen", `with no tempo Learn by user is disabled with its reason, Learn by listen is not (${open.disabled}, ${open.items})`);

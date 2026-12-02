@@ -482,10 +482,11 @@ try {
     for (const end = Date.now() + ms; Date.now() < end; await settle(100)) if (await site.evaluate<boolean>(expression)) return true;
     return false;
   };
-  const TIMING = `document.querySelector(".shell-header button.version-chip")`;
+  const PILL = `document.querySelector(".shell-header .version-pill")`;
+  const MORE = `document.querySelector(".shell-header .song-line .version-more")`;
   const timingMenu = async () => {
-    await until(`!!${TIMING}`);
-    await site.evaluate(`${TIMING}.click()`);
+    await until(`!!${MORE}`);
+    await site.evaluate(`${MORE}.click()`);
     await until(`!!document.querySelector("[role=menuitemradio]")`);
     return site.evaluate<string[]>(`[...document.querySelectorAll("[role=menuitemradio]")].map((b) => b.textContent.replace("✓", "").trim())`);
   };
@@ -510,8 +511,8 @@ try {
   await until(`!!document.querySelector(".shell-header")`);
   await backedUpOnB();
   await site.evaluate(`location.hash = "#/song/1"`);
-  const before = await timingMenu();
-  await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+  const hasPillBefore = await until(`!!${PILL}`);
+  const before = await versionsOnB();
 
   phoneA.use();
   app.backupOn(sheetUser);
@@ -525,7 +526,7 @@ try {
   const pulled = await until(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes("Learned on iPad")`);
   await settle(300);
   const shown = await timingMenu();
-  check(pulled && before.includes("Mine") && shown.includes("Learned on iPad"), `an open sheet's version list shows a version pulled from the other phone (${JSON.stringify(before)} then ${JSON.stringify(shown)})`);
+  check(hasPillBefore && pulled && before.includes("Mine") && shown.includes("Learned on iPad"), `an open sheet's version list shows a version pulled from the other phone (${JSON.stringify(before)} then ${JSON.stringify(shown)})`);
   const tapped = await site.evaluate<boolean>(`(() => {
     const mine = [...document.querySelectorAll("[role=menuitemradio]")].find((b) => b.textContent.includes("Mine"));
     mine?.click();

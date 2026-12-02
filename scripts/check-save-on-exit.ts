@@ -144,7 +144,7 @@ async function tap(text: string, scope = "document") {
 }
 const keyName = () => evaluate<string>(`document.querySelector(".controls .key-name")?.textContent?.trim() ?? ""`);
 const sheetName = () => evaluate<string>(`document.querySelector(".sheet .sheet-name")?.textContent?.trim() ?? ""`);
-const chip = () => evaluate<string>(`document.querySelector(".shell-header button.version-chip")?.textContent?.trim() ?? ""`);
+const chip = () => evaluate<string>(`document.querySelector(".shell-header .version-pill [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
 const stored = (key: string) => evaluate<string | null>(`localStorage.getItem(${js(key)})`);
 const keysLike = (prefix: string) => evaluate<string[]>(`Object.keys(localStorage).filter((key) => key.startsWith(${js(prefix)})).sort()`);
 const parsed = async (key: string) => JSON.parse((await stored(key)) ?? "null");
@@ -418,7 +418,7 @@ try {
     const rows = await evaluate<number>(`[...document.querySelectorAll(".song-row .song-title")].filter((el) => el.textContent.trim() === ${js(TRAIN_TITLE)}).length`);
     expect(rows === 1, `My Songs shows ${rows} rows for the song`);
     await openSong(TRAIN);
-    expect((await keyName()) === moved && (await chip()) === "My version ▾", `the song reopens in ${await keyName()} (want ${moved}) with the chip ${js(await chip())}`);
+    expect((await keyName()) === moved && (await chip()) === "My version", `the song reopens in ${await keyName()} (want ${moved}) with the pill at ${js(await chip())}`);
   });
 
   await test("X5 Live moves: Next and Prev never ask and keep the change; Back out of Live asks for the song on screen", async () => {
@@ -510,16 +510,15 @@ try {
       await freshPhone("#/songs", `localStorage.setItem(${js(VERSIONS(TRAIN))}, ${js(seeded)})`);
       await openSong(TRAIN);
       await keyUp();
-      await tap("My version ▾", HEADER);
-      await tap("Default (even pace)");
+      await tap("Original", HEADER);
       await asked("a pick of the original");
       const pending = await parsed(VERSIONS(TRAIN));
-      expect(pending?.selected === 0 && (await chip()) === "My version ▾", `the pick happened before the answer: selected ${pending?.selected}, chip ${js(await chip())}`);
+      expect(pending?.selected === 0 && (await chip()) === "My version", `the pick happened before the answer: selected ${pending?.selected}, pill ${js(await chip())}`);
     };
     await setUp();
     await answer("Save");
     const saved = await parsed(VERSIONS(TRAIN));
-    expect(saved?.versions?.[0]?.semitones === 2 && saved.selected === null && (await chip()) === "Default ▾", `after Save: ${js(saved)}, chip ${js(await chip())}`);
+    expect(saved?.versions?.[0]?.semitones === 2 && saved.selected === null && (await chip()) === "Original", `after Save: ${js(saved)}, pill ${js(await chip())}`);
 
     await setUp();
     const before = js((await parsed(VERSIONS(TRAIN))).versions[0]);
@@ -531,7 +530,7 @@ try {
     const moved = await keyName();
     await tapOutside();
     const kept = await parsed(VERSIONS(TRAIN));
-    expect((await dialogs()) === 0 && kept?.selected === 0 && (await chip()) === "My version ▾" && (await keyName()) === moved, `after a tap outside: selected ${kept?.selected}, chip ${js(await chip())}, key ${await keyName()} (want ${moved})`);
+    expect((await dialogs()) === 0 && kept?.selected === 0 && (await chip()) === "My version" && (await keyName()) === moved, `after a tap outside: selected ${kept?.selected}, pill ${js(await chip())}, key ${await keyName()} (want ${moved})`);
   });
 
   const sam = await passwordPlayer(base, origin, "Sam Rivera", "samrivera");
@@ -752,10 +751,10 @@ try {
     const OLD_DRAFT = js({ semitones: 3, bpm: 96, scrollPercent: 100, notation: "notes", plan: null });
     await freshPhone("#/songs", `localStorage.setItem(${js(VERSIONS(TRAIN))}, ${js(V1)}); localStorage.setItem(${js(VERSIONS(KETTLE))}, ${js(THREE)}); localStorage.setItem(${js(DRAFT(FERRY))}, ${js(OLD_DRAFT)})`);
     await openSong(TRAIN);
-    expect((await chip()) === "V1 ▾", `the old V1 shows the chip ${js(await chip())}`);
+    expect((await chip()) === "My version", `the old V1 shows the pill at ${js(await chip())}`);
     await back();
     await openSong(KETTLE);
-    expect((await chip()) === "Gig take ▾", `three versions show the chip ${js(await chip())}, not the second`);
+    expect((await chip()) === "My version" && (await keyName()) === "D major", `three versions show pill ${js(await chip())} and key ${js(await keyName())}, not the second`);
     await back();
     expect((await dialogs()) === 0, "leaving an unchanged old song asked");
     expect((await stored(VERSIONS(TRAIN))) === V1 && (await stored(VERSIONS(KETTLE))) === THREE, "opening and leaving rewrote stored versions");
@@ -1073,8 +1072,7 @@ try {
     await freshPhone("#/songs", `localStorage.setItem(${js(VERSIONS(TRAIN))}, ${js(js({ versions: [MINE], selected: 0 }))})`);
     await openSong(TRAIN);
     await keyUp();
-    await tap("My version ▾", HEADER);
-    await tap("Default (even pace)");
+    await tap("Original", HEADER);
     await asked("a pick of the original");
     await evaluate(`(() => {
       const real = Storage.prototype.setItem;
@@ -1088,17 +1086,16 @@ try {
     await answer("Save");
     const alertIn = () => evaluate<string>(`[...(${QUESTION}?.querySelectorAll("[role=alert]") ?? [])].map((el) => el.textContent.trim()).join(" | ")`);
     expect((await question()) !== null && (await alertIn()) === REFUSAL, `after a refused Save the question is ${js(await question())} with the alert ${js(await alertIn())}`);
-    expect((await stored(VERSIONS(TRAIN))) === before && (await chip()) === "My version ▾" && (await stored(DRAFT(TRAIN))) !== null, `the refused Save moved the pick or lost the change: chip ${js(await chip())}`);
+    expect((await stored(VERSIONS(TRAIN))) === before && (await chip()) === "My version" && (await stored(DRAFT(TRAIN))) !== null, `the refused Save moved the pick or lost the change: pill ${js(await chip())}`);
     await evaluate(`window.__room(); 0`);
     await tapOutside();
-    expect((await dialogs()) === 0 && (await chip()) === "My version ▾", `after a tap outside ${await dialogs()} dialogs, chip ${js(await chip())}`);
-    await tap("My version ▾", HEADER);
-    await tap("Default (even pace)");
+    expect((await dialogs()) === 0 && (await chip()) === "My version", `after a tap outside ${await dialogs()} dialogs, pill ${js(await chip())}`);
+    await tap("Original", HEADER);
     await asked("the second pick");
     expect((await alertIn()) === "", `the second pick shows the old alert ${js(await alertIn())}`);
     await answer("Save");
     const saved = await parsed(VERSIONS(TRAIN));
-    expect(saved?.versions?.length === 1 && saved.versions[0].semitones === 2 && saved.selected === null && (await chip()) === "Default ▾", `after Save: ${js(saved)}, chip ${js(await chip())}`);
+    expect(saved?.versions?.length === 1 && saved.versions[0].semitones === 2 && saved.selected === null && (await chip()) === "Original", `after Save: ${js(saved)}, pill ${js(await chip())}`);
     expect((await keysLike("leadSheetsSongDraft")).length === 0, `drafts are stored: ${js(await keysLike("leadSheetsSongDraft"))}`);
   });
 

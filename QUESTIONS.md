@@ -1,3 +1,29 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 2): check:view-pill still red, probe results for the ruling
+
+Still unedited (brief line 81). At a9c49a9: `q: [fix2-view-pill-head] exit=1`, FAIL V9 "timed out waiting for version chip"
+and FAIL V12 "got My version" (tool-logs of run self-fix2, 20261202-054342). Each probe below was a temporary copy,
+`scripts/check-view-pill-probe.ts`, deleted after its run. `git status` was clean after each.
+
+| Probe | Change in the copy | Result |
+|---|---|---|
+| 1 | The re-aim proposed in pass 1: V9 waits for and clicks `.shell-header button.version-more`; V12 reads `.notes-switch [role=radio][aria-checked=true]` | exit=1. V12 ok. V9 FAIL "version menu has rows ([{text: Delete, h: 48}])" (054433) |
+| 3 | Probe 1, plus V9's seed (line 602) writes two versions | exit=1, V9 the same. The seed is under `if (!localStorage.getItem(...701))` and an earlier case has already seeded 701, so it never writes (054626) |
+| 4 | Probe 1, plus line 601 `if (!localStorage.getItem(...))` becomes `if (true)` and line 602 seeds `Acoustic` and `Electric` | **exit=0, all passed** (054709) |
+
+Probe 2 also changed the seeds at lines 457 and 480, which other cases use, so it is not evidence and is left out.
+
+Why V9 needs its seed changed, not only its selector: song 701 holds one untimed version in use. Brief P6 says "With one
+version only: no Rename" and "With an untimed version in use: no Edit tempo", so More holds only Delete. The old chip menu
+had 3 or more rows because it listed `Default (even pace)` and `Rename`, which P6 and P13 remove. With two versions, More
+lists both names, then Rename and Delete, so `versionRows.length >= 3` and every `>= 44 px` assertion stay unchanged.
+
+Ruling needed, one of:
+- (a) Probe 4 as the edit to `scripts/check-view-pill.ts`: V9 opens More (`button.version-more`) and seeds two versions
+  every time; V12 is scoped to `.notes-switch`. No assertion changes.
+- (b) Probe 1 with V9's count lowered to `>= 1`. This loosens the assertion, so I do not recommend it.
+
+I recommend (a). This pass has not edited the check; that waits for the ruling.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 1, s3): check:view-pill is red, ruling needed
 
 `check:view-pill` is in the brief's list of checks to run (line 116) but not in its table of existing checks to edit. Brief

@@ -1111,12 +1111,11 @@ if (site) {
       assert.ok(set, `a Title field on ${name}`);
       await sleep(150);
     };
-    /** Taps `expression`; when the tap opens or closes something, waits for `after` to be on screen and still. */
+    /** Taps `expression`; `after` names what the tap opens or closes, to settle at the old 200 ms; "" when the caller waits for it. */
     const tapIn = async (expression: string, what: string, after?: string) => {
       assert.ok(await s.evaluate<boolean>(`(() => { const el = ${expression}; if (!el || el.disabled) return false; el.click(); return true; })()`), `a ${what} to tap`);
       if (after === undefined) return sleep(200);
-      await app.until(`!!document.querySelector(${js(after)})`, `${after} after ${what}`);
-      await steady(after, 200);
+      if (after) await steady(after, 200);
     };
     /** Each drawn chord row in `scope`, with the lyric column every chord glyph starts over (the measure check:chords uses). */
     const drawn = (scope: string) =>
@@ -1234,9 +1233,10 @@ if (site) {
       await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "harbor.txt")`, "harbor.txt row", ".song-import-preview");
       await app.until(`document.querySelectorAll(".song-import-preview .chart-heading").length >= 2`, "the row's headings");
       assert.deepEqual(await app.texts(".song-import-preview .chart-heading"), ["VERSE 1", "CHORUS"], "the real sheet's headings");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", ".song-editor[role=dialog]");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", "");
       const editor = `document.querySelector(".song-editor[role=dialog]")`;
       await app.until(`!!${editor}`, "the song editor");
+      await steady(".song-editor[role=dialog]", 200);
       const field = (label: string) => `[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
       assert.equal(await s.evaluate<string>(`${field("Title")}?.value`), "Harbor Bells", "the row's title");
       assert.equal(await s.evaluate<string>(`${field("Key")}?.value`), "D", "the row's key");
@@ -1252,8 +1252,9 @@ if (site) {
       assert.equal(await saveLabel(), "Save 3 songs", "three left to save");
       // A row with no title opens in the editor with nothing looked up: import makes no network call.
       await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "willow.docx")`, "willow.docx row", ".song-import-preview");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit on willow.docx", ".song-editor[role=dialog]");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit on willow.docx", "");
       await app.until(`!!${editor}`, "the song editor on a row with no title");
+      await steady(".song-editor[role=dialog]", 200);
       await sleep(800);
       assert.deepEqual(await s.evaluate<string[]>(`window.__catalogCalls`), [], "the editor asks the catalog nothing");
       await tapIn(button("Cancel", editor), "Cancel in the editor", ".song-import-preview");
@@ -1538,8 +1539,9 @@ if (site) {
     await check(SCREEN_CASES.U14, async () => {
       await closeImport();
       await onSongs();
-      await tapIn(button("+ Add a song"), "+ Add a song", ".song-editor[role=dialog]");
+      await tapIn(button("+ Add a song"), "+ Add a song", "");
       await app.until(`!!${editor}`, "the new-song editor");
+      await steady(".song-editor[role=dialog]", 200);
       await typeInto(editorField("Title"), "Half Typed Song");
       await typeInto(`${editor}.querySelector("textarea")`, "[Verse 1]\n[G]Words I typed by [C]hand\n");
       const taken = await s.evaluate<boolean>(`(() => {
@@ -1570,8 +1572,9 @@ if (site) {
       await pick([write("have-it-again.txt", chartOf("Pebble Have It").replace("Pebbles", "Cobbles")), write("not-yet.txt", chartOf("Pebble Not Yet"))]);
       await allRead(2);
       await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "have-it-again.txt")`, "the have-it-again.txt row", ".song-import-preview");
-      await tapIn(button("Edit", sheet), "Edit", ".song-editor[role=dialog]");
+      await tapIn(button("Edit", sheet), "Edit", "");
       await app.until(`!!${editor}`, "the editor on the row");
+      await steady(".song-editor[role=dialog]", 200);
       await tapIn(button("Save", editor), "Save in the editor");
       await app.until(`(${editor}?.textContent ?? "").includes("You already have")`, "the editor's You already have line", 4000);
       await s.evaluate(`[...${editor}.querySelectorAll("a")].find((a) => a.textContent.trim() === "Open").click()`);
@@ -1655,9 +1658,10 @@ if (site) {
       await pick([write(name, "Pebble Words Chords\nby The Made Up Band\n\n[Verse 1]\nPebbles tumble down the creek\nOver moss and over stone\n")]);
       await allRead(1);
       await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === ${js(name)})`, `the ${name} row`, ".song-import-preview");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", ".song-editor[role=dialog]");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", "");
       const editor = `document.querySelector(".song-editor[role=dialog]")`;
       await app.until(`!!${editor}`, "the song editor");
+      await steady(".song-editor[role=dialog]", 200);
       const field = (label: string) => `[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)})?.control`;
       assert.equal(await s.evaluate<string>(`${field("Key")}?.value`), "C", "the editor's key");
       assert.equal(await s.evaluate<string>(`${field("Time signature")}?.value`), "4/4", "the editor's time");
@@ -1905,9 +1909,10 @@ if (site) {
       await setTitle("river-notes.cho", "Lantern Song Live");
       assert.equal(await titleOf("river-notes.cho"), "Lantern Song Live", "the player edits a row's title");
       await tapIn(`[...document.querySelectorAll(".song-import-open")].find((b) => b.textContent.trim() === "river-notes.cho")`, "river-notes.cho row", ".song-import-preview");
-      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", ".song-editor[role=dialog]");
+      await tapIn(button("Edit", `document.querySelector(".song-import-preview")`), "Edit", "");
       const editor = `document.querySelector(".song-editor[role=dialog]")`;
       await app.until(`!!${editor}`, "the song editor");
+      await steady(".song-editor[role=dialog]", 200);
       assert.equal(await s.evaluate<string>(`[...${editor}.querySelectorAll("label")].find((l) => l.textContent.trim() === "Title")?.control?.value`), "Lantern Song Live", "Edit opens on the title the player typed");
       await tapIn(button("Save", editor), "Save in the editor", ".song-import[role=dialog]");
       await app.until(`!${editor} && !!${sheet} && !document.querySelector(".song-import-preview")`, "back to the list");

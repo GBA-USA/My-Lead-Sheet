@@ -227,6 +227,7 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-top: calc(64px + env(safe-area-inset-top));
   outline: none;
   animation: settings-slide 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

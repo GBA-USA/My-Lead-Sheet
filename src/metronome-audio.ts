@@ -231,20 +231,18 @@ export function audioRuns(): boolean {
 const UNLOCK_EVENTS = ["touchend", "click", "keydown"] as const;
 
 /**
- * Until the audio clock runs, every tap anywhere asks it to resume: a phone starts audio only inside a tap. Returns the
- * way to stop listening.
+ * Whenever the audio clock is not running (before the browser allows sound, or after the phone suspends it), a tap
+ * anywhere asks it to resume: a phone starts audio only inside a tap. Returns the way to stop listening.
  */
 export function unlockAudioOnTap(): () => void {
-  const quit = () => {
-    for (const name of UNLOCK_EVENTS) document.removeEventListener(name, unlock, true);
-  };
   const unlock = () => {
     const ctx = context();
-    if (!ctx || ctx.state === "running") return quit();
-    ctx.resume().then(quit, () => {});
+    if (ctx && ctx.state !== "running") ctx.resume().catch(() => {});
   };
   for (const name of UNLOCK_EVENTS) document.addEventListener(name, unlock, true);
-  return quit;
+  return () => {
+    for (const name of UNLOCK_EVENTS) document.removeEventListener(name, unlock, true);
+  };
 }
 
 /** Sound off keeps the clock and the beat dot running without scheduling an audible click. */

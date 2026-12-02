@@ -1,3 +1,32 @@
+CHECK=check:version-pill P16, check:backup (P2); check:view-pill, check:save-model, check:band-settings (P1 x3, open, no ruling)
+CLASS=state-machine (P2 src/song-version.ts:309), other (P1 x3, checks outside the brief's table)
+Self-fix pass 1 of 2 for the self-check at 0789186 (VERDICT: FAIL), run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307. Tests 70fedd1, fix ed1a20d. Logs in that run's tool-logs/.
+WHY=
+  P2 state-machine src/song-version.ts:309. The visit remembers the version last in use as stored, and re-found it only by its exact bytes. When phone B's version shares a name with a different server version, the backup merge (src/backup.ts combineVersions:51) stores B's copy as "<name> · <phone>". The name is part of the bytes, so the re-find missed and My version fell back to the newest version. The check:backup rename case passed only because B's renamed version was also its newest. Root cause: the re-find matched the merge's dedupe identity (bytes) but not the merge's rename step.
+  Fix: `findVersion(versions, wanted)` (exported, so the check runs the hook's real rule). Exact bytes first. Else the version with the same bytes but the name, under the merge's rename form `<name> · <label>` or `<name> · <label> <n>`. A phone label (src/backup.ts phoneLabel) never holds " · ", so a name renamed a second time ("Scratch · Phone · Phone", another of B's versions) is not taken. Of several such copies the last one wins, because the merge appends B's copy after every server version. The rule now runs only when no version is in use (P3 nit: no JSON.stringify of every version on renders with a version in use).
+  Not done: carrying the version through the merge's `at` map. That needs src/backup.ts or a stored field, and the brief forbids both (brief lines 11 and 105).
+  Known limit, measured: if B itself holds a second version with the very same bytes under "<name> · <other phone>" (from an earlier merge), the rule may tick that one. The sheet plays the same either way. P16 counts these ("found B's own same-bytes twin", 6 of 5000) and fails on any other miss.
+NEW CASES:
+  check:version-pill P16 (pure, no Chrome). It bundles src/song-version.ts and src/backup.ts with esbuild. The bundle appends `export { combineVersions }` to backup.ts in memory only, so backup.ts is unchanged.
+    happy: the review's smallest miss. B [Scratch, My version] after a sync against [Gig take, Scratch (other bytes)] finds "Scratch · Phone".
+    failure: the same name with other bytes, a renamed name with other bytes, a null wanted and an empty list each give -1, so the hook falls back to the newest version.
+    twin: B [Scratch, Scratch · Phone] with the same bytes, against [Scratch, Scratch · Phone] with other bytes, finds "Scratch · Phone 2", not "Scratch · Phone · Phone".
+    loop: 5000 seeded random phone and server lists, names from this phone's label and another's. A test model of the merge must equal combineVersions' bytes, B's last-used version must land on `at[k]`, and at least 500 merges must rename it.
+  check:backup (+8/-2 lines, the helper takes an optional `laterB` list, defaulting to empty, so the two older calls are unchanged): "My version after a merge that renamed phone B's version, with a newer B version after it, is the renamed version B used, not the newest".
+FAIL BEFORE (70fedd1, the old rule moved unchanged into findVersion):
+  `q: [vp-before] exit=1`: "1000 merges, 285 renamed B's version, 285 misses". FAIL P16 "is undefined, want \"Scratch · Phone\"".
+  `q: [backup-before] exit=1`: FAIL "... is the renamed version B used, not the newest (got \"Spare on phone B\", want \"Scratch on phone B · Windows\")".
+  The final P16 against the 70fedd1 rule: `q: [vp-oldrule] exit=1`, "5000 merges, 1082 renamed B's version, 1082 misses".
+MUTANTS (each run on the final P16, src restored after, `diff -q` clean):
+  first match instead of last: `q: [vp-mutant-first] exit=1`, 24 misses.
+  twice-renamed names allowed: `q: [vp-mutant-nested] exit=1`, the twin line "is \"Scratch · Phone · Phone\", want \"Scratch · Phone 2\"".
+  A first-match draft failed the 1000-loop (`vp-after`, 9 misses). A last-match draft passed seed 0x5eed1e55 but missed on 11 of 20 other seeds (`probe-seeds`, temp probe). That is why the twin rule and the bigger pool exist. With them: 50 seeds, 0 misses (`probe-seeds2`). With other-phone names: 22 twin picks and 0 picks with other bytes in 50000 (`probe-seeds3`).
+SEEDS (committed P16 body at ed1a20d, temp probe, 50 seeds x 5000 merges): `q: [probe-seeds-final] exit=0`, "seeds 50 bad 0", 0 misses on every seed, 0 to 6 twin picks per seed.
+AFTER (ed1a20d): `q: [vp-after3] exit=0` "5000 merges, 1082 renamed B's version, 6 found B's own same-bytes twin, 0 misses", P1-P16 and G1-G2. `q: [backup-after] exit=0`. Build (tsc --noEmit + vite) exit 0.
+NAMED CHECKS: see REPORT.md (fix1-* logs).
+EDGE-CASES: EC-72's Test column is corrected (the rename case passed by luck), and EC-73 is added, in C:\Users\guard\cooks\reports\EDGE-CASES-rows-p3-version-pill.md. C:\Users\guard\cooks\EDGE-CASES.md is outside the write jail, so the runner copies EC-65 to EC-73 in.
+
+EARLIER PASS (self-check at 21355b9, kept as written):
 CHECK=check:backup (P2); check:view-pill, check:save-model, check:band-settings (P1 x3, open, QUESTIONS.md top entry)
 CLASS=stale-ui (P2 src/song-version.ts:307), other (P1 x3, checks outside the brief's table)
 Self-fix pass 2 of 2, self-check at 21355b9 (VERDICT: FAIL). Code and checks b79eae5. Logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-080704/tool-logs/.

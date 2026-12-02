@@ -21,6 +21,10 @@ Checked and clean: the gig stage never reaches the start (mayStart needs !onGigS
 Nits:
 P3 | CLASS=ux | src/metronome-view.tsx:101 | Loading `#/settings/song/<id>` directly, with the switch on and audio already allowed, starts that song under the Settings panel, as opening the song does. A fresh launch has audio locked, so a tap cannot reach this; left as is.
 
+VERDICT: FAIL
+P2 | CLASS=layout-width | scripts/check-ux-chords-only.ts:474 | Still open, no owner ruling given: check:ux-chords-only is red at a8576d4, which has the same product code as HEAD d947285 (self-fix1 verify-subset 20261201-055349-80724-verify-subset.log: `check:ux-chords-only 1 166s 2`, red after the retry), scrollTop 664 vs 608. X1 removed the `.song-line` from the unversioned "even" run, and the seeded "fast" run still draws the chip, so the suite is not green. QUESTIONS.md entry 2 asks the CoS to re-aim line 474 with a seeded version, or to hold the case until p3-version-pill. No owned file can fix it.
+
+# VERIFY: p4-cleanup, from origin/mls-int-20261113 (judge PASS, head 14cf527)
 # VERIFY: route-metro-polish, session 3 after the CoS rulings (head 0242f9a)
 
 Result: no open P0, P1 or P2.
@@ -6807,6 +6811,10 @@ CLOSED | CLASS=other | scripts/check-ux-sheet-controls-save.ts:508 | The prior P
 
 VERDICT: PASS
 Nits:
-P3 | PRE-EXISTING | CLASS=other | spike/server/drill.mjs:190 | check:spike-server failed both CI attempts at f63b714 on "relayed-ping spread p95 <= 8 ms" (87.7, 56.91 ms) and once on "room counted 278 leader messages, leader sent 281". This PR does not touch spike/ or worker/. No reproducing case for the spread failure and no fix here, so it can redden CI again. Details below.
-P3 | CLASS=layout-width | src/styles.css:683 | Not changed. Folded under 430 px, the pill parts are unequal (46, 57 and 72 px), and from 430 to 539 px the text is 11 px. A layout change is not a small fix here. Left for the owner.
-P3 | CLASS=layout-width | src/styles.css:640 | Not changed. Folded at 360 px a long key reads "A (pra?". Same reason.
+P3 | CLASS=state-machine | src/song-version.ts:285 | FIXED: prior :277 race. a8576d4 has the leave look under the keeper the flush gave the change. Judge mutant (holder = leaving?.keeper) at HEAD turns check:save-model red at "open → up → leave as me answers A/401: question should be true" (tool-logs 20261201-063219-81427-judge-mut-revert285.log, exit=1). Unmutated HEAD: exit=0, 12908 states, 55475 transitions (20261201-062953-81395-judge-save-model.log).
+P3 | CLASS=other | src/song-version.ts:292 | FIXED: prior :290 guard with no case. The new "sign in A" move kills the disjunct mutant `|| (pending.owner === null && owner != null)` (cook's 20261201-054641 before = green, 20261201-060251 after = red). The literal `== null` mutant is equivalent, because every Asked has keeper === owner.
+P3 | CLASS=other | scripts/check-save-model.ts:150 | 72aaa59 adds moves beyond ruling (2) ("leave as me answers A/401/offline", "sign in A"), and 8047d24 adds the settled() pass-to-owner rule. Neither is a loosening: the leave and me-answer rules moved but were not changed, and the `startsWith` to `includes` swap at :606 only renames a failure's label. Both are listed in QUESTIONS.md item 2-3 for the owner.
+P3 | CLASS=state-machine | src/song-version.ts:292 | Still a ruling: X19b-401 keeps a question asked before the account is named open as the signed-out player's after a 401. That goes against a literal reading of brief line 189. QUESTIONS.md item 1.
+P3 | CLASS=data-shape | src/song-version.ts:207 | The moved-version check compares stored JSON, because versions have no ids. If it errs, it adds an extra version and never overwrites one. Now named in QUESTIONS.md item 5.
+P3 | CLASS=other | scripts/check-save-on-exit.ts:875 | The X20 `over` edit after commit 1 is now named in QUESTIONS.md item 4. It asserts the same bytes.
+P3 | CLASS=other | carried, for the CoS: dead .song-save/.revert-btn/.save-btn/.song-line-error rules in src/styles.css; the check-teach.ts:328 V2->V1 re-aim is not in the table; the gig route is not passed as live; the check-teach BPM case relies on `!draft.plan`; a change held only in memory (drafts key full) is lost on reload; version-exit focus lands on body; no EDGE-CASES.md row from the fix rounds (REVIEW.md rates that a P2, but the file is outside the path jail).

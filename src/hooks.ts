@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
 import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
@@ -356,6 +356,26 @@ export function useEscape(onClose: () => void) {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+}
+
+export const focusable = (sheet: HTMLElement) =>
+  [...sheet.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]")].filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
+
+/** A modal sheet's onKeyDown: Tab past its last control comes back to its first, and Shift+Tab from its first, or from the sheet itself, goes to its last. */
+export function trapTab(event: ReactKeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab") return;
+  const sheet = event.currentTarget;
+  const parts = focusable(sheet);
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  const at = document.activeElement;
+  if (event.shiftKey && (at === first || at === sheet)) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && at === last) {
+    event.preventDefault();
+    first?.focus();
+  }
 }
 
 /**

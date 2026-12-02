@@ -484,22 +484,25 @@ try {
   });
 
   await check("the bpm the sheet sets is part of the song's draft", async () => {
+    const draftBpm = () => phone.evaluate<number | null>(`JSON.parse(localStorage.getItem("leadSheetsSongDraft.${SONG}") ?? "null")?.bpm ?? null`);
     await phone.fresh();
-    assert.ok(!(await phone.has("Save", HEADER)), "no Save before a change");
+    assert.equal(await draftBpm(), null, "no draft before a change");
     await phone.openSheet();
     await phone.tap("Faster metronome", METRO);
     await phone.closeSheet();
-    assert.ok((await phone.has("Save", HEADER)) && (await phone.has("Revert", HEADER)), "Save and Revert appear after the sheet's +");
+    assert.equal(await draftBpm(), SONG_BPM + 1, "the new bpm is in the song's draft after the sheet's +");
     await phone.reload();
     await phone.openSheet();
     assert.equal(await phone.bpmField(), String(SONG_BPM + 1), "the draft bpm is back after a reload");
     await phone.closeSheet();
-    assert.ok(await phone.has("Save", HEADER), "Save still shows after the reload");
-    await phone.tap("Revert", HEADER);
+    assert.equal(await draftBpm(), SONG_BPM + 1, "the draft still holds the new bpm after the reload");
+    const question = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent === "Save this as your version?")`;
+    await phone.go("#/songs", "the question after leaving the song", `!!${question}`);
+    await phone.tap("Don't save", question);
+    await phone.toSong();
     await phone.openSheet();
-    assert.equal(await phone.bpmField(), String(SONG_BPM), "Revert puts the song's bpm back");
+    assert.equal(await phone.bpmField(), String(SONG_BPM), "leaving, Don't save and reopening puts the song's bpm back");
     await phone.closeSheet();
-    assert.ok(!(await phone.has("Save", HEADER)), "Save goes away after Revert");
   });
 
   await check("with Song info closed, the chart's first chord and the card's blocks sit exactly at their pinned places", async () => {

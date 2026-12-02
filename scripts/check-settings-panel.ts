@@ -561,6 +561,7 @@ try {
     await until(`__p5.settled()`, "the panel");
     const focus = await evaluate<boolean>(`!!${PANEL}?.contains(document.activeElement)`);
     assert.ok(focus, `opening left focus on ${await evaluate<string>("document.activeElement?.outerHTML.slice(0, 80)")}`);
+    assert.ok(await evaluate<boolean>(`document.activeElement === ${PANEL}`), "the panel did not open with focus on itself");
     for (const name of ["Metronome sound", "Beat dot"]) {
       const shape = await evaluate<{ tag: string; type: string; checked: string | null; label: boolean } | null>(`(() => { const el = __p5.switchNamed(${js(name)}); return el && { tag: el.tagName, type: el.type, checked: el.getAttribute("aria-checked"), label: !!el.closest("label") }; })()`);
       assert.ok(shape && shape.checked === "true", `${name} is not a switch named by its row that starts on (${js(shape)})`);
@@ -578,6 +579,9 @@ try {
       await key("Space");
       assert.equal(await switchState(name), "true", `Space did not flip ${name}`);
     }
+    await evaluate(`${PANEL}.focus()`);
+    await key("Tab", true);
+    assert.ok(await evaluate<boolean>(`!!${PANEL}?.contains(document.activeElement) && document.activeElement !== ${PANEL}`), `Shift+Tab from the panel itself left focus on ${await evaluate<string>("document.activeElement?.outerHTML.slice(0, 80)")}`);
     const count = await evaluate<number>(`${PANEL}.querySelectorAll("button, a, input").length`);
     for (let i = 0; i < count + 4; i++) {
       await key("Tab", i % 5 === 4);

@@ -536,7 +536,7 @@ try {
     assert.ok(heard.clicks >= 1, `it clicks (${js(heard)})`);
   });
 
-  await check("M11 never an edit: four taps show no Save or Revert, leave the song's stored draft and every stored byte alone, and leaving asks nothing; a speed change still shows Save", async () => {
+  await check("M11 never an edit: four taps show no Save or Revert, leave the song's stored draft and every stored byte alone, and leaving asks nothing; a speed change is held for the leave-time question, not a header Save", async () => {
     await phone.fresh();
     const snapshot = () => phone.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)]))`);
     const headerHas = (word: string) => phone.has(`[...document.querySelectorAll(".shell-header button")].find((b) => b.textContent.trim() === ${js(word)} && b.getClientRects().length)`);
@@ -552,7 +552,8 @@ try {
     await openMetronomeSheet(site);
     await phone.touch(`${METRONOME_SHEET}.querySelector("[aria-label='Faster metronome']")`, "Faster metronome");
     await phone.closeSheet();
-    assert.ok(await headerHas("Save"), "a speed change still shows Save");
+    assert.ok(!(await headerHas("Save")), "a speed change shows no Save in the header (save-on-exit asks on leaving instead)");
+    assert.notDeepEqual(await snapshot(), before, "a speed change is held in the song's draft, so leaving can ask about it");
   });
 
   await check("M12 fits, and motion: at phone, tablet and computer widths the icon is at least 48 px, row 2 is one line and nothing scrolls sideways in every state; reduced motion stills it", async () => {

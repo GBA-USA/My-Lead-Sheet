@@ -462,21 +462,15 @@ if (site) {
 
       // Saving a version in Chords only writes notation "notes" + chordsOnly: true (withChordsOnly).
       await tapRadio("Chords only");
-      await app.until(`[...document.querySelectorAll(".shell-header button")].some((b) => b.textContent.trim() === "Save")`, "Save button after switching to Chords only");
-      await app.click("Save", `document.querySelector(".shell-header")`);
-      await app.click("Save as…");
-      await app.until(`!!document.querySelector("[role=dialog] input[aria-label='Version name']")`, "Save as dialog");
-      await s.evaluate(`(() => {
-        const input = document.querySelector("[role=dialog] input[aria-label='Version name']");
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Stage");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-      })()`);
+      assert.equal(await readDraftNotation(), "chords", "Chords only is in the draft over the saved version");
+      await s.evaluate(`location.hash = "#/songs"`);
+      await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Save")`, "the save question after leaving in Chords only");
       await app.click("Save", `document.querySelector("[role=dialog]")`);
-      await app.until(`!document.querySelector("[role=dialog]")`, "Save as dialog closes");
+      await app.until(`!document.querySelector("[role=dialog]")`, "the save question closes");
       const rawStage = await s.evaluate<{ notation?: string; chordsOnly?: boolean } | null>(
-        `(JSON.parse(localStorage.getItem("leadSheetsScrollVersions.701") || "{}").versions || []).find((v) => v.name === "Stage") ?? null`,
+        `(() => { const stored = JSON.parse(localStorage.getItem("leadSheetsScrollVersions.701") || "{}"); return (stored.versions || [])[stored.selected] ?? null; })()`,
       );
-      assert.ok(rawStage, "Stage version was stored");
+      assert.ok(rawStage, "the version in use was stored");
       assert.equal(rawStage.notation, "notes", `withChordsOnly writes notation 'notes' (got ${js(rawStage)})`);
       assert.equal(rawStage.chordsOnly, true, `withChordsOnly sets chordsOnly: true (got ${js(rawStage)})`);
 

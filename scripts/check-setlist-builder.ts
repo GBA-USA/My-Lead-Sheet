@@ -1146,6 +1146,7 @@ try {
     await shoot("delete-confirm");
     await app.click("Keep", `document.querySelector(".setlist-builder")`);
     await steady(BUILDER, 100);
+    await sleep(100);
     assert.ok((await readStoredLibrary()).setlists.some((entry) => entry.id === 904), "Keep leaves the setlist intact");
 
     // 3. Yes, delete removes it immediately on screen (tests storageChanged!) and after reload, keeping its songs
@@ -1616,6 +1617,7 @@ try {
     await app.until(`!!document.querySelector(".setlist-code-sheet")`, "the code sheet opens from the builder");
     await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
     await steady(".setlist-code-sheet", 150);
+    await sleep(150);
     const where = await s.evaluate<string>(`(() => {
       const el = document.activeElement;
       if (el?.closest("section.setlist")) return "setlists: " + el.textContent.trim();

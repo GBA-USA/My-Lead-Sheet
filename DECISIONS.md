@@ -1,3 +1,14 @@
+# settle-checks-rest DECISIONS
+
+## 2026-12-01 11:50 PM ET  -  CoS rulings 1-2 (resume, queue_blocked wake 11:37 PM ET)
+
+| # | Question | Choice | Reason |
+|---|---|---|---|
+| 1 | Is a bite proof that is red for check:setlist-builder only acceptable? (song-paste, song-import and song-search stayed green under the 6x-throttled stub because nothing on those screens arrives late) | ACCEPTED as it stands. | Forcing a red there would need slowing the app or loosening the setup, which the brief forbids. REPORT NEEDS TERRY: none (CoS ruled 2026-12-01). |
+| 2 | The runner's verify failed check:setlist-builder at 11:36 PM ET: `FAIL B46 ... 390 px: a still 500 ms hold on the handle lifts the row` (runs\My-Lead-Sheet_settle-checks-rest-s2_20261201-224533\verify-check_setlist-builder.out), under load from another cook | Real, not noise. Diagnose under 6x CPU throttle at HEAD and base; fix by method in scripts/check-setlist-builder.ts only: settle the screen before the press, read the lift through the settle helper inside the existing hold window. | Keep the assert that a still BRIEF_HOLD_MS hold lifts the row and B47's "a short tap moves nothing". |
+
+Rejected: editing src/, worker/, scripts/chrome.ts, scripts/settle.ts or package.json; widening BRIEF_HOLD_MS, the +150 margin or any timeout; a retry, skip or weakened assert; a fixed sleep added to make it pass; force-push; pushing mls-int-20261113.
+
 # route-metro-polish DECISIONS
 
 ## 2026-12-01 6:55 AM ET  -  CoS rulings 1-3 (resume brief, queue_blocked wake 6:44 AM ET)

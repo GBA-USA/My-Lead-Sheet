@@ -1,5 +1,9 @@
 VERDICT: PENDING (the Opus judge has not run yet)
 
+# VERIFY: p5-cleanup, writer self-pass 2 (Opus S2 retry after the 90 min cap, head after merging 73855d6)
+
+Result: no open P0, P1 or P2, and no src change in this pass. origin/mls-int-20261113 moved to 73855d6 (PR #162), which changed only DECISIONS.md, FIX-PROOF.txt, REPORT.md and five other cooks' check scripts. The merge had no conflict, and `git diff --stat origin/mls-int-20261113 HEAD -- scripts/` lists only the two new files. Rerun after the merge, all exit 0: build, check:p5-cleanup three times, check:portable, check:one-copy, and the compare against 73855d6 (66 G1 stops and G3, no difference). Also rerun because their inputs moved: check:metronome-icon and check:metronome-start (both call git against origin) and check:settle (it scans every check-*.ts). The base side of G2 is closed: check:metronome-icon and check:metronome-start pass in a base git worktree at 3b7b6d7, whose src, worker and package.json match 73855d6. The earlier exit=1 runs on the base came from a git archive with no .git: R1 and two `git show`/`git merge-base` calls failed. Logs are in the run folder named in the report.
+
 # VERIFY: p5-cleanup, writer self-pass 1 (Opus S0 takeover after the agy Neon writer stopped)
 
 Result: no open P0, P1 or P2 after this pass. Two P1s were found in the compare tool the Neon writer left uncommitted, and both were fixed inside commit 1 before any proof was recorded:

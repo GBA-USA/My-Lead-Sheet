@@ -30,7 +30,7 @@ import {
   type MetronomePrefs,
 } from "./metronome";
 import { parseHash, screenHash } from "./route";
-import { StepIcon } from "./settings-rows";
+import { METRONOME_ARM, METRONOME_BODY, StepIcon } from "./settings-rows";
 import { loadMetronomePrefs, saveMetronomePrefs } from "./storage";
 import "./metronome.css";
 
@@ -287,8 +287,6 @@ function SpeakerIcon({ on }: { on: boolean }) {
   );
 }
 
-const BODY = "M8.5 20.5h7L13.6 4.5h-3.2z";
-const ARM = "M12 17l4.5-9.5";
 const STRIKE = "M3.5 3.5l17 17";
 const WAVES = "M18.5 10a3 3 0 0 1 0 4.5M20.8 7.8a6 6 0 0 1 0 9";
 
@@ -297,8 +295,8 @@ export function MetronomeIcon({ mode }: { mode: MetronomeMode }) {
   const { sound, indicator } = clickOf(mode);
   return (
     <svg className="metronome-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d={BODY} />
-      <path d={ARM} />
+      <path d={METRONOME_BODY} />
+      <path d={METRONOME_ARM} />
       {mode === "off" ? <path d={STRIKE} /> : null}
       {sound ? <path d={WAVES} /> : null}
       {indicator ? <circle className="metronome-lamp" cx="4.5" cy="9" r="2.6" stroke="none" /> : null}

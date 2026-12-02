@@ -2,7 +2,7 @@ import { useId } from "react";
 import { NOTATION_LABELS, TextSizeButtons } from "./controls";
 import type { MetronomePrefs, SyncMode } from "./metronome";
 import { TRANSPOSE_LIMIT, type PersonalDefaults } from "./personal-settings-model";
-import { ChordsIcon, DotIcon, PillRow, SoundIcon, StepIcon, SwitchRow, SyncIcon } from "./settings-rows";
+import { ChordsIcon, DotIcon, PillRow, SoundIcon, StartIcon, StepIcon, SwitchRow, SyncIcon } from "./settings-rows";
 import { TEXT_SCALES } from "./storage";
 
 const CHORD_DEFAULTS = NOTATION_LABELS.filter(([notation]) => notation !== "chords");
@@ -11,14 +11,6 @@ const SYNC_MODES: [SyncMode, string][] = [
   ["on", "On"],
   ["off", "Off"],
 ];
-
-/** The metronome glyph, drawn as Settings' other row icons are. */
-const StartIcon = () => (
-  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M8.5 20.5h7L13.6 4.5h-3.2z" />
-    <path d="M12 17l4.5-9.5" />
-  </svg>
-);
 
 const signed = (semitones: number) => (semitones > 0 ? `+${semitones}` : semitones < 0 ? `−${-semitones}` : "0");
 

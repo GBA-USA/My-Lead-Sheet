@@ -1,3 +1,18 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 1, fresh session 1): no new ruling, the entry below stands
+
+I searched again after the handoff and found no ruling in `referee/`, `state/brief-p3-version-pill-escalate.md`,
+`STATUS.md`, `queue.json` or this file. `git diff --stat 29be00a HEAD -- src scripts package.json` is empty, so the
+07:35 to 07:40 repro and probe logs of run 073305 still hold. All three patches still pass `git apply --check` at HEAD.
+
+No src change turns the three checks green without gaming them. V9 and save-model:509 tap `button.version-chip`, which
+the brief removes. band-settings:106 wants the stored name in the page text, which P7 takes off the pill. Putting
+`version-chip` on More would satisfy the selector and nothing else.
+
+A third option for `lastVersion`: (c) forget it when `storageGeneration()` moves. The hook can see that number.
+I did not build (c) because it does not fix the finding. Every backup pull and song save moves the number, so the
+player's last version would be lost on unrelated syncs. After a reorder it also falls back to the newest version,
+which can be a different wrong pick. Ruling needed: (a), (b) or (c).
+
 # p3-version-pill: 2026-12-02 (self-fix pass 1 of 2, s2 run 073305): still no ruling, three patches ready to apply
 
 The fix brief says to fix the code. Brief line 81 says not to edit a red check outside the table, and each P1 says "after

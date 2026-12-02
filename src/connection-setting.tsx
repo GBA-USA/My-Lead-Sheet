@@ -4,6 +4,7 @@ import { syncHistoryStore } from "./phone-db";
 import { settingsHref } from "./route";
 import { tonightLine } from "./route-policy";
 import { CHOICE_WORDS, type RouteChoice } from "./routes";
+import { SETTINGS_MESSAGES } from "./settings-rows";
 import { loadConnection, saveConnection } from "./storage";
 import { BandmateSheet, whoAmI, type BandmateConfig, type Who } from "./sync-bandmate";
 import { BANDMATE_WAIT_MS, FREE_STUN, TEST_NOW_MS, loadSummaries, testNow, testOverrides } from "./sync-history";
@@ -45,10 +46,6 @@ const onLanded = (listener: () => void) => {
   return () => landedListeners.delete(listener);
 };
 const useLanded = () => useSyncExternalStore(onLanded, () => landed, () => null);
-
-const MESSAGES: Record<string, string> = {
-  "not-saved": "This phone did not keep that change. It lasts until you close the app.",
-};
 
 /** Which rating each row of the list reads. */
 const RATED_AS: Record<RouteChoice, SettingChoice> = { auto: "auto", band_wifi: "wifi", direct_cell: "internet", server: "server" };
@@ -121,7 +118,7 @@ function ConnectionSheet({ choice, onChoose, onClose }: { choice: RouteChoice; o
 
   const pick = (next: RouteChoice) => {
     onChoose(next);
-    setError(saveConnection(next) ? "" : MESSAGES["not-saved"]);
+    setError(saveConnection(next) ? "" : SETTINGS_MESSAGES["not-saved"]);
   };
 
   return (

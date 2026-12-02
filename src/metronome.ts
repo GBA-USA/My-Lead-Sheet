@@ -60,9 +60,11 @@ export interface MetronomePrefs {
   syncMode: SyncMode;
   syncOffsetMs: number;
   speakerDelayMs: number;
+  /** Each song opens with the metronome in the mode Sound and Beat dot give, instead of off. */
+  startWithSong: boolean;
 }
 
-export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound: true, syncMode: "auto", syncOffsetMs: 0, speakerDelayMs: 0 };
+export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound: true, syncMode: "auto", syncOffsetMs: 0, speakerDelayMs: 0, startWithSong: false };
 
 /** Metronome sound and Beat dot, the two switches Settings holds. Both may be off. */
 export type ClickPrefs = Pick<MetronomePrefs, "sound" | "indicator">;
@@ -81,6 +83,14 @@ export function modeOf({ sound, indicator }: ClickPrefs): MetronomeMode {
 
 export function clickOf(mode: MetronomeMode): ClickPrefs {
   return { sound: mode === "sound" || mode === "both", indicator: mode === "dot" || mode === "both" };
+}
+
+/**
+ * The mode a sheet opens at. Off unless Start with each song is on, the song has a tempo, and this metronome may start
+ * by itself: never on the gig stage, where the leader's Count in starts the click, and never in a preview.
+ */
+export function openingMode(prefs: ClickPrefs & Pick<MetronomePrefs, "startWithSong">, hasTempo: boolean, mayStart: boolean): MetronomeMode {
+  return prefs.startWithSong === true && hasTempo && mayStart ? modeOf(prefs) : "off";
 }
 
 /**
@@ -108,7 +118,7 @@ export function clampSpeakerDelayMs(ms: number): number {
 
 /** Saved prefs come back field by field, so one bad value never resets the others. */
 export function parseMetronomePrefs(stored: unknown): MetronomePrefs {
-  const { indicator, sound, syncMode, syncOffsetMs, speakerDelayMs } = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
+  const { indicator, sound, syncMode, syncOffsetMs, speakerDelayMs, startWithSong } = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
   const fallback = DEFAULT_METRONOME_PREFS;
   return {
     indicator: typeof indicator === "boolean" ? indicator : fallback.indicator,
@@ -116,6 +126,7 @@ export function parseMetronomePrefs(stored: unknown): MetronomePrefs {
     syncMode: syncMode === "auto" || syncMode === "on" || syncMode === "off" ? syncMode : fallback.syncMode,
     syncOffsetMs: typeof syncOffsetMs === "number" && Number.isFinite(syncOffsetMs) ? clampSyncOffsetMs(syncOffsetMs) : fallback.syncOffsetMs,
     speakerDelayMs: typeof speakerDelayMs === "number" && Number.isFinite(speakerDelayMs) ? clampSpeakerDelayMs(speakerDelayMs) : fallback.speakerDelayMs,
+    startWithSong: startWithSong === true,
   };
 }
 

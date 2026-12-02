@@ -12,6 +12,14 @@ const SYNC_MODES: [SyncMode, string][] = [
   ["off", "Off"],
 ];
 
+/** The metronome glyph, drawn as Settings' other row icons are. */
+const StartIcon = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M8.5 20.5h7L13.6 4.5h-3.2z" />
+    <path d="M12 17l4.5-9.5" />
+  </svg>
+);
+
 const signed = (semitones: number) => (semitones > 0 ? `+${semitones}` : semitones < 0 ? `−${-semitones}` : "0");
 
 export function YourSettings({
@@ -36,6 +44,13 @@ export function YourSettings({
         <div className="settings-lines">
           <SwitchRow icon={<SoundIcon />} name="Metronome sound" help="You hear the click." checked={click.sound} onChange={(sound) => onClick({ sound })} />
           <SwitchRow icon={<DotIcon />} name="Beat dot" help="A dot flashes on the beat." checked={click.indicator} onChange={(indicator) => onClick({ indicator })} />
+          <SwitchRow
+            icon={<StartIcon />}
+            name="Start with each song"
+            help="Each song opens with the metronome on, the way these two switches are set."
+            checked={click.startWithSong}
+            onChange={(startWithSong) => onClick({ startWithSong })}
+          />
           <PillRow icon={<SyncIcon />} name="Dot sync" help="Moves the dot to match a slow speaker, like Bluetooth." value={click.syncMode} options={SYNC_MODES} onChange={(syncMode) => onClick({ syncMode })} />
         </div>
       </section>

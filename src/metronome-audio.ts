@@ -220,6 +220,33 @@ export function stopMetronome() {
   timer = 0;
 }
 
+/**
+ * Whether the audio clock runs now, so a start nobody tapped can sound at once. A browser that has not allowed sound yet
+ * holds a new clock suspended until a tap, and this never asks it to resume.
+ */
+export function audioRuns(): boolean {
+  return context()?.state === "running";
+}
+
+const UNLOCK_EVENTS = ["touchend", "click", "keydown"] as const;
+
+/**
+ * Until the audio clock runs, every tap anywhere asks it to resume: a phone starts audio only inside a tap. Returns the
+ * way to stop listening.
+ */
+export function unlockAudioOnTap(): () => void {
+  const quit = () => {
+    for (const name of UNLOCK_EVENTS) document.removeEventListener(name, unlock, true);
+  };
+  const unlock = () => {
+    const ctx = context();
+    if (!ctx || ctx.state === "running") return quit();
+    ctx.resume().then(quit, () => {});
+  };
+  for (const name of UNLOCK_EVENTS) document.addEventListener(name, unlock, true);
+  return quit;
+}
+
 /** Sound off keeps the clock and the beat dot running without scheduling an audible click. */
 export function setMetronomeSound(on: boolean) {
   sound = on;

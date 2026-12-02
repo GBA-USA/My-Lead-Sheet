@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Battery } from "./battery";
 import {
+  audioRuns,
   highLatencyOutput,
   secondsSinceHeardClick,
   setMetronomeBpm,
   setMetronomeSound,
   startMetronome,
   stopMetronome,
+  unlockAudioOnTap,
 } from "./metronome-audio";
 import {
   METRONOME_MAX,
@@ -22,6 +24,7 @@ import {
   modeOf,
   nextMode,
   parseMetronomePrefs,
+  openingMode,
   type ClickPrefs,
   type MetronomeMode,
   type MetronomePrefs,
@@ -47,6 +50,8 @@ const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name
  * The mode belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
  * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. On
  * the gig stage the band runs the click, so a tap there moves and saves the defaults and never starts or stops a clock.
+ * With Start with each song on, a song opens in the mode the two defaults give, once the audio clock runs; until a tap
+ * lets the browser sound, it opens at off. The gig stage and a metronome with no song id never start by themselves.
  */
 export function useMetronome(songId: number | null, tempo: number | null, held?: { bpm: number | null; setBpm: (bpm: number | null) => void }) {
   const own = useState<number | null>(() => initialMetronomeBpm(tempo));
@@ -92,6 +97,13 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     startMetronome(bpmRef.current ?? bpm, stop);
     return () => stopMetronome();
   }, [playing, songId, unset]);
+
+  useEffect(() => {
+    const opening = openingMode(prefsRef.current, initialMetronomeBpm(tempo) != null && bpmRef.current != null, songId != null && !onGigStage());
+    if (opening !== "off" && modeRef.current === "off" && audioRuns()) toMode(opening);
+  }, [songId]);
+
+  useEffect(() => (prefs.startWithSong ? unlockAudioOnTap() : undefined), [prefs.startWithSong]);
 
   const setBpm = (next: number | null) => {
     if (next == null) {

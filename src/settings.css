@@ -141,10 +141,6 @@
   min-width: 56px;
 }
 
-.settings-text-sample {
-  order: 3;
-}
-
 .settings-value {
   min-width: 40px;
   font-size: 18px;
@@ -153,6 +149,7 @@
 }
 
 .settings-text-sample {
+  order: 3;
   margin: 0;
   font-weight: 600;
 }

@@ -1497,6 +1497,7 @@ if (site) {
       await tap("Save");
       await app.until(`/^#\\/song\\/\\d+/.test(location.hash) && !document.querySelector(".song-editor")`, "the saved song's page");
       await app.until(`!!document.querySelector(".sheet .chart .pair")`, "the saved sheet's chart");
+      await steady(".sheet .chart", SETTLE_CAP_MS);
       const sheet = await drawn(".sheet");
       assert.deepEqual(places(sheet), want, `the saved sheet draws each chord over its pasted letter (${js(sheet)})`);
     });

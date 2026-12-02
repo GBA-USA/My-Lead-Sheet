@@ -8,6 +8,7 @@ import { build } from "esbuild";
 import { startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { settle, SETTLE_CAP_MS } from "./settle.ts";
 
 /**
  * Song search: start a new sheet from a public song catalog, and Find chords on the web. One case per pass condition,
@@ -123,7 +124,7 @@ function fakeTime() {
   let now = 0;
   let next = 1;
   const timers = new Map<number, { at: number; run: () => void }>();
-  const settle = async () => {
+  const flush = async () => {
     for (let i = 0; i < 20; i += 1) await new Promise((done) => setImmediate(done));
   };
   return {
@@ -134,7 +135,7 @@ function fakeTime() {
       return id;
     },
     clearTimeout: (handle: unknown) => void timers.delete(handle as number),
-    settle,
+    settle: flush,
     async advance(ms: number) {
       const end = now + ms;
       for (;;) {
@@ -143,10 +144,10 @@ function fakeTime() {
         timers.delete(due[0]);
         now = due[1].at;
         due[1].run();
-        await settle();
+        await flush();
       }
       now = end;
-      await settle();
+      await flush();
     },
   };
 }
@@ -917,6 +918,7 @@ if (site) {
   const s = site;
   try {
     const app = await appPage(s);
+    const steady = (selector: string, capMs: number) => settle(s.evaluate, selector, { capMs });
     await s.send("Page.addScriptToEvaluateOnNewDocument", { source: STUB });
     const phone = async (width: number) => {
       await s.send("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 2, mobile: true });
@@ -1118,16 +1120,18 @@ if (site) {
       await s.evaluate(`document.querySelector('[aria-label="Scroll settings"]').click()`);
       await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Learn this song")`, "Learn this song in the Scroll sheet");
       await s.evaluate(`document.querySelector('[role=dialog] [aria-label="Close"]').click()`);
-      await sleep(200);
+      await steady("#sheet-scroll", 200);
     });
 
     await check(SCREEN_CASES[9], async () => {
       await s.evaluate(`location.hash = "#/songs"`);
       await app.until(`!!${addButton}`, "My Songs");
+      await steady(".song-list-add", SETTLE_CAP_MS);
       const add = await measure(addButton);
       assert.ok(add, "+ Add a song is there to compare with");
       await s.evaluate(`location.hash = "#/song/${pickedId}"`);
       await app.until(`!!${sheetLink("document.querySelector('#sheet-scroll')")}`, "the new sheet");
+      await steady("#sheet-scroll", SETTLE_CAP_MS);
       for (const width of [360, 390]) {
         await phone(width);
         await glove(sheetLink("document.querySelector('#sheet-scroll')"), "Find chord / lead sheet", width, Math.max(44, add.h - 0.5));
@@ -1176,6 +1180,7 @@ if (site) {
       await sleep(150);
       const titleOnly = await read();
       if (titleOnly.tag === "A") assert.equal(titleOnly.href, chartUrl('"Kitchen Floor" chords'), "with no artist, the title alone");
+      await steady("[role=dialog]", SETTLE_CAP_MS);
       for (const width of [360, 390]) {
         await phone(width);
         await glove(chordsLink(`document.querySelector("[role=dialog]")`), "Find chords on the web in Add a song", width);
@@ -1289,6 +1294,7 @@ if (site) {
         assert.match(await s.evaluate<string>(`${OFFER}.textContent`), /You already have Fire Away/, "it says the phone has it");
         assert.equal(await s.evaluate<string>(`${inOffer("Open")}?.getAttribute("href") ?? ""`), heldHref[0], "Open goes to the Fire Away this phone has");
         await phone(360);
+        await steady(".you-have-it", SETTLE_CAP_MS);
         for (const label of ["Open", "Add anyway"]) await glove(inOffer(label), label, 360);
         await phone(390);
         await s.evaluate(`${inOffer("Open")}.click()`);

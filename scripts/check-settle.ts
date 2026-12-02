@@ -28,7 +28,7 @@ const DOOR = ".settings-door";
 const OPEN_CAP_MS = 1000;
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const ABSENT = /\b(check|assert\.\w+)\(.*(\b(sends|sent|adds) nothing\b|\bdoes not unlock\b|\bhas not opened by itself\b|\bkeeps the stored name\b|\bwrites 0 times\b|\bno jump\b)/;
+const ABSENT = /\b(check|assert\.\w+)\(.*(\b(sends|sent|adds) nothing\b|\bdoes not unlock\b|\bhas not opened by itself\b|\bkeeps the stored name\b|\bwrites 0 times\b|\bno jump\b|\bnothing asks for sign-in\b|\bno sign-in asked\b|\basked the network for nothing\b)/;
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -342,7 +342,7 @@ async function run(site: Site) {
         }
       });
     }
-    check(seen >= 23, `the "sends nothing", "adds nothing", "does not unlock", "has not opened by itself", "keeps the stored name", "writes 0 times" and "no jump" asserts in those checks are found (${seen})`);
+    check(seen >= 28, `the "sends nothing", "adds nothing", "does not unlock", "has not opened by itself", "keeps the stored name", "writes 0 times", "no jump", "nothing asks for sign-in", "no sign-in asked" and "asked the network for nothing" asserts in those checks are found (${seen})`);
   });
 
   for (const [name, body] of cases) {

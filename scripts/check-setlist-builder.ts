@@ -1578,6 +1578,7 @@ try {
     );
     assert.equal(showOnScreenSignedOut, false, "signed out: no Show code on Setlists screen");
     await openBuilderFor("Worship Set");
+    await sleep(100);
     const showInBuilderSignedOut = await s.evaluate<boolean>(
       `[...document.querySelectorAll(".setlist-builder button")].some((b) => b.textContent.trim() === "Show code")`,
     );
@@ -2148,6 +2149,7 @@ try {
     await app.until(`!document.querySelector(".setlist-picker")`, "picker closes");
     const r0 = await rowCenter(0);
     await holdAndDrag(1, r0.top - 10, { holdMs: 600 });
+    await sleep(150);
     assert.deepEqual(await builderTitles(), ["Copper Kettle", "Lantern Road"], "signed-out reorder works");
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".account-sheet")`), false, "no sign-in asked signed out");
     await closeBuilder();
@@ -2556,6 +2558,7 @@ try {
       await watchPointers();
       await watchFetches();
       const moved = await touchHoldDrag(2, await dropYFor(0, 2));
+      await sleep(150);
       assert.ok(moved.liftedAfterHold, `${width} px: a still ${BRIEF_HOLD_MS} ms hold on the handle lifts the row`);
       assert.ok(moved.liftedBeforeLift, `${width} px: the row stays lifted while the finger drags`);
       order = expectMove(order, 2, 0);

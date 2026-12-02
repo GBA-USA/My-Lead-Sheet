@@ -285,7 +285,9 @@ try {
     check(holding.controls.includes("Continue") && holding.rows === 1 && !holding.overflow, `Hold still pauses the take and Continue keeps the bar on one row (${holding.rows} rows: ${holding.controls.join(", ")})`);
     await tap(`${TAKE} button`, "Discard");
     await tap(`${TAKE} button`, "Discard");
-    check(JSON.stringify((await bar()).controls) === JSON.stringify(PILL_CONTROLS) && !(await evaluate<boolean>(`!!document.querySelector(${JSON.stringify(TAKE)})`)), "Discard ends the take and the row comes back");
+    const rowBack = JSON.stringify((await bar()).controls) === JSON.stringify(PILL_CONTROLS) && !(await evaluate<boolean>(`!!document.querySelector(${JSON.stringify(TAKE)})`));
+    const kept = await moreList();
+    check(rowBack && (await checkedPill()) === "My version" && JSON.stringify(kept.checked) === '["✓ V1 · learned"]', `Discard ends the take and the row comes back with V1 still in use (ticked in More: ${kept.checked})`);
   });
 
   await scenario("one menu at a time", async () => {
@@ -330,7 +332,8 @@ try {
     await tap("[aria-label='Next song']", "Next");
     await until(`location.hash === "#/live/2/1"`, "the next song");
     const next = await bar();
-    check(JSON.stringify(next.controls) === JSON.stringify(PILL_CONTROLS) && (await stored(EAST_TO_WEST)).versions.length === 2, `a Delete left unconfirmed does not follow to the next song (${next.controls.join(" | ")})`);
+    const nextInUse = await moreList();
+    check(JSON.stringify(next.controls) === JSON.stringify(PILL_CONTROLS) && JSON.stringify(nextInUse.checked) === '["✓ V1 · learned"]' && (await stored(EAST_TO_WEST)).versions.length === 2, `a Delete left unconfirmed does not follow to the next song (${next.controls.join(" | ")}, ticked in More: ${nextInUse.checked})`);
   });
 
   await scenario("a song with no tempo", async () => {

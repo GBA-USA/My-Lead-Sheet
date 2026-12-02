@@ -340,8 +340,8 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
 
   const resolve = (to: Target) => (to === "mine" ? mine : to);
 
-  const pick = (index: number | null) => {
-    const remembered = index ?? (selected != null && selected < versions.length ? selected : null);
+  const pick = (index: number | null, last = selected != null && selected < versions.length ? selected : null) => {
+    const remembered = index ?? last;
     if (isLocked) return setVisit((current) => ({ ...current, selected: index, draft: null, lastVersion: remembered ?? current.lastVersion }));
     if (write((current) => ({ ...current, selected: index }))) {
       if (ref != null) holdDraft(keeper, ref, null);
@@ -355,7 +355,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     if (asked.ref !== ref) return;
     if (saved) setStored(saved);
     setVisit((current) => ({ ...current, draft: null, lastVersion: saved?.selected ?? asked.selected ?? current.lastVersion }));
-    if (asked.pick) pick(asked.pick.to === "mine" && saved ? saved.selected : resolve(asked.pick.to));
+    if (asked.pick) pick(asked.pick.to === "mine" && saved ? saved.selected : resolve(asked.pick.to), saved ? saved.selected : undefined);
   };
 
   const edit = (index: number, change: (version: StoredVersion) => StoredVersion) =>

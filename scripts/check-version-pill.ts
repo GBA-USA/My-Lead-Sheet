@@ -1,5 +1,5 @@
 /**
- * Version pill: cases P1 to P14 and guards G1 and G2.
+ * Version pill: cases P1 to P15 and guards G1 and G2.
  * Drives the built app in headless Chrome at 360 px and 390 px wide using made-up ChordPro songs.
  * Set VERSION_PILL_SHOTS to a directory path to save light and dark screenshots at 360 px and 390 px.
  */
@@ -982,6 +982,43 @@ try {
     }
   });
 
+  // ------------------------------------------------------------------ P15 My version after a Save that waited for Original
+  await test("P15 My version after a Save that waited for Original", async () => {
+    const RESTORED = { name: "From the backup", semitones: 4, metronomeBpm: 96, scrollPercent: 100, notation: "notes" };
+    const saveThenBack = async (restore: object | null) => {
+      await freshPhone(`#/song/${PORCH}`, `localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js({ versions: [TIMED_V1], selected: 0 }))})`);
+      await tap("Transpose up", CONTROLS);
+      await tapRadio("Original");
+      await settle(200);
+      expect(await evaluate<boolean>(`!!${QUESTION}`), "tapping Original with an unsaved change did not ask first");
+      if (restore) await evaluate(`localStorage.setItem(${js(VERSIONS_KEY(PORCH))}, ${js(js(restore))})`);
+      await tap("Save", QUESTION);
+      await settle(200);
+      const saved = await storedJson(VERSIONS_KEY(PORCH));
+      await tapRadio("My version");
+      await settle(200);
+      return { saved, after: await storedJson(VERSIONS_KEY(PORCH)), key: await keyReadout() };
+    };
+
+    // Happy path: the change goes over V1, Original is in use, and My version brings back the saved V1.
+    const plain = await saveThenBack(null);
+    expect(
+      plain.saved?.versions?.length === 1 && plain.saved?.selected === null && plain.after?.selected === 0 && plain.after?.versions?.[0]?.semitones === 2 && plain.key === "A major",
+      `Save then My version: saved ${js(plain.saved)}, after ${js(plain.after?.selected)}, key ${js(plain.key)}; want V1 with the change, "A major"`,
+    );
+
+    // A backup restore moved the versions under the question: Save adds the change as a new version, and My version brings back that new one, not the version now at the old index.
+    const moved = await saveThenBack({ versions: [RESTORED, TIMED_V1], selected: 0 });
+    expect(
+      moved.saved?.versions?.length === 3 && moved.saved?.versions?.[2]?.semitones === 2 && moved.saved?.selected === null,
+      `Save over a moved list: want the change added as version 2 with Original in use, got ${js({ names: moved.saved?.versions?.map((v: { name: string }) => v.name), selected: moved.saved?.selected })}`,
+    );
+    expect(
+      moved.after?.selected === 2 && moved.key === "A major",
+      `after Save over a moved list, My version put ${js(moved.after?.selected)} in use (key ${js(moved.key)}); want the saved change, version 2, "A major"`,
+    );
+  });
+
   // ------------------------------------------------------------------ P12 two phones merged
   await test("P12 two phones merged", async () => {
     const merged = {
@@ -1115,4 +1152,4 @@ if (failures > 0) {
   console.error(`${failures} version-pill check(s) failed`);
   process.exit(1);
 }
-console.log("check:version-pill ok: P1-P14 and G1-G2 passed");
+console.log("check:version-pill ok: P1-P15 and G1-G2 passed");

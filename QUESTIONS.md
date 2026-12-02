@@ -1,3 +1,17 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 1 of 2, run s2_20261202-093307): P2 fixed, the same three rulings still needed
+
+The P2 (re-find after a merge rename) is fixed in ed1a20d. It has nothing to ask. The three questions below still stand,
+unchanged.
+
+1. check:view-pill V9 and V12. Apply `reports\p3-version-pill-reaim-view-pill.patch`? yes / no
+2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? yes / no
+3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? yes / no
+
+New facts. All three patches pass `git apply --check` at 83f0382. Each check is still red at ed1a20d with the same lines
+(`fix1-view-pill`, `fix1-save-model`, `fix1-band-settings`, each exit=1). The rest of the brief's named checks are
+exit=0, except ux-sheet-controls-save, which is red on Windows only (tsc spawn ENOENT). At 10:18, state/NEEDS-TERRY.md
+(last written 01:15), this file and briefs/ held no ruling.
+
 # p3-version-pill: 2026-12-02 (corrective retry 2 of 2, run s2_20261202-085559): stopped, check:view-pill still needs a ruling
 
 The corrective names only `check:view-pill` and says to fix it. No src change inside the brief can turn it green, and

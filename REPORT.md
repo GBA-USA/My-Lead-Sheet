@@ -1,3 +1,88 @@
+# REPORT: p3-version-pill, self-fix pass 1 of 2 for the self-check at 0789186 (P2 fixed, three P1 rulings still needed)
+
+Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0 and 1. Tests 70fedd1, fix ed1a20d,
+proof 59eb74f, 83f0382 and the paperwork commit after it. Logs are in that run's tool-logs/. Nothing is pushed. The proof
+is the top block of FIX-PROOF.txt.
+
+GOAL: fix each finding of the self-check at 0789186. Write the case first, show it fail, then show it pass.
+
+| Finding | What happened | Proof |
+|---|---|---|
+| P2 state-machine `src/song-version.ts:309` | FIXED in ed1a20d. `findVersion` matches the exact bytes first. Failing that, it takes the same bytes under the merge's rename form `<name> · <label>[ n]`, the last such entry | Red at 70fedd1: `q: [vp-before] exit=1` (285 misses of 1000), `q: [backup-before] exit=1` (got "Spare on phone B"). Green at ed1a20d: `q: [vp-after3] exit=0` (5000 merges, 1082 renamed, 0 misses), `q: [backup-after] exit=0` |
+| P1 check:view-pill | Not edited (brief line 81, [lesson:weakened-check]). Waits on a ruling | `q: [fix1-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version" |
+| P1 check:save-model | Not edited. Waits on a ruling | `q: [fix1-save-model] exit=1`, 10 FAIL lines, "no the version chip to tap" |
+| P1 check:band-settings:106 | Not edited. Waits on a ruling | `q: [fix1-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" |
+| P3 EC rows | EC-72's Test column now says the old rename case passed by luck. EC-73 is added for this P2. Both are in `reports\EDGE-CASES-rows-p3-version-pill.md`. `cooks\EDGE-CASES.md` is outside the write jail, so the runner copies EC-65 to EC-73 in | |
+| P3 JSON.stringify on every render | Fixed in ed1a20d. `mine` calls `findVersion` only when no version is in use | |
+| P3 fcc3317 holds six check edits | The agy harness made that commit. History is not rewritten | |
+| P3 `src/controls.tsx:91`, shard 2 "never reported", ux-sheet-controls-save on Windows | Pre-existing, outside this diff, untouched | |
+
+## P2, the re-find after a merge rename
+
+- Cause. The visit remembers the stored version last in use and found it again only by its exact bytes. When phone B's
+  version shares a name with a different server version, `combineVersions` (src/backup.ts:51) stores B's copy as
+  "<name> · <phone>". The name is part of the bytes, so the lookup missed and My version fell back to the newest version.
+- Fix. `findVersion(versions, wanted)` is exported, so the check runs the hook's real rule. A phone label never holds
+  " · ", so a name renamed twice is not taken.
+- Not done. The fix does not carry the version through the merge's `at` map. That needs src/backup.ts or a new stored
+  field, and the brief forbids both (lines 11 and 105).
+- Known limit, measured. Phone B may already hold a second version with the very same bytes under another rename form
+  (from an earlier merge). Then the rule may pick that twin. The bytes are the same, so the sheet plays the same. But More
+  ticks the twin's name, and a later Rename, Delete or Save-over lands on the twin. P16 counts these (6 of 5000 at the
+  committed seed, 0 to 6 per seed over 50 seeds). Any pick with other bytes still fails P16.
+- Cases (written before the fix, red at 70fedd1). check:version-pill P16 is pure (no Chrome). It bundles
+  song-version.ts and backup.ts with esbuild and adds `export { combineVersions }` in memory only. It has a happy case
+  (the review's smallest miss finds "Scratch · Phone"), failure cases (the same name with other bytes, a renamed name with
+  other bytes, a null wanted value and an empty list each give -1), a twin case, and a 5000-merge seeded loop. In the
+  loop, a test model of the merge must equal the real bytes, and at least 500 merges must rename B's version. check:backup
+  gains a Chrome case in which B's renamed version is not the newest.
+- Mutants on the final P16. First match instead of last gives `q: [vp-mutant-first] exit=1` (24 misses). Allowing twice-renamed names gives
+  `q: [vp-mutant-nested] exit=1`. The final P16 on the old rule gives `q: [vp-oldrule] exit=1` (1082 misses). 50 seeds of the
+  committed body give `q: [probe-seeds-final] exit=0`, bad 0.
+
+## Named checks at ed1a20d (dist built from ed1a20d, run one at a time, `fix1-*` tool-logs)
+
+| Check | Exit | Note |
+|---|---|---|
+| version-pill (x3), portable, one-copy, save-on-exit, teach, teach-screen, bar, learned, heard, ux-theme-sweep, ux-theme-tokens, ux-gig-view, ux-collapse-everywhere, phone-layout, screens, song-start, send-song, chords | 0 | |
+| backup | 0 | `backup-after`, same src. This box has no flock, so it ran with no other check of mine beside it |
+| view-pill | 1 | P1, V9 and V12, the same lines as runs 073305 and 085559 |
+| save-model | 1 | P1, 10 FAIL lines, the version chip |
+| band-settings | 1 | P1, line 106 |
+| ux-sheet-controls-save | 1 | Windows only. spawnSync ENOENT on `node_modules\.bin\tsc` before any case. Green on Linux shard 3 |
+| build (after NAMED-DONE, at 83f0382, same src) | 0 | `q: [fix1-build] exit=0` |
+
+I read every red's FAIL lines. Each matches the cause named above, so none needed the one rerun that separates a flake
+from a regression (CLAUDE.md rule 5).
+
+## The three P1s
+
+No ruling exists at 10:18. state/NEEDS-TERRY.md was last written at 01:15. QUESTIONS.md has no p3-version-pill ANSWERED
+line, and briefs/ holds none. The three checks are unedited. The patches `reports\p3-version-pill-reaim-view-pill.patch`,
+`-save-model.patch` and `-band-settings.patch` still pass `git apply --check` at 83f0382. A yes on each one turns it green
+(earlier probes: exit=0 on a temp copy for each).
+
+## Lessons (cook lessons from the brief)
+
+- [lesson:weakened-check]. No assertion was removed, skipped, loosened or re-timed. The check:backup diff is +8/-2. The two
+  `-` lines are the helper's signature and its `setItem` line, which gain `laterB = []`, so the older calls send the same
+  list. check:version-pill only rewords its banner and its done line ("P1-P15" to "P1-P16"). The three P1 checks are unedited.
+- [lesson:paperwork]. EC-72 is corrected and EC-73 is added in the reports rows file. FIX-PROOF quotes a q exit line for
+  every claim, the build included.
+- [lesson:cap-after-build]. The fix was committed (ed1a20d) before the long named run, and the HANDOFF was written at 9:53.
+- [lesson:state-machine]. P16 drives the merge transition with random phone and server lists. It also covers the bad paths:
+  a second rename, a same-name with other bytes, an empty list, and no remembered version.
+- [lesson:test-pair]. The happy case and four failure cases were in 70fedd1, before the fix.
+
+## Principles applied
+
+- Prove It Works. P16 runs the real `combineVersions` source, not a copy, and the loop asserts its test model equals the real
+  bytes. The build is quoted with its own q line rather than "it compiles".
+- Laziness Protocol. The rename match stays in one exported `findVersion` that both the hook and P16 call. It adds no stored
+  field and no backup.ts change. It skips the `at`-map carry, which the brief forbids.
+
+# Earlier passes (kept as written)
+
 # REPORT: p3-version-pill, self-fix pass 2 of 2 (P2 fixed, three P1 rulings still needed)
 
 The cook report of record is `C:\Users\guard\cooks\reports\REPORT-p3-version-pill.md`. The proof is the top block of

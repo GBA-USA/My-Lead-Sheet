@@ -1,3 +1,59 @@
+# REPORT: PR #163 (p3-version-pill), deep fix round (2026-12-02, after the 9e0b472 verify FAIL)
+
+## HANDOFF
+
+- GOAL: Clear the ten failing items from the verify of 9e0b472 with the smallest change: check edits, untrack two logs, paperwork. No product code.
+- DONE: `db6a4e9` tests (check-teach +1/-1, check-version-pill +96/-54), `79937df` (.npm-ci logs untracked), then this paperwork commit.
+  Detached worktree, nothing pushed, merged or deployed. The full suite was not run (faster-fix-rounds rule).
+- DECIDED: no product change. The spec reviewer found the product correct, and the P0 was a blind check, not a product bug.
+- REJECTED: editing src/styles.css (brief: do not touch); dropping the P19 flexShrink assertion (weakened check); writing cooks\EDGE-CASES.md (outside the write jail); `gh pr edit` (outward edit, not in this round's scope).
+- RUNNER STEPS: (1) `gh pr edit 163 --body-file C:\Users\guard\cooks\reports\p3vp-pr-body.md`; (2) copy EC-74, EC-75 and EC-76 from
+  reports\EDGE-CASES-rows-p3-version-pill.md into cooks\EDGE-CASES.md; (3) id clash: the rows file's EC-65 ("a pick that waits on a
+  Save your change? question") and the master's EC-65 ("a start that waits on audio running") are different rows with the same id. Not
+  renumbered here; the master's owner picks the new id. (4) Add `.npm-ci.out*` to .gitignore, or write the npm ci logs outside the
+  worktree. Untracked, they still show as `??` in `git status --short`. .gitignore is not in this cook's files.
+- NEEDS A RULING: the dead `.version-chip` / `.chip-name` rules in src/styles.css:435-461 (QUESTIONS.md, OPEN entry).
+
+## Exact failing items
+
+| # | Item | Answer |
+| --- | --- | --- |
+| 1 | P2 other: .npm-ci.out, .npm-ci.out.err tracked | FIXED in `79937df` (`git rm --cached`). Proof: `git ls-files .npm-ci.out .npm-ci.out.err` listed both before and lists none after. |
+| 2 | P2 paperwork: PR HANDOFF stale (p3vp-pr-body.md:13,15), QUESTIONS.md:9-13 unanswered, ANSWERED line source | FIXED. reports\p3vp-pr-body.md: REJECTED records the CoS yes, and DONE MEANS reads P1-P19, G1, G3 with the 11:40 ruling update and a new FIX ROUNDS line (BOM kept). QUESTIONS.md: the three questions read "ANSWERED: yes", and the ANSWERED line cites reports\p3vp-pr.ps1:3. The live PR body is a RUNNER STEP (`gh pr edit`), because this round does no outward edits. |
+| 3 | P2 paperwork: EC-74, EC-75 only drafts | FIXED. Both rows, plus the new EC-76 for this round's P0 class, are appended to reports\EDGE-CASES-rows-p3-version-pill.md (`\|\|` escaped, so each row has the table's 7 fields). WHY NOT cooks\EDGE-CASES.md: it is outside the write jail, so it is a RUNNER STEP. |
+| 4 | P2 paperwork: line counts for the quick round's check edits | FIXED. Below, from `git diff --numstat 8931edb 9e0b472`. |
+| 5 | P0 other: check-teach:258 blind to the standalone Delete | FIXED in `db6a4e9`: `check(!moreButton() && !button("Delete", line), ...)`. Proof (FIX-PROOF M1): under a mutant that shows Delete with Original chosen, the old line gives `q: [m1-teach-oldcheck] exit=0` and the new line gives `q: [m1-teach] exit=1`. At the fix, `q: [final-teach] exit=0`. I swept the other re-aimed checks (check-bar, check-teach-screen, check-ux-sheet-controls-save, check-save-on-exit, check-backup, check-save-model, check-view-pill) for absence assertions on More or Delete and found no other. |
+| 6 | P2 other: stray install logs (same as 1) | FIXED in `79937df`, same proof as item 1. |
+| 7 | P2 other: dead `.version-chip` / `.chip-name` rules, styles.css:435-461 | WHY NOT: the brief lists src/styles.css as do-not-touch. A ruling is asked in QUESTIONS.md (OPEN entry) and the HANDOFF. `grep -rn "version-chip\|chip-name" src --include=*.ts*` finds no user, so deleting them is safe once ruled. |
+| 8 | P2 other: dead chip branches in check-version-pill (G1, P13, openMore, P9, P10) | FIXED in `db6a4e9`. The G1 and P13 else-branches are deleted, and each test now stops with "no Original \| My version pill in the line" when the pill is missing. openMore, P9 and P10 assert the positive `.version-more` class in place of the absent chip class. P1's live `hasChip` assertion is kept. `q: [final-vp] exit=0`. |
+| 9 | P2 other: P19 tests implementation | FIXED, partly WHY NOT. P19 gains a behaviour case: on the own song and on the locked copy at 360 px, More keeps its 48 px box inside its anchor and the line, beside the pill, with nothing covering its centre. WHY NOT drop the flexShrink line: under M2 (the rule loses specificity) the behaviour-only copy gives `q: [m2-vp-behaviour-only] exit=0`, so no 360 px line is full enough to show the squeeze. The flexShrink line is the only assertion that catches M2 (`q: [m2-vp] exit=1`), and removing it would weaken an existing check. |
+| 10 | P2 layout-width: P18 only at 360 px | FIXED in `db6a4e9`. P18 measures the pill + Delete row at 360, 390, 768, 1024, 1280 and 1440: 48x48, in view, centre hit, no overlap with the pill, same row, no sideways scroll. Proof (FIX-PROOF M3): under a 32 px Delete at 700 px and up, the old check gives `q: [m3-vp-oldcheck] exit=0` and the new one gives `q: [m3-vp] exit=1` ("at 768px ... w:32"). |
+
+## Line counts
+
+- Quick fix round, edits to existing checks (`git diff --numstat 8931edb 9e0b472`): scripts/check-bar.ts +2/-2,
+  scripts/check-teach-screen.ts +1/-1, scripts/check-ux-sheet-controls-save.ts +1/-2, scripts/check-view-pill.ts +1/-24.
+  This PR's own check in that round: scripts/check-version-pill.ts +128/-46. New helper file: scripts/contrast.ts +23/-0.
+- This round (`git diff --numstat 9e0b472 79937df`): scripts/check-teach.ts +1/-1, scripts/check-version-pill.ts +96/-54,
+  .npm-ci.out -2, .npm-ci.out.err -6 (untracked, not deleted).
+
+## Checks rerun (only the ones this round touched)
+
+All runs are on this Windows laptop with Edge, through q. src is identical to 9e0b472 (`git diff --quiet 9e0b472 -- src` after each mutant).
+`q: [final-build] exit=0`, `q: [final-teach] exit=0`, `q: [final-vp] exit=0` (P1-P19, G1 and G3 passed), `q: [final-one-copy] exit=0`.
+check:ux-sheet-controls-save was not rerun: this round did not touch it or the product.
+
+## Cook lessons
+
+- weakened-check: no assertion was removed or loosened. Item 5 makes an assertion stricter. Item 8 removes branches that could not run and adds positive checks. Item 9 keeps the flexShrink line.
+- paperwork: every item has a row above. EC-76 is added for the new class. Line counts are recorded.
+- test-pair: each new case has a happy run (final-*) and a failure run (M1, M2, M3, red).
+- cap-after-build: the tests and the fix were committed before the paperwork.
+
+---
+
+# Earlier: deep-verify quick fix round (kept as written)
+
 # REPORT: PR #163 (p3-version-pill), deep-verify fix round (2026-12-02)
 
 ## HANDOFF

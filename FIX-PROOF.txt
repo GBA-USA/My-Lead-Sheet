@@ -1,3 +1,41 @@
+CHECK=npm run check:teach
+CLASS=other
+WHY=The re-aim in an earlier round turned check-teach:258 "nothing to delete" into `!moreButton()`, which cannot see the standalone `.version-delete` the rule-10 fix added. The root cause is in the check, not the product. The product was correct at 9e0b472, so "red" below is a mutant that shows Delete with Original chosen. The old line passes that mutant and the new line `!moreButton() && !button("Delete", line)` fails it.
+
+PR #163 DEEP FIX ROUND (2026-12-02, detached worktree wt-fix-deep-pr163 on top of 9e0b472; commits db6a4e9 tests, 79937df stray logs, then the paperwork commit)
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-p3-version-pill-fix-deep_20261202-133108\tool-logs\
+
+M1, the P0 (check-teach:258). Mutant src/teach.tsx `const onlyDelete = !state.locked && !hasMore;` (Delete shows with Original chosen), rebuilt.
+- OLD check (9e0b472's check-teach.ts, temp copy): q: [m1-teach-oldcheck] exit=0   <- blind to the stray Delete
+- NEW check:                                       q: [m1-teach] exit=1
+                                                   FAIL with Original chosen and one version there is no More button and nothing to delete
+- Mutant reverted (`git checkout -- src`, `git diff --quiet -- src`), rebuilt:  q: [final-teach] exit=0
+
+M3, the P18 layout widths (check-version-pill). Mutant appended to src/teach.css: `@media (min-width: 700px) { .song-line .version-delete { width: 32px; height: 32px; min-width: 32px } }`, rebuilt.
+- OLD check (9e0b472's check-version-pill.ts, temp copy, P18 at 360 only): q: [m3-vp-oldcheck] exit=0
+- NEW check:                                                               q: [m3-vp] exit=1
+  FAIL P18 standalone Delete for one untimed version (rule 10): at 768px standalone Delete button must be >=44x44 icon button with aria-label Delete: {... "w":32,"h":32 ...}
+- Reverted, rebuilt: q: [final-vp] exit=0 (check:version-pill ok: P1-P19, G1 and G3 passed)
+
+M2, P19 (teach.css:241 drops `.shell-header `, so styles.css:417 `flex: 0 1 auto` wins), rebuilt.
+- check:version-pill: q: [m2-vp] exit=1  FAIL P19 ... flexShrink is "1", want "0"
+- Temp copy with ONLY the flexShrink line removed (the new behaviour case alone): q: [m2-vp-behaviour-only] exit=0
+  So at 360px no line is full enough for the rule to change what the player sees. The new behaviour case (More 48px inside its
+  anchor and the line, beside the pill, centre hit, own song and locked copy) stays as a layout guard. The flexShrink assertion
+  stays because it is the only thing that catches M2 and removing it would weaken an existing check (lesson:weakened-check).
+
+Dead chip paths (G1, P13, openMore, P9, P10): no mutant needed. At 9e0b472 the build has no `.version-chip`, so the else-branches could not run. G1 and P13 now fail with "no Original | My version pill in the line" if the pill is missing. openMore, P9 and P10 assert the positive `.version-more` class. All ok at head (final-vp).
+
+Stray logs: before, `git ls-files .npm-ci.out .npm-ci.out.err` listed both. After 79937df it lists none (count 0). The files stay on disk untracked.
+
+Final runs at the fix (src identical to 9e0b472):
+  q: [final-build] exit=0
+  q: [final-teach] exit=0
+  q: [final-vp] exit=0
+  q: [final-one-copy] exit=0
+
+---
+EARLIER BLOCKS (kept as written):
 CHECK=npm run check:version-pill (P1, P10, P17, P18, P19, G3)
 CLASS=other
 WHY=Groovist rule 1 (icon-only More distinct from song dots), rule 10 (standalone 48px Delete icon button instead of a 1-item menu for one untimed version, enforced structurally by `hasMore = showList || (showActions && Boolean(version.plan))`), `.shell-header .song-line > .menu-anchor { flex: none }` specificity over `styles.css:417`, single `scripts/contrast.ts` home, deletion of permanent `G2`/`APP_SHA256` guard, and CoS third-fix ruling paperwork are all verified by `check:version-pill` (6 FAIL before at `8931edbe`, 0 FAIL after).

@@ -1,16 +1,20 @@
 # p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): three check re-aims (ANSWERED 2026-12-02 by CoS)
 
-**ANSWERED 2026-12-02 11:40 AM ET by CoS (RESOLVED by CoS).** YES to all three re-aim patches, applied in commit `8931edbe` (CoS third fix):
+**ANSWERED 2026-12-02 by CoS (RESOLVED by CoS). Source: `reports\p3vp-pr.ps1:3` (file written 11:16 AM ET; the 11:40 AM ET time is the one that line quotes).** YES to all three re-aim patches, applied in commit `8931edbe` (CoS third fix):
 1. `scripts/check-view-pill.ts` (10 lines, +4/-6): V9 seeds two versions (`Acoustic`, `Electric`) and clicks `.shell-header button.version-more`; V12 scopes its selector to `.notes-switch`.
 2. `scripts/check-save-model.ts` (17 lines, +10/-7): driver re-aimed off the removed chip onto the pill and `.version-more`, plus the two model rules (re-picking the checked choice is inert; `My version` resolves after Save).
 3. `scripts/check-band-settings.ts:106` (2 lines, +1/-1): waits for `.song-line .version-pill [role=radio][aria-checked=true]` reading `"My version"` instead of the stored name in body text; all privacy assertions unchanged.
 Reason: brief P1, P7 and P13 remove the old version chip, its `Default (even pace)` row, and the stored version name on the sheet; each re-aim keeps equal assertion strength. Covered by EC-68 and EC-71.
 
-This was the last self-fix pass. No product code changed. The three questions stand unchanged:
+The three questions this pass asked, all ANSWERED YES by the CoS ruling above (applied in `8931edbe`):
 
-1. check:view-pill V9 and V12. Apply `reports\p3-version-pill-reaim-view-pill.patch`? yes / no
-2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? yes / no
-3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? yes / no
+1. check:view-pill V9 and V12. Apply `reports\p3-version-pill-reaim-view-pill.patch`? ANSWERED: yes
+2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? ANSWERED: yes
+3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? ANSWERED: yes
+
+**OPEN (deep fix 2026-12-02, needs an owner ruling): dead `.version-chip` / `.chip-name` rules in `src/styles.css:435-461`.**
+The pill removed their only users. The brief lists `src/styles.css` as do-not-touch, so this cook left them. Delete the three rule
+blocks in a follow-up cleanup cook, or rule that this cook may touch styles.css? yes / no
 
 New facts. All three patches still pass `git apply --check` at 47198b8. Rerun on this head: fix2-view-pill, fix2-save-model and fix2-band-settings each exit=1, the same lines as at ed1a20d (V9 and V12; 10 FAIL over 12908 states; the private version on Sam's sheet). No ruling found
 at 10:40 in this file, `My-Lead-Sheet\QUESTIONS.md`, `state\NEEDS-TERRY.md` (still dated 01:15, no p3-version-pill question),

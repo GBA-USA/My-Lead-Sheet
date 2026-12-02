@@ -232,6 +232,7 @@ interface Visit {
   keeper: Owner;
   draft: Draft | null;
   selected: number | null;
+  lastVersion: number | null;
 }
 
 /** The question on screen: the change it is about, the song's title, the owner it was asked under, the page it was asked over, a pick waiting on the answer, and whether the phone refused the last Save. */
@@ -248,6 +249,7 @@ const opened = (ref: SongRef | null, keeper: Owner, kept: boolean, selected: num
   keeper,
   draft: ref != null && kept ? heldDraft(keeper, ref) : null,
   selected,
+  lastVersion: selected,
 });
 
 /**
@@ -299,6 +301,8 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const versions = stored.versions.map(fromStored);
   const selected = isLocked ? visit.selected : stored.selected;
   const version = selected == null ? null : (versions[selected] ?? null);
+  const validLast = visit.lastVersion != null && visit.lastVersion >= 0 && visit.lastVersion < versions.length ? visit.lastVersion : null;
+  const mine = selected != null && selected >= 0 && selected < versions.length ? selected : (validLast ?? (versions.length > 0 ? versions.length - 1 : null));
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;
   const changed = !isLocked && visit.draft != null && base != null && differs(visit.draft, base);
@@ -332,8 +336,12 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   };
 
   const pick = (index: number | null) => {
-    if (isLocked) return setVisit((current) => ({ ...current, selected: index, draft: null }));
-    if (write((current) => ({ ...current, selected: index }))) keepDraft(null);
+    const remembered = index ?? (selected != null && selected < versions.length ? selected : null);
+    if (isLocked) return setVisit((current) => ({ ...current, selected: index, draft: null, lastVersion: remembered ?? current.lastVersion }));
+    if (write((current) => ({ ...current, selected: index }))) {
+      if (ref != null) holdDraft(keeper, ref, null);
+      setVisit((current) => ({ ...current, draft: null, lastVersion: remembered ?? current.lastVersion }));
+    }
   };
 
   /** After an answer about the song on screen, the hook shows what is stored now, then makes the pick that waited. */
@@ -341,7 +349,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     setQuestion(null);
     if (asked.ref !== ref) return;
     if (saved) setStored(saved);
-    setVisit((current) => ({ ...current, draft: null }));
+    setVisit((current) => ({ ...current, draft: null, lastVersion: saved?.selected ?? asked.selected ?? current.lastVersion }));
     if (asked.pick) pick(asked.pick.index);
   };
 
@@ -352,6 +360,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     versions,
     selected,
     version,
+    mine,
     draft,
     locked: isLocked,
     question: shown,
@@ -371,11 +380,19 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     later: () => setQuestion(null),
     rename: (index: number, name: string) => edit(index, (each) => ({ ...each, name })),
     retime: (index: number, tempo: Tempo[]) => edit(index, (each) => (each.bpm !== undefined && each.marks !== undefined ? withTempo({ ...each, bpm: each.bpm, marks: each.marks }, tempo) : each)),
-    remove: (index: number) =>
-      write((current) => ({
-        versions: current.versions.filter((_, i) => i !== index),
-        selected: current.selected === index || current.selected == null ? null : current.selected > index ? current.selected - 1 : current.selected,
-      })),
+    remove: (index: number) => {
+      if (
+        !write((current) => ({
+          versions: current.versions.filter((_, i) => i !== index),
+          selected: current.selected === index || current.selected == null ? null : current.selected > index ? current.selected - 1 : current.selected,
+        }))
+      ) return false;
+      setVisit((current) => ({
+        ...current,
+        lastVersion: current.lastVersion === index ? null : current.lastVersion != null && current.lastVersion > index ? current.lastVersion - 1 : current.lastVersion,
+      }));
+      return true;
+    },
   };
 }
 

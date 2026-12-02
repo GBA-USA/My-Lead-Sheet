@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Menu } from "./controls";
+import { Menu, SegmentedPill } from "./controls";
 import {
   clockAt,
   finishTake,
@@ -48,11 +48,28 @@ export { VersionExit } from "./version-exit";
 
 export type LineMenu = "versions";
 
+type VersionChoice = "original" | "mine";
+
+const VERSION_OPTIONS: readonly [VersionChoice, string][] = [
+  ["original", "Original"],
+  ["mine", "My version"],
+];
+
+const WORDS = {
+  group: "Version",
+  more: "More",
+  moreLabel: "More version options",
+  rename: "Rename",
+  editTempo: "Edit tempo",
+  remove: "Delete",
+} as const;
+
 const versionLabel = (version: SongVersion) => (version.learned ? `${version.name} · learned` : version.name);
 
 /**
- * The header's second line, shown only on a locked song or a song with versions, so a change never moves the sheet
- * down: the lock, and the version chip. Rename and Delete take the line over until they finish.
+ * The header's second line, shown only on a locked song or a song with versions: the lock, the Original | My version
+ * pill, and More when there are versions to pick from or tools for the version in use. Rename and Delete take the line
+ * over until they finish.
  */
 export function SongLine({
   state,
@@ -68,7 +85,24 @@ export function SongLine({
   const [naming, setNaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [retiming, setRetiming] = useState(false);
+  const lineRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
   const { versions, selected, version } = state;
+
+  useEffect(() => {
+    if (menu !== "versions") {
+      if (returnFocus.current) {
+        returnFocus.current = false;
+        lineRef.current?.querySelector<HTMLButtonElement>(".version-more")?.focus();
+      }
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") returnFocus.current = true;
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [menu]);
 
   if (!state.locked && versions.length === 0) return null;
 
@@ -81,8 +115,8 @@ export function SongLine({
     if (name && selected != null) state.rename(selected, name);
     setNaming(null);
   };
-  const choice = (label: string, checked: boolean, index: number | null) => (
-    <button key={index ?? "default"} type="button" role="menuitemradio" aria-checked={checked} onClick={pick(() => state.select(index))}>
+  const choice = (label: string, checked: boolean, index: number) => (
+    <button key={index} type="button" role="menuitemradio" aria-checked={checked} onClick={pick(() => index !== selected && state.select(index))}>
       {checked ? <span aria-hidden="true">✓ </span> : null}
       {label}
     </button>
@@ -92,7 +126,7 @@ export function SongLine({
       <div className="song-line">
         <Confirm
           question={`Delete ${version.name}?`}
-          action="Delete"
+          action={WORDS.remove}
           onConfirm={() => {
             setDeleting(false);
             state.remove(selected);
@@ -103,9 +137,13 @@ export function SongLine({
     );
   }
 
+  const showList = versions.length >= 2;
+  const showActions = version != null && !state.locked;
+  const hasMore = showList || showActions;
+
   return (
     <>
-      <div className="song-line">
+      <div className="song-line" ref={lineRef}>
         {state.locked ? (
           <span className="song-lock" role="img" aria-label="Locked">
             🔒
@@ -135,46 +173,56 @@ export function SongLine({
             }}
           />
         ) : versions.length > 0 ? (
-          <Menu
-            button={
-              <>
-                <span className="chip-name">{version ? versionLabel(version) : "Default"}</span>
-                <Caret />
-              </>
-            }
-            className="version-chip"
-            open={menu === "versions"}
-            onToggle={() => onToggleMenu("versions")}
-            onClose={onCloseMenu}
-            align="start"
-          >
-            {versions.map((each, index) => choice(versionLabel(each), index === selected, index))}
-            {choice("Default (even pace)", version == null, null)}
-            {version && !state.locked ? (
-              <>
-                <div className="menu-divider" role="separator" />
-                <button type="button" role="menuitem" onClick={pick(() => setNaming(version.name))}>
-                  Rename {version.name}…
-                </button>
-                {version.plan ? (
-                  <button type="button" role="menuitem" onClick={pick(() => setRetiming(true))}>
-                    Edit tempo…
-                  </button>
+          <>
+            <SegmentedPill
+              className="version-pill"
+              label={WORDS.group}
+              options={VERSION_OPTIONS}
+              value={version ? "mine" : "original"}
+              onChange={(next) => {
+                if (next === "original") {
+                  if (version) state.select(null);
+                } else if (!version && state.mine != null) {
+                  state.select(state.mine);
+                }
+              }}
+            />
+            {hasMore ? (
+              <Menu
+                button={WORDS.more}
+                label={WORDS.moreLabel}
+                className="version-more"
+                open={menu === "versions"}
+                onToggle={() => onToggleMenu("versions")}
+                onClose={onCloseMenu}
+                align="end"
+              >
+                {showList ? versions.map((each, index) => choice(versionLabel(each), index === selected, index)) : null}
+                {showList && showActions ? <div className="menu-divider" role="separator" /> : null}
+                {showActions ? (
+                  <>
+                    {versions.length >= 2 ? (
+                      <button type="button" role="menuitem" onClick={pick(() => setNaming(version.name))}>
+                        {WORDS.rename}
+                      </button>
+                    ) : null}
+                    {version.plan ? (
+                      <button type="button" role="menuitem" onClick={pick(() => setRetiming(true))}>
+                        {WORDS.editTempo}
+                      </button>
+                    ) : null}
+                    <button type="button" role="menuitem" onClick={pick(() => setDeleting(true))}>
+                      {WORDS.remove}
+                    </button>
+                  </>
                 ) : null}
-                <button type="button" role="menuitem" onClick={pick(() => setDeleting(true))}>
-                  Delete {version.name}…
-                </button>
-              </>
+              </Menu>
             ) : null}
-          </Menu>
+          </>
         ) : null}
       </div>
     </>
   );
-}
-
-function Caret() {
-  return <span aria-hidden="true"> ▾</span>;
 }
 
 export function TakeBar({

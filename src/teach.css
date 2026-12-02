@@ -227,3 +227,46 @@
 .teach-sheet input[aria-invalid="true"] {
   outline: 2px solid var(--danger);
 }
+
+.version-pill {
+  flex: 1 1 auto;
+  max-width: 256px;
+  min-width: 0;
+}
+
+.version-pill [role="radio"] {
+  padding: 0 10px;
+}
+
+.song-line > .menu-anchor {
+  flex: none;
+}
+
+.version-more {
+  flex: none;
+  height: 48px;
+  min-width: 48px;
+  padding: 0 12px;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.version-more:hover {
+  background: var(--hover);
+}
+
+.song-line .menu {
+  max-width: min(280px, calc(100vw - 24px));
+}
+
+.song-line .menu button {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

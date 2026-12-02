@@ -81,6 +81,7 @@
                     "check:setlist-builder":  "tsc -p worker && node --experimental-strip-types scripts/check-setlist-builder.ts",
                     "check:setlist-code":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-setlist-code.ts",
                     "check:settings-panel":  "tsc -p worker && node --experimental-strip-types scripts/check-settings-panel.ts",
+                    "check:settle":  "node --experimental-strip-types scripts/check-settle.ts",
                     "check:share-guard":  "node --experimental-strip-types scripts/check-share-guard.ts",
                     "check:share-rule":  "node --experimental-strip-types scripts/check-share-rule.ts",
                     "check:song-import":  "node --experimental-strip-types scripts/check-song-import.ts",

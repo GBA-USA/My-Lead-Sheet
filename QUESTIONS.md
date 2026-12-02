@@ -1,3 +1,45 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 2, s1): check:save-model is red and is not in the brief's table
+
+`scripts/check-save-model.ts` is not in the brief's Checks list or its existing-check table, so I have not edited it
+(brief line 81: "do not edit it: write the case name and the reason in QUESTIONS.md, commit, and stop").
+
+Case: "the control for the move is on screen" after every `pick N` and `pick default` move, for example
+`[mark none, drafts signed out none, A none, 1 version(s)] open → pick 0: move should be "pick 0", the app has "no the
+version chip to tap"`. The app driver (`play`, line 508) opens `button.version-chip` and picks a `menuitemradio`,
+with the last row as `Default (even pace)`. This cook removes the chip and that row (P1, P13).
+
+Which commit made it red. Same check file at every commit; only src changes (tool-logs of run self-fix2):
+
+| src from | Result |
+|---|---|
+| 7c07d57 (base) | `q: [bis-save-model-7c07d57] exit=0` |
+| 628529f (writer) | `q: [bis-save-model-628529f] exit=1`, the same 14 lines |
+| a9c49a9 (before fix2) | `q: [bis-save-model-a9c49a9] exit=1`, the same 14 lines |
+| HEAD | `q: [fin-save-model] exit=1` and rerun `q: [fix2-save-model-rerun] exit=1`, the same 14 lines |
+
+Probes. Each was a temporary copy, `scripts/check-save-model-probe.ts`, deleted after its run; `git status` was clean.
+
+| Probe | Change in the copy | Result |
+|---|---|---|
+| A | Driver only. `pick default` taps the pill's `Original` radio. `pick N` taps `My version` when one version is stored, else opens `button.version-more` and taps `menuitemradio` N. | exit=1. The question opens in the model and not in the app after a pick of the choice already in use (`open → pick default` with Original in use: "question should be true, the app has false") (062420) |
+| B | A, plus in the `pick` move: `if (index === s.selected) return;` | exit=1. Only `pick 0 → save` from Original with one version: "shown should be 0, the app has 2", versions `[[null,2],0]` against the app's `[[null,2],1]` (062640) |
+| C | B, plus the question remembers a pill My version pick (`pick: { index, mine: index !== null && s.versions.length < 2 }`), and `save` passes `{ ...question, pick: { index: s.selected } }` to `answered` when `mine` is set | **exit=0**, "ok the Save model: 10094 states, 45761 transitions within 6 moves of 36 phones" (062857) |
+
+Why the model changes, not only the driver:
+- B: the old chip menu called `select(index)` even on the row already ticked, so it asked first. A tap on the
+  pill's chosen part, or on the ticked row in More, does nothing (`src/teach.tsx` `choice`, the pill's `onChange`).
+- C: My version means the version last in use, not index 0 (brief P5). After a Save from Original appends a version,
+  My version is the saved one. Pass 1 fixed that in the app on the judge's finding (P14), and P15 pins it.
+
+Ruling needed, one of:
+- (a) Probe C as the edit to `scripts/check-save-model.ts`: driver re-aim plus the two model rules above. Every
+  observable and every other rule stay unchanged. The state count drops (12908 to 10094) only because a pick of the
+  choice in use no longer opens a question.
+- (b) Retire the pick moves from the model and leave them to `check:version-pill` P3, P5, P11, P14 and P15. This
+  removes cases, so I do not recommend it.
+
+I recommend (a). This pass has not edited the check; that waits for the ruling.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 2): check:view-pill still red, probe results for the ruling
 
 Still unedited (brief line 81). At a9c49a9: `q: [fix2-view-pill-head] exit=1`, FAIL V9 "timed out waiting for version chip"

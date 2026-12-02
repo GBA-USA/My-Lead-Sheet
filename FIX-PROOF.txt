@@ -1,4 +1,4 @@
-CHECK=check:bar, check:version-pill, check:view-pill
+CHECK=check:bar, check:version-pill, check:view-pill, check:save-model (open, QUESTIONS.md)
 CLASS=other (P0 loosened assertion check-bar :288, P1 check:view-pill red), state-machine (P3 song-version :344)
 Self-fix pass 2 of p3-version-pill (in-cook self-check at ede6a6f, VERDICT: FAIL). Code and checks a8b2e52. Logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-053915/tool-logs/.
 WHY=
@@ -18,11 +18,14 @@ FAIL BEFORE:
 AFTER:
   `q: [fix2-bar] exit=0` on clean src (both strengthened cases ok). `q: [p15-fix-1] exit=0`, "check:version-pill ok: P1-P15 and G1-G2 passed". Full list in REPORT-p3-version-pill.md.
   check:view-pill stays exit=1 at a8b2e52 (unedited). Probe 4 (re-aim plus a two-version V9 seed) exit=0.
+  check:save-model (not a finding; found by the s0 chain): exit=1 at HEAD and on rerun, every FAIL "no the version chip to tap". Green with base 7c07d57 src, red with 628529f and a9c49a9 src, so the writer commit made it red, not fix2. Unedited (brief line 81). Probe C (driver re-aim plus two model rules) exit=0. See QUESTIONS.md top entry.
+  Sweep: `git grep -l "version-chip\|Default (even pace)" HEAD -- scripts` lists only check-save-model, check-view-pill (both red, both in QUESTIONS.md) and check-version-pill (G1/P13 fallbacks, on purpose).
 NOT ISOLATED: the :333 tightening has no mutant of its own. It is green at a8b2e52 and reads the same tick as :288.
 RESTORED: D1 and D2 reverted with `git checkout -- src/App.tsx`; scripts/check-bar-head.ts and every scripts/check-view-pill-probe.ts deleted; `git status --short` showed only intended edits after each.
 EDGE-CASES: (draft rows; C:\Users\guard\cooks\EDGE-CASES.md is outside this cook's write jail, so the runner copies them in)
 | EC-69 | A fix round fixed the lines the judge named for a loosened-assertion class (check-bar :226, :243) and left a third line of the same class (:288 Discard, plus :333) that read the same removed constant. | p3-version-pill self-check 2 2026-12-02 at ede6a6f, P0 CLASS=other at scripts/check-bar.ts:288. Mutants D1/D2 (Discard switches to Sunday or Original) pass the pass-1 check and fail a8b2e52. | check:bar "Discard ends the take ... with V1 still in use" and "a Delete left unconfirmed ..." read the tick in More. | Any fix round for a class of finding. Grep every use of the removed thing (`git diff <base> -- <file> \| grep "^-.*CHIP"`) and fix each hit, not only the named lines. |
 | EC-70 | A deferred action that runs after an answer recomputed "what was in use before" from the render that asked, so after a Save that changed the list the stale value overwrote the fresh one. | p3-version-pill self-check 2 2026-12-02, P3 at src/song-version.ts:344. P15 red at a9c49a9 (My version put the restored version 0 in use). | check:version-pill P15, both halves. | Any callback queued behind a question or a network reply that reads hook state (song-version `answered`/`pick`, version-exit). Pass the answer's result into the callback; do not read the closure's pre-answer state. |
+| EC-71 | A cook removed a control (the version chip) and ran only the brief's check list, so a model check outside that list that drives the control (check:save-model) went red unseen until a later full chain. | p3-version-pill self-fix 2 2026-12-02, s0 chain `fin-save-model` exit=1; bisect green at 7c07d57, red at 628529f. | `git grep -l "<removed selector or label>" HEAD -- scripts` before the push; every hit is either re-aimed under the brief's table or written up in QUESTIONS.md. | Any cook that removes or renames a control, class or label. Grep all of scripts/, not only the brief's Checks list. |
 
 PASS 1 (kept as written):
 CHECK=check:version-pill, check:bar, check:teach, check:ux-sheet-controls-save

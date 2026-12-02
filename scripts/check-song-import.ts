@@ -1111,7 +1111,7 @@ if (site) {
       assert.ok(set, `a Title field on ${name}`);
       await sleep(150);
     };
-    /** Taps `expression`; `after` names what the tap opens or closes, to settle at the old 200 ms; "" when the caller waits for it. */
+    /** Taps `expression`; `after` names what the tap opens or closes, settled with a 200 ms cap; "" when the caller settles it after its own wait. */
     const tapIn = async (expression: string, what: string, after?: string) => {
       assert.ok(await s.evaluate<boolean>(`(() => { const el = ${expression}; if (!el || el.disabled) return false; el.click(); return true; })()`), `a ${what} to tap`);
       if (after === undefined) return sleep(200);

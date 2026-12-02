@@ -1,5 +1,6 @@
-CHECK=check:save-on-exit (X16 fits and reads, now at 360, 390, 768, 1024, 1280 and 1440)
-CLASS=layout-width. Tests only; no src/ change.
+CHECK=check:save-on-exit
+CLASS=layout-width
+Tests only; no src/ change. Case: X16 fits and reads, now at 360, 390, 768, 1024, 1280 and 1440.
 WHY=Standards review at bd7a6a4 (2026-12-01), P2 at scripts/check-save-on-exit.ts:668. X16 measured the question's fit (two buttons at least 44 px, on one line, not clipped, the card inside the screen, the page no wider) only at 360 and 390. X23 visits 768-1440 but asserts only that the question stays open. A tablet- or computer-only width bug in the centred min(100%, 420px) card stayed green.
 NEW CASES: X16's width loop is [360, 390, 768, 1024, 1280, 1440] (ba62cc3), and its name says so. No other assertion changed. The product already fits at those widths (the spec reviewer's PROBE-C measured it), so no run is red at head. The mutants below stand in for that red run.
 AFTER at head ba62cc3 (logs under C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-save-on-exit-fix-deep_20261201-224632/tool-logs/):
@@ -15,6 +16,7 @@ MUTATION (.verify-logs/deep/mutate.sh, one wide-only rule appended to src/versio
     q: [mut-W3-short-desktop-new] exit=1, 47 ok 1 FAIL, only X16 "at 1280 px the buttons measure [{"h":32},{"h":32}]", 20261201-233319-580199-mut-W3-short-desktop-new.log
     q: [mut-W3-short-desktop-old] exit=0, 48 ok 0 FAIL, 20261201-233728-580221-mut-W3-short-desktop-old.log
 RESTORED: git status --short src/ empty after each mutant ("restored: 0 changed src files").
+  Head rerun after the mutation run, at a198fb7: q: [restored-head-save-on-exit] exit=0 lines=53, "ok   X16 ... at 360, 390, 768, 1024, 1280 and 1440", "ok   no page errors", 20261201-234333-580313-restored-head-save-on-exit.log
 EDGE-CASES: no copy in this repo, and cooks/EDGE-CASES.md is outside this cook's write jail. Draft EC-64 for the CoS: "A modal question's fit (44 px buttons on one line, inside the screen, no page overflow) was measured only at phone widths, so a tablet- or computer-only width bug in a centred min(100%, 420px) card hides | #156 standards review at bd7a6a4 | check:save-on-exit X16 at 360/390/768/1024/1280/1440 (wide-only mutants W1-W3 red) | a cook that adds or restyles a dialog, sheet or question card".
 Earlier round of this PR (sixth fix, CHECK=check:save-on-exit X16 focus kept + check:settings-panel P6): git show bd7a6a4:FIX-PROOF.txt
 CHECK=check:fanout

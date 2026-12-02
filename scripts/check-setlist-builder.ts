@@ -2442,7 +2442,10 @@ try {
     }
     await sleep(60);
     const liftedBeforeDrop = await isLifted();
-    if (options.cancelWithEscape) await pressEscape(BUILDER_STILL);
+    if (options.cancelWithEscape) {
+      await pressEscape(BUILDER_STILL);
+      await sleep(150); // EC-63: base window before the release
+    }
     await mouseAt("mouseReleased", from.x, targetY, 0);
     await steady(BUILDER_STILL, 150);
     return { liftedOnMove, liftCheckedAfterMs, liftedBeforeDrop };

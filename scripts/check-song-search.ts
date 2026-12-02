@@ -1299,6 +1299,7 @@ if (site) {
         await phone(390);
         await s.evaluate(`${inOffer("Open")}.click()`);
         await app.until(`location.hash === ${js(heldHref[0])}`, "the Fire Away this phone has", 4000);
+        await sleep(150);
         assert.equal((await stored()).length, before, "Open adds nothing");
         await s.evaluate(`location.hash = "#/songs"`);
         await app.until(`!!${BOX} && !${OFFER}`, "My Songs, with no offer left over");

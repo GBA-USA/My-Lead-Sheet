@@ -966,7 +966,7 @@ try {
       await way.close();
       await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, `${way.how} closes the builder`);
       await steady(SETLISTS, 100);
-      await sleep(100);
+      await sleep(250);
       assert.equal((await storedSetlist(903))?.name, "Twin Check", `${way.how} in the middle of a rename keeps the stored name`);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector('section.setlist[aria-label="Twin Check"]')`), true, `${way.how}: the Setlists screen keeps the old name`);
     }
@@ -998,12 +998,14 @@ try {
     const back = await centerOf('.setlist-builder [aria-label="Back"]');
     await tapAt(back.x, back.y, BUILDER);
     await app.until(`!document.querySelector(".setlist-picker")`, "Back closes the picker");
+    await sleep(150);
     assert.deepEqual(await builderTitles(), ["Same Horizon", "Same Horizon"], "Back adds nothing on screen");
     assert.deepEqual((await storedSetlist(903))?.songRefs, before, "Back adds nothing stored");
 
     await tickLantern();
     await pressEscape(BUILDER);
     await app.until(`!document.querySelector(".setlist-picker")`, "Escape closes the picker");
+    await sleep(150);
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder[role=dialog]")`), true, "Escape on the picker leaves the builder open");
     assert.deepEqual(await builderTitles(), ["Same Horizon", "Same Horizon"], "Escape adds nothing on screen");
     assert.deepEqual((await storedSetlist(903))?.songRefs, before, "Escape adds nothing stored");
@@ -1012,6 +1014,7 @@ try {
     const close = await centerOf('.setlist-builder [aria-label="Close"]');
     await tapAt(close.x, close.y, SETLISTS);
     await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "Close shuts the builder from the picker");
+    await sleep(150);
     assert.deepEqual((await storedSetlist(903))?.songRefs, before, "Close from the picker adds nothing stored");
 
     await reloadSetlists();

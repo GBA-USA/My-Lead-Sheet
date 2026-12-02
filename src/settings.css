@@ -478,3 +478,19 @@ label.settings-line-row {
     transition: none;
   }
 }
+
+/* The rating is a third line under the name and line, so it shares their width and never squeezes them into a strip. */
+.connection-rating {
+  grid-column: 2;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.connection-rating-word {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.connection-greyed {
+  opacity: 0.5;
+}

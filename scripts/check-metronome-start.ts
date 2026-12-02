@@ -455,7 +455,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       const kept = JSON.parse((await phone.stored()) ?? "null");
       assert.deepEqual(kept, { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45, startWithSong: true }, "the stored object");
     });
-    if (!signedIn && wanted("A2", "A3", "A8")) {
+    if (!signedIn && wanted("A2", "A3", "A8", "A10")) {
       const me = await phone.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json()).catch(() => ({}))`);
       if (!me.account?.userId) {
         await phone.go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
@@ -589,6 +589,37 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       assert.equal(await phone.stored(), SOUND_ONLY_ON, "nothing a tap did is stored");
     });
 
+    await check("A10 each band song starts fresh: in a band setlist in Live with Sound only on, song 1 opens at sound only, a tap takes it to off, Next opens song 2 at sound only at its tempo, Previous opens song 1 at sound only again, and nothing a tap did is stored", async () => {
+      assert.ok(signedIn, "signed in for the band");
+      const made = await phone.call("/api/bands/create", { name: "The Made-up Weathervanes" });
+      assert.equal(made.status, 200, `a band (${js(made.body)})`);
+      const bandId = made.body.bandId as string;
+      const songIds: string[] = [];
+      for (const song of GIG_SONGS) {
+        const shared = await phone.call("/api/bands/library/share-song", { bandId, song: wire(song.title, song.tempo), choice: "public", localId: null });
+        assert.equal(shared.status, 200, `the band song ${song.title} (${js(shared.body)})`);
+        songIds.push(shared.body.songId);
+      }
+      const setlist = await phone.call("/api/bands/library/share-setlist", { bandId, name: "Made-up weathervane set", songIds, tags: [], choice: "public", localId: null });
+      assert.equal(setlist.status, 200, `the band setlist (${js(setlist.body)})`);
+      await phone.storePrefs(SOUND_ONLY_ON);
+      await phone.go(`#/band/${bandId}`, `!!document.querySelector(${js(`.band-page[data-band="${bandId}"]`)}) && !document.querySelector(".band-page").textContent.includes("Loading")`, "the band page", 15000);
+      await phone.open(`#/live/band/${bandId}/${setlist.body.setlistId}/0`, GIG_SONGS[0].title);
+      await phone.reads("sound", GIG_SONGS[0].tempo, "band song 1");
+      assert.ok(await setMetronome(site, "off"), "taps take band song 1 to off");
+      await phone.reads("off", GIG_SONGS[0].tempo, "band song 1 after the taps");
+      const next = `document.querySelector(".live-nav [aria-label='Next song']")`;
+      const previous = `document.querySelector(".live-nav [aria-label='Previous song']")`;
+      await phone.evaluate(`${next}.click()`);
+      await phone.until(titled(GIG_SONGS[1].title), "band song 2");
+      await phone.reads("sound", GIG_SONGS[1].tempo, "Next, band song 2");
+      await phone.evaluate(`${previous}.click()`);
+      await phone.until(titled(GIG_SONGS[0].title), "band song 1 again");
+      await phone.reads("sound", GIG_SONGS[0].tempo, "Previous, band song 1 again");
+      assert.deepEqual(await phone.evaluate<string[]>("window.__errors"), [], "no page error");
+      assert.equal(await phone.stored(), SOUND_ONLY_ON, "nothing a tap did is stored");
+    });
+
     await check("A3 a gig never starts by itself: the leader with the switch and Sound on opens the gig sheet and moves to the next song, and no count-in is sent and the member's phone makes no click; the leader holds Count in and both click; the member with the switch on clicks only after the count-in", async () => {
       assert.ok(signedIn, "the leader is signed in");
       const memberSite = await phoneSite("check-metronome-start-member", flagged, () => apiBase);
@@ -627,6 +658,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       await leader.go(`#/band/${bandId}`, `!!${bandPage} && /Pack 2 of 2 downloaded/.test(${card}?.textContent ?? "")`, "the gig's pack on the leader's phone", 25000);
       await leader.evaluate(`${leader.buttonIn(card, "Start gig")}.click()`);
       await leader.until(`!!${leader.buttonIn(`document.querySelector(".gig-strip")`, "Hold to start the gig")}`, "Hold to start the gig", 15000);
+      const sentAtStart = await leader.countIns();
       await leader.press(leader.buttonIn(`document.querySelector(".gig-strip")`, "Hold to start the gig"), "Hold to start the gig", 900);
       for (const end = Date.now() + 15000; Date.now() < end && (await leader.evaluate<string | null>(`document.querySelector(".gig-strip")?.dataset.strip ?? null`)) !== "leading"; await sleep(100)) {
         if (await leader.has(leader.buttonIn(`document.querySelector(".gig-question")`, "Click out loud"))) await leader.evaluate(`${leader.buttonIn(`document.querySelector(".gig-question")`, "Click out loud")}.click()`);
@@ -650,6 +682,9 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       await sleep(1500);
       await leader.evaluate(`document.querySelector(".live-nav [aria-label='Next song']").click()`);
       await leader.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === ${js(GIG_SONGS[1].title)}`, "the next song on the leader's sheet", 10000);
+      await check("A3 a gig never starts by itself, from Start gig: from the hold on Start gig through the gig sheet and the next song, the leader's phone sends no count-in", async () => {
+        assert.equal(await leader.countIns(), sentAtStart, "a count-in went out before the leader held Count in");
+      });
       const [memberQuiet, leaderQuiet] = await Promise.all([member.watch(3000), leader.watch(3000)]);
       assert.equal(await leader.countIns(), sentBefore, "opening the gig sheet and moving to the next song sends no count-in");
       assert.equal(memberQuiet.clicks, 0, `the member's phone makes no click before the count-in (${js(memberQuiet)})`);

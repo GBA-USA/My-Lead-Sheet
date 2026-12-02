@@ -1,3 +1,22 @@
+# p5-metronome-start: 2026-12-01: two lines added to check:metronome-start after commit 1 (no case edited or loosened)
+
+**Status: decided by the escalated writer under the brief's mutation rule ("A case that stays green is rewritten or
+deleted"); open for CoS to overrule.** No existing assertion, timeout or comparison changed.
+
+1. **Mutation M5 (apply the start state on the gig route) left A3 green.** A traced run showed why: under M5 the leader's
+   sheet starts at `#/gig/…/0` the moment Hold to start the gig lands there, and a count-in goes out as soon as the
+   leader is leading (gig-live.tsx:553). A3 takes its count-in baseline later, after the leader is already on the gig
+   sheet, so it never saw it. And every band song reaches the metronome with song id 0 (band-setlist-view.tsx:30), so
+   Next on the gig never re-fires the start. Added: a count of count-ins taken just before the hold on Start gig, and a
+   new named line, `A3 a gig never starts by itself, from Start gig`, that asserts none went out through the gig sheet
+   and the next song. Under M5 it prints FAIL ("a count-in went out before the leader held Count in"); unmutated, ok.
+   A3's own line and its assertions are unchanged.
+2. **A10 each band song starts fresh** (new case): the band-song id 0 above could have hidden a missing start or a
+   carried tap in a band setlist in Live. A10 opens a made-up band setlist in Live (real Worker): song 1 at sound only,
+   a tap to off, Next at sound only at song 2's tempo, Previous at sound only again, nothing stored. It is green on the
+   product code as it is (the band song passes through no song while the next one loads, so the hook resets), and it
+   turns red under M12. It is a guard for the brief's "every song change", not a new requirement.
+
 # p5-metronome-start: 2026-12-01: edits outside the owned list that the new field forces (scripts/check-metronome-icon.ts P, scripts/check-settings-panel.ts P5, src/settings.css)
 
 **Status: decided by the writer, kept to the rules; open for CoS to overrule.** Nothing below loosens a check.

@@ -1,150 +1,28 @@
-CHECK=check:save-on-exit
-CLASS=layout-width
-Tests only; no src/ change. Case: X16 fits and reads, now at 360, 390, 768, 1024, 1280 and 1440.
-WHY=Standards review at bd7a6a4 (2026-12-01), P2 at scripts/check-save-on-exit.ts:668. X16 measured the question's fit (two buttons at least 44 px, on one line, not clipped, the card inside the screen, the page no wider) only at 360 and 390. X23 visits 768-1440 but asserts only that the question stays open. A tablet- or computer-only width bug in the centred min(100%, 420px) card stayed green.
-NEW CASES: X16's width loop is [360, 390, 768, 1024, 1280, 1440] (ba62cc3), and its name says so. No other assertion changed. The product already fits at those widths (the spec reviewer's PROBE-C measured it), so no run is red at head. The mutants below stand in for that red run.
-AFTER at head ba62cc3 (logs under C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-save-on-exit-fix-deep_20261201-224632/tool-logs/):
-  q: [after-head-save-on-exit] exit=0, 48 ok 0 FAIL, "ok   X16 fits and reads: ... at 360, 390, 768, 1024, 1280 and 1440 ...", 20261201-224724-577929-after-head-save-on-exit.log
-MUTATION (.verify-logs/deep/mutate.sh, one wide-only rule appended to src/version-exit.css per mutant, restored with git checkout -- src/version-exit.css; "new" = the ba62cc3 check, "old" = the bd7a6a4 check):
-  W1 `@media (min-width: 700px) { .version-exit { width: calc(100vw + 40px); } }`
-    q: [mut-W1-offscreen-new] exit=1, 47 ok 1 FAIL, only X16 "at 768 px the buttons measure [...{"clipped":true}]", 20261201-231631-579565-mut-W1-offscreen-new.log
-    q: [mut-W1-offscreen-old] exit=0, 48 ok 0 FAIL, 20261201-232053-579660-mut-W1-offscreen-old.log
-  W2 `@media (min-width: 700px) { .version-exit-actions { flex-direction: column; } }`
-    q: [mut-W2-stacked-new] exit=1, 47 ok 1 FAIL, only X16 "at 768 px the buttons measure [{"top":604},{"top":664}]", 20261201-232504-579916-mut-W2-stacked-new.log
-    q: [mut-W2-stacked-old] exit=0, 48 ok 0 FAIL, 20261201-232926-580131-mut-W2-stacked-old.log
-  W3 `@media (min-width: 1200px) { .version-exit-actions button { min-height: 32px; } }`
-    q: [mut-W3-short-desktop-new] exit=1, 47 ok 1 FAIL, only X16 "at 1280 px the buttons measure [{"h":32},{"h":32}]", 20261201-233319-580199-mut-W3-short-desktop-new.log
-    q: [mut-W3-short-desktop-old] exit=0, 48 ok 0 FAIL, 20261201-233728-580221-mut-W3-short-desktop-old.log
-RESTORED: git status --short src/ empty after each mutant ("restored: 0 changed src files").
-  Head rerun after the mutation run, at a198fb7: q: [restored-head-save-on-exit] exit=0 lines=53, "ok   X16 ... at 360, 390, 768, 1024, 1280 and 1440", "ok   no page errors", 20261201-234333-580313-restored-head-save-on-exit.log
-EDGE-CASES: no copy in this repo, and cooks/EDGE-CASES.md is outside this cook's write jail. Draft EC-64 for the CoS: "A modal question's fit (44 px buttons on one line, inside the screen, no page overflow) was measured only at phone widths, so a tablet- or computer-only width bug in a centred min(100%, 420px) card hides | #156 standards review at bd7a6a4 | check:save-on-exit X16 at 360/390/768/1024/1280/1440 (wide-only mutants W1-W3 red) | a cook that adds or restyles a dialog, sheet or question card".
-Earlier round of this PR (sixth fix, CHECK=check:save-on-exit X16 focus kept + check:settings-panel P6): git show bd7a6a4:FIX-PROOF.txt
-CHECK=check:fanout
-CLASS=state-machine
-WHY=Spec P2-1. The room's ended copy is held.rev + 1, and src/gig-state.ts receive ranked states by (epoch, claim, leader, rev) only. A leader whose tap the room never took (socket down, or the op still in flight when End landed) and every follower fed that tap on Wi-Fi already held that rev, so they dropped the ended copy as duplicate or old and stayed live until the 30 s poll. A room refusal 'ended' changed nothing on the phone either. The fix is on the phone, as the CoS ruled: receive ranks ended above live at the same epoch, claim and leader, whatever the rev (after the leader key, so a cut-off old-epoch leader's own End never ends a follower of the take-over). In src/leader-fanout.ts, a phone that goes from live to ended this way, or hears the room refuse a send 'ended', drops its pending send and passes the ended state once on its direct links. reduce already refuses every tap on an ended state, so nothing live goes out after it. The same fault had an epoch twin: a backup who takes over while his room socket is down puts his Wi-Fi followers at epoch 1, and the room's epoch-0 ended copy read as old-epoch. Since the room refuses every send once its gig ended, a room copy that says ended now ends a live phone whatever receive orders it (84d3622); copies heard on a link still go through receive.
-NEW CASES (scripts/check-fanout.ts pure part, after "the fan-out holds no timers"; the real gigSync and the real worker/room-relay.ts gigRelay on a stand-in gigs row; no case that was there before this PR is edited):
-  "pure t951u: Lee taps Next while his room socket is down, the admin ends, his socket comes back: Lee and Fran (on Wi-Fi) both end"
-  "pure t951u: after that End, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
-  "pure t951u: Lee taps Next, Fran gets it on Wi-Fi, End reaches the room before Lee's op: both end and the room refuses the op 'ended'"
-  "pure t951u: after End beat Lee's op, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
-  "pure t951u: a room that ended the gig but still holds a live copy refuses Lee's tap 'ended', and that refusal ends Lee and Fran"
-  "pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over" (the guard; green before and after)
-  "pure t951u: Sam, the backup, takes over while his room socket is down, Lee and Fran follow on Wi-Fi, the admin ends: all three end" (test commit b7f526d; 098086e rewords its last message, since Sam ends over Wi-Fi from Lee and Fran before his socket is back)
-  "pure t951u: Sam takes over alone while his room socket is down, the admin ends, his socket comes back: Sam's phone ends and his next tap goes nowhere" (test commit 098086e; the take-over leader's own reconnect)
-BEFORE (check at 098086e, src/gig-state.ts and src/leader-fanout.ts at fda8af3): check:fanout exit 1, 29 ok 7 FAIL, exactly the seven t951u cases above that are not the guard (Lee's phone ends (live rev 1); a live copy at a higher rev leaves Fran ended (live rev 4); the room's ended copy ends Lee while Sam is offline (live epoch 1 leader sam); Sam's phone ends when his socket comes back (live epoch 1 leader sam)); the guard and every existing case read ok (tool-logs fanout-samalone-fda8af3). With src at ac4df51, the first fix, the same check reads 34 ok 2 FAIL, the two take-over cases (fanout-samalone-ac4df51). The first five were also red with the d6921ad check (fanout-red, fanout-red2).
-AFTER (fix commits ac4df51 + 84d3622, check at 098086e): check:fanout 36 ok 0 FAIL (fanout-samalone). On this laptop a run often exits 1 after every case reads ok, from an EPERM in scripts/chrome.ts close rmSync of an Edge profile dir. The control settles it: the fda8af3 check file, with no new case, on the fixed src EPERMs 2 runs of 2 (fanout-ctl1, fanout-ctl2). So it is Edge teardown on this Windows box, not the cases or the fix. CI's Linux runners read check:fanout exit 0 at fda8af3.
-MUTATIONS (.verify-logs/deep2/mutate.mjs, one exact edit per run, exactly one match asserted, file restored from memory, git diff -- src/ worker/ empty after each): all 5 red with the 098086e check (tool-logs mutate4).
-  M1 no ended rank in receive (gap made 0): 4 t951u FAILs, both "does not revive Fran" cases, the refusal case and the take-over case (the two "both end" cases now also end through 84d3622's room branch, so the revive and refusal cases are what pin receive's ended rank).
-  M2 a refusal 'ended' does not close the phone: FAIL "a room that ended the gig but still holds a live copy ...".
-  M3 an ended phone does not pass it on its links: FAIL on that same case (Fran hears the end only from Lee).
-  M4 ended ranked ahead of epoch: FAIL the guard case, plus the existing "pure: a change from an old epoch is refused ..." and "3. a change from an old epoch is refused on every phone".
-  M5 the room's ended copy ends a phone only when receive applies it (drop `|| via === "room"`): FAIL both take-over cases.
-Earlier round of this PR (1fc63d0, CHECK=check:mirror, the refused-End auth case): git show 1fc63d0:FIX-PROOF.txt
-# Incoming from origin/mls-int-20261113 (PR 154 metronome-icon dead-CSS proof, kept for the record; this PR's proof is the CHECK= at the top of this file)
-  | CHECK=check:metronome-icon
-  | CLASS=other
-  | WHY=Standards P2 at 22e3ae6 (src/styles.css:1646, dead code). The icon change deleted the metronome pad JSX and kept its CSS. No src .ts/.tsx file or index.html uses .metro-pad, .metro-name, .metro-status, .metro-lamp, .metro-step or .metro-stop. Those rules were the only readers of @keyframes metro-blink, its prefers-reduced-motion block and the --lamp-off token (five theme blocks). --metro-bpm was read and never set. Fix f429168 deletes all of it (99 lines out of src/styles.css, with the .metro-input merge). The grouped rule `.metro-step, .metro-stop, .metro-input` keeps only .metro-input, merged with the next .metro-input rule. Their properties do not overlap and no rule sits between them, so the cascade is unchanged. .metronome-controls, .metro-input, .metro-unit and .metro-hint are live and stay.
-  | NEW CASE (scripts/check-metronome-icon.ts, static, runs before Chrome):
-  |   S1 "no dead metronome CSS". deadMetronomeCss(css, code) is a pure scan over strings. It lists every class, keyframes and custom property whose name holds "metro" or "lamp" when nothing uses it: a class no src .ts/.tsx or index.html names, a keyframes no `animation` plays, a property set and never read or read and never set.
-  |   Test pair inside S1: a live sample (used class, its keyframes and property) gives [], and a planted sample gives exactly [class .metro-ghost, keyframes metro-fade, property --lamp-dim (read, never set), property --lamp-spare (set, never read)]. Both samples live in memory, never in src/.
-  | BEFORE (22e3ae6 product code, only the check edited, `git diff --stat -- src` empty):
-  |   q: [s1-red] exit=1  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163526-93083-s1-red.log
-  |     FAIL S1 ... src CSS has metronome rules nothing uses: class .metro-pad, class .metro-name, class .metro-status, class .metro-lamp, class .metro-step, class .metro-stop, property --metro-bpm (read, never set)
-  |   MIDWAY (rules deleted, @keyframes metro-blink and --lamp-off left in, to prove leftovers are caught):
-  |   q: [s1-leftovers] exit=1  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163627-93132-s1-leftovers.log
-  |     FAIL S1 ... src CSS has metronome rules nothing uses: keyframes metro-blink, property --lamp-off (set, never read)
-  | AFTER (f429168):
-  |   q: [s1-green] exit=0  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163719-93193-s1-green.log
-  |   q: [build] exit=0  log .../tool-logs/20261201-163751-93233-build.log
-  |   q: [metronome-icon] exit=0  log .../tool-logs/20261201-163814-93285-metronome-icon.log  (26 ok, 0 FAIL; M24 finger 540 ms, mouse 516 ms)
-  |   q: [ux-metronome-sheet] exit=0  log .../tool-logs/20261201-164223-93635-ux-metronome-sheet.log  (17 ok, 0 FAIL)
-  |   q: [metronome] exit=0  log .../tool-logs/20261201-164419-93771-metronome.log  ("metronome checks passed")
-  |   q: [ux-theme-sweep] exit=0  log .../tool-logs/20261201-164422-93804-ux-theme-sweep.log  (10 ok, 0 FAIL; the five theme blocks lost --lamp-off)
-  | RE-PROOF (fresh session 1, at 1fbcc19; src/styles.css swapped to its 22e3ae6 copy for the red run, then restored by `git checkout`, `git status --short` clean):
-  |   q: [s1-red-s1] exit=1  log .../tool-logs/20261201-165205-94054-s1-red-s1.log  (CASE=S1; FAIL S1 ... class .metro-pad, class .metro-name, class .metro-status, class .metro-lamp, class .metro-step, class .metro-stop ...)
-  |   q: [s1-green-s1] exit=0  log .../tool-logs/20261201-165220-94088-s1-green-s1.log  (full check, 26 ok, 0 FAIL; M24 finger 529 ms, mouse 508 ms)
-  |   q: [build-s1] exit=0, q: [theme-s1] exit=0 (check:ux-theme-sweep), q: [metro-s1] exit=0 (check:metronome), q: [sheet-s1] exit=0 (check:ux-metronome-sheet), q: [chords-s1] exit=0 (check:chords, top rule 1)
-  | Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119\tool-logs
-
-# Earlier PR 154 proof (kept as it was at 22e3ae6)
-  | CHECK=check:metronome-icon
-  | CLASS=state-machine
-  | WHY=Two P2s (spec) in useHold (src/hooks.ts), both proven red before the fix with the product code of the failed head 844d1fb.
-  | (1) The hold timer decided before a lift that was still on its way. Measured with an event log in useHold: down ts628, timer ran at 1137, pointerup ran at 1138 with ts686. The tap lasted 58 ms by its own event times, but the page was busy until 1137, the 500 ms timer ran first and held. Yielding once to queued input did not help (measured: setTimeout 0 left M23 red 3 of 3, log 20261201-011917-479079-after-M23-yield.log; a frame plus a task was worse, the 910 ms busy tap went red too, log 20261201-012131-479225-proto-raf-M23.log). The reason, inferred from those two runs and not measured directly: the lift reaches the page more than a frame after it frees up. A timer cannot see a lift in flight. It can see whether the page stalled during the press. The fix: while a press lasts, each frame notes the longest wait between frames. At 500 ms a press on a page that never stalled for 50 ms (BUSY_GAP_MS) holds at once, as before. After a stall the hold waits HOLD_LATE_MS 250 for the lift, and the lift ends the press by its own timeStamp in `ends` (>= 500 ms is a hold, less is a tap).
-  | (2) `swallow` was a sticky boolean, so after a touch hold, a right-click, a drag or the menu key it ate the next click even when that click had no press of its own (assistive tech, a script). It is now a Set of pointerIds. A click is eaten only when its own pointerId is in the set, the entry goes when that click comes, and a fresh primary press clears the set. A click with no pointerId is never eaten.
-  | Also: M6, M7, M15, M16, M17 and M18 wait on the state (phone.until) instead of asserting after a fixed sleep (spec P2-2). A sleep stays only before an "opens nothing" negative. scripts/chrome.ts close() no longer throws EPERM/EBUSY when Edge on Windows still holds its temp profile after exit, which turned runs with every case ok red. K30 (check:gig-check-in) covers the K7 first-read wait (standards P1). M12, M19 and M21 loop over 360/390/768/1024/1280/1440 (standards P2).
-  | NEW CASES (scripts/check-metronome-icon.ts):
-  |   M22 "a press that ends with no click eats nothing after it" (touch hold, right-click, touch drag, menu key, then element.click() steps)
-  |   M23 "a busy page" (a 40 ms tap with the page busy until 910, 505, 515 and 530 ms steps once and opens nothing; a 600 ms hold through a busy page opens Settings and steps nothing). The 505 ms tap is the measured shape: the timer is a few ms late with the lift still in flight.
-  |   K30 in scripts/check-gig-check-in.ts (the leader's warning waits for the first read of the names; the answered read shows See who, the read that never answers shows the warning without it after 4 s)
-  | BEFORE (844d1fb src/hooks.ts + src/metronome-view.tsx, new checks):
-  |   q: [before-M22] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013610-480097-before-M22.log
-  |     FAIL M22 ... timed out waiting for after a touch hold and a tap on Close: the next activation to step off to sound at #/song/801
-  |   q: [before-M23] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013621-480122-before-M23.log
-  |     FAIL M23 ... a tap through a page busy until 505 ms: data-state reads "sound", not dot (Metronome: sound only, 96 bpm; Settings panels open: 1)
-  |   q: [before-K30] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013639-480158-before-K30.log  (src/gig-check-in.tsx from 9170f9c~1)
-  |     FAIL K30 ... no warning while the names are still being read ("3 not ready")
-  |   WIP grace code (e4c329f hooks, timer grace only when the timer ran > 750 ms after the press): M23 red 3 of 3, "a tap through a page busy until 505 ms: data-state reads "sound", not dot", log 20261201-011824-479026-before-M23-wip-grace.log
-  | AFTER (this commit):
-  |   loop, 3 x each of M2 M4 M5 M6 M7 M15 M16 M18 M22 M23 at the 61c57ef hooks: 30 of 30 exit 0, log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013022-479765-loop-after.log (q reports exit=1 for the loop script's own trailing test, not a case)
-  |   q: [after-K30] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015422-480951-after-K30.log
-  |   three serial full runs with the final src (unmount cleanup included), nothing else running:
-  |   q: [after-full-icon-1] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014615-480520-after-full-icon-1.log
-  |   q: [after-full-icon-2] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014912-480671-after-full-icon-2.log
-  |   q: [after-full-icon-3] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015147-480796-after-full-icon-3.log
-  |   Residual: after a stall during the press, a lift that reaches the page more than 250 ms after the hold was due still reads as a hold. Linux CI has not run this head.
-  | pointerId note: Chrome and Edge give the click from a tap or mouse press the pointerId of the press (a PointerEvent click). A click from element.click(), the keyboard or assistive tech has pointerId -1 or none, so it never matches a swallowed press. Checked in Chrome and Edge only.
-  | Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456\tool-logs
-
-# Incoming from origin/mls-int-20261113 (earlier FIX-PROOF text of that branch, kept for the record; this PR's proof is the CHECK= at the top of this file)
-  | CHECK=check:fanout
-  | CLASS=state-machine
-  | WHY=Spec P2-1. The room's ended copy is held.rev + 1, and src/gig-state.ts receive ranked states by (epoch, claim, leader, rev) only. A leader whose tap the room never took (socket down, or the op still in flight when End landed) and every follower fed that tap on Wi-Fi already held that rev, so they dropped the ended copy as duplicate or old and stayed live until the 30 s poll. A room refusal 'ended' changed nothing on the phone either. The fix is on the phone, as the CoS ruled: receive ranks ended above live at the same epoch, claim and leader, whatever the rev (after the leader key, so a cut-off old-epoch leader's own End never ends a follower of the take-over). In src/leader-fanout.ts, a phone that goes from live to ended this way, or hears the room refuse a send 'ended', drops its pending send and passes the ended state once on its direct links. reduce already refuses every tap on an ended state, so nothing live goes out after it. The same fault had an epoch twin: a backup who takes over while his room socket is down puts his Wi-Fi followers at epoch 1, and the room's epoch-0 ended copy read as old-epoch. Since the room refuses every send once its gig ended, a room copy that says ended now ends a live phone whatever receive orders it (84d3622); copies heard on a link still go through receive.
-  | NEW CASES (scripts/check-fanout.ts pure part, after "the fan-out holds no timers"; the real gigSync and the real worker/room-relay.ts gigRelay on a stand-in gigs row; no case that was there before this PR is edited):
-  |   "pure t951u: Lee taps Next while his room socket is down, the admin ends, his socket comes back: Lee and Fran (on Wi-Fi) both end"
-  |   "pure t951u: after that End, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
-  |   "pure t951u: Lee taps Next, Fran gets it on Wi-Fi, End reaches the room before Lee's op: both end and the room refuses the op 'ended'"
-  |   "pure t951u: after End beat Lee's op, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
-  |   "pure t951u: a room that ended the gig but still holds a live copy refuses Lee's tap 'ended', and that refusal ends Lee and Fran"
-  |   "pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over" (the guard; green before and after)
-  |   "pure t951u: Sam, the backup, takes over while his room socket is down, Lee and Fran follow on Wi-Fi, the admin ends: all three end" (test commit b7f526d; 098086e rewords its last message, since Sam ends over Wi-Fi from Lee and Fran before his socket is back)
-  |   "pure t951u: Sam takes over alone while his room socket is down, the admin ends, his socket comes back: Sam's phone ends and his next tap goes nowhere" (test commit 098086e; the take-over leader's own reconnect)
-  | BEFORE (check at 098086e, src/gig-state.ts and src/leader-fanout.ts at fda8af3): check:fanout exit 1, 29 ok 7 FAIL, exactly the seven t951u cases above that are not the guard (Lee's phone ends (live rev 1); a live copy at a higher rev leaves Fran ended (live rev 4); the room's ended copy ends Lee while Sam is offline (live epoch 1 leader sam); Sam's phone ends when his socket comes back (live epoch 1 leader sam)); the guard and every existing case read ok (tool-logs fanout-samalone-fda8af3). With src at ac4df51, the first fix, the same check reads 34 ok 2 FAIL, the two take-over cases (fanout-samalone-ac4df51). The first five were also red with the d6921ad check (fanout-red, fanout-red2).
-  | AFTER (fix commits ac4df51 + 84d3622, check at 098086e): check:fanout 36 ok 0 FAIL (fanout-samalone). On this laptop a run often exits 1 after every case reads ok, from an EPERM in scripts/chrome.ts close rmSync of an Edge profile dir. The control settles it: the fda8af3 check file, with no new case, on the fixed src EPERMs 2 runs of 2 (fanout-ctl1, fanout-ctl2). So it is Edge teardown on this Windows box, not the cases or the fix. CI's Linux runners read check:fanout exit 0 at fda8af3.
-  | MUTATIONS (.verify-logs/deep2/mutate.mjs, one exact edit per run, exactly one match asserted, file restored from memory, git diff -- src/ worker/ empty after each): all 5 red with the 098086e check (tool-logs mutate4).
-  |   M1 no ended rank in receive (gap made 0): 4 t951u FAILs, both "does not revive Fran" cases, the refusal case and the take-over case (the two "both end" cases now also end through 84d3622's room branch, so the revive and refusal cases are what pin receive's ended rank).
-  |   M2 a refusal 'ended' does not close the phone: FAIL "a room that ended the gig but still holds a live copy ...".
-  |   M3 an ended phone does not pass it on its links: FAIL on that same case (Fran hears the end only from Lee).
-  |   M4 ended ranked ahead of epoch: FAIL the guard case, plus the existing "pure: a change from an old epoch is refused ..." and "3. a change from an old epoch is refused on every phone".
-  |   M5 the room's ended copy ends a phone only when receive applies it (drop `|| via === "room"`): FAIL both take-over cases.
-  | Earlier round of this PR (1fc63d0, CHECK=check:mirror, the refused-End auth case): git show 1fc63d0:FIX-PROOF.txt
-  | 
-  | # Incoming from origin/mls-int-20261113 (the leader-drawer round, kept for the record; this PR's proof is the CHECK= above)
-  | CHECK=check:leader-drawer
-  | CLASS=stale-ui (also state-machine)
-  | WHY=P2-1. GigStageBar keys InGig on `${gig.me}/${state.gigId}`, so the drawer's open, locked, panel and draft state lived on after the phone lost the lead and came back when it won the lead again. The drawer reopened by itself, or came back still locked. A follower who is the admin saw the leader's "Tonight's order" with a Done that the gig refuses. The fix is in src/stage-bar.tsx InGig: `ledHere` holds the `leading` value the drawer state belongs to. When `leading` flips either way, the render resets open and locked and calls close() (panel and draft). It is not a useEffect, because an effect would commit one frame of the stale Order panel in the follower branch. InGig is not remounted on a lead change, because that would drop notes, Undo tracking and the low-power sample.
-  | P2-2 is a test gap only. The refusal, no-click, empty-song and offline paths were already right at df595a2, so their fail-before comes from the mutants below.
-  | NEW CASES (scripts/check-leader-drawer.ts; the harness gains fake-room drop()/back() as check:stage has, __boot cfg.admin, __takerJoin(who) and a BARE song set):
-  |   P2-2  "a hold on Stop with nothing running sends nothing and says \"The click isn't running\""
-  |   P2-2  "a hold on + with no click running sends no tempo and says \"The click isn't running\""
-  |   P2-2  "a second hold on that chip sends nothing, says \"Already there\" and leaves the drawer open"
-  |   P2-2  "offline with the drawer open, the leader reads \"Your phone isn't reaching anyone\"", the drawer stays open and put with the note above it, and the note goes back online
-  |   P2-2  "a Done the gig refuses sends no reorder and says \"You're not leading now\"" and "the Order list stays open with the swap kept" (session.tap stubbed once with stale-epoch)
-  |   P2-2  "on a song with no tempo and no sections, the drawer has no Count in and no chips row", and it still has Stop and − + with the bpm shown as "–"
-  |   P2-1  Ann (admin) takes the lead while Terry's drawer is open and locked, then hands it back: "won back, Terry's drawer is closed", "opened again, it is not still locked"
-  |   P2-1  Terry is the admin with Order open when Mike (backup) takes over: "Terry's phone, now following, does not show \"Tonight's order\"", then "won back, Terry's drawer is closed", "opened again, the drawer shows its controls, not the old Order list"
-  | BEFORE (df595a2's src/stage-bar.tsx plus the final check from c6fa783, npm run --silent check:leader-drawer): exit 1, 5 FAIL, all P2-1:
-  |   won back, Terry's drawer is closed (aria-expanded "true", body true), twice
-  |   opened again, it is not still locked ([])
-  |   Terry's phone, now following, does not show "Tonight's order" (shown true)
-  |   opened again, the drawer shows its controls, not the old Order list ([])
-  |   log tool-logs/20261130-214409-71127-before-final.log
-  | AFTER (committed tree, c6fa783 plus this file): check:leader-drawer exit 0, "check:leader-drawer passed", three runs in a row:
-  |   tool-logs/20261130-213859-71062-after-refused-done.log, 20261130-214611-71185-stable-1.log, 20261130-214741-71227-stable-2.log
-  | MUTATIONS (.verify-logs/deep/mutate-drawer.mjs, gitignored; one exact-string edit to src/stage-bar.tsx each, the file is restored from memory, git status clean afterwards):
-  |   no-lead-reset (`if (ledHere !== leading) {` to `if (false) {`): exit 1, the same 5 P2-1 FAILs as BEFORE
-  |   drop-refusal (no say() on a refused send): exit 1, 3 FAIL (Stop refusal, "Already there", refused Done)
-  |   done-closes-anyway (Done closes the Order list even when refused): exit 1, 1 FAIL "the Order list stays open with the swap kept ([])"
-  |   tempo-silent: exit 1 (1). count-in-always: exit 1 (1). chips-always: exit 1 (1). offline-silent: exit 1 (2)
-  |   logs tool-logs/20261130-212619-70847-mutate-drawer.log, 20261130-214110-71093-mutate-done.log
-  | OTHER CHECKS (Edge on Windows, committed tree, each exit 0): npm run build, npx tsc --noEmit -p ., check:one-copy, check:stage-selectors, check:gig-corners, check:band-chart-room, check:stage.
+CHECK=check:version-pill, check:bar, check:teach, check:ux-sheet-controls-save
+CLASS=state-machine (P14), other (three P0 loosened UI assertions, P8 holes), layout-width (P10)
+Self-fix pass 1 of p3-version-pill (in-cook self-check at 628529f, VERDICT: FAIL). Tests 669816e, code 65a6954.
+WHY=
+  P2 state-machine src/song-version.ts:353. The pill's My version tap passed `state.mine`, an index fixed at tap time. With Original in use and an unsaved change, Save appended a new version (selected = versions.length), then the waiting pick ran with the stale index and chose the older version. Root cause: the pick that waits on a question stored a resolved index instead of the intent. Fix: `Target = number | null | "mine"`; `Asked.pick = { to: Target }`; on answer, "mine" resolves to `saved.selected` after a Save and to `mine` otherwise. A named pick keeps its own index.
+  P0 x3 (check-bar 226 and 243, check-teach 281). The cook re-aimed header-name assertions to the pill label "My version", which holds for every version, so the UI half no longer told versions apart. Now each one reads the tick in More.
+  P2 P8 holes. Tools hidden while a version is in use on a locked copy, and the My version radio on a locked copy, were untested.
+  P2 P10 layout-width. Only 360 and 390 px were measured.
+NEW CASES:
+  check:version-pill P14 "Save from Original lands on the saved version": Save gives 2 versions, selected 1, A major; Don't save gives selected 0 (V1); a tap outside keeps Original and the draft; a More pick of V1, then Save, gives selected 0 (guard against over-fixing).
+  check:version-pill P8: no Rename/Edit tempo/Delete in More with V1 in use or with Sunday live in use; Original, then the My version radio, gives A major (Sunday live) with storage bytes unchanged.
+  check:version-pill P10: widths 360, 390, 768, 1024, 1280, 1440; at each width More's menu is inside the screen and its items are at least 44 px; `.shell-header .text-size button` must match 2.
+  check:bar "picking Sunday" ticks ✓ Sunday in More; "Enter saves the new name" ticks ✓ Gig · learned; "fit" at 390 and 320 px lists the long name ticked inside the screen.
+  check:teach "The take reaches the end" ticks the saved take (✓ My version, item 2) in More.
+  check:ux-sheet-controls-save "...the pill and More select, rename, retime and delete a version": ticks ✓ Sunday after the pick and ✓ Gig after Rename.
+FAIL BEFORE (head 628529f code + 669816e tests; logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-041557/tool-logs/):
+  q: [head-version-pill] exit=1, only FAIL P14 `got {"names":["V1","My version"],"selected":0}` (20261202-042419-109621-head-version-pill.log). The other new assertions pass at head (the product was right, the checks were weak); the mutants below are their red runs, old check green, new check red:
+  M1 drop `!state.locked` in showActions: old 0, new 1 FAIL P8 "offered tools in More with V1 in use".
+  M2 drop `remembered ??` in the locked pick: old 0, new 1 FAIL P8 "locked My version brought back G major, want A major".
+  M3 tick item 0 in More: check-bar old 0, new 1 FAIL "picking Sunday ... (ticked in More: ✓ V1 · learned)"; check-teach old 0, new 1 FAIL "More ticks the saved take"; check-ux-sheet-controls-save (Windows copy, tsc spawn line only patched) exit 1 at 390 and 1280 px, "picking Sunday ticks [✓ V1 · learned]".
+  M4 More labels frozen at mount: check-bar old 0, new 1 FAIL "Enter saves the new name and More lists it in use".
+  M5 `@media (min-width:700px){.version-more{min-height:32px;height:32px}}`: old 0, new 1 FAIL P10 "768 px: control height under 44 px".
+AFTER at 65a6954: q: [fix-version-pill] exit=0, P1-P14 and G1-G2 ok (20261202-043442-110139-fix-version-pill.log); q: [fix-bar2] exit=0; q: [fix-teach] exit=0; q: [uxscs-win] exit=0, 34 ok.
+RESTORED: every mutant restored with `git checkout -q -- src/`, temp check copies deleted, `git status --short` empty after each (see /tmp/mut13.out lines "status after <id>: []").
+EDGE-CASES: (draft rows; C:\Users\guard\cooks\EDGE-CASES.md is outside this cook's write jail, so the runner copies them in)
+| EC-65 | A pick that waits on a "Save your change?" question stored the index the player meant at tap time. Save from Original appends a new version, so the stale index lands on an older version: the player answers "Save this as your version?" and sees a different one. | p3-version-pill self-check 2026-12-02 at 628529f, P2 CLASS=state-machine at src/song-version.ts:353. Fix 65a6954 stores the intent (`Target` "mine") and resolves it after the answer. | check:version-pill P14 "Save from Original lands on the saved version": Save, Don't save, tap outside, plus a named pick then Save keeps its own index. Red at 628529f. | Any deferred action queued behind a question, confirm or network reply (src/song-version.ts `select`/`answered`, version-exit, save-on-exit). Store the intent, resolve it after the answer, and test the answer that changes the list (append, delete). |
+| EC-66 | Re-aiming an existing check to a new control swapped an on-screen identity assertion (the chip read the version's name) for a label that holds for every version ("My version"). The check stayed green while the UI could show the wrong version. | p3-version-pill self-check 2026-12-02, three P0 CLASS=other at scripts/check-bar.ts:226, :243 and scripts/check-teach.ts:281. Tests 669816e: a mutant that ticks item 0 in More passes the old checks and fails the new ones. | check:bar "picking Sunday" and "Enter saves the new name", check:teach "The take reaches the end", check:ux-sheet-controls-save "pill and More select, rename..." each read the ticked item in More. | A cook that replaces a control other checks read (a chip, a label, a menu). Each re-aimed assertion must still tell the items apart. If the new control shows a fixed label, read the identity where it still shows (the tick in a list, aria-checked). |
+| EC-67 | A permission branch (locked copy) was tested only in the state where the gate is already closed for everyone (Original in use, so no tools at all), so dropping the locked condition stayed green. | p3-version-pill self-check 2026-12-02, P2 at scripts/check-version-pill.ts:650 and :643. Mutants M1 (drop `!state.locked`) and M2 (drop `remembered ??`) pass the old P8 and fail the new one. | check:version-pill P8: no tools with V1 or Sunday live in use on a locked copy; the My version radio brings back Sunday live with no storage write. | Any role or lock gate in the phone UI (src/teach.tsx showActions, band roles). Test the gate in the state where only the gate hides the control. |

@@ -1,3 +1,38 @@
+# p5-metronome-start: 2026-12-01: edits outside the owned list that the new field forces (scripts/check-metronome-icon.ts P, scripts/check-settings-panel.ts P5, src/settings.css)
+
+**Status: decided by the writer, kept to the rules; open for CoS to overrule.** Nothing below loosens a check.
+
+1. **check:metronome-icon case P** compares the whole object `parseMetronomePrefs` returns with the parser on
+   `origin/mls-int-20261113`, for 500 seeded stored objects. Every parsed object now has `startWithSong`, so P read red
+   on this branch with no fault in the parse. The brief lets me edit check-metronome.ts and check-personal-settings.ts
+   "if either compares the whole parsed object"; P is the same kind of compare in a sibling check the brief did not
+   name. The edit is one line: `deepEqual(now.parse(x), { ...base.parse(x), startWithSong: false })`. Every base field
+   must still match exactly, and P's inputs never hold `startWithSong`, so the new field must read exactly `false` for
+   all 500: one more pinned value. After the merge the base gives `false` for the same inputs and the line holds.
+2. **check:settings-panel case P5** deep-compares the stored `leadSheetsMetronome` object with three literals after
+   taps on Metronome sound and Beat dot. Saving now writes the whole parsed object, so it carries
+   `"startWithSong":false`. Each of the three literals gains `startWithSong: false`, which pins the new byte; the other
+   five fields and the case's steps are unchanged.
+3. **check:settings-panel case P9** (unchanged) went red: "Metronome sound is covered where a finger would tap it".
+   A probe (360 and 390 px) showed why. The new row makes the Metronome group taller, so after the case scrolls down to
+   Transpose, `scrollIntoView({block:"nearest"})` brings Metronome sound in at the panel's top edge, under the sticky
+   `.settings-panel-head` (64 px plus the safe area). That is a real defect the taller panel exposes: Shift+Tab focus
+   lands under the header the same way. The fix is one CSS line in `src/settings.css`,
+   `.settings-panel { scroll-padding-top: calc(64px + env(safe-area-inset-top)); }`. It is not on the owned list and
+   not on the do-not-touch list (src/settings.tsx is, and it is untouched). The check is not edited. The scroll that
+   opens Settings at a group sets `scrollTop` itself and is not moved by scroll padding.
+
+# p5-metronome-start: 2026-12-01: Rule 2 (one control, one home): the Start with each song row is in Settings only
+
+**Status: decided by the writer under UI rule 2; open for Terry.** The brief says the row sits under Beat dot "in
+Settings and in the Metronome sheet". In this tree the sheet the metronome icon opens is the Tempo sheet (speed and the
+dot nudge). Metronome sound and Beat dot live only in Settings, and a long press on the icon opens Settings at its
+Metronome group (plan row D5). A second copy of the switch in the Tempo sheet would give one control two homes, which
+UI rule 2 forbids, and would sit away from the two switches its help line points to ("the way these two switches are
+set"). Kept to the rule: the row is in Settings under Beat dot, and the icon's long press reaches it. Case A1 asserts
+both, and asserts the Tempo sheet holds no second copy. Moving the switch into the Tempo sheet would mean moving Sound
+and Beat dot with it, which is a plan change.
+
 # route-metro-polish: 2026-12-01: check:settings-panel R1 pins the silent Songs fallback that B21 removes (ANSWERED 2026-12-01 by CoS)
 
 **ANSWERED 2026-12-01 6:55 AM ET by CoS.** Ruling 1: YES, apply the proposed `asBefore` patch exactly as written. B21

@@ -1,3 +1,16 @@
+VERDICT: PENDING (the Opus judge has not run yet)
+
+# VERIFY: p5-metronome-start, writer self-pass 1
+
+P2 | CLASS=state-machine | src/metronome-audio.ts:unlockAudioOnTap | The tap listeners removed themselves for good once the audio clock first ran, so a phone that later suspended audio (back from the background, an iPhone interruption) had no tap to resume it and every later song opened at off until an icon tap. Seen by reading the quit path against the brief's "After a tap, the next start works". FIXED: the listeners stay while the switch is on, and a tap resumes the clock only when it is not running.
+P2 | CLASS=ui-regression | src/settings.css:.settings-panel | check:settings-panel P9 red: the taller Metronome group lets scrollIntoView (and Shift+Tab focus) put Metronome sound under the sticky panel header. Probe at 360 and 390 px hit BUTTON.icon-btn in HEADER.settings-panel-head. FIXED: scroll-padding-top on the panel's scroller (QUESTIONS.md, top entry).
+P2 | CLASS=check-drift | scripts/check-settings-panel.ts:536 | P5 deep-compares the stored metronome object, which now carries startWithSong false. FIXED by pinning the new byte in the three literals (QUESTIONS.md).
+
+Checked and clean: the gig stage never reaches the start (mayStart needs !onGigStage(); A3, mutation M5). A metronome with no song id never starts (A8, M11). The icon never reads a running state over a stopped clock: the start applies only when audioRuns() reads running (A4, M6). With the switch off, which is every phone after the update, openingMode short-circuits to off before audioRuns() runs, so no AudioContext is made at song open, no listener is added, and every other parsed field equals the base parser's (A6, check:metronome-icon P): behavior equals the base. ClickPrefs is unchanged, so the gig click question cannot write startWithSong, and setPrefs spreads the current prefs so it keeps the field. The privacy sentence has no apostrophe or quote (A7).
+
+Nits:
+P3 | CLASS=ux | src/metronome-view.tsx:101 | Loading `#/settings/song/<id>` directly, with the switch on and audio already allowed, starts that song under the Settings panel, as opening the song does. A fresh launch has audio locked, so a tap cannot reach this; left as is.
+
 # VERIFY: route-metro-polish, session 3 after the CoS rulings (head 0242f9a)
 
 Result: no open P0, P1 or P2.

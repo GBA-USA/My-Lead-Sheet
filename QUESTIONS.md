@@ -18,6 +18,11 @@ New facts since the entry below:
   reported". The failed-job log gives no cause for the shard 2 stop.
 - I found no ruling in `state/` (newest relevant file: the corrective brief itself), in `referee/`, or in an ANSWERED line in this file.
 - `origin/cook/settle-checks` and `origin/cook/settle-checks-rest` do not touch the three checks.
+- The brief's full check list, run once at 210dced on this laptop: 17 exit=0 (save-on-exit, teach, teach-screen, bar,
+  learned, heard, ux-theme-sweep, ux-theme-tokens, ux-gig-view, ux-collapse-everywhere, phone-layout, screens,
+  song-start, send-song, chords, one-copy, backup alone). view-pill exit=1 (V9, V12). ux-sheet-controls-save exit=1
+  on Windows only, because spawnSync ENOENT on `node_modules\.bin\tsc` stops it before any case runs. Deep verify run
+  46892035571 shard 3 reports it `0 94s` on Linux.
 
 Ruling still needed: apply `C:\Users\guard\cooks\reports\p3-version-pill-reaim-view-pill.patch`, yes or no. It
 re-seeds V9 with two versions, aims V9 at `button.version-more`, and aims V12 at `.notes-switch`. `git apply --check`

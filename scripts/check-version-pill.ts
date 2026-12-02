@@ -1,5 +1,5 @@
 /**
- * Version pill: cases P1 to P15 and guards G1 and G2.
+ * Version pill: cases P1 to P16 and guards G1 and G2.
  * Drives the built app in headless Chrome at 360 px and 390 px wide using made-up ChordPro songs.
  * Set VERSION_PILL_SHOTS to a directory path to save light and dark screenshots at 360 px and 390 px.
  */
@@ -187,6 +187,104 @@ const CONTROLS = `document.querySelector(".controls")`;
 const QUESTION = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === ${js(ASK)})`;
 const PILL_GROUP = `${LINE}?.querySelector("[role=radiogroup]")`;
 const MORE_BTN = `${LINE}?.querySelector("button[aria-haspopup=menu]")`;
+
+// ------------------------------------------------------------------ P16 My version is found again after the backup merge renames it
+// The real hook rule (`findVersion`) against the real backup merge (`combineVersions`, exposed to this bundle only).
+type Stored = { name: string; semitones: number; scrollPercent: number };
+const built = async (file: string, expose?: string) =>
+  import(
+    `data:text/javascript;base64,${Buffer.from(
+      (
+        await bundle({
+          entryPoints: [join(root, "src", file)],
+          bundle: true,
+          write: false,
+          format: "esm",
+          platform: "node",
+          loader: { ".json": "json" },
+          logLevel: "silent",
+          plugins: expose
+            ? [{ name: "expose", setup: (b) => b.onLoad({ filter: new RegExp(`[\\\\/]src[\\\\/]${file.replace(".", "\\.")}$`) }, (args) => ({ contents: `${readFileSync(args.path, "utf8")}\nexport { ${expose} };\n`, loader: "ts" })) }]
+            : [],
+        })
+      ).outputFiles[0].text,
+    ).toString("base64")}`
+  );
+const { findVersion } = (await built("song-version.ts")) as { findVersion: (versions: Stored[], wanted: Stored | null) => number };
+const { combineVersions } = (await built("backup.ts", "combineVersions")) as { combineVersions: (server: string | null, phone: string | null, label: string) => string | null };
+
+await test("P16 My version is found again after the backup merge renames it", () => {
+  const v = (name: string, semitones: number, scrollPercent = 100): Stored => ({ name, semitones, scrollPercent });
+  /** What the merge does with phone B's list, and where each of B's versions lands: the test's own model, held to the real merge's bytes. */
+  const model = (server: Stored[], phone: Stored[]) => {
+    const versions = [...server];
+    const at = phone.map((version) => {
+      const same = versions.findIndex((item) => js(item) === js(version));
+      if (same >= 0) return same;
+      let name = version.name;
+      for (let n = 2; versions.some((item) => item.name === name); n += 1) name = `${version.name} · Phone${n > 2 ? ` ${n - 1}` : ""}`;
+      return versions.push({ ...version, name }) - 1;
+    });
+    return { versions, at };
+  };
+  const merge = (server: Stored[], phone: Stored[], serverSelected: number | null) => {
+    const raw = combineVersions(js({ versions: server, selected: serverSelected }), js({ versions: phone, selected: null }), "Phone");
+    return (JSON.parse(raw ?? "null")?.versions ?? []) as Stored[];
+  };
+
+  // The smallest miss the review found: B used Scratch, tapped Original, and synced behind a server whose Scratch differs.
+  const phoneB = [v("Scratch", 1), v("My version", 2)];
+  const merged = merge([v("Gig take", 3), v("Scratch", 4)], phoneB, null);
+  const got = merged[findVersion(merged, phoneB[0])]?.name;
+  expect(js(merged.map((each) => each.name)) === js(["Gig take", "Scratch", "Scratch · Phone", "My version"]), `merge gave ${js(merged.map((each) => each.name))}`);
+  expect(got === "Scratch · Phone", `My version after the merge renamed B's Scratch is ${js(got)}, want "Scratch · Phone"`);
+
+  // Gone is gone: another version's bytes under the renamed name, or the version deleted, is not found, so My version falls back to the newest.
+  expect(findVersion([v("Scratch · Phone", 2)], v("Scratch", 1)) === -1, "a renamed name with other bytes was taken for the version used last");
+  expect(findVersion([v("Scratch", 2), v("Gig take", 1)], v("Scratch", 1)) === -1, "a version with the same name and other bytes was taken for the version used last");
+  expect(findVersion([v("Scratch", 1)], null) === -1, "no version used last still found one");
+  expect(findVersion([], v("Scratch", 1)) === -1, "an empty list found a version");
+
+  // Seeded loop: random phone and server lists, B's last-used version anywhere in its list.
+  let seed = 0x5eed1e55;
+  const rand = (n: number) => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return (((t ^ (t >>> 14)) >>> 0) % n + n) % n;
+  };
+  const NAMES = ["Scratch", "My version", "Gig take", "My version · Phone", "Scratch · Phone", "My version 2"];
+  const list = (count: number) => {
+    const names = [...NAMES];
+    return Array.from({ length: count }, () => v(names.splice(rand(names.length), 1)[0], rand(3), [100, 110][rand(2)]));
+  };
+  const RUNS = 1000;
+  let misses = 0;
+  let renamed = 0;
+  let first = "";
+  for (let run = 0; run < RUNS; run += 1) {
+    const phone = list(1 + rand(4));
+    const server = list(rand(5));
+    // Some versions are on both sides already, as after an earlier sync.
+    for (const each of phone) if (rand(3) === 0 && !server.some((item) => item.name === each.name)) server.splice(rand(server.length + 1), 0, { ...each });
+    const k = rand(phone.length);
+    const real = merge(server, phone, server.length ? rand(server.length) : null);
+    const { versions, at } = model(server, phone);
+    if (js(real) !== js(versions)) {
+      expect(false, `run ${run}: the test's merge model disagrees with combineVersions (${js(real)} vs ${js(versions)})`);
+      break;
+    }
+    if (real[at[k]].name !== phone[k].name) renamed += 1;
+    const found = findVersion(real, phone[k]);
+    if (found !== at[k]) {
+      misses += 1;
+      first ||= `phone ${js(phone.map((each) => each.name))} used ${js(phone[k].name)}, merged ${js(real.map((each) => each.name))}, found ${found}, want ${at[k]}`;
+    }
+  }
+  console.log(`     P16 seeded loop: ${RUNS} merges, ${renamed} renamed B's version, ${misses} misses`);
+  expect(renamed >= 100, `only ${renamed} of ${RUNS} merges renamed B's version; the loop does not reach the rename path`);
+  expect(misses === 0, `${misses} of ${RUNS} merges lost the version used last, first: ${first}`);
+});
 
 let site: Site | null = null;
 try {
@@ -1152,4 +1250,4 @@ if (failures > 0) {
   console.error(`${failures} version-pill check(s) failed`);
   process.exit(1);
 }
-console.log("check:version-pill ok: P1-P15 and G1-G2 passed");
+console.log("check:version-pill ok: P1-P16 and G1-G2 passed");

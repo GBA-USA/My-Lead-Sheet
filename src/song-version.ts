@@ -218,6 +218,13 @@ export function saveChange({ keeper, ref, draft, selected, over }: Change): Scro
 /** Don't save: the change goes and the song keeps what it had. */
 export const dropChange = ({ keeper, ref }: Pick<Change, "keeper" | "ref">) => holdDraft(keeper, ref, null);
 
+/** Where a version the visit used is in the list now, found by its bytes the way the backup merge finds it. -1 when it is gone. */
+export function findVersion(versions: readonly StoredVersion[], wanted: StoredVersion | null): number {
+  if (wanted == null) return -1;
+  const print = JSON.stringify(wanted);
+  return versions.findIndex((each) => JSON.stringify(each) === print);
+}
+
 const NONE: ScrollVersions = { versions: [], selected: null };
 
 type Patch = Partial<Draft> | ((draft: Draft) => Partial<Draft>);
@@ -306,7 +313,7 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const selected = isLocked ? visit.selected : stored.selected;
   const version = selected == null ? null : (versions[selected] ?? null);
   const inUse = selected == null ? null : (stored.versions[selected] ?? null);
-  const last = visit.lastVersion == null ? -1 : stored.versions.findIndex((each) => JSON.stringify(each) === JSON.stringify(visit.lastVersion));
+  const last = findVersion(stored.versions, visit.lastVersion);
   const mine = inUse != null ? selected : last >= 0 ? last : versions.length > 0 ? versions.length - 1 : null;
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;

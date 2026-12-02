@@ -551,14 +551,14 @@ try {
     const stored = JSON.parse((await site.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SONG_ONE)})`)) ?? "{}");
     return { names: (stored.versions ?? []).map((item: ScrollVersion) => item.name) as string[], name: stored.selected == null ? null : (stored.versions?.[stored.selected]?.name ?? "?") };
   };
-  const myVersionAfterSync = async (fromA: ScrollVersion, onlyB: ScrollVersion) => {
+  const myVersionAfterSync = async (fromA: ScrollVersion, onlyB: ScrollVersion, laterB: ScrollVersion[] = []) => {
     phoneA.use();
     const held = app.loadScrollVersions(app.localRef(1)).versions;
     app.saveScrollVersions(app.localRef(1), { versions: [...held, fromA], selected: held.length });
     await phoneA.sync();
     await site.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
     const own = JSON.parse((await site.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SONG_ONE)})`)) ?? "{}").versions ?? [];
-    await site.evaluate(`localStorage.setItem(${JSON.stringify(SONG_ONE)}, ${JSON.stringify(JSON.stringify({ versions: [...own, onlyB], selected: own.length }))})`);
+    await site.evaluate(`localStorage.setItem(${JSON.stringify(SONG_ONE)}, ${JSON.stringify(JSON.stringify({ versions: [...own, onlyB, ...laterB], selected: own.length }))})`);
     await site.send("Page.reload");
     await until(`${pillPart("My version")}?.getAttribute("aria-checked") === "true"`);
     const before = await inUseOnB();
@@ -587,6 +587,12 @@ try {
   const renamedB = renamed.merged.names.at(-1) ?? "";
   check(renamed.pulled && renamed.merged.name === null && renamedB.startsWith("Take on phone B ·"), `phone A took phone B's version name and the merge renamed B's (${JSON.stringify(renamed.merged)})`);
   check(renamed.after.name === renamedB, `My version after a merge that renamed phone B's version is that renamed version, not phone A's (got ${JSON.stringify(renamed.after.name)}, want ${JSON.stringify(renamedB)})`);
+
+  // The same rename, but phone B holds a newer version after the one it used, so the renamed one is not the newest: My version still finds it.
+  const notNewest = await myVersionAfterSync(version("Scratch on phone B", 280), version("Scratch on phone B", 290), [version("Spare on phone B", 300)]);
+  const renamedScratch = notNewest.merged.names.find((name) => name.startsWith("Scratch on phone B ·")) ?? "";
+  check(notNewest.pulled && notNewest.merged.name === null && renamedScratch !== "" && notNewest.merged.names.at(-1) === "Spare on phone B", `the merge renamed phone B's Scratch and kept B's Spare after it (${JSON.stringify(notNewest.merged)})`);
+  check(notNewest.after.name === renamedScratch, `My version after a merge that renamed phone B's version, with a newer B version after it, is the renamed version B used, not the newest (got ${JSON.stringify(notNewest.after.name)}, want ${JSON.stringify(renamedScratch)})`);
 } finally {
   globalThis.fetch = realFetch;
   await site.close();

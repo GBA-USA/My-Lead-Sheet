@@ -2069,7 +2069,7 @@ if (site) {
       if (way === "Paste a sheet") await pasteTap(raw);
       else assert.equal(await keyboard(raw), true, "the app takes a paste into the empty chart box");
       await app.until(`document.querySelectorAll(".song-editor-preview .chart .chart-section").length >= 1`, `the preview after a paste with ${way}`);
-      await steady(".song-editor-preview", 200);
+      await sleep(200);
     };
     /** Save on a new song, past You already have when an earlier case saved the same title, and the new song's id. */
     const saveNew = async () => {

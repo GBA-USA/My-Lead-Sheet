@@ -188,7 +188,6 @@ const HARNESS = `
   w.__leaderState = () => { const s = w.__session(); return s ? s.view().state : null; };
   w.__followerState = () => (w.__follower ? w.__follower.view().state : null);
   w.__ops = (me) => hub.sends.filter((s) => s.kind === "gig-op" && (!me || s.me === me)).map((s) => s.op);
-  w.__frames = (n) => new Promise((done) => { const tick = () => (--n <= 0 ? done(null) : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
 
   const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
   const shown = (el) => !!el && el.getClientRects().length > 0 && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -385,6 +384,7 @@ async function run(site: Site, app: { script: string; css: string }) {
     await send("Emulation.setDeviceMetricsOverride", phone);
     await lead();
     for (const selector of [".gig-strip", TEXT_PAIR]) await steady(selector);
+    await sleep(1200); // the absence window under test: a drawer that opens by itself after the lead starts would land here
     for (const scrolling of [false, true]) {
       const at = `at ${phone.width}x${phone.height} (DPR ${phone.deviceScaleFactor}), Scroll ${scrolling ? "on" : "off"}`;
       if (scrolling) {
@@ -392,6 +392,7 @@ async function run(site: Site, app: { script: string; css: string }) {
         await soon("the Scroll pill to turn on", () => attr(PILL, "aria-pressed"), (on) => on === "true");
         await steady(SPEED_PAIR, 400);
         await steady(BAR);
+        await sleep(400); // the absence window under test: a drawer that opens by itself once Scroll is on would land here
       }
       const shut = await measure();
       const share = (shut.bar.y - shut.header) / shut.vh;

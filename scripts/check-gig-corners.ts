@@ -225,7 +225,6 @@ const HARNESS = `
     };
     requestAnimationFrame(frame);
   });
-  w.__frames = (n) => new Promise((done) => { const tick = () => (--n <= 0 ? done(null) : requestAnimationFrame(tick)); requestAnimationFrame(tick); });
 
   const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; };
   /** Shown: on screen with a box, not display:none or visibility:hidden anywhere up its tree. */

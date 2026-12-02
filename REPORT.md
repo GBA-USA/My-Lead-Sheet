@@ -1,3 +1,37 @@
+## HANDOFF
+GOAL: Check scripts wait for the screen to settle (element on screen, box stable, animations finished) through one shared helper instead of fixed sleeps, so a tap never lands on a panel that is still sliding; first adopted in check:stage, check:leader-drawer and check:gig-corners. DONE on cook/settle-checks (PR #160) at the fix(settle-checks-third) commit on top of e0d58b3. Not pushed; the launcher plain-pushes and re-queues a deep verify.
+DECIDED: Terry t1017u, Dec 1 2026 12:48 PM ET ("make those changes") on CoS's plan: timing-safe checks. Model claude-opus-5-5, effort high. Base origin/mls-int-20261113. Helper in the new file `scripts/settle.ts`. `.gitattributes` union lines for the shared logs. CoS third fix (Dec 1 2026 7:10 PM ET): an absence assert keeps settle as its precondition and its old window after it, for all five windows (c5ed017 the four "sends nothing / does not unlock", this round "has not opened by itself").
+REJECTED: Wider timeouts, retries, `.skip`, looser or removed asserts, fewer cases, a longer cap than the wait it replaces. Editing scripts/chrome.ts or files an open PR changes. Product code changes. Replacing a sleep that IS the behavior under test. Shortening any absence window.
+Ruled out: Fixing the checks on open PRs #154, #155, #156 here. Measuring UI pins on Windows. Re-running the full Windows verify (CI is the gate).
+DONE MEANS: `scripts/settle.ts` exports the helper; `scripts/check-settle.ts` proves it, failing first on a stub, and its source guard holds every absence window; `check:settle` is registered with one package.json line; check:stage, check:leader-drawer and check:gig-corners use the helper before every tap or read that follows an open, close, navigation or scroll, with no fixed sleep left there except the absence windows that follow a settle; `.gitattributes` has the four union lines; build and the named checks green; REPORT starts with this filled HANDOFF.
+SOURCE: CoS audit Dec 1 2026; PR #154 commit c09c931 as a model; deep verify e0d58b3 findings (cooks/state/verify-settle-checks-pr160-findings.md); cooks/reports/pr160-verify-deep-e0d58b3/mutate.mjs.
+NEEDS TERRY: none.
+
+# REPORT: PR #160 settle-checks, third fix (2026-12-01)
+
+Goal: the fifth absence window, "the drawer starts closed and has not opened by itself", gets its old time back after the settle, so a drawer that opens by itself 1.7 s after the lead fails again. Worktree wt-fix-third-pr160, detached at e0d58b3, one commit fix(settle-checks-third). No src/ or worker/ change. Logs in runs/My-Lead-Sheet_mlsb-ux-settle-checks-fix-third_20261201-190716/tool-logs.
+
+## Failing items
+- [x] **P0-1 CLASS=state-machine** (the "has not opened by itself" window shrank from about 1.6 s to about 0.15 s): FIXED. check-leader-drawer.ts keeps the steadies and adds `await sleep(1200)` after the `.gig-strip`/TEXT_PAIR steadies and `await sleep(400)` after `steady(SPEED_PAIR, 400)` + `steady(BAR)`, each with a one-line comment. Tests first: check:settle's guard ABSENT pattern now covers "has not opened by itself", and the guard follows both paths around a skippable `if` block (Scroll off skips the `if (scrolling)` block, so the nearest wait on that path is the `:387` steadies). Before the sleeps went back: exit=1 naming `:400` after steady() at 394 and at 387 (settle-red-guard). After: G0 exit=0; G1 (drop sleep(1200)) exit=1 at line 386; G2 (drop sleep(400)) exit=1 at line 394 (guard-mutate2, script in cooks/reports/pr160-third-fix/guard-mutate.sh). The floor rose from 9 to 10 asserts found.
+- [x] Bite proof: `mutate.mjs <tree> D1700` then check:leader-drawer: exit=1, 24 FAIL, including "at 430x932 (DPR 2), Scroll off: the drawer starts closed and has not opened by itself (aria-expanded "true", body true)" and "with the drawer left closed nothing jumps" at 360/390/412 (mutD1700-fix). The reviewer measured exit 0 at e0d58b3. `mutate.mjs <tree> none` restored it, the `.orig` copy was removed, and `git status src/` is empty. drawer-1 at the restored tree is exit=0.
+- [x] standards P2 dead `w.__frames`: deleted in check-leader-drawer.ts (was :191) and check-gig-corners.ts (was :228). No caller is left in either file.
+- [x] P3 REPORT does not start with the HANDOFF: it does now.
+- WHY NOT: P3 `value!` in check-settle.ts and P3 `.gitattributes` scope are left as they are. The brief says to leave them unless trivial, and neither changes what a check proves.
+
+## Checks rerun (laptop Edge, one at a time, through q)
+- build exit=0. check:leader-drawer exit=0 three in a row (drawer-1..3). check:gig-corners exit=0. check:stage exit=0. check:portable exit=0.
+- check:settle: settle-1, settle-2 exit=0. settle-3 exit=1 on case 1 only ("at 390 px ... settings-slide after 1012 ms, cap 1000 ms"), a case and helper this round does not touch (`git diff e0d58b3 -- scripts/settle.ts` is empty). The same tree's slide takes 252-298 ms in every other run. The red-guard run showed a stall too (360 px 717 ms over 16 frames). Rerun per rule 5: settle-4, settle-5, settle-6 exit=0, three in a row. Read as a machine stall under load, not a regression.
+
+## Self-check
+- The check-file diff adds two sleeps and deletes two dead `__frames` lines. Every base `check(` line in check-leader-drawer and check-stage is still present (94/94, 99/99). check-gig-corners differs from base in one line only, the `need()` helper from an earlier round that the standards reviewer judged stricter. This round leaves it unchanged.
+- check-settle.ts: the ABSENT pattern is wider, the walk is path-aware and the floor is 10. No case is removed.
+
+## Cook lessons
+- state-machine: the bad transition is the drawer opening by itself after the lead starts. D1700 is that case and fails the named line.
+- test-pair: the guard has its failure cases (G1, G2 red) and its happy path (G0 green), plus floors (files >= 3, asserts >= 10).
+- stale-ui, hit-target, data-shape, layout-width: not applicable. Only check scripts changed. The drawer check still runs 360/390/412/430.
+- EDGE-CASES row: cooks/reports/pr160-third-fix/EDGE-CASES-rows.md (EC-XX, the launcher numbers it).
+
 # REPORT: PR #160 settle-checks, deep fix (2026-12-01)
 
 Goal: the four "sends nothing / does not unlock" asserts wait their original 200/100 ms window again, so a delayed wrong send fails. A committed check case is red at 92e393c. Worktree wt-fix-deep-pr160, detached at 92e393c. Commits c5ed017 (the four windows), bf30c01 (the check:settle guard) and this docs commit. Nothing pushed. No src/ or worker/ change. Logs are in runs/My-Lead-Sheet_mlsb-ux-settle-checks-fix-deep_20261201-173003/tool-logs. FIX-PROOF.txt (top block) has the full proof.

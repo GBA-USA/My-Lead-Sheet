@@ -28,7 +28,7 @@ const DOOR = ".settings-door";
 const OPEN_CAP_MS = 1000;
 const js = (value: unknown) => JSON.stringify(value);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const ABSENT = /check\(.*(\b(sends|sent) nothing\b|\bdoes not unlock\b)/;
+const ABSENT = /check\(.*(\b(sends|sent) nothing\b|\bdoes not unlock\b|\bhas not opened by itself\b)/;
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -299,16 +299,32 @@ async function run(site: Site) {
       const lines = readFileSync(join(root, "scripts", name), "utf8").split(/\r?\n/);
       const shape = new Set(["settle", ...lines.flatMap((line) => [...line.matchAll(/const (\w+) = \([^)]*\) => settle\(/g)].map((m) => m[1]))]);
       const wait = new RegExp(`await (sleep|until|soon|${[...shape].join("|")})\\(`, "g");
+      const lastWait = (j: number) => [...lines[j].matchAll(wait)].at(-1)?.[1];
+      const braces = (line: string) => (line.match(/}/g)?.length ?? 0) - (line.match(/{/g)?.length ?? 0);
       lines.forEach((line, i) => {
         if (!ABSENT.test(line)) return;
         seen += 1;
+        // Every path to the assert counts: a skippable `if` block is one path through it and one around it.
+        const ends: number[] = [];
         let j = i - 1;
-        while (j >= 0 && !lines[j].match(wait) && !/^\s*it\(/.test(lines[j])) j -= 1;
-        const last = j >= 0 ? [...lines[j].matchAll(wait)].at(-1)?.[1] : undefined;
-        if (last && shape.has(last)) check(false, `scripts/${name}:${i + 1} reads that nothing was sent right after ${last}() at line ${j + 1}, which returns once a still box reads twice (about two frames): hold the old window with a sleep after it`);
+        for (; j >= 0 && !lastWait(j) && !/^\s*it\(/.test(lines[j]); j -= 1) {
+          if (!/^\s*}\s*$/.test(lines[j])) continue;
+          let k = j, depth = 0;
+          do depth += braces(lines[k]); while (depth > 0 && --k >= 0);
+          if (k < 0 || !/^\s*if \(.*\{\s*$/.test(lines[k]) || lines.slice(k, j).some((l) => /^\s*}\s*else\b/.test(l))) continue;
+          let m = j - 1;
+          while (m > k && !lastWait(m)) m -= 1;
+          if (m > k) ends.push(m);
+          j = k + 1;
+        }
+        if (j >= 0) ends.push(j);
+        for (const end of ends) {
+          const last = lastWait(end);
+          if (last && shape.has(last)) check(false, `scripts/${name}:${i + 1} reads that nothing happened right after ${last}() at line ${end + 1}, which returns once a still box reads twice (about two frames): hold the old window with a sleep after it`);
+        }
       });
     }
-    check(seen >= 9, `the "sends nothing" and "does not unlock" asserts in those checks are found (${seen})`);
+    check(seen >= 10, `the "sends nothing", "does not unlock" and "has not opened by itself" asserts in those checks are found (${seen})`);
   });
 
   for (const [name, body] of cases) {

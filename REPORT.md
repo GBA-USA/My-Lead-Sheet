@@ -1,3 +1,267 @@
+# REPORT: PR 154 deep fix, dead metronome CSS (standards P2)
+
+## HANDOFF
+GOAL: Clear the one standards FAIL on PR #154 at 22e3ae6. The finding is dead CSS left in src/styles.css after the metronome pad JSX was deleted. A check case fails before the fix and passes after.
+DONE: f429168 adds case S1 to check:metronome-icon and deletes the dead rules. Docs commits 31f56e4 and 1fbcc19 hold this REPORT and FIX-PROOF.txt, and a third commit from fresh session 1 adds its re-proof. Nothing was pushed, merged or deployed.
+NEEDS TERRY: none.
+
+## The failing item
+
+- [x] P2 | CLASS=other | src/styles.css:1646 | dead `.metro-pad`, `.metro-name`, `.metro-status`, `.metro-lamp`, `@keyframes metro-blink` (and its reduced-motion block), `.metro-step`.
+  **FIXED in f429168.** Proved by `check:metronome-icon` case S1. Red at 22e3ae6: `q: [s1-red] exit=1`, naming the six dead classes and `--metro-bpm`. Green at f429168: `q: [s1-green] exit=0`, then the full check, `q: [metronome-icon] exit=0` (26 ok, 0 FAIL). The exact lines and logs are in FIX-PROOF.txt.
+
+## Root cause
+
+The icon change removed every JSX user of the old pad but left its stylesheet rules in place. No check ties a CSS rule to a user, so nothing noticed. S1 is that tie for the metronome family. It is a pure scan over the src CSS and the src code. It flags a class nobody names, a keyframes nobody plays, and a custom property that is set and never read, or read and never set.
+
+## What was deleted, and two items beyond the reviewer's list
+
+- The reviewer's list: `.metro-pad` (two rules), `.metro-name`, `.metro-status`, `.metro-lamp` (two rules), `@keyframes metro-blink` and its `prefers-reduced-motion` block, `.metro-step` and `.metro-step:disabled`.
+- `.metro-stop`. It sat in the same grouped selector as `.metro-step` and had its own rule. The reviewer listed it as P3 PRE-EXISTING, and `git grep` at origin/mls-int-20261113 finds no user in src either. I deleted it because S1 cannot pass with a family member left dead, and an allowlist for one dead rule would be worse than deleting it.
+- `--lamp-off`, five theme lines. Its only reader was `.metro-lamp`, so the deletion would have left it set and never read. The midway run proved S1 catches that (`q: [s1-leftovers] exit=1`, "keyframes metro-blink, property --lamp-off (set, never read)"). `check:ux-theme-sweep` stays green after the removal (10 ok, 0 FAIL).
+- Kept, because they are live: `.metronome-controls`, `.metro-input` (its grouped rule merged into the next `.metro-input` rule, with no overlapping property and no rule between them), `.metro-input::placeholder`, `.metro-unit` and `.metro-hint`.
+- Not touched, but outside this PR's family: a whole-src scan with the same logic also finds `account-mono` and `account-codes` (src/account.css) and `chat-line-mine` (src/chat.css) with no literal user, plus `--paper-2` and `--chord-set-fill` set and never read. They may be built dynamically. They are not in this diff, so they are left for their owners.
+
+## Checks rerun at f429168
+
+`npm run build` exit 0. `check:metronome-icon` exit 0 (26 ok, M24 finger 540 ms, mouse 516 ms). `check:ux-metronome-sheet` exit 0 (17 ok). `check:metronome` exit 0. `check:ux-theme-sweep` exit 0 (10 ok). Each was run once, with no rerun needed.
+
+Fresh session 1 proved it again at 1fbcc19. With the 22e3ae6 `src/styles.css` swapped in, `CASE=S1` printed `q: [s1-red-s1] exit=1`. With the file restored, the full check printed `q: [s1-green-s1] exit=0` (26 ok). Build, `check:ux-theme-sweep`, `check:metronome`, `check:ux-metronome-sheet` and `check:chords` (top rule 1, since styles.css is layout) all exited 0. In FIX-PROOF.txt the earlier block is now prefixed `  | `, as the Incoming block is, so only the top `CHECK=`/`CLASS=` pair is live.
+
+## Lessons (cook lessons from the brief)
+
+- test-pair: S1 carries a happy sample (a used class, keyframes and property give `[]`) and a failure sample (a planted dead class, keyframes and two properties give exactly those four). The real-tree assertion is the third part.
+- state-machine: no state or transition changed. This fix deletes CSS only, and the hold and mode cases (M1 to M24, P) all stay green.
+
+## Principles applied
+
+- Subtract Before You Add: this fix deletes 99 lines of CSS and adds one case, with no product line added.
+- Fix Root Causes: the fault is deleting JSX without deleting the CSS it used. The fix covers the whole family (metro and lamp classes, keyframes and properties), not just the reviewer's line range, so `--lamp-off`, `--metro-bpm` and `.metro-stop` went too.
+- Encode Lessons in Structure: S1 is a scan, not a note, so the next dead metronome rule fails the check.
+- Prove It Works: red at 22e3ae6, red midway with the leftovers, green at f429168. The full named checks were rerun on the commit.
+
+## Process notes
+
+- `/deslop` (cursor-team-kit) is not installed in this Claude Code session. Skipped in Claude Code: deslop. The diff was reviewed by hand.
+- No subagent was used. The fix was about 100 deleted CSS lines and one static case, smaller than a subagent handoff.
+- The reviewer's P3 nits (hooks.ts bang, BeatDot fallbacks, stale header comments, the hard-coded base ref) are untouched, as the brief says "do not touch anything else".
+
+# Earlier PR 154 report: tests-only cook, long-press timing case
+
+## HANDOFF
+GOAL: Make PR #154 (p5-metronome-icon, branch cook/p5-metronome-icon, head 3c27626) carry one new check:metronome-icon case that fails if a long-press takes longer than about 1 second to open Settings, then pass a fresh Deep verify so the PR can merge into mls-int-20261113.
+DECIDED: Terry Dec 1, 2026, 2:39 PM ET (card t1020s4897): tests-only cook, then a fresh Deep verify. Model claude-opus-5-5, effort high, 60-minute cap, context 140K. Work in this detached worktree at 3c27626 and commit here. The launcher plain-pushes cook/p5-metronome-icon (fast-forward, no force) and re-queues verify:154 (Opus Deep). If that verify FAILs, park PR 154 for good and tell Terry.
+REJECTED: Any product-code change (src/, worker/, CSS). Weakening, skipping, renaming or loosening any existing case. Retries, wider until() timeouts or looser comparisons. Importing or copying scripts/settle.ts. Merging current int. A new PR. Force-push. Preview or Live. Touching main or Brian's repo. Editing PR #155 or #156.
+Ruled out: Treating M6/M7/M15 as enough. Waiting for settle.ts. Touching files outside scripts/check-metronome-icon.ts, except a row in cooks\EDGE-CASES.md and this REPORT.
+DONE MEANS: (1) a new named case records press start and the moment dialog.settings-panel appears and asserts the gap is under about 1000 ms; (2) a named mutation makes it FAIL and the real hold makes it PASS; (3) npm run build, check:portable and check:metronome-icon exit 0; (4) one new EDGE-CASES.md row, copied to reports\pr154-tests-hold\EDGE-CASES-rows.md; (5) this REPORT starts with the HANDOFF. No src/ or other product files in the diff.
+SOURCE: scripts/check-metronome-icon.ts (M6 long press ~364, holdIcon from scripts/metronome-page.ts, HOLD_MS 600). The reviewer's finding at 3c27626 was that no case proves a long press opens Settings quickly.
+NEEDS TERRY: none.
+
+## Map (written before editing the check)
+
+- The product hold lives in `src/hooks.ts` `useHold`. `HOLD_MS = 500` (:396). There are two ways it opens. The timer path is `onPointerDown` then `setTimeout(due, HOLD_MS)` (:482), then `due`, then `holdNow` (it waits `HOLD_LATE_MS` 250 more only after a busy spell). The lift path is `ends` (:467), which opens on a lift at or past 500 ms.
+- Why the existing cases miss a slow open. M6, M7, M19 and M23 use `holdIcon`, a mouse press lifted at 600 ms (the check's `HOLD_MS`). The lift path opens there, whatever the timer does. M15 and M17 hold a finger down but wait up to 3000 ms in `until`, so a 2 s timer passes them.
+- New case: **M24**, "a hold opens Settings in time". It runs a finger press (touch) and a mouse press. Each stays down, with no lift, until the panel appears, so the timer path is what gets measured.
+  - Press start: a capturing `pointerdown` listener on `document`, installed in the page, records `event.timeStamp`. That is the same clock as `performance.now()` and the same stamp `useHold` keys on.
+  - Appear time: a `MutationObserver` on `document` records `performance.now()` the first time `document.querySelector("dialog.settings-panel")` is non-null.
+  - Cap: gap < 1000 ms (product 500 ms hold, 250 ms busy-spell wait, 250 ms render slack). Floor: gap >= 450 ms, so a press that opens at once (a tap would too) also fails.
+- Named mutation: **MUT-TIMER-2000**. In `src/hooks.ts:482`, `window.setTimeout(due, HOLD_MS)` becomes `window.setTimeout(due, 2000)`. The open is then 2 s late for a held finger, while a 600 ms mouse lift still opens on time. I expect M24 red and M6/M15/M17 green, which proves the reviewer's point. It is applied only in a scratch run and reverted before commit.
+
+## What changed
+
+- `scripts/check-metronome-icon.ts`: one new case, **M24**, appended after M23 (hunk `@@ -788,0 +789,47 @@`, insertions only). No existing case, `until()` limit, helper or comparison changed. No file under `src/`, `worker/` or any CSS is in the diff (`git diff --stat 3c27626` lists only the check and this REPORT).
+- M24 prints its two measured gaps on a `     M24 press to panel:` line, so the next verify can read the numbers without a probe.
+- The mutation tool is `.verify-logs/tests-hold/mutate.mjs` (gitignored). Rerun it from the worktree root as `node .verify-logs/tests-hold/mutate.mjs` (MUT-TIMER-2000), or with `DELAY=300` or `DELAY=0`. It replaces one exact string in `src/hooks.ts`, runs the check and restores the file from memory. It printed `restored: true` all three times, and `git status --short src` was empty after each run.
+
+## Red, then green (Edge on Windows, motion pinned as on CI)
+
+Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-tests-hold_20261201-144204\tool-logs\`.
+
+| Run | Tree | Result |
+|---|---|---|
+| m24-real | 3c27626 + M24, `CASE=M24` | exit=0, `ok   M24` |
+| mut-timer-2000 | + MUT-TIMER-2000, whole check | exit=1, `check:metronome-icon: 1 failed`, the one FAIL being `M24 ... a finger hold opened Settings 2411 ms after the press, not under 1000`. M1 to M23 and M14 are all ok, M6, M7, M15, M17, M19 and M23 included. That proves the reviewer's point and that M24 closes it. |
+| mut-timer-300 | + `setTimeout(due, 300)`, `CASE=M24` | exit=1, `FAIL M24 ... a finger hold opened Settings 330 ms after the press, before 450` (the floor) |
+| mut-timer-0 | + `setTimeout(due, 0)`, `CASE=M24` | exit=1, but at M24's setup tap (`tap 1: data-state reads "off"... Settings panels open: 1`), not at the floor. That is why I added the 300 ms mutation. |
+| build | 3c27626 + M24 | exit=0 |
+| portable | 3c27626 + M24 | exit=0, `check:portable passed` |
+| metronome-icon (1) | 3c27626 + M24 | exit=1. `ok M24` (finger 806 ms, mouse 522 ms). `FAIL M4` (off in contrast 1.51:1) and `FAIL M23` (a tap through a busy page opened Settings). |
+| metronome-icon (2), the rerun | same | exit=1. `ok M24` (finger 528, mouse 522). M4 and M23 ok. `FAIL M5` (tap 5 opened Settings, panels open 1). |
+| metronome-icon (3) | same | **exit=0**, 25 ok, `check:metronome-icon passed`, M24 finger 531 ms and mouse 511 ms |
+
+### The three non-M24 FAILs (rule 5)
+
+- They are three different cases (M4, M23, M5), each red once and green in every other full run (mut-timer-2000, run 2 or 3, run 3).
+- All three run before M24. Their lines are byte-identical to 3c27626, since the hunk only adds lines after M23. Measured: CPU load was 66% with no other check of mine running.
+- M5 and M23 have the shape the earlier fix round logged under "Open: M12 and M23 on the laptop under motion" (below): a 40 ms CDP tap that `useHold` judges a hold because the page stalled. M4's contrast miss (1.51:1 for off in contrast) has not been seen before on this branch. It passed in the 3 other full runs, and M24 cannot reach it (inferred: M24 runs after it and changes no theme).
+- I did not shop for more green runs. Every run is listed above.
+
+### The numbers (Explain the Number)
+
+- Gaps from 3 real-hold runs: finger 806, 528, 531 ms; mouse 522, 522, 511 ms. The cap is 1000 ms and the floor 450 ms.
+- What bounds them (inferred from `src/hooks.ts` `due`): the 500 ms timer plus about 10 to 30 ms to mount the panel. 806 ms is 500 + `HOLD_LATE_MS` 250 + about 56 ms. That is the busy-spell path, taken when a frame gap of 50 ms or more was seen during the press. It came in run 1, the same run where M4 and M23 failed under load.
+- Risk for the Deep verify: on a loaded Linux runner, the busy path leaves about 190 ms of slack under the 1000 ms cap. Raising the cap is outside the brief (at most about 1000).
+- What else the gap could measure, and why it doesn't: `down` is the pointerdown's own `event.timeStamp`, the stamp `useHold` keys on. A CDP lag before the event reaches the page is therefore not counted, and the timer starts from the same stamp. `open` is the first DOM mutation where the panel exists, not a 50 ms poll. Both are on `performance.now()`'s clock. The assertion that both were seen rules out a null subtraction.
+
+## DONE MEANS, one by one
+
+1. A named case records press start and panel appearance and asserts the gap is under 1000 ms: **M24** (`down` = pointerdown timeStamp, `open` = MutationObserver on `dialog.settings-panel`, `CAP_MS = 1000`).
+2. A named mutation turns it red and the real hold turns it green: MUT-TIMER-2000 gives exit=1 with only M24 failing at 2411 ms. The real hold gives exit=0 (m24-real, run 3).
+3. `npm run build` exit=0, `check:portable` exit=0, `check:metronome-icon` exit=0 (run 3, after runs 1 and 2 above).
+4. EC-61 is appended to `cooks\EDGE-CASES.md`, and the same row is in `cooks\reports\pr154-tests-hold\EDGE-CASES-rows.md`.
+5. This REPORT starts with the HANDOFF. No src/ or product file is in the diff.
+
+## Lessons (cook lessons from the brief)
+
+- test-pair: the happy path is M24 green on the real hold. The failure cases are the too-slow open (cap, MUT-TIMER-2000) and the too-early open (floor, MUT-TIMER-300).
+- state-machine: M24 covers both ways a hold opens. A finger and a mouse press stay down, which is the timer path. The lift path (`holdIcon` lift at 600 ms) stays with M6, M7, M19 and M23. A tap before the hold is in M24's setup.
+- hit-target, layout-width, stale-ui, data-shape: no control, screen, shared state or stored shape changed. The existing phone, tablet and computer cases (M12, M19, M21) are untouched.
+
+## Principles applied
+
+- Test Behavior, Not Implementation. M24 asserts what a player sees, the panel appearing a set time after the press, and drives it with real CDP input. It does not read `useHold` internals, so a different timer mechanism that still opens on time stays green. Imagined edit 1 (break the behavior) is MUT-TIMER-2000 and MUT-TIMER-300, and both turn it red.
+- Explain the Number. This changed the clock choice: the press's own timeStamp and a MutationObserver instead of Date.now() around CDP calls. It also added the printed gaps, and it is why the 806 ms outlier is written down with its probable path, not dropped.
+
+## Process notes
+
+- The path jail blocked a read-only `awk` of `cooks\EDGE-CASES.md` run with `cooks\` as cwd. I did not retry it in Bash and read the file with the Read tool instead.
+- My first Write of REPORT.md replaced the tracked report from earlier rounds. I restored it in full below the separator (`git diff --numstat REPORT.md` shows 0 deletions).
+- This ran on Edge for Windows (`CHROME` = msedge.exe, mute import on NODE_OPTIONS, no path shim needed since the check uses `fileURLToPath`), not on CI's Chrome for Linux.
+
+---
+
+# Earlier PR 154 reports (kept as they were at 3c27626)
+
+# PR #154 focused fix: Settings closes after a menu-key open (M7, M18, M22 on Linux CI)
+
+## HANDOFF
+
+- GOAL: Make PR #154 (p5-metronome-icon, branch cook/p5-metronome-icon, head 2d7900f) pass check:metronome-icon M7, M18 and M22 on Linux/CI so Settings closes after a menu-key or long-press contextmenu open, then pass a fresh Deep verify and merge into mls-int-20261113.
+- DECIDED: Terry Dec 1, 2026, 10:54 AM ET (card t1014s4842): one more focused fix, this scope only. claude-opus-5-5, effort high, 90-minute cap, context 140K. Work in this detached worktree at 2d7900f; commit here; the launcher plain-pushes cook/p5-metronome-icon and re-queues a fresh Deep verify. If that verify FAILs, park PR 154 for good and tell Terry.
+- REJECTED: weakening, skipping, renaming or loosening any check; retries, wider timeouts or looser until() waits; new product behavior outside the Settings-close path; a new PR; force-push; Preview or Live; touching main or Brian's repo; editing PR #155; merging current int.
+- Ruled out: a green Windows run as done; redoing the f80d901 pointer/click-swallow work unless comparison shows it is the cause; naming this cook -fix-deep; a fourth fix.
+- DONE MEANS: (0) comparison map and cause here; (1) a case red on this head, green after; (2) build, check:portable, check:metronome-icon exit 0, three runs if possible; (3) one EDGE-CASES row; (4) this report.
+- SOURCE: CI run 46598341398 at 2d7900f, scripts/check-metronome-icon.ts closePanel().
+- NEEDS TERRY: none (but see "Premise" below: the cause is in the check, not the product).
+
+## Map (written before any change)
+
+### What CI says
+
+| Run | Head | Deep verify | check:metronome-icon |
+|---|---|---|---|
+| 46564648407 | 844d1fb (PR tip before the int merge) | success | green |
+| 46592988722 | 5c98758 (merge of 844d1fb + int 4bd95af, #152 drawer in) | success | `check:metronome-icon 0 98s 1` (green, first attempt) |
+| 46598341398 | 2d7900f (5c98758 + f80d901) | failure | `1 281s 2`: M7, M18, M22 "timed out waiting for Settings to close over the song at #/settings/song/801", same 3 on the retry |
+
+So the #152 merge is not the cause: the merge head 5c98758 already holds src/stage-bar.tsx and src/stage.css and passed
+check:metronome-icon on Linux. The break arrives with f80d901 (5c98758..2d7900f).
+
+### Files per range
+
+- 844d1fb..5c98758 (the int merge): FIX-PROOF.txt, REPORT.md, VERIFY.md, package.json, scripts/check-leader-drawer.ts,
+  scripts/check-setlist-builder.ts, src/band-setlist-view.tsx, src/library-lists.tsx, src/setlist-builder-model.ts,
+  src/setlist-builder.css, src/setlist-builder.tsx, src/setlist-runtime-total.tsx, src/stage-bar.tsx, src/stage.css.
+  Nothing on the Settings open or close path (settings.tsx, settings.css, controls.tsx, hooks.ts unchanged).
+- 5c98758..2d7900f (f80d901): src/hooks.ts (useHold judges a press by its event times, swallow per pointer id),
+  src/metronome-view.tsx (one comment), scripts/check-metronome-icon.ts, scripts/check-gig-check-in.ts, scripts/chrome.ts
+  (EPERM-tolerant profile cleanup).
+
+### How the menu key opens Settings
+
+M7, M18 and M22 send the menu key as `icon.dispatchEvent(new MouseEvent("contextmenu"))`. `useHold.onContextMenu`
+(src/hooks.ts) prevents the browser menu and calls `fire()`; with no press down it adds nothing to `swallow` and calls
+`onHold`, which is `openSettings(METRONOME_GROUP)` (src/controls.tsx:372). Settings mounts `dialog.settings-panel`
+(src/settings.tsx:204) and scrolls its Metronome group under the sticky header.
+
+### How Close is meant to close it
+
+Close is the header's `button[aria-label=Close]` with `onClick={closeSettings}` (src/settings.tsx:207). closeSettings
+puts the song back in the address, the panel unmounts, and the song's metronome icon is back. Nothing in useHold
+touches that button: its handlers sit on the icon only.
+
+### What breaks it
+
+`.settings-panel` slides in over 220 ms from `translateX(100%)` (src/settings.css:233, :263); `prefers-reduced-motion:
+reduce` turns that off (src/settings.css:474). Linux CI Chrome runs with motion; laptop Edge reports reduced motion.
+
+f80d901 changed the check, not only the hook. Before it, M7 and M18 slept 300 ms after the menu key, then asserted
+Settings and tapped Close: by then the 220 ms slide was over. f80d901 replaced each `sleep(300)` with a 50 ms poll
+`until(SETTINGS_AT_METRONOME)` and added M22's menu-key part the same way, so `closePanel()` now measures Close's
+rect within a frame or two of the panel mounting, while it is still sliding in from the right. `touch()` reads
+`getBoundingClientRect()` once and taps that point one CDP round trip later. The panel has moved left meanwhile, so the
+tap lands to the right of Close (at 360 px it can land off the panel's button entirely). Close never gets a click, the
+address stays `#/settings/song/801`, and the until() times out. On Windows the slide never runs, so the stale point is
+the real point and the cases pass. That is why three Windows runs at f80d901 were green and CI is red every time.
+
+## Premise
+
+The handoff's premise was "the #152 merge broke the product's Close path". CI history refutes it (5c98758 green).
+The product's Close path is unchanged and works; the check taps a moving target. The fix is in the check's tap helper,
+and the proof is a check that runs with CI's motion on the laptop too.
+
+The premise was tested directly before any fix: with motion pinned, removing `.settings-panel`'s slide (scratch
+mutation, reverted) turns M7, M18 and M22 green on this head. The slide alone decides them.
+
+## Fix
+
+Two commits on 2d7900f, check-only. No product file changed (`git diff 2d7900f -- src` is empty).
+
+1. 3be7285, test first. `scripts/check-metronome-icon.ts` pins `prefers-reduced-motion: no-preference` (`MOTION`)
+   on all three sites and restores it after M12's reduced-motion probe, so the laptop runs what Linux CI runs.
+2. c09c931, the fix. `touch()` waits for finite running animations on the target or its ancestors to finish, then
+   scrolls it into view, measures, and taps. closePanel()'s until(), its 8 s limit and every assertion are unchanged.
+   No retry was added. The wait is the slide itself (220 ms); an infinite animation (the beat dot) is never awaited.
+
+Why the check, not the product. The product's Close path is unchanged since 5c98758, which passed on CI. The slide is
+the shipped design (06cc00a "Settings slides in as a panel"). Removing it would be new product behavior the handoff
+rejects. A person aims at where Close is, so a tap measured one frame into a slide is not a thing a player does.
+
+## Red, then green (all logs in runs/...fix-focused_20261201-110419/tool-logs)
+
+| Run | Tree | Result |
+|---|---|---|
+| red-motion | 2d7900f + 3be7285 | exit=1, `FAIL M7`, `FAIL M18`, `FAIL M22`, each "timed out waiting for Settings to close over the song at #/settings/song/801" (CI's text) |
+| mut-noslide | 3be7285 + `.settings-panel { animation: none }` | exit=0, M7 M18 M22 ok (premise test, reverted) |
+| green-1 | c09c931 | exit=1, M7 M18 M22 ok; `FAIL M23` "a tap through a busy page: data-state reads off, not sound (Settings panels open: 1)" |
+| green-2 | c09c931 | exit=1, M7 M18 M22 ok; `FAIL M12` "1280 px tap 2: data-state reads sound, not dot (Settings panels open: 1)" |
+| green-3, green-4, green-5 | c09c931 | exit=0, 24 ok each, three in a row |
+| mut-close-dead | c09c931 + Close's onClick removed | exit=1, FAIL M6 M7 M15 M17 M18 M19 M22 M23 (the fixed tap still guards Close) |
+| build, build3 | c09c931 | exit=0 |
+| portable | c09c931 | exit=0 |
+
+## Open: M12 and M23 on the laptop under motion
+
+Runs green-1 and green-2 each failed one case where a 40 ms CDP touch tap on the icon opened Settings instead of
+stepping. That is `useHold`'s busy-page judgment from f80d901 (src/hooks.ts `due`, `BUSY_GAP_MS`). Those taps go
+through `tapIcon` in scripts/metronome-page.ts, not the `touch()` this fix changed, so the motion pin is the only
+change of mine that reaches them.
+Each case passed in the other five motion runs on this machine, and CI passed both in both attempts at 2d7900f (with
+motion). The handoff rules out reworking the f80d901 hold timing, so I left it alone. If the fresh Deep verify fails
+M12 or M23, that is this, not the close path: a press delivered late enough that the hook's 500 ms timer fires with
+no frame gap it can see.
+
+## Lessons
+
+- test-pair: the happy path is M7/M18/M22 green; the failure case is mut-close-dead (a dead Close fails 8 cases).
+- state-machine: the bad transition here is a tap during the panel's entrance; M18 also runs open, Close, reopen.
+- layout-width, hit-target, stale-ui, data-shape: no screen, control, shared state or stored shape changed.
+
+## Principles
+
+- Attack the Premise: the handoff assumed the #152 merge broke Close. CI history (5c98758 green) and the no-slide
+  mutation tested it before any fix, which moved the fix from the stage bar to the check's tap helper.
+- Fix Root Causes: reproduce first (motion pinned), and fix the pattern. `touch()` serves every Close in the check,
+  so one helper change covers M7, M18, M22 and the other closePanel/closeSheet callers.
+
+## EDGE-CASES
+
+EC-60 appended to cooks\EDGE-CASES.md and copied to cooks\reports\pr154-focused-fix\EDGE-CASES-rows.md.
+
+---
+
+# Merged from origin/mls-int-20261113 (route-metro-polish and leader-drawer reports, kept as written)
+
 ## HANDOFF
 GOAL: Check scripts wait for the screen to settle (element on screen, box stable, animations finished) through one shared helper instead of fixed sleeps, so a tap never lands on a panel that is still sliding; first adopted in check:stage, check:leader-drawer and check:gig-corners. DONE on cook/settle-checks (PR #160) at the fix(settle-checks-third) commit on top of e0d58b3. Not pushed; the launcher plain-pushes and re-queues a deep verify.
 DECIDED: Terry t1017u, Dec 1 2026 12:48 PM ET ("make those changes") on CoS's plan: timing-safe checks. Model claude-opus-5-5, effort high. Base origin/mls-int-20261113. Helper in the new file `scripts/settle.ts`. `.gitattributes` union lines for the shared logs. CoS third fix (Dec 1 2026 7:10 PM ET): an absence assert keeps settle as its precondition and its old window after it, for all five windows (c5ed017 the four "sends nothing / does not unlock", this round "has not opened by itself").
@@ -171,2154 +435,3 @@ DONE MEANS: see "Proof" below. `check:leader-drawer` fails on 660b874 with 14 FA
 SOURCE: Terry t855u Nov 29 2026 2:02 PM ET; t848u–t854u; FABLE-PLAN.md C22, BRIEF-c22.md; PR #106 da2ce97; PR #137 02b9c87; BRIEF-band-bar-revert.md; `src/stage-bar.tsx` (`StageBar`, `InGig`, `send`, `stageMenu`).
 NEEDS TERRY: confirm Lock stays phone-local as in C22 (QUESTIONS option a; a band-wide lock op would need its own brief), and the Preview look after merge.
 STATUS: Done on `cook/leader-drawer` (escalated retry finished it: Impeccable ran, polish 2e53a67, three green rounds), committed, not pushed (the runner pushes and opens the PR into `mls-int-20261113`).
-
-## Commits
-
-1. `b152269` test(stage): check:leader-drawer (tests only, red on 660b874). `scripts/check-leader-drawer.ts` and its `package.json` line.
-2. `8da764b` feat(stage): the leading phone's quiet pull-up drawer (`src/stage-bar.tsx`, `src/stage.css`, plus check fixes: drawer-scoped selectors, scroll-into-view before a press, the note-stays-put case, the day look applied in the harness).
-3. `1b4f70b` docs(leader-drawer): REPORT and VERIFY sections (first attempt).
-4. `2e53a67` polish(stage): drawn icons for ••• and the Order arrows, and a full-tint landing countdown (escalated retry: Impeccable findings, with three check cases).
-5. `06fdf13` docs(leader-drawer): Impeccable run, polish proof and three green rounds on 2e53a67.
-6. `5fb6956` docs(leader-drawer): the countdown-tint look and the move of PRODUCT.md/DESIGN.md into `.agent/` (s2 resume).
-7. `1c5aaf0` docs(leader-drawer): Lock stays local state, as in C22.
-8. `59ec553` docs(leader-drawer): commit list up to date.
-9. `f621369` Merge origin/mls-int-20261113 (f31e112: paste-title-fallback #151 and unsaved-edit-guard) into this branch (s3, Nov 30 2026). Only REPORT.md and VERIFY.md conflicted; both sides kept, this cook's block first. Git unioned the `package.json` scripts. Int's `src/App.tsx` (481 lines) still mounts `GigStageBar` as before. After the merge, `git diff --stat origin/mls-int-20261113 HEAD` (two-dot, against f31e112 itself) lists only REPORT.md, VERIFY.md, package.json (+1 line), scripts/check-leader-drawer.ts, src/stage-bar.tsx, src/stage.css.
-10. `e3b5086` docs(leader-drawer): merge proof on f621369, three green rounds.
-11. The last commit (docs only, s4 escalated retry, Nov 30 2026) records the s4 proof and the Lock decision below, with this HANDOFF in its body. No product or check change after `2e53a67`.
-
-s4 (escalated retry, Nov 30 2026, head e3b5086): the s3 goal judge's only objection was "lock must fire through `send()` / `apply()`". That is not a missing feature; it is a line of the brief that its own rules rule out, so it is settled as a decision, not left open:
-- No version of `src/gig-state.ts` has had a lock op. `git log --all -S'lock' -- src/gig-state.ts` finds only aa1b3ac, and its only matches are "clock"/"block". `gig-live.ts` has only the screen wake lock.
-- In C22 (da2ce97 `InGig`), Lock was `const [locked, setLocked] = useState(false)`: a tap on Stage lock set it, and a 0.5 s hold on Hold to unlock cleared it. No op went out. The brief lists "lock / unlock" among "the existing `InGig` ops" and also says "do not change op shapes", "new gig ops … in `gig-state.ts`" REJECTED, "do not edit `gig-state.ts` or `gig-live.*`". Sending lock through `send()` would need a new op kind in `apply()`. The brief forbids that.
-- So "lock still fires" is met the way it was in C22, and the check proves it. Locked: the handle stays, the drawer has only Count in, Stop and Hold to unlock, and countIn and stop still go out through `send()` and reach Sam. A tap does not unlock; a hold does. The other nine ops (section, countIn, stop, tempo, reorder, handOff, setBackup, takeOver, undo) are each seen leaving through `send()` and applied on Sam's phone.
-- A band-wide lock op would be a protocol change and needs its own brief.
-- Path jail: one block this session. `iconv` run from the earlier run's folder (to read its UTF-16 stream) was refused. I did not retry it as a write; I read the stream with `tr` to stdout instead.
-- s4 proof: three rounds on e3b5086, all 24 `q:` lines `exit=0` (build and the seven named checks). check:leader-drawer: 218 ok, 0 FAIL in round 1. The 360 px screenshots (stage and day, closed and open) were remade in round 1 into `C:\Users\guard\cooks\reports\leader-drawer-shots`. Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer-s2_20261130-160707\tool-logs\*-s4r{1,2,3}-*.log`. There is no lint script. `pstack:poteto-mode` was refused again ("disable-model-invocation").
-
-Merge proof on f621369 (s3), three rounds in a row through the quiet runner, headless Edge. All 24 `q:` lines read `exit=0`: build, check:leader-drawer (218 ok, 0 FAIL each round), check:band-chart-room (93 ok), check:gig-corners, check:stage (143 ok), check:phone-layout, check:portable, check:one-copy. Merge seam, int's own new checks once each: check:song-paste `exit=0`, check:unsaved-edit-guard `exit=0`. Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer_20261130-150050\tool-logs\*-m{1,2,3}-*.log`, `*-seam-*.log`. Before the merge, the same eight gates were green three times on 59ec553 (`*-s3*.log`). `pstack:poteto-mode` was refused again in s3 (only the user can start it).
-
-Why the first attempt stopped (exit 7, G1-goal-impossible): its goal judge found that Impeccable never ran (the path jail blocked the shared copy at `C:\Users\guard\cooks\tools\impeccable-4.11.1`) and that the report was not at `C:\Users\order\cooks\reports\`. The retry copied the checksum-verified tool into the worktree's git-excluded `.agent/` (inside the jail, as the brief's setup intends) and ran it from there. `C:\Users\order` does not exist on this laptop and is outside the path jail, so the report copy is at `C:\Users\guard\cooks\reports\REPORT-leader-drawer.md`, the reports folder the jail allows.
-
-## Fail before, pass after (check:leader-drawer, by case)
-
-Red on 660b874 (post-revert head, `src/` untouched, only the check and its package.json line added), exit 1, 14 FAIL:
-
-```
-FAIL at 360x740 (DPR 2), Scroll off: the bar has a "Stage controls" handle (null)
-FAIL at 360x740 (DPR 2), Scroll on: the bar has a "Stage controls" handle (null)
-FAIL at 360: after Next moves the band the drawer is still closed
-FAIL at 390x844 (DPR 3), Scroll off: the bar has a "Stage controls" handle (null)
-FAIL at 390x844 (DPR 3), Scroll on: the bar has a "Stage controls" handle (null)
-FAIL at 390: after Next moves the band the drawer is still closed
-FAIL at 412x915 (DPR 3), Scroll off: the bar has a "Stage controls" handle (null)
-FAIL at 412x915 (DPR 3), Scroll on: the bar has a "Stage controls" handle (null)
-FAIL at 412: after Next moves the band the drawer is still closed
-FAIL at 430x932 (DPR 2), Scroll off: the bar has a "Stage controls" handle (null)
-FAIL at 430x932 (DPR 2), Scroll on: the bar has a "Stage controls" handle (null)
-FAIL at 430: after Next moves the band the drawer is still closed
-FAIL the leader's bar has the Stage controls handle
-FAIL and Ann's phone now has the Stage controls handle, closed
-check:leader-drawer: 14 FAIL
-```
-
-On the same head `check:band-chart-room` exits 0 (chart 76.2/79.1/80.8/81.1%, bar 81 px against 81 px base), so the closed room case passed before the drawer and still passes after.
-
-Green on this branch, per width (from the check's own numbers line):
-
-```
-at 360x740 (DPR 2), Scroll off: viewport h 740, chart 76.2% closed, drawer h 153 open (20.7%), bar [0,659,360,740], handle [148,611,212,655], text pair [12,595,132,651], speed pair none
-at 360x740 (DPR 2), Scroll on: viewport h 740, chart 76.2% closed, drawer h 153 open (20.7%), bar [0,659,360,740], handle [148,611,212,655], text pair [12,595,132,651], speed pair [228,595,348,651]
-at 390x844 (DPR 3), Scroll off: viewport h 844, chart 79.1% closed, drawer h 153 open (18.1%), bar [0,763,390,844], handle [163,715,227,759], text pair [12,699,132,755], speed pair none
-at 390x844 (DPR 3), Scroll on: viewport h 844, chart 79.1% closed, drawer h 153 open (18.1%), bar [0,763,390,844], handle [163,715,227,759], text pair [12,699,132,755], speed pair [258,699,378,755]
-at 412x915 (DPR 3), Scroll off: viewport h 915, chart 80.8% closed, drawer h 153 open (16.7%), bar [0,834,412,915], handle [174,786,238,830], text pair [12,770,132,826], speed pair none
-at 412x915 (DPR 3), Scroll on: viewport h 915, chart 80.8% closed, drawer h 153 open (16.7%), bar [0,834,412,915], handle [174,786,238,830], text pair [12,770,132,826], speed pair [280,770,400,826]
-at 430x932 (DPR 2), Scroll off: viewport h 932, chart 81.1% closed, drawer h 153 open (16.4%), bar [0,851,430,932], handle [183,803,247,847], text pair [12,787,132,843], speed pair none
-at 430x932 (DPR 2), Scroll on: viewport h 932, chart 81.1% closed, drawer h 153 open (16.4%), bar [0,851,430,932], handle [183,803,247,847], text pair [12,787,132,843], speed pair [298,787,418,843]
-```
-
-Per width, Scroll off and Scroll on, each `ok`: handle present and named "Stage controls"; starts closed and never opens by itself (also after Next moves the band); chart ≥ 70%; handle within 8 px of the bar's centre; handle 0–16 px above the bar and over the Scroll pill; handle ≥ 44x44; handle between the pairs; each pair 0–16 px above the bar; nothing jumps while closed; tap opens; drawer ≤ 40%; drawer rises from the bar and the bar does not move; pairs stay on the bar; handle still there open; all 15 controls reachable; tap closes; closed again, everything back in place; swipe up opens; swipe down closes.
-
-Ops at 390x844 with Sam following, each `ok`: a tap on Count in sends nothing and says "Hold to move the band"; while that note shows, the drawer, its controls and the bar stay put; the note shows above the drawer; hold Count in → `countIn` 100 bpm in 4, Sam applies it; hold + → `tempo` 101, Sam applies it, the drawer reads 101; hold − → `tempo` 100; hold chip 4 → `section` 3, Sam applies it; Undo shows above the drawer; Undo → `undo` with that move's opId, Sam applies it; hold Stop → `stop`, Sam applies it; Order lists the three songs; with Order open the drawer is still ≤ 40%; ▼ then Done → `reorder` [s_room, s_last, s_next], Sam applies it; Done goes back to the controls; Lock → only Count in, Stop, Hold to unlock; handle still there locked and open; locked, tap closes and the handle stays; locked, swipe up reopens it still locked; locked hold Count in → `countIn` reaches Sam; locked hold Stop → `stop`; a tap on Hold to unlock does not unlock, with no Undo shown; a hold unlocks; ••• → Change backup → Sam → `setBackup` sam, Sam applies it; ••• → Hand off → hold Mike → `handOff` mike, Sam applies it; Escape closes the drawer; a phone that isn't leading has no handle; the admin's ••• hold on Take the lead → `takeOver`, Ann leads, and Ann's phone then has the handle, closed. `lock` is not a gig op (it is this phone's own state, as in C22), so it is proved by what the locked drawer shows and still sends.
-
-Impeccable polish cases (escalated retry), red on 1b4f70b, exit 1, 3 FAIL, every other case `ok`:
-
-```
-FAIL the landing chip's countdown is a full tint, not a stripe along its edge ("content: \"\"; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; ...")
-FAIL the Order list's up and down buttons draw an icon, not a glyph (["▲","▼","▲","▼","▲","▼"])
-FAIL the drawer's ••• draws an icon, not a glyph ({"svg":false,"text":"•••"})
-check:leader-drawer: 3 FAIL
-```
-
-Green on 2e53a67, exit 0, 218 ok, 0 FAIL: `ok the landing chip's countdown is a full tint ... (inset: 0; z-index: -1; background: color-mix(in srgb, var(--on-accent) 22%, transparent) ...)`, `ok the Order list's up and down buttons draw an icon, not a glyph ([])`, `ok the drawer's ••• draws an icon, not a glyph ({"svg":true,"text":""})`. The per-width numbers are the same as above.
-
-Two real bugs the check caught on the way, both fixed in the code, with no check loosened:
-1. The unlock hold was cancelled: a landing chip leaving the bar shrank it, the drawer above moved, and the held button slid out from under the pointer (pointerleave). Fix: while the drawer is open, the chip, Undo and note float above the drawer, not on the bar. A new case guards it ("while the note shows, the drawer, its controls and the bar stay put").
-2. A locked drawer showed Undo after a Stop. Fix: no Undo while locked, as C22 had it.
-
-## Proof
-
-Escalated retry: three clean rounds in a row on 2e53a67 (the last code change), one check at a time, through the quiet runner, `CHROME` = headless Edge (logs in `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer-s2_20261130-060256\tool-logs\*-s2r{1,2,3}-*.log`). Each log has 0 FAIL lines and the check's own "passed" line:
-
-| step | round 1 | round 2 | round 3 |
-|---|---|---|---|
-| `npm run build` | exit=0 | exit=0 | exit=0 |
-| `check:leader-drawer` (218 ok, 0 FAIL) | exit=0 | exit=0 | exit=0 |
-| `check:band-chart-room` | exit=0 | exit=0 | exit=0 |
-| `check:gig-corners` | exit=0 | exit=0 | exit=0 |
-| `check:stage` | exit=0 | exit=0 | exit=0 |
-| `check:phone-layout` | exit=0 | exit=0 | exit=0 |
-| `check:portable` | exit=0 | exit=0 | exit=0 |
-| `check:one-copy` | exit=0 | exit=0 | exit=0 |
-
-First attempt, on 8da764b, same three rounds (logs in `C:\Users\guard\cooks\runs\My-Lead-Sheet_leader-drawer_20261130-050052\tool-logs\r{1,2,3}-*.log`):
-
-| step | round 1 | round 2 | round 3 |
-|---|---|---|---|
-| `npm run build` | exit=0 | exit=0 | exit=0 |
-| `check:leader-drawer` (215 ok, 0 FAIL) | exit=0 | exit=0 | exit=0 |
-| `check:band-chart-room` | exit=0 | exit=0 | exit=0 |
-| `check:gig-corners` | exit=0 | exit=0 | exit=0 |
-| `check:stage` | exit=0 | exit=0 | exit=0 |
-| `check:phone-layout` | exit=0 | exit=0 | exit=0 |
-| `check:portable` | exit=0 | exit=0 | exit=0 |
-| `check:one-copy` | exit=0 | exit=0 | exit=0 |
-
-`check:stage-selectors` exit 0 too (no `data-stage="section"` rendered). Before the commit, round 0 had `check:portable` at exit 1: two `src/stage.css` comments named the owner. They name the cook now, and it exits 0. There is no `lint` script in package.json.
-
-Screenshots, 360x740 DPR 2, Scroll off, made by the check with `LEADER_DRAWER_SHOTS` (remade on 2e53a67 and looked at in the retry): `C:\Users\guard\cooks\reports\leader-drawer-shots\leader-drawer-360-{stage,day}-{closed,open}.png` (stage = the dark look, day = the light look).
-
-## Impeccable
-
-Ran in the escalated retry, **after** the drawer was built (the first attempt could not run it), so the order was build, then critique, then polish, not critique first.
-
-Setup: the first attempt was blocked running `C:\Users\guard\cooks\tools\impeccable-4.11.1` from outside the worktree. The retry copied that tree into the worktree's `.agent/tools/` (the engine's sha256 `f6606bbf…27ff47` matches `engine-checksums.txt`), with `IMPECCABLE_HOME` in `.agent/home`, `DO_NOT_TRACK=1` (`telemetry: off`), and then ran `impeccable install --project --providers=antigravity --no-hooks -y`. That wrote `.agent/skills/impeccable/` (SKILL.md, reference/, `scripts\impeccable.cmd`). The install downloaded the skill files and engine 0.1.32 from the project's public release channel. That was the only network use. After that every call went through `.agent\skills\impeccable\scripts\impeccable.cmd`. `.agent/` ignores itself with its own `.gitignore` (`*`). PRODUCT.md and DESIGN.md were written at the worktree root, then moved into the self-ignored `.agent/` (the shared `info/exclude` lives in the main checkout's `.git`, outside the path jail), so plain `git status --porcelain` prints nothing. No live mode, generate, URL scan, image generation or hooks.
-
-Steps:
-1. `impeccable.cmd context`: no PRODUCT.md, incumbent visual system, manual detector required.
-2. Init: wrote PRODUCT.md (Platform web, phone-first, Operate surface). The brief says no questions, and this runner has no question tool, so every fact is marked inferred from the brief and the repo.
-3. Document: wrote DESIGN.md from `src/styles.css` tokens (stage and day), `stage.css` and `gig-corners.css`. Its descriptive words are the cook's own.
-4. Read `reference/craft-floor.md` and `reference/mode-operate.md` before the UI edits.
-5. Critique, from the 360 px screenshots and the floor:
-   - The closed state is quiet: a 40x22 chevron pill between A−/A+ and the bar.
-   - Open, the drawer is three compact rows and 20.7% of the screen.
-   - Two floor refusals applied. "Unicode glyphs standing in for an icon system" covered the drawer's `•••` and the Order list's `▲ ▼`. The detector's side-tab covered the chip.
-6. Detect, before: `impeccable.cmd detect src/stage-bar.tsx src/stage.css src/gig-corners.css` exited 2 with 1 finding: `stage.css line 81: [side-tab] .stage-chip::after — absolute 3px pseudo-element stripe (bottom: 0)`.
-7. Polish (2e53a67): the landing countdown is now a tint over the whole pill, behind its words, with the same timing. `•••` and the up/down arrows are drawn SVGs in the handle's stroke. The handle reuses the same chevron.
-8. Detect, after: the same files exited 0 with 0 findings, and `detect --changed` also exited 0. The detector ran regex-only on .tsx/.css. Its element rules (contrast, tiny text) need a parsed page, and a URL scan is outside the brief, so contrast rests on the theme tokens, which the app's other checks already hold.
-
-The hand critique from the first attempt, against Brian's standing UI rules (`GROOVIST-UI-RULES.md`), still holds:
-- Rule 1, icons over words: Order, Lock and ••• are drawn icons with names (Edit order, Stage lock, More gig controls). Count in, Stop and Hold to unlock stay words, since they have no universal icon.
-- Rule 3, no dead controls: Count in hides when no tempo is known, in place of C22's greyed button. The Order list's up arrow on the first song and down arrow on the last are still disabled, as in C22 (leftover, P3).
-- Rule 6, 44 px targets with spacing: all drawer targets measured ≥ 44 px by the check, with 6 px gaps.
-- Rule 11, meta format: "100 bpm".
-- Rule 12, gold only for the active element: the current section chip, Done, the pressed Order or ••• icon, and the current backup.
-- Theme tokens only, light and dark: the check fails on any hex, rgb() or hsl() in `src/stage.css`. The screenshots show the stage and day looks.
-
-## Leftover risk (P3)
-
-- The slim bar's Prev and Next stay plain taps when locked. Lock covers the drawer, as the brief scopes it. The bar is the revert's, kept as is.
-- With the drawer closed, a note or landing chip still grows the bar and lifts the handle and pairs with it, as on the post-revert head. "Does not jump when the drawer stays closed" is measured with no note showing.
-- Lock and unlock are this phone's own state (`setLocked`), as in C22 (da2ce97 `InGig`). `gig-state.ts` has no lock op, and the brief forbids new ops, so the brief's "lock … still fire through `send()` / `apply()`" is met as C22 had it: Lock is a tap, unlock is a 0.5 s hold, and the check proves the locked drawer (Count in, Stop and Hold to unlock only, with countIn and stop still sent) and the hold back. The other nine ops are each seen going out through `send()` and landing on Sam's phone.
-- Swipe is on the handle only, not anywhere on the drawer.
-- Escape is document-wide (`useEscape`), so an Escape meant for a sheet over the gig also closes the drawer.
-- The Order list's disabled up and down arrows at its ends (rule 3, carried from C22).
-- Impeccable's detector ran regex-only on the owned .tsx/.css; its page-level rules (contrast, tiny text) did not run, since a URL scan is outside the brief.
-- PRODUCT.md and DESIGN.md live in `.agent/` (git-ignored by its own `.gitignore`), not at the root. Impeccable looks for them at the root, so a later Impeccable run here should copy them out first.
-- The landing countdown tint (22% `--on-accent` over the accent) was looked at after the polish (s2 resume, temporary uncommitted shots: `leader-drawer-shots/TEMP-chip-stage.png`, `TEMP-chip-day.png`). The filled part is plainly darker than the unfilled gold in both looks, and the words stay readable. It is not a 3:1 boundary, but the words ("On 4") carry the meaning and the tint is an extra cue, so it stays at 22%.
-- Headless Edge (`CHROME` = msedge.exe) stands in for a phone. Touch is real CDP touch input, but there is no real device check.
-
-## Skills
-
-`pstack:poteto-mode` did not load, in the first attempt or the escalated retry: the Skill tool refuses it ("disable-model-invocation", only the user can start it). Both worked the brief without it. No other pstack skill loaded. The Impeccable skill ran through its CLI, not the Skill tool.
-
----
-
-## HANDOFF
-GOAL: An unsaved chart or title edit is not silently thrown away. A reload brings the edit back, or the player is honestly warned. Two tabs editing the same song cannot silently overwrite each other.
-DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/unsaved-edit-guard` off `origin/mls-int-20261113` (5138f31). Autosave of the open song's Edit form to `leadSheetsEditDraft.<song id>[.<account id>]` on this phone, per account like `leadSheetsSongDraft` (pattern only; `src/song-version.ts` untouched). After a reload or leaving the song, the song page shows "You have changes to this song that you haven't saved." with Keep editing and Discard changes, and More > Edit opens on the kept change too. Cancel / Escape / Discard throw it away; Save drops it. No draft is kept when the form matches the saved song, or when the chart is only spaces. Two tabs: Save compares the library's stored song with the one the edit began from; if another tab saved since, it says "This song changed since you opened it hereΓÇª" and waits for Replace with mine. A tab whose stored change another tab wrote leaves it alone and says the song is open in another tab; an account change while Edit is open never writes the edit under the new owner's key (d78db00); while a change is not kept, `beforeunload` asks first (second guard only).
-REJECTED: redoing `p3-save-on-exit` (version dialog untouched); a new cloud sync; merging two charts; `beforeunload` as the main guard; reading the account mark a second way inside the editor (App passes `owner` on its existing line instead).
-DONE MEANS: met. Against the base `src/`, B4 (1, 2, 5, 6, 7) fails on silent loss and B5 (3a, 3b) on a silent overwrite; on this head all 9 cases pass. No false warn (4) passes on both. `npm run build`, `check:unsaved-edit-guard`, `check:portable` and `check:one-copy` exit 0 three runs in a row; `check:song-paste`, `check:new-song`, `check:save-model`, `check:privacy` and `check:storage` exit 0. No lint script. VERIFY.md line 1 is `VERDICT: PASS` from a fresh Opus judge (pass 2, after d78db00 fixed pass 1's one P2: an account's edit copied to the signed-out key on an account change with Edit open). The only test edit after commit 1 is de946a3, authorized by the CoS ruling on cases 5 and 6 (DECISIONS.md).
-SOURCE: DataMuse report `mls-battery-chaos-datamuse-2026-11-29.md` (B4, B5, A9), Nov 29 2026; Terry t827u; `src/song-editor.tsx`; `src/song-version.ts` (pattern only); CoS ruling 2026-11-29 (`state/brief-unsaved-edit-guard-resume.md`).
-NEEDS TERRY: none. For the CoS, not blocking: QUESTIONS.md asks to keep `src/data-kinds.ts` (one entry; `check:privacy` exits 1 without it), the one file outside the brief's owned list. The note's style moved into `src/song-editor.tsx` (4866b3f), so `src/song-editor.css` is unchanged.
-STATUS: Done on `cook/unsaved-edit-guard`, committed, not pushed. This session's goal forbids a push, so the resume brief's push and PR steps are left to the runner. The two judges ran as headless `claude -p --model claude-opus-5-5` sessions with read-only tools.
-
-## unsaved-edit-guard: commits and results (Nov 29 2026)
-
-1. `16a32b2` check:unsaved-edit-guard, tests only, plus its one package.json line. Red on the head 5138f31: 7 of 9 FAIL
-   (1, 2, 3a, 3b, 5, 6, 7: after a reload with no Save there is no word and the change is gone; 3a: tab B's Save wins
-   over tab A's with no word). 4 (no false warn) and 8 (no page errors) pass on the head, as they should.
-   Log: `C:\Users\guard\cooks\reports\unsaved-edit-guard-red-on-head.log`.
-2. `d3943e2` the fix: `src/editor-draft.ts` (new), `src/song-editor.tsx`, `src/song-editor.css`, `src/storage.ts`
-   (key helper; Delete also removes it), `src/data-kinds.ts` (one entry: check:privacy requires every stored key to be
-   described, and the privacy page should say chart text is kept), `src/App.tsx` (`owner={owner}` added on the existing
-   SongEditors line; still 488 lines).
-3. `1b6f30f` QUESTIONS.md (then open) and this report: parked on the case 5/6 test bug.
-4. `de946a3` the CoS-authorized test edit: cases 5 and 6 replace "Paper boats are drifting down the river" (a line
-   case 3a leaves in place), and each chart fill there asserts the box holds the new words. No other line changed.
-5. `4106fee` QUESTIONS.md stamped ANSWERED, DECISIONS.md entry.
-6. `76540b8` VERIFY.md (self-check) and this report.
-7. `d78db00` judge pass 1's P2: `useKeptEdit` pins the key it opened for, so an account change with Edit open never
-   writes the edit under the new owner's key. Scratch Chrome probe in `.verify-logs/ueg/probe/` (not committed).
-8. `f3dde5e`, `4068325`, `de0291a` VERIFY.md (`VERDICT: PASS`, judge pass 2, the bite proof by revert) and this report.
-9. `4866b3f` the note's style moves from `src/song-editor.css` into `src/song-editor.tsx` (owned), same values; the
-   stylesheet is back to the base. Three green rounds after it.
-10. The last commit: QUESTIONS.md, VERIFY.md and this report, HANDOFF in its body.
-
-After d78db00: three more rounds of build, `check:unsaved-edit-guard` (9 ok), `check:portable`, `check:one-copy`, every
-one exit 0; `check:song-paste`, `check:new-song`, `check:save-model`, `check:privacy`, `check:storage` exit 0.
-
-Resume results at 4106fee (src unchanged since d3943e2): three rounds of build, `check:unsaved-edit-guard` (9 ok),
-`check:portable`, `check:one-copy`, every one exit 0. Bite proof: base `src/` with the edited test gives 7 FAIL
-(1, 2, 3a, 3b, 5, 6, 7), exit 1; 5 fails on `signed in: the change is kept` and 6 on `a kept change shows the note`.
-`check:song-paste` 80 ok, `check:new-song` 36 ok, `check:save-model` and `check:privacy` exit 0. Logs: `.verify-logs/ueg/`.
-
-The earlier state, kept as the record:
-
-At d3943e2 on this laptop (Edge via `CHROME`): `npm run build` 0, `check:portable` 0, `check:one-copy` 0,
-`check:privacy` 0 (61 keys), `check:file-urls` 0, `check:song-paste` 0 (80 ok), `check:save-model` 0,
-`check:storage` 0, `check:new-song` 0 (36 ok), `check:song-start` 0 (11 ok). No lint script.
-`check:unsaved-edit-guard` exits 1: 7 of 9 ok, 5 and 6 FAIL for the test bug described in QUESTIONS.md. A temporary
-copy with only the three `.replace` targets changed passed 9 of 9 (exit 0) and was deleted.
-Not done yet, waiting on the ruling: three green runs in a row and VERIFY.md self-check.
-The p3 version dialog is unchanged: no edit to `src/song-version.ts`, `src/version-exit.tsx` or `src/teach.tsx`.
-The pstack poteto-mode skill could not be loaded (it allows user invocation only), so this session followed the brief directly.
-
-### Escalated retry, Nov 29 2026 (after cook exit 7, G1-goal-impossible)
-
-The retry found the work done and committed at ff8c4b4, so it did not rebuild anything. The first attempt's transcript
-confirms the cause of exit 7. Every goal-hook refusal named condition (4): `src/data-kinds.ts` is outside the owned list
-and has no ruling. It is required anyway:
-- With the base `src/data-kinds.ts` and everything else at HEAD, `check:privacy` exits 1:
-  `FAIL stored key "leadSheetsEditDraft" is described in src/data-kinds.ts`. With the one entry restored, it exits 0.
-- The brief allows a new draft key in `src/storage.ts`, and says the existing checks must still pass.
-- The repo's privacy rule says every stored key is described there, and the privacy page shows that text to the player.
-- Hiding the key from the scan, or filing chart text under another key's description, would make the privacy page wrong.
-
-So the entry stays, and the QUESTIONS.md item is for information only. The one test edit after commit 1 (de946a3) only
-changes the lyric line it edits and adds three stricter asserts, as the CoS ruling in DECISIONS.md allows.
-
-The retry re-ran everything at ff8c4b4 (logs in `.verify-logs/ueg3/`):
-- Three rounds of `npm run build`, `check:unsaved-edit-guard` (9 ok), `check:portable` and `check:one-copy`. Every run exited 0.
-- Bite proof, with base `src/` and this head's check: exit 1. Cases 1, 2, 3a, 3b, 5, 6 and 7 FAIL. Cases 4 (no false warn)
-  and 8 pass. `src/` was then restored from HEAD.
-- `check:song-paste`, `check:save-model`, `check:new-song`, `check:privacy` and `check:storage`: each exited 0.
-- There is no diff in `src/version-exit.tsx`, `src/teach.tsx` or `src/song-version.ts`. `src/App.tsx` is 488 lines. There
-  is no lint script.
-
-## HANDOFF
-GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
-DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.
-REJECTED: a new setlist screen; changes to Show code, Live Next/Prev or band setlists (no shared handle is involved and no case there went red); removing the keyboard path; treating a mouse drag as a stand-in for a finger (each has its own case); telling testers to hold still.
-DONE MEANS: met. B45 (mouse drag) fails on the head because the move cancels the press (`lifted=false after 45 ms`), and passes on this head. B46 (finger, 360 and 390 px), B47 (tap or click) and B48 (ArrowDown then ArrowUp) pass on both. Each goes red on a mutation that drops its behavior. The order survives a reload in B45, B46 and B48. `npm run build`, `check:setlist-builder`, `check:portable` and `check:one-copy` exit 0 three runs in a row. There is no lint script. VERIFY.md has no open P0 to P2.
-SOURCE: DataMuse report `/workspace/switchboard-ops/relay/mls-battery-chaos-datamuse-2026-11-29.md` (C6, D1, earlier B5), board `m_mx1letfwa4f082a6f4`, Nov 29 2026; `src/setlist-builder.tsx`, `src/setlist-builder-model.ts`.
-NEEDS TERRY: none. Terry t827u (Nov 29 2026 1:59 AM ET) pre-approved fixing what DataMuse finds.
-STATUS: Done on `cook/setlist-reorder-drag`, committed, not pushed (the runner pushes `cook/*`).
-
-## Commits
-
-1. `356131f` check:setlist-builder: B45-B48 mouse drag, held finger, tap, arrow keys (tests only). 309 lines added, 0 removed. No file under `scripts/` changed after it.
-2. `8a7c8a5` setlist builder: a mouse that moves 10 px lifts the row instead of cancelling the press (`src/setlist-builder-model.ts`, `src/setlist-builder.tsx`, one `cursor: grabbing` line in `src/setlist-builder.css`).
-3. `4c29e3f` VERIFY.md and this REPORT.md. This commit replaced both files whole, which dropped the earlier cooks' text.
-4. The last commit puts that earlier text back under this cook's section (VERIFY.md is a shared log, see cc76c02), so
-   both files only gain lines. The HANDOFF is in its body.
-
-## The cases (all in `check:setlist-builder`; no new `check:*` name)
-
-All run in real headless Google Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`; this laptop's `CHROME`
-pointed at Edge, so the runs set it to Chrome). The phone is signed out (after B13). The songs are the check's made-up
-songs. Each expected order is worked out in the check (`expectMove`), not read from the app.
-
-- **B45 a mouse drag moves the song and keeps it.** 1280 x 800, touch emulation off, CDP mouse events. A pointerdown watcher
-  asserts every press was `mouse`. Press the handle, move 17 px or more on the first step (checked to be 10 px or more),
-  and assert the row is lifted at once, under 500 ms. Then drop it below the third row. Then a drag on the row's song
-  words, last song to the top. Then Escape mid-drag: the builder stays open, no row stays lifted, and a later button-up
-  move lifts nothing. Each step checks the screen and the stored `songRefs`. No fetch during the reorder. After a reload
-  the order is the same on the Setlists screen and through the real reader. Song ids are unchanged.
-- **B46 a held finger drags the song at 360 and 390 px and keeps it.** 360 x 800 and 390 x 844, touch emulation on, CDP touch
-  events, press on the handle. Asserts a still 650 ms hold lifts the row before any move, then the drag to the top. It
-  checks the stored order and that every press was `touch`. No fetch, and the order holds after a reload, at each width.
-- **B47 a short tap or click moves nothing.** At 1280 px: a mouse click on the handle, a click on the row, and a click that
-  wobbles 3 px. At 360 px: a finger tap on the handle and one on the row. After each, a wait past the hold time, then:
-  nothing lifted, the screen and the stored order unchanged, and the same after a reload.
-- **B48 arrow keys on the handle move the song both ways and keep it.** Real `Input.dispatchKeyEvent` ArrowDown on handle 0,
-  stored, focus follows the moved song, reload. Then ArrowUp on handle 2, stored, focus follows, reload.
-- **B1 to B44 kept**, including B3 hold and drag, B4 a swipe is not a drag, B5 keyboard and cancel, B26 a long drag scrolls
-  the list, and B28 a sync in the middle of a drag moves nothing.
-
-## Fail before, pass after
-
-| case | f7a4716 code + 356131f cases | 8a7c8a5 |
-| --- | --- | --- |
-| B45 a mouse drag moves the song and keeps it | FAIL: `a mouse press on the handle that moves 10 px lifts the row at once, not after a 500 ms hold (lifted=false after 45 ms)` | ok |
-| B46 a held finger drags the song at 360 and 390 px and keeps it | ok (pin) | ok |
-| B47 a short tap or click moves nothing | ok (pin) | ok |
-| B48 arrow keys on the handle move the song both ways and keep it | ok (pin) | ok |
-| B1 to B44 (44 cases) | ok | ok |
-
-Totals: head 47 ok, 1 FAIL, exit 1. This head: 48 ok, exit 0. The pins and their red mutations are in VERIFY.md (M1 to M5).
-
-## Checks
-
-Three runs in a row on 8a7c8a5 (`/tmp/mut/green3.sh`, one after another, one Chrome at a time):
-
-| run | `npm run build` | `check:setlist-builder` | `check:portable` | `check:one-copy` |
-| --- | --- | --- | --- | --- |
-| 1 | exit 0 | exit 0, 48 ok, 0 FAIL | exit 0 | exit 0 |
-| 2 | exit 0 | exit 0, 48 ok, 0 FAIL | exit 0 | exit 0 |
-| 3 | exit 0 | exit 0, 48 ok, 0 FAIL | exit 0 | exit 0 |
-
-There is no `lint` script in package.json.
-
-Not run: the full `npm run verify` (every `check:*`). The brief names four checks, and the auth-family checks need the
-flock this Windows laptop does not have. The builder is only mounted from `src/library-lists.tsx`. Two other checks
-open it to tap Show code, and both were run once on this head: `check:setlist-code` exit 0 (11 ok), and `check:join-links` exit 0 (14 ok).
-
-## Leftover risk
-
-- P3: a mouse pressed within 10 px of the window edge and let go outside the window, before any lift, sends the page no
-  `pointerup`. The hold timer then lifts the row with the button up, until the next click or Escape. The head behaves
-  the same way: its hold was its only path. Not fixed, because the cases are frozen after commit 1 and the fix would
-  ship untested.
-- Pen input keeps the finger rule (a 500 ms hold). No case uses a pen, and DataMuse reported none.
-- On a laptop with a touch screen, a finger still needs the hold. A mouse on the same laptop drags at once.
-- The checks ran on Windows 11 with Google Chrome headless, not on the Linux `/usr/bin/google-chrome` default.
-
-## pstack skills
-
-`/pstack:poteto-mode` was asked for first. The Skill tool refused it ("disable-model-invocation: ask the user to run it"),
-so the session ran without it. No other pstack skill was loaded.
-GOAL: When a pasted sheet leaves out a title line above the first section and the Title field is empty, that line becomes the Title. "Paste a sheet" never silently does nothing when the clipboard is blocked: it opens a visible paste box the player can paste into, or shows a clear message.
-DECIDED: Opus 5.5 (`claude-opus-5-5`, effort high), branch `cook/paste-title-fallback` off `origin/mls-int-20261113` (f7a4716). Terry's title rule (card t829s3741): the title comes from the sheet itself, stays blank if there is none, stays editable, and never overwrites a typed title. The fallback is the first left-out line of words above the first section, trimmed. It counts only when written as a title: each word of four letters or more starts with a capital or a digit, no colon, no comma or full stop at the end, any length. A chord row or a section label starts the chart, so it is never that line. The clipboard fallback makes the chart box itself the paste place. It is scrolled on screen, holds the cursor, gets an accent border and a 2 px accent ring that replaces the browser's focus ring (escalated retry: the focus ring hid the border, so the screen did not change), and is described by the words "Paste your sheet into the box. The app could not read what you copied. Press Ctrl+V, or touch and hold the box." A paste there is taken as the sheet: cleaned, with its facts filling the fields, after any chart the box holds.
-REJECTED: loosening `titleShaped` as the only fix (it stays as it was and still guards `rejoin`); taking the left-out line with no title-case test (mutation M1: "Lantern road is winding slow" over a chord row becomes a title, which breaks R8); a title from a sung line, a chord row or a section label; overwriting a typed title; any change to the import file-name or ChordPro `{title:}` / `Title:` paths; Fable; a second, separate paste textarea (`check:new-song` 2b, a file this cook does not own, needs the cursor in the Chart box after a refused clipboard).
-DONE MEANS: met (resume, Nov 30 2026; proven again 3:55 AM ET in a fresh s2 session: 3 more green rounds and the 5-FAIL red on the base, see VERIFY.md top). After merging origin/mls-int-20261113 (660b874) at 3d06e03, build, `check:song-paste` (86 ok), `check:new-song` (36 ok), `check:song-import` (61 ok; perf 1 237.06 KB, perf 2 1902/1987/1990 ms), `check:portable` and `check:one-copy` exit 0 three runs in a row. This head's `check:song-paste` against the base reader and editor exits 1, with exactly R18, R18s, R19s, R20s and R21s failing for the brief's reasons. Pass 2 (Nov 29) follows. R18, R18s, R19s and R20s fail on f7a4716 for the brief's reason and pass at 57430c9. The R8 and R11s no-title forms, R12s and R19 stay green. A typed title is never overwritten (R19s, R12s). A refused or empty clipboard gives the marked paste place (R20s), and a real screenshot shows the accent ring round the box (R21s, red at cb75946 with 0 accent pixels, green at 1d17bf5). Three runs in a row at 1d17bf5: build, `check:portable`, `check:one-copy`, `check:song-paste` (86 ok), `check:new-song` and `check:song-start` exit 0 every time. `check:song-import` exits 1 every time, on perf 2 only (100 files within 5 s at 4x CPU slowdown: 11738, 6874 and 8095 ms). Perf 1 is ok at 242.30 KB. The unchanged base fails perf 2 on this laptop too: 7248 ms in the escalated retry (7386, 8554 and 6735 ms in pass 1). `readPaste` costs about 75 ms of it at 4x. VERIFY.md has no open P0-P2. There is no lint script.
-SOURCE: DataMuse real-paste rerun m_mx1wewomcafbffcdec, 8:48-8:52 AM ET Nov 29 2026 (C7 Major; "Paste a sheet" did nothing twice); Terry title card t829s3741; `src/song-paste.ts` `headerFacts`, `titleCased`, `titleShaped`; `src/song-editor.tsx` `paste()`, chart box `onPaste`, `initialEditor`.
-NEEDS TERRY: none. Resume note (Nov 30): on the merged head, perf 2 passes on this laptop, and perf 1 has room again because the integration side made the main script smaller (237.06 KB). The pass-2 notes below are kept as history. Pass 2 said: needs the runner: `check:song-import` perf 2 should run on the CI box or a faster machine, because this laptop fails it at base too. Perf 1 (main script size) has about 1 byte left at this head, and the base already uses 14.89 of its 15 KB, so the next cook that grows the main script will trip it. To fit the ring, the touch words lost "and choose Paste" and the waiting box lost its "Paste your sheet here" placeholder; restore them once perf 1 has room. With Google Chrome instead of Edge, perf 2 is still red (7010 ms).
-
-## What changed
-
-- `src/song-paste.ts`
-  - `titleCased` holds the word rule `titleShaped` used. `titleShaped` is now `titleCased` plus at most eight words, so `rejoin`'s title guard is unchanged.
-  - `headerFacts` takes the first text line above the first section as the title when it is `titleCased`, whatever sits under it. Before, it had to be `titleShaped` with a blank line under it.
-  - A `Chords by` line, a `Title:` line and a ChordPro tag still come first.
-- `src/song-editor.tsx`
-  - `pasteNote` is now `waiting`: a count of the times Paste a sheet read nothing, or 0.
-  - While waiting, the chart box shows the words, gets the accent border and a 2 px accent outline in place of the focus ring, and `aria-describedby` points at the words. The placeholder stays the usual one (perf 1 size budget, VERIFY P2-2). An effect focuses the box and centres the words on screen each time.
-  - A paste into the waiting box is taken even when the box holds text. The sheet goes after that text, as the button does. A paste over the whole box still replaces it.
-  - The waiting ends when a paste is taken or the player types a chart.
-  - A start-panel paste with a refused clipboard (`initialPaste` empty) opens in the same waiting state.
-- `scripts/check-song-paste.ts` (259 lines added, none removed): R18 and R19 (unit), and R18s, R19s, R20s and R21s (screen).
-
-## Notes
-
-- `/pstack:poteto-mode`: the Skill tool refused it ("disable-model-invocation"), so the session ran without it.
-- `npm ci` was needed in this worktree, which had no `node_modules`. Install scripts were blocked by npm policy; esbuild and vite still worked.
-- Merge seam: `unsaved-edit-guard` also owns `src/song-editor.tsx`. This branch touches `initialEditor`, the `pasteNote` state (renamed to `waiting`), `set`, `show`, `paste` and the chart textarea.
-- No push, no deploy, no Live.
-
-## Commits
-
-- ab129c8: check:song-paste C7 and clipboard cases (test only)
-- 57430c9: song paste title fallback and Paste a sheet paste place
-- cb75946: REPORT.md and VERIFY.md, pass 1
-- b424ad7: R21s, a screenshot must show the paste place (test only; red at cb75946)
-- 1c6f73b: R21s measure corrected: box on screen, ring band only, thresholds unchanged (test only)
-- 71b4e75: accent ring on the waiting chart box
-- 1d17bf5: main script back within perf 1's size budget
-- this commit: REPORT.md and VERIFY.md, pass 2
-
-## Resume (Opus 5.5, Nov 30 2026, from pushed head 2f157cb)
-
-- No recook. The feature and tests are unchanged. `scripts/check-song-paste.ts`, `src/song-paste.ts` and `src/song-editor.tsx` are byte-for-byte the same as at 2f157cb.
-- 3d06e03 merges origin/mls-int-20261113 (660b874) normally. The only conflicts were REPORT.md and VERIFY.md. They are resolved as this cook's section on top of the shared log, with 0 integration lines dropped (numstat against 660b874: 49/0 and 89/0). The pushed branch had replaced both logs outright, and that is undone here.
-- Merge seams: none of the 3 source and check files changed on the integration side since f7a4716. `git diff --stat origin/mls-int-20261113...HEAD` lists only the 5 owned and report files.
-- Three runs in a row, all exit 0: build, check:song-paste, check:new-song, check:song-import, check:portable, check:one-copy. Logs are in the runner's tool-logs and `.verify-logs/resume/cycle.tsv`. There is no lint script.
-- Red on the base, re-run on this head's check: with the base `src/song-paste.ts` and `src/song-editor.tsx` in a scratch worktree, `check:song-paste` exits 1 with exactly R18, R18s, R19s, R20s and R21s failing, each for the brief's reason. R8, R19, R11s and R12s stay ok (VERIFY.md).
-- `/pstack:poteto-mode`: the Skill tool refused it again ("disable-model-invocation").
-- No push, no deploy, no Live.
-
-## Escalated retry s2 (Opus 5.5, Nov 30 2026 3:16-3:40 AM ET, code head 87200d4)
-
-- Why the last run stopped: it did not get stuck. Its own transcript ends with the goal judge's `goal_status met: true`, but the runner filed it as `G1-goal-impossible` (cook exit 7). That looks like a runner label problem; the runner owner should look at it. No code or test changed in this retry.
-- Red on the base, in this worktree (no scratch tree): with `src/song-paste.ts` and `src/song-editor.tsx` restored from origin/mls-int-20261113, this head's `check:song-paste` gave exit=1, 81 ok, 5 FAIL: R18 (`the title ({"keyRoot":"G","keyMode":"major"})`), R18s (`the Title field holds the title line`), R19s (`with the network off the Title field holds the title line`), R20s (`the chart box is marked as the place to paste`), R21s (`0 accent pixels on an edge of 2408`). R8, R19, R11s and R12s stayed ok. After the restore, porcelain was empty and `git diff --quiet HEAD` gave exit 0.
-- Three rounds in a row at 87200d4, all 18 runs exit=0: build, check:song-paste (86 ok, 0 FAIL; R8 R11s R12s R18 R18s R19 R19s R20s R21s ok each round), check:new-song (36 ok), check:song-import (61 ok; perf 1 237.06 KB; perf 2 1894, 1886 and 1802 ms), check:portable, check:one-copy. Logs are in the runner's tool-logs (`r1-*` to `r3-*`, `red-base-song-paste`).
-- No weakened check: `git diff --numstat origin/mls-int-20261113...HEAD -- scripts/ package.json` gives `259 0 scripts/check-song-paste.ts` only. Since the tests-first commit ab129c8 it gives `96 0` (the R21s case, added test-first in the Nov 29 escalated retry). No lint script.
-- `/pstack:poteto-mode`: the Skill tool refused it again ("disable-model-invocation").
-
-## Escalated retry (Opus 5.5, Nov 29 2026)
-
-- The first attempt stopped (cook exit 7) because `check:song-import` perf 2 cannot pass on this laptop. That is still true, and it is red at the base too (see VERIFY pass 2).
-- A 360 px screenshot of the refused-clipboard state showed the words but no visible mark on the box, because the focus ring covered the amber border. Fixed test first (R21s), see VERIFY P2-1.
-- The ring fix pushed the main script 27 bytes over `check:song-import` perf 1's size line. 1d17bf5 trims it back under (VERIFY P2-2). The margin is about 1 byte, because the base already uses 14.89 of the 15 KB.
-- The temporary screenshot scripts (`scripts/tmp-shot-paste.ts`) were deleted straight after each run.
-
----
-
-## HANDOFF
-GOAL: Replace the single-path fixes for Save / draft / sign-out with one formal model that replays every past bug in that area.
-DECIDED: Opus, high (MODEL-RULES.md). Terry yes at 5:26 PM ET Nov 21 (t130s642). Batch-end hardening step 2 of 3. Starts after the check-registry PR merges. Runs in CI as a normal check file.
-REJECTED: another single-path regression check; deleting any R015-R022 check before the model is proven to fail on that check's original bug; Fable unless a step is stuck (call it out in REPORT.md).
-DONE MEANS: a small state model (drafts, Save, Save as, 401 sign-out, offline open, older-build handoff, account named after open) runs as a check; it FAILS on each of the R015-R022 original bugs (pre-fix commits) and PASSES on mls-int; only the R015-R022 checks the model provably covers are retired, the rest stay; REPORT.md starts with this filled HANDOFF and has a table of bug, pre-fix commit, model result.
-SOURCE: REGRESSIONS.md rows R014-R022 in briefs\reports\optim-refs; the Save model code in src; existing check files for the sheet controls and save path.
-NEEDS TERRY: none for this step. One small open question about current behavior is under "Open" below.
-STATUS: Done on cook/model-save-signout, not pushed. `check:save-model` FAILS on all six pre-fix commits (the eight bugs R015-R022). For every bug, that bug's own trace is present at its pre-fix commit and gone at its fix commit. The model PASSES on mls-int: the branch now has mls-int 02b9c87 (PR #137) merged in, and `check:save-model` exits 0 there. 11 Chrome cases are retired from `check:ux-sheet-controls-save` (R015, R016, R018, R019, R020, R022). The 3 cases for R017 and R021 stay. `npm run build` exits 0. There is no lint script. Every number below was re-run in the Nov 28 retry session.
-MODEL: Opus 5.5, high. The first attempt stopped with cook exit 7 (G1-goal-impossible). The automatic step-up retry (Opus 5.5 again) found the work done, so it did not rebuild it. Instead it:
-- merged the new mls-int tip
-- re-ran build, the model on HEAD and all 12 replays
-- audited each retired case against the model (table below)
-- fixed this report
-
-Fable was not used. No exit note from the first attempt was found under briefs, so its reason is inferred: the likely cause is the three brief items below that no session can meet. None of them is a gap in the model.
-DEVIATIONS (the three items this session cannot meet):
-- **The registry PR is not merged.** The check-registry PR (#99) is still OPEN (`gh pr view 99`: state OPEN, mergedAt null, Nov 28). The brief says this step starts after it merges, so this step began before it landed. The check uses the discovery the repo has today: `scripts/check-save-model.ts` plus one `check:save-model` line in package.json, which `verify.sh` and `ci-shard.mjs` pick up. Under #99 every check gets a one-line shim, `scripts/checks/<name>.check.ts`, that holds `import "../check-<name>.ts";`, and the check file stays where it is. This branch already ships that shim, `scripts/checks/save-model.check.ts` (`import "../check-save-model.ts";`), so #99's registry discovers the check as soon as it merges. Run directly, the shim exits 0. #99 has no save-model shim of its own, so the two do not conflict. Whoever merges #99 with this branch should drop the `check:save-model` package.json line, as #99 does for every other check line. That is a merge-seam item: `scripts/migrate-check-lines.mjs` ran on #99's own base and does not know this line. `check-save-model.ts` itself needs no change.
-- **The skill was refused.** The brief opens with `/pstack:poteto-mode`. The Skill tool refused it in both sessions ("disable-model-invocation: ask the user to run it"), so the work ran without it.
-- **No push and no PR.** The escalated-retry instructions and the session goal both say do not push. The PR body is drafted at the end of this report for the push step.
-
-## What the model is
-
-`scripts/check-save-model.ts`, one file of about 480 lines, hand-written, with no new dependency (esbuild and fake-dom already serve check:teach).
-
-- **The model** is a pure function, `next(state)`. It covers:
-  - who owns the song visit: an answered account; the account the signed-in mark names (an offline or slow open); a mark `"1"` from an older build that names no account; or the signed-out player
-  - each owner's stored draft, and the held draft with its refusal and its Save as
-  - the song's versions and which one is picked
-  - a phone that refuses version writes or draft writes
-- **The moves:**
-  - the player's: transpose up and down, Revert, Save ΓåÆ Save asΓÇª, the dialog's Save and Cancel, Save to this version, and picking any version or Default
-  - the server's: /api/me answers with the account, answers 401, or the phone is offline
-  - the phone's: reload, and storage full for versions, full for drafts, or not full
-- **The explorer** runs breadth first from 36 seed phones: mark {none, "1", account} ├ù signed-out draft {none, +2, 0} ├ù account draft {none, +2} ├ù {no versions, one settings-only version}. Within 6 moves it reaches 7,281 model states and 34,789 transitions. It replays every transition on the real code and compares every observable after the move: the key the sheet plays, Save, Revert, the Save as dialog, Couldn't save, both stored drafts (through `loadDraft`), the stored versions (through `loadScrollVersions`), the stored mark, and whether /api/me is still asked. Any difference prints `FAIL <rule> after <move> (mark ΓÇª)` with the shortest move list that reaches it. About 28 s on this laptop.
-- **The real code:** a 20-line probe mounts the real `useAccount`, `useSongVersion` and `SongLine` in fake-dom. The probe is App's song screen cut down to the Save model. Taps go through SongLine's own buttons. Transpose goes through `state.set`, as App's key buttons do. /api/me goes through the real `api()` into a `fetch` the explorer answers. Nothing in src is mocked. The probe copies one line of App glue: before d802ab3, App named the owner as `account?.userId ?? null`; it has taken `useAccount().owner` since. The probe uses `owner` when `useAccount` returns one, so a past commit runs with its own App behavior.
-- **Replaying a past commit:**
-  1. `git archive <commit>` into a gitignored folder of this worktree. package-lock.json is byte-identical at every replayed commit, so this worktree's node_modules are exact.
-  2. Copy `scripts/check-save-model.ts` and `scripts/fake-dom.ts` into its `scripts/`.
-  3. Run it with `node --experimental-strip-types`.
-
-## Bug, pre-fix commit, model result
-
-Each pre-fix commit is the tests-first commit right before that bug's fix in PR #60 / #61 (`refs/pull/60/head`, `refs/pull/61/head`), so its src is the buggy tree. R015, R016 and R017 were fixed together in 65abe1e, so they share a pre-fix commit. "Gone at fix" means that exact trace line is missing from the model's output at the fix commit.
-
-| Bug | Pre-fix commit | Model at pre-fix (exit) | The bug's own trace at pre-fix | Fix commit | Trace at fix |
-|---|---|---|---|---|---|
-| R021 offline open hid the account's draft and wrote to the signed-out entry | 79c19e2 | FAIL (1), 175 FAIL lines (174 traces + summary) | `[mark A, A draft 2] open`: shown should be 2, app has 0. `[mark A] open ΓåÆ up`: signed-out draft should be none, app has 1 | d802ab3 | gone, both |
-| R015 one key for every account's drafts, Revert came back on a full phone | f8a46e3 | FAIL (1), 91 FAIL lines (90 + summary) | `[signed-out 2, A 2] open ΓåÆ full drafts ΓåÆ revert`: signed-out draft should be none, app has 2 (also `ΓåÆ pick 0`) | 65abe1e | gone |
-| R016 the song line kept its own "refused", Couldn't save after Revert | f8a46e3 | (same run) | `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert`: refusal should be false, app has true | 65abe1e | gone |
-| R017 older-build change in a second holder vanished when /api/me named the account | f8a46e3 | (same run) | `[mark 1] open ΓåÆ up ΓåÆ me answers A`: shown should be 1, app has 0 | 65abe1e | gone |
-| R018 Couldn't save stayed after a 401 sign-out with no draft | c206676 | FAIL (1), 28 FAIL lines (27 + summary) | `[mark A] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401`: refusal should be false, app has true | 7186e7c | gone |
-| R019 Save as outlived its draft after a 401 | 2318ba3 | FAIL (1), 26 FAIL lines (25 + summary) | `[mark A, A 2, 1 version] open ΓåÆ save as ΓåÆ me answers 401`: dialog should be false, app has true | 50ef73b | gone |
-| R020 Save as stayed open after a 401 over a different signed-out draft | 417ff13 | FAIL (1), 9 FAIL lines (8 + summary) | `[mark A, signed-out 2, A 2] open ΓåÆ save as ΓåÆ me answers 401`: dialog should be false, app has true | 00e51bc | gone |
-| R022 Save as outlived a 401 on a change made before the account was named | 8fb6b10 | FAIL (1), 8 FAIL lines (7 + summary) | `[mark 1] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401`: dialog should be false, app has true | f1599c6 | gone, and the model PASSES (0) |
-| mls-int | 02b9c87 (merged into this branch's HEAD) | **PASS (0)** | none | | |
-
-The REGRESSIONS.md rows R015-R022 do not name a bad commit: each reads "installed on merge 4c49c7a". The pre-fix commits above come from the PR #60 / #61 history, one per fix.
-
-R014 (the Has timing chip) is outside the model's scope: it is a Songs-tab filter, not a Save state. Its case in `check:search` stays.
-
-## Which checks were retired
-
-The R0xx `.sh` files the ledger names (`tools/regression-checks/R015ΓÇªR022`) live on the old ux-cycle box, not in this repo. In this repo their guards are cases in `scripts/check-ux-sheet-controls-save.ts`. The model has proven itself against each bug below, so these cases are removed (222 lines, with the helpers only they used: `gatedApi`, `signOutWithSaveAsOpen`, `signedOutDraft`, `FULL_PHONE`).
-
-**Every retired bug was fixed only in code the probe mounts.** `git show --stat <fix> -- src/` per fix:
-- 65abe1e (R015, R016, R017): `song-version.ts`, `storage.ts`, `teach.tsx`
-- 7186e7c (R018): `song-version.ts`
-- 50ef73b (R019): `song-version.ts`, `teach.tsx`
-- 00e51bc (R020): `song-version.ts`, `teach.tsx`
-- f1599c6 (R022): `song-version.ts`
-
-So no retired case was the only guard on App wiring. The one fix that touched `App.tsx` is d802ab3 (R021), and R021's Chrome case is kept.
-
-Each row names what the case asserted, and the model observable and seed path that assert the same thing. The model checks every observable after every move, not only at the end.
-
-| Bug | Retired case | Its assertions | Model observable and path that covers it |
-|---|---|---|---|
-| R015 | a Revert on a full phone stays reverted after reload when another account has a draft for the song | signed out shows no Save over the account's draft. On a full phone, Revert leaves the original key. After a reload it is still reverted. Back in the account, its draft shows | `shown`/`save` at open from `[mark none, A 2]`. `draftSignedOut` after `[signed-out 2, A 2] open ΓåÆ full drafts ΓåÆ revert`, and after the following `reload`. `draftAccount` stays 2 throughout. `shown` at open from `[mark A, A 2]` |
-| R015 | a pick on a full phone drops the stored draft when another account has one for the song | the chip moves, the key is the version's, and no Save shows. After a reload, the same | `versions`, `shown`, `save` and `draftSignedOut` after `[signed-out 2, A 2, 1 version] open ΓåÆ full drafts ΓåÆ pick 0`, then `reload` |
-| R016 | after a refused Save, Revert clears Couldn't save | no Couldn't save and no Save after Revert | `refusal`, `save` after `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert`, and after the dialog's refused Save, `cancel dialog`, `revert` |
-| R018 | after a refused Save, a 401 that signs the phone out on the same song takes Couldn't save away with the draft | no Save, no Revert and no Couldn't save once signed out | `refusal`, `save`, `revert`, `mark` after `[mark A] ΓÇª save to version ΓåÆ me answers 401` |
-| R019 | a 401 that signs the phone out while Save as is open leaves no Couldn't save without Save or Revert when the phone is full | no Couldn't save without Save or Revert | `dialog`, `refusal`, `save` after `[mark A, A 2, 1 version] open ΓåÆ save as ΓåÆ me answers 401 ΓåÆ full versions` |
-| R019 | a 401 that signs the phone out while Save as is open saves no version other than the one the player opened Save as for | no version is written | `dialog` is false after the 401, so `save in dialog` is not a move. `versions` is checked after every move |
-| R022 | a 401 sign-out with Save as open and no signed-out draft closes the dialog, writes nothing and shows the song's own key | dialog gone, no version written, the song's own key, no Save, no stored draft | `dialog`, `versions`, `shown`, `save`, `draftSignedOut` after `[mark A] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401` |
-| R022 | ΓÇª and a signed-out draft that differs ΓÇª | dialog gone, nothing written, the signed-out draft shows with its Save | same, from `[mark A, signed-out 2]` |
-| R022 | ΓÇª and a signed-out draft equal to the defaults ΓÇª | dialog gone, nothing written, that draft shows with no Save | same, from `[mark A, signed-out 0]` |
-| R022 | ΓÇª on a change made before the phone could name its account ΓÇª | dialog gone, nothing written, the change is kept as the signed-out draft with its Save | `dialog`, `versions`, `shown`, `save`, `draftSignedOut` after `[mark 1] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401` (R022's own trace) |
-| R020 | with a signed-out draft on the same song, a 401 while Save as is open closes the dialog and shows that draft with its own Save | dialog gone, any write holds the account's draft, the signed-out draft shows with its Save | `dialog`, `versions`, `shown`, `save` after `[mark A, signed-out 2, A 2] open ΓåÆ save as ΓåÆ me answers 401` (R020's own trace) |
-
-**Account isolation is still guarded in Chrome.** The R015 case also asserted, through the real App and Worker, that a signed-out phone does not show the account's draft. The kept case "the draft is per account on a shared phone" (`scripts/check-ux-sheet-controls-save.ts:351`) still asserts that through the real App ("a signed-out phone shows another account's draft"), so no privacy guard is removed.
-
-**Kept, on purpose:**
-- **R021:** "signed in with /api/* unreachable at launch, the account's draft shows and nothing lands in the signed-out entry".
-- **R017:** "a phone signed in by an older build, with /api/* unreachable at launch, keeps its change off the signed-out entry" and "ΓÇª keeps a change made before /api/me answers".
-
-The model fails on both bugs too, so it guards them. These cases still stay, for two reasons. First, they guard that one account's change never lands in the signed-out entry on a shared phone, which is the CLAUDE.md "nothing leaks between accounts" privacy rule the brief says never to weaken. Second, they run the real App with real network blocking and a real Worker, so they cover App's owner wiring, the one line the model's probe copies.
-
-**Suggested for the CoS:** retire the ledger rows' `.sh` checks for R015, R016, R018, R019, R020 and R022, and keep R017 and R021. I did not edit REGRESSIONS.md: it sits outside this repo and outside the brief's files.
-
-## Verification on this branch
-
-Re-run on Nov 28 by the retry session, after merging mls-int 02b9c87:
-- `npm run build`: exit 0.
-- `npm run lint`: there is no lint script in package.json.
-- `npm run check:save-model` on HEAD: exit 0 (output below).
-- All 12 replays: the same exit codes and FAIL counts as the first session (output below).
-- Merge seam (both sides added a package.json check line): `check:ci-shard`, `check:one-copy`, `check:portable` and `check:storage` each exit 0 on the merged HEAD, with no FAIL lines.
-- `check:ux-sheet-controls-save`:
-  - First run: 1 FAIL, "a take's Done and a learn review's Save ΓÇª timed out waiting for the Review". That case is kept and this branch does not touch it. The run shared the CPU with the 12 replays.
-  - One rerun, alone: exit 0, 38 ok, including the R017/R021 cases, "the draft is per account on a shared phone" and "no page errors". So it was a load timeout (CLAUDE.md rule 5).
-
-From the first session, on e0e0402:
-- `check:ux-sheet-controls-save` after the trim: exit 0, every remaining case ok, including the R017/R021 cases and "no page errors". The stock file cannot run on Windows: `new URL(..).pathname` gives `/C:/ΓÇª`, and `node_modules/.bin/tsc` is a shell shim. So I ran a temporary copy with `fileURLToPath` and `tsc -p worker` run first (exit 0), then deleted it. CHROME was Google Chrome.
-- `check:teach`: same Windows `.pathname` issue. A patched temp copy passes (62 ok, exit 0) and was deleted.
-- `check:storage`, `check:one-copy`, `check:ci-shard`, `check:portable`: exit 0.
-- `check:ci-deep`: 1 FAIL, "pages.yml is unchanged". That file is untouched: `git show HEAD:.github/workflows/pages.yml | sha256sum` is the expected `96f37fΓÇª`. Only this Windows checkout's CRLF copy (`core.autocrlf=true`) hashes differently. It is not from this change and should be green on the Linux runner.
-- I did not run the full `npm run verify` on this laptop: several checks cannot run on Windows (see memory note windows-pathname-checks). The Deep verify on the Linux runner is the full gate.
-
-## Open
-
-- **A Couldn't save with no Save and no Revert (current behavior, not one of R015-R022, not changed here).** Steps: change the key, fill the phone, then Save as ΓåÆ Save is refused. Cancel the dialog, then transpose back to the version's key. The draft is still held, so Couldn't save stays, but Save and Revert are gone because the draft no longer differs. The model encodes today's behavior, so it passes. Is this the behavior you want? If Couldn't save should go when the draft stops differing, change `settled` in the model and `useSongVersion` together.
-- The check is planned at ci-shard's DEFAULT_SECONDS (60 s) until the next timing refresh adds it to SECONDS. `check:ux-sheet-controls-save` should drop well below its recorded 135 s now that 11 Chrome cases are gone.
-- The spec prompt's batch-end step 6 (state/trusted-checks.json, PATTERN-BUFFER marks) is CoS state outside this repo. It is left for the CoS.
-
-## PR body (for the push step)
-
-Title: Formal model: Save / draft / sign-out (batch-end hardening step 2)
-
-`check:save-model` explores a state model of drafts, Save, Save as, 401 sign-out, offline open, older-build handoff and the account named after open. Within 6 moves of 36 seed phones that is 7,281 states and 34,789 transitions. It replays every transition on the real `useAccount` ΓåÆ `useSongVersion` ΓåÆ `SongLine` in fake-dom, and every observable must match. It FAILS on each pre-fix commit of R015-R022: 79c19e2, f8a46e3, c206676, 2318ba3, 417ff13, 8fb6b10. Each bug's own trace is gone at its fix commit. It PASSES on mls-int 02b9c87, which is merged into this branch. 11 Chrome cases it covers are retired from check:ux-sheet-controls-save. The R017/R021 privacy cases stay, and so does "the draft is per account on a shared phone". Full outputs are in REPORT.md.
-
-PASS on this branch:
-```
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 54.1s
-check:save-model exit 0
-```
-
-FAIL at each pre-fix commit. Exit codes: 79c19e2 1, f8a46e3 1, c206676 1, 2318ba3 1, 417ff13 1, 8fb6b10 1. Each bug's own FAIL line, present at pre-fix and gone at fix:
-```
-R021 79c19e2: FAIL ΓÇª [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ (no moves): shown should be 2, the app has 0
-R015 f8a46e3: FAIL ΓÇª [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-R016 f8a46e3: FAIL ΓÇª open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-R017 f8a46e3: FAIL ΓÇª [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-R018 c206676: FAIL ΓÇª open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-R019 2318ba3: FAIL ΓÇª [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-R020 417ff13: FAIL ΓÇª [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-R022 8fb6b10: FAIL ΓÇª [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-```
-
-≡ƒñû Generated with [Claude Code](https://claude.com/claude-code)
-
-## Outputs
-
-All of these were re-run in the Nov 28 retry session.
-
-### PASS on this branch (mls-int 02b9c87 merged in)
-
-```
-$ npm run check:save-model     (HEAD 2c8ad1c = 32655ea + merge of mls-int 02b9c87)
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 54.1s
-check:save-model exit 0
-```
-
-### Each bug's trace: present at pre-fix, gone at fix
-
-Made by `grep -F` of the exact trace line in each commit's output.
-
-| Bug | Pre-fix | Model at pre-fix | Trace at pre-fix | Fix | Trace at fix | Trace |
-|---|---|---|---|---|---|---|
-| R021 | 79c19e2 | exit 1 | present | d802ab3 | gone | `[mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ (no moves): shown should be 2, the app has 0` |
-| R021 | 79c19e2 | exit 1 | present | d802ab3 | gone | `[mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up: draftSignedOut should be null, the app has 1` |
-| R015 | f8a46e3 | exit 1 | present | 65abe1e | gone | `[mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2` |
-| R016 | f8a46e3 | exit 1 | present | 65abe1e | gone | `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true` |
-| R017 | f8a46e3 | exit 1 | present | 65abe1e | gone | `[mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0` |
-| R018 | c206676 | exit 1 | present | 7186e7c | gone | `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true` |
-| R019 | 2318ba3 | exit 1 | present | 50ef73b | gone | `[mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true` |
-| R020 | 417ff13 | exit 1 | present | 00e51bc | gone | `[mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true` |
-| R022 | 8fb6b10 | exit 1 | present | f1599c6 | gone | `[mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true` |
-
-### FAIL on each pre-fix commit, and the run at each fix commit
-
-Run as `node --experimental-strip-types scripts/check-save-model.ts` inside `git archive <commit>`, with this branch's check file and fake-dom.ts copied in. The last line of each block is the exit code.
-
-<details><summary>R021: pre-fix 79c19e2 (175 FAIL lines), fix d802ab3 (91 FAIL lines)</summary>
-
-```
-== 79c19e2 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 37.3s
-FAIL the sheet plays the owner's draft after open (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ (no moves): shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after open (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ (no moves): shown should be 2, the app has 0
-FAIL one draft per owner, kept (signed out) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A: mark should be "A", the app has "1"
-FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after me offline (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ me offline: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ reload: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ full versions: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ full drafts: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick default: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after up (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A: mark should be "A", the app has "1"
-FAIL the sheet plays the owner's draft after down (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ down: shown should be 1, the app has -1
-FAIL the control for the move is on screen after revert (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL the sheet plays the owner's draft after me offline (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me offline: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after reload (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ reload: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after full versions (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ full versions: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after full drafts (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ full drafts: shown should be 2, the app has 0
-FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL the sheet plays the owner's draft after up (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up: shown should be 1, the app has 3
-FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick default: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after down (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ down: draftSignedOut should be 2, the app has 1
-FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ revert: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down: draftSignedOut should be null, the app has 0
-FAIL one draft per owner, kept (signed out) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: draftSignedOut should be null, the app has 1
-FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL one draft per owner, kept (signed out) after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me offline: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full drafts: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ up: mark should be "A", the app has "1"
-FAIL the mark names the account after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ reload: mark should be "A", the app has "1"
-FAIL the mark names the account after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ full versions: mark should be "A", the app has "1"
-FAIL the mark names the account after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts: mark should be "A", the app has "1"
-FAIL the mark names the account after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ me answers A ΓåÆ pick 0: mark should be "A", the app has "1"
-FAIL the mark names the account after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ me answers A ΓåÆ pick default: mark should be "A", the app has "1"
-FAIL the mark names the account after down (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ down: mark should be "A", the app has "1"
-FAIL the mark names the account after revert (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ revert: mark should be "A", the app has "1"
-FAIL the mark names the account after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as: mark should be "A", the app has "1"
-FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ revert: draftSignedOut should be 2, the app has null
-FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ full versions ΓåÆ full none: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after me answers A (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after reload (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ reload: draftSignedOut should be 2, the app has null
-FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ full versions ΓåÆ pick 0: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ full versions ΓåÆ pick default: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out 0, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after save as (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: draftSignedOut should be null, the app has 1
-FAIL the sheet plays the owner's draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 0, the app has 1
-FAIL one draft per owner, kept (signed out) after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me offline: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after reload (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ reload: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full versions (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full drafts: draftSignedOut should be null, the app has 1
-FAIL the sheet plays the owner's draft after full none (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ full versions ΓåÆ full none: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after pick 0 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ full versions ΓåÆ pick 0: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after pick default (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ full versions ΓåÆ pick default: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after save as (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: shown should be 1, the app has 3
-FAIL one draft per owner, kept (signed out) after me answers A (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog: draftSignedOut should be 2, the app has null
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after down (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark A): [mark A, drafts signed out 0, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after cancel dialog (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: draftSignedOut should be null, the app has 1
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL one draft per owner, kept (signed out) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions ΓåÆ full none: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: mark should be "A", the app has "1"
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL the mark names the account after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog: mark should be "A", the app has "1"
-FAIL the mark names the account after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ cancel dialog: mark should be "A", the app has "1"
-FAIL the mark names the account after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ save to version: mark should be "A", the app has "1"
-FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 3
-FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ save to version: draftSignedOut should be 2, the app has null
-FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog: draftSignedOut should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after cancel dialog (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions ΓåÆ full none: draftSignedOut should be null, the app has 1
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after me answers A (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after me answers 401 (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after cancel dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 3
-FAIL one draft per owner, kept (account) after up (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ up: draftAccount should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ save to version: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (account) after me offline (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me offline: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after reload (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full versions (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 1
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL the mark names the account after pick 1 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: mark should be "A", the app has "1"
-FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after pick 1 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: shown should be 1, the app has 3
-FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after pick 1 (mark 1): [mark 1, drafts signed out 0, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: draftSignedOut should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401 ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after pick 1 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers 401 ΓåÆ save to version: shown should be 2, the app has 1
-FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers 401 ΓåÆ pick 1: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after full none (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 1
-FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save to version: shown should be 1, the app has 2
-FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after revert (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ up ΓåÆ revert: shown should be 1, the app has 3
-FAIL Save shows while the draft differs after me answers A (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A: save should be false, the app has true
-FAIL Save shows while the draft differs after down (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ down: save should be false, the app has true
-FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ pick 0 ΓåÆ up ΓåÆ save to version: draftAccount should be 1, the app has null
-FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after cancel dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401 ΓåÆ save as ΓåÆ cancel dialog: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ up ΓåÆ revert: shown should be 1, the app has 3
-FAIL the control for the move is on screen after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ down ΓåÆ me answers 401 ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ cancel dialog ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL Save shows while the draft differs after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save to version ΓåÆ me answers 401: save should be true, the app has false
-FAIL save-what-you-see after pick default (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A ΓåÆ pick default: versions should be "[[1],null]", the app has "[[3],null]"
-FAIL save-what-you-see after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick default ΓåÆ up ΓåÆ up: versions should be "[[1],null]", the app has "[[3],null]"
-FAIL save-what-you-see after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick default ΓåÆ up ΓåÆ me answers 401: versions should be "[[1],null]", the app has "[[3],null]"
-FAIL save-what-you-see after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A ΓåÆ pick 0: versions should be "[[null,1],0]", the app has "[[null,3],0]"
-FAIL Save shows while the draft differs after full versions (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full versions: save should be false, the app has true
-FAIL Save shows while the draft differs after full drafts (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: save should be false, the app has true
-FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 1
-FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 1
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL Save shows while the draft differs after me answers 401 (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save to version ΓåÆ me answers 401: save should be true, the app has false
-FAIL Save shows while the draft differs after down (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers 401 ΓåÆ down: save should be false, the app has true
-exit 1
-== d802ab3 (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 56.9s
-FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ up: shown should be 2, the app has 1
-FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ down: shown should be 0, the app has -1
-FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ reload: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full drafts: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick 0: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick default: shown should be 1, the app has 0
-FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers A ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as: shown should be 1, the app has 2
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 1
-FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up: draftAccount should be 0, the app has null
-FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save to version: shown should be 1, the app has 2
-FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 1
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 2
-exit 1
-```
-
-</details>
-
-<details><summary>R015,R016,R017: pre-fix f8a46e3 (91 FAIL lines), fix 65abe1e (28 FAIL lines)</summary>
-
-```
-== f8a46e3 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 58.0s
-FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ up: shown should be 2, the app has 1
-FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ down: shown should be 0, the app has -1
-FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ reload: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full drafts: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick 0: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick default: shown should be 1, the app has 0
-FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers A ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as: shown should be 1, the app has 2
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 1
-FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up: draftAccount should be 0, the app has null
-FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save to version: shown should be 1, the app has 2
-FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 1
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 2
-exit 1
-== 65abe1e (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 56.4s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R018: pre-fix c206676 (28 FAIL lines), fix 7186e7c (26 FAIL lines)</summary>
-
-```
-== c206676 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 47.4s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== 7186e7c (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 45.0s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R019: pre-fix 2318ba3 (26 FAIL lines), fix 50ef73b (9 FAIL lines)</summary>
-
-```
-== 2318ba3 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.5s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== 50ef73b (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.8s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R020: pre-fix 417ff13 (9 FAIL lines), fix 00e51bc (8 FAIL lines)</summary>
-
-```
-== 417ff13 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.9s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== 00e51bc (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 36.6s
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R022: pre-fix 8fb6b10 (8 FAIL lines), fix f1599c6 (0 FAIL lines)</summary>
-
-```
-== 8fb6b10 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 31.6s
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== f1599c6 (fix)
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 30.4s
-exit 0
-```
-
-</details>
-GOAL: In a live gig on a phone, the leading phone gets back the old slim bottom bar (Prev · Scroll · Next, as `StageBar` drew it before PR #106) so the chart has most of the screen again; the A− A+ (bottom-left) and Scroll slower/faster (bottom-right) round clusters from PR #137 keep floating over the chart, anchored at the very bottom of the chart just above the smaller bar, so they move down with it.
-DECIDED: Opus 5.5 (`claude-opus-5-5`), branch `cook/band-bar-revert` off `origin/mls-int-20261113` (5138f31). In `src/stage-bar.tsx` `InGig`, the leading branch renders `<GigCorners …/>` + `<StageBar set canMove scroll />` with `data-stage-bar` (and `data-stage-corners` while the corners show) on the bar. Prev/Next call `set.go` = `position.goTo`, as before #106; a wrapper only records the new op so Undo can be offered. A one-line row (`[data-stage-now]`, the first grid row of the bar, spanning all three columns) holds the landing chip, Undo and a note ("Your phone isn't reaching anyone", "Turn off Low Power Mode for tight timing", a refusal) only while one of them shows. When nothing shows, the row is not in the DOM. The non-leader branch is unchanged. The corners stay a zero-height layer on the bar's top edge (`gig-corners.css` unchanged), so their bottom sits 8 px above the bar top at every bar height. The leader-only rows (Order/Lock/•••, section chips, Count in/Stop/−/bpm/+, hold Prev/Next), their state (lock, draft, order panel) and their CSS (`.stage-bar`, `.stage-row`, `.stage-tools*`, `.stage-sections`, `.stage-section`, `.stage-click`, `.stage-bpm`, `.stage-move`, `.stage-order*`, `.stage-panel-actions`, `.is-primary`) are removed. `StageSet.titles` is gone too, since only the leader's Next label and Order used it. `gig-state.ts`, `gig-live.*`, `App.tsx` and `gig-corners.css` are untouched.
-REJECTED: any redesign (no Impeccable pass, no horizontal-scroll chips, no collapsible panel); moving the clusters off the chart, resizing them, or adding chart padding/space for them (t850u); leaving them high up at the old bar's top (t851u); touching Live, Access, or `main`.
-Ruled out: Blaming today's merges (PRs 141–144 don't touch the bar). Re-adding section jump, count-in, tempo, Order, Lock or hand-off to the leader's bottom bar. Silently skipping check:stage cases: every retired case is listed below and in the PR body with "removed by Terry t849u" and the case name.
-DONE MEANS: met. `check:band-chart-room` fails on 5138f31 for the right reasons: chart 43.0–54.7% of the screen, bar 327 px against 81 px (4.04x), `.stage-sections`/`.stage-click`/`.stage-tools` present, no plain Prev/Next/Scroll on the leader's bar. It passes on this head: chart 76.2/79.1/80.8/81.1% at 360x740/390x844/412x915/430x932, bar 81 px against 81 px measured at 156b186 (1.00x), no leftover rows, each pair 8 px above the bar top, text pair centred at x 72 (left third), speed pair centred at 288/318/340/358 (right third), both inside `#sheet-scroll` and `.sheet`, and a Next and Prev tap move Sam's phone to song 2 and back. `npm run build`, `check:band-chart-room`, `check:gig-corners`, `check:stage`, `check:phone-layout`, `check:portable` and `check:one-copy` exit 0 three clean rounds in a row on 088ef96 (`.verify-logs/run3b/summary.txt`). After merging `origin/mls-int-20261113` edb0607 (PR #146, no conflicts) they exit 0 three rounds in a row again on the merge head 915013d (`.verify-logs/run3-merge/summary.txt`: 93/24/100/11/33 ok, 0 FAIL each round). On edb0607's `src/stage-bar.tsx` + `src/stage.css`, `check:band-chart-room` is still red, with the same 17 FAILs and exit 1 (`.verify-logs/room-base-edb0607.log`). There is no lint script. VERIFY.md has no open P0–P2.
-SOURCE: Terry t848u (screenshot, phone ~412–430 CSS px), t849u, t850u, t851u Nov 29 2026; PR #106 da2ce97; PR #137 02b9c87; `src/stage-bar.tsx`, `src/stage.css`, `src/gig-corners.css`, `scripts/check-stage.ts`, `scripts/check-gig-corners.ts`.
-NEEDS TERRY: none (Preview look after merge only).
-STATUS: Done on `cook/band-bar-revert`, committed, not pushed (the runner pushes `cook/*` and opens the PR into `mls-int-20261113`).
-
-poteto-mode: the brief says to load the `pstack:poteto-mode` skill. The Skill tool refuses it ("disable-model-invocation", only the user can start it), so this cook worked the brief without it.
-
-## Commits
-
-1. `c3b4cb0` check:band-chart-room (tests only, red on 5138f31). `scripts/check-band-chart-room.ts` + its `package.json` line.
-2. `561d109` stage bar: the leading phone gets the slim Prev · Scroll · Next bar back, corners ride its top (`src/stage-bar.tsx`, `src/stage.css`).
-3. `7aba272` check:stage and check:gig-corners: the leader's slim bar; the retired cases are listed below.
-4. `088ef96` stage bar: the GigStageBar comment named the owner, which check:portable refuses; it names the cook now.
-5. `6d8627c` adds this REPORT section and the VERIFY section on top of the shared logs.
-6. `915013d` merges `origin/mls-int-20261113` edb0607 (PR #146 song-text-size-persist) with no conflicts.
-7. The last commit records the 3-round run on 915013d and the red run on edb0607. The HANDOFF is in its body. (The escalated retry took over after the 90-minute cap stopped the first attempt partway through that run. No code changed.)
-
-## check:band-chart-room
-
-It reuses check:gig-corners' harness: the real App in headless Chromium, App's `./gig-live.tsx` import wrapped to hand
-`useGigStage` stand-in deps, a page-side band room, and a second phone, Sam, that follows the gig. The song is the brief's
-8-section song (INTRO, VERSE 1, PRE-CHORUS 1, CHORUS, VERSE 2, PRE-CHORUS 2, CHORUS, OUTRO). The pre-#106 bar is measured
-in the same browser: the check reads `src` and `data` of 156b186 through one `git cat-file --batch` into a temp dir, then
-bundles that tree's own `StageBar` and `styles.css`. It renders the bar as the gig drew it (canMove, Scroll pill, no
-caption) and reads `.live-nav`'s height at each width. "Header bottom" is the lowest bottom of `.song-chrome-bar`,
-`.gig-strip` and the top of `#sheet-scroll`. "Bar top" is `[data-stage-bar]`'s top. "Left/right third" is judged by the
-pair's centre, a rule set before any number was seen. A pair 120 px wide at 12 px from the edge can't fit wholly in
-the 120 px third at 360 px.
-
-### Red on the base (5138f31, `.verify-logs/room-base.log`), 17 FAIL, exit 1
-
-```
-       pre-#106 StageBar at 156b186: 360x740 81 px, 390x844 81 px, 412x915 81 px, 430x932 81 px
-FAIL at 360x740 (DPR 2), Scroll off: the visible chart (header bottom 95 → bar top 413) is at least 70% of the 740 px screen (43.0%)
-FAIL at 360x740 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
-FAIL at 360x740 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
-FAIL at 360x740 (DPR 2), Scroll on: the bar has the Scroll pill
-FAIL at 390x844 (DPR 3), Scroll off: the visible chart (header bottom 95 → bar top 517) is at least 70% of the 844 px screen (50.0%)
-FAIL at 390x844 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
-FAIL at 390x844 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
-FAIL at 390x844 (DPR 3), Scroll on: the bar has the Scroll pill
-FAIL at 412x915 (DPR 3), Scroll off: the visible chart (header bottom 95 → bar top 588) is at least 70% of the 915 px screen (53.9%)
-FAIL at 412x915 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
-FAIL at 412x915 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
-FAIL at 412x915 (DPR 3), Scroll on: the bar has the Scroll pill
-FAIL at 430x932 (DPR 2), Scroll off: the visible chart (header bottom 95 → bar top 605) is at least 70% of the 932 px screen (54.7%)
-FAIL at 430x932 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (327 px against 81 px at 156b186, 4.04x)
-FAIL at 430x932 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [".stage-sections",".stage-click",".stage-tools"])
-FAIL at 430x932 (DPR 2), Scroll on: the bar has the Scroll pill
-FAIL the leader's bar has Next ([data-stage-bar] [aria-label="Next song"])
-check:band-chart-room: 17 FAIL
-```
-
-(The base's leader bar has no Scroll pill, so its "Scroll on" step stops at that FAIL.)
-
-### Green on this head, numbers per width
-
-| phone | Scroll | viewport h | header bottom | bar top | bar h (156b186) | chart | text pair [x, y, right, bottom] gap | speed pair [x, y, right, bottom] gap |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 360x740 DPR 2 | off | 740 | 95 | 659 | 81 (81) | 76.2% | [12, 595, 132, 651] 8 | none |
-| 360x740 DPR 2 | on | 740 | 95 | 659 | 81 (81) | 76.2% | [12, 595, 132, 651] 8 | [228, 595, 348, 651] 8 |
-| 390x844 DPR 3 | off | 844 | 95 | 763 | 81 (81) | 79.1% | [12, 699, 132, 755] 8 | none |
-| 390x844 DPR 3 | on | 844 | 95 | 763 | 81 (81) | 79.1% | [12, 699, 132, 755] 8 | [258, 699, 378, 755] 8 |
-| 412x915 DPR 3 | off | 915 | 95 | 834 | 81 (81) | 80.8% | [12, 770, 132, 826] 8 | none |
-| 412x915 DPR 3 | on | 915 | 95 | 834 | 81 (81) | 80.8% | [12, 770, 132, 826] 8 | [280, 770, 400, 826] 8 |
-| 430x932 DPR 2 | off | 932 | 95 | 851 | 81 (81) | 81.1% | [12, 787, 132, 843] 8 | none |
-| 430x932 DPR 2 | on | 932 | 95 | 851 | 81 (81) | 81.1% | [12, 787, 132, 843] 8 | [298, 787, 418, 843] 8 |
-
-Bar height today 81 px, the pre-#106 StageBar at 156b186 81 px, ratio 1.00 (limit 1.25). Prev/Next: a tap on Next moves
-Sam's phone `s_room → s_next`, and a tap on Prev moves it back to `s_room`.
-
-## check:stage: retired cases, removed by Terry t849u
-
-These leader-bar controls no longer exist, so their cases are gone. Each is listed by its old name:
-
-1. removed by Terry t849u: "a tap on hold-Next shows 'Hold to move the band' and moves nobody" (Next is a plain tap again)
-2. removed by Terry t849u: "Count in starts the click on the next bar and Stop ends click, dot and scroll at the next beat"
-3. removed by Terry t849u: "− and + change the tempo from the next bar line and a second tap before it lands is computed from the pending grid"
-4. removed by Terry t849u: "Edit order applies on Done, never moves the current song and refuses an order that adds or drops songs"
-5. removed by Terry t849u: "closing Edit order without Done sends nothing and leaves the order as it was"
-6. removed by Terry t849u: "a section chip turns every chart one beat before the next bar line"
-7. removed by Terry t849u: "two holds in flight: Next, then a section chip before Next lands, and both land"
-8. removed by Terry t849u: "Stage lock hides everything except hold-Next, hold-Prev, Count in and Stop"
-9. removed by Terry t849u: "Change backup sends the backup the leader taps and closes, and Escape closes an open panel" (the leader's •••; the
-   admin's ••• keeps Change backup, covered by the new case "the admin's Change backup sends the backup they tap and closes, and Escape closes the ••• menu")
-
-Kept, with the parts that depended on removed controls retired (removed by Terry t849u):
-
-- "a 0.5 s hold moves the band and the chip names the beat it lands on" is now "a tap on Next moves the band and the chip names the beat it lands on". The hold-ring assert is retired. It adds: the note row is gone once the move has landed.
-- "every stage bar target is at least 56 px tall": the bar now shows Prev, Scroll, Next and Undo. count-in, stop, slower, faster, edit-order, lock, more and section are retired.
-- "Prev and Next show their whole label at 360 and 390 wide…": the labels are "Prev"/"Next". The "Next: <title> ▶" label is retired.
-- "Undo within 5 s before the landing cancels and no phone flips" and "Undo shows for at most 5 s…": a tap instead of a hold.
-- "a section chip held in the last beat before Next lands never turns song 2" is now "a section op held in the last beat before Next lands never turns song 2 (reducer sweep)". The reducer sweep is kept and the on-screen chip half is retired.
-- "Hand off, Change backup and Take the lead appear only for the roles PLAN section 6 allows": the stageMenu matrix and the admin/member/backup screens are kept. The leader's on-screen ••• and Hand-off hold are retired. The case now asserts that the leading phone's bar has no •••.
-- "a gig with one song disables Next with 'Last song'" is now "a gig with one song disables Prev and Next". The "Last song" label is retired.
-- "no grid shows the chip as 'Now'", "a leader who lost every route…", "a follower phone that drops out…": a tap instead of a hold. The lost-route case also asserts there is no note row at rest and that the note sits on the bar's row.
-- "the gig stage bar shows only while this phone leads a live gig, and the band moves only by a hold" is now "…, and it is the slim Prev · Scroll · Next bar". The by-a-hold half is retired, and "the solo Next button is gone in the gig" is inverted: the bar is `nav.live-nav` with Prev, Scroll: Off and Next at 64 px each.
-- "a refused wake lock…": it adds that the Low Power note is on the bar's row and that the row goes with it.
-- "the admin's Take the lead in •••…" and "the existing Live buttons are unchanged outside a gig": unchanged.
-
-With no Count in on the bar, the cases that need a click start it with the op the leader's own metronome sends
-(`useBandFollow`: `{ kind: "countIn", bpm, beatsPerBar: 4, bars: 1, version: null, rate: 1 }`).
-
-## check:gig-corners
-
-- C1 placement: the absolute "within 16 px of the left/right edge" asserts are replaced by the bar-relative rule: each
-  pair's bottom 0–16 px above the bar top (kept), the text pair's centre in the left third and the speed pair's in the
-  right third, both inside the sheet's box (kept).
-- C7 the bar grows: "song 2's section chips run to two rows" is retired (removed by Terry t849u). The bar now grows by the
-  one-line row with Undo after a Next tap, and the pairs keep the same gap (within 1 px) and meet no bar button.
-- Retired, removed by Terry t849u (Stage lock and the leader's panels no longer exist): "C8 lock and panels", "H2 the
-  leader's top bar while locked or a panel is open", "H5 lock and panels while the sheet scrolls".
-- The band click starts and stops with the metronome's ops (`countIn`, `stop`), not Count in/Stop. C5 moves to song 2 with
-  the bar's Next. C9 and H8 hand the lead to Sam with the `handOff` op the leader's phone sends, not through •••.
-- H7: the wait for the band scroll to pass 120 px is 40 s, not 20 s. With the slim bar the chart window is taller, so
-  the even scroll covers fewer px a second (115 px at 20 s on this head). The 120 px mark and every assert are unchanged.
-
-## Not done / notes
-
-- Not pushed and no PR opened: this session's goal says never push. The PR goes into `mls-int-20261113` (never `main`) when the runner pushes `cook/band-bar-revert`.
-- `BarProps.bpm` stays, unused by the bar, so `App.tsx` needs no change (the brief keeps App out).
-- P3, left as it was (non-leader branch unchanged): an admin who taps Change backup before their phone has the band clock sends nothing (the session refuses the op) and the list stays open. Seen on the first run of the new admin case, which now waits for the band clock as the Take the lead case does. `--stage-hold` is never set for a non-leader's hold ring.
-
-## Deep fix round (after the 8c02163 review FAIL)
-
-- P2 state-machine: the leader's Prev and Next counted from the song on screen (App's `set.index`, the song at band time now), not
-  from the `goTo` already on its way, which waits about a bar while the click runs. Next, Next sent song 2 twice and hid the
-  `same-target` refusal, and Next, Prev on song 2 sent song 1. The leader's bar now steps through `latest(state.order)` from
-  `latest(state.current)`, as the base `goBy` did, and sends its own `goTo`, so a refusal goes on the note row. `latest` is
-  exported from `src/gig-state.ts` (its home) rather than copied back into `src/stage-bar.tsx`.
-- New check:stage cases, red at 8c02163 and green after: "Next, Next inside one bar …", "Next, Prev inside one bar on song 2 …"
-  and "a Prev or Next the gig refuses says why on the bar's note row". The refusal case stubs `session.tap` once, because a
-  natural refusal needs a take-over race or hours of idle.
-- P2 test gap: the admin case again checks that Sam's phone holds Sam as the backup and that re-tapping the backup already
-  picked sends nothing and closes the list. Test only. Deleting `state.backup === id || ` turns it red.
-- EDGE-CASES EC-41 (check:stage-selectors, red on e31e451's own tree) and EC-42 (this round).
-
----
-
-## HANDOFF
-GOAL: The text size a player sets on a song is that song's size. It is still there after a reload. It does not change the size of other songs.
-DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/song-text-size-persist` off `origin/mls-int-20261113` (5138f31; int has no newer commits, so no merge). Fix 3c9c2b1 (`src/song-text-size.ts` only): a song opens at its own stored size, else the Settings base; the average of sized songs is gone. CoS ruling 2026-11-29 12:15 PM ET: YES to QUESTIONS.md Q1 (7 tap-count edits in check:song-text-size) and Q2 (check:text-default F4 line 249), applied exactly as written in 2fe80d2 and recorded in DECISIONS.md (25383ba).
-REJECTED: the average of sized songs for unsized songs; loosening any assertion; editing any other committed case; a new storage key; removing the Settings base; touching Live scroll speed; force-push.
-DONE MEANS: met, except push and PR (see STATUS). `npm run build`, `check:song-text-size`, `check:text-default`, `check:portable`, `check:one-copy` exit 0 in three runs in a row at 25383ba (15 of 15). No lint script. Bite proof: with 19be7fa's `src/song-text-size.ts` both checks exit 1, each edited case failing at its new line for the averaging reason, and the restore leaves the tree clean. VERIFY.md line 1 is `VERDICT: PASS` from a fresh Opus judge (no P0 to P2).
-SOURCE: Brief `C:\Users\guard\cooks\briefs\BRIEF-song-text-size-persist.md`; DataMuse report (A30, D7), Nov 29 2026; Terry t827u; CoS ruling 2026-11-29 on QUESTIONS.md Q1 and Q2.
-NEEDS TERRY: none.
-STATUS: Committed on `cook/song-text-size-persist`, NOT pushed and no PR opened. The resume brief says to push and open the PR into mls-int-20261113, but the operator's goal for this session says "Never push", and that later instruction wins. Next step for whoever may push: `git push origin cook/song-text-size-persist` (plain), then open the PR into mls-int-20261113.
-
-## Commits (this cook)
-
-1. `19be7fa` check:song-text-size: P1-P5 (tests only), plus S6, S13, S14, S16 lines moved from the average to the base.
-2. `3c9c2b1` song text size: a song with no size of its own opens at the Settings base.
-3. `a1ca6c8` QUESTIONS and REPORT: stopped on Q1 and Q2.
-4. `2fe80d2` check:song-text-size + check:text-default: unsized songs open at the base (CoS ruling). Test-only, +18/-11.
-5. `25383ba` QUESTIONS and DECISIONS: Q1 and Q2 stamped ANSWERED 2026-11-29 by CoS.
-6. The last commit: VERIFY.md and this report.
-
-## Evidence (real headless Edge, `CHROME` on this laptop, 360 x 740 unless stated)
-
-| run | result |
-| --- | --- |
-| five gates at 25383ba, runs 1 to 3 | each exit 0, 15 of 15 (`.verify-logs/resume/summary.txt`) |
-| check:song-text-size at 25383ba | 24 cases ok, P1 to P5 included, `check:song-text-size passed` |
-| bite: 19be7fa `src/song-text-size.ts` + HEAD checks | check:song-text-size exit 1: P2 `song B ... opened at 24px after song A went to 24px, not the base 18.4px`, P3, P4, P5, S4, S5, S6, S7, S11, S12, S13, S14, S15, S16; check:text-default exit 1: F4 `never-sized song B opened at 24px, not the default 18.4px`. Restored; porcelain empty |
-| earlier (a1ca6c8 report) mutations M1 (tap never saved), M2 (only tapped song saved) | P1 and P3 red |
-| Opus judge at 25383ba | VERDICT: PASS, two P3s |
-
-## Follow-ups (P3, not this cook)
-
-- `src/personal-settings.tsx:66` "Other songs open near your usual size." now means "at". One-line wording for p5-settings-panel; S7 pins it via `NEAR`.
-- Brief case 5 says a later sign-in does not copy signed-out sizes onto another account. A sign-in copies nothing (P5 pins the key unchanged), but an account with no sizes yet still shows the signed-out sizes and stores them into its own entry on its first tap (old, deliberate behavior pinned by S4). The judge asks for a ruling on whether that clause covers the first tap.
-
-## Must handle
-
-- Signed out: P5 sizes song 10, song 11 stays at the base, both survive a reload; signing in as Ana leaves the size key unchanged.
-- Second account: Ana's song 3 is never shown signed out or to Bo (P5).
-- Offline: S1's offline reload passes. Sizes stay on this phone and are never backed up (S10, S11).
-- 360 and 390 px: P2 runs at both. Deleting songs (S6, S16, S17) passes.
-
-## Not done, on purpose
-
-- poteto-mode: the Skill tool refused `pstack:poteto-mode` ("disable-model-invocation"; only the user can run it), so this resume ran without it, as the first run did.
-- Push and PR: not done; see STATUS.
-- Merge seam: a caller of `songTextIndex` with four arguments still works (the fourth is ignored). Nothing else in `src/` calls it.
-
----
-
-## HANDOFF
-GOAL: A player can reorder songs in a personal setlist by dragging a row with a mouse or a finger, and with the keyboard, and the new order is stored and still there after a reload.
-DECIDED: Opus 5.5 (`claude-opus-5-5`), effort high, branch `cook/setlist-reorder-drag` off `origin/mls-int-20261113` (f7a4716). A finger keeps the 500 ms still hold (`HOLD_MS`), and a move of 10 px (`MOVE_LIMIT_PX`) inside it still drops the press, so a swipe scrolls and a tap moves nothing. A mouse press now lifts the row as soon as it moves 10 px, instead of being cancelled (`dragPress` records the pointer type; `dragMove` lifts when `liftOnMove`). A still mouse hold also lifts the row, as before. A pen follows the finger rule. Keyboard ArrowUp/ArrowDown is unchanged.
-REJECTED: a new setlist screen; changes to Show code, Live Next/Prev or band setlists (no shared handle is involved and no case there went red); removing the keyboard path; treating a mouse drag as a stand-in for a finger (each has its own case); telling testers to hold still.
-DONE MEANS: met. B45 (mouse drag) fails on the head because the move cancels the press (`lifted=false after 45 ms`), and passes on this head. B46 (finger, 360 and 390 px), B47 (tap or click) and B48 (ArrowDown then ArrowUp) pass on both. Each goes red on a mutation that drops its behavior. The order survives a reload in B45, B46 and B48. `npm run build`, `check:setlist-builder`, `check:portable` and `check:one-copy` exit 0 three runs in a row. There is no lint script. VERIFY.md has no open P0 to P2.
-SOURCE: DataMuse report `/workspace/switchboard-ops/relay/mls-battery-chaos-datamuse-2026-11-29.md` (C6, D1, earlier B5), board `m_mx1letfwa4f082a6f4`, Nov 29 2026; `src/setlist-builder.tsx`, `src/setlist-builder-model.ts`.
-NEEDS TERRY: none. Terry t827u (Nov 29 2026 1:59 AM ET) pre-approved fixing what DataMuse finds.
-STATUS: Done on `cook/setlist-reorder-drag`, committed, not pushed (the runner pushes `cook/*`).
-
-## Commits
-
-1. `356131f` check:setlist-builder: B45-B48 mouse drag, held finger, tap, arrow keys (tests only). 309 lines added, 0 removed. No file under `scripts/` changed after it.
-2. `8a7c8a5` setlist builder: a mouse that moves 10 px lifts the row instead of cancelling the press (`src/setlist-builder-model.ts`, `src/setlist-builder.tsx`, one `cursor: grabbing` line in `src/setlist-builder.css`).
-3. `4c29e3f` VERIFY.md and this REPORT.md. This commit replaced both files whole, which dropped the earlier cooks' text.
-4. The last commit puts that earlier text back under this cook's section (VERIFY.md is a shared log, see cc76c02), so
-   both files only gain lines. The HANDOFF is in its body.
-
-## The cases (all in `check:setlist-builder`; no new `check:*` name)
-
-All run in real headless Google Chrome (`C:\Program Files\Google\Chrome\Application\chrome.exe`; this laptop's `CHROME`
-pointed at Edge, so the runs set it to Chrome). The phone is signed out (after B13). The songs are the check's made-up
-songs. Each expected order is worked out in the check (`expectMove`), not read from the app.
-
-- **B45 a mouse drag moves the song and keeps it.** 1280 x 800, touch emulation off, CDP mouse events. A pointerdown watcher
-  asserts every press was `mouse`. Press the handle, move 17 px or more on the first step (checked to be 10 px or more),
-  and assert the row is lifted at once, under 500 ms. Then drop it below the third row. Then a drag on the row's song
-  words, last song to the top. Then Escape mid-drag: the builder stays open, no row stays lifted, and a later button-up
-  move lifts nothing. Each step checks the screen and the stored `songRefs`. No fetch during the reorder. After a reload
-  the order is the same on the Setlists screen and through the real reader. Song ids are unchanged.
-- **B46 a held finger drags the song at 360 and 390 px and keeps it.** 360 x 800 and 390 x 844, touch emulation on, CDP touch
-  events, press on the handle. Asserts a still 650 ms hold lifts the row before any move, then the drag to the top. It
-  checks the stored order and that every press was `touch`. No fetch, and the order holds after a reload, at each width.
-- **B47 a short tap or click moves nothing.** At 1280 px: a mouse click on the handle, a click on the row, and a click that
-  wobbles 3 px. At 360 px: a finger tap on the handle and one on the row. After each, a wait past the hold time, then:
-  nothing lifted, the screen and the stored order unchanged, and the same after a reload.
-- **B48 arrow keys on the handle move the song both ways and keep it.** Real `Input.dispatchKeyEvent` ArrowDown on handle 0,
-  stored, focus follows the moved song, reload. Then ArrowUp on handle 2, stored, focus follows, reload.
-- **B1 to B44 kept**, including B3 hold and drag, B4 a swipe is not a drag, B5 keyboard and cancel, B26 a long drag scrolls
-  the list, and B28 a sync in the middle of a drag moves nothing.
-
-## Fail before, pass after
-
-| case | f7a4716 code + 356131f cases | 8a7c8a5 |
-| --- | --- | --- |
-| B45 a mouse drag moves the song and keeps it | FAIL: `a mouse press on the handle that moves 10 px lifts the row at once, not after a 500 ms hold (lifted=false after 45 ms)` | ok |
-| B46 a held finger drags the song at 360 and 390 px and keeps it | ok (pin) | ok |
-| B47 a short tap or click moves nothing | ok (pin) | ok |
-| B48 arrow keys on the handle move the song both ways and keep it | ok (pin) | ok |
-| B1 to B44 (44 cases) | ok | ok |
-
-Totals: head 47 ok, 1 FAIL, exit 1. This head: 48 ok, exit 0. The pins and their red mutations are in VERIFY.md (M1 to M5).
-
-## Checks
-
-Three runs in a row on 8a7c8a5 (`/tmp/mut/green3.sh`, one after another, one Chrome at a time):
-
-| run | `npm run build` | `check:setlist-builder` | `check:portable` | `check:one-copy` |
-| --- | --- | --- | --- | --- |
-| 1 | exit 0 | exit 0, 48 ok, 0 FAIL | exit 0 | exit 0 |
-| 2 | exit 0 | exit 0, 48 ok, 0 FAIL | exit 0 | exit 0 |
-| 3 | exit 0 | exit 0, 48 ok, 0 FAIL | exit 0 | exit 0 |
-
-There is no `lint` script in package.json.
-
-Not run: the full `npm run verify` (every `check:*`). The brief names four checks, and the auth-family checks need the
-flock this Windows laptop does not have. The builder is only mounted from `src/library-lists.tsx`. Two other checks
-open it to tap Show code, and both were run once on this head: `check:setlist-code` exit 0 (11 ok), and `check:join-links` exit 0 (14 ok).
-
-## Leftover risk
-
-- P3: a mouse pressed within 10 px of the window edge and let go outside the window, before any lift, sends the page no
-  `pointerup`. The hold timer then lifts the row with the button up, until the next click or Escape. The head behaves
-  the same way: its hold was its only path. Not fixed, because the cases are frozen after commit 1 and the fix would
-  ship untested.
-- Pen input keeps the finger rule (a 500 ms hold). No case uses a pen, and DataMuse reported none.
-- On a laptop with a touch screen, a finger still needs the hold. A mouse on the same laptop drags at once.
-- The checks ran on Windows 11 with Google Chrome headless, not on the Linux `/usr/bin/google-chrome` default.
-
-## pstack skills
-
-`/pstack:poteto-mode` was asked for first. The Skill tool refused it ("disable-model-invocation: ask the user to run it"),
-so the session ran without it. No other pstack skill was loaded.
-
----
-
-## HANDOFF
-GOAL: Replace the single-path fixes for Save / draft / sign-out with one formal model that replays every past bug in that area.
-DECIDED: Opus, high (MODEL-RULES.md). Terry yes at 5:26 PM ET Nov 21 (t130s642). Batch-end hardening step 2 of 3. Starts after the check-registry PR merges. Runs in CI as a normal check file.
-REJECTED: another single-path regression check; deleting any R015-R022 check before the model is proven to fail on that check's original bug; Fable unless a step is stuck (call it out in REPORT.md).
-DONE MEANS: a small state model (drafts, Save, Save as, 401 sign-out, offline open, older-build handoff, account named after open) runs as a check; it FAILS on each of the R015-R022 original bugs (pre-fix commits) and PASSES on mls-int; only the R015-R022 checks the model provably covers are retired, the rest stay; REPORT.md starts with this filled HANDOFF and has a table of bug, pre-fix commit, model result.
-SOURCE: REGRESSIONS.md rows R014-R022 in briefs\reports\optim-refs; the Save model code in src; existing check files for the sheet controls and save path.
-NEEDS TERRY: none for this step. One small open question about current behavior is under "Open" below.
-STATUS: Done on cook/model-save-signout, not pushed. `check:save-model` FAILS on all six pre-fix commits (the eight bugs R015-R022). For every bug, that bug's own trace is present at its pre-fix commit and gone at its fix commit. The model PASSES on mls-int: the branch now has mls-int 02b9c87 (PR #137) merged in, and `check:save-model` exits 0 there. 11 Chrome cases are retired from `check:ux-sheet-controls-save` (R015, R016, R018, R019, R020, R022). The 3 cases for R017 and R021 stay. `npm run build` exits 0. There is no lint script. Every number below was re-run in the Nov 28 retry session.
-MODEL: Opus 5.5, high. The first attempt stopped with cook exit 7 (G1-goal-impossible). The automatic step-up retry (Opus 5.5 again) found the work done, so it did not rebuild it. Instead it:
-- merged the new mls-int tip
-- re-ran build, the model on HEAD and all 12 replays
-- audited each retired case against the model (table below)
-- fixed this report
-
-Fable was not used. No exit note from the first attempt was found under briefs, so its reason is inferred: the likely cause is the three brief items below that no session can meet. None of them is a gap in the model.
-DEVIATIONS (the three items this session cannot meet):
-- **The registry PR is not merged.** The check-registry PR (#99) is still OPEN (`gh pr view 99`: state OPEN, mergedAt null, Nov 28). The brief says this step starts after it merges, so this step began before it landed. The check uses the discovery the repo has today: `scripts/check-save-model.ts` plus one `check:save-model` line in package.json, which `verify.sh` and `ci-shard.mjs` pick up. Under #99 every check gets a one-line shim, `scripts/checks/<name>.check.ts`, that holds `import "../check-<name>.ts";`, and the check file stays where it is. This branch already ships that shim, `scripts/checks/save-model.check.ts` (`import "../check-save-model.ts";`), so #99's registry discovers the check as soon as it merges. Run directly, the shim exits 0. #99 has no save-model shim of its own, so the two do not conflict. Whoever merges #99 with this branch should drop the `check:save-model` package.json line, as #99 does for every other check line. That is a merge-seam item: `scripts/migrate-check-lines.mjs` ran on #99's own base and does not know this line. `check-save-model.ts` itself needs no change.
-- **The skill was refused.** The brief opens with `/pstack:poteto-mode`. The Skill tool refused it in both sessions ("disable-model-invocation: ask the user to run it"), so the work ran without it.
-- **No push and no PR.** The escalated-retry instructions and the session goal both say do not push. The PR body is drafted at the end of this report for the push step.
-
-## What the model is
-
-`scripts/check-save-model.ts`, one file of about 480 lines, hand-written, with no new dependency (esbuild and fake-dom already serve check:teach).
-
-- **The model** is a pure function, `next(state)`. It covers:
-  - who owns the song visit: an answered account; the account the signed-in mark names (an offline or slow open); a mark `"1"` from an older build that names no account; or the signed-out player
-  - each owner's stored draft, and the held draft with its refusal and its Save as
-  - the song's versions and which one is picked
-  - a phone that refuses version writes or draft writes
-- **The moves:**
-  - the player's: transpose up and down, Revert, Save ΓåÆ Save asΓÇª, the dialog's Save and Cancel, Save to this version, and picking any version or Default
-  - the server's: /api/me answers with the account, answers 401, or the phone is offline
-  - the phone's: reload, and storage full for versions, full for drafts, or not full
-- **The explorer** runs breadth first from 36 seed phones: mark {none, "1", account} ├ù signed-out draft {none, +2, 0} ├ù account draft {none, +2} ├ù {no versions, one settings-only version}. Within 6 moves it reaches 7,281 model states and 34,789 transitions. It replays every transition on the real code and compares every observable after the move: the key the sheet plays, Save, Revert, the Save as dialog, Couldn't save, both stored drafts (through `loadDraft`), the stored versions (through `loadScrollVersions`), the stored mark, and whether /api/me is still asked. Any difference prints `FAIL <rule> after <move> (mark ΓÇª)` with the shortest move list that reaches it. About 28 s on this laptop.
-- **The real code:** a 20-line probe mounts the real `useAccount`, `useSongVersion` and `SongLine` in fake-dom. The probe is App's song screen cut down to the Save model. Taps go through SongLine's own buttons. Transpose goes through `state.set`, as App's key buttons do. /api/me goes through the real `api()` into a `fetch` the explorer answers. Nothing in src is mocked. The probe copies one line of App glue: before d802ab3, App named the owner as `account?.userId ?? null`; it has taken `useAccount().owner` since. The probe uses `owner` when `useAccount` returns one, so a past commit runs with its own App behavior.
-- **Replaying a past commit:**
-  1. `git archive <commit>` into a gitignored folder of this worktree. package-lock.json is byte-identical at every replayed commit, so this worktree's node_modules are exact.
-  2. Copy `scripts/check-save-model.ts` and `scripts/fake-dom.ts` into its `scripts/`.
-  3. Run it with `node --experimental-strip-types`.
-
-## Bug, pre-fix commit, model result
-
-Each pre-fix commit is the tests-first commit right before that bug's fix in PR #60 / #61 (`refs/pull/60/head`, `refs/pull/61/head`), so its src is the buggy tree. R015, R016 and R017 were fixed together in 65abe1e, so they share a pre-fix commit. "Gone at fix" means that exact trace line is missing from the model's output at the fix commit.
-
-| Bug | Pre-fix commit | Model at pre-fix (exit) | The bug's own trace at pre-fix | Fix commit | Trace at fix |
-|---|---|---|---|---|---|
-| R021 offline open hid the account's draft and wrote to the signed-out entry | 79c19e2 | FAIL (1), 175 FAIL lines (174 traces + summary) | `[mark A, A draft 2] open`: shown should be 2, app has 0. `[mark A] open ΓåÆ up`: signed-out draft should be none, app has 1 | d802ab3 | gone, both |
-| R015 one key for every account's drafts, Revert came back on a full phone | f8a46e3 | FAIL (1), 91 FAIL lines (90 + summary) | `[signed-out 2, A 2] open ΓåÆ full drafts ΓåÆ revert`: signed-out draft should be none, app has 2 (also `ΓåÆ pick 0`) | 65abe1e | gone |
-| R016 the song line kept its own "refused", Couldn't save after Revert | f8a46e3 | (same run) | `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert`: refusal should be false, app has true | 65abe1e | gone |
-| R017 older-build change in a second holder vanished when /api/me named the account | f8a46e3 | (same run) | `[mark 1] open ΓåÆ up ΓåÆ me answers A`: shown should be 1, app has 0 | 65abe1e | gone |
-| R018 Couldn't save stayed after a 401 sign-out with no draft | c206676 | FAIL (1), 28 FAIL lines (27 + summary) | `[mark A] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401`: refusal should be false, app has true | 7186e7c | gone |
-| R019 Save as outlived its draft after a 401 | 2318ba3 | FAIL (1), 26 FAIL lines (25 + summary) | `[mark A, A 2, 1 version] open ΓåÆ save as ΓåÆ me answers 401`: dialog should be false, app has true | 50ef73b | gone |
-| R020 Save as stayed open after a 401 over a different signed-out draft | 417ff13 | FAIL (1), 9 FAIL lines (8 + summary) | `[mark A, signed-out 2, A 2] open ΓåÆ save as ΓåÆ me answers 401`: dialog should be false, app has true | 00e51bc | gone |
-| R022 Save as outlived a 401 on a change made before the account was named | 8fb6b10 | FAIL (1), 8 FAIL lines (7 + summary) | `[mark 1] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401`: dialog should be false, app has true | f1599c6 | gone, and the model PASSES (0) |
-| mls-int | 02b9c87 (merged into this branch's HEAD) | **PASS (0)** | none | | |
-
-The REGRESSIONS.md rows R015-R022 do not name a bad commit: each reads "installed on merge 4c49c7a". The pre-fix commits above come from the PR #60 / #61 history, one per fix.
-
-R014 (the Has timing chip) is outside the model's scope: it is a Songs-tab filter, not a Save state. Its case in `check:search` stays.
-
-## Which checks were retired
-
-The R0xx `.sh` files the ledger names (`tools/regression-checks/R015ΓÇªR022`) live on the old ux-cycle box, not in this repo. In this repo their guards are cases in `scripts/check-ux-sheet-controls-save.ts`. The model has proven itself against each bug below, so these cases are removed (222 lines, with the helpers only they used: `gatedApi`, `signOutWithSaveAsOpen`, `signedOutDraft`, `FULL_PHONE`).
-
-**Every retired bug was fixed only in code the probe mounts.** `git show --stat <fix> -- src/` per fix:
-- 65abe1e (R015, R016, R017): `song-version.ts`, `storage.ts`, `teach.tsx`
-- 7186e7c (R018): `song-version.ts`
-- 50ef73b (R019): `song-version.ts`, `teach.tsx`
-- 00e51bc (R020): `song-version.ts`, `teach.tsx`
-- f1599c6 (R022): `song-version.ts`
-
-So no retired case was the only guard on App wiring. The one fix that touched `App.tsx` is d802ab3 (R021), and R021's Chrome case is kept.
-
-Each row names what the case asserted, and the model observable and seed path that assert the same thing. The model checks every observable after every move, not only at the end.
-
-| Bug | Retired case | Its assertions | Model observable and path that covers it |
-|---|---|---|---|
-| R015 | a Revert on a full phone stays reverted after reload when another account has a draft for the song | signed out shows no Save over the account's draft. On a full phone, Revert leaves the original key. After a reload it is still reverted. Back in the account, its draft shows | `shown`/`save` at open from `[mark none, A 2]`. `draftSignedOut` after `[signed-out 2, A 2] open ΓåÆ full drafts ΓåÆ revert`, and after the following `reload`. `draftAccount` stays 2 throughout. `shown` at open from `[mark A, A 2]` |
-| R015 | a pick on a full phone drops the stored draft when another account has one for the song | the chip moves, the key is the version's, and no Save shows. After a reload, the same | `versions`, `shown`, `save` and `draftSignedOut` after `[signed-out 2, A 2, 1 version] open ΓåÆ full drafts ΓåÆ pick 0`, then `reload` |
-| R016 | after a refused Save, Revert clears Couldn't save | no Couldn't save and no Save after Revert | `refusal`, `save` after `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert`, and after the dialog's refused Save, `cancel dialog`, `revert` |
-| R018 | after a refused Save, a 401 that signs the phone out on the same song takes Couldn't save away with the draft | no Save, no Revert and no Couldn't save once signed out | `refusal`, `save`, `revert`, `mark` after `[mark A] ΓÇª save to version ΓåÆ me answers 401` |
-| R019 | a 401 that signs the phone out while Save as is open leaves no Couldn't save without Save or Revert when the phone is full | no Couldn't save without Save or Revert | `dialog`, `refusal`, `save` after `[mark A, A 2, 1 version] open ΓåÆ save as ΓåÆ me answers 401 ΓåÆ full versions` |
-| R019 | a 401 that signs the phone out while Save as is open saves no version other than the one the player opened Save as for | no version is written | `dialog` is false after the 401, so `save in dialog` is not a move. `versions` is checked after every move |
-| R022 | a 401 sign-out with Save as open and no signed-out draft closes the dialog, writes nothing and shows the song's own key | dialog gone, no version written, the song's own key, no Save, no stored draft | `dialog`, `versions`, `shown`, `save`, `draftSignedOut` after `[mark A] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401` |
-| R022 | ΓÇª and a signed-out draft that differs ΓÇª | dialog gone, nothing written, the signed-out draft shows with its Save | same, from `[mark A, signed-out 2]` |
-| R022 | ΓÇª and a signed-out draft equal to the defaults ΓÇª | dialog gone, nothing written, that draft shows with no Save | same, from `[mark A, signed-out 0]` |
-| R022 | ΓÇª on a change made before the phone could name its account ΓÇª | dialog gone, nothing written, the change is kept as the signed-out draft with its Save | `dialog`, `versions`, `shown`, `save`, `draftSignedOut` after `[mark 1] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401` (R022's own trace) |
-| R020 | with a signed-out draft on the same song, a 401 while Save as is open closes the dialog and shows that draft with its own Save | dialog gone, any write holds the account's draft, the signed-out draft shows with its Save | `dialog`, `versions`, `shown`, `save` after `[mark A, signed-out 2, A 2] open ΓåÆ save as ΓåÆ me answers 401` (R020's own trace) |
-
-**Account isolation is still guarded in Chrome.** The R015 case also asserted, through the real App and Worker, that a signed-out phone does not show the account's draft. The kept case "the draft is per account on a shared phone" (`scripts/check-ux-sheet-controls-save.ts:351`) still asserts that through the real App ("a signed-out phone shows another account's draft"), so no privacy guard is removed.
-
-**Kept, on purpose:**
-- **R021:** "signed in with /api/* unreachable at launch, the account's draft shows and nothing lands in the signed-out entry".
-- **R017:** "a phone signed in by an older build, with /api/* unreachable at launch, keeps its change off the signed-out entry" and "ΓÇª keeps a change made before /api/me answers".
-
-The model fails on both bugs too, so it guards them. These cases still stay, for two reasons. First, they guard that one account's change never lands in the signed-out entry on a shared phone, which is the CLAUDE.md "nothing leaks between accounts" privacy rule the brief says never to weaken. Second, they run the real App with real network blocking and a real Worker, so they cover App's owner wiring, the one line the model's probe copies.
-
-**Suggested for the CoS:** retire the ledger rows' `.sh` checks for R015, R016, R018, R019, R020 and R022, and keep R017 and R021. I did not edit REGRESSIONS.md: it sits outside this repo and outside the brief's files.
-
-## Verification on this branch
-
-Re-run on Nov 28 by the retry session, after merging mls-int 02b9c87:
-- `npm run build`: exit 0.
-- `npm run lint`: there is no lint script in package.json.
-- `npm run check:save-model` on HEAD: exit 0 (output below).
-- All 12 replays: the same exit codes and FAIL counts as the first session (output below).
-- Merge seam (both sides added a package.json check line): `check:ci-shard`, `check:one-copy`, `check:portable` and `check:storage` each exit 0 on the merged HEAD, with no FAIL lines.
-- `check:ux-sheet-controls-save`:
-  - First run: 1 FAIL, "a take's Done and a learn review's Save ΓÇª timed out waiting for the Review". That case is kept and this branch does not touch it. The run shared the CPU with the 12 replays.
-  - One rerun, alone: exit 0, 38 ok, including the R017/R021 cases, "the draft is per account on a shared phone" and "no page errors". So it was a load timeout (CLAUDE.md rule 5).
-
-From the first session, on e0e0402:
-- `check:ux-sheet-controls-save` after the trim: exit 0, every remaining case ok, including the R017/R021 cases and "no page errors". The stock file cannot run on Windows: `new URL(..).pathname` gives `/C:/ΓÇª`, and `node_modules/.bin/tsc` is a shell shim. So I ran a temporary copy with `fileURLToPath` and `tsc -p worker` run first (exit 0), then deleted it. CHROME was Google Chrome.
-- `check:teach`: same Windows `.pathname` issue. A patched temp copy passes (62 ok, exit 0) and was deleted.
-- `check:storage`, `check:one-copy`, `check:ci-shard`, `check:portable`: exit 0.
-- `check:ci-deep`: 1 FAIL, "pages.yml is unchanged". That file is untouched: `git show HEAD:.github/workflows/pages.yml | sha256sum` is the expected `96f37fΓÇª`. Only this Windows checkout's CRLF copy (`core.autocrlf=true`) hashes differently. It is not from this change and should be green on the Linux runner.
-- I did not run the full `npm run verify` on this laptop: several checks cannot run on Windows (see memory note windows-pathname-checks). The Deep verify on the Linux runner is the full gate.
-
-## Open
-
-- **A Couldn't save with no Save and no Revert (current behavior, not one of R015-R022, not changed here).** Steps: change the key, fill the phone, then Save as ΓåÆ Save is refused. Cancel the dialog, then transpose back to the version's key. The draft is still held, so Couldn't save stays, but Save and Revert are gone because the draft no longer differs. The model encodes today's behavior, so it passes. Is this the behavior you want? If Couldn't save should go when the draft stops differing, change `settled` in the model and `useSongVersion` together.
-- The check is planned at ci-shard's DEFAULT_SECONDS (60 s) until the next timing refresh adds it to SECONDS. `check:ux-sheet-controls-save` should drop well below its recorded 135 s now that 11 Chrome cases are gone.
-- The spec prompt's batch-end step 6 (state/trusted-checks.json, PATTERN-BUFFER marks) is CoS state outside this repo. It is left for the CoS.
-
-## PR body (for the push step)
-
-Title: Formal model: Save / draft / sign-out (batch-end hardening step 2)
-
-`check:save-model` explores a state model of drafts, Save, Save as, 401 sign-out, offline open, older-build handoff and the account named after open. Within 6 moves of 36 seed phones that is 7,281 states and 34,789 transitions. It replays every transition on the real `useAccount` ΓåÆ `useSongVersion` ΓåÆ `SongLine` in fake-dom, and every observable must match. It FAILS on each pre-fix commit of R015-R022: 79c19e2, f8a46e3, c206676, 2318ba3, 417ff13, 8fb6b10. Each bug's own trace is gone at its fix commit. It PASSES on mls-int 02b9c87, which is merged into this branch. 11 Chrome cases it covers are retired from check:ux-sheet-controls-save. The R017/R021 privacy cases stay, and so does "the draft is per account on a shared phone". Full outputs are in REPORT.md.
-
-PASS on this branch:
-```
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 54.1s
-check:save-model exit 0
-```
-
-FAIL at each pre-fix commit. Exit codes: 79c19e2 1, f8a46e3 1, c206676 1, 2318ba3 1, 417ff13 1, 8fb6b10 1. Each bug's own FAIL line, present at pre-fix and gone at fix:
-```
-R021 79c19e2: FAIL ΓÇª [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ (no moves): shown should be 2, the app has 0
-R015 f8a46e3: FAIL ΓÇª [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-R016 f8a46e3: FAIL ΓÇª open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-R017 f8a46e3: FAIL ΓÇª [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-R018 c206676: FAIL ΓÇª open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-R019 2318ba3: FAIL ΓÇª [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-R020 417ff13: FAIL ΓÇª [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-R022 8fb6b10: FAIL ΓÇª [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-```
-
-≡ƒñû Generated with [Claude Code](https://claude.com/claude-code)
-
-## Outputs
-
-All of these were re-run in the Nov 28 retry session.
-
-### PASS on this branch (mls-int 02b9c87 merged in)
-
-```
-$ npm run check:save-model     (HEAD 2c8ad1c = 32655ea + merge of mls-int 02b9c87)
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 54.1s
-check:save-model exit 0
-```
-
-### Each bug's trace: present at pre-fix, gone at fix
-
-Made by `grep -F` of the exact trace line in each commit's output.
-
-| Bug | Pre-fix | Model at pre-fix | Trace at pre-fix | Fix | Trace at fix | Trace |
-|---|---|---|---|---|---|---|
-| R021 | 79c19e2 | exit 1 | present | d802ab3 | gone | `[mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ (no moves): shown should be 2, the app has 0` |
-| R021 | 79c19e2 | exit 1 | present | d802ab3 | gone | `[mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up: draftSignedOut should be null, the app has 1` |
-| R015 | f8a46e3 | exit 1 | present | 65abe1e | gone | `[mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2` |
-| R016 | f8a46e3 | exit 1 | present | 65abe1e | gone | `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true` |
-| R017 | f8a46e3 | exit 1 | present | 65abe1e | gone | `[mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0` |
-| R018 | c206676 | exit 1 | present | 7186e7c | gone | `open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true` |
-| R019 | 2318ba3 | exit 1 | present | 50ef73b | gone | `[mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true` |
-| R020 | 417ff13 | exit 1 | present | 00e51bc | gone | `[mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true` |
-| R022 | 8fb6b10 | exit 1 | present | f1599c6 | gone | `[mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true` |
-
-### FAIL on each pre-fix commit, and the run at each fix commit
-
-Run as `node --experimental-strip-types scripts/check-save-model.ts` inside `git archive <commit>`, with this branch's check file and fake-dom.ts copied in. The last line of each block is the exit code.
-
-<details><summary>R021: pre-fix 79c19e2 (175 FAIL lines), fix d802ab3 (91 FAIL lines)</summary>
-
-```
-== 79c19e2 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 37.3s
-FAIL the sheet plays the owner's draft after open (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ (no moves): shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after open (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ (no moves): shown should be 2, the app has 0
-FAIL one draft per owner, kept (signed out) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A: mark should be "A", the app has "1"
-FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after me offline (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ me offline: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ reload: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ full versions: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ full drafts: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick default: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after up (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A: mark should be "A", the app has "1"
-FAIL the sheet plays the owner's draft after down (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ down: shown should be 1, the app has -1
-FAIL the control for the move is on screen after revert (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL the sheet plays the owner's draft after me offline (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me offline: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after reload (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ reload: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after full versions (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ full versions: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after full drafts (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ full drafts: shown should be 2, the app has 0
-FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL the sheet plays the owner's draft after up (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up: shown should be 1, the app has 3
-FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick default: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after down (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ down: draftSignedOut should be 2, the app has 1
-FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ revert: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down: draftSignedOut should be null, the app has 0
-FAIL one draft per owner, kept (signed out) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: draftSignedOut should be null, the app has 1
-FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL one draft per owner, kept (signed out) after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me offline: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full drafts: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ up: mark should be "A", the app has "1"
-FAIL the mark names the account after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ reload: mark should be "A", the app has "1"
-FAIL the mark names the account after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ full versions: mark should be "A", the app has "1"
-FAIL the mark names the account after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts: mark should be "A", the app has "1"
-FAIL the mark names the account after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ me answers A ΓåÆ pick 0: mark should be "A", the app has "1"
-FAIL the mark names the account after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ me answers A ΓåÆ pick default: mark should be "A", the app has "1"
-FAIL the mark names the account after down (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ down: mark should be "A", the app has "1"
-FAIL the mark names the account after revert (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ revert: mark should be "A", the app has "1"
-FAIL the mark names the account after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as: mark should be "A", the app has "1"
-FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ revert: draftSignedOut should be 2, the app has null
-FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ full versions ΓåÆ full none: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after me answers A (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after reload (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ reload: draftSignedOut should be 2, the app has null
-FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ full versions ΓåÆ pick 0: shown should be 0, the app has 2
-FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ full versions ΓåÆ pick default: shown should be 0, the app has 2
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out 0, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after save as (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: draftSignedOut should be null, the app has 1
-FAIL the sheet plays the owner's draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 0, the app has 1
-FAIL one draft per owner, kept (signed out) after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me offline: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after reload (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ reload: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full versions (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full drafts: draftSignedOut should be null, the app has 1
-FAIL the sheet plays the owner's draft after full none (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ full versions ΓåÆ full none: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after pick 0 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ full versions ΓåÆ pick 0: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after pick default (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ full versions ΓåÆ pick default: shown should be 2, the app has 0
-FAIL the sheet plays the owner's draft after save as (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as: shown should be 1, the app has 3
-FAIL one draft per owner, kept (signed out) after me answers A (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog: draftSignedOut should be 2, the app has null
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after down (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark A): [mark A, drafts signed out 0, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after cancel dialog (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: draftSignedOut should be null, the app has 1
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL one draft per owner, kept (signed out) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions ΓåÆ full none: draftSignedOut should be null, the app has 1
-FAIL the mark names the account after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: mark should be "A", the app has "1"
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL the mark names the account after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog: mark should be "A", the app has "1"
-FAIL the mark names the account after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ cancel dialog: mark should be "A", the app has "1"
-FAIL the mark names the account after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ save to version: mark should be "A", the app has "1"
-FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 3
-FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ save to version: draftSignedOut should be 2, the app has null
-FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog: draftSignedOut should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after cancel dialog (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (signed out) after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ full versions ΓåÆ full none: draftSignedOut should be null, the app has 1
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after me answers A (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after me answers 401 (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after cancel dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 3
-FAIL one draft per owner, kept (account) after up (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ up: draftAccount should be 2, the app has null
-FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ save to version: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: draftSignedOut should be 2, the app has null
-FAIL one draft per owner, kept (account) after me offline (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me offline: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after reload (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full versions (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 1
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL the mark names the account after pick 1 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: mark should be "A", the app has "1"
-FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after pick 1 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: shown should be 1, the app has 3
-FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after pick 1 (mark 1): [mark 1, drafts signed out 0, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: draftSignedOut should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401 ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after pick 1 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick 1: shown should be 1, the app has 3
-FAIL the sheet plays the owner's draft after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers 401 ΓåÆ save to version: shown should be 2, the app has 1
-FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers 401 ΓåÆ pick 1: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after full none (mark A): [mark A, drafts signed out 0, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 1
-FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save to version: shown should be 1, the app has 2
-FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after revert (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ up ΓåÆ revert: shown should be 1, the app has 3
-FAIL Save shows while the draft differs after me answers A (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A: save should be false, the app has true
-FAIL Save shows while the draft differs after down (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ down: save should be false, the app has true
-FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ pick 0 ΓåÆ up ΓåÆ save to version: draftAccount should be 1, the app has null
-FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after cancel dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401 ΓåÆ save as ΓåÆ cancel dialog: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ up ΓåÆ revert: shown should be 1, the app has 3
-FAIL the control for the move is on screen after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ down ΓåÆ me answers 401 ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ cancel dialog ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL Save shows while the draft differs after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save to version ΓåÆ me answers 401: save should be true, the app has false
-FAIL save-what-you-see after pick default (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A ΓåÆ pick default: versions should be "[[1],null]", the app has "[[3],null]"
-FAIL save-what-you-see after up (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick default ΓåÆ up ΓåÆ up: versions should be "[[1],null]", the app has "[[3],null]"
-FAIL save-what-you-see after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ pick default ΓåÆ up ΓåÆ me answers 401: versions should be "[[1],null]", the app has "[[3],null]"
-FAIL save-what-you-see after pick 0 (mark 1): [mark 1, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A ΓåÆ pick 0: versions should be "[[null,1],0]", the app has "[[null,3],0]"
-FAIL Save shows while the draft differs after full versions (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full versions: save should be false, the app has true
-FAIL Save shows while the draft differs after full drafts (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: save should be false, the app has true
-FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 1
-FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 1
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL Save shows while the draft differs after me answers 401 (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save to version ΓåÆ me answers 401: save should be true, the app has false
-FAIL Save shows while the draft differs after down (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers 401 ΓåÆ down: save should be false, the app has true
-exit 1
-== d802ab3 (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 56.9s
-FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ up: shown should be 2, the app has 1
-FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ down: shown should be 0, the app has -1
-FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ reload: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full drafts: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick 0: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick default: shown should be 1, the app has 0
-FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers A ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as: shown should be 1, the app has 2
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 1
-FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up: draftAccount should be 0, the app has null
-FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save to version: shown should be 1, the app has 2
-FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 1
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 2
-exit 1
-```
-
-</details>
-
-<details><summary>R015,R016,R017: pre-fix f8a46e3 (91 FAIL lines), fix 65abe1e (28 FAIL lines)</summary>
-
-```
-== f8a46e3 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 58.0s
-FAIL one draft per owner, kept (signed out) after revert (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL the sheet plays the owner's draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark none): [mark none, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (signed out) after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers 401: draftSignedOut should be 0, the app has null
-FAIL the sheet plays the owner's draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ up: shown should be 2, the app has 1
-FAIL the sheet plays the owner's draft after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ down: shown should be 0, the app has -1
-FAIL the control for the move is on screen after revert (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ revert: move should be "revert", the app has "no Revert to tap"
-FAIL the control for the move is on screen after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ save as: move should be "save as", the app has "no the Save menu to tap"
-FAIL the sheet plays the owner's draft after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ reload: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full drafts: shown should be 1, the app has 0
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ revert: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 0: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick default: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark none): [mark none, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after reload (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ reload: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full versions (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts: draftAccount should be 0, the app has null
-FAIL the sheet plays the owner's draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick 0: shown should be 1, the app has 0
-FAIL the sheet plays the owner's draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers A ΓåÆ full versions ΓåÆ pick default: shown should be 1, the app has 0
-FAIL the control for the move is on screen after save to version (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers A ΓåÆ save to version: move should be "save to version", the app has "no the Save menu to tap"
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL the sheet plays the owner's draft after save as (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as: shown should be 1, the app has 2
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL one draft per owner, kept (account) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ me answers A ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after revert (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ revert: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick 0 (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 0: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after pick default (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick default: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ save to version: draftAccount should be null, the app has 1
-FAIL refusal-with-draft after revert (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark none): [mark none, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 1
-FAIL one draft per owner, kept (account) after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full versions ΓåÆ full none: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up: draftAccount should be 0, the app has null
-FAIL refusal-with-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL the sheet plays the owner's draft after save in dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ save in dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after cancel dialog (mark 1): [mark 1, drafts signed out none, A 2, 0 version(s)] open ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save as ΓåÆ cancel dialog: shown should be 1, the app has 2
-FAIL the sheet plays the owner's draft after save to version (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full drafts ΓåÆ me answers A ΓåÆ save to version: shown should be 1, the app has 2
-FAIL one draft per owner, kept (signed out) after save in dialog (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL refusal-with-draft after revert (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ revert: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL one draft per owner, kept (signed out) after save in dialog (mark A): [mark A, drafts signed out 2, A none, 0 version(s)] open ΓåÆ up ΓåÆ me answers 401 ΓåÆ save as ΓåÆ full drafts ΓåÆ save in dialog: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (signed out) after save to version (mark A): [mark A, drafts signed out 2, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ save to version: draftSignedOut should be null, the app has 2
-FAIL one draft per owner, kept (account) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 1
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after down (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ down: draftAccount should be 0, the app has null
-FAIL one draft per owner, kept (account) after save as (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ down ΓåÆ me answers A ΓåÆ full drafts ΓåÆ up ΓåÆ save as: draftAccount should be 0, the app has null
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL one draft per owner, kept (account) after pick 1 (mark 1): [mark 1, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts ΓåÆ pick 1: draftAccount should be null, the app has 2
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL refusal-with-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick 0: refusal should be false, the app has true
-FAIL refusal-with-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ full none ΓåÆ pick default: refusal should be false, the app has true
-FAIL one draft per owner, kept (signed out) after pick 1 (mark A): [mark A, drafts signed out 2, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers 401 ΓåÆ full drafts ΓåÆ pick 1: draftSignedOut should be null, the app has 2
-exit 1
-== 65abe1e (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 56.4s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R018: pre-fix c206676 (28 FAIL lines), fix 7186e7c (26 FAIL lines)</summary>
-
-```
-== c206676 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 47.4s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ pick 0 ΓåÆ up ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL refusal-with-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A 2, 1 version(s)] open ΓåÆ pick 0 ΓåÆ me answers A ΓåÆ reload ΓåÆ full versions ΓåÆ save to version ΓåÆ me answers 401: refusal should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== 7186e7c (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 45.0s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R019: pre-fix 2318ba3 (26 FAIL lines), fix 50ef73b (9 FAIL lines)</summary>
-
-```
-== 2318ba3 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 38.5s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out none, A 2, 1 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after down (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ down: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark none): [mark none, drafts signed out 2, A none, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark A): [mark A, drafts signed out none, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark none): [mark none, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark none): [mark none, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ save in dialog ΓåÆ down ΓåÆ save as ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-FAIL dialog-over-its-draft after revert (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ revert: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me offline (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ me offline: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark A): [mark A, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark A): [mark A, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ down ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== 50ef73b (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.8s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R020: pre-fix 417ff13 (9 FAIL lines), fix 00e51bc (8 FAIL lines)</summary>
-
-```
-== 417ff13 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 34.9s
-FAIL dialog-over-its-draft after me answers 401 (mark A): [mark A, drafts signed out 2, A 2, 0 version(s)] open ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== 00e51bc (fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 36.6s
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-```
-
-</details>
-
-<details><summary>R022: pre-fix 8fb6b10 (8 FAIL lines), fix f1599c6 (0 FAIL lines)</summary>
-
-```
-== 8fb6b10 (pre-fix)
-FAIL the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 31.6s
-FAIL dialog-over-its-draft after me answers A (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers A: dialog should be false, the app has true
-FAIL dialog-over-its-draft after me answers 401 (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ me answers 401: dialog should be false, the app has true
-FAIL dialog-over-its-draft after up (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ up: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full none (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full none: dialog should be false, the app has true
-FAIL dialog-over-its-draft after full drafts (mark 1): [mark 1, drafts signed out none, A none, 0 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ full drafts: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick 0 (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick 0: dialog should be false, the app has true
-FAIL dialog-over-its-draft after pick default (mark 1): [mark 1, drafts signed out none, A none, 1 version(s)] open ΓåÆ up ΓåÆ save as ΓåÆ full versions ΓåÆ save in dialog ΓåÆ me answers A ΓåÆ pick default: dialog should be false, the app has true
-exit 1
-== f1599c6 (fix)
-ok   the Save model: 7281 states, 34789 transitions within 6 moves of 36 phones, 34789 replayed in 30.4s
-exit 0
-```
-
-</details>

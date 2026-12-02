@@ -6,6 +6,7 @@ import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
 /**
  * Phone layout follow-up after U4: the library tabs, the bottom of each page, the band filter pill, and the song chrome
@@ -366,8 +367,8 @@ try {
       await phone(width);
       await openSong(`#/song/${TIMED}`);
       await toTop();
-      await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-      await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "") && !!document.querySelector(".beat-dot")`, "the metronome on with its beat dot");
+      await setMetronome(site, "both");
+      await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, "the metronome on with its beat dot");
       assert.ok(await foldSong(), `the chrome folds at ${width} px`);
       const missing = await site.evaluate<string[]>(`Object.entries({ ${Object.entries(KEEP).map(([name, el]) => `${js(name)}: ${el}`).join(", ")} }).filter(([, el]) => !__look.shown(el)).map(([name]) => name)`);
       assert.deepEqual(missing, [], `the folded chrome shows every playing control at ${width} px`);
@@ -382,8 +383,8 @@ try {
       assert.ok(dot.inSheet, "the beat dot still lives in the sheet");
       assert.ok(!dot.underChrome, `the folded chrome does not cover the beat dot at ${width} px (${js(dot)})`);
       assert.ok(dot.box.t >= dot.scroller.t - 0.5 && dot.box.t <= dot.scroller.t + 40 && dot.box.r <= width && dot.box.l >= width * 0.75, `the beat dot sits in the top-right corner of the sheet at ${width} px (${js(dot)})`);
-      await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-      await app.until(`document.querySelector(".controls .metronome-pill")?.textContent.trim() === "Metronome"`, "the metronome off");
+      await setMetronome(site, "off");
+      await app.until(`document.querySelector(".controls .metronome-pill")?.dataset.state === "off"`, "the metronome off");
     }
   });
 

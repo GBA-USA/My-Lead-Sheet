@@ -35,6 +35,12 @@ export const SECONDS = {
   "check:ci-deep": 0, "check:gig": 0, "check:share-guard": 0, "check:share-rule": 0, "check:spend-guard": 0,
   "check:chord-grab-plan": 0, "check:legal-audit": 0, "check:scroll": 0, "check:ux-settings-only-old-build": 0,
   "check:data": 0, "check:storage": 0,
+  // Added Nov 30 2026 (FIX K7, cook/p5-metronome-icon): checks the table missed, at their largest first-try time in
+  // the deep-summary artifacts of Deep verify runs 46404548708, 46374783645, 46454251734, 46447855713, 46433281311.
+  // At the 60 s default the plan put gig-corners and song-text-size in one shard and ran it past the 25-minute limit.
+  "check:gig-corners": 311, "check:song-text-size": 133, "check:metronome-icon": 98, "check:settings-panel": 77,
+  "check:text-default": 57, "check:unsaved-edit-guard": 52, "check:save-model": 28, "check:band-chart-room": 13,
+  "check:ci-shard": 1, "check:file-urls": 1, "check:stage-selectors": 1,
 };
 
 const BOX_ONLY = {};

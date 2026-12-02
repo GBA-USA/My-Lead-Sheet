@@ -107,5 +107,16 @@
 "check:scroll": 0,
 "check:ux-settings-only-old-build": 0,
 "check:data": 0,
-"check:storage": 0
+"check:storage": 0,
+"check:gig-corners": 311,
+"check:song-text-size": 133,
+"check:metronome-icon": 98,
+"check:settings-panel": 77,
+"check:text-default": 57,
+"check:unsaved-edit-guard": 52,
+"check:save-model": 28,
+"check:band-chart-room": 13,
+"check:ci-shard": 1,
+"check:file-urls": 1,
+"check:stage-selectors": 1
 }

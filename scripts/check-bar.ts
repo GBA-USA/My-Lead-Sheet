@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
 /** Set SHOTS to a folder to save the version line closed, the version list and the chooser open, teaching, and the metronome with its beat dot. */
 const shots = process.env.SHOTS;
@@ -345,12 +346,9 @@ try {
   await scenario("the beat dot", async () => {
     await openSong(CHAIN_BREAKER, null);
     const metronome = async () => {
-      await tap(".controls .metronome-pill", (await evaluate<string>(`document.querySelector(".controls .metronome-pill").innerText.trim()`)));
-      await until(`!!document.querySelector("[role=dialog] .metro-pad")`, "the Metronome sheet");
-      await tap("[role=dialog] .metro-pad", (await evaluate<string>(`document.querySelector("[role=dialog] .metro-pad").innerText.trim()`)));
-      const on = await evaluate<boolean>(`document.querySelector("[role=dialog] .metro-pad").getAttribute("aria-pressed") === "true"`);
-      await tap("[role=dialog] [aria-label=Close]", "✕");
-      await until(`!document.querySelector("[role=dialog]")`, "the Metronome sheet to close");
+      const iconOn = await evaluate<boolean>(`document.querySelector(".controls .metronome-pill").dataset.state !== "off"`);
+      await setMetronome(site, iconOn ? "off" : "both");
+      const on = await evaluate<boolean>(`document.querySelector(".controls .metronome-pill").dataset.state !== "off"`);
       return on;
     };
     const running = await metronome();

@@ -130,13 +130,17 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
       const timer = setTimeout(resolve, 10_000);
       chrome.once("exit", () => resolve(clearTimeout(timer)));
     });
-    try {
-      rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
-    } catch (error) {
-      // Windows can keep a lock on the profile after the browser exits; the TEMP sweep clears what is left.
-      console.error(`WARN leftover temp profile ${profile}: ${(error as NodeJS.ErrnoException).code ?? error}`);
+    // Edge on Windows keeps helper processes holding its profile after the browser exits (EPERM); a temp folder left
+    // behind must not turn a check whose cases all passed red. The TEMP sweep clears what is left.
+    for (const dir of [profile, out]) {
+      try {
+        rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code !== "EPERM" && code !== "EBUSY") throw error;
+        console.error(`WARN leftover temp folder ${dir}: ${code}`);
+      }
     }
-    rmSync(out, { recursive: true, force: true });
   };
   return { origin, send, evaluate, close };
 }

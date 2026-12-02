@@ -1,5 +1,10 @@
 VERDICT: PENDING (the Opus judge has not run yet)
 
+# VERIFY: p5-metronome-start, writer self-pass 2 (escalated retry, head 08ca02f)
+
+P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A3 | Mutation M5 (drop `!onGigStage()` from mayStart) left A3 green, so pass 1's "gig stage never reaches the start (A3, M5)" was unproven. A traced M5 run showed the mutant does start the leader's sheet at `#/gig/…/0` and a count-in goes out once the leader is leading (gig-live.tsx:553), but A3 takes its count-in baseline after the leader is already on the gig sheet; and every band song has id 0 (band-setlist-view.tsx:30), so Next on the gig never re-fires the start. FIXED: a baseline before the hold on Start gig and a new named line `A3 a gig never starts by itself, from Start gig`; red under M5, ok unmutated (QUESTIONS.md, top entry). No A3 assertion changed.
+P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A10 | Band songs all reach useMetronome with id 0, which could hide a missing start or a carried tap between band songs in Live. Checked with a new case A10 (real Worker, band setlist in Live, tap to off, Next, Previous): green on the product code (the band song passes through no song while the next loads, so the hook resets); red under M12.
+
 # VERIFY: p5-metronome-start, writer self-pass 1
 
 P2 | CLASS=state-machine | src/metronome-audio.ts:unlockAudioOnTap | The tap listeners removed themselves for good once the audio clock first ran, so a phone that later suspended audio (back from the background, an iPhone interruption) had no tap to resume it and every later song opened at off until an icon tap. Seen by reading the quit path against the brief's "After a tap, the next start works". FIXED: the listeners stay while the switch is on, and a tap resumes the clock only when it is not running.

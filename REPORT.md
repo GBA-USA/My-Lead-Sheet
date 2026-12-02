@@ -1,4 +1,26 @@
-# REPORT: PR 154 deep fix, dead metronome CSS (standards P2)
+# REPORT: p3-version-pill, self-fix pass 1 of 2 (stopped, waiting on three rulings)
+
+The full cook report is `C:\Users\guard\cooks\reports\REPORT-p3-version-pill.md`. The ruling questions are at the top of QUESTIONS.md.
+
+GOAL: get check:view-pill, check:save-model and check:band-settings green without weakening a check.
+
+STATE (resume session 2, 2026-12-02 8:02 AM ET): not done. No ruling names these three checks for this cook. I searched the
+escalate brief, `state/`, `briefs/`, queue.json, STATUS.md, DECISIONS.md and the ANSWERED lines in QUESTIONS.md. The re-aim
+rulings for view-pill V5 and save-model in QUESTIONS.md and `state/` belong to p3-save-on-exit. Brief lines 81 and 143 and
+[lesson:weakened-check] forbid editing a check outside the brief's table, so src and `scripts/` are unchanged since 29be00a.
+
+| Check | Reran at 7458305 | Patch waiting for a yes |
+|---|---|---|
+| view-pill | `q: [s2-repro-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip", FAIL V12 "got \"My version\"" | `reports\p3-version-pill-reaim-view-pill.patch` |
+| save-model | `q: [s2-repro-save-model] exit=1`, 12908 states, "no the version chip to tap" | `reports\p3-version-pill-reaim-save-model.patch` |
+| band-settings | `q: [s2-repro-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" (line 106) | `reports\p3-version-pill-reaim-band-settings.patch` |
+
+All three patches pass `git apply --check` at this head. Each ran green as a temp copy in session 1 (probe-view-pill,
+probe-band-settings, probe-save-model logs). Nits: EC-65 to EC-72 sit in `reports\EDGE-CASES-rows-p3-version-pill.md` for the runner
+to copy, because the path jail blocks `cooks\EDGE-CASES.md`. The `lastVersion` index rule waits on ruling (a), (b) or (c).
+`src/controls.tsx:91` is pre-existing, and the brief forbids editing that file.
+
+# Earlier: PR 154 deep fix, dead metronome CSS (standards P2)
 
 ## HANDOFF
 GOAL: Clear the one standards FAIL on PR #154 at 22e3ae6. The finding is dead CSS left in src/styles.css after the metronome pad JSX was deleted. A check case fails before the fix and passes after.

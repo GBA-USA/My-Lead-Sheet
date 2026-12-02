@@ -1,3 +1,32 @@
+# REPORT: PR #162 deep fix (settle-checks-rest), B18 and U4 absence windows
+
+## HANDOFF
+GOAL: Clear the spec P0 (B18 open/close read with no absence window) and the standards P2 (U4 "no jump" read with no window). Make check:settle red without those windows. File the EC-63 paperwork.
+DONE: f5d23a9 is test-only (5 lines in 3 check scripts). This REPORT and FIX-PROOF.txt are in the next commit. Nothing was pushed, merged or deployed. The tree is clean except the untracked .npm-ci.out files that were there at the start. I reran only check:settle, check:setlist-builder, check:song-import and npm run build, as the brief says. I did not run the full suite or npm run verify.
+OPEN: cooks/EDGE-CASES.md is outside this session's write jail, so CoS appends the text below.
+NEEDS TERRY: none.
+
+## Failing items
+- [x] P0 | scripts/check-setlist-builder.ts:1514 | B18 "opening and closing builder writes 0 times" lost its absence window. **FIXED in f5d23a9**: `await sleep(100)` after that `closeBuilder()`, base's `settle(100)`. Proved by check:settle, red at 2041a84 (`check-setlist-builder.ts:1516 ... right after closeBuilder() at line 1514`) and green at f5d23a9. Also proved by the reviewer's own mutation (Close saves 70 ms late): green twice at 2041a84, and `FAIL B18 one write per drop: opening and closing builder writes 0 times (got 1)` twice at f5d23a9.
+- [x] P0 B18 open/close (:1514) CONFIRMED: the same fix as the item above.
+- [x] P0 B18 "dropping back in the same place writes 0 times" (:1529-1531). The reviewer rejected it as a P0 and kept it as a P3. **FIXED anyway in f5d23a9** with `await sleep(150)` after that `holdAndDrag()`, base's post-release 150 ms. The widened guard flags this read (`:1531 ... right after holdAndDrag() at line 1529`), so check:settle could not go green without it. Its proof is the guard red/green. It has no mutation of its own.
+- [x] P0 B31 keyOnHandle (:1369) and remove (:1410), REJECTED by the reviewer: no change. "a refused write stores nothing" does not match ABSENT, and the reviewer's reason holds (the setItem stub throws for the whole try block, and the refusal words are asserted first).
+- [x] P2 offline reload `app.until(..., 500)`, kept by the reviewer as a P3: no change. The brief lists only these failing items and says to touch nothing else. A 15 s cap there is the owner's call.
+- [x] P2 | scripts/check-song-import.ts:1245-1251 | U4 "the list stays, with no jump to the song" read about two frames after the Save tap. **FIXED in f5d23a9**: `await sleep(200)` right after that `tapIn`, base's 200 ms. ABSENT now matches `no jump`. Proved by check:settle, red at 2041a84 (`check-song-import.ts:1251 ... right after tapIn() at line 1245`) and green at f5d23a9. Also proved by mutation M2 (the editor's done() moves location.hash to the song 180 ms late, through replaceState): the whole check:song-import is green twice at 2041a84, and the one FAIL at f5d23a9 is U4 "the list stays, with no jump to the song", twice. Measured: a 100 ms late jump is red at both heads, so on this laptop the head window was 100-180 ms, not the "about 4 CDP round trips" the reviewer estimated.
+- [ ] P2 paperwork (spec and standards both): cooks/EDGE-CASES.md EC-63 has no Seen entry for the PR #162 rounds. **WHY NOT**: the file is outside this session's write jail (the worktree, temp, and cooks/reports only), so I did not try. CoS appends this to EC-63's Seen cell:
+  "PR #162 settle-checks-rest, two rounds. (1) tapAt/pressEscape ended in steady(), so B21 'adds nothing' read two frames after Back, Escape and Close. a788ae8 restores sleep(150) and B20's 250 ms. check:settle reads assert lines, 'adds nothing', 'keeps the stored name' and settle-ending helpers. Red at cc46fe3 (6 FAIL), green at a788ae8. (2) closeBuilder() and holdAndDrag() ended in steady(), so B18 'opening and closing builder writes 0 times' and 'dropping back in the same place writes 0 times' read two frames after the close and the drop. tapIn(..., selector) did the same for U4 'the list stays, with no jump to the song'. f5d23a9 restores sleep(100), sleep(150) and sleep(200). check:settle ABSENT adds 'writes 0 times' and 'no jump' (23 found). Red at 2041a84 (3 FAIL), green at f5d23a9. The reviewer's late-Close-save mutation is green at 2041a84 and red at f5d23a9. So is a 180 ms late hash."
+
+## Root cause
+The first rounds swapped the sleep at the end of shared helpers (closeBuilder, holdAndDrag, tapIn) for a settle. The guard only knows which reads are absence reads from a fixed phrase list. "writes 0 times" and "no jump" were not on it, so these reads went unseen. The fix restores each window at the read site and adds both phrases. A floor of 23 catches a phrase dropped from the list later. It still cannot see an absence read worded some other way. That gap is the same one the last round named for B20.
+
+## Lessons (cook lessons from the brief)
+- cap-after-build: the fix was committed (f5d23a9) before any mutation run or paperwork.
+- state-machine, stale-ui, hit-target, data-shape: these don't apply. The diff touches only check scripts, with no product state, screen or stored shape.
+- neon-cleanup: this is not a cleanup cook, so it doesn't apply.
+
+## Principles
+The Skill tool loaded pstack:poteto-mode for this session. I read none of its principle leaf skills, so I cite none. The approach was the smallest change the findings named, with the guard widened in the same commit so the class goes red without the windows.
+
 # REPORT: PR #162 fix round (settle-checks-rest), spec P0 B21 absence windows
 
 ## HANDOFF

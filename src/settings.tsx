@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { backupLine, type Owner } from "./account";
 import type { BackupResult } from "./backup";
 import { ConnectionEntry } from "./connection-setting";
 import { PRIVACY_HREF } from "./data-kinds";
+import { focusable, trapTab } from "./hooks";
 import { parseMetronomePrefs, type MetronomePrefs } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { YourSettings } from "./personal-settings";
@@ -103,9 +104,6 @@ export function SettingsDoor({ account, owner, unread }: { account: Account | nu
   );
 }
 
-const focusable = (panel: HTMLElement) =>
-  [...panel.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]")].filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
-
 /** Settings, slid in from the right over the screen in use, which stays as it was under the dimmed part. */
 export function SettingsPanel({
   account,
@@ -170,21 +168,6 @@ export function SettingsPanel({
       document.querySelector<HTMLElement>(DOOR)?.focus();
     };
   }, []);
-
-  const trapTab = (event: ReactKeyboardEvent) => {
-    if (event.key !== "Tab" || !panel.current) return;
-    const parts = focusable(panel.current);
-    const first = parts[0];
-    const last = parts[parts.length - 1];
-    const at = document.activeElement;
-    if (event.shiftKey && (at === first || at === panel.current)) {
-      event.preventDefault();
-      last?.focus();
-    } else if (!event.shiftKey && at === last) {
-      event.preventDefault();
-      first?.focus();
-    }
-  };
 
   const pickTheme = (next: Theme) => {
     setTheme(next);

@@ -1,0 +1,51 @@
+import { useEffect, useId, useRef } from "react";
+import { trapTab, useEscape } from "./hooks";
+import { SAVE_REFUSED, type SongVersionState } from "./song-version";
+import "./version-exit.css";
+
+const WORDS = {
+  ask: "Save this as your version?",
+  save: "Save",
+  drop: "Don't save",
+} as const;
+
+/** The question after leaving a changed song, or before a pick of another version: Save, Don't save, or a tap outside to decide later. */
+export function VersionExit({ state }: { state: SongVersionState }) {
+  const asked = state.question;
+  if (!asked) return null;
+  return <Question key={`${asked.ref}/${asked.owner}`} title={asked.title} refused={asked.refused} onSave={state.save} onDrop={state.drop} onLater={state.later} />;
+}
+
+function Question({ title, refused, onSave, onDrop, onLater }: { title: string; refused: boolean; onSave: () => void; onDrop: () => void; onLater: () => void }) {
+  const titleId = useId();
+  const sheet = useRef<HTMLDivElement>(null);
+  useEscape(onLater);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    sheet.current?.focus();
+    return () => {
+      if (before?.isConnected) before.focus();
+    };
+  }, []);
+  return (
+    <div className="version-exit-backdrop" onClick={(event) => event.target === event.currentTarget && onLater()}>
+      <div ref={sheet} className="version-exit" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} onKeyDown={trapTab}>
+        <h2 id={titleId}>{WORDS.ask}</h2>
+        <p className="version-exit-song">{title}</p>
+        {refused ? (
+          <p className="version-exit-error" role="alert">
+            {SAVE_REFUSED}
+          </p>
+        ) : null}
+        <div className="version-exit-actions">
+          <button type="button" onClick={onDrop}>
+            {WORDS.drop}
+          </button>
+          <button type="button" className="is-primary" onClick={onSave}>
+            {WORDS.save}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

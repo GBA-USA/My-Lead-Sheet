@@ -127,6 +127,20 @@ async function openSong(id: number, scale: number, setup = "") {
   await pause(100);
 }
 
+const QUESTION = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Save this as your version?")`;
+/** Leaves the song for the list, answers the question there, and opens the song again. */
+async function leaveAndAnswer(answer: "Save" | "Don't save", whileAsked = async () => {}) {
+  const hash = await evaluate<string>("location.hash");
+  await evaluate(`location.hash = "#/songs"`);
+  await until(`!!${QUESTION}`, "the question after leaving the song");
+  await whileAsked();
+  const found = await evaluate<boolean>(`(() => { const b = [...(${QUESTION}?.querySelectorAll("button") ?? [])].find((el) => el.textContent.trim() === ${JSON.stringify(answer)}); b?.click(); return !!b; })()`);
+  if (!found) throw new Error(`no ${answer} in the question`);
+  await until(`!${QUESTION}`, "the question to close");
+  await evaluate(`location.hash = ${JSON.stringify(hash)}`);
+  await until(`location.hash === ${JSON.stringify(hash)} && !!document.querySelector(".chart-heading")`, "the song again");
+}
+
 async function learnOnce() {
   await evaluate(`window.__mic = null`);
   await click('[aria-label="Scroll settings"]');
@@ -205,38 +219,20 @@ try {
 
   await click(".learn-actions button", "Save");
   check((await stored(NO_HALF_STEPPIN)) === null && !(await evaluate<boolean>(`!!document.querySelector("[role=dialog]")`)), "Learn's Save closes the sheet and puts the result in the draft, storing nothing");
-  await click(".shell-header .song-line button", "Save");
-  await click("[role=menu] button", "Save as…");
-  const sheet = await evaluate<{ title: string; name: string; buttons: string[] } | null>(`(() => {
-    const sheet = document.querySelector(".teach-sheet");
-    return sheet && { title: sheet.querySelector("h2").textContent, name: sheet.querySelector("input").value, buttons: [...sheet.querySelectorAll("button")].map((b) => b.textContent) };
-  })()`);
-  await shoot("name-sheet-after-learn");
-  check(sheet?.title === "Save as" && sheet.name === "V1" && sheet.buttons.join() === "Cancel,Save", `the header's Save as opens the name sheet with V1 to edit, Cancel and Save (${JSON.stringify(sheet)})`);
-  check((await stored(NO_HALF_STEPPIN)) === null, "nothing is stored before the name sheet's Save");
-  if (sheet) {
-    await evaluate(`(() => {
-      const input = document.querySelector(".teach-sheet input");
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, "Gig take");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    })()`);
-    await click(".teach-sheet button", "Save");
-  }
+  await leaveAndAnswer("Save", async () => {
+    await shoot("question-after-learn");
+    check((await stored(NO_HALF_STEPPIN)) === null, "nothing is stored before Save in the question");
+  });
   const saved = await stored(NO_HALF_STEPPIN);
-  check(saved?.versions.length === 1 && saved.versions[0].name === "Gig take" && !!saved.versions[0].learned, `Save stores the learned version under the edited name (${JSON.stringify(saved?.versions.map((version) => version.name))})`);
+  check(saved?.versions.length === 1 && !!saved.versions[0].learned, `leaving and Save in the question stores one learned version (${JSON.stringify(saved?.versions.map((version) => version.name))})`);
 
   await learnOnce();
   await click(".learn-use input");
   await click(".learn-actions button", "Save");
-  await click(".shell-header .song-line button", "Save");
-  await click("[role=menu] button", "Save as…");
-  const second = await evaluate<string | undefined>(`document.querySelector(".teach-sheet input")?.value`);
-  check(second === "V2", `the next Learn offers V2 (${second})`);
-  if (second) await click(".teach-sheet button", "Cancel");
-  await click(".shell-header .song-line button", "Revert");
+  await leaveAndAnswer("Don't save");
   const after = await stored(NO_HALF_STEPPIN);
   const data = await evaluate<string | null>(`localStorage.getItem("${app.SONG_DATA_KEY}.${NO_HALF_STEPPIN}")`);
-  check(after?.versions.length === 1 && data === null && !(await evaluate<boolean>(`!!document.querySelector("[role=dialog]")`)), `Cancel and Revert close the sheet and store nothing, not the version and not the song's length and BPM (${after?.versions.length} version, song data ${data})`);
+  check(after?.versions.length === 1 && data === null && !(await evaluate<boolean>(`!!document.querySelector("[role=dialog]")`)), `leaving and Don't save close the question and store nothing, not the version and not the song's length and BPM (${after?.versions.length} version, song data ${data})`);
 
   for (const run of [
     { id: NO_HALF_STEPPIN, learnAt: 1, playAt: 1, at: [1, 12, 45, 75, 110, 150, 190], end: 232 },

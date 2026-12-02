@@ -46,7 +46,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsSongDraft",
     place: "phone",
-    what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, and a timing you taught or learned. Removed when you save or revert. Never backed up.",
+    what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, and a timing you taught or learned. Removed when you save them as your version or choose not to save them. Never backed up.",
   },
   {
     key: "leadSheetsEditDraft",

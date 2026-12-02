@@ -1,5 +1,6 @@
 CHECK=check:metronome-start
-CLASS=stale-ui (live flip), other (glyph in two files, sleep in A8)
+CLASS=stale-ui
+Tags by finding: stale-ui for the live flip and the cold launch; other for the glyph in two files and the sleep in A8. The CLASS line holds one tag, the one that drove this deep round.
 WHY=PR #161 review at e3f3bb9, spec P2 and standards P2s. (1) No case flipped the switch in Settings without a reload and then opened another song, so a hook that read startWithSong once at mount passed all 17 cases. (2) StartIcon was hand-written in src/personal-settings.tsx and copied the metronome body and arm paths that src/metronome-view.tsx already held. (3) A8 paused 200 ms after Close instead of waiting on a state. The product code for (1) was right at e3f3bb9. Only the check was missing, so the red proof for (1) is two mutants. The red proof for (2) is the head itself.
 NEW CASES (scripts/check-metronome-start.ts, test commit 95d4104, `git diff --stat e3f3bb9 95d4104 -- src` empty):
   "A1 a live flip applies from the next song": at 390 px with no reload, switch on: song 801 in view stays off, song 803 opens at sound 149; switch off: 803 in view keeps running, 801 opens at off.

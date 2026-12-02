@@ -1,3 +1,11 @@
+# p3-version-pill: 2026-12-02 (escalated S2, Claude Opus with a Fable advisor): still stopped, the same three rulings
+
+I found no ruling that names `scripts/check-view-pill.ts`, `scripts/check-save-model.ts` or `scripts/check-band-settings.ts`
+as editable. I searched the brief, its self-fix and self-pr briefs, DECISIONS-plan3.md, DECISIONS.md and this run's brief.
+None of the three is edited. At HEAD e2266a1, build, check:version-pill (three runs), check:portable and check:one-copy
+each print `exit=0`. The three re-aims below (band-settings:106, view-pill probe 4, save-model probe C) are still the
+recommended edits. Once they are ruled, a cook can apply them as named edits and run the full suite.
+
 # p3-version-pill: 2026-12-02 (escalated S0, Claude Opus): stopped, three checks outside the brief's table need a ruling
 
 The Deep verify failed on `check:band-settings`, `check:view-pill` and `check:save-model`. None of the three is in the

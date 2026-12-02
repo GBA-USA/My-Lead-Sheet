@@ -1,14 +1,14 @@
 # REPORT: p3-version-pill, self-fix pass 1 of 2 for the self-check at 0789186 (P2 fixed, three P1 rulings still needed)
 
-Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0 and 1. Tests 70fedd1, fix ed1a20d,
-proof 59eb74f, 83f0382 and the paperwork commit after it. Logs are in that run's tool-logs/. Nothing is pushed. The proof
+Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0, 1 and 2. Tests 70fedd1, fix ed1a20d,
+proof 59eb74f, 83f0382, paperwork 3073198 and the session 2 paperwork commit after it. Logs are in that run's tool-logs/. Nothing is pushed. The proof
 is the top block of FIX-PROOF.txt.
 
 GOAL: fix each finding of the self-check at 0789186. Write the case first, show it fail, then show it pass.
 
 | Finding | What happened | Proof |
 |---|---|---|
-| P2 state-machine `src/song-version.ts:309` | FIXED in ed1a20d. `findVersion` matches the exact bytes first. Failing that, it takes the same bytes under the merge's rename form `<name> · <label>[ n]`, the last such entry | Red at 70fedd1: `q: [vp-before] exit=1` (285 misses of 1000), `q: [backup-before] exit=1` (got "Spare on phone B"). Green at ed1a20d: `q: [vp-after3] exit=0` (5000 merges, 1082 renamed, 0 misses), `q: [backup-after] exit=0` |
+| P2 state-machine `src/song-version.ts:309` | FIXED in ed1a20d. `findVersion` matches the exact bytes first. Failing that, it takes the same bytes under the merge's rename form `<name> · <label>[ n]`, the last such entry | Red at 70fedd1: `q: [vp-before] exit=1` (285 misses of 1000), `q: [backup-before] exit=1` (got "Spare on phone B"). Green at ed1a20d: `q: [vp-after3] exit=0` (5000 merges, 1082 renamed, 0 misses), `q: [backup-after] exit=0`, rerun in session 2 as `q: [fix1-backup] exit=0` |
 | P1 check:view-pill | Not edited (brief line 81, [lesson:weakened-check]). Waits on a ruling | `q: [fix1-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version" |
 | P1 check:save-model | Not edited. Waits on a ruling | `q: [fix1-save-model] exit=1`, 10 FAIL lines, "no the version chip to tap" |
 | P1 check:band-settings:106 | Not edited. Waits on a ruling | `q: [fix1-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" |
@@ -30,12 +30,17 @@ GOAL: fix each finding of the self-check at 0789186. Write the case first, show 
   (from an earlier merge). Then the rule may pick that twin. The bytes are the same, so the sheet plays the same. But More
   ticks the twin's name, and a later Rename, Delete or Save-over lands on the twin. P16 counts these (6 of 5000 at the
   committed seed, 0 to 6 per seed over 50 seeds). Any pick with other bytes still fails P16.
-- Cases (written before the fix, red at 70fedd1). check:version-pill P16 is pure (no Chrome). It bundles
-  song-version.ts and backup.ts with esbuild and adds `export { combineVersions }` in memory only. It has a happy case
-  (the review's smallest miss finds "Scratch · Phone"), failure cases (the same name with other bytes, a renamed name with
-  other bytes, a null wanted value and an empty list each give -1), a twin case, and a 5000-merge seeded loop. In the
-  loop, a test model of the merge must equal the real bytes, and at least 500 merges must rename B's version. check:backup
-  gains a Chrome case in which B's renamed version is not the newest.
+- Cases in 70fedd1 (written before the fix, red there). check:version-pill P16 is pure (no Chrome). It bundles
+  song-version.ts and backup.ts with esbuild and adds `export { combineVersions }` in memory only. 70fedd1 holds the happy
+  case (the review's smallest miss finds "Scratch · Phone"), four failure cases (the same name with other bytes, a renamed
+  name with other bytes, a null wanted value and an empty list each give -1), and a 1000-merge seeded loop. In that loop a
+  test model of the merge must equal the real bytes, and at least 100 merges must rename B's version. check:backup gains a
+  Chrome case in which B's renamed version is not the newest. Red there: `vp-before` (285 misses, and the happy case
+  "is undefined"), `backup-before` (got "Spare on phone B").
+- Cases added in ed1a20d, with the fix. The twin case (B's Scratch renamed beside a renamed twin must give
+  "Scratch · Phone 2"), the loop raised to 5000 merges with iPad names in the pool, the rename floor raised to 500, and a
+  twin counter. These came after the first red, so they are shown red on the old rule by `vp-oldrule` (the final P16 on
+  the old rule: 1082 misses, the happy case "is undefined") and by the two mutants below.
 - Mutants on the final P16. First match instead of last gives `q: [vp-mutant-first] exit=1` (24 misses). Allowing twice-renamed names gives
   `q: [vp-mutant-nested] exit=1`. The final P16 on the old rule gives `q: [vp-oldrule] exit=1` (1082 misses). 50 seeds of the
   committed body give `q: [probe-seeds-final] exit=0`, bad 0.
@@ -45,7 +50,7 @@ GOAL: fix each finding of the self-check at 0789186. Write the case first, show 
 | Check | Exit | Note |
 |---|---|---|
 | version-pill (x3), portable, one-copy, save-on-exit, teach, teach-screen, bar, learned, heard, ux-theme-sweep, ux-theme-tokens, ux-gig-view, ux-collapse-everywhere, phone-layout, screens, song-start, send-song, chords | 0 | |
-| backup | 0 | `backup-after`, same src. This box has no flock, so it ran with no other check of mine beside it |
+| backup | 0 | `q: [fix1-backup] exit=0` (session 2, at 3073198, same src as ed1a20d, "check:backup passed"). This box has no flock, so it ran with no other check of mine beside it |
 | view-pill | 1 | P1, V9 and V12, the same lines as runs 073305 and 085559 |
 | save-model | 1 | P1, 10 FAIL lines, the version chip |
 | band-settings | 1 | P1, line 106 |
@@ -57,8 +62,18 @@ from a regression (CLAUDE.md rule 5).
 
 ## The three P1s
 
-No ruling exists at 10:18. state/NEEDS-TERRY.md was last written at 01:15. QUESTIONS.md has no p3-version-pill ANSWERED
-line, and briefs/ holds none. The three checks are unedited. The patches `reports\p3-version-pill-reaim-view-pill.patch`,
+No ruling was found at 10:25. Paths searched:
+- The worktree QUESTIONS.md and `cooks\My-Lead-Sheet\QUESTIONS.md`. Neither has a p3-version-pill ANSWERED line. The one
+  hit, worktree :59, says no entry is ANSWERED.
+- `state\NEEDS-TERRY.md` (last written 01:15).
+- `state\brief-p3-version-pill-corrective.md` (08:55) and `-escalate.md` (07:17). Their re-aim table (:72-79) names six
+  other checks. The babysitter retry at corrective :188-194 names check:view-pill as failing but grants no re-aim, and
+  :143 still bars any check edit outside the table.
+- `briefs\`. BRIEF-p3-version-pill.md differs from .bak-core3neon only by the writer and review lock section.
+  The self-fix-1/2 and self-pr-0/1/2 briefs hold no ruling. Their ANSWERED hits are findings text that says none exists.
+- `referee\`, which holds lease and owner state only.
+
+The three checks are unedited. The patches `reports\p3-version-pill-reaim-view-pill.patch`,
 `-save-model.patch` and `-band-settings.patch` still pass `git apply --check` at 83f0382. A yes on each one turns it green
 (earlier probes: exit=0 on a temp copy for each).
 
@@ -72,7 +87,13 @@ line, and briefs/ holds none. The three checks are unedited. The patches `report
 - [lesson:cap-after-build]. The fix was committed (ed1a20d) before the long named run, and the HANDOFF was written at 9:53.
 - [lesson:state-machine]. P16 drives the merge transition with random phone and server lists. It also covers the bad paths:
   a second rename, a same-name with other bytes, an empty list, and no remembered version.
-- [lesson:test-pair]. The happy case and four failure cases were in 70fedd1, before the fix.
+- [lesson:test-pair]. The happy case and four failure cases were in 70fedd1, before the fix, and the happy case was red
+  there (`vp-before`). The twin case came with the fix in ed1a20d and is red on the old rule (`vp-oldrule`) and on the
+  nested mutant (`vp-mutant-nested`).
+- Inherited q labels. q prints the exit line to the console, not the log, so the logs back up those exits by their lines.
+  The red labels (vp-before, backup-before, vp-oldrule, vp-mutant-first, vp-mutant-nested) each hold one FAIL line. The
+  green labels (vp-after3, backup-after) hold none. probe-seeds-final ends "seeds 50 bad 0". All eight are in this run's
+  tool-logs.
 
 ## Principles applied
 

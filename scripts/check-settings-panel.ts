@@ -533,9 +533,9 @@ try {
     await openPanel("My Songs");
     assert.equal(await switchState("Metronome sound"), "true", "Metronome sound does not start on");
     await tap(`__p5.switchNamed("Metronome sound")`, "the Metronome sound switch");
-    assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: true, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45 }, "Metronome sound off");
+    assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: true, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45, startWithSong: false }, "Metronome sound off");
     await tap(`__p5.switchNamed("Beat dot")`, "the Beat dot switch");
-    assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45 }, "Beat dot off");
+    assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45, startWithSong: false }, "Beat dot off");
     await tap(`__p5.button(${PANEL}?.querySelector("[role=group][aria-label=Theme]"), "Day")`, "the Day chip");
     assert.equal(await evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`), "day", "Theme");
     await tap(`${PANEL}?.querySelector("[aria-label='Larger text']")`, "A+");
@@ -546,7 +546,7 @@ try {
     const keys = await evaluate<string[]>(`Object.keys(localStorage).sort()`);
     await load("#/settings");
     await until(`__p5.settled()`, "the panel after a reload");
-    assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45 }, "after a reload");
+    assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45, startWithSong: false }, "after a reload");
     assert.equal(await switchState("Metronome sound"), "false", "Metronome sound after a reload");
     assert.equal(await switchState("Beat dot"), "false", "Beat dot after a reload");
     const known = ["leadSheetsLibraryV2", "leadSheetsMetronome", "leadSheetsPersonal", "leadSheetsTextScale", "leadSheetsTheme"];

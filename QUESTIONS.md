@@ -1,3 +1,69 @@
+# p5-metronome-start: 2026-12-01: three additions to check:metronome-start after commit 1 (no case edited or loosened)
+
+**Status: decided by the escalated writer under the brief's mutation rule ("A case that stays green is rewritten or
+deleted"); open for CoS to overrule.** No existing assertion, timeout or comparison changed.
+
+1. **Mutation M5 (apply the start state on the gig route) left A3 green.** A traced run showed why: under M5 the leader's
+   sheet starts at `#/gig/…/0` the moment Hold to start the gig lands there, and a count-in goes out as soon as the
+   leader is leading (gig-live.tsx:553). A3 takes its count-in baseline later, after the leader is already on the gig
+   sheet, so it never saw it. And every band song reaches the metronome with song id 0 (band-setlist-view.tsx:30), so
+   Next on the gig never re-fires the start. Added: a count of count-ins taken just before the hold on Start gig, and a
+   new named line, `A3 a gig never starts by itself, from Start gig`, that asserts none went out through the gig sheet
+   and the next song. Under M5 it prints FAIL ("a count-in went out before the leader held Count in"); unmutated, ok.
+   A3's own line and its assertions are unchanged.
+2. **A10 each band song starts fresh** (new case): the band-song id 0 above could have hidden a missing start or a
+   carried tap in a band setlist in Live. A10 opens a made-up band setlist in Live (real Worker): song 1 at sound only,
+   a tap to off, Next at sound only at song 2's tempo, Previous at sound only again, nothing stored. It is green on the
+   product code as it is (the band song passes through no song while the next one loads, so the hook resets), and it
+   turns red under M12. It is a guard for the brief's "every song change", not a new requirement.
+3. **A11 into and out of the gig** (new case, after commit 1 and after the feature; it never printed FAIL on the
+   tests-only commit and is not in the A1 to A9 fail-before table). Band songs and gig songs both reach the metronome
+   with id 0, so a band song started by Settings and followed straight to `#/gig/…/0` could keep its running state and
+   make the leader's phone count the band in. A11 (leader alone, real Worker, leading the gig) opens a band song at sound
+   only, sets the address straight to the gig sheet, and asserts no count-in and no click; then straight back to another
+   band song, which opens at sound only. Green on the product code with no change. Why, traced from the code: the gig
+   sheet's song comes from the gig pack, which loads after the route changes (`src/gig-live.tsx:74-77`), and a band
+   song comes from a phone read that answers after the route changes (`src/band-setlist-view.tsx:61` returns no song
+   until it does). So `useMetronome` sees no song in between and resets to off; and the start effect (keyed on
+   `[songId]`, the one place the opening mode is applied) can only have fired on the way out because the id left 0.
+   Mutation M13 (skip the reset when the song id is none) turns A11 red: "into: the gig sheet opened straight from a
+   running band song sends no count-in". No product code changed for A11: there was no failure to reproduce.
+
+# p5-metronome-start: 2026-12-01: edits outside the owned list that the new field forces (scripts/check-metronome-icon.ts P, scripts/check-settings-panel.ts P5, src/settings.css)
+
+**Status: decided by the writer, kept to the rules; open for CoS to overrule.** Nothing below loosens a check.
+
+1. **check:metronome-icon case P** compares the whole object `parseMetronomePrefs` returns with the parser on
+   `origin/mls-int-20261113`, for 500 seeded stored objects. Every parsed object now has `startWithSong`, so P read red
+   on this branch with no fault in the parse. The brief lets me edit check-metronome.ts and check-personal-settings.ts
+   "if either compares the whole parsed object"; P is the same kind of compare in a sibling check the brief did not
+   name. The edit is one line: `deepEqual(now.parse(x), { ...base.parse(x), startWithSong: false })`. Every base field
+   must still match exactly, and P's inputs never hold `startWithSong`, so the new field must read exactly `false` for
+   all 500: one more pinned value. After the merge the base gives `false` for the same inputs and the line holds.
+2. **check:settings-panel case P5** deep-compares the stored `leadSheetsMetronome` object with three literals after
+   taps on Metronome sound and Beat dot. Saving now writes the whole parsed object, so it carries
+   `"startWithSong":false`. Each of the three literals gains `startWithSong: false`, which pins the new byte; the other
+   five fields and the case's steps are unchanged.
+3. **check:settings-panel case P9** (unchanged) went red: "Metronome sound is covered where a finger would tap it".
+   A probe (360 and 390 px) showed why. The new row makes the Metronome group taller, so after the case scrolls down to
+   Transpose, `scrollIntoView({block:"nearest"})` brings Metronome sound in at the panel's top edge, under the sticky
+   `.settings-panel-head` (64 px plus the safe area). That is a real defect the taller panel exposes: Shift+Tab focus
+   lands under the header the same way. The fix is one CSS line in `src/settings.css`,
+   `.settings-panel { scroll-padding-top: calc(64px + env(safe-area-inset-top)); }`. It is not on the owned list and
+   not on the do-not-touch list (src/settings.tsx is, and it is untouched). The check is not edited. The scroll that
+   opens Settings at a group sets `scrollTop` itself and is not moved by scroll padding.
+
+# p5-metronome-start: 2026-12-01: Rule 2 (one control, one home): the Start with each song row is in Settings only
+
+**Status: decided by the writer under UI rule 2; open for Terry.** The brief says the row sits under Beat dot "in
+Settings and in the Metronome sheet". In this tree the sheet the metronome icon opens is the Tempo sheet (speed and the
+dot nudge). Metronome sound and Beat dot live only in Settings, and a long press on the icon opens Settings at its
+Metronome group (plan row D5). A second copy of the switch in the Tempo sheet would give one control two homes, which
+UI rule 2 forbids, and would sit away from the two switches its help line points to ("the way these two switches are
+set"). Kept to the rule: the row is in Settings under Beat dot, and the icon's long press reaches it. Case A1 asserts
+both, and asserts the Tempo sheet holds no second copy. Moving the switch into the Tempo sheet would mean moving Sound
+and Beat dot with it, which is a plan change.
+
 # p3-save-on-exit: 2026-12-01 (self-fix pass 2, 06:35): stopped, the P2 still waits for a ruling
 
 The self-check's one P2 is the check:ux-chords-only entry further down. Re-run at HEAD d947285: it is still red the same way

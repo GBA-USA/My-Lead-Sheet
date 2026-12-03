@@ -1,5 +1,27 @@
 VERDICT: PENDING (the Opus judge has not run yet)
 
+# VERIFY: p5-cleanup, writer self-pass 2 (Opus S2 retry after the 90 min cap, head after merging 73855d6)
+
+Result: no open P0, P1 or P2, and no src change in this pass. origin/mls-int-20261113 moved to 73855d6 (PR #162), which changed only DECISIONS.md, FIX-PROOF.txt, REPORT.md and five other cooks' check scripts. The merge had no conflict, and `git diff --stat origin/mls-int-20261113 HEAD -- scripts/` lists only the two new files. Rerun after the merge, all exit 0: build, check:p5-cleanup three times, check:portable, check:one-copy, and the compare against 73855d6 (66 G1 stops and G3, no difference). Also rerun because their inputs moved: check:metronome-icon and check:metronome-start (both call git against origin) and check:settle (it scans every check-*.ts). The base side of G2 is closed: check:metronome-icon and check:metronome-start pass in a base git worktree at 3b7b6d7, whose src, worker and package.json match 73855d6. The earlier exit=1 runs on the base came from a git archive with no .git: R1 and two `git show`/`git merge-base` calls failed. Logs are in the run folder named in the report.
+
+# VERIFY: p5-cleanup, writer self-pass 1 (Opus S0 takeover after the agy Neon writer stopped)
+
+Result: no open P0, P1 or P2 after this pass. Two P1s were found in the compare tool the Neon writer left uncommitted, and both were fixed inside commit 1 before any proof was recorded:
+- (fixed) P1 | CLASS=weak-test | scripts/compare-builds.ts:capture | G1 could not see the brief's own mutation. With `.settings-row` padding `0 16px` changed to `0 17px`, the old tool printed "no difference" on all 66 stops (log ...170428...compare-c1-1px.log). The rows sit below the 844 px fold inside the panel's scroll box, only the viewport was pictured, and text runs had no boxes. Now every text run's boxes are compared and each scroll box inside a dialog is pictured one screen at a time. The same mutation fails 30 Settings stops (log ...172211...compare-c1-1px-c.log).
+- (fixed) P1 | CLASS=flaky | scripts/compare-builds.ts:capture | Same-source runs differed: the no-tempo Metronome sheet (caret blink in the focused input, log ...170752...compare-c1b.log) and the signed-in panel (a late request answer after the wait, log ...171355...). Now the caret is hidden only while pictures are taken, and each stop waits for no fetch in flight and two equal pictures in a row. No sleeps, no tolerance.
+- (fixed) P2 | CLASS=portability | scripts/compare-builds.ts:archiveTree | `tar -x -C C:\...` failed under Git Bash (GNU tar reads `C:` as a host). Now it runs `tar -x -f -` with cwd.
+
+Checked and clean:
+- Files: `git diff --stat origin/mls-int-20261113...HEAD` lists package.json (+1), scripts/check-p5-cleanup.ts (new), scripts/compare-builds.ts (new), src/connection-setting.tsx, src/settings-rows.tsx, src/settings.css, src/settings.tsx. No existing file under scripts/ changed. App.tsx, sheet.tsx, storage.ts, metronome-audio.ts, data-kinds.ts and worker/ are untouched.
+- C1 to C5: on commit 1, C2, C3 and C4 FAIL and C1 and C5 are ok (already clean). On head all five are ok, three runs in a row. Each rule's mutation turns its own line red (logs mut3-C1 to mut3-C5).
+- G1: head against origin/mls-int-20261113 shows no difference on 66 stops (11 stops x stage/day/contrast x 360/390). G3: 600 seeded inputs equal, and `METRONOME_MAX + 1` inside clampMetronomeBpm fails it at input 10 (300.5).
+- Names a check selects: no class, role or accessible name was renamed or removed. New classes: connection-rating, connection-rating-word, connection-greyed. The not-saved words are byte-identical and still asserted by check:settings-panel P-cases and check:routes.
+- Hint items already gone at base 3b7b6d7: .sheet-gear, the second .metro-segments button block, the two Choice components and ON_OFF tables, CLICK_CYCLE/nextClick, the onMetronome prop (grep finds none in src/).
+
+Nits:
+P3 | CLASS=coverage | src/connection-setting.tsx:145 | The greyed Connection list shows only during a gig, which no G1 stop reaches. Held by check:routes case 7 (computed opacity below 1 on every row) and by CSS reading: `.connection-greyed { opacity: 0.5 }` matches the old inline `{ opacity: 0.5 }`, and no rule in src/*.css sets opacity on a fieldset.
+P3 | CLASS=size | src/settings.css | Product lines are 23 removed and 29 added. C4 moves three inline constants into three CSS rules, which costs 6 lines net.
+
 # VERIFY: p5-metronome-start, writer self-pass 3 (escalated retry session 1, head after A11)
 
 P2 | CLASS=state-machine | scripts/check-metronome-start.ts:A11 | Untested transition: band songs and gig songs both reach useMetronome with id 0, so band song to gig sheet with no stop between could carry a running sheet onto the gig stage and send the leader's count-in (gig-live.tsx:553). Checked with new case A11 (leader leading, real Worker, address set straight from a running band song to `#/gig/…/0`, then straight back to a band song). Green with no product change; mutation M13 (no reset through no song) turns it red with "into: ... sends no count-in". Traced: the gig pack loads after the route changes (gig-live.tsx:74-77) and a band song's phone read answers after it (band-setlist-view.tsx:61), so the hook sees no song in between and resets. No product code changed.

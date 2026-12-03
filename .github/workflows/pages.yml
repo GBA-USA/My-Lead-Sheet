@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # check:storage reads older commits; a shallow clone failed it on most PR runs (2026-12-03 audit)
       - name: Set up Node
         uses: actions/setup-node@v7
         with:

@@ -1,3 +1,23 @@
+# REPORT: PR #164 fix round (p5-cleanup), C1 class-name collection
+
+## HANDOFF
+GOAL: Clear the single P2 finding on PR #164 (`7661bc65`): tighten C1 in `scripts/check-p5-cleanup.ts` so it collects class names only from `className`, `classList`, and selector strings (including template-built class names) rather than every string literal in `src/`, and lock the behavior with a test that fails before the fix and passes after.
+DONE: Updated `scripts/check-p5-cleanup.ts` (left in working tree on `cook/stretch-fix-5bd17571` for harness commit), plus `FIX-PROOF.txt`, `REPORT.md`, and `.cook-report.md`. No product files under `src/`, no `package.json`, and no other scripts were changed (`scripts/` still holds only the two new PR #164 files). Ran only `npm run build` and `npm run check:p5-cleanup` (plus the temporary `.phone` mutation check, restored byte-for-byte). Nothing was committed, pushed, merged, or deployed.
+OPEN: None.
+NEEDS TERRY: None.
+
+## Failing items
+- [x] P2 | CLASS=other | scripts/check-p5-cleanup.ts:85 | C1 does not test "used as a class name". It accepts the word anywhere in any string literal in `src/`.
+  **FIXED** (working tree on `cook/stretch-fix-5bd17571`, harness commits; proved by `npm run check:p5-cleanup` case `C1 self-test (className, classList, selectors, templates)` and `.phone` mutation).
+  - Repro first (before changing the C1 collector): factored C1 into `findUnusedCssClasses` with the original literal-scanning body and added `C1 self-test` probing `.phone`, `.sound`, `.close`, `.theme`, `.band` against real `src/` plus synthetic positive/negative cases (`className`, `classList`, selectors, templates, local maps/helpers, and non-class strings/attributes/conditions). Running `npm run check:p5-cleanup` exited 1 with:
+    `FAIL C1 self-test (className, classList, selectors, templates): real src probe got []; sample got [sample.css:.used-pre-on, sample.css:.used-pre-off, sample.css:.never-used]`
+  - Fix: replaced the literal scan with `collectUsedClassNames` in `scripts/check-p5-cleanup.ts`, which collects class tokens strictly from JSX `className` attributes, object `{ className }` properties, DOM `.className =`/`+=` assignments, `classList.{add,remove,contains,replace,toggle}`, `setAttribute("class", ...)`, `getElementsByClassName(...)`, and `.class` selectors in `querySelector`/`querySelectorAll`/`closest`/`matches` (ignoring `[...]` attribute brackets and condition expressions, and evaluating templates, `+` concatenation, ternaries, `&&`/`||`/`??`, `.join()`/`.filter()`/`.trim()`, and local `const`/object-map/helper-function bindings).
+  - After fix (without changing the self-test): `npm run check:p5-cleanup` exit 0 (`ok C1 self-test`, `ok C1 no dead CSS`, `ok C2-C5`, `all passed`); `npm run build` exit 0.
+  - Reviewer mutation repro: temporarily appended `.phone { color: red; }` to `src/settings.css`, ran `check:p5-cleanup` -> exit 1 (`FAIL C1 no dead CSS: unused class selectors: src/settings.css:.phone`), restored `src/settings.css` byte-for-byte.
+
+## Make it impossible
+`CHECK=check:p5-cleanup` (`CLASS=other`): `C1 self-test` runs automatically inside `npm run check:p5-cleanup`, asserting that `.phone`, `.sound`, `.close`, `.theme`, `.band` are reported unused against real `src/` and verifying both positive (`className`, `classList`, selectors, templates) and negative (plain strings, non-class attributes, condition branches, tag/attribute selectors) cases.
+
 # REPORT: PR #162 deep fix (settle-checks-rest), B18 and U4 absence windows
 
 ## HANDOFF

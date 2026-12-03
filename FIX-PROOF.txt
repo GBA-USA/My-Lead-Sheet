@@ -1,3 +1,11 @@
+CHECK=check:p5-cleanup
+CLASS=other
+WHY=PR #164 P2: C1 in scripts/check-p5-cleanup.ts scanned every string literal in src/, so dead CSS rules matching ordinary words (.phone, .sound, .close, .theme, .band) passed; C1 now collects names only from className, classList, setAttribute("class", ...), getElementsByClassName, and DOM selector strings (including templates, conditionals, local constants/maps/helpers), guarded by an inline C1 self-test that runs on every check:p5-cleanup invocation.
+BEFORE (C1 self-test added with old string-literal collector at 7661bc65): npm run check:p5-cleanup exit=1, FAIL C1 self-test (className, classList, selectors, templates): real src probe got []; sample got [sample.css:.used-pre-on, sample.css:.used-pre-off, sample.css:.never-used].
+AFTER (tightened collector in scripts/check-p5-cleanup.ts on cook/stretch-fix-5bd17571 working tree): npm run check:p5-cleanup exit=0, ok C1 self-test, ok C1 no dead CSS, ok C2-C5, all passed; npm run build exit=0.
+MUTATION (reviewer's smallest repro: append `.phone { color: red; }` to src/settings.css, run check:p5-cleanup, restore src/settings.css byte-for-byte): exit=1, FAIL C1 no dead CSS: unused class selectors: src/settings.css:.phone.
+
+# Earlier FIX-PROOF content (PR #162 deep fix, kept for the record)
 CHECK=check:settle
 CLASS=other
 WHY=PR #162 deep fix, root-cause sweep (EC-63 class, third instance). I triaged every absence-worded assert in the 4 PR check files that follows a settle-ending helper. 3 more reads had lost base's fixed window, all in check-setlist-builder.ts: :1585 'signed out: nothing asks for sign-in' after openBuilderFor (base settle(100)), :2152 'no sign-in asked signed out' after holdAndDrag (base 150 ms post-release), :2566 B46 'the reorder asked the network for nothing' after touchHoldDrag (base 150 ms post-release).

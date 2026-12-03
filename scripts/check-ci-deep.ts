@@ -225,9 +225,9 @@ check("1 deep workflow shards the check suite 7 ways", () => {
   const rowsFor = (s: { names: string }, code = "0") => [["build", "0", "5s", "1"], ...s.names.split(/\s+/).filter(Boolean).map((n) => [n, code, "1s", "1"])];
   const green = merge(Object.fromEntries(a.shards.map((s) => [s.shard, rowsFor(s)])));
   const expected = names.filter((n) => !(n in a.boxOnly));
-  if (green.status !== 0) p.push(`merge of four green shards exited ${green.status}: ${green.out.trim().slice(0, 200)}`);
+  if (green.status !== 0) p.push(`merge of all-green shards exited ${green.status}: ${green.out.trim().slice(0, 200)}`);
   const greenChecks = green.rows.filter((r) => r[0].startsWith("check:"));
-  if (greenChecks.length !== expected.length || !greenChecks.every((r) => r[1] === "0" && /^[1-4]$/.test(r[4] ?? ""))) p.push("merged summary does not hold every check once with code 0 and its shard number");
+  if (greenChecks.length !== expected.length || !greenChecks.every((r) => r[1] === "0" && new RegExp(`^[1-${SHARDS}]$`).test(r[4] ?? ""))) p.push("merged summary does not hold every check once with code 0 and its shard number");
   const victim = a.shards[1].names.split(/\s+/)[0];
   const red = merge(Object.fromEntries(a.shards.map((s) => [s.shard, rowsFor(s).map((r) => (r[0] === victim ? [victim, "1", "9s", "2"] : r))])));
   if (red.status === 0) p.push(`merge passed with ${victim} failing`);

@@ -7,6 +7,7 @@ import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
+import type { SheetEdit } from "./quick-edit.js";
 import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
@@ -75,6 +76,7 @@ export function SongBody({
   onPaste,
   onLearn,
   onBpm,
+  edit,
 }: {
   library: Library;
   songRef: SongRef;
@@ -85,6 +87,7 @@ export function SongBody({
   onPaste: (text: string) => void;
   onLearn: () => void;
   onBpm: (bpm: number) => void;
+  edit?: SheetEdit;
 }) {
   const song = songByRef(library.songs, songRef);
   if (!song) {
@@ -99,7 +102,7 @@ export function SongBody({
     <>
       <CopyNote copy={song.copy} />
       <SongStartPanel song={song} onPaste={onPaste} onLearn={onLearn} onBpm={onBpm} />
-      <LeadSheet song={song} scale={scale} semitones={semitones} notation={notation} metronome={metronome} />
+      <LeadSheet song={song} scale={scale} semitones={semitones} notation={notation} metronome={metronome} edit={edit} />
     </>
   );
 }

@@ -41,12 +41,12 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsScrollVersions",
     place: "phone",
-    what: "The versions you saved of each song, and which one is in use: for each, its name, key, metronome speed, scroll speed, Notes or Nashville, and the scroll timing you taught or learned (tap times, beat times, section times and chord names heard). No sound is kept.",
+    what: "The versions you saved of each song, and which one is in use: for each, its name, key, metronome speed, scroll speed, Notes or Nashville, the scroll timing you taught or learned (tap times, beat times, section times and chord names heard), and the words and chords of the chart if you changed them on the sheet. No sound is kept.",
   },
   {
     key: "leadSheetsSongDraft",
     place: "phone",
-    what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, and a timing you taught or learned. Removed when you save them as your version or choose not to save them. Never backed up.",
+    what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, a timing you taught or learned, and words and chords you changed on the sheet. Removed when you save them as your version or choose not to save them. Never backed up.",
   },
   {
     key: "leadSheetsEditDraft",
@@ -128,7 +128,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "backup_items",
     place: "server",
-    what: "Your backup, in a room only your account can open: the songs and setlists you added or changed, your timing versions, the runtime, tempo and time signature you entered, the scroll speed and Notes or Nashville choice for each song, and your text size, plus the Screen on choice an older version of the app kept. Your phones sync it when you are signed in.",
+    what: "Your backup, in a room only your account can open: the songs and setlists you added or changed, your saved versions, with their timing and any words and chords you changed on the sheet, the runtime, tempo and time signature you entered, the scroll speed and Notes or Nashville choice for each song, and your text size, plus the Screen on choice an older version of the app kept. Your phones sync it when you are signed in.",
   },
   {
     key: "backup_shape",

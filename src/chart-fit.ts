@@ -1,7 +1,8 @@
-/** One printed chord line, with the lyric slice under it when the row has lyrics. */
+/** One printed chord line, with the lyric slice under it when the row has lyrics, and its start column in the whole row. */
 export interface ChartPiece {
   chords: string;
   lyrics?: string;
+  from: number;
 }
 
 /** The chart's font size: 13px times the text scale. */
@@ -43,7 +44,7 @@ function breaks(chords: string, lyrics: string | undefined, width: number): bool
  */
 export function wrapAligned(chords: string, lyrics: string | undefined, columns: number): ChartPiece[] {
   const width = Math.max(chords.length, lyrics?.length ?? 0);
-  if (width <= columns) return [{ chords, lyrics }];
+  if (width <= columns) return [{ chords, lyrics, from: 0 }];
   const open = breaks(chords, lyrics, width);
   const pieces: ChartPiece[] = [];
   let from = 0;
@@ -53,7 +54,7 @@ export function wrapAligned(chords: string, lyrics: string | undefined, columns:
     let to = Math.min(width, from + columns);
     while (to > from && !open[to]) to -= 1;
     if (to === from) to = open.indexOf(true, from + columns);
-    pieces.push({ chords: chords.slice(from, to).trimEnd(), lyrics: lyrics?.slice(from, to).trimEnd() });
+    pieces.push({ chords: chords.slice(from, to).trimEnd(), lyrics: lyrics?.slice(from, to).trimEnd(), from });
     from = to;
   }
   return pieces;

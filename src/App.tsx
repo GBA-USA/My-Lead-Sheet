@@ -36,7 +36,7 @@ import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
 import { SongEditors, type SongEdit } from "./song-editor-loader";
 import { BandSongNotes } from "./song-notes";
-import { useSongVersion } from "./song-version";
+import { useSongVersion, withDraft } from "./song-version";
 import { GigStageBar, stageSetOf } from "./stage-bar";
 import { SongScales, useSongTextSize } from "./song-text-size";
 import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, saveSongData, songByRef, tempoText, withSongData } from "./storage";
@@ -176,8 +176,8 @@ export function App() {
   const performance = useScrolling(activeSong?.ref ?? null);
   const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute, under);
   const draft = songVersion.draft;
-  const shownSong = activeSong && draft?.data ? withSongData(activeSong, draft.data) : activeSong;
-  const shownLibrary = shownSong && draft?.data ? { ...library, songs: library.songs.map((each) => (each.ref === shownSong.ref ? shownSong : each)) } : library;
+  const shownSong = activeSong ? withDraft(activeSong, draft) : activeSong;
+  const shownLibrary = shownSong && shownSong !== activeSong ? { ...library, songs: library.songs.map((each) => (each.ref === shownSong.ref ? shownSong : each)) } : library;
   const [followed, setFollowed] = useState<number | null>(null);
   const metronome = useMetronome(activeSong?.id ?? null, activeSong ? activeSong.tempo : null, {
     bpm: followed ?? draft?.bpm ?? null,
@@ -441,7 +441,7 @@ export function App() {
             semitones={draft?.semitones ?? 0}
             notation={draft?.notation ?? "notes"}
             metronome={metronome}
-            onPaste={(paste) => setEditing({ paste })} onLearn={() => setScrollSheet("learn")} onBpm={setSongBpm}
+            onPaste={(paste) => setEditing({ paste })} onLearn={() => setScrollSheet("learn")} onBpm={setSongBpm} edit={!songVersion.locked && !teaching ? { onOpen: performance.stopScroll, onCommit: (chart) => songVersion.set({ chart }) } : undefined}
           />
         ) : null}
         {gigRoute && gigRoute.index === null && !holding ? (

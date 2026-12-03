@@ -114,6 +114,7 @@ export function useQuickEdit(chartRef: React.RefObject<HTMLDivElement | null>, s
   const [active, setActive] = useState<ActiveEdit | null>(null);
   const [hint, setHint] = useState(false);
   const hintTimer = useRef(0);
+  const savedScroll = useRef<{ ref: string; top: number } | null>(null);
   const inset = useKeyboardInset();
 
   const stateRef = useRef({ song, notation, edit, active });
@@ -134,6 +135,9 @@ export function useQuickEdit(chartRef: React.RefObject<HTMLDivElement | null>, s
   useEffect(() => clearHint, [clearHint]);
 
   useEffect(() => {
+    if (savedScroll.current && savedScroll.current.ref !== song.ref) {
+      savedScroll.current = null;
+    }
     setActive(null);
     clearHint();
   }, [song.ref, clearHint]);
@@ -142,6 +146,19 @@ export function useQuickEdit(chartRef: React.RefObject<HTMLDivElement | null>, s
     if (notation === "notes") clearHint();
     else setActive(null);
   }, [notation, clearHint]);
+
+  const shownActive = edit ? active : null;
+
+  // Restore the sheet's scroll position when typing closes on the same song.
+  useLayoutEffect(() => {
+    if (shownActive !== null) return;
+    const saved = savedScroll.current;
+    if (!saved) return;
+    savedScroll.current = null;
+    if (saved.ref !== song.ref) return;
+    const scroller = document.getElementById("sheet-scroll");
+    if (scroller) scroller.scrollTop = saved.top;
+  }, [shownActive, song.ref]);
 
   // Any tap after the hint appears clears it.
   useEffect(() => {
@@ -173,6 +190,10 @@ export function useQuickEdit(chartRef: React.RefObject<HTMLDivElement | null>, s
         return;
       }
       const caret = caretIndexAt(element, x, y, from, chartLine.lyrics.length);
+      if (!savedScroll.current) {
+        const scroller = document.getElementById("sheet-scroll");
+        if (scroller) savedScroll.current = { ref: current.song.ref, top: scroller.scrollTop };
+      }
       current.edit.onOpen();
       flushSync(() => setActive({ section, line, caret }));
       const input = chartRef.current?.querySelector<HTMLInputElement>(".quick-edit-input");
@@ -295,7 +316,7 @@ export function useQuickEdit(chartRef: React.RefObject<HTMLDivElement | null>, s
   const cancel = useCallback(() => setActive(null), []);
 
   return {
-    active: edit ? active : null,
+    active: shownActive,
     hint: edit && hint,
     inset,
     onDoubleClick: edit ? onDoubleClick : undefined,

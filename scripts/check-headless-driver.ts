@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -156,6 +157,103 @@ const seedModelSongs = async (page: Headless) => {
 const chartFor = (lyric: string) =>
   ["VERSE 1", "G       C", lyric, "D       G", "Hold the beat along the road", "", "CHORUS", "C       G", "Sing the chorus once again"].join("\n");
 
+/** How many page frames a held chunk stays held before release: long enough for a two-frame idle() to resolve if it would. */
+const HOLD_FRAMES = 12;
+const SONG_EDITOR_CHUNK = /\/song-editor-[^/]*\.js$/;
+const SETLIST_BUILDER_CHUNK = /\/setlist-builder-[^/]*\.js$/;
+
+/** Resolves after `n` animation frames in the page, so a held chunk is held by the page's clock, not a sleep. */
+const pageFrames = (page: Headless, n: number) =>
+  page.evaluate<number>(`new Promise((resolve) => {
+    let left = ${n};
+    const step = () => (--left <= 0 ? resolve(performance.now()) : requestAnimationFrame(step));
+    requestAnimationFrame(step);
+  })`);
+
+/** Runs `run` with the service worker and cache bypassed, so chunk requests reach the network where Fetch can hold them. */
+const withChunkNetwork = async (page: Headless, run: () => Promise<void>) => {
+  await page.site.send("Network.enable");
+  await page.site.send("Network.setBypassServiceWorker", { bypass: true });
+  await page.site.send("Network.setCacheDisabled", { cacheDisabled: true });
+  try {
+    await run();
+  } finally {
+    await page.site.send("Fetch.disable").catch(() => undefined);
+    await page.site.send("Network.setBlockedURLs", { urls: [] }).catch(() => undefined);
+    await page.site.send("Network.setBypassServiceWorker", { bypass: false }).catch(() => undefined);
+    await page.site.send("Network.setCacheDisabled", { cacheDisabled: false }).catch(() => undefined);
+    await page.site.send("Network.disable").catch(() => undefined);
+  }
+};
+
+/** Clicks a button by its text, then, a frame at a time, the menu item that click opens (React commits the menu after the click). */
+const tapThenMenuItem = (page: Headless, button: string, item: string) =>
+  page.evaluate<boolean>(`(async () => {
+    const header = document.querySelector(".shell-header") ?? document;
+    const btn = [...header.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent ?? "").trim() === ${js(button)});
+    if (!btn) throw new Error("no " + ${js(button)} + " button");
+    btn.click();
+    for (let frame = 0; frame < 30; frame++) {
+      const entry = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((el) => el.textContent?.trim() === ${js(item)});
+      if (entry) {
+        entry.click();
+        return true;
+      }
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    throw new Error("no " + ${js(item)} + " menu item after " + ${js(button)});
+  })()`);
+
+/**
+ * Starts idle() while a Fetch-held chunk is still held, keeps it held for HOLD_FRAMES page frames, releases it, and proves
+ * idle() settled only after the release, and that the chunk really was in flight across the release.
+ */
+const idleAcrossRelease = async (page: Headless, label: string, chunk: RegExp, beforeRelease?: () => Promise<void>) => {
+  let released = false;
+  let early: unknown = null;
+  const idle = page.idle();
+  idle.then(
+    (res) => {
+      if (!released) early = res;
+    },
+    () => undefined,
+  );
+  await pageFrames(page, HOLD_FRAMES);
+  if (beforeRelease) await beforeRelease();
+  const releasedAt = await page.evaluate<number>("performance.now()");
+  released = true;
+  await page.site.send("Fetch.disable");
+  const settled = await idle;
+  assert.equal(early, null, `${label}: idle() resolved while the chunk was held (${js(early)})`);
+  assert.ok(settled.at > releasedAt, `${label}: idle() settled at ${settled.at.toFixed(1)} ms, after the release at ${releasedAt.toFixed(1)} ms`);
+  assert.ok(settled.frames >= HOLD_FRAMES, `${label}: idle() ran ${settled.frames} frames, at least the ${HOLD_FRAMES} the chunk was held`);
+  const timing = await page.evaluate<{ start: number; end: number } | null>(`(() => {
+    const entry = performance.getEntriesByType("resource").filter((r) => ${chunk}.test(r.name)).pop();
+    return entry ? { start: entry.startTime, end: entry.responseEnd } : null;
+  })()`);
+  assert.ok(
+    timing && timing.start < releasedAt && releasedAt < timing.end,
+    `${label}: the chunk was in flight across the release (${js(timing)}, released at ${releasedAt.toFixed(1)} ms)`,
+  );
+  return settled;
+};
+
+/** Races idle() against cap + 1500 ms and returns its rejection, or null if it resolved. */
+const idleRejection = async (page: Headless) => {
+  const start = Date.now();
+  try {
+    await Promise.race([
+      page.idle(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`idle() exceeded cap + 500 ms (still running at ${IDLE_CAP_MS + 1500} ms)`)), IDLE_CAP_MS + 1500),
+      ),
+    ]);
+    return { err: null, elapsed: Date.now() - start };
+  } catch (caught) {
+    return { err: caught instanceof Error ? caught : new Error(String(caught)), elapsed: Date.now() - start };
+  }
+};
+
 const runLazySheetCheck = async (page: Headless, label: string, reducedMotion: boolean) => {
   await page.setAnimations("on");
   await page.setReducedMotion(reducedMotion);
@@ -221,8 +319,6 @@ const runLazySheetCheck = async (page: Headless, label: string, reducedMotion: b
     assert.equal(preloaded, false, `${label}: setlist-builder chunk is not preloaded before open`);
 
     await page.site.send("Fetch.enable", { patterns: [{ urlPattern: "*setlist-builder-*.js" }] });
-    let released = false;
-    let resolvedBeforeRelease: unknown = null;
     try {
       await page.evaluate(`(() => {
         const btn = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "+ New setlist");
@@ -230,23 +326,11 @@ const runLazySheetCheck = async (page: Headless, label: string, reducedMotion: b
         btn.click();
         return true;
       })()`);
-      const idlePromise = page.idle();
-      idlePromise.then(
-        (res) => {
-          if (!released) resolvedBeforeRelease = res;
-        },
-        () => undefined,
-      );
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      released = true;
-      await page.site.send("Fetch.disable");
-      const lazyIdle = await idlePromise;
-      assert.equal(
-        resolvedBeforeRelease,
-        null,
-        `${label}: idle() resolved while lazy setlist-builder chunk was still held (${js(resolvedBeforeRelease)})`,
-      );
-      assert.ok(lazyIdle.waitedMs >= 200, `${label}: idle() waited for held lazy chunk (${lazyIdle.waitedMs.toFixed(1)} ms)`);
+      // Held for HOLD_FRAMES page frames, inside the 400 ms window where the sheet shows nothing at all.
+      await idleAcrossRelease(page, `${label} setlist builder`, SETLIST_BUILDER_CHUNK, async () => {
+        const silent = await page.evaluate<boolean>(`!document.querySelector(".setlist-builder-wait") && !document.querySelector(".setlist-builder")`);
+        assert.equal(silent, true, `${label}: the setlist builder shows nothing while its chunk is held`);
+      });
     } finally {
       await page.site.send("Fetch.disable").catch(() => undefined);
     }
@@ -614,6 +698,157 @@ try {
       await headless!.site.send("Network.disable").catch(() => undefined);
       await headless!.reload({ hash: "#/songs" });
     }
+  });
+
+  // Case 4e (PR 165 deep fix, finding 2): the song page's unsaved-edit note comes with the song editor chunk, which shows
+  // nothing while it loads, so idle() must wait for that chunk after a reload.
+  await check("idle waits for the song editor chunk after a reload", async () => {
+    const page = headless!;
+    await page.setAnimations("off");
+    await seedModelSongs(page);
+    try {
+      await page.songs.open(911);
+      await page.edit.open();
+      await page.edit.set({ title: "Kept title" });
+      await withChunkNetwork(page, async () => {
+        await page.site.send("Fetch.enable", { patterns: [{ urlPattern: "*song-editor-*.js" }] });
+        await page.reload({ waitForIdle: false });
+        await idleAcrossRelease(page, "reload with a kept edit", SONG_EDITOR_CHUNK);
+        assert.equal((await page.saved.draft(911))?.form.title, "Kept title", "the kept edit is stored");
+        const note = await page.edit.note();
+        assert.equal(note.visible, true, `the unsaved-edit note shows when idle() resolves (${js(note)})`);
+      });
+    } finally {
+      await seedModelSongs(page);
+    }
+  });
+
+  // Case 4f: an Edit tap before the song editor chunk comes shows "Opening the song editor…" until it comes.
+  await check("idle waits for the Opening the song editor note", async () => {
+    const page = headless!;
+    await page.setAnimations("off");
+    await page.songs.open(911);
+    try {
+      await withChunkNetwork(page, async () => {
+        await page.site.send("Fetch.enable", { patterns: [{ urlPattern: "*song-editor-*.js" }] });
+        await page.reload({ waitForIdle: false });
+        await tapThenMenuItem(page, "More", "Edit");
+        await idleAcrossRelease(page, "Edit tapped while the chunk is held", SONG_EDITOR_CHUNK, async () => {
+          const opening = await page.evaluate<string>(`document.querySelector('.song-data-backdrop [role="status"]')?.textContent?.trim() ?? ""`);
+          assert.match(opening, /^Opening the song editor/, `the Opening note shows while the chunk is held (got ${js(opening)})`);
+        });
+        const status = await page.edit.status();
+        assert.equal(status.open, true, "the song editor is open when idle() resolves");
+        await page.edit.cancel();
+      });
+    } finally {
+      await page.reload({ hash: "#/songs" });
+    }
+  });
+
+  // Case 4g: the failure pair of 4e. A song editor chunk that never comes keeps idle() pending until the cap.
+  await check("idle rejects when the song editor chunk never loads", async () => {
+    const page = headless!;
+    await page.setAnimations("off");
+    try {
+      await withChunkNetwork(page, async () => {
+        await page.site.send("Fetch.enable", { patterns: [{ urlPattern: "*song-editor-*.js" }] });
+        await page.reload({ hash: "#/song/911", waitForIdle: false });
+        const { err, elapsed } = await idleRejection(page);
+        assert.ok(err, "idle() rejected while the song editor chunk hung");
+        assert.match(err.message, /^not idle: chunk\b/, `rejected with not idle: chunk (got: ${err.message})`);
+        assert.ok(elapsed >= IDLE_CAP_MS - 500 && elapsed <= IDLE_CAP_MS + 500, `rejected within cap + 500 ms (${elapsed} ms)`);
+      });
+    } finally {
+      await page.reload({ hash: "#/songs" });
+    }
+  });
+
+  // Case 4h: a song editor chunk that fails settles idle() on the "couldn't load" note, not on "Opening".
+  await check("idle settles when the song editor chunk fails", async () => {
+    const page = headless!;
+    await page.setAnimations("off");
+    try {
+      await withChunkNetwork(page, async () => {
+        await page.site.send("Network.setBlockedURLs", { urls: ["*song-editor-*.js"] });
+        await page.reload({ hash: "#/song/911" });
+        await tapThenMenuItem(page, "More", "Edit");
+        await page.idle();
+        const alert = await page.evaluate<string>(`document.querySelector('.song-data-backdrop [role="alert"]')?.textContent?.trim() ?? ""`);
+        assert.match(alert, /^The song editor couldn't load\./, `idle() settles on the couldn't-load note (got ${js(alert)})`);
+      });
+    } finally {
+      await page.reload({ hash: "#/songs" });
+    }
+  });
+
+  // Case 4i: a lazy sheet chunk that fails settles idle() on the "couldn't load" sheet.
+  await check("idle settles when a lazy sheet chunk fails", async () => {
+    const page = headless!;
+    await page.setAnimations("off");
+    try {
+      await withChunkNetwork(page, async () => {
+        await page.site.send("Network.setBlockedURLs", { urls: ["*setlist-builder-*.js"] });
+        await page.reload({ hash: "#/setlists" });
+        await page.evaluate(`(() => {
+          const btn = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "+ New setlist");
+          if (!btn) throw new Error("no + New setlist button on #/setlists");
+          btn.click();
+          return true;
+        })()`);
+        await page.idle();
+        const text = await page.evaluate<string>(`document.body.innerText`);
+        assert.match(text, /The setlist builder couldn't load\./, "idle() settles on the setlist builder's couldn't-load note");
+      });
+    } finally {
+      await page.reload({ hash: "#/songs" });
+    }
+  });
+
+  // Case 4j: leaving a lazy sheet while its chunk is held settles idle() on the new screen, and the sheet never appears.
+  await check("idle settles on My Songs after leaving a held lazy sheet", async () => {
+    const page = headless!;
+    await page.setAnimations("off");
+    try {
+      await withChunkNetwork(page, async () => {
+        await page.reload({ hash: "#/setlists" });
+        await page.site.send("Fetch.enable", { patterns: [{ urlPattern: "*setlist-builder-*.js" }] });
+        await page.evaluate(`(() => {
+          const btn = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "+ New setlist");
+          if (!btn) throw new Error("no + New setlist button on #/setlists");
+          btn.click();
+          return true;
+        })()`);
+        await pageFrames(page, 2);
+        const moved = await page.route.go("#/songs");
+        assert.deepEqual(moved.route, { name: "songs" }, "route.go settles on My Songs while the chunk is still held");
+        await page.site.send("Fetch.disable");
+        await page.idle();
+        const builder = await page.evaluate<boolean>(`!!document.querySelector(".setlist-builder, .setlist-builder-wait")`);
+        assert.equal(builder, false, "the setlist builder never appears after leaving");
+      });
+    } finally {
+      await page.reload({ hash: "#/songs" });
+    }
+  });
+
+  // Case 4k (finding 4): headless checks hold a chunk by page frames, never by a fixed sleep.
+  await check("headless checks hold chunks by page frames, not sleeps", async () => {
+    const sleep = /new Promise\(\(?(resolve|done)\)?\s*=>\s*setTimeout\(\s*(resolve|done)\s*,/;
+    const files = readdirSync(join(root, "scripts")).filter((name) => /^check-headless-.*\.ts$|^headless\.ts$/.test(name));
+    assert.ok(files.length >= 4, `found the headless scripts (${files.join(", ")})`);
+    const sleeping = files.flatMap((name) =>
+      readFileSync(join(root, "scripts", name), "utf8")
+        .split("\n")
+        .flatMap((line, i) => (sleep.test(line) ? [`${name}:${i + 1}`] : [])),
+    );
+    assert.deepEqual(sleeping, [], `fixed sleeps in headless checks: ${sleeping.join(", ")}`);
+  });
+
+  // Case 4l (finding 1): the runner's npm ci logs are gitignored and never tracked.
+  await check("the tree tracks no runner install log", async () => {
+    const tracked = execFileSync("git", ["ls-files", "--", ".npm-ci.out", ".npm-ci.out.err"], { cwd: root, encoding: "utf8" }).trim();
+    assert.equal(tracked, "", `git tracks ${tracked.split("\n").join(", ")}`);
   });
 
   // Case 5

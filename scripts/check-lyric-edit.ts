@@ -1,7 +1,7 @@
 /**
- * Quick lyric edit: cases L1 to L18 and guards G1 to G3.
- * Drives the built app in headless Chrome at 360 x 740 with touch emulation on,
- * real touch events (with explicit event-clock timestamps), and a real Worker for L12, L13, L14 and L7.
+ * Quick lyric edit: cases L1 to L19 and guards G1 to G3.
+ * Drives the built app in headless Chrome (360 x 740 default, plus L19 across 360, 390, 768, 1024, 1280, 1440 px)
+ * with touch emulation on, real touch events (with explicit event-clock timestamps), and a real Worker for L12, L13, L14 and L7.
  * Set LYRIC_EDIT_SHOTS to a directory path to save 360 px light and dark screenshots.
  */
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -23,6 +23,7 @@ const js = (value: unknown) => JSON.stringify(value);
 const APP_LINE_LIMIT = 483;
 const SEED = 20261202;
 const PROP_COUNT = 500;
+const REVIEW_WIDTHS = [360, 390, 768, 1024, 1280, 1440] as const;
 
 const ASK = "Save this as your version?";
 const SWITCH_HINT = "Switch to Chords to edit";
@@ -255,9 +256,13 @@ async function test(name: string, run: () => Promise<void> | void) {
 let touchClock = Math.floor(Date.now() / 1000) + 100;
 let navSeq = 0;
 
+async function setViewport(site: Site, width: number, height = 740) {
+  await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+}
+
 async function setupPhone(site: Site) {
   const page = await appPage(site);
-  await site.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await setViewport(site, 360, 740);
   await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await site.send("Network.enable");
   return page;
@@ -1216,15 +1221,27 @@ try {
 
     const geom = await siteA.evaluate<{
       input: { top: number; bottom: number; left: number; right: number; fontSize: number };
-      done: { top: number; bottom: number; left: number; right: number; height: number; name: string } | null;
+      done: { top: number; bottom: number; left: number; right: number; width: number; height: number; name: string; lineCount: number; scrollWidth: number; clientWidth: number; textRight: number } | null;
     }>(`(() => {
       const input = document.querySelector(".chart input");
       const ir = input.getBoundingClientRect();
       const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Done");
       const br = btn?.getBoundingClientRect();
+      let lineCount = 0;
+      let textRight = 0;
+      if (btn) {
+        const range = document.createRange();
+        range.selectNodeContents(btn);
+        const tops = [];
+        for (const cr of [...range.getClientRects()].filter((c) => c.width > 0 && c.height > 0)) {
+          if (!tops.some((t) => Math.abs(t - cr.top) <= 2)) tops.push(cr.top);
+        }
+        lineCount = tops.length;
+        textRight = range.getBoundingClientRect().right;
+      }
       return {
         input: { top: ir.top, bottom: ir.bottom, left: ir.left, right: ir.right, fontSize: parseFloat(getComputedStyle(input).fontSize) },
-        done: btn && br ? { top: br.top, bottom: br.bottom, left: br.left, right: br.right, height: br.height, name: btn.getAttribute("aria-label") || btn.textContent.trim() } : null,
+        done: btn && br ? { top: br.top, bottom: br.bottom, left: br.left, right: br.right, width: br.width, height: br.height, name: btn.getAttribute("aria-label") || btn.textContent.trim(), lineCount, scrollWidth: btn.scrollWidth, clientWidth: btn.clientWidth, textRight } : null,
       };
     })()`);
 
@@ -1233,12 +1250,185 @@ try {
     expect(geom.done !== null, "no Done button");
     if (geom.done) {
       expect(geom.done.top >= 0 && geom.done.bottom <= 380 && geom.done.left >= 0 && geom.done.right <= 360, `Done outside 360x380 visible area: ${js(geom.done)}`);
-      expect(geom.done.height >= 44, `Done height ${geom.done.height}px < 44px`);
+      expect(geom.done.height >= 44 && geom.done.width >= 44, `Done box ${geom.done.width}x${geom.done.height}px < 44x44px`);
       expect(geom.done.name === "Done", `Done accessible name was ${js(geom.done.name)}`);
+      expect(geom.done.lineCount === 1 && geom.done.scrollWidth <= geom.done.clientWidth + 0.5 && geom.done.textRight <= geom.done.right + 0.5, `Done is not cleanly on one line at 360 px: ${js(geom.done)}`);
     }
 
     await savePairShots(siteA, "typing-keyboard-360");
     await pressKey(siteA, "Escape", "Escape", 27);
+  });
+
+  // ---------------------------------------------------------------------------
+  // L19 layout widths (360, 390, 768, 1024, 1280, 1440 px) and one-line controls
+  // ---------------------------------------------------------------------------
+  await test(`L19 layout widths (${REVIEW_WIDTHS.join(", ")})`, async () => {
+    const sIndex = ORIG_LYRICS.indexOf("silver");
+    const fullQ = LONG_LYRICS.indexOf("quiet");
+    try {
+      for (const w of REVIEW_WIDTHS) {
+        await setViewport(siteA, w, 740);
+        await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+
+        // 1. Caret mapping on normal line (touch double-tap at all widths, plus mouse double-click at tablet/desktop widths)
+        const sPt = await charCenter(siteA, ".chart .pair .lyrics", sIndex);
+        await doubleTap(siteA, sPt.x, sPt.y, 120);
+        const touchSt = await inputState(siteA);
+        expect(touchSt.count === 1 && touchSt.focused && touchSt.value === ORIG_LYRICS && touchSt.start === sIndex && touchSt.end === sIndex && touchSt.done, `${w}px touch double-tap caret/open failed: ${js(touchSt)}`);
+        await pressKey(siteA, "Escape", "Escape", 27);
+
+        if (w >= 768) {
+          const sPtMouse = await charCenter(siteA, ".chart .pair .lyrics", sIndex);
+          await mouseDoubleClick(siteA, sPtMouse.x, sPtMouse.y);
+          const mouseSt = await inputState(siteA);
+          expect(mouseSt.count === 1 && mouseSt.focused && mouseSt.value === ORIG_LYRICS && mouseSt.start === sIndex && mouseSt.end === sIndex && mouseSt.done, `${w}px mouse double-click caret/open failed: ${js(mouseSt)}`);
+          await pressKey(siteA, "Escape", "Escape", 27);
+        }
+
+        // 2. Caret mapping on long Chorus line (wrapped at 360 and 390 px, unwrapped at wider widths)
+        const chorusPieces = await siteA.evaluate<string[]>(`[...document.querySelectorAll(".chart .chart-section:nth-of-type(2) .pair .lyrics")].map((el) => el.textContent)`);
+        if (w <= 390) {
+          expect(chorusPieces.length >= 2, `${w}px Chorus line did not wrap: ${js(chorusPieces)}`);
+        }
+        const pieceIdx = chorusPieces.findIndex((t) => t.includes("quiet"));
+        expect(pieceIdx >= 0, `${w}px word "quiet" not found in Chorus pieces (${js(chorusPieces)})`);
+        if (pieceIdx >= 0) {
+          const localQ = chorusPieces[pieceIdx].indexOf("quiet");
+          const qPt = await charCenter(siteA, ".chart .chart-section:nth-of-type(2) .pair .lyrics", localQ, pieceIdx);
+          await doubleTap(siteA, qPt.x, qPt.y, 120);
+          const qSt = await inputState(siteA);
+          expect(qSt.count === 1 && qSt.focused && qSt.value === LONG_LYRICS && qSt.start === fullQ, `${w}px Chorus caret mapping failed (got ${js(qSt)}, want ${fullQ})`);
+          await pressKey(siteA, "Escape", "Escape", 27);
+        }
+
+        // 3. Typing line & Done geometry (with simulated keyboard at phone widths 360 and 390 px)
+        const lastIdx = await siteA.evaluate<number>(`document.querySelectorAll(".chart .pair .lyrics").length - 1`);
+        const lastPt = await charCenter(siteA, ".chart .pair .lyrics", 0, lastIdx);
+        await doubleTap(siteA, lastPt.x, lastPt.y, 120);
+        if ((await inputState(siteA)).count !== 1) throw new Failed(`${w}px double-tap on last line did not open typing`);
+
+        const visibleH = w <= 390 ? 380 : 740;
+        if (w <= 390) {
+          await siteA.evaluate(`(() => {
+            const vv = window.visualViewport;
+            if (vv) {
+              Object.defineProperty(vv, "height", { value: 380, configurable: true });
+              Object.defineProperty(vv, "offsetTop", { value: 0, configurable: true });
+              vv.dispatchEvent(new Event("resize"));
+            }
+          })()`);
+          await settle(180);
+        }
+
+        const editGeom = await siteA.evaluate<{
+          pageWidth: number;
+          box: { left: number; right: number; top: number; bottom: number };
+          input: { left: number; right: number; top: number; bottom: number; fontSize: number };
+          done: { left: number; right: number; top: number; bottom: number; width: number; height: number; name: string; lineCount: number; scrollWidth: number; clientWidth: number; textLeft: number; textRight: number } | null;
+        }>(`(() => {
+          const box = document.querySelector(".chart .quick-edit");
+          const input = document.querySelector(".chart .quick-edit-input");
+          const btn = [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Done");
+          const xr = box.getBoundingClientRect();
+          const ir = input.getBoundingClientRect();
+          let done = null;
+          if (btn) {
+            const br = btn.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(btn);
+            const tops = [];
+            for (const cr of [...range.getClientRects()].filter((c) => c.width > 0 && c.height > 0)) {
+              if (!tops.some((t) => Math.abs(t - cr.top) <= 2)) tops.push(cr.top);
+            }
+            const tr = range.getBoundingClientRect();
+            done = {
+              left: br.left,
+              right: br.right,
+              top: br.top,
+              bottom: br.bottom,
+              width: br.width,
+              height: br.height,
+              name: btn.getAttribute("aria-label") || btn.textContent.trim(),
+              lineCount: tops.length,
+              scrollWidth: btn.scrollWidth,
+              clientWidth: btn.clientWidth,
+              textLeft: tr.left,
+              textRight: tr.right,
+            };
+          }
+          return {
+            pageWidth: document.documentElement.scrollWidth,
+            box: { left: xr.left, right: xr.right, top: xr.top, bottom: xr.bottom },
+            input: { left: ir.left, right: ir.right, top: ir.top, bottom: ir.bottom, fontSize: parseFloat(getComputedStyle(input).fontSize) },
+            done,
+          };
+        })()`);
+
+        expect(editGeom.pageWidth <= w + 0.5, `${w}px typing view scrolls sideways (scrollWidth=${editGeom.pageWidth})`);
+        expect(editGeom.input.left >= -0.5 && editGeom.input.right <= w + 0.5 && editGeom.input.top >= -0.5 && editGeom.input.bottom <= visibleH + 0.5, `${w}px input outside visible ${w}x${visibleH}: ${js(editGeom.input)}`);
+        expect(editGeom.input.fontSize >= 16, `${w}px input fontSize ${editGeom.input.fontSize}px < 16px`);
+        expect(editGeom.done !== null, `${w}px Done button missing`);
+        if (editGeom.done) {
+          expect(editGeom.done.left >= -0.5 && editGeom.done.right <= w + 0.5 && editGeom.done.top >= -0.5 && editGeom.done.bottom <= visibleH + 0.5, `${w}px Done outside visible ${w}x${visibleH}: ${js(editGeom.done)}`);
+          expect(editGeom.done.width >= 44 && editGeom.done.height >= 44, `${w}px Done smaller than 44x44: ${js(editGeom.done)}`);
+          expect(editGeom.done.name === "Done", `${w}px Done accessible name was ${js(editGeom.done.name)}`);
+          expect(editGeom.done.lineCount === 1 && editGeom.done.scrollWidth <= editGeom.done.clientWidth + 0.5 && editGeom.done.textLeft >= editGeom.done.left - 0.5 && editGeom.done.textRight <= editGeom.done.right + 0.5, `${w}px Done is not on one line without clipping: ${js(editGeom.done)}`);
+          expect(editGeom.input.right <= editGeom.done.left + 0.5 && editGeom.done.right <= editGeom.box.right + 0.5, `${w}px Done overlaps input or overflows quick-edit box: ${js(editGeom)}`);
+        }
+        await pressKey(siteA, "Escape", "Escape", 27);
+
+        // 4. Switch to Chords hint in Nashville view: visible, in bounds, and strictly on one line
+        await siteA.evaluate(`[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.textContent.trim() === "Nashville").click()`);
+        await settle(150);
+        const hintPt = await charCenter(siteA, ".chart .pair .lyrics", 0);
+        await doubleTap(siteA, hintPt.x, hintPt.y, 120);
+        expect((await inputState(siteA)).count === 0, `${w}px Nashville double-tap opened typing`);
+        const hintGeom = await siteA.evaluate<{
+          found: boolean;
+          pageWidth: number;
+          left: number;
+          right: number;
+          top: number;
+          bottom: number;
+          lineCount: number;
+          scrollWidth: number;
+          clientWidth: number;
+          textLeft: number;
+          textRight: number;
+        }>(`(() => {
+          const el = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent.trim() === ${js(SWITCH_HINT)});
+          if (!el) return { found: false, pageWidth: document.documentElement.scrollWidth, left: 0, right: 0, top: 0, bottom: 0, lineCount: 0, scrollWidth: 0, clientWidth: 0, textLeft: 0, textRight: 0 };
+          const r = el.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const tops = [];
+          for (const cr of [...range.getClientRects()].filter((c) => c.width > 0 && c.height > 0)) {
+            if (!tops.some((t) => Math.abs(t - cr.top) <= 2)) tops.push(cr.top);
+          }
+          const tr = range.getBoundingClientRect();
+          return {
+            found: true,
+            pageWidth: document.documentElement.scrollWidth,
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+            lineCount: tops.length,
+            scrollWidth: el.scrollWidth,
+            clientWidth: el.clientWidth,
+            textLeft: tr.left,
+            textRight: tr.right,
+          };
+        })()`);
+        expect(hintGeom.found, `${w}px Switch to Chords hint did not appear`);
+        expect(hintGeom.pageWidth <= w + 0.5, `${w}px hint caused sideways scroll (${hintGeom.pageWidth})`);
+        expect(hintGeom.left >= -0.5 && hintGeom.right <= w + 0.5 && hintGeom.top >= -0.5 && hintGeom.bottom <= 740.5, `${w}px hint outside viewport: ${js(hintGeom)}`);
+        expect(hintGeom.lineCount === 1 && hintGeom.scrollWidth <= hintGeom.clientWidth + 0.5 && hintGeom.textLeft >= hintGeom.left - 0.5 && hintGeom.textRight <= hintGeom.right + 0.5, `${w}px hint is not on one line without clipping: ${js(hintGeom)}`);
+      }
+    } finally {
+      await setViewport(siteA, 360, 740);
+      await settle(100);
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -1458,8 +1648,19 @@ try {
     await settle(150);
     const nashPt = await charCenter(siteA, ".chart .pair .lyrics", 0);
     await doubleTap(siteA, nashPt.x, nashPt.y, 120);
-    const nashStatus = await siteA.evaluate<string>(`[...document.querySelectorAll('[role="status"]')].map((e) => e.textContent.trim()).find((t) => t === ${js(SWITCH_HINT)}) ?? ""`);
-    expect(nashStatus === SWITCH_HINT, `Nashville double-tap did not show "${SWITCH_HINT}" (role=status)`);
+    const nashStatus = await siteA.evaluate<{ text: string; oneLine: boolean }>(`(() => {
+      const el = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent.trim() === ${js(SWITCH_HINT)});
+      if (!el) return { text: "", oneLine: false };
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const tops = [];
+      for (const cr of [...range.getClientRects()].filter((c) => c.width > 0 && c.height > 0)) {
+        if (!tops.some((t) => Math.abs(t - cr.top) <= 2)) tops.push(cr.top);
+      }
+      return { text: el.textContent.trim(), oneLine: tops.length === 1 && el.scrollWidth <= el.clientWidth + 0.5 };
+    })()`);
+    expect(nashStatus.text === SWITCH_HINT, `Nashville double-tap did not show "${SWITCH_HINT}" (role=status)`);
+    expect(nashStatus.oneLine, `Nashville "${SWITCH_HINT}" hint wrapped or clipped at 360 px`);
     expect((await inputState(siteA)).count === 0, "Nashville double-tap opened typing");
     await savePairShots(siteA, "hint-switch-to-chords-360");
 
@@ -1481,8 +1682,19 @@ try {
     await settle(150);
     const coPt = await elementCenter(siteA, ".chart .pair", 0);
     await doubleTap(siteA, coPt.x, coPt.y, 120);
-    const coStatus = await siteA.evaluate<string>(`[...document.querySelectorAll('[role="status"]')].map((e) => e.textContent.trim()).find((t) => t === ${js(SWITCH_HINT)}) ?? ""`);
-    expect(coStatus === SWITCH_HINT, `Chords only double-tap did not show "${SWITCH_HINT}" (role=status)`);
+    const coStatus = await siteA.evaluate<{ text: string; oneLine: boolean }>(`(() => {
+      const el = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent.trim() === ${js(SWITCH_HINT)});
+      if (!el) return { text: "", oneLine: false };
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const tops = [];
+      for (const cr of [...range.getClientRects()].filter((c) => c.width > 0 && c.height > 0)) {
+        if (!tops.some((t) => Math.abs(t - cr.top) <= 2)) tops.push(cr.top);
+      }
+      return { text: el.textContent.trim(), oneLine: tops.length === 1 && el.scrollWidth <= el.clientWidth + 0.5 };
+    })()`);
+    expect(coStatus.text === SWITCH_HINT, `Chords only double-tap did not show "${SWITCH_HINT}" (role=status)`);
+    expect(coStatus.oneLine, `Chords only "${SWITCH_HINT}" hint wrapped or clipped at 360 px`);
     expect((await inputState(siteA)).count === 0, "Chords only double-tap opened typing");
   });
 
@@ -1703,4 +1915,4 @@ if (failures > 0) {
   console.error(`check:lyric-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:lyric-edit passed: L1-L18 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);
+console.log(`check:lyric-edit passed: L1-L19 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);

@@ -15,10 +15,16 @@ import { openHeadless, type Headless } from "./headless.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 
+const WIDTHS = [360, 390] as const;
+let headless: Headless | null = null;
 let failed = 0;
-async function check(name: string, run: () => Promise<void>) {
+async function check(name: string, run: (width: number) => Promise<void>) {
   try {
-    await run();
+    for (const width of WIDTHS) {
+      await headless!.setViewport(width, 780, true);
+      assert.equal(await headless!.evaluate<number>("innerWidth"), width, `${name}: viewport width is ${width} px`);
+      await run(width);
+    }
     console.log(`ok   ${name}`);
   } catch (error) {
     failed += 1;
@@ -129,48 +135,43 @@ const resetSeed = async (page: Headless) => {
   await page.reload({ hash: "#/songs" });
 };
 
-let headless: Headless | null = null;
 try {
   headless = await openHeadless(root, { name: "check-headless-edit", apiBase: () => apiBase, width: 360, height: 780, animations: "off" });
   const p = headless;
 
   await check(
     "HE1 (old case 1): B4: Edit, change a lyric (a long line) and the title, reload with no Save: the song page says the change is not saved, Keep editing brings back the chart and title, and a later Save stores them",
-    async () => {
-      for (const width of [360, 390]) {
-        await p.setViewport(width, 780, true);
-        await resetSeed(p);
-        const before = await songSummary(p, SONG_ID);
-        const count = await storedSongCount(p);
+    async (width) => {
+      await resetSeed(p);
+      const before = await songSummary(p, SONG_ID);
+      const count = await storedSongCount(p);
 
-        await p.songs.open(SONG_ID);
-        await p.edit.open();
-        const current = await p.edit.values();
-        await p.edit.set({ title: "Lantern Road at Dawn", chart: withLong(current.chart) });
-        assert.equal((await p.saved.draft(SONG_ID))?.form.title, "Lantern Road at Dawn", `at ${width} px: draft stored before reload`);
-        assert.deepEqual(await songSummary(p, SONG_ID), before, `at ${width} px: saved song untouched before Save`);
+      await p.songs.open(SONG_ID);
+      await p.edit.open();
+      const current = await p.edit.values();
+      await p.edit.set({ title: "Lantern Road at Dawn", chart: withLong(current.chart) });
+      assert.equal((await p.saved.draft(SONG_ID))?.form.title, "Lantern Road at Dawn", `at ${width} px: draft stored before reload`);
+      assert.deepEqual(await songSummary(p, SONG_ID), before, `at ${width} px: saved song untouched before Save`);
 
-        await p.reload();
-        assert.equal((await p.edit.note()).visible, true, `at ${width} px: song page shows unsaved note after reload`);
-        assert.deepEqual(await songSummary(p, SONG_ID), before, `at ${width} px: reload itself stored nothing`);
+      await p.reload();
+      assert.equal((await p.edit.note()).visible, true, `at ${width} px: song page shows unsaved note after reload`);
+      assert.deepEqual(await songSummary(p, SONG_ID), before, `at ${width} px: reload itself stored nothing`);
 
-        await p.edit.keepEditing();
-        const restored = await p.edit.values();
-        assert.equal(restored.title, "Lantern Road at Dawn", `at ${width} px: Keep editing restores title`);
-        assert.ok(restored.chart.includes(LONG_LINE), `at ${width} px: Keep editing restores long lyric line`);
+      await p.edit.keepEditing();
+      const restored = await p.edit.values();
+      assert.equal(restored.title, "Lantern Road at Dawn", `at ${width} px: Keep editing restores title`);
+      assert.ok(restored.chart.includes(LONG_LINE), `at ${width} px: Keep editing restores long lyric line`);
 
-        const savedRes = await p.edit.save();
-        assert.equal(savedRes.ok, true, `at ${width} px: Save succeeds`);
-        const after = await songSummary(p, SONG_ID);
-        assert.equal(after.title, "Lantern Road at Dawn", `at ${width} px: Save stores restored title`);
-        assert.ok(after.lyrics.includes(LONG_LINE) && !after.lyrics.includes(OLD_LINE), `at ${width} px: Save stores restored lyric line`);
-        assert.equal(await p.saved.draft(SONG_ID), null, `at ${width} px: Save clears draft`);
-        assert.equal(await storedSongCount(p), count, `at ${width} px: Save adds no second song`);
+      const savedRes = await p.edit.save();
+      assert.equal(savedRes.ok, true, `at ${width} px: Save succeeds`);
+      const after = await songSummary(p, SONG_ID);
+      assert.equal(after.title, "Lantern Road at Dawn", `at ${width} px: Save stores restored title`);
+      assert.ok(after.lyrics.includes(LONG_LINE) && !after.lyrics.includes(OLD_LINE), `at ${width} px: Save stores restored lyric line`);
+      assert.equal(await p.saved.draft(SONG_ID), null, `at ${width} px: Save clears draft`);
+      assert.equal(await storedSongCount(p), count, `at ${width} px: Save adds no second song`);
 
-        await p.reload();
-        assert.equal((await p.edit.note()).visible, false, `at ${width} px: after Save a reload shows no note`);
-      }
-      await p.setViewport(360, 780, true);
+      await p.reload();
+      assert.equal((await p.edit.note()).visible, false, `at ${width} px: after Save a reload shows no note`);
     },
   );
 

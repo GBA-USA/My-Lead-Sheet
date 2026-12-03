@@ -207,21 +207,79 @@ const runLazySheetCheck = async (page: Headless, label: string, reducedMotion: b
     assert.ok(moved.idle.at >= slide.at, `${label}: idle() resolved at ${moved.idle.at.toFixed(1)} ms >= slide end ${slide.at.toFixed(1)} ms`);
   }
 
-  // Also prove a dynamically-chunked sheet (song-editor) is loaded and settled on open.
-  await page.songs.open(911);
-  await page.edit.open();
-  const lazy = await page.evaluate<{ dialog: boolean; chunkLoaded: boolean; anims: number }>(`(() => ({
-    dialog: !!document.querySelector(".song-editor[role=dialog]"),
-    chunkLoaded: performance.getEntriesByType("resource").some((r) => /song-editor-/.test(r.name)),
-    anims: document.getAnimations().filter((a) => a.pending || a.playState === "running").length,
-  }))()`);
-  assert.equal(lazy.dialog, true, `${label}: lazy song-editor dialog opened`);
-  assert.equal(lazy.chunkLoaded, true, `${label}: song-editor lazy chunk loaded`);
-  assert.equal(lazy.anims, 0, `${label}: getAnimations() empty after lazy sheet opened`);
-  await page.edit.cancel();
+  // Prove a truly lazy sheet (setlist-builder, built with lazySheet) is not preloaded,
+  // stays pending in idle() during the 0-400 ms silent Suspense window while its chunk is held,
+  // and is mounted with the chunk loaded once released.
+  await page.site.send("Network.enable");
+  await page.site.send("Network.setBypassServiceWorker", { bypass: true });
+  await page.site.send("Network.setCacheDisabled", { cacheDisabled: true });
+  try {
+    await page.reload({ hash: "#/setlists" });
+    const preloaded = await page.evaluate<boolean>(
+      `performance.getEntriesByType("resource").some((r) => /setlist-builder-/.test(r.name))`,
+    );
+    assert.equal(preloaded, false, `${label}: setlist-builder chunk is not preloaded before open`);
+
+    await page.site.send("Fetch.enable", { patterns: [{ urlPattern: "*setlist-builder-*.js" }] });
+    let released = false;
+    let resolvedBeforeRelease: unknown = null;
+    try {
+      await page.evaluate(`(() => {
+        const btn = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "+ New setlist");
+        if (!btn) throw new Error("no + New setlist button on #/setlists");
+        btn.click();
+        return true;
+      })()`);
+      const idlePromise = page.idle();
+      idlePromise.then(
+        (res) => {
+          if (!released) resolvedBeforeRelease = res;
+        },
+        () => undefined,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      released = true;
+      await page.site.send("Fetch.disable");
+      const lazyIdle = await idlePromise;
+      assert.equal(
+        resolvedBeforeRelease,
+        null,
+        `${label}: idle() resolved while lazy setlist-builder chunk was still held (${js(resolvedBeforeRelease)})`,
+      );
+      assert.ok(lazyIdle.waitedMs >= 200, `${label}: idle() waited for held lazy chunk (${lazyIdle.waitedMs.toFixed(1)} ms)`);
+    } finally {
+      await page.site.send("Fetch.disable").catch(() => undefined);
+    }
+
+    const lazy = await page.evaluate<{ builder: boolean; waitNote: boolean; chunkLoaded: boolean; anims: number }>(`(() => ({
+      builder: !!document.querySelector(".setlist-builder"),
+      waitNote: !!document.querySelector(".setlist-builder-wait"),
+      chunkLoaded: performance.getEntriesByType("resource").some((r) => /setlist-builder-/.test(r.name)),
+      anims: document.getAnimations().filter((a) => a.pending || a.playState === "running").length,
+    }))()`);
+    assert.equal(lazy.chunkLoaded, true, `${label}: setlist-builder lazy chunk loaded`);
+    assert.equal(lazy.builder, true, `${label}: lazy setlist-builder sheet mounted`);
+    assert.equal(lazy.waitNote, false, `${label}: lazy waiting note cleared`);
+    assert.equal(lazy.anims, 0, `${label}: getAnimations() empty after lazy sheet opened`);
+    await page.route.go("#/songs");
+  } finally {
+    await page.site.send("Network.setBypassServiceWorker", { bypass: false }).catch(() => undefined);
+    await page.site.send("Network.setCacheDisabled", { cacheDisabled: false }).catch(() => undefined);
+    await page.site.send("Network.disable").catch(() => undefined);
+  }
 };
 
-const runModelSequences = async (page: Headless, options: { steps: number; seed: number; label: string }) => {
+const runModelSequences = async (
+  page: Headless,
+  options: {
+    steps: number;
+    seed: number;
+    label: string;
+    minReloads: number;
+    minReloadsWithDraft: number;
+    minTypes: number;
+  },
+) => {
   await seedModelSongs(page);
   let state = options.seed >>> 0;
   const rand = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
@@ -236,6 +294,8 @@ const runModelSequences = async (page: Headless, options: { steps: number; seed:
   let currentId: number | null = null;
   let editorOpen = false;
   let editorForm: SongModel | null = null;
+  const counts: Record<string, number> = {};
+  let reloadsWithDraft = 0;
 
   const verifySong = async (id: number, step: number, action: string) => {
     const storedSong = await page.saved.song(id);
@@ -262,17 +322,21 @@ const runModelSequences = async (page: Headless, options: { steps: number; seed:
   for (let step = 0; step < options.steps; step += 1) {
     const actions: string[] = [];
     if (editorOpen) {
-      actions.push("type", "type", "save", "cancel", "navigate");
-      if (step % 25 === 0) actions.push("reload");
+      if (currentId !== null && draftModel.get(currentId) !== null) {
+        actions.push("type", "save", "cancel", "navigate", "reload", "reload");
+      } else {
+        actions.push("type", "type", "type", "save", "cancel", "navigate", "reload");
+      }
     } else if (currentId !== null) {
       actions.push("edit", "edit", "open", "navigate");
-      if (draftModel.get(currentId) !== null) actions.push("discard");
-      if (step % 25 === 0) actions.push("reload");
+      if (draftModel.get(currentId) !== null) actions.push("discard", "reload", "reload");
+      else if (step % 3 === 0) actions.push("reload");
     } else {
-      actions.push("open", "open", "open");
-      if (step % 25 === 0) actions.push("reload");
+      actions.push("open", "open", "open", "open");
+      if (step % 4 === 0) actions.push("reload");
     }
     const action = pick(actions);
+    counts[action] = (counts[action] ?? 0) + 1;
     let touchedId = currentId ?? ids[0];
 
     if (action === "open") {
@@ -326,6 +390,7 @@ const runModelSequences = async (page: Headless, options: { steps: number; seed:
       editorOpen = false;
       editorForm = null;
     } else if (action === "reload") {
+      if (currentId !== null && draftModel.get(currentId) !== null) reloadsWithDraft += 1;
       await page.reload();
       editorOpen = false;
       editorForm = null;
@@ -336,6 +401,19 @@ const runModelSequences = async (page: Headless, options: { steps: number; seed:
 
   // Final full sweep across all 5 songs.
   for (const id of ids) await verifySong(id, options.steps, "final");
+
+  assert.ok(
+    (counts.type ?? 0) >= options.minTypes,
+    `${options.label} seed=${options.seed}: expected >= ${options.minTypes} type steps (got ${counts.type ?? 0}, counts=${js(counts)})`,
+  );
+  assert.ok(
+    (counts.reload ?? 0) >= options.minReloads,
+    `${options.label} seed=${options.seed}: expected >= ${options.minReloads} reload steps (got ${counts.reload ?? 0}, counts=${js(counts)})`,
+  );
+  assert.ok(
+    reloadsWithDraft >= options.minReloadsWithDraft,
+    `${options.label} seed=${options.seed}: expected >= ${options.minReloadsWithDraft} reloads while open song holds a kept edit (got ${reloadsWithDraft}, counts=${js(counts)})`,
+  );
 };
 
 let headless: Headless | null = null;
@@ -414,6 +492,130 @@ try {
     }
   });
 
+  // Case 4b: idle rejects on non-stop DOM mutations
+  await check("idle rejects on non-stop DOM mutations", async () => {
+    await headless!.setAnimations("off");
+    await headless!.evaluate(`(() => {
+      window.__driverMutStop = false;
+      document.getElementById("__driver_mut")?.remove();
+      const box = document.createElement("div");
+      box.id = "__driver_mut";
+      box.style.display = "none";
+      document.body.appendChild(box);
+      let n = 0;
+      const step = () => {
+        if (window.__driverMutStop) return;
+        box.textContent = String((n += 1));
+        requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+      return true;
+    })()`);
+    try {
+      const start = Date.now();
+      let err: Error | null = null;
+      try {
+        await Promise.race([
+          headless!.idle(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`idle() exceeded cap + 500 ms (still running at ${IDLE_CAP_MS + 1500} ms)`)), IDLE_CAP_MS + 1500),
+          ),
+        ]);
+      } catch (caught) {
+        err = caught instanceof Error ? caught : new Error(String(caught));
+      }
+      const elapsed = Date.now() - start;
+      assert.ok(err, "idle() rejected on non-stop DOM mutations");
+      assert.match(err.message, /^not idle: mutation\b/, `rejected with not idle: mutation (got: ${err.message})`);
+      assert.ok(elapsed >= IDLE_CAP_MS - 500 && elapsed <= IDLE_CAP_MS + 500, `rejected within cap + 500 ms (${elapsed} ms)`);
+    } finally {
+      await headless!.evaluate(`window.__driverMutStop = true; document.getElementById("__driver_mut")?.remove(); true`);
+      await headless!.idle();
+    }
+  });
+
+  // Case 4c: route.go rejects at cap when hashchange never fires
+  await check("route.go rejects at cap when hashchange never fires", async () => {
+    await headless!.setAnimations("off");
+    await headless!.route.go("#/songs");
+    await headless!.evaluate(`(() => {
+      if (window.__driverBlockHash) window.removeEventListener("hashchange", window.__driverBlockHash, true);
+      window.__driverBlockHash = (event) => { event.stopImmediatePropagation(); };
+      window.addEventListener("hashchange", window.__driverBlockHash, true);
+      return true;
+    })()`);
+    try {
+      const start = Date.now();
+      let err: Error | null = null;
+      try {
+        await Promise.race([
+          headless!.route.go("#/setlists"),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error(`route.go() exceeded cap + 500 ms (still running at ${IDLE_CAP_MS + 1500} ms)`)), IDLE_CAP_MS + 1500),
+          ),
+        ]);
+      } catch (caught) {
+        err = caught instanceof Error ? caught : new Error(String(caught));
+      }
+      const elapsed = Date.now() - start;
+      assert.ok(err, "route.go() rejected when hashchange never fired");
+      assert.match(err.message, /^not idle: no hashchange\b/, `rejected with not idle: no hashchange (got: ${err.message})`);
+      assert.ok(elapsed >= IDLE_CAP_MS - 500 && elapsed <= IDLE_CAP_MS + 500, `rejected within cap + 500 ms (${elapsed} ms)`);
+    } finally {
+      await headless!.evaluate(`(() => {
+        if (window.__driverBlockHash) {
+          window.removeEventListener("hashchange", window.__driverBlockHash, true);
+          delete window.__driverBlockHash;
+        }
+        return true;
+      })()`);
+      await headless!.reload({ hash: "#/songs" });
+    }
+  });
+
+  // Case 4d: idle rejects when a lazy sheet chunk never loads (reviewer repro)
+  await check("idle rejects when a lazy sheet chunk never loads", async () => {
+    await headless!.setAnimations("off");
+    await headless!.site.send("Network.enable");
+    await headless!.site.send("Network.setBypassServiceWorker", { bypass: true });
+    await headless!.site.send("Network.setCacheDisabled", { cacheDisabled: true });
+    try {
+      await headless!.reload({ hash: "#/setlists" });
+      await headless!.site.send("Fetch.enable", { patterns: [{ urlPattern: "*setlist-builder-*.js" }] });
+      try {
+        await headless!.evaluate(`(() => {
+          const btn = [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "+ New setlist");
+          if (!btn) throw new Error("no + New setlist button on #/setlists");
+          btn.click();
+          return true;
+        })()`);
+        const start = Date.now();
+        let err: Error | null = null;
+        try {
+          await Promise.race([
+            headless!.idle(),
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`idle() exceeded cap + 500 ms (still running at ${IDLE_CAP_MS + 1500} ms)`)), IDLE_CAP_MS + 1500),
+            ),
+          ]);
+        } catch (caught) {
+          err = caught instanceof Error ? caught : new Error(String(caught));
+        }
+        const elapsed = Date.now() - start;
+        assert.ok(err, "idle() rejected while setlist-builder lazy chunk hung");
+        assert.match(err.message, /^not idle:\s/, `rejected with not idle: (got: ${err.message})`);
+        assert.ok(elapsed >= IDLE_CAP_MS - 500 && elapsed <= IDLE_CAP_MS + 500, `rejected within cap + 500 ms (${elapsed} ms)`);
+      } finally {
+        await headless!.site.send("Fetch.disable").catch(() => undefined);
+      }
+    } finally {
+      await headless!.site.send("Network.setBypassServiceWorker", { bypass: false }).catch(() => undefined);
+      await headless!.site.send("Network.setCacheDisabled", { cacheDisabled: false }).catch(() => undefined);
+      await headless!.site.send("Network.disable").catch(() => undefined);
+      await headless!.reload({ hash: "#/songs" });
+    }
+  });
+
   // Case 5
   await check("unknown song", async () => {
     await headless!.setAnimations("off");
@@ -482,7 +684,14 @@ try {
   await check("sequences match the model", async () => {
     await headless!.setAnimations("off");
     const SEED = 20261201;
-    await runModelSequences(headless!, { steps: 520, seed: SEED, label: "main" });
+    await runModelSequences(headless!, {
+      steps: 520,
+      seed: SEED,
+      label: "main",
+      minReloads: 20,
+      minReloadsWithDraft: 10,
+      minTypes: 50,
+    });
 
     // Input variants: curly quotes/apostrophes, empty chart, and 20,000-char chart.
     await headless!.songs.open(912);
@@ -631,11 +840,42 @@ try {
       await headless!.setViewport(view.width, view.height, view.width <= 768);
       await runLazySheetCheck(headless!, tag, view.reducedMotion);
       await headless!.setAnimations("off");
-      await runModelSequences(headless!, { steps: 15, seed: 20261210 + i, label: tag });
+      await runModelSequences(headless!, {
+        steps: 50,
+        seed: 20261210 + i,
+        label: tag,
+        minReloads: 2,
+        minReloadsWithDraft: 1,
+        minTypes: 2,
+      });
     }
     await headless!.setReducedMotion(false);
     await headless!.setViewport(360, 780, true);
     assert.deepEqual(await headless!.errors(), [], "no uncaught page errors");
+  });
+
+  // Case 11: headless ports enforce 360 and 390 in check() for every case
+  await check("headless ports run every case at 360 and 390", async () => {
+    for (const file of ["check-headless-edit.ts", "check-headless-text-size.ts"]) {
+      const source = readFileSync(join(root, "scripts", file), "utf8");
+      assert.match(
+        source,
+        /const\s+WIDTHS\s*=\s*\[\s*360\s*,\s*390\s*\]/,
+        `${file} defines WIDTHS = [360, 390]`,
+      );
+      const checkFn = source.match(/async\s+function\s+check\b[\s\S]*?\n\}/);
+      assert.ok(checkFn, `${file} defines async function check(...)`);
+      assert.match(
+        checkFn[0],
+        /for\s*\(\s*const\s+width\s+of\s+WIDTHS\s*\)/,
+        `${file} check() loops every case across WIDTHS (360 and 390)`,
+      );
+      assert.match(
+        checkFn[0],
+        /setViewport\(\s*width\b/,
+        `${file} check() calls setViewport(width, ...) for each width`,
+      );
+    }
   });
 } finally {
   if (headless) await headless.close();

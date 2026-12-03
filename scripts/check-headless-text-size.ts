@@ -19,10 +19,16 @@ const KEY = "leadSheetsSongTextSize";
 const BASE = "leadSheetsTextScale";
 const js = (value: unknown) => JSON.stringify(value);
 
+const WIDTHS = [360, 390] as const;
+let headless: Headless | null = null;
 let failed = 0;
-async function check(name: string, run: () => Promise<void>) {
+async function check(name: string, run: (width: number) => Promise<void>) {
   try {
-    await run();
+    for (const width of WIDTHS) {
+      await headless!.setViewport(width, 740, true);
+      assert.equal(await headless!.evaluate<number>("innerWidth"), width, `${name}: viewport width is ${width} px`);
+      await run(width);
+    }
     console.log(`ok   ${name}`);
   } catch (error) {
     failed += 1;
@@ -116,7 +122,6 @@ const fontOf = async (page: Headless, id: number) => {
   return page.size.fontSize();
 };
 
-let headless: Headless | null = null;
 try {
   headless = await openHeadless(root, { name: "check-headless-text-size", apiBase: () => apiBase, width: 360, height: 740, animations: "off" });
   const p = headless;
@@ -136,20 +141,16 @@ try {
     assert.equal(await fontOf(p, 801), PX[4], "after reload and back to My Songs, song A opens at 24px");
   });
 
-  await check("HT2 (old P2): one song's size is not every song's (A30)", async () => {
-    for (const width of [360, 390]) {
-      await p.setViewport(width, 740, true);
-      await freshPhone(p, { base: null });
-      await p.songs.open(801);
-      await p.size.tap(2);
-      assert.equal(await p.size.fontSize(), PX[4], `at ${width} px song A two steps up is 24px`);
-      assert.equal(await fontOf(p, 802), PX[2], `at ${width} px unsized song B opens at base 18.4px`);
-      assert.equal((await p.saved.size(802)).own, null, `at ${width} px opening song B stores no own size for it`);
-      await p.reload({ hash: "#/song/802" });
-      assert.equal(await p.size.fontSize(), PX[2], `at ${width} px after reload song B stays at 18.4px`);
-      assert.equal(await fontOf(p, 801), PX[4], `at ${width} px after reload song A stays at 24px`);
-    }
-    await p.setViewport(360, 740, true);
+  await check("HT2 (old P2): one song's size is not every song's (A30)", async (width) => {
+    await freshPhone(p, { base: null });
+    await p.songs.open(801);
+    await p.size.tap(2);
+    assert.equal(await p.size.fontSize(), PX[4], `at ${width} px song A two steps up is 24px`);
+    assert.equal(await fontOf(p, 802), PX[2], `at ${width} px unsized song B opens at base 18.4px`);
+    assert.equal((await p.saved.size(802)).own, null, `at ${width} px opening song B stores no own size for it`);
+    await p.reload({ hash: "#/song/802" });
+    assert.equal(await p.size.fontSize(), PX[2], `at ${width} px after reload song B stays at 18.4px`);
+    assert.equal(await fontOf(p, 801), PX[4], `at ${width} px after reload song A stays at 24px`);
   });
 
   await check("HT3 (old P3): two sized songs keep their own", async () => {

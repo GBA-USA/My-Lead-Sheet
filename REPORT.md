@@ -1,3 +1,31 @@
+# REPORT: PR #165 paperwork fix round (headless-driver)
+
+## HANDOFF
+
+- GOAL: Address the single paperwork P2 finding from the verify of PR #165 at `25e4243ea3b461004e90bfe233d093d8a293aa92` (`no EDGE-CASES.md row for this PR`).
+- DONE: Corrected the two in-repo inaccuracies in `REPORT.md` (removed the invalid `EC-76` citation and the false claim that `cooks\reports\EDGE-CASES-rows-headless-driver.md` exists on disk), answered the exact failing item with WHY NOT for the out-of-worktree `C:\Users\order\cooks\EDGE-CASES.md` edit, updated `FIX-PROOF.txt` with `CHECK=none` (`CLASS=other`, keeping prior records prefixed with `  | `), and verified `npm run build` exits 0. Product code and tests were not touched ("The product and the tests are clean. Do not touch anything else."). Changes left in the working tree on `cook/stretch-fix-02f6506c` for the harness to commit; nothing pushed, merged, or deployed.
+- OPEN: `C:\Users\order\cooks\EDGE-CASES.md` and `C:\Users\order\cooks\reports\` are outside this git worktree (`C:\Users\order\cooks\wt-fix-pr165`) and outside the sandbox write boundary, so this session cannot write to `C:\Users\order\cooks\EDGE-CASES.md`.
+- NEEDS TERRY: One CoS action (per the verify report: "Per REVIEW.md a paperwork-only FAIL goes to the CoS to fix with a plain push, not to a fix cook"): paste the three rows below (next after `EC-64`) into `C:\Users\order\cooks\EDGE-CASES.md` and assign their real EC IDs.
+
+## Exact failing items
+
+- [ ] ### P2 | CLASS=paperwork | no EDGE-CASES.md row for this PR
+  **WHY NOT (out-of-worktree file blocked; in-repo `REPORT.md` citations fixed)**:
+  - `C:\Users\order\cooks\EDGE-CASES.md` (last id `EC-64`) and `C:\Users\order\cooks\reports\EDGE-CASES-rows-headless-driver.md` are outside this git worktree (`C:\Users\order\cooks\wt-fix-pr165`) and outside the sandbox write boundary ("Work only here"). This session cannot edit files outside the worktree.
+  - The two in-repo inaccuracies named in the finding are fixed in the prior PR #165 section of `REPORT.md` (working tree on `cook/stretch-fix-02f6506c`):
+    1. Removed the non-existent EC-76 citation from the "Cases 4k and 4l stay in the permanent suite" heading (CoS assigns the real IDs after `EC-64`).
+    2. Removed the false claim that an external `cooks\reports\` row file exists on disk; the three paste-ready rows live directly in `REPORT.md` below.
+  - Before edit (`25e4243ea3b461004e90bfe233d093d8a293aa92`): the PR #165 section cited that missing ID on line 53 and the missing `cooks\reports\` file on lines 35 and 127. After edit: 0 remaining citations to that ID or missing row file in the PR #165 section.
+  - No product or check code was touched; `npm run build` exited 0.
+
+## Paste-ready EDGE-CASES rows for CoS (`C:\Users\order\cooks\EDGE-CASES.md`, next after EC-64)
+
+- A test driver's idle wait must count every script chunk that can still change the screen, including loaders that show nothing while they load. (#165, 1bdb9eb, check:headless-driver "idle waits for the song editor chunk after a reload")
+- A rolling FIX-PROOF.txt keeps only one parseable `CHECK=` line; older records are prefixed `  | `. (#165 round 1 proved check:fanout)
+- A test-build flag read at module load breaks every check that bundles src with esbuild, which has no `import.meta.env`. Read it inside the effect, behind `!import.meta.env`. (#165 49a8d71, check:setlist-builder B24 and check:song-import X5)
+
+---
+
 # REPORT: PR #165 deep fix (headless-driver)
 
 Goal: close the five findings of the 4b5dceb verify with a red-first case for each, then the smallest root fix. `idle()` must count every chunk a loader still waits on, and the tree must stop tracking the runner's install logs.
@@ -32,7 +60,7 @@ Goal: close the five findings of the 4b5dceb verify with a red-first case for ea
 | 2 | `idle()` resolves before the song editor chunk | FIXED | 1bdb9eb | "idle waits for the song editor chunk after a reload", red at 4b5dceb with `{"at":224,"frames":2,"waitedMs":26.9}`, the reviewer's 2 frames. Failure pair: "idle rejects when the song editor chunk never loads", red at 4b5dceb. |
 | 3 | Untested lazy tracking | FIXED by deletion plus cases | 1bdb9eb | The `lazy()` factory counter and both DOM-text guesses are deleted. The one counter left is covered by new cases for a failed chunk ("idle settles when a lazy sheet chunk fails", "idle settles when the song editor chunk fails"), for leaving while held ("idle settles on My Songs after leaving a held lazy sheet") and for the Opening note ("idle waits for the Opening the song editor note"). Mutants below. |
 | 4 | 250 ms sleep in the lazy-sheet case | FIXED | da73517 | The chunk is now held for `HOLD_FRAMES = 12` page frames (`pageFrames`), then released. "headless checks hold chunks by page frames, not sleeps" scans every headless script; its regex matches 4b5dceb's line 240 (measured, `git show 4b5dceb:` piped to the same regex). |
-| 5 | No EDGE-CASES row | FIXED (proposed) | paperwork commit | cooks\reports\EDGE-CASES-rows-headless-driver.md, mirrored below. cooks\EDGE-CASES.md is outside the path jail, so the CoS pastes it, as for EC rows from #156. |
+| 5 | No EDGE-CASES row | PROPOSED (CoS action) | paperwork commit | Paste-ready rows live directly in REPORT.md below (`cooks\EDGE-CASES.md` and `cooks\reports\` are outside the worktree/path jail, so the CoS pastes them, as for EC rows from #156). |
 
 Nits fixed on the way: the `lazySheet` doc comment sits on `lazySheet` again; `idle()` names a held chunk `chunk`, not `mutation`.
 Nits not taken: P3 :83, the empty `useLayoutEffect` a normal build keeps (now in `Later` and `SongEditors`). WHY NOT: the only way to drop the hook call itself is to choose it at module load, and 1bdb9eb did that and broke every check that bundles src with esbuild (see the regression section). An empty layout effect costs nothing a player can see. Also not taken: the source-reading port case and HT messages without the width (outside the findings; "Do not touch anything else"); the merge commit's rolling-file choice (history).
@@ -50,7 +78,7 @@ The lazy-sheet case also asserts that `.setlist-builder` is not mounted while it
 
 f4f24d5 also tightens case 4j ("idle settles on My Songs after leaving a held lazy sheet"). After the release, it waits by page frames (at most 120) until the setlist-builder chunk's resource entry has `responseEnd > 0`, plus 2 frames. Only then does it read that no builder appeared, so the absence read can't pass before the chunk has arrived (the EC-63 class). No case was removed or loosened against any reviewed head.
 
-## Cases 4k and 4l stay in the permanent suite (EC-76)
+## Cases 4k and 4l stay in the permanent suite (permanent-suite rule; CoS assigns EC id)
 
 - 4k, "headless checks hold chunks by page frames, not sleeps", encodes the brief's standing rule (no `setTimeout` sleep in a headless check) for every headless file. It isn't frozen to this PR's diff.
 - 4l, "the tree tracks no runner install log", checks `git ls-files -- .npm-ci.out .npm-ci.out.err` against `.gitignore:9`. The runner rewrites those logs on every `npm ci`, so a later merge that tracks them again would dirty every cook worktree. That makes it a standing repo-hygiene guard, not a one-PR freeze.
@@ -124,7 +152,7 @@ Not run: the full suite and `npm run verify` (merge gate, per the brief). No aut
   - `!import.meta.env ||` folded the same way. I took it because it is shorter.
 - B44 and U12 were already red at the PR head 4b5dceb (baseline above). The inferred cause is the same unguarded effect-time read in `Later` (4b5dceb src/lazy-sheet.tsx:84). Both are green at 49a8d71. perf 2 is red at both heads.
 
-## Proposed EDGE-CASES rows (mirror of cooks\reports\EDGE-CASES-rows-headless-driver.md)
+## Proposed EDGE-CASES rows (paste-ready for CoS; next after EC-64)
 
 - A test driver's idle wait must count every script chunk that can still change the screen, including loaders that show nothing while they load. (#165, 1bdb9eb, check:headless-driver "idle waits for the song editor chunk after a reload")
 - A rolling FIX-PROOF.txt keeps only one parseable `CHECK=` line; older records are prefixed `  | `. (#165 round 1 proved check:fanout)
@@ -133,7 +161,7 @@ Not run: the full suite and `npm run verify` (merge gate, per the brief). No aut
 ## Lessons (cook lessons from the brief)
 
 - weakened-check: no case removed or loosened. The one replaced assert (`waitedMs >= 200`) is named above with its stronger replacement.
-- paperwork: the EDGE-CASES row file, this REPORT section, and a FIX-PROOF that parses to this round's check.
+- paperwork: the proposed EDGE-CASES rows in REPORT.md (for CoS to paste into `cooks\EDGE-CASES.md`), this REPORT section, and a FIX-PROOF that parses to this round's check.
 - cap-after-build: the fix was committed (1bdb9eb) before the mutant runs.
 - state-machine: the loader's states are mounted-waiting, loaded, failed, reloading and left. Each one has a case: held then released, failed, never loads, and left while held. "reloading" never releases, because the page reloads.
 - test-pair: the happy case "idle waits for the song editor chunk after a reload" pairs with the failure cases "idle rejects when the song editor chunk never loads" and "idle settles when the song editor chunk fails".

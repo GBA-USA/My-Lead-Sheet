@@ -1,3 +1,36 @@
+# REPORT: PR #164 deep fix (p5-cleanup review 2), C1 self-test independent of src/
+
+## HANDOFF
+GOAL: Clear the four failing items of the 6d4c9761 review: a C1 self-test that a later `close` button would turn red, two tracked npm logs, a missing EDGE-CASES row and a stale line count. Show each code finding red before and green after.
+DONE: 8b42bc8 (tests first, red), c1abc34 (fix, green, npm logs untracked), then this paperwork commit. Only `scripts/check-p5-cleanup.ts`, `FIX-PROOF.txt`, `REPORT.md` and the untracking changed. No file under `src/`, no `package.json`, no `.gitignore` and no other script was touched. Nothing was pushed, merged or deployed. I did not run the full suite or `npm run verify`.
+OPEN: None. `.npm-ci.out*` show as untracked in this worktree because this branch's `.gitignore` predates beafd3c's ignore line. The merge brings that line in. I left `.gitignore` alone, since the brief says to touch nothing else.
+NEEDS TERRY: None.
+
+## Failing items
+- [x] P2-1 | CLASS=other | scripts/check-p5-cleanup.ts:391 | The new C1 self-test fails when unrelated code uses an ordinary class name.
+  **FIXED in c1abc34**, proved by `check:p5-cleanup`, case `C1 self-test holds when src gains a real className close/band/theme`.
+  - Red first at 8b42bc8: the case ran the old self-test on src/ plus a later-feature file with `className="close band theme"`, exit 1, `real src probe got [probe.css:.phone, probe.css:.sound]`.
+  - The reviewer's own repro, a `<button className="X">` appended to `src/band-settings.tsx`, gives exit 1 for X = close, band and theme with the 6d4c976 check file, and exit 0 for all three at c1abc34.
+  - **Removed assertion, named as the reviewer asked.** The real-src probe (`realDeadProbe`, `expectedRealDead`, `probeOk`) is deleted. It asserted a fact about live src/, so any later feature could break it. This is the removal the review prescribed, and it does not loosen C1. Every non-class form src/ used for the five words now sits in the inline sample and is expected unused: a type union, `{ kind: "band" }`, an `as const` array, `addEventListener("close")`, a `Set` of strings and `route.name === "band"`. The sample already had `id`, `data-*`, `aria-*` and conditions. The new case adds the happy path: on a later-feature file alone, C1 counts `close band theme` as used and leaves `.phone .sound` dead.
+  - Mutations at c1abc34 show the check is no weaker. Swapping the collector for a literal scan gives exit 1, because the sample alone sees all five words as used. A dead `.close` rule in `src/settings.css` gives exit 1 on `C1 no dead CSS`.
+- [x] P2-2 | CLASS=other | .npm-ci.out, .npm-ci.out.err | Commit 6d4c976 adds the runner's `npm ci` logs to the repo.
+  **FIXED in c1abc34** with `git rm --cached .npm-ci.out .npm-ci.out.err`. `git ls-files` listed both before and none after. The files stay on disk, and beafd3c's `.gitignore` covers them after the merge.
+- [x] P2-3 | CLASS=paperwork | EDGE-CASES rows | The fix round added no row.
+  **FIXED**: two `EC-XX` rows appended to `cooks/reports/p5-cleanup/EDGE-CASES-rows.md`. One covers a dead-CSS check that counts any string as a use (review 1). One covers a self-test that asserts facts about live src/ (review 2).
+- [x] P2-4 | CLASS=paperwork | cooks/reports/REPORT-p5-cleanup.md:294 | The line count is stale.
+  **FIXED**: the table in `cooks/reports/REPORT-p5-cleanup.md` now gives `git diff --numstat 73855d6 <this commit>` for every file, with `scripts/check-p5-cleanup.ts` at 736 added lines (727 at 6d4c976, plus 9 net from c1abc34).
+
+## Make it impossible
+`CHECK=check:p5-cleanup` (`CLASS=other`). The C1 self-test takes no source map and reads only its inline sample, so nothing in src/ can change its verdict. The case `C1 self-test holds when src gains a real className close/band/theme` pins the later-feature scenario.
+
+## Cook lessons
+- weakened-check: one assertion removed, the one the reviewer prescribed. Its coverage moved into the sample, and the literal-scan mutation still fails. See P2-1.
+- test-pair: a happy path (real `className="close band theme"` counts as used) and a failure case (a literal scan or a dead `.close` rule turns the check red).
+- paperwork: the EDGE-CASES rows and line counts are in this commit. FIX-PROOF.txt's new block is last, so the runner reads `CHECK=check:p5-cleanup`.
+
+## Reruns at c1abc34
+`check:p5-cleanup` exit 0. `npm run build` exit 0. `check:ci-shard`, `check:one-copy` and `check:portable` exit 0. `check:legal-audit` exited 1 on `R0 no-build` because it ran before the build, then exit 0 after the build. `check:settle` missed one timing bound once (1441 ms against cap + 500 ms) and exited 0 on the one rerun. Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-cleanup-fix-deep_20261202-205614/tool-logs/`.
+
 # REPORT: PR #164 fix round (p5-cleanup), C1 class-name collection
 
 ## HANDOFF

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
 import { useEscape, useStored } from "./hooks";
 import { syncHistoryStore } from "./phone-db";
 import { settingsHref } from "./route";
 import { tonightLine } from "./route-policy";
 import { CHOICE_WORDS, type RouteChoice } from "./routes";
+import { SETTINGS_MESSAGES } from "./settings-rows";
 import { loadConnection, saveConnection } from "./storage";
 import { BandmateSheet, whoAmI, type BandmateConfig, type Who } from "./sync-bandmate";
 import { BANDMATE_WAIT_MS, FREE_STUN, TEST_NOW_MS, loadSummaries, testNow, testOverrides } from "./sync-history";
@@ -46,10 +47,6 @@ const onLanded = (listener: () => void) => {
 };
 const useLanded = () => useSyncExternalStore(onLanded, () => landed, () => null);
 
-const MESSAGES: Record<string, string> = {
-  "not-saved": "This phone did not keep that change. It lasts until you close the app.",
-};
-
 /** Which rating each row of the list reads. */
 const RATED_AS: Record<RouteChoice, SettingChoice> = { auto: "auto", band_wifi: "wifi", direct_cell: "internet", server: "server" };
 
@@ -62,11 +59,6 @@ const configNow = (): BandmateConfig & { testMs: number } => {
 const CANT_TEST = "Can't test now. Check your connection and try again.";
 
 const CHOICES = Object.keys(CHOICE_WORDS) as RouteChoice[];
-
-/** The rating is a third line under the name and line, so it shares their width and never squeezes them into a strip. */
-const RATING: CSSProperties = { gridColumn: 2, color: "var(--text-dim)", fontSize: 13 };
-const WORD: CSSProperties = { color: "var(--text)", fontWeight: 700 };
-const GREYED: CSSProperties = { opacity: 0.5 };
 
 /** Settings > Connection: four choices as rows of name, line and rating. During a gig the admin's choice shows and the rows are greyed out. */
 function ConnectionSheet({ choice, onChoose, onClose }: { choice: RouteChoice; onChoose: (next: RouteChoice) => void; onClose: () => void }) {
@@ -121,7 +113,7 @@ function ConnectionSheet({ choice, onChoose, onClose }: { choice: RouteChoice; o
 
   const pick = (next: RouteChoice) => {
     onChoose(next);
-    setError(saveConnection(next) ? "" : MESSAGES["not-saved"]);
+    setError(saveConnection(next) ? "" : SETTINGS_MESSAGES["not-saved"]);
   };
 
   return (
@@ -150,7 +142,7 @@ function ConnectionSheet({ choice, onChoose, onClose }: { choice: RouteChoice; o
           <p className="account-note">How this phone reaches the band. In a gig, the admin's choice is used.</p>
         )}
         {ready ? null : <p className="account-note">Checking…</p>}
-        {ready ? <fieldset className="gig-plan-route" disabled={!!gig} style={gig ? GREYED : undefined}>
+        {ready ? <fieldset className={gig ? "gig-plan-route connection-greyed" : "gig-plan-route"} disabled={!!gig}>
           <legend className="account-field">Connect by</legend>
           {CHOICES.map((route) => {
             const { word, age } = ratingParts(RATED_AS[route], summaries ?? {});
@@ -159,8 +151,8 @@ function ConnectionSheet({ choice, onChoose, onClose }: { choice: RouteChoice; o
                 <input type="radio" name="connection" checked={shown === route} onChange={() => pick(route)} />
                 <span data-slot="name">{CHOICE_WORDS[route].name}</span>
                 <small data-slot="line">{CHOICE_WORDS[route].line}</small>
-                <span data-slot="rating" style={RATING}>
-                  <span data-word style={WORD}>{word}</span>
+                <span data-slot="rating" className="connection-rating">
+                  <span data-word className="connection-rating-word">{word}</span>
                   {age ? <> · <span data-age>{age}</span></> : null}
                 </span>
               </label>

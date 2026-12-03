@@ -141,10 +141,6 @@
   min-width: 56px;
 }
 
-.settings-text-sample {
-  order: 3;
-}
-
 .settings-value {
   min-width: 40px;
   font-size: 18px;
@@ -153,6 +149,7 @@
 }
 
 .settings-text-sample {
+  order: 3;
   margin: 0;
   font-weight: 600;
 }
@@ -480,4 +477,20 @@ label.settings-line-row {
   .settings-switch::after {
     transition: none;
   }
+}
+
+/* The rating is a third line under the name and line, so it shares their width and never squeezes them into a strip. */
+.connection-rating {
+  grid-column: 2;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.connection-rating-word {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.connection-greyed {
+  opacity: 0.5;
 }

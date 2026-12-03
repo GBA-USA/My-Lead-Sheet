@@ -8,6 +8,7 @@ import { parseMetronomePrefs, type MetronomePrefs } from "./metronome";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { YourSettings } from "./personal-settings";
 import { screenHash, settingsOver } from "./route";
+import { SETTINGS_MESSAGES } from "./settings-rows";
 import type { Account } from "./sign-in-methods";
 import { THEMES, loadMetronomePrefs, loadTheme, saveTheme, type Theme } from "./storage";
 import "./settings.css";
@@ -18,10 +19,6 @@ const THEME_NAMES: Record<Theme, string> = {
   "cb-rg": "Red-green safe",
   "cb-by": "Blue-yellow safe",
   contrast: "High contrast",
-};
-
-const MESSAGES: Record<string, string> = {
-  "not-saved": "This phone did not keep that change. It lasts until you close the app.",
 };
 
 const DOOR = ".shell-header [aria-label=Settings]";
@@ -133,7 +130,7 @@ export function SettingsPanel({
   const panel = useRef<HTMLDialogElement>(null);
   const [theme, setTheme] = useState(loadTheme);
   const [error, setError] = useState("");
-  const saved = (ok: boolean) => setError(ok ? "" : MESSAGES["not-saved"]);
+  const saved = (ok: boolean) => setError(ok ? "" : SETTINGS_MESSAGES["not-saved"]);
 
   // The screen under the panel stays mounted, and its own useEscape handlers (a note form, a stage panel) listen on the
   // document too. The panel hears Escape first, in the capture phase, and keeps it from them. When a sheet is open over

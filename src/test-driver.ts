@@ -119,6 +119,7 @@ declare global {
   interface Window {
     __groovistTest?: GroovistTestDriver;
     __groovistTestPre?: FetchTracker;
+    __groovistTestLazy?: number;
   }
 }
 
@@ -210,6 +211,7 @@ function installStorageObserver() {
 installStorageObserver();
 
 function isLazySheetLoading(): boolean {
+  if ((window.__groovistTestLazy ?? 0) > 0) return true;
   if (document.querySelector(".setlist-builder-wait")) return true;
   const statuses = document.querySelectorAll('.song-data-backdrop [role="status"]');
   for (const el of statuses) {

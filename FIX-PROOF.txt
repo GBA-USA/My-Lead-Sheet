@@ -1,6 +1,24 @@
-CHECK=check:settle
-CLASS=other
-WHY=PR #162 deep fix, root-cause sweep (EC-63 class, third instance). I triaged every absence-worded assert in the 4 PR check files that follows a settle-ending helper. 3 more reads had lost base's fixed window, all in check-setlist-builder.ts: :1585 'signed out: nothing asks for sign-in' after openBuilderFor (base settle(100)), :2152 'no sign-in asked signed out' after holdAndDrag (base 150 ms post-release), :2566 B46 'the reorder asked the network for nothing' after touchHoldDrag (base 150 ms post-release).
+CHECK=check:headless-driver
+CLASS=state-machine
+WHY=PR #165 fix round: lazySheet renders nothing for the first 400 ms so idle() resolved before dynamic import() finished; lazySheet now counts pending loads and Suspense fallbacks in window.__groovistTestLazy under VITE_GROOVIST_TEST=1, check:headless-driver delays and hangs real lazy setlist-builder chunks, asserts model-sequence reload/type floors, tests not-idle mutation and waitForHashChange caps, and enforces 360/390 width loops in both port files.
+BEFORE (new checks on 6518803 src and untouched ports): check:headless-driver exit=1, 5 FAIL:
+  - FAIL idle waits for a lazy sheet: case 2: idle() resolved while lazy setlist-builder chunk was still held (waitedMs 12.4 ms)
+  - FAIL idle rejects when a lazy sheet chunk never loads: idle() rejected while setlist-builder lazy chunk hung
+  - FAIL sequences match the model: main seed=20261201: expected >= 20 reload steps (got 5)
+  - FAIL views: 360px reduced=false: idle() resolved while lazy setlist-builder chunk was still held (waitedMs 30.5 ms)
+  - FAIL headless ports run every case at 360 and 390: check-headless-edit.ts defines WIDTHS = [360, 390]
+AFTER (fixed src/lazy-sheet.tsx, src/test-driver.ts, scripts/check-headless-driver.ts, scripts/check-headless-edit.ts, scripts/check-headless-text-size.ts):
+  - npm run build exit=0 (live build has no driver chunk and no __groovistTest marker)
+  - npm run check:headless-driver exit=0 (14 ok, 0 FAIL, "all passed")
+  - npm run check:headless-edit exit=0 (6 ok, all cases at 360 and 390 px, "all passed")
+  - npm run check:headless-text-size exit=0 (8 ok, all cases at 360 and 390 px, "all passed")
+MUTATION PROOF (Finding 4, src/test-driver.ts waitForHashChange cap reject->resolve and MutationObserver mutated=true->false, restored=true):
+  - check:headless-driver exit=1, 2 FAIL (only "idle rejects on non-stop DOM mutations" and "route.go rejects at cap when hashchange never fires"; all 12 other cases ok).
+
+# Earlier FIX-PROOF content (PR #162 deep fix, kept for the record)
+  | CHECK=check:settle
+  | CLASS=other
+  | WHY=PR #162 deep fix, root-cause sweep (EC-63 class, third instance). I triaged every absence-worded assert in the 4 PR check files that follows a settle-ending helper. 3 more reads had lost base's fixed window, all in check-setlist-builder.ts: :1585 'signed out: nothing asks for sign-in' after openBuilderFor (base settle(100)), :2152 'no sign-in asked signed out' after holdAndDrag (base 150 ms post-release), :2566 B46 'the reorder asked the network for nothing' after touchHoldDrag (base 150 ms post-release).
 FIX: 29684dd (test-only). await sleep(100) after that openBuilderFor, await sleep(150) after that holdAndDrag and after that touchHoldDrag. check-settle.ts ABSENT adds 'nothing asks for sign-in', 'no sign-in asked' and 'asked the network for nothing'. The found floor goes 23 -> 28.
 BEFORE (widened check-settle.ts, check files as at 2ac9e09): check:settle exit=1, 3 FAIL, exactly check-setlist-builder.ts:1585 after openBuilderFor() at 1580, :2152 after holdAndDrag() at 2150, :2566 after dropYFor()/touchHoldDrag at 2558 (C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-settle-checks-rest-fix-deep_20261202-045955/tool-logs/20261202-052403-606678-settle-red.log). check-gig-corners.ts:974 and builder :2535 match the new phrase and stay green (a sleep precedes them).
 AFTER (29684dd): check:settle exit=0, 28 found (C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-settle-checks-rest-fix-deep_20261202-045955/tool-logs/20261202-052429-606710-settle-green.log).

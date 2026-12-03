@@ -1,3 +1,33 @@
+# REPORT: PR #165 fix round (headless-driver)
+
+## HANDOFF
+GOAL: Clear the P1 and three P2 findings from the failed PR #165 check at `6518803f535c3697291fa3093210610efd14adba`: make `idle()` wait for real `lazySheet` dynamic imports from 0 ms (and test a real delayed/hung lazy chunk in case 2 and views), raise reload and kept-edit coverage in model sequences and `views` with coverage assertions, run every case in both headless ports at 360 px and 390 px, and test the `not idle: mutation` and `waitForHashChange` cap failure paths.
+DONE: All 4 findings reproduced red before fixing (5 FAIL on `check:headless-driver`), then fixed across `src/lazy-sheet.tsx`, `src/test-driver.ts`, `scripts/check-headless-driver.ts`, `scripts/check-headless-edit.ts`, and `scripts/check-headless-text-size.ts`. `npm run build`, `npm run check:headless-driver`, `npm run check:headless-edit`, and `npm run check:headless-text-size` all exit 0. Changes left in the working tree on `cook/stretch-fix-51dc698c` for the harness to commit. Nothing pushed, merged, or deployed.
+NEEDS TERRY: none.
+
+## Exact failing items
+- [x] ### P1 | CLASS=state-machine | src/test-driver.ts:212-219, scripts/check-headless-driver.ts:159-222 | `idle()` does not wait for a lazy sheet, and case 2 never loads one
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` cases `"idle waits for a lazy sheet"`, `"idle rejects when a lazy sheet chunk never loads"`, and `"views"`).
+  - Repro before fix: updated `runLazySheetCheck` to reload `#/setlists` with service worker & cache bypassed, assert `setlist-builder-*.js` is not preloaded, hold `*setlist-builder-*.js` for 250 ms (< 400 ms `WAITING_SHOWN_MS`) via CDP `Fetch.enable`, click `+ New setlist`, and verify `idle()` does not resolve early; also added `"idle rejects when a lazy sheet chunk never loads"`. On untouched `src/`, `check:headless-driver` exited 1 with `FAIL idle waits for a lazy sheet` (resolved after 12.4 ms), `FAIL idle rejects when a lazy sheet chunk never loads`, and `FAIL views` (resolved after 30.5 ms).
+  - Fix: `src/lazy-sheet.tsx` tracks active `lazy()` loads (cleaned up on resolve, reject, or unmount abort) and mounted `<Later>` Suspense fallbacks in `window.__groovistTestLazy`, strictly gated under `import.meta.env.VITE_GROOVIST_TEST === "1"` so Vite eliminates it completely from production builds (proved by Case 1 `"live build has no driver"`). `src/test-driver.ts` `isLazySheetLoading()` checks `(window.__groovistTestLazy ?? 0) > 0`.
+  - After fix: `check:headless-driver` exit 0 (`ok idle waits for a lazy sheet`, `ok idle rejects when a lazy sheet chunk never loads`, `ok views`).
+- [x] ### P2 | CLASS=state-machine | scripts/check-headless-driver.ts:262-338, :619-638 | The model sequences barely reload, and the `views` runs never do
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` cases `"sequences match the model"` and `"views"`).
+  - Repro before fix: added coverage assertions to `runModelSequences` (`minReloads: 20, minReloadsWithDraft: 10, minTypes: 50` for main; `minReloads: 2, minReloadsWithDraft: 1, minTypes: 2` per view). On the original loop (`step % 25 === 0`, 15 steps in views), `check:headless-driver` failed with `main seed=20261201: expected >= 20 reload steps (got 5)`.
+  - Fix: made `reload` a regular action in `runModelSequences` (weighted when a kept draft exists) and raised each `views` walk to 50 steps, yielding 72 reloads / 39 with kept draft in main and 5-12 reloads / 1-10 with kept draft / 4-9 types in every one of the 6 views.
+  - After fix: `check:headless-driver` exit 0 (`ok sequences match the model`, `ok views`).
+- [x] ### P2 | CLASS=layout-width | scripts/check-headless-edit.ts:140-173, scripts/check-headless-text-size.ts:140-152 | Most ports run at 360 only
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` case `"headless ports run every case at 360 and 390"`, `check:headless-edit`, and `check:headless-text-size`).
+  - Repro before fix: added `"headless ports run every case at 360 and 390"` in `scripts/check-headless-driver.ts` asserting `check()` in both port files loops `WIDTHS = [360, 390]` and calls `setViewport(width, ...)`. Failed on head (`check-headless-edit.ts defines WIDTHS = [360, 390]`).
+  - Fix: moved the `for (const width of WIDTHS)` (`WIDTHS = [360, 390]`) loop and `innerWidth === width` assertion directly into `check()` in both `scripts/check-headless-edit.ts` and `scripts/check-headless-text-size.ts`, so every case (HE1, HE2, HE4, HE5, HE6, HE13 and HT1-HT8) structurally runs at both 360 px and 390 px.
+  - After fix: `check:headless-driver` exit 0, `check:headless-edit` exit 0 (6 ok), `check:headless-text-size` exit 0 (8 ok).
+- [x] ### P2 | CLASS=other | src/test-driver.ts:291-293, :371-376 | Two failure paths have no test, one of them this commit's fix
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` cases `"idle rejects on non-stop DOM mutations"` and `"route.go rejects at cap when hashchange never fires"`).
+  - Added both cases to `scripts/check-headless-driver.ts`: continuous rAF DOM mutations trigger `not idle: mutation` at `IDLE_CAP_MS`, and a capturing `hashchange` blocker calling `stopImmediatePropagation()` triggers `not idle: no hashchange` at `IDLE_CAP_MS`.
+  - Mutation proof: temporarily mutating `src/test-driver.ts` (`waitForHashChange` cap `reject(...)` -> `resolve()` and `MutationObserver` `mutated = true` -> `mutated = false`, restored cleanly in `finally`) turned `check:headless-driver` exit 1 with exactly those 2 cases failing and all 12 other cases passing.
+
+---
+
 # REPORT: PR #162 deep fix (settle-checks-rest), B18 and U4 absence windows
 
 ## HANDOFF

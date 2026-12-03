@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
 import { reloadOntoPublished } from "./app-build";
 
 /** How long a sheet's code may take before `Waiting` shows, so a load from the phone's cache does not flash it. */
@@ -14,23 +14,37 @@ type Attempt<P> = { Sheet: LazyExoticComponent<ComponentType<P>>; stop: AbortCon
  * other failure shows `Unloaded`. The open sheet owns its try: once it leaves, by Close, Back, another tab or another
  * account, a reload not yet started is called off and the next open loads again.
  */
+function trackPendingLazy(): () => void {
+  let active = true;
+  window.__groovistTestLazy = (window.__groovistTestLazy ?? 0) + 1;
+  return () => {
+    if (!active) return;
+    active = false;
+    window.__groovistTestLazy = Math.max(0, (window.__groovistTestLazy ?? 0) - 1);
+  };
+}
+
 export function lazySheet<P extends { onClose: () => void }>(load: () => Promise<ComponentType<P>>, Unloaded: ComponentType<P>, Waiting: ComponentType<P>): ComponentType<P> {
   const begin = (): Attempt<P> => {
     const next: Attempt<P> = {
       stop: new AbortController(),
       loaded: false,
-      Sheet: lazy(() =>
-        load().then(
+      Sheet: lazy(() => {
+        const finish = import.meta.env.VITE_GROOVIST_TEST === "1" ? trackPendingLazy() : null;
+        if (finish) next.stop.signal.addEventListener("abort", finish, { once: true });
+        return load().then(
           (Loaded) => {
             next.loaded = true;
+            finish?.();
             return { default: Loaded };
           },
           async () => {
             if ((await reloadOntoPublished(next.stop.signal)) === "reloading") await new Promise<never>(() => {});
+            finish?.();
             return { default: Unloaded };
           },
-        ),
-      ),
+        );
+      }),
     };
     return next;
   };
@@ -66,6 +80,10 @@ export function lazySheet<P extends { onClose: () => void }>(load: () => Promise
 
 function Later({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
+  useLayoutEffect(() => {
+    if (import.meta.env.VITE_GROOVIST_TEST !== "1") return;
+    return trackPendingLazy();
+  }, []);
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), WAITING_SHOWN_MS);
     return () => clearTimeout(timer);

@@ -1,7 +1,7 @@
 /**
- * Quick chord edit: cases C1 to C14 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
- * Drives the built app in headless Chrome (360 x 740 default, plus 390 px in C11) with touch emulation on
- * and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
+ * Quick chord edit: cases C1 to C17 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
+ * Drives the built app in headless Chrome (360 x 740 default, plus 360/390 in C11/C16 and 360..1440 in C17)
+ * with touch emulation on and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,6 +22,7 @@ const APP_SHA256 = "e7ba7494623d361954f80799cbf583e732bc194c1be3d92436d2fa8feb21
 const SEED_C7 = 20261203;
 const SEED_C14 = 20261204;
 const LOOP_COUNT = 500;
+const REVIEW_WIDTHS = [360, 390, 768, 1024, 1280, 1440] as const;
 
 const ASK = "Save this as your version?";
 const SWITCH_HINT = "Switch to Chords to edit";
@@ -262,8 +263,8 @@ const stubBase = `http://127.0.0.1:${typeof stubAddr === "object" && stubAddr ? 
 let touchClock = Math.floor(Date.now() / 1000) + 100;
 let navSeq = 0;
 
-async function setViewport(site: Site, width: number, height = 740) {
-  await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+async function setViewport(site: Site, width: number, height = 740, mobile = width < 768) {
+  await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile });
 }
 
 async function setupPhone(site: Site) {
@@ -314,6 +315,38 @@ async function touchTap(site: Site, x: number, y: number, durationSec = 0.02) {
     touchPoints: [],
     timestamp: touchClock,
   });
+}
+
+async function touchDoubleTap(site: Site, x: number, y: number, gapSec = 0.12) {
+  touchClock += 2;
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  for (let i = 0; i < 2; i += 1) {
+    if (i === 1) touchClock += gapSec;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: rx, y: ry, id: 1 }],
+      timestamp: touchClock,
+    });
+    touchClock += 0.02;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+      timestamp: touchClock,
+    });
+  }
+  await settle(150);
+}
+
+async function mouseDoubleClick(site: Site, x: number, y: number) {
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rx, y: ry });
+  await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: rx, y: ry, button: "left", clickCount: 1 });
+  await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rx, y: ry, button: "left", clickCount: 1 });
+  await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: rx, y: ry, button: "left", clickCount: 2 });
+  await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rx, y: ry, button: "left", clickCount: 2 });
+  await settle(150);
 }
 
 async function touchSwipe(site: Site, x: number, startY: number, deltaY: number, totalSec = 0.3) {
@@ -398,6 +431,35 @@ async function pressKey(site: Site, key: string, code: string, windowsVirtualKey
   await site.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
 }
 
+/** Bounding box and center of a character inside `selector[nth]` (firstChild text node). */
+async function charRect(
+  site: Site,
+  selector: string,
+  charIndex: number,
+  nth = 0,
+  scroll = true,
+): Promise<{ left: number; top: number; right: number; bottom: number; x: number; y: number }> {
+  const rect = await site.evaluate<{ left: number; top: number; right: number; bottom: number; x: number; y: number } | null>(`(() => {
+    const el = document.querySelectorAll(${js(selector)})[${nth}];
+    if (!el) return null;
+    if (${scroll}) el.scrollIntoView({ block: "center", behavior: "instant" });
+    const node = el.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    const len = node.textContent.length;
+    const at = Math.max(0, Math.min(len - 1, ${charIndex}));
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, Math.min(len, at + 1));
+    const r = range.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  if (!rect) throw new Failed(`element ${selector}[${nth}] not found`);
+  return rect;
+}
+
 /** Center of a character inside `selector[nth]` (firstChild text node). */
 async function charCenter(
   site: Site,
@@ -406,25 +468,8 @@ async function charCenter(
   nth = 0,
   scroll = true,
 ): Promise<{ x: number; y: number }> {
-  const point = await site.evaluate<{ x: number; y: number } | null>(`(() => {
-    const el = document.querySelectorAll(${js(selector)})[${nth}];
-    if (!el) return null;
-    if (${scroll}) el.scrollIntoView({ block: "center", behavior: "instant" });
-    const node = el.firstChild;
-    if (!node || node.nodeType !== Node.TEXT_NODE) {
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    }
-    const len = node.textContent.length;
-    const at = Math.max(0, Math.min(len - 1, ${charIndex}));
-    const range = document.createRange();
-    range.setStart(node, at);
-    range.setEnd(node, Math.min(len, at + 1));
-    const r = range.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-  })()`);
-  if (!point) throw new Failed(`element ${selector}[${nth}] not found`);
-  return point;
+  const rect = await charRect(site, selector, charIndex, nth, scroll);
+  return { x: rect.x, y: rect.y };
 }
 
 /** Center of a token matching `tokenText` (or `occ`-th occurrence) inside `selector[nth]`. */
@@ -1597,6 +1642,204 @@ try {
     await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "drag ended during scroll", 2000);
     expect(!(await site.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "ending drag restarted auto-scroll");
   });
+
+  // ---------------------------------------------------------------------------
+  // C15 chords-only double-tap shows Switch to Chords hint
+  // ---------------------------------------------------------------------------
+  await test("C15 chords-only double-tap", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    await site.evaluate(`[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.textContent.trim() === "Chords only").click()`);
+    await page.until(
+      `[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.getAttribute("aria-checked") === "true")?.textContent?.trim() === "Chords only"`,
+      "switched to Chords only",
+    );
+
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const pt = await tokenCenter(site, chordSel, "D/F#");
+
+    // Single short tap should not trigger hint or lift
+    await touchTap(site, pt.x, pt.y, 0.02);
+    await settle(100);
+    const afterSingle = await site.evaluate<{ hint: boolean; lifted: number; dialog: boolean }>(`({
+      hint: [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.trim() === ${js(SWITCH_HINT)}),
+      lifted: document.querySelectorAll('[data-chord-lifted="true"]').length,
+      dialog: !!document.querySelector('[role="dialog"]'),
+    })`);
+    expect(!afterSingle.hint && afterSingle.lifted === 0 && !afterSingle.dialog, `single tap in Chords only triggered: ${js(afterSingle)}`);
+
+    // Touch double-tap on the chord row must show "Switch to Chords to edit" and lift nothing
+    await touchDoubleTap(site, pt.x, pt.y, 0.12);
+    const afterDouble = await site.evaluate<{ hint: boolean; lifted: number; dialog: boolean; input: boolean }>(`({
+      hint: [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.trim() === ${js(SWITCH_HINT)}),
+      lifted: document.querySelectorAll('[data-chord-lifted="true"]').length,
+      dialog: !!document.querySelector('[role="dialog"]'),
+      input: !!document.querySelector(".quick-edit-input"),
+    })`);
+    expect(afterDouble.hint, `touch double-tap on chord row in Chords only did not show ${js(SWITCH_HINT)}: ${js(afterDouble)}`);
+    expect(afterDouble.lifted === 0 && !afterDouble.dialog && !afterDouble.input, `double-tap in Chords only opened edit/lift: ${js(afterDouble)}`);
+
+    // Mouse double-click on the chord row in Chords only also shows "Switch to Chords to edit"
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    await site.evaluate(`[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.textContent.trim() === "Chords only").click()`);
+    await page.until(
+      `[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.getAttribute("aria-checked") === "true")?.textContent?.trim() === "Chords only"`,
+      "switched to Chords only for mouse",
+    );
+    const ptMouse = await tokenCenter(site, chordSel, "D/F#");
+    await mouseDoubleClick(site, ptMouse.x, ptMouse.y);
+    const afterMouse = await site.evaluate<boolean>(
+      `[...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.trim() === ${js(SWITCH_HINT)})`,
+    );
+    expect(afterMouse, `mouse double-click on chord row in Chords only did not show ${js(SWITCH_HINT)}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C16 lyric top-edge double-tap under chord at 360 and 390 px
+  // ---------------------------------------------------------------------------
+  await test("C16 lyric top-edge double-tap under chord", async () => {
+    const lyricSel = ".chart .chart-section:nth-of-type(2) .pair .lyrics";
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    try {
+      for (const width of [360, 390]) {
+        await setViewport(site, width, 740, true);
+        await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+
+        // Verify .chord-hit::after reserves a 44x44 touch box
+        const hitBox = await site.evaluate<{ minW: number; minH: number }>(`(() => {
+          const hit = document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords .chord-hit");
+          const cs = hit ? getComputedStyle(hit, "::after") : null;
+          return { minW: parseFloat(cs?.minWidth ?? "0"), minH: parseFloat(cs?.minHeight ?? "0") };
+        })()`);
+        expect(hitBox.minW >= 44 && hitBox.minH >= 44, `@${width}px .chord-hit::after min box was ${js(hitBox)}`);
+
+        // Double-tap the very top edge (top + 1 px) of "on" directly under D/F#
+        const onIdx = ORIG_LYRICS.indexOf("on");
+        const onRect = await charRect(site, lyricSel, onIdx, 0);
+        const topY = onRect.top + 1;
+        const hitEl = await site.evaluate<string>(`(() => {
+          const el = document.elementFromPoint(${Math.round(onRect.x)}, ${Math.round(topY)});
+          return el ? el.className : "null";
+        })()`);
+        expect(hitEl.includes("lyrics"), `@${width}px elementFromPoint at top edge of "on" under D/F# hit ${js(hitEl)}, want .lyrics`);
+
+        await touchDoubleTap(site, onRect.x, topY, 0.12);
+        const editOn = await site.evaluate<{ open: boolean; value: string; caret: number; lifted: number }>(`(() => {
+          const input = document.querySelector(".quick-edit-input");
+          return {
+            open: !!input,
+            value: input?.value ?? "",
+            caret: input?.selectionStart ?? -1,
+            lifted: document.querySelectorAll('[data-chord-lifted="true"]').length,
+          };
+        })()`);
+        expect(
+          editOn.open && editOn.value === ORIG_LYRICS && editOn.lifted === 0,
+          `@${width}px double-tap top edge of "on" under D/F# did not open lyric typing: ${js(editOn)}`,
+        );
+        if (editOn.open) {
+          await pressKey(site, "Escape", "Escape", 27);
+          await page.until(`!document.querySelector(".quick-edit-input")`, "lyric editor closed");
+        }
+
+        // Also check bottom edge of line 0 "Paper" directly above line 1's F#m
+        const pRect = await charRect(site, lyricSel, 0, 0);
+        const botHit = await site.evaluate<string>(`(() => {
+          const el = document.elementFromPoint(${Math.round(pRect.x)}, ${Math.round(pRect.bottom - 1)});
+          return el ? el.className : "null";
+        })()`);
+        expect(botHit.includes("lyrics"), `@${width}px elementFromPoint at bottom edge of "Paper" above F#m hit ${js(botHit)}, want .lyrics`);
+
+        // Verify holding D/F# still lifts it at this width
+        const dfPt = await tokenCenter(site, chordSel, "D/F#", 0, 0, false);
+        await touchHold(site, dfPt.x, dfPt.y);
+        await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px D/F# still lifts`, 2000);
+        await touchCancel(site);
+      }
+    } finally {
+      await setViewport(site, 360, 740, true);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // C17 layout widths (360, 390, 768, 1024, 1280, 1440 px)
+  // ---------------------------------------------------------------------------
+  await test(`C17 layout widths (${REVIEW_WIDTHS.join(", ")})`, async () => {
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    try {
+      for (const width of REVIEW_WIDTHS) {
+        const height = width >= 1024 ? 900 : 740;
+        await setViewport(site, width, height, width < 768);
+        await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+
+        const dfPt = await tokenCenter(site, chordSel, "D/F#");
+        if (width < 768) {
+          await touchHold(site, dfPt.x, dfPt.y);
+        } else {
+          await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(dfPt.x), y: Math.round(dfPt.y) });
+          await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: Math.round(dfPt.x), y: Math.round(dfPt.y), button: "left", clickCount: 1 });
+        }
+        await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px lifted D/F#`, 2000);
+
+        const liftedGeom = await site.evaluate<{ pageWidth: number; ok: boolean; detail: string }>(`(() => {
+          const el = document.querySelector('[data-chord-lifted="true"]');
+          const r = el.getBoundingClientRect();
+          const ok = r.width > 0 && r.height > 0 && r.left >= -0.5 && r.right <= ${width} + 0.5 && r.top >= -0.5 && r.bottom <= ${height} + 0.5;
+          return {
+            pageWidth: document.documentElement.scrollWidth,
+            ok,
+            detail: JSON.stringify({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height }),
+          };
+        })()`);
+        expect(liftedGeom.pageWidth <= width + 0.5, `@${width}px lifted chord caused horizontal scroll (${liftedGeom.pageWidth})`);
+        expect(liftedGeom.ok, `@${width}px lifted chord out of bounds: ${liftedGeom.detail}`);
+
+        if (width < 768) {
+          await touchRelease(site);
+        } else {
+          await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: Math.round(dfPt.x), y: Math.round(dfPt.y), button: "left", clickCount: 1 });
+        }
+        await page.until(`!!document.querySelector('[role="dialog"]')`, `@${width}px picker open`, 2000);
+
+        const dlgGeom = await site.evaluate<{ pageWidth: number; dlgRect: { left: number; right: number; top: number; bottom: number; width: number }; bad: string[] }>(`(() => {
+          const dlg = document.querySelector('[role="dialog"]');
+          const dr = dlg.getBoundingClientRect();
+          const bad = [];
+          if (dr.left < -0.5 || dr.right > ${width} + 0.5 || dr.top < -0.5 || dr.bottom > ${height} + 0.5) {
+            bad.push("dialog rect=" + JSON.stringify({ l: dr.left, r: dr.right, t: dr.top, b: dr.bottom }));
+          }
+          if (${width} >= 768 && dr.width > 460) {
+            bad.push("dialog too wide w=" + dr.width.toFixed(1));
+          }
+          for (const el of dlg.querySelectorAll("button, input")) {
+            const r = el.getBoundingClientRect();
+            const label = el.tagName === "INPUT" ? "input" : el.textContent.trim();
+            if (r.height < 44) bad.push(label + " h=" + r.height.toFixed(1));
+            if (r.left < -0.5 || r.right > ${width} + 0.5) bad.push(label + " x=[" + r.left.toFixed(1) + "," + r.right.toFixed(1) + "]");
+            if (el.scrollWidth > el.clientWidth + 0.5) bad.push(label + " clipped " + el.scrollWidth + ">" + el.clientWidth);
+            if (el.tagName === "BUTTON" && el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE && el.firstChild.textContent.trim()) {
+              const range = document.createRange();
+              range.selectNodeContents(el.firstChild);
+              const rects = [...range.getClientRects()].filter((cr) => cr.width > 0 && cr.height > 0);
+              if (rects.length !== 1) bad.push(label + " lines=" + rects.length);
+            }
+          }
+          return {
+            pageWidth: document.documentElement.scrollWidth,
+            dlgRect: { left: dr.left, right: dr.right, top: dr.top, bottom: dr.bottom, width: dr.width },
+            bad,
+          };
+        })()`);
+        expect(dlgGeom.pageWidth <= width + 0.5, `@${width}px dialog caused horizontal scroll (${dlgGeom.pageWidth})`);
+        expect(dlgGeom.bad.length === 0, `@${width}px dialog geometry issues: ${dlgGeom.bad.join(", ")}`);
+
+        await pressKey(site, "Escape", "Escape", 27);
+        await page.until(`!document.querySelector('[role="dialog"]')`, `@${width}px dialog closed`, 2000);
+        await page.until(`document.activeElement?.getAttribute("aria-label") === "Chord D/F#"`, `@${width}px focus returned`, 2000);
+      }
+    } finally {
+      await setViewport(site, 360, 740, true);
+    }
+  });
 } finally {
   await site.close();
   await new Promise<void>((resolve) => stubServer.close(() => resolve()));
@@ -1606,4 +1849,4 @@ if (failures > 0) {
   console.error(`check:chord-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:chord-edit passed: C1-C14 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);
+console.log(`check:chord-edit passed: C1-C17 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);

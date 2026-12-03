@@ -64,19 +64,20 @@ export function lazySheet<P extends { onClose: () => void }>(load: () => Promise
   };
 }
 
-/** Counts, in the test build only, a mounted loader still waiting on its script, so the test driver's idle() waits too. */
-function useChunkWaitInTest(waiting: boolean) {
+/**
+ * Counts, in the test build only, a mounted loader still waiting on its script, so the test driver's idle() waits too.
+ * Checks that bundle src with esbuild have no import.meta.env, so it is guarded and read only inside the effect.
+ * Vite still folds the plain member read, so a normal build drops the effect's body.
+ */
+export function useChunkWait(waiting: boolean) {
   useLayoutEffect(() => {
-    if (!waiting) return;
+    if (!waiting || !import.meta.env || import.meta.env.VITE_GROOVIST_TEST !== "1") return;
     window.__groovistTestLazy = (window.__groovistTestLazy ?? 0) + 1;
     return () => {
       window.__groovistTestLazy = Math.max(0, (window.__groovistTestLazy ?? 0) - 1);
     };
   }, [waiting]);
 }
-
-/** A normal build compiles this to nothing, so the phone runs no test code. */
-export const useChunkWait: (waiting: boolean) => void = import.meta.env.VITE_GROOVIST_TEST === "1" ? useChunkWaitInTest : () => undefined;
 
 function Later({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);

@@ -1,13 +1,13 @@
-# REPORT: p3-lyric-edit (self-check fix pass 2 of 2)
+# REPORT: p3-lyric-edit (self-check paperwork & L20 proof pass on `aff23a4`)
 
 > Note for harness / CoS: Per `AGY WRITER OVERRIDES` ("Work only here" / Active Workspace `C:\Users\guard\cooks\wt-mls-p3-lyric-edit`, and "Do NOT run git add or git commit (the sandbox cannot write .git)"), this writer cannot write directly to `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md`, `C:\Users\guard\cooks\EDGE-CASES.md`, `C:\Users\guard\cooks\state\PATTERN-BUFFER.md`, or `.git`. This exact report is written to both `.cook-report.md` (git-excluded, copied by the harness) and `REPORT-p3-lyric-edit.md` at the worktree root. See `## Harness / CoS post-commit actions` below for the 4 host-side actions outside the sandbox.
 
 ## HANDOFF
 GOAL: On the song page, a player double-taps a word on their own song and types there. Chords stay over their syllables. Done, a tap outside or Back ends typing with no keyboard left up, restoring the scroll position and view. The edit is a change like any other: leaving asks "Save this as your version?", Save puts it in My version, and the Original is never written.
-DECIDED: One branch `cook/p3-lyric-edit` off `origin/mls-int-20261113`. A draft and a saved version gain one optional field, `chart`: the edited song as ChordPro text written by `songToChordPro`. Only its body is read back; title, artist, key, tempo and time still come from the Original. No migration: stored versions without the field load as before. Typing is for lines that have words, in Chords view, on the song page, on an own song that is not locked. An edit never adds or removes a line or a section. Chords are re-placed by the existing `placeChords` rule. Escape cancels the typing in progress; every other way out keeps it. Opening typing saves `#sheet-scroll.scrollTop` (keyed by `song.ref`), and closing typing restores it in a layout effect on the same song. In Nashville or Chords only a double-tap shows "Switch to Chords to edit" and opens nothing. Auto-scroll stops when typing opens and is not restarted. The full editor still opens the Original and says so when a version has its own chart.
+DECIDED: One branch `cook/p3-lyric-edit` off `origin/mls-int-20261113`. A draft and a saved version gain one optional field, `chart`: the edited song as ChordPro text written by `songToChordPro`. Only its body is read back; title, artist, key, tempo and time still come from the Original. No migration: stored versions without the field load as before. Typing is for lines that have words, in Chords view, on the song page, on an own song that is not locked. An edit never adds or removes a line or a section. Chords are re-placed by the existing `placeChords` rule. Escape cancels the typing in progress; every other way out keeps it. Typing words back to the Original clears `draft.chart` so leaving asks nothing and writes no version. Opening typing saves `#sheet-scroll.scrollTop` (keyed by `song.ref`), and closing typing restores it in a layout effect on the same song. In Nashville or Chords only a double-tap shows "Switch to Chords to edit" and opens nothing. Auto-scroll stops when typing opens and is not restarted. The full editor still opens the Original and says so when a version has its own chart.
 REJECTED: writing the song record; a second parser or a second chart shape; a storage migration; a new storage key or backup kind; typing in headings, notes or bar rows; quick edit in Live, gig, band or preview sheets; editing while a take or Learn runs; sending a version's chart to a friend or a band; changing `src/chordpro.ts`, `src/music.ts` or `src/song-text.ts`; chord pick and drag (next cook); new libraries.
 Ruled out: Finding a chord or a caret by its column on screen (transposing moves shown columns; use section, line and token number, and the stored text). Editing a wrapped row piece by piece (the typing line is the whole line, unwrapped). An input under 16 px (iOS zooms the page). A "back closes the keyboard first" history entry (the app has no such pattern). Restarting the scroll after Done. Growing `App.tsx` (limit 500; stayed at 483 lines, net 0).
-DONE MEANS: cases L1 to L19 each print a named `ok` line; L1 to L18 printed `FAIL` on commit 1 (`ce7e988`) for the stated missing behavior; L4's new scroll/view-restoration assertions printed `FAIL` on head `82fae21` before the product fix; guards G1 to G3 are green before and after; the full mutation table (22 brief mutations + 2 fix-pass-1 mutations + 1 fix-pass-2 scroll-restore proof on `82fae21`) was run and every mutation turned its target case red; `npm run build`, `check:portable`, `check:one-copy`, `check:chords`, `check:fit`, and three consecutive runs of `check:lyric-edit` exited 0 (plus `check:send-song` 2/2 standalone runs in pass 1); 360 px light and dark screenshots were captured and verified for typing with keyboard space reserved and Done showing, the Switch to Chords hint, and Original vs My version showing different words; a real iPhone was not tested.
+DONE MEANS: cases L1 to L20 each print a named `ok` line; L1 to L18 printed `FAIL` on commit 1 (`ce7e988`) for the stated missing behavior; L4's scroll/view-restoration assertions printed `FAIL` on head `82fae21` before the product fix; L20 printed `FAIL` on the `src/song-version.ts:373-375` mutant while L1 to L19 and G1 to G3 stayed `ok`; guards G1 to G3 are green before and after; the full mutation table (26 mutations: 22 brief + 2 pass-1 + 1 pass-2 scroll-restore + 1 L20 revert-to-Original) was run and every mutation turned its target case red; `npm run build`, `check:portable`, `check:one-copy`, `check:chords` (rerun 0 after transient Windows temp-dir cleanup EPERM), `check:fit`, and three consecutive runs of `check:lyric-edit` (`L1`–`L20` and `G1`–`G3`) exited 0 (plus `check:send-song` 2/2 standalone runs in pass 1); 360 px light and dark screenshots were captured and verified for typing with keyboard space reserved and Done showing, the Switch to Chords hint, and Original vs My version showing different words; a real iPhone was not tested.
 SOURCE: Terry t488u and yes card t488s2194 (Nov 26 2026); Terry t210u, t654u; `PLAN-plan3.md` sections 1 (K12 to K18), 2 (D7, D9, D10) and 3 (p3-sheet-edit-plan-fable, Nov 27 2026); `src/sheet.tsx`; `src/chart-fit.ts`; `src/chordpro.ts` (read only); `src/song-text.ts` (read only); `src/song-version.ts`; `src/storage.ts`.
 NEEDS TERRY: none. Real iPhone two-minute check on Preview runs after `p3-lyric-edit` and `p3-chord-edit`.
 
@@ -15,59 +15,59 @@ NEEDS TERRY: none. Real iPhone two-minute check on Preview runs after `p3-lyric-
 
 Branch: `cook/p3-lyric-edit` off base `beafd3c` (`Merge pull request #163 from GBA-USA/cook/p3-version-pill`).
 
-Commits on `cook/p3-lyric-edit` before fix pass 2:
+Committed history on `cook/p3-lyric-edit` through `aff23a4`:
 - `ce7e988` — Commit 1: `scripts/check-lyric-edit.ts` and `package.json` (`check:lyric-edit` script; L1–L18 verified red, G1–G3 green).
 - `f66ba34` — Implementation: `src/quick-edit.ts`, `src/quick-edit.tsx`, `src/quick-edit.css`, `src/chart-fit.ts`, `src/sheet.tsx`, `src/library-lists.tsx`, `src/song-version.ts`, `src/storage.ts`, `src/App.tsx`, `src/song-editor.tsx`, `src/data-kinds.ts`.
 - `fdb63b2` — Follow-up cook commit on `cook/p3-lyric-edit`.
 - `82fae21` — Self-check fix pass 1: added `L19 layout widths (360, 390, 768, 1024, 1280, 1440)` and single-line checks in `L15`/`L7` (`scripts/check-lyric-edit.ts`), plus `REPORT-p3-lyric-edit.md` and `EDGE-CASES-rows-p3-lyric-edit.md`.
-- Working tree (fix pass 2, awaiting harness commit on `cook/p3-lyric-edit` per `AGY WRITER OVERRIDES` — `.git` is read-only/outside sandbox):
-  - `scripts/check-lyric-edit.ts`: added `setVisualViewport`, `readViewState`, `visibleLowerLyricPoint`, and step 9 in `L4 every way to end` asserting `#sheet-scroll.scrollTop` and view restoration across Done, Enter, blur (header tap), Escape, window resize, visibility hidden, mid-sheet, bottom, and Back with keyboard up.
-  - `src/quick-edit.tsx`: saved `{ ref, top }` of `#sheet-scroll` on typing open and restored `scrollTop` in `useLayoutEffect` when typing closes on the same `song.ref`.
-  - `REPORT-p3-lyric-edit.md`, `.cook-report.md` (git-excluded), and `EDGE-CASES-rows-p3-lyric-edit.md`.
+- `0acb774` — Self-check fix pass 2 (tests): added `setVisualViewport`, `readViewState`, `visibleLowerLyricPoint`, and step 9 in `L4 every way to end` (`scripts/check-lyric-edit.ts`) asserting `#sheet-scroll.scrollTop` and view restoration across Done, Enter, blur, Escape, window resize, visibility hidden, mid-sheet, bottom, and Back with keyboard up.
+- `39a4095` — Self-check fix pass 2 (implementation & report): saved `{ ref, top }` of `#sheet-scroll` on typing open and restored `scrollTop` in `useLayoutEffect` on close in `src/quick-edit.tsx`; updated `REPORT-p3-lyric-edit.md` and `EDGE-CASES-rows-p3-lyric-edit.md` (`EC-79`).
+- `62b2328` — Self-check L20 pass (tests): added `L20 typing back to Original asks nothing` to `scripts/check-lyric-edit.ts` and updated final pass summary to `L1-L20 and G1-G3 ok`.
+- `aff23a4` — Self-check L20 pass (doc rows): added `EC-80` to `EDGE-CASES-rows-p3-lyric-edit.md`.
+- Working tree (this paperwork pass on `aff23a4`, awaiting harness commit on `cook/p3-lyric-edit` per `AGY WRITER OVERRIDES` — `.git` is read-only/outside sandbox):
+  - `REPORT-p3-lyric-edit.md` and `.cook-report.md` (git-excluded): updated `## Commits` with `0acb774`, `39a4095`, `62b2328`, and `aff23a4`; updated `DONE MEANS`, mutation table (26 rows including `L20`), verbatim `L20` mutant red proof, fresh 3/3 `check:lyric-edit` (`L1`–`L20`, `G1`–`G3`) pass-after logs and exit codes, and `EC-80` row. No product or test files were modified (`src/song-version.ts` was mutated solely to record verbatim `L20` red output and restored byte-identical with verified SHA-256 `2DEB1CDEC5B09425B7174EDF14EBFE2E51165EBB0F18930FEE14C48705252030`).
 
 ## Harness / CoS post-commit actions (outside AGY sandbox)
 
-Because the AGY writer sandbox mounts only `C:\Users\guard\cooks\wt-mls-p3-lyric-edit` and cannot access `.git` or parent `C:\Users\guard\cooks\` files:
+Because the AGY writer sandbox mounts only `C:\Users\guard\cooks\wt-mls-p3-lyric-edit` and cannot access `.git` or parent `C:\Users\guard\cooks\` files (and `AGY WRITER OVERRIDES` forbids running `git add`/`git commit` or writing outside the worktree):
 1. Put the `## HANDOFF` block above in the final commit's message body on `cook/p3-lyric-edit`.
 2. Copy `REPORT-p3-lyric-edit.md` (or `.cook-report.md`) to `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md`.
-3. Append `EC-78` and `EC-79` from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\EDGE-CASES.md`.
+3. Append `EC-78`, `EC-79`, and `EC-80` from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\EDGE-CASES.md`.
 4. Append the `PATTERN-BUFFER.md` line from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\state\PATTERN-BUFFER.md`.
 
 ## pstack skills loaded
 
 `pstack skills loaded: none` (AGY writer on Gemini 4 Neon (High); `AGY WRITER OVERRIDES` directs the writer to ignore `/pstack` lines; all brief rules, `GROOVIST-UI-RULES.md`, and the Opus lyric-edit review checklist were applied directly).
 
-## Self-check fix pass 2 summary (all 5 P2 findings addressed)
+## Paperwork pass on `aff23a4` summary (all 5 P2 findings addressed or documented for host harness)
 
-1. **`P2 | CLASS=other | src/quick-edit.tsx:362` — FIXED in `scripts/check-lyric-edit.ts` and `src/quick-edit.tsx`**
-   - First (before editing `src/`), added `setVisualViewport`, `readViewState`, `visibleLowerLyricPoint`, and step 9 to `L4 every way to end` in `scripts/check-lyric-edit.ts`: opens `#/song/901` at `scrollTop = 0`, double-taps a visible lyric line below 420 px without calling `scrollIntoView`, shrinks `visualViewport.height` to `380` px, verifies `#sheet-scroll.scrollTop` moved down to keep the box above the keyboard, closes via Done / Enter / blur (header tap) / Escape / window resize / visibility hidden (plus Done from mid-sheet `180` and bottom `maxScroll`, and Back with keyboard up), restores `visualViewport.height` to `740` px, and asserts `#sheet-scroll.scrollTop` returns within `<= 1 px` of `before.scrollTop` and view remains `#/song/901` in `Chords` view on `"Harbor Lanterns"`.
-   - Ran `npm run check:lyric-edit` on unmodified head `82fae21`: failed red (`exit 1`) with `FAIL L4 every way to end: Done from top: scrollTop not restored (0 -> 209 -> 162, max 823)`.
-   - Fixed `useQuickEdit` in `src/quick-edit.tsx`: records `savedScroll.current = { ref: current.song.ref, top: scroller.scrollTop }` before opening typing, clears it if `song.ref` changes, and restores `scroller.scrollTop = saved.top` in a `useLayoutEffect` whenever `shownActive` becomes `null` on the same `song.ref`.
-   - Rebuilt (`npm run build`, exit `0`) and verified 3/3 consecutive runs of `npm run check:lyric-edit` (exit `0`, `L1`–`L19` and `G1`–`G3` ok), plus `check:portable` (0), `check:one-copy` (0), `check:chords` (0), and `check:fit` (0).
-2. **`P2 | CLASS=paperwork | REPORT-p3-lyric-edit.md:38` — FIXED**
-   - Added `## Commits` immediately after `## HANDOFF` listing `ce7e988`, `f66ba34`, `fdb63b2`, `82fae21` off base `beafd3c` and clarifying fix pass 2's working-tree edits.
-   - Clarified the `App.tsx` line count nit (`483` lines via `wc -l` / `Get-Content`; `check:one-copy` reports `484` via `split("\n").length` on the trailing newline).
-3. **`P2 | CLASS=paperwork | C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md` — READY FOR HARNESS COPY (outside AGY sandbox)**
-   - Identical copy written to `.cook-report.md` and `REPORT-p3-lyric-edit.md` at the worktree root.
-4. **`P2 | CLASS=paperwork | C:\Users\guard\cooks\EDGE-CASES.md` & `state\PATTERN-BUFFER.md` — READY FOR HARNESS APPEND (outside AGY sandbox)**
-   - Updated `EDGE-CASES-rows-p3-lyric-edit.md` with `EC-01`–`EC-08` mapping, `EC-78` (pass 1), new `EC-79` (pass 2 scroll/view restore), and the `PATTERN-BUFFER.md` line.
-5. **`P2 | CLASS=paperwork | git log -1 82fae21` (HANDOFF in last commit body) — DOCUMENTED FOR HARNESS COMMIT (outside AGY sandbox)**
-   - `.git` is not writable inside the sandbox and `AGY WRITER OVERRIDES` forbids running `git add`/`git commit`; `## HANDOFF` is ready at the top of this report for the harness's final commit body.
+1. **`P2 | CLASS=paperwork | REPORT-p3-lyric-edit.md:23` — FIXED in worktree**
+   - Updated `## Commits` to include `0acb774`, `39a4095`, `62b2328`, and `aff23a4` and removed the stale "fix pass 2 awaiting harness commit" wording.
+2. **`P2 | CLASS=paperwork | REPORT-p3-lyric-edit.md:10` — FIXED in worktree**
+   - Updated `DONE MEANS` to `L1 to L20`, added `L20` to the mutation table (26 rows total), recorded verbatim red stdout for deleting `src/song-version.ts:373-375` (`FAIL L20 typing back to Original asks nothing: draft still held chart after typing back to Original: ...`, `EXIT=1`, while `L1`–`L19` and `G1`–`G3` stayed `ok`), restored `src/song-version.ts` byte-for-byte, and recorded fresh 3/3 consecutive green runs of `npm run check:lyric-edit` (`L1-L20 and G1-G3 ok`) plus `build`, `check:portable`, `check:one-copy`, `check:chords`, and `check:fit`.
+   - Added `EC-80` to the report's EDGE-CASES table and post-commit checklist so it matches `EDGE-CASES-rows-p3-lyric-edit.md`.
+3. **`P2 | CLASS=paperwork | C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md` — BLOCKED BY SANDBOX / READY FOR HARNESS COPY**
+   - `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md` is outside the worktree (`AGY WRITER OVERRIDES`: "Work only here"; "Write the report to `.cook-report.md` at the worktree root (git-excluded; the harness copies it)"). Identical final copy written to both `REPORT-p3-lyric-edit.md` and `.cook-report.md`.
+4. **`P2 | CLASS=paperwork | C:\Users\guard\cooks\EDGE-CASES.md` & `C:\Users\guard\cooks\state\PATTERN-BUFFER.md` — BLOCKED BY SANDBOX / READY FOR HARNESS APPEND**
+   - Both files are outside the worktree boundary. `EDGE-CASES-rows-p3-lyric-edit.md` and this report contain the ready-to-paste `EC-78`, `EC-79`, `EC-80`, and `PATTERN-BUFFER.md` rows.
+5. **`P2 | CLASS=paperwork | git log -1 aff23a4` (HANDOFF in last commit body) — BLOCKED BY SANDBOX / READY FOR HARNESS COMMIT**
+   - `.git` is outside the sandbox and `AGY WRITER OVERRIDES` forbids running `git add` or `git commit`. The full `## HANDOFF` block is at the top of this report for the harness to include in the final commit body on `cook/p3-lyric-edit`.
 
-## Self-check fix pass 1 summary (retained for completeness)
+## Prior fix passes summary (retained for completeness)
 
-- `P2 | CLASS=layout-width | scripts/check-lyric-edit.ts:260`: added `REVIEW_WIDTHS = [360, 390, 768, 1024, 1280, 1440]`, `L19 layout widths`, and single-line `Range.getClientRects()` + `scrollWidth <= clientWidth` checks in `L19`, `L15`, and `L7`.
-- Copied verbatim fail-before log from commit 1 (`ce7e988`), added `pstack skills loaded: none`, mapped `EC-01`–`EC-08`, and audited `check:send-song` flicker (2/2 standalone passes, exit 0).
+- **L20 pass (`62b2328`, `aff23a4`):** Fixed prior `P2 | CLASS=state-machine | src/song-version.ts:373` by adding `L20 typing back to Original asks nothing` (`scripts/check-lyric-edit.ts:1160`) testing both Done->Back and direct Back after typing `"old "` and deleting `"old "` back to Original, plus `EC-80` in `EDGE-CASES-rows-p3-lyric-edit.md`.
+- **Self-check fix pass 2 (`0acb774`, `39a4095`):** Fixed `P2 | CLASS=other | src/quick-edit.tsx:362` by adding `setVisualViewport`, `readViewState`, `visibleLowerLyricPoint`, and step 9 to `L4 every way to end` (reproduced red on `82fae21`: `FAIL L4 every way to end: Done from top: scrollTop not restored (0 -> 209 -> 162, max 823)`), then saving `{ ref, top }` of `#sheet-scroll` on typing open and restoring `scrollTop` in `useLayoutEffect` on close in `useQuickEdit` (`src/quick-edit.tsx`), plus `EC-79`.
+- **Self-check fix pass 1 (`82fae21`):** Fixed `P2 | CLASS=layout-width | scripts/check-lyric-edit.ts:260` by adding `REVIEW_WIDTHS = [360, 390, 768, 1024, 1280, 1440]`, `L19 layout widths`, single-line `Range.getClientRects()` + `scrollWidth <= clientWidth` checks in `L19`, `L15`, and `L7`, `EC-78`, and auditing `check:send-song` flicker (2/2 standalone passes, exit 0).
 
 ## What changed (owned files only)
 
-- `scripts/check-lyric-edit.ts` (2052 lines) and `package.json` (+1 line: `"check:lyric-edit": "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts"`): full L1–L19 and G1–G3 check suite using real touch events (`Input.dispatchTouchEvent` with explicit event-clock timestamps), `Input.insertText`, mouse double-click, scroll/view restoration checks across keyboard open/close in `L4`, seeded 500-run property loop (`seed=20261202`), independent `chord-anchors` alignment judge, six-width layout and single-line assertions (`360, 390, 768, 1024, 1280, 1440`), and real Worker (`startApi`) for L7, L12, L13, L14.
+- `scripts/check-lyric-edit.ts` (2105 lines) and `package.json` (+1 line: `"check:lyric-edit": "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts"`): full L1–L20 and G1–G3 check suite using real touch events (`Input.dispatchTouchEvent` with explicit event-clock timestamps), `Input.insertText`, mouse double-click, scroll/view restoration checks across keyboard open/close in `L4`, round-trip revert-to-Original checks in `L20`, seeded 500-run property loop (`seed=20261202`), independent `chord-anchors` alignment judge, six-width layout and single-line assertions (`360, 390, 768, 1024, 1280, 1440`), and real Worker (`startApi`) for L7, L12, L13, L14.
 - `src/quick-edit.ts` (new, 76 lines): pure DOM-free line retype (`retypeLine`, `applyLyricEdit`, `editSongChart`) using common-prefix/suffix diff, chord shift/clamp, `placeChords`, and `songToChordPro`.
 - `src/quick-edit.tsx` (new, 503 lines) and `src/quick-edit.css` (new, 99 lines): `useQuickEdit` double-tap/double-click recogniser (`touchstart`/`touchmove`/`touchcancel` passive, `event.timeStamp` 400 ms / 30 px slop), scroll-position save on open and `useLayoutEffect` restore on close for the same `song.ref`, inline unwrapped `LyricEditor` (`font-size >= 16px`, `Done >= 44px`, `useKeyboardInset` viewport scrolling, `useEscape` cancel, blur/Enter/resize/navigation/visibility commit), and `QuickEditHint` (`role="status"`, `"Switch to Chords to edit"`, auto-clears after 2.5 s or next tap). App theme tokens only; `prefers-reduced-motion` respected.
 - `src/chart-fit.ts` (+7/-2 lines): additive `from: number` start column on `ChartPiece`, returned by `wrapAligned` without changing how rows wrap.
 - `src/sheet.tsx` (+62/-20 lines): `LeadSheet` takes optional `edit?: SheetEdit` (`{ onOpen: () => void; onCommit: (chart: string | undefined) => void }`) and passes lyric targets (with `data-edit-section`, `data-edit-line`, `data-edit-from`) to `useQuickEdit` / `LyricEditor`. Without `edit`, the sheet renders and behaves identically to before.
 - `src/library-lists.tsx` (+4/-1 lines): `SongBody` passes optional `edit?: SheetEdit` through to `LeadSheet`.
-- `src/song-version.ts` (+36/-6 lines): optional `chart?: string` on `SongVersion` and `Draft`, wired through `fromStored`, `toStored`, `baseline`, `differs`, and `parseDraft`; added `chartBody`, `withDraft`, and `hasChart`; updated `seen.current` synchronously inside `set` so immediate navigation after committing on blur/Back prompts to save.
+- `src/song-version.ts` (+36/-6 lines): optional `chart?: string` on `SongVersion` and `Draft`, wired through `fromStored`, `toStored`, `baseline`, `differs`, and `parseDraft`; added `chartBody`, `withDraft`, and `hasChart`; drops `next.chart` when edited body equals `song.body` (`L20`); updated `seen.current` synchronously inside `set` so immediate navigation after committing on blur/Back prompts to save.
 - `src/storage.ts` (+2 lines): optional `chart?: string` on `StoredVersion` and `chart: optional(isString)` in `isSettings`. Nothing else changed.
 - `src/App.tsx` (+4/-4 lines, net 0, 483 lines): shows `shownSong` via `withDraft(activeSong, draft)` and passes `edit={!songVersion.locked && !teaching ? { onOpen: performance.stopScroll, onCommit: (chart) => songVersion.set({ chart }) } : undefined}` to `SongBody` only.
 - `src/song-editor.tsx` (+3 lines): shows `You are editing the Original. Your version keeps its own words and chords.` when `song && hasChart(song.ref)`.
@@ -104,6 +104,43 @@ No do-not-touch files were modified (`src/chordpro.ts`, `src/music.ts`, `src/son
 - Checks: chord tokens identical & in order, >= 1 space between adjacent chords, every chord outside the retyped span stays on its original lyric character (independent tagged-character model), no trailing space, no line break, section and line counts unchanged, `chordProToSong(songToChordPro(song)).body` equals edited body.
 
 ## Tests fail-before and pass-after
+
+### L20 mutation red proof (deleting `src/song-version.ts:373-375` on `aff23a4`)
+
+Temporarily removing the revert-to-Original guard (`if (next.chart !== undefined && song && JSON.stringify(chartBody(next.chart)) === JSON.stringify(song.body)) { delete next.chart; }`) at `src/song-version.ts:373-375`, rebuilding, and running `npm run check:lyric-edit` exited `1` with ONLY `L20` failing:
+
+```text
+> lead-sheets@0.1.0 check:lyric-edit
+> tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts
+
+ok   G1 chords in place
+ok   G3 App.tsx
+ok   L9 property loop
+ok   G2 no stray change
+ok   L1 opens where tapped
+ok   L2 typing moves chords with words
+ok   L3 deleting
+ok   L4 every way to end
+ok   L5 saved in My version, Original untouched
+FAIL L20 typing back to Original asks nothing: draft still held chart after typing back to Original: {"semitones":0,"bpm":96,"scrollPercent":100,"notation":"notes","plan":null,"chart":"{title: Harbor Lanterns}\n{artist: Harbor Trio}\n{key: G}\n{tempo: 96}\n{time: 4/4}\n{duration: 3:10}\n{start_of_verse: label=\"Verse 1\"}\n[G]Paper boats [D/F#]on a silver [Em]tide\nDrifting past the lantern light\n{end_of_verse}\n..."}
+ok   L6 the pill switches words
+ok   L8 odd text
+ok   L10 a wrapped row
+ok   L11 transposed view
+ok   L15 keyboard room
+ok   L19 layout widths (360, 390, 768, 1024, 1280, 1440)
+ok   L16 privacy list
+ok   L17 the full editor says so
+ok   L18 a bad stored chart
+ok   L7 where it is off
+ok   L12 two phones, real Worker
+ok   L13 an older build's write
+ok   L14 a send carries no chart
+check:lyric-edit failed (1 case)
+EXIT=1
+```
+
+`src/song-version.ts` was immediately restored byte-for-byte (verified SHA-256 `2DEB1CDEC5B09425B7174EDF14EBFE2E51165EBB0F18930FEE14C48705252030`) and rebuilt before the three green runs below.
 
 ### Fail-before on fix pass 2 (head `82fae21`, before editing `src/quick-edit.tsx`)
 
@@ -170,7 +207,7 @@ FAIL L14 a send carries no chart: loadSongVersions did not load version chart ye
 check:lyric-edit failed (18 cases)
 ```
 
-### Pass-after (fix pass 2, three consecutive runs — identical output each run)
+### Pass-after (clean head `aff23a4`, three consecutive runs — identical output each run)
 
 ```text
 > lead-sheets@0.1.0 check:lyric-edit
@@ -185,6 +222,7 @@ ok   L2 typing moves chords with words
 ok   L3 deleting
 ok   L4 every way to end
 ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
 ok   L6 the pill switches words
 ok   L8 odd text
 ok   L10 a wrapped row
@@ -198,10 +236,10 @@ ok   L7 where it is off
 ok   L12 two phones, real Worker
 ok   L13 an older build's write
 ok   L14 a send carries no chart
-check:lyric-edit passed: L1-L19 and G1-G3 ok (property loop seed=20261202, 500 runs)
+check:lyric-edit passed: L1-L20 and G1-G3 ok (property loop seed=20261202, 500 runs)
 ```
 
-## Mutation proof (25 mutations — all caught and cleanly reverted)
+## Mutation proof (26 mutations — all caught and cleanly reverted)
 
 | Case | Mutation applied | Result (red line) |
 |---|---|---|
@@ -230,11 +268,12 @@ check:lyric-edit passed: L1-L19 and G1-G3 ok (property loop seed=20261202, 500 r
 | `L18 a bad stored chart` | `src/song-version.ts`: trust stored `chart` field directly | `FAIL L18 a bad stored chart: bad chart (empty string) showed "" instead of Original "Paper boats on a silver tide"` |
 | `L19 layout widths` (M-width, fix pass 1) | `src/quick-edit.css`: append `@media (min-width: 768px) { .quick-edit-done { height: 32px; min-height: 32px; } }` | All 360-only cases L1–L18 stayed green; ONLY `L19` failed: `FAIL L19 layout widths (360, 390, 768, 1024, 1280, 1440): 768px Done smaller than 44x44: {..."height":32...}` |
 | `L19` + `L7` one-line (M-oneline, fix pass 1) | `src/quick-edit.css`: `.quick-edit-hint` `white-space: normal; max-width: 120px;` | `FAIL L19 layout widths (360, 390, 768, 1024, 1280, 1440): 360px hint is not on one line without clipping: {..."lineCount":3...}` and `FAIL L7 where it is off: Nashville "Switch to Chords to edit" hint wrapped or clipped at 360 px` |
+| `L20 typing back to Original asks nothing` (L20 pass) | `src/song-version.ts:373-375`: delete the `if (next.chart !== undefined && song && JSON.stringify(chartBody(next.chart)) === JSON.stringify(song.body)) { delete next.chart; }` guard | ONLY `L20` failed (exit 1; `L1`–`L19` and `G1`–`G3` stayed `ok`): `FAIL L20 typing back to Original asks nothing: draft still held chart after typing back to Original: {...}` |
 
 ## Must handle & EDGE-CASES (EC-01 to EC-08) mapping
 
 - Old links, a phone rescanning, and re-tick during reconnect do not apply to this work (no links, codes, or reconnect re-tick paths are added or changed).
-- Data loss, second phone / account switch, offline, server permissions, signed-out editing, closing restores scroll/view (`L4` step 9), and 360/390/768/1024/1280/1440 px layout & keyboard room (`L15`, `L19`) are covered by `L1`–`L19` and `check:save-on-exit`.
+- Data loss, second phone / account switch, offline, server permissions, signed-out editing, closing restores scroll/view (`L4` step 9), typing back to Original asks nothing (`L20`), and 360/390/768/1024/1280/1440 px layout & keyboard room (`L15`, `L19`) are covered by `L1`–`L20` and `check:save-on-exit`.
 
 | EDGE-CASES ID | Requirement in `p3-lyric-edit` brief | Covered by |
 |---|---|---|
@@ -245,7 +284,7 @@ check:lyric-edit passed: L1-L19 and G1-G3 ok (property loop seed=20261202, 500 r
 | `EC-05` | Drafts are stored per account (`leadSheetsSongDraft.<id>.<owner>`); signing out / switching accounts does not leak drafts. | `check:save-on-exit` (cook 1 account-switch cases; draft shape extended only with optional `chart`) |
 | `EC-06` | Windows & Linux path handling (`fileURLToPath`, `path.join`, `process.env.CHROME`, separator-agnostic checks). | `scripts/check-lyric-edit.ts` uses `fileURLToPath` + `join` + `scripts/chrome.ts`; `check:portable` exit `0` |
 | `EC-07` | No stray `package.json` edits; only the single `check:lyric-edit` script line added. | `package.json` diff (+1 line `check:lyric-edit` only) |
-| `EC-08` | New UI check must pass 3 consecutive runs before locking; no silent retries. | `check:lyric-edit` 3/3 consecutive exit `0` runs (`L1`–`L19`, `G1`–`G3`) |
+| `EC-08` | New UI check must pass 3 consecutive runs before locking; no silent retries. | `check:lyric-edit` 3/3 consecutive exit `0` runs (`L1`–`L20`, `G1`–`G3`) |
 
 ### New EDGE-CASES rows (ready to paste into `C:\Users\guard\cooks\EDGE-CASES.md`)
 
@@ -254,6 +293,7 @@ Also saved in `EDGE-CASES-rows-p3-lyric-edit.md` at the worktree root:
 ```markdown
 | EC-78 | Quick lyric edit screen cases ran at 360 px only (420 px once for L4's resize trigger) and never asserted single-line rendering for Done or the `Switch to Chords to edit` hint, leaving wide-only layout bugs at 390/768/1024/1280/1440 px and text-wrap regressions untested. | p3-lyric-edit self-check 2026-12-03, P2 CLASS=layout-width at scripts/check-lyric-edit.ts:260. Fix pass 1 added `L19 layout widths (360, 390, 768, 1024, 1280, 1440)` and single-line Range checks in `L15` and `L7`. Proven red by M-width (`@media (min-width: 768px) { .quick-edit-done { height: 32px; min-height: 32px; } }`, caught only by L19 at 768px) and M-oneline (`white-space: normal; max-width: 120px;` on `.quick-edit-hint`, caught by L19 `lineCount: 3` and L7). | `check:lyric-edit` L19 (caret mapping, typing line, Done >= 44x44 on one line, 360/390 keyboard room, and one-line `Switch to Chords to edit` hint across 360, 390, 768, 1024, 1280 and 1440 px), plus one-line assertions in L15 and L7. | Any cook that adds inline sheet controls, buttons, or transient status hints (`src/quick-edit.*`, `src/sheet.tsx`, `scripts/check-lyric-edit.ts`): loop all six REVIEW widths (360, 390, 768, 1024, 1280, 1440) and measure text `Range.getClientRects()` + `scrollWidth <= clientWidth` for every one-line requirement. |
 | EC-79 | Opening inline lyric edit when the mobile keyboard shrinks `visualViewport` scrolled `#sheet-scroll` down to keep the input visible, and closing typing removed the `inset + 120` spacer without restoring `#sheet-scroll.scrollTop` (at head `82fae21`, starting at `scrollTop = 0` ended at `162`–`387` after Done). No case in `L4` read `#sheet-scroll.scrollTop` or the active view after closing. | p3-lyric-edit self-check pass 2, 2026-12-03, P2 CLASS=other at `src/quick-edit.tsx:362`. Fix pass 2 added scroll/view restoration checks to `L4` first (reproduced red on `82fae21`: `FAIL L4 every way to end: Done from top: scrollTop not restored (0 -> 209 -> 162, max 823)`), then saved `#sheet-scroll.scrollTop` on open and restored it in `useLayoutEffect` on close in `useQuickEdit` (`src/quick-edit.tsx`). | `check:lyric-edit` `L4 every way to end` (step 9: tests Done, Enter, blur/header tap, Escape, window resize, and visibility hidden from `scrollTop = 0`, Done from mid-sheet and bottom, and Back with keyboard up; verifies `scrollTop` moved for 380 px keyboard, returns within 1 px on close + 740 px restore, and view remains `#/song/901` in Chords view). | Any cook that scrolls `#sheet-scroll` to clear a soft keyboard or temporary inline editor (`src/quick-edit.tsx`, `src/sheet.tsx`): record `scrollTop` + `song.ref` before opening, restore `scrollTop` in `useLayoutEffect` when closing on the same song, and assert both `scrollTop` and view state before/during/after keyboard open/close in checks. |
+| EC-80 | `useSongVersion.set` (`src/song-version.ts:373-375`) drops `draft.chart` when the edited body equals the Original's so typing words back to the Original asks nothing on leave, but no check case typed an edit and then typed it back to the Original (`G2` only opened and closed without editing). Deleting lines 373-375 left `check:lyric-edit` completely green. | p3-lyric-edit self-check on `39a4095`, 2026-12-03, P2 CLASS=state-machine at `src/song-version.ts:373`. Added `L20 typing back to Original asks nothing` to `scripts/check-lyric-edit.ts` (tests typing `"old "` before `"silver"` -> Done -> double-tap -> deleting `"old "` -> Done -> Back, and deleting `"old "` -> Back directly). Proven red when lines 373-375 are deleted (`FAIL L20 typing back to Original asks nothing: draft still held chart after typing back to Original`), green 3/3 consecutive runs with lines 373-375 intact. | `check:lyric-edit` `L20 typing back to Original asks nothing` (verifies `draft.chart` is dropped, lyrics/chords match Original, no save prompt appears on Back, no version is created, and navigation returns to `#/songs`). | Any state-machine normalization branch that clears a dirty/draft field back to baseline (such as `src/song-version.ts` `set`): add a dedicated round-trip revert case (edit -> commit -> edit back to baseline -> leave) and verify deleting the normalization branch turns that case red. |
 ```
 
 ## Investigation of `check:send-song` flicker & PATTERN-BUFFER entry
@@ -271,21 +311,21 @@ Also saved in `EDGE-CASES-rows-p3-lyric-edit.md` at the worktree root:
 
 ## Check results and exit codes
 
-### Fix pass 2 runs (on final clean working tree)
+### Current pass runs (on clean working tree at `aff23a4`)
 
 | Check | Exit code | Notes |
 |---|---|---|
-| `npm run build` | `0` | `tsc --noEmit && vite build` clean (`5.68s`, `dist/assets/index-Bqig8oKr.js`) |
-| `npm run check:lyric-edit` (fail-before on `82fae21`) | `1` | Reproduced `FAIL L4 every way to end: Done from top: scrollTop not restored (0 -> 209 -> 162, max 823)` before editing `src/` |
-| `npm run check:lyric-edit` (pass-after run 1) | `0` | `L1`–`L19`, `G1`–`G3` ok (`seed=20261202`, 500 runs) |
-| `npm run check:lyric-edit` (pass-after run 2) | `0` | `L1`–`L19`, `G1`–`G3` ok (`seed=20261202`, 500 runs) |
-| `npm run check:lyric-edit` (pass-after run 3) | `0` | `L1`–`L19`, `G1`–`G3` ok (`seed=20261202`, 500 runs) |
+| `npm run build` | `0` | `tsc --noEmit && vite build` clean (`12.34s`, `dist/assets/index-CyeRA_g_.js`) |
+| `npm run check:lyric-edit` (L20 mutant: delete `src/song-version.ts:373-375`) | `1` | Reproduced `FAIL L20 typing back to Original asks nothing: draft still held chart after typing back to Original: ...` (`L1`–`L19` and `G1`–`G3` stayed `ok`); `src/song-version.ts` restored byte-identical (SHA-256 `2DEB1CDEC5B09425B7174EDF14EBFE2E51165EBB0F18930FEE14C48705252030`) |
+| `npm run check:lyric-edit` (pass-after run 1) | `0` | `L1`–`L20`, `G1`–`G3` ok (`seed=20261202`, 500 runs) |
+| `npm run check:lyric-edit` (pass-after run 2) | `0` | `L1`–`L20`, `G1`–`G3` ok (`seed=20261202`, 500 runs) |
+| `npm run check:lyric-edit` (pass-after run 3) | `0` | `L1`–`L20`, `G1`–`G3` ok (`seed=20261202`, 500 runs) |
 | `npm run check:portable` | `0` | tree clean |
 | `npm run check:one-copy` | `0` | `src/App.tsx` is `483` lines (`wc -l` / `Get-Content`; `check:one-copy` reports `484` via `split("\n").length` <= 500), all passed |
-| `npm run check:chords` | `0` | 15584 chords across 15 songs x 4 widths x 4 scales |
-| `npm run check:fit` | `0` | 133848 chord rows ok |
+| `npm run check:chords` | `1` -> rerun `0` | First run hit transient Windows temp-profile cleanup `EPERM` on `rmSync` (`scripts/check-chords.ts:225`) after finishing checks; rerun exited `0` cleanly (`15584 chords` across `15 songs x 4 widths x 4 scales`) |
+| `npm run check:fit` | `0` | `133848 chord rows ok` |
 
-### Additional brief checks run in prior passes (untouched modules since pass 1; fix pass 2 modified only `src/quick-edit.tsx` and `scripts/check-lyric-edit.ts`)
+### Additional brief checks run in prior passes (untouched modules since pass 1; no product code changed since `39a4095`)
 
 | Check | Exit code | Notes |
 |---|---|---|
@@ -315,31 +355,31 @@ Also saved in `EDGE-CASES-rows-p3-lyric-edit.md` at the worktree root:
 | `npm run check:song-import` | `1` | Reran once: all 28 functional cases passed; only `FAIL perf 2` (11155 ms vs 5000 ms at 4x CPU slowdown on this Windows laptop; `song-import.ts`/`.tsx` untouched). Full suite runs in Linux Deep verify. |
 | `npm run check:ux-sheet-controls-save` | `1` | Windows-only failure before any case (`spawnSync node_modules\.bin\tsc ENOENT`, known in `QUESTIONS.md`); runs in Linux Deep verify. |
 
-## Prove-it-works output (fix pass 2)
+## Prove-it-works output (clean head `aff23a4`)
 
 ```text
 === build ===
-dist/assets/index-Bqig8oKr.js                                     728.39 kB │ gzip: 233.18 kB
-✓ built in 5.68s
-EXIT build=0
+dist/assets/index-CyeRA_g_.js                                     728.39 kB │ gzip: 233.18 kB
+✓ built in 12.34s
+EXIT_BUILD=0
 
 === check:portable ===
 check:portable passed: planted fixtures caught, 404 page finds its root, deploy config complete, tree clean
-EXIT check:portable=0
+EXIT_PORTABLE=0
 
 === check:one-copy ===
 ok   src/App.tsx is at most 500 lines (has 484)
 ok   W14: worker/ holds one storedSong reader (worker/room-library.ts) and no other worker file calls JSON.parse on a song column (readers: worker/room-library.ts; song JSON.parse: none)
 all passed
-EXIT check:one-copy=0
+EXIT_ONECOPY=0
 
-=== check:chords ===
+=== check:chords (rerun after transient Windows rmSync EPERM on Chrome temp dir) ===
 chords ok: 15584 chords over their notated syllables, no lyric word cut, chart at 13px x scale except lone units wider than the chart, across 15 songs x 4 widths x 4 text scales (240 views)
-EXIT check:chords=0
+EXIT_CHORDS=0
 
 === check:fit ===
 fit ok: no page zoom, rows wrap with chords over their syllables at every width and scale, the scroll re-measures through text size and window changes, 2 s hold at the top inside the runtime
-EXIT check:fit=0
+EXIT_FIT=0
 
 === check:lyric-edit (runs 1, 2, 3 — identical output each run) ===
 ok   G1 chords in place
@@ -351,6 +391,7 @@ ok   L2 typing moves chords with words
 ok   L3 deleting
 ok   L4 every way to end
 ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
 ok   L6 the pill switches words
 ok   L8 odd text
 ok   L10 a wrapped row
@@ -364,10 +405,10 @@ ok   L7 where it is off
 ok   L12 two phones, real Worker
 ok   L13 an older build's write
 ok   L14 a send carries no chart
-check:lyric-edit passed: L1-L19 and G1-G3 ok (property loop seed=20261202, 500 runs)
-EXIT check:lyric-edit-1=0
-EXIT check:lyric-edit-2=0
-EXIT check:lyric-edit-3=0
+check:lyric-edit passed: L1-L20 and G1-G3 ok (property loop seed=20261202, 500 runs)
+EXIT_1=0
+EXIT_2=0
+EXIT_3=0
 ```
 
 ## 360 px screenshots (light and dark)
@@ -389,4 +430,4 @@ Saved under `.verify-logs/shots-p3-lyric-edit/` (gitignored) and visually verifi
 
 - **A real iPhone was not tested.** All browser tests and screenshots ran in headless Chromium/Edge on Windows (360, 390, 768, 1024, 1280, 1440 px) with touch emulation and simulated `visualViewport` resize. Real iOS Safari keyboard opening on `touchend`, lack of double-tap zoom (`touch-action: manipulation`, >= 16 px input), and `visualViewport` scroll settling (including whether iOS Safari fires `window.resize` when the soft keyboard opens) need the two-minute Preview check on a real iPhone.
 - Leftover risk: `check:ux-sheet-controls-save` (Windows `tsc` ENOENT) and `check:song-import` `perf 2` (laptop CPU throttling) should be confirmed green in Linux Deep verify.
-- Harness/CoS copy-out needed for files outside the AGY worktree boundary: include `## HANDOFF` in the final commit body on `cook/p3-lyric-edit`, copy `REPORT-p3-lyric-edit.md` to `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md`, append `EC-78` and `EC-79` from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\EDGE-CASES.md`, and append the `PATTERN-BUFFER.md` line to `C:\Users\guard\cooks\state\PATTERN-BUFFER.md`.
+- Harness/CoS host-side actions needed outside the AGY worktree boundary: include `## HANDOFF` in the final commit body on `cook/p3-lyric-edit`, copy `REPORT-p3-lyric-edit.md` to `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md`, append `EC-78`, `EC-79`, and `EC-80` from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\EDGE-CASES.md`, and append the `PATTERN-BUFFER.md` line to `C:\Users\guard\cooks\state\PATTERN-BUFFER.md`.

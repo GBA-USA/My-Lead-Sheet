@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const SPLITTER = join(root, "scripts", "ci-shard.mjs");
-const SHARDS = 4;
+const SHARDS = 7;
 const BOUND = 1.1;
 // What a check with no recorded time is assumed to cost when the plan is measured.
 const UNRECORDED = 60;
@@ -88,7 +88,7 @@ const run = (name: string, fn: () => string[]) => {
 check(
   run("4a", () => {
     const exported = splitter.plan(SHARDS).map((s) => ({ shard: s.shard, names: s.names }));
-    return JSON.stringify(exported) === JSON.stringify(cliPlan) ? [] : ["the exported plan(4) differs from what ci-shard.mjs plan 4 prints"];
+    return JSON.stringify(exported) === JSON.stringify(cliPlan) ? [] : ["the exported plan(7) differs from what ci-shard.mjs plan 7 prints"];
   }),
   `4a the exported plan(${SHARDS}) is the plan the command line prints`,
 );

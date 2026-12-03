@@ -60,9 +60,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - name: Split the checks into 4 shards
+      - name: Split the checks into 7 shards
         id: plan
-        run: echo "shards=$(node scripts/ci-shard.mjs plan 4)" >> "$GITHUB_OUTPUT"
+        run: echo "shards=$(node scripts/ci-shard.mjs plan 7)" >> "$GITHUB_OUTPUT"
 
   shard:
     needs: build
@@ -120,7 +120,7 @@ jobs:
           pattern: summary-*
           path: shard-summaries
       - name: Merge the shard summaries into one pass or fail
-        run: node scripts/ci-shard.mjs merge shard-summaries summary.tsv 4
+        run: node scripts/ci-shard.mjs merge shard-summaries summary.tsv 7
       - name: Keep the merged summary
         if: always()
         uses: actions/upload-artifact@v7

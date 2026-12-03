@@ -156,7 +156,7 @@ async function putDrafts() {
   const theirs = await evaluate<string[]>(`Object.keys(localStorage).filter((key) => key.startsWith("leadSheetsSongDraft"))`);
   await evaluate(`${theirs.map((key) => `localStorage.removeItem(${js(key)})`).join("; ")}; ${mine.map(([key, value]) => `localStorage.setItem(${js(key)}, ${js(value)})`).join("; ")}; 0`);
 }
-const chip = () => evaluate<string>(`document.querySelector(".shell-header button.version-chip")?.textContent?.trim() ?? ""`);
+const chip = () => evaluate<string>(`document.querySelector(".shell-header .version-pill [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
 const saveShown = () => has("Save", HEADER);
 const revertShown = () => has("Revert", HEADER);
 const scrollOn = () => evaluate<boolean>(`!!document.querySelector(".scroll-pill")?.textContent.includes("On")`);
@@ -216,15 +216,14 @@ try {
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
 
-  await test("Delete on the only version hides the chip", async () => {
+  await test("Delete on the only version hides the pill", async () => {
     await freshPhone();
     await tap("Transpose up", CONTROLS);
     await leaveAndAnswer("Save");
     await go(`#/song/${CHAIN_BREAKER}`);
-    await tap("My version ▾", HEADER);
-    await tap("Delete My version…");
     await tap("Delete", HEADER);
-    expect((await chip()) === "", `the chip still reads ${await chip()}`);
+    await tap("Delete", HEADER);
+    expect((await chip()) === "", `the pill still reads ${await chip()}`);
     const left = JSON.parse((await stored(VERSIONS)) ?? "{}");
     expect((left.versions ?? []).length === 0, `versions are still stored: ${js(left)}`);
   });
@@ -241,7 +240,7 @@ try {
     expect(js(old.versions[1].plan) === js({ bpm: 78, marks: TAUGHT.marks, tempo: TEMPO_MAPPED.tempo }) && js(old.versions[2].learned) === js(learnedV2), `an old row's timing or learned part changed: ${js(old.versions[2].learned)}`);
     expect(store.get("leadSheetsScrollVersions.13") === js({ versions: [TAUGHT, TEMPO_MAPPED, LEARNED_V2], selected: 2 }), "reading rewrote the old rows");
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [LEARNED], selected: 0 }))})`);
-    expect((await chip()) === "V1 · learned ▾", `the chip reads ${await chip()}`);
+    expect((await chip()) === "My version", `the pill reads ${await chip()}`);
     await evaluate(`document.querySelector(".scroll-pill").click()`);
     await settle(1500);
     const top = await evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
@@ -370,12 +369,10 @@ try {
     expect(changed.bpm !== start.bpm && changed.percent !== start.percent && changed.notation !== start.notation, `not all three changed: ${js({ start, changed })}`);
     await leaveAndAnswer("Save");
     await go(`#/song/${CHAIN_BREAKER}`);
-    await tap("My version ▾", HEADER);
-    await tap("Default (even pace)");
+    await tap("Original", HEADER);
     const back = { bpm: await bpm(), percent: await percent(), notation: await notation() };
-    expect(js(back) === js(start), `Default shows ${js(back)}, not ${js(start)}`);
-    await tap("Default ▾", HEADER);
-    await tap("My version");
+    expect(js(back) === js(start), `Original shows ${js(back)}, not ${js(start)}`);
+    await tap("My version", HEADER);
     const again = { bpm: await bpm(), percent: await percent(), notation: await notation() };
     expect(js(again) === js(changed) && (await stored(DRAFT)) === null, `picking My version shows ${js(again)}, not ${js(changed)}`);
   });
@@ -425,29 +422,40 @@ try {
       expect(!(await scrollOn()), "the pill did not stop the scroll");
     });
 
-    await test(`no Timing picker exists on a song without versions, and the chip's list selects, renames, retimes and deletes a version${at}`, async () => {
+    await test(`no Timing picker exists on a song without versions, and the pill and More select, rename, retime and delete a version${at}`, async () => {
       await freshPhone();
       const timing = await evaluate<number>(`[...document.querySelectorAll("button")].filter((b) => /^Timing/.test(b.textContent.trim())).length`);
-      expect(timing === 0 && (await chip()) === "", `a song with no versions shows a Timing control or a chip (${await chip()})`);
+      expect(timing === 0 && (await chip()) === "", `a song with no versions shows a Timing control or a pill (${await chip()})`);
       await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [LEARNED, SUNDAY], selected: 0 }))})`);
-      await tap("V1 · learned ▾", HEADER);
+      await tap("More version options", HEADER);
       const items = await evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role^=menuitem]")].map((el) => el.textContent.trim())`);
-      expect(js(items) === js(["✓ V1 · learned", "Sunday", "Default (even pace)", "Rename V1…", "Edit tempo…", "Delete V1…"]), `the list reads ${js(items)}`);
+      expect(js(items) === js(["✓ V1 · learned", "Sunday", "Rename", "Edit tempo", "Delete"]), `the list reads ${js(items)}`);
       const inside = await evaluate<boolean>(`(() => { const r = document.querySelector("[role=menu]").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`);
       expect(inside, "the list runs off the screen");
+      const ticked = async () => {
+        await tap("More version options", HEADER);
+        const on = await evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role=menuitemradio][aria-checked=true]")].map((el) => el.textContent.trim())`);
+        await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+        await settle();
+        return js(on);
+      };
       await tap("Sunday");
-      expect((await chip()) === "Sunday ▾" && JSON.parse((await stored(VERSIONS)) ?? "{}").selected === 1, `picking Sunday left the chip at ${await chip()}`);
-      await tap("Sunday ▾", HEADER);
-      await tap("Rename Sunday…");
+      expect((await chip()) === "My version" && JSON.parse((await stored(VERSIONS)) ?? "{}").selected === 1, `picking Sunday left the pill at ${await chip()}`);
+      const sunday = await ticked();
+      expect(sunday === js(["✓ Sunday"]), `picking Sunday ticks ${sunday} in More`);
+      await tap("More version options", HEADER);
+      await tap("Rename");
       await until(`document.activeElement?.getAttribute("aria-label") === "Version name"`, "the rename field");
       await evaluate(`document.execCommand("selectAll")`);
       await site.send("Input.insertText", { text: "Gig" });
       await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await settle();
-      expect((await chip()) === "Gig ▾" && JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1]?.name === "Gig", `Rename left the chip at ${await chip()}`);
-      await tap("Gig ▾", HEADER);
-      await tap("Edit tempo…");
+      expect((await chip()) === "My version" && JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1]?.name === "Gig", `Rename left the pill at ${await chip()}`);
+      const gig = await ticked();
+      expect(gig === js(["✓ Gig"]), `Rename ticks ${gig} in More`);
+      await tap("More version options", HEADER);
+      await tap("Edit tempo");
       const opening = await evaluate<string>(`${DIALOG}?.querySelector("input[aria-label='Opening BPM']")?.value ?? ""`);
       expect(opening === "78", `the tempo sheet shows ${opening}, not the version's 78`);
       const fits = await evaluate<boolean>(`(() => { const d = ${DIALOG}.getBoundingClientRect(); return d.x >= 0 && d.right <= innerWidth && d.y >= 0; })()`);
@@ -460,12 +468,12 @@ try {
       await tap("Save", DIALOG);
       const retimed = JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1];
       expect(js(retimed?.tempo) === js([{ at: 0, bpm: 90 }]), `Edit tempo stored ${js(retimed)}`);
-      await tap("Gig ▾", HEADER);
-      await tap("Delete Gig…");
+      await tap("More version options", HEADER);
+      await tap("Delete");
       expect(await has("Cancel", HEADER), "Delete does not ask first");
       await tap("Delete", HEADER);
       const after = JSON.parse((await stored(VERSIONS)) ?? "{}");
-      expect(js(after.versions?.map((version: { name: string }) => version.name)) === js(["V1"]) && after.selected === null && (await chip()) === "Default ▾", `Delete left ${js(after)} and the chip at ${await chip()}`);
+      expect(js(after.versions?.map((version: { name: string }) => version.name)) === js(["V1"]) && after.selected === null && (await chip()) === "Original", `Delete left ${js(after)} and the pill at ${await chip()}`);
     });
 
     await test(`Learn this song shows three rows, Learn by user greyed without length and BPM${at}`, async () => {
@@ -529,12 +537,12 @@ try {
       expect(chordAnchors([first.row])[0] === chordAnchors([{ chords: line.chords!, lyrics: line.lyrics }])[0], `the first chord moved off its syllable: ${chordAnchors([first.row])[0]}`);
     });
 
-    await test(`the chip is 48 px and never covers the title${at}`, async () => {
+    await test(`the pill and More are 48 px and never cover the title${at}`, async () => {
       await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [{ ...SUNDAY, name: "Sunday morning gig take with the whole band" }], selected: 0 }))})`);
       await tap("Transpose up", CONTROLS);
       const found = await boxes(".shell-header .song-line button");
       const named = found.map((box) => box.name).join(" | ");
-      expect(found.length === 1 && found.every((box) => box.h >= 47.5 && box.w >= 47.5), `the chip measures ${js(found.map((box) => `${box.name.slice(0, 12)} ${Math.round(box.w)}x${Math.round(box.h)}`))}`);
+      expect(found.length === 3 && found.every((box) => box.h >= 47.5 && box.w >= 47.5), `the version controls measure ${js(found.map((box) => `${box.name.slice(0, 12)} ${Math.round(box.w)}x${Math.round(box.h)}`))}`);
       expect(found.every((box) => box.x >= 0 && box.x + box.w <= pixels), `a header button runs off the screen: ${named}`);
       const titles = await evaluate<string[]>(`[".shell-header .shell-title", ".sheet .sheet-name"].filter((selector) => {
         const el = document.querySelector(selector);
@@ -688,11 +696,10 @@ try {
         return real.call(this, key, value);
       };
     })()`);
-    await tap("Default ▾", HEADER);
-    await tap("Sunday");
-    expect((await asked()) && (await chip()) === "Default ▾", `the pick did not ask first: the question is open ${await asked()}, the chip reads ${await chip()}`);
+    await tap("My version", HEADER);
+    expect((await asked()) && (await chip()) === "Original", `the pick did not ask first: the question is open ${await asked()}, the pill reads ${await chip()}`);
     await tap("Don't save", QUESTION);
-    expect(!(await asked()) && (await chip()) === "Sunday ▾" && (await keyName()) === original && (await stored(DRAFT)) === null, `after the pick the chip reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(DRAFT)}`);
+    expect(!(await asked()) && (await chip()) === "My version" && (await keyName()) === original && (await stored(DRAFT)) === null, `after the pick the pill reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(DRAFT)}`);
     await load(`#/song/${CHAIN_BREAKER}`);
     expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
   });

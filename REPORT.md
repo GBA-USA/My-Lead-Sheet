@@ -1,84 +1,310 @@
-# REPORT: PR #162 deep fix (settle-checks-rest), B18 and U4 absence windows
+# REPORT: PR #163 (p3-version-pill), deep fix round (2026-12-02, after the 9e0b472 verify FAIL)
 
 ## HANDOFF
-GOAL: Clear the spec P0 (B18 open/close read with no absence window) and the standards P2 (U4 "no jump" read with no window). Make check:settle red without those windows. File the EC-63 paperwork.
-DONE: f5d23a9 is test-only (5 lines in 3 check scripts). 08ba49e and 2ac9e09 add this REPORT and FIX-PROOF.txt. 29684dd is the root-cause sweep (test-only, 3 more builder windows plus 3 ABSENT phrases, see "Sweep" below), with its proof block in the commit after it. 29684dd goes past the nine failing items, and it is a separate test-only commit that can be dropped on its own. Nothing was pushed, merged or deployed. The tree is clean except the untracked .npm-ci.out files that were there at the start. I reran only check:settle, check:setlist-builder, check:song-import and npm run build, as the brief says. I did not run the full suite or npm run verify.
-OPEN: cooks/EDGE-CASES.md is outside this session's write jail, and I did not try to write it.
-NEEDS TERRY: one CoS action. Append the text of C:\Users\order\cooks\reports\EC-63-seen-pr162.txt to the Seen cell of EC-63 in C:\Users\order\cooks\EDGE-CASES.md. That clears paperwork items 2, 7 and 8 below.
 
-## Failing items
-- [x] 1. P0 | scripts/check-setlist-builder.ts:1514 | B18 "opening and closing builder writes 0 times" lost its absence window. **FIXED in f5d23a9**: `await sleep(100)` after that `closeBuilder()`, base's `settle(100)`. Proved by check:settle, red at 2041a84 (`check-setlist-builder.ts:1516 ... right after closeBuilder() at line 1514`) and green at f5d23a9. Also proved by the reviewer's own mutation (Close saves 70 ms late): green twice at 2041a84, and `FAIL B18 one write per drop: opening and closing builder writes 0 times (got 1)` twice at f5d23a9.
-- [ ] 2. P2 | CLASS=paperwork | cooks/EDGE-CASES.md has no row for fix round a788ae8, and the B18 open/close miss goes in the same Seen cell (spec reviewer). **WHY NOT**: cooks/EDGE-CASES.md is outside this session's write jail (worktree, temp and cooks/reports only), so I did not try to write it. The paste-ready Seen text is in C:\Users\order\cooks\reports\EC-63-seen-pr162.txt. It covers a788ae8, f5d23a9 and the B18 open/close miss. CoS appends it (HANDOFF, NEEDS TERRY).
-- [x] 3. P0 B18 open/close (:1514), CONFIRMED by the reviewer's mutation. **FIXED in f5d23a9**, with the same fix and proof as item 1.
-- [x] 4. P0 B18 "dropping back in the same place writes 0 times" (:1529-1531). The reviewer rejected it as a P0 and kept it as a P3. **FIXED anyway in f5d23a9** with `await sleep(150)` after that `holdAndDrag()`, base's post-release 150 ms. The widened guard flags this read (`:1531 ... right after holdAndDrag() at line 1529`), so check:settle could not go green without it. Its proof is the guard red/green. It has no mutation of its own.
-- [x] 5. P0 B31 keyOnHandle (:1369) and remove (:1410), REJECTED by the reviewer. **WHY NOT**: the reviewer rejected it, and the brief says to touch nothing else. The reason holds. The setItem stub throws for the library key for the whole try block, and each read first asserts the refusal words are on screen. "a refused write stores nothing" does not match ABSENT either.
-- [x] 6. P2 offline reload `app.until("!window.__beforeReload", ..., 500)` (check-song-paste.ts:1585, check-song-import.ts:1324), rejected as a P2 and kept as a P3. **WHY NOT**: the reviewer kept it as a P3, and the brief says to touch nothing else. It is stricter than base's blind sleep(500). A 15 s cap is the owner's call.
-- [ ] 7. P2 paperwork EDGE-CASES row, CONFIRMED (spec reviewer). **WHY NOT**: this is the same as item 2. The file is outside the write jail, so I did not try to write it. The paste text is in C:\Users\order\cooks\reports\EC-63-seen-pr162.txt.
-- [ ] 8. P2 | CLASS=paperwork | EDGE-CASES.md EC-63, whose Seen cell lists PR #160 only (standards reviewer). **WHY NOT**: this is the same as item 2. The file is outside the write jail, so I did not try to write it. CoS appends C:\Users\order\cooks\reports\EC-63-seen-pr162.txt, which covers a788ae8.
-- [x] 9. P2 | scripts/check-song-import.ts:1245-1251 | U4 "the list stays, with no jump to the song" read about two frames after the Save tap. **FIXED in f5d23a9**: `await sleep(200)` right after that `tapIn`, base's 200 ms. ABSENT now matches `no jump`. Proved by check:settle, red at 2041a84 (`check-song-import.ts:1251 ... right after tapIn() at line 1245`) and green at f5d23a9. Also proved by mutation M2 (the editor's done() moves location.hash to the song 180 ms late, through replaceState): the whole check:song-import is green twice at 2041a84, and the one FAIL at f5d23a9 is U4 "the list stays, with no jump to the song", twice. Measured: a 100 ms late jump is red at both heads, so on this laptop the head window was 100-180 ms, not the "about 4 CDP round trips" the reviewer estimated.
+- GOAL: Clear the ten failing items from the verify of 9e0b472 with the smallest change: check edits, untrack two logs, paperwork. No product code.
+- DONE: `db6a4e9` tests (check-teach +1/-1, check-version-pill +96/-54), `79937df` (.npm-ci logs untracked), `cd978d0` paperwork, then a second paperwork commit (FIX-PROOF runner trailer, M5, HANDOFF fields).
+  Detached worktree, nothing pushed, merged or deployed. The full suite was not run (faster-fix-rounds rule).
+- DECIDED: no product change. The spec reviewer found the product correct, and the P0 was a blind check, not a product bug.
+- REJECTED: editing src/styles.css (brief: do not touch); dropping the P19 flexShrink assertion (weakened check); writing cooks\EDGE-CASES.md (outside the write jail); `gh pr edit` (outward edit, not in this round's scope).
+- RUNNER STEPS: (1) `gh pr edit 163 --body-file C:\Users\guard\cooks\reports\p3vp-pr-body.md`; (2) copy EC-74, EC-75 and EC-76 from
+  reports\EDGE-CASES-rows-p3-version-pill.md into cooks\EDGE-CASES.md; (3) id clash: the rows file's EC-65 ("a pick that waits on a
+  Save your change? question") and the master's EC-65 ("a start that waits on audio running") are different rows with the same id. Not
+  renumbered here; the master's owner picks the new id. (4) Add `.npm-ci.out*` to .gitignore, or write the npm ci logs outside the
+  worktree. Untracked, they still show as `??` in `git status --short`. .gitignore is not in this cook's files.
+- RUNNER STEPS DONE (CoS 2026-12-02 3:00 PM ET): (1) PR body synced; (2)+(3) all 12 rows copied into cooks\EDGE-CASES.md renumbered +1 because the master already has a different EC-65 (rows-file EC-65..EC-76 = master EC-66..EC-77); (4) .gitignore goes to the follow-up cleanup cook.
+- Ruled out: a product-code change (src is identical to 9e0b472); a permanent guard for tracked stray files or dead CSS (a one-PR
+  guard in the suite repeats EC-75); `CHECK=npm run check:teach` as the runner proof (see "Runner proof" below).
+- DONE MEANS: (1) each of the ten items below reads FIXED with a commit and a check, or WHY NOT; (2) every new or stricter assertion
+  went red under a named mutant (M1, M3, M5) and is green at the fix; (3) `git ls-files .npm-ci.out .npm-ci.out.err` lists none;
+  (4) build, check:teach, check:version-pill and check:one-copy exit 0 at the fix; (5) the rows file has EC-74..EC-76 and
+  reports\p3vp-pr-body.md matches this HANDOFF; (6) FIX-PROOF.txt ends with the runner trailer `CHECK=none`.
+- SOURCE: verify findings at 9e0b47218a5d5b88acfa876dec662c85ae83b55d (spec=FAIL claude-opus-5-5, standards=FAIL claude-sonnet-5-5),
+  C:\Users\guard\cooks\state\verify-p3-version-pill-pr163-findings.md.
+- NEEDS TERRY: none. (1) styles.css dead `.version-chip` / `.chip-name` rules: ruled NO for this PR by CoS 2026-12-02 (QUESTIONS.md:15); the follow-up cleanup cook is logged in cooks\STATUS.md (2026-12-02 3:00 PM ET). (2) optional: `.npm-ci.out*` in .gitignore (RUNNER STEP 4).
 
-The EC-63 Seen text for items 2, 7 and 8 is the same as in the paste file:
-  "PR #162 settle-checks-rest, two rounds. (1) tapAt/pressEscape ended in steady(), so B21 'adds nothing' read two frames after Back, Escape and Close. a788ae8 restores sleep(150) and B20's 250 ms. check:settle reads assert lines, 'adds nothing', 'keeps the stored name' and settle-ending helpers. Red at cc46fe3 (6 FAIL), green at a788ae8. (2) closeBuilder() and holdAndDrag() ended in steady(), so B18 'opening and closing builder writes 0 times' and 'dropping back in the same place writes 0 times' read two frames after the close and the drop. tapIn(..., selector) did the same for U4 'the list stays, with no jump to the song'. f5d23a9 restores sleep(100), sleep(150) and sleep(200). check:settle ABSENT adds 'writes 0 times' and 'no jump' (23 found). Red at 2041a84 (3 FAIL), green at f5d23a9. The reviewer's late-Close-save mutation is green at 2041a84 and red at f5d23a9. So is a 180 ms late hash. (3) A sweep of every absence-worded read after a settle-ending helper found 3 more of the same shape in check-setlist-builder.ts: 'nothing asks for sign-in' after openBuilderFor, 'no sign-in asked signed out' after holdAndDrag, and B46 'the reorder asked the network for nothing' after touchHoldDrag. 29684dd restores sleep(100), sleep(150) and sleep(150). ABSENT adds the 3 phrases (28 found). Red at 2ac9e09 (3 FAIL), green at 29684dd."
+## Runner proof (why FIX-PROOF says CHECK=none)
 
-## Root cause
-The first rounds swapped the sleep at the end of shared helpers (closeBuilder, holdAndDrag, tapIn) for a settle. The guard only knows which reads are absence reads from a fixed phrase list. "writes 0 times" and "no jump" were not on it, so these reads went unseen. The fix restores each window at the read site and adds both phrases. A floor of 23 catches a phrase dropped from the list later. It still cannot see an absence read worded some other way. That gap is the same one the last round named for B20.
+Read-FixProof (C:\Users\guard\cooks\laptop-cycle.ps1:1022-1031) keeps the LAST `CHECK=`, `CLASS=` and `WHY=` lines in FIX-PROOF.txt.
+Before this round the last `CHECK=` was the old line 157, a four-script list, so the quick round's PROOF read it as one script name
+("no npm script 'check:version-pill, check:bar, ...'"). That is the root cause of that PROOF failure, not only the list format.
+Test-FixProof (:1012-1019) lays the fix's scripts/ over 9e0b472 and wants a non-zero exit there. src is identical at both commits,
+so any real check gives holds=False. `CHECK=none` is the designed path (laptop-correct.ps1:345/350 records WHY as the note). The
+trailer at the end of FIX-PROOF.txt sets `CHECK=none`, `CLASS=other` and the WHY. An inline replay of Read-FixProof on the file
+prints `Check=[none] Class=[other]`. The red runs are the mutants M1, M3 and M5.
 
-## Sweep (root cause, third EC-63 instance), commit 29684dd
-Each fix round fixed only the sites a reviewer named, and the next reviewer then found another one. So I swept the class instead of the sites. I ran check:settle once with a broad negative ABSENT in the working tree, and then restored it. That run had 136 hits, 104 of them in the 4 PR files (log tool-logs/20261202-051741-606549-sweep.log in this run's folder). By file: builder 71, song-import 17, song-paste 16, song-search 0, plus gig-corners 28, leader-drawer 2 and stage 2 outside the PR. Sessions 2-3 read the builder hits, and session 4 read the import and paste hits, all against base 7c07d57. The verdicts:
-- song-import, 17 hits, 0 real. Base `tapIn` always slept 200 ms, and head keeps that when no third argument is passed (:1391, :1626, :1696). The others follow a positive `until` such as "row saved", "N songs saved" or "the B2 row's sheet" (:1416-1419, :1648/:1652, :1922-1953), are positive reads (:1614), read the question that was just drawn (:1487), or are the offline-reload P3 (:1322, item 6).
-- song-paste, 16 hits, 0 real. Base `pasteBy` slept 200 ms after a positive preview `until`, and head steadies there. Every read after `pasteBy` reads that same preview or Title (:2154/:2155, :2223, :2307/:2309). For "the typed title stays" (:2287, :2332), the paste handler sets the title in the same React update that draws the preview. The rest are positive reads (:1582, :1887, :2127/:2128, :2139, :2392), reads that expect a change (:2397), or a before-tap ring read (:2478) that nothing can draw before the tap, read after a steady that waits out transitions.
-- Positive reads, reads after a reload, render-state reads (no Show code, no Delete), and reads that follow a positive `until` (import :1626, :1930): clean.
-- B31 refusal reads: clean, gated by the refusal words (item 5).
-- Reads that expect a change (paste :2397 "no longer marked" after steady): clean. A late screen fails them, so they cannot pass falsely.
-- Paste :2307 "does not ask for a title": clean, read after the Title field holds the title in the same render.
-- Builder :1021 "nothing was added after a reload": clean, `sleep(150)` from a788ae8 comes first.
-- Escape-during-drag reads (builder ~:690, :770, :2521-2531): left as is. Both reviewers kept them as P3, and the brief names their `steady(BUILDER_STILL, 150)` wait.
-- **3 real sites, fixed in 29684dd** (each reads that a late reaction did not happen, base had a fixed window, the head had a steady, and nothing positive gates the read): builder :1585 "signed out: nothing asks for sign-in" (sleep(100), base openBuilderFor settle(100)), :2152 "no sign-in asked signed out" (sleep(150), base holdAndDrag post-release 150), :2566 B46 "the reorder asked the network for nothing" (sleep(150), base touchHoldDrag post-release 150).
-ABSENT now names those three phrases. The floor goes 23 -> 28. check:settle is red at 2ac9e09's check files with exactly those 3 FAIL, and green at 29684dd. check-gig-corners.ts:974 and builder :2535 match the new phrase too. They stay green because a sleep comes before each: `sleep(500)` at gig-corners :968, and `sleep(80)` at builder :2531. Builder line numbers here are at 2ac9e09, so today :2535 is :2537 and :2566 is :2569. On HEAD e934738, check:settle passed (28 found), npm run build is exit 0 and check:song-import is exit 0 (logs in FIX-PROOF.txt). At 29684dd, npm run build is exit 0 and check:setlist-builder is exit 0. These 3 sites have no late-reaction mutation of their own. Their proof is the guard red/green. Logs are in FIX-PROOF.txt.
-The guard still sees only the phrases it lists. Making it complete would need a rule for each assert, which is the B20 gap again. I left that for the owner.
-Side note: the PATH JAIL hook blocked one Bash heredoc that edited only these two REPORT files, because the script's text named the EDGE-CASES path. I did not retry it that way. I made the same edits with the Edit tool on the in-jail files.
+## Exact failing items
 
-## Lessons (cook lessons from the brief)
-- cap-after-build: the fix was committed (f5d23a9) before any mutation run or paperwork.
-- state-machine, stale-ui, hit-target, data-shape: these don't apply. The diff touches only check scripts, with no product state, screen or stored shape.
-- neon-cleanup: this is not a cleanup cook, so it doesn't apply.
+| # | Item | Answer |
+| --- | --- | --- |
+| 1 | P2 other: .npm-ci.out, .npm-ci.out.err tracked | FIXED in `79937df` (`git rm --cached`). Proof: `git ls-files .npm-ci.out .npm-ci.out.err` listed both before and lists none after. |
+| 2 | P2 paperwork: PR HANDOFF stale (p3vp-pr-body.md:13,15), QUESTIONS.md:9-13 unanswered, ANSWERED line source | FIXED. reports\p3vp-pr-body.md: REJECTED records the CoS yes, and DONE MEANS reads P1-P19, G1, G3 with the 11:40 ruling update and a new FIX ROUNDS line, and DECIDED (line 12) now names the icon-only More, the standalone 48x48 Delete and the CoS yes with the 8931edb re-aims (BOM kept). QUESTIONS.md: the three questions read "ANSWERED: yes", and the ANSWERED line cites reports\p3vp-pr.ps1:3. The live PR body is a RUNNER STEP (`gh pr edit`), because this round does no outward edits. |
+| 3 | P2 paperwork: EC-74, EC-75 only drafts | FIXED. Both rows, plus the new EC-76 for this round's P0 class, are appended to reports\EDGE-CASES-rows-p3-version-pill.md (`\|\|` escaped, so each row has the table's 7 fields). WHY NOT cooks\EDGE-CASES.md: it is outside the write jail, so it is a RUNNER STEP. |
+| 4 | P2 paperwork: line counts for the quick round's check edits | FIXED. Below, from `git diff --numstat 8931edb 9e0b472`. |
+| 5 | P0 other: check-teach:258 blind to the standalone Delete | FIXED in `db6a4e9`: `check(!moreButton() && !button("Delete", line), ...)`. Proof (FIX-PROOF M1): under a mutant that shows Delete with Original chosen, the old line gives `q: [m1-teach-oldcheck] exit=0` and the new line gives `q: [m1-teach] exit=1`. At the fix, `q: [final-teach] exit=0`. I swept the other re-aimed checks (check-bar, check-teach-screen, check-ux-sheet-controls-save, check-save-on-exit, check-backup, check-save-model, check-view-pill) for absence assertions on More or Delete and found no other. |
+| 6 | P2 other: stray install logs (same as 1) | FIXED in `79937df`, same proof as item 1. |
+| 7 | P2 other: dead `.version-chip` / `.chip-name` rules, styles.css:435-461 | WHY NOT: the brief lists src/styles.css as do-not-touch. A ruling is asked in QUESTIONS.md (OPEN entry) and the HANDOFF. `grep -rn "version-chip\|chip-name" src --include=*.ts*` finds no user, so deleting them is safe once ruled. |
+| 8 | P2 other: dead chip branches in check-version-pill (G1, P13, openMore, P9, P10) | FIXED in `db6a4e9`. The G1 and P13 else-branches are deleted, and each test now stops with "no Original \| My version pill in the line" when the pill is missing. openMore, P9 and P10 assert the positive `.version-more` class in place of the absent chip class. P1's live `hasChip` assertion is kept. `q: [final-vp] exit=0`. |
+| 9 | P2 other: P19 tests implementation | FIXED, partly WHY NOT. P19 gains a behaviour case: on the own song and on the locked copy at 360 px, More keeps its 48 px box inside its anchor and the line, beside the pill, with nothing covering its centre. WHY NOT drop the flexShrink line: under M2 (the rule loses specificity) the behaviour-only copy gives `q: [m2-vp-behaviour-only] exit=0`, so no 360 px line is full enough to show the squeeze. The flexShrink line is the only assertion that catches M2 (`q: [m2-vp] exit=1`), and removing it would weaken an existing check. The behaviour case can go red: under M5 (`.version-more` held to 40 px) the behaviour-only copy gives `q: [m5-behaviour] exit=1`, "More squeezed out of its anchor (More 40px, anchor 40px)". P10 and P17 also went red under M5. |
+| 10 | P2 layout-width: P18 only at 360 px | FIXED in `db6a4e9`. P18 measures the pill + Delete row at 360, 390, 768, 1024, 1280 and 1440: 48x48, in view, centre hit, no overlap with the pill, same row, no sideways scroll. Proof (FIX-PROOF M3): under a 32 px Delete at 700 px and up, the old check gives `q: [m3-vp-oldcheck] exit=0` and the new one gives `q: [m3-vp] exit=1` ("at 768px ... w:32"). |
 
-## Principles
-The Skill tool loaded pstack:poteto-mode for this session. I read none of its principle leaf skills, so I cite none. The approach was the smallest change the findings named, with the guard widened in the same commit so the class goes red without the windows.
+## Line counts
 
-# REPORT: PR #162 fix round (settle-checks-rest), spec P0 B21 absence windows
+- Quick fix round, edits to existing checks (`git diff --numstat 8931edb 9e0b472`): scripts/check-bar.ts +2/-2,
+  scripts/check-teach-screen.ts +1/-1, scripts/check-ux-sheet-controls-save.ts +1/-2, scripts/check-view-pill.ts +1/-24.
+  This PR's own check in that round: scripts/check-version-pill.ts +128/-46. New helper file: scripts/contrast.ts +23/-0.
+- This round (`git diff --numstat 9e0b472 79937df`): scripts/check-teach.ts +1/-1, scripts/check-version-pill.ts +96/-54,
+  .npm-ci.out -2, .npm-ci.out.err -6 (untracked, not deleted).
+
+## Checks rerun (only the ones this round touched)
+
+All runs are on this Windows laptop with Edge, through q. src is identical to 9e0b472 (`git diff --quiet 9e0b472 -- src` after each mutant).
+`q: [final-build] exit=0`, `q: [final-teach] exit=0`, `q: [final-vp] exit=0` (P1-P19, G1 and G3 passed), `q: [final-one-copy] exit=0`.
+check:ux-sheet-controls-save was not rerun: this round did not touch it or the product.
+Session s3, fresh build before the second paperwork commit: `q: [s3-build] exit=0`, `q: [s3-teach] exit=0`, `q: [s3-one-copy] exit=0`,
+`q: [s3-version-pill] exit=0` (0 FAIL lines).
+
+## Cook lessons
+
+- weakened-check: no assertion was removed or loosened. Item 5 makes an assertion stricter. Item 8 removes branches that could not run and adds positive checks. Item 9 keeps the flexShrink line.
+- paperwork: every item has a row above. EC-76 is added for the new class. Line counts are recorded.
+- test-pair: each new or stricter case has a happy run (final-*, green-version-pill) and a failure run under a mutant: check-teach:258 under M1, P18 widths under M3, the P19 behaviour case under M5. The P19 flexShrink line is red under M2.
+- cap-after-build: the tests and the fix were committed before the paperwork.
+- state-machine: not applicable. No new state or transition, and the product is unchanged.
+- neon-cleanup: not applicable. This round ran in Claude Code, not agy.
+
+---
+
+# Earlier: deep-verify quick fix round (kept as written)
+
+# REPORT: PR #163 (p3-version-pill), deep-verify fix round (2026-12-02)
 
 ## HANDOFF
-Done. Fix a788ae8 (test-only, 3 check scripts), proof and report in the next commit. Not pushed. Tree clean except the untracked .npm-ci.out files that were there at start. Reran only npm run build, check:settle, check:setlist-builder (clean and with M1) and check:song-search, as the brief says.
 
-## Failing items
-- [x] ### P0 CLASS=other: B21 lost the wait before its "adds nothing" asserts (EC-63 repeat). **FIXED in a788ae8.**
-  - Repro first: I widened check:settle (`settle: no "sends nothing" assert reads right after a settle`) and ran it against cc46fe3's check files. Exit 1, 6 FAIL: check-setlist-builder.ts:1001, :1002 (after tapAt), :1008, :1009 (after pressEscape), :1015 (after tapAt), and check-song-search.ts:1302 (after steady).
-  - Fix: `await sleep(150)` after each of the three B21 closes, which is base's 150 ms. B20 now waits `sleep(250)` before "keeps the stored name", which is base's 150 + 100, after the new steadies. check-song-search "Open adds nothing" gets `sleep(150)`, because the widened guard found the PR's new steady as the nearest wait before it. Base had no window after that `until` either, so the sleep only adds strength.
-  - Proof: check:settle is exit 0 at a788ae8 (19 asserts found). The reviewer's M1 (Back saves 110 ms late) makes check:setlist-builder exit 1 at a788ae8, and its one FAIL is `B21 closing the picker adds nothing: Back adds nothing on screen`, the line the reviewer asked for. Clean check:setlist-builder is exit 0 (B20 ok, B21 ok). check:song-search is exit 0. npm run build is exit 0. Logs are listed in FIX-PROOF.txt.
+- GOAL: Clear all spec and standards findings from the failed deep verify of PR #163 (`cook/p3-version-pill` at `8931edbe04d46488a6eb8615b666d6f3760b1149`) on branch `cook/stretch-fix-24e4c4a0` (working tree left ready for harness commit; nothing pushed, merged, or deployed).
+- DECIDED:
+  - CoS third fix (`8931edbe`, 2026-12-02 11:40 AM ET, **ANSWERED / RESOLVED by CoS** in `QUESTIONS.md` entry 1): authorized the three re-aim patches outside the brief's original table because brief P1/P7/P13 remove the old version chip and stored-name readout while each re-aim preserves equal assertion strength: `scripts/check-view-pill.ts` (10 lines, +4/-6: V9 two-version seed and `button.version-more`, V12 `.notes-switch`), `scripts/check-save-model.ts` (17 lines, +10/-7: driver re-aim plus inert re-pick and post-Save `My version` resolution), and `scripts/check-band-settings.ts:106` (2 lines, +1/-1: wait for checked `My version` radio; privacy assertions unchanged). Covered by EC-68 and EC-71.
+  - Deep-verify quick fix round (2026-12-02, this round on `cook/stretch-fix-24e4c4a0`): resolve Groovist rules 1 and 10 in `src/teach.tsx` and `src/teach.css` (icon-only More button distinct from song menu's dots; standalone 48x48 Delete icon button when one untimed stored version is in use on an unlocked song), fix `.song-line > .menu-anchor` specificity so `flex: none` applies over `src/styles.css:417`, extract shared contrast helpers into `scripts/contrast.ts`, delete permanent scope guard `G2` / `APP_SHA256` from `scripts/check-version-pill.ts`, and record the CoS third-fix ruling and EC rows in paperwork.
+- REJECTED: Weakening, skipping, or loosening any check; inventing a Brian UI-rule exception; editing `src/App.tsx`, `src/controls.tsx`, `src/styles.css`, or `worker/`; running the full `npm run verify` suite in this fix round; pushing, merging, or deploying.
+- Ruled out: Keeping `G2` in the permanent suite; keeping a 1-item More menu; keeping the word `"More"` on the icon button without a recorded Brian exception; duplicating `parseColor`/`luminance`/`contrastRatio` across checks.
+- DONE MEANS: (1) reproducing cases added to `scripts/check-version-pill.ts` (`P1`, `P10`, `P17`, `P18`, `P19`, `G3`) fail on unmodified `8931edbe` and pass after the fix (`P1-P19, G1 and G3 passed`); (2) `G2` and `APP_SHA256` deleted and `src/App.tsx` proved unchanged; (3) contrast helpers live only in `scripts/contrast.ts`; (4) `.shell-header .song-line > .menu-anchor { flex: none }` applies in computed style; (5) `npm run build` and the named/affected checks exit 0; (6) `QUESTIONS.md`, `REPORT.md`, `FIX-PROOF.txt`, and `.cook-report.md` record the CoS ruling, per-file line counts, exact failing items, and EDGE-CASES rows.
+- SOURCE: Deep verify findings at `8931edbe04d46488a6eb8615b666d6f3760b1149` (spec=FAIL, standards=FAIL).
+- NEEDS TERRY: none. (Note: `reports\p3vp-pr-body.md`, `reports\EDGE-CASES-rows-p3-version-pill.md`, and `cooks\EDGE-CASES.md` live outside this worktree's sandbox; the runner/harness can copy this HANDOFF and the EC-74/EC-75 rows below into those external files.)
 
-## Make it impossible
-CHECK=check:settle (CLASS=other). The guard now:
-- reads `assert.x(` lines as well as `check(`;
-- matches "adds nothing" and "keeps the stored name";
-- treats a local `const f = async (...) => {}` whose last wait is settle-shaped as settle-shaped, through a fixpoint, so tapAt and pressEscape count;
-- skips case-title lines and stops its walk-back at `await check(`.
-It is red at the failed head and green at the fix (above).
-It cannot see B20's shrink, because the nearest wait there was already a sleep(100). Closing that would need a minimum-window rule per assert, and the leader-drawer and stage checks already use 100 ms windows, so I fixed B20 by hand only.
+## Exact failing items
 
-## Not done, on purpose
-- Reviewer P3 nits (Escape-during-drag reads near :771, :690, :2521 after `steady(BUILDER_STILL, 150)`): the brief names that wait and says touch nothing else. Left for the owner.
-- EDGE-CASES row: cooks/EDGE-CASES.md is outside this session's write jail, so I did not write it. Proposed addendum to EC-63's Seen column: "PR #162 settle-checks-rest: tapAt/pressEscape ended in steady(), so B21 'adds nothing' read two frames after Back, Escape and Close (reviewer M1 passed at cc46fe3). a788ae8 restores sleep(150) and B20's 250 ms. check:settle now also reads assert lines, 'adds nothing' and 'keeps the stored name', and settle-ending helpers. Red at cc46fe3 (6 FAIL), green at a788ae8. M1 fails 'Back adds nothing on screen' at a788ae8."
+- [x] **P2 | CLASS=other | scripts/check-version-pill.ts:446-453 | G2 "App.tsx (guard)" stays in the suite permanently**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Deleted case `G2`, `APP_SHA256`, and its now-unused `spawnSync`/`createHash` imports from `scripts/check-version-pill.ts`. Proved `src/App.tsx` unchanged below via normalized SHA-256 matching `origin/mls-int-20261113`. Proved by `npm run check:version-pill` exit=0 (`P1-P19, G1 and G3 passed`).
+- [x] **P2 | CLASS=paperwork | REPORT.md, FIX-PROOF.txt:123, QUESTIONS.md:1-12, reports\p3vp-pr-body.md:13,15, EDGE-CASES rows**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Recorded `ANSWERED 2026-12-02 11:40 AM ET by CoS (RESOLVED by CoS)` in `QUESTIONS.md` entry 1 naming all three re-aim edits and per-file line counts (`scripts/check-view-pill.ts`: 10 lines [+4/-6]; `scripts/check-save-model.ts`: 17 lines [+10/-7]; `scripts/check-band-settings.ts:106`: 2 lines [+1/-1]), updated this REPORT HANDOFF and `FIX-PROOF.txt`, noted EC-68 and EC-71 cover the third fix, and added EC-74 and EC-75. External files outside this worktree's sandbox (`reports\p3vp-pr-body.md`, `reports\EDGE-CASES-rows-p3-version-pill.md`, `cooks\EDGE-CASES.md`) are noted for the runner/harness to sync from here.
+- [x] **- P1-P16, G1 and G2 exist with their names.**
+  **WHY NOT (G2 intentionally removed per both reviewers' P2 findings).** This line was copied from Reviewer 1's "Pass conditions walked" summary. Both Reviewer 1 ("Smallest fix: drop G2 from the shipped check") and Reviewer 2 ("Delete case G2 and APP_SHA256; prove 'App.tsx unchanged' in the report") require removing `G2` so future PRs editing `src/App.tsx` do not go red. `P1-P19`, `G1`, and `G3` all exist and pass in `npm run check:version-pill`.
+- [x] **P1 | CLASS=other | src/teach.tsx:192 (word at :61) | Groovist rule 1: "more" is icon-only, but the new button shows the word "More".**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Replaced `"More"` text on `.version-more` with a 48x48 circular icon-only `<VersionMoreIcon />` (three slider rails + ticks, zero circles — visually and structurally distinct from the song menu's `DotsIcon`), keeping `aria-label="More version options"` and removing unused `WORDS.more`. Updated `scripts/check-bar.ts` (`MORE = "More version options"` + `aria-label` lookup) and `scripts/check-teach-screen.ts` (`tapLabel("More version options")`). Proved red before fix (`FAIL P10`, `FAIL P17`) and green after (`npm run check:version-pill`, `check:bar`, `check:teach-screen`, `check:view-pill` all exit=0).
+- [x] **P1 | CLASS=other | src/teach.tsx:140-142 (menu rows :200-217) | Groovist rule 10: with one untimed stored version in use on an unlocked song, More opens a menu whose only item is Delete.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Structurally changed `SongLine` so `hasMore = showList || (showActions && Boolean(version.plan))` (guaranteeing `<Menu>` always has >= 2 items) and `onlyDelete = showActions && !hasMore`, which renders a standalone 48x48 circular icon button `<button className="version-delete" aria-label="Delete"><TrashIcon /></button>` in place of More; tapping it opens the existing `"Delete <name>?"` confirm bar. Updated `scripts/check-ux-sheet-controls-save.ts:224` (`tap("Delete", HEADER)` twice for confirm). Proved red before fix (`FAIL P1`, `FAIL P18`) and green after (`npm run check:version-pill` exit=0).
+- [x] **P2 | CLASS=other | scripts/check-version-pill.ts:445-454 (hash at :19-20) | Delete case G2 and APP_SHA256; prove "App.tsx unchanged" in the report.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Deleted `G2`, `APP_SHA256`, `spawnSync`, and `createHash` from `scripts/check-version-pill.ts`. Normalized SHA-256 of `src/App.tsx` in this worktree is `b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f`, identical to `origin/mls-int-20261113`.
+- [x] **P2 | CLASS=other | scripts/check-version-pill.ts:55-77 | Duplicate Rgb/Rgba, parseColor, luminance, contrastRatio copied from scripts/check-view-pill.ts:32-54.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Moved `Rgb`, `Rgba`, `parseColor`, `luminance`, and `contrastRatio` into `scripts/contrast.ts` and imported them in both `scripts/check-version-pill.ts` and `scripts/check-view-pill.ts` with no assertion changed. Proved red before fix (`FAIL G3`: found in `["check-version-pill.ts","check-view-pill.ts"]`) and green after (`ok G3`, `check:version-pill` exit=0, `check:view-pill` exit=0).
+- [x] **P2 | CLASS=layout-width | src/teach.css:241-243 | Dead `.song-line > .menu-anchor { flex: none }` overridden by src/styles.css:417.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Raised specificity to `.shell-header .song-line > .menu-anchor { flex: none; }` (0,3,0 > 0,2,0 in `src/styles.css:417`) so the rule actually applies and prevents More from shrinking on narrow widths. Proved red before fix (`FAIL P19`: `flexShrink` was `"1"`) and green after (`ok P19`: `flexShrink` is `"0"`, `P10` fits 360-1440 px, `check:ux-theme-tokens` exit=0).
+- [x] **P2 | CLASS=paperwork | QUESTIONS.md:1 | CoS ruling ANSWERED line, updated REPORT, PR HANDOFF, per-file line counts, EDGE-CASES rows.**
+  **FIXED** (this fix round on `cook/stretch-fix-24e4c4a0`, harness-committed). Same as the spec paperwork item above; see `QUESTIONS.md` lines 1-10, HANDOFF above, and EDGE-CASES below.
+
+## Red before fix, green after
+
+- **Before fix** (new assertions in `scripts/check-version-pill.ts` run against unmodified `8931edbe` `src/` and `scripts/check-view-pill.ts`):
+  `npm run check:version-pill` exit=1 (`6 version-pill check(s) failed`):
+  - `FAIL G3 contrast helper lives in one file (guard): contrast helpers should live only in scripts/contrast.ts, found in: ["check-version-pill.ts","check-view-pill.ts"]`
+  - `FAIL P1 no version, no pill: single untimed saved version in use should show standalone Delete icon button instead of a 1-item More menu, got: {"hasLine":true,"hasGroup":true,"hasChip":false,"hasCaret":false,"hasMore":true,"hasDelete":false}`
+  - `FAIL P10 fits: 360 px: clipped controls: ["More"]`
+  - `FAIL P17 icon-only More (rule 1): More button must be icon-only (rule 1), got: {"exists":true,"label":"More version options","text":"More","hasSvg":false,...}`
+  - `FAIL P18 standalone Delete for one untimed version (rule 10): 1 untimed version in use must show standalone Delete instead of 1-item More menu: {"hasMore":true,"hasDelete":false,...}`
+  - `FAIL P19 version More anchor does not shrink: .song-line > .menu-anchor flexShrink is "1", want "0" (teach.css rule must apply)`
+- **After fix** (all checks run after fixing `src/teach.tsx`, `src/teach.css`, `scripts/contrast.ts`, and affected checks):
+  - `npm run build` -> exit=0
+  - `npm run check:version-pill` -> exit=0 (`check:version-pill ok: P1-P19, G1 and G3 passed`)
+  - `npm run check:view-pill` -> exit=0 (`all passed`, V1-V15 + G1)
+  - `npm run check:bar` -> exit=0 (`bar ok`)
+  - `npm run check:teach` -> exit=0 (`teach ok`)
+  - `npm run check:teach-screen` -> exit=1 on concurrent runs (pre-existing 1500 ms sleep in line 23 vs measured 1484 ms ready time on this laptop); rerun alone -> exit=0 (`teach screen ok`, `versionMore` 48x48, `More opens`)
+  - `npm run check:save-model` -> exit=0 (`10094 states, 45761 transitions`)
+  - `npm run check:ux-theme-tokens` -> exit=0 (`0 found in 25 stylesheets`)
+  - `npm run check:one-copy` -> exit=0 (`all passed`)
+  - `npm run check:chords` -> exit=0 (`15584 chords over their notated syllables`)
+- **Unchanged `src/App.tsx` proof:** normalized LF SHA-256 of `src/App.tsx` = `b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f` (identical to `origin/mls-int-20261113`; `.git` is outside the sandbox so `git diff` is not runnable inside this session).
+
+## EDGE-CASES
+
+- CoS third fix (`8931edbe`): covered by **EC-68** and **EC-71** (re-aiming `check-view-pill.ts` [10 lines], `check-save-model.ts` [17 lines], and `check-band-settings.ts:106` [2 lines] after removing the version chip).
+- Draft rows for `cooks\EDGE-CASES.md` / `reports\EDGE-CASES-rows-p3-version-pill.md` (outside this worktree's sandbox; runner copies in):
+  - `| EC-74 | A new menu button showed a text word ("More") instead of an icon and opened a 1-item menu (Delete only) when one untimed version was in use, violating Groovist rules 1 and 10, while its `.song-line > .menu-anchor { flex: none }` rule in `teach.css` was silently overridden by the same selector in `styles.css` loaded later. | PR #163 deep verify 2026-12-02 at `8931edbe` (standards P1 x2, P2 layout-width). Fixed on `cook/stretch-fix-24e4c4a0`: icon-only `<VersionMoreIcon />`, structural `hasMore = showList || (showActions && Boolean(version.plan))` with standalone 48x48 `<TrashIcon />` Delete button, and `.shell-header .song-line > .menu-anchor { flex: none }`. | `check:version-pill` P1, P10, P17, P18, P19 (all red at `8931edbe`, green after). | Any menu button added to a header bar: make "more" icon-only (distinct from song dots), structurally gate `<Menu>` to >= 2 items with a direct icon button for a single action, and verify computed flex/layout styles in Chrome when component CSS loads before `styles.css`. |`
+  - `| EC-75 | A one-cook scope guard (`G2` pinning `src/App.tsx` against a base ref / SHA-256) was left in a permanent suite check, and contrast helpers (`parseColor`, `luminance`, `contrastRatio`) were copied from `check-view-pill.ts` into `check-version-pill.ts`. | PR #163 deep verify 2026-12-02 at `8931edbe` (spec P2, standards P2 x2). Fixed on `cook/stretch-fix-24e4c4a0`: deleted `G2` / `APP_SHA256` (prove untouched files in the report instead) and moved contrast helpers to `scripts/contrast.ts`. | `check:version-pill` G3 (red with 2 files at `8931edbe`, green with `["contrast.ts"]` after) and `check:view-pill` exit=0. | Any new check script: never put a one-PR diff/hash freeze in the permanent suite, and extract shared script helpers into a module under `scripts/` guarded by a single-home check. |`
+
+---
+
+# Earlier: self-fix pass 1 of 2 (kept as written)
+
+# REPORT: p3-version-pill, self-fix pass 1 of 2 for the self-check at 0789186 (P2 fixed, three P1 rulings still needed)
+
+Run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307, sessions 0 to 3. Tests 70fedd1, fix ed1a20d,
+proof 59eb74f, 83f0382, paperwork 3073198, e266615 and the session 3 paperwork commit after it. Logs are in that run's tool-logs/. Nothing is pushed. The proof
+is the top block of FIX-PROOF.txt.
+
+GOAL: fix each finding of the self-check at 0789186. Write the case first, show it fail, then show it pass.
+
+| Finding | What happened | Proof |
+|---|---|---|
+| P2 state-machine `src/song-version.ts:309` | FIXED in ed1a20d. `findVersion` matches the exact bytes first. Failing that, it takes the same bytes under the merge's rename form `<name> · <label>[ n]`, the last such entry | Red at 70fedd1: `q: [vp-before] exit=1` (285 misses of 1000), `q: [backup-before] exit=1` (got "Spare on phone B"). Green at ed1a20d: `q: [vp-after3] exit=0` (5000 merges, 1082 renamed, 0 misses), `q: [backup-after] exit=0`, rerun in session 2 as `q: [fix1-backup] exit=0` |
+| P1 check:view-pill | Not edited (brief line 81, [lesson:weakened-check]). Waits on a ruling | `q: [fix1-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version" |
+| P1 check:save-model | Not edited. Waits on a ruling | `q: [fix1-save-model] exit=1`, 10 FAIL lines, "no the version chip to tap" |
+| P1 check:band-settings:106 | Not edited. Waits on a ruling | `q: [fix1-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" |
+| P3 EC rows | EC-72's Test column now says the old rename case passed by luck. EC-73 is added for this P2. Both are in `reports\EDGE-CASES-rows-p3-version-pill.md`. `cooks\EDGE-CASES.md` is outside the write jail, so the runner copies EC-65 to EC-73 in | |
+| P3 JSON.stringify on every render | Fixed in ed1a20d. `mine` calls `findVersion` only when no version is in use | |
+| P3 fcc3317 holds six check edits | The agy harness made that commit. History is not rewritten | |
+| P3 `src/controls.tsx:91`, shard 2 "never reported", ux-sheet-controls-save on Windows | Pre-existing, outside this diff, untouched | |
+
+## P2, the re-find after a merge rename
+
+- Cause. The visit remembers the stored version last in use and found it again only by its exact bytes. When phone B's
+  version shares a name with a different server version, `combineVersions` (src/backup.ts:51) stores B's copy as
+  "<name> · <phone>". The name is part of the bytes, so the lookup missed and My version fell back to the newest version.
+- Fix. `findVersion(versions, wanted)` is exported, so the check runs the hook's real rule. A phone label never holds
+  " · ", so a name renamed twice is not taken.
+- Not done. The fix does not carry the version through the merge's `at` map. That needs src/backup.ts or a new stored
+  field, and the brief forbids both (lines 11 and 105).
+- Known limit, measured. Phone B may already hold a second version with the very same bytes under another rename form
+  (from an earlier merge). Then the rule may pick that twin. The bytes are the same, so the sheet plays the same. But More
+  ticks the twin's name, and a later Rename, Delete or Save-over lands on the twin. P16 counts these (6 of 5000 at the
+  committed seed, 0 to 6 per seed over 50 seeds). Any pick with other bytes still fails P16.
+- Cases in 70fedd1 (written before the fix, red there). check:version-pill P16 is pure (no Chrome). It bundles
+  song-version.ts and backup.ts with esbuild and adds `export { combineVersions }` in memory only. 70fedd1 holds the happy
+  case (the review's smallest miss finds "Scratch · Phone"), four failure cases (the same name with other bytes, a renamed
+  name with other bytes, a null wanted value and an empty list each give -1), and a 1000-merge seeded loop. In that loop a
+  test model of the merge must equal the real bytes, and at least 100 merges must rename B's version. check:backup gains a
+  Chrome case in which B's renamed version is not the newest. Red there: `vp-before` (285 misses, and the happy case
+  "is undefined"), `backup-before` (got "Spare on phone B").
+- Cases added in ed1a20d, with the fix. The twin case (B's Scratch renamed beside a renamed twin must give
+  "Scratch · Phone 2"), the loop raised to 5000 merges with iPad names in the pool, the rename floor raised to 500, and a
+  twin counter. These came after the first red, so they are shown red on the old rule by `vp-oldrule` (the final P16 on
+  the old rule: 1082 misses, the happy case "is undefined") and by the two mutants below.
+- Mutants on the final P16. First match instead of last gives `q: [vp-mutant-first] exit=1` (24 misses). Allowing twice-renamed names gives
+  `q: [vp-mutant-nested] exit=1`. The final P16 on the old rule gives `q: [vp-oldrule] exit=1` (1082 misses). 50 seeds of the
+  committed body give `q: [probe-seeds-final] exit=0`, bad 0.
+
+## Named checks at ed1a20d (dist built from ed1a20d, run one at a time, `fix1-*` tool-logs)
+
+| Check | Exit | Note |
+|---|---|---|
+| version-pill (x3), portable, one-copy, save-on-exit, teach, teach-screen, bar, learned, heard, ux-theme-sweep, ux-theme-tokens, ux-gig-view, ux-collapse-everywhere, phone-layout, screens, song-start, send-song, chords | 0 | |
+| backup | 0 | `q: [fix1-backup] exit=0` (session 2, at 3073198, same src as ed1a20d, "check:backup passed"). This box has no flock, so it ran with no other check of mine beside it |
+| view-pill | 1 | P1, V9 and V12, the same lines as runs 073305 and 085559 |
+| save-model | 1 | P1, 10 FAIL lines, the version chip |
+| band-settings | 1 | P1, line 106 |
+| ux-sheet-controls-save | 1 | Windows only. spawnSync ENOENT on `node_modules\.bin\tsc` before any case. Green on Linux shard 3 |
+| build (after NAMED-DONE, at 83f0382, same src) | 0 | `q: [fix1-build] exit=0` |
+| version-pill (session 3, at e266615, same src) | 0 | `q: [fix3-version-pill] exit=0` (tool-log 20261202-102708-120157), P16 "5000 merges, 1082 renamed B's version, 6 found B's own same-bytes twin, 0 misses". The session 2 background run `fix2-version-pill` printed the same lines, but its exit code went only to a console that was lost, so I reran it |
+
+I read every red's FAIL lines. Each matches the cause named above, so none needed the one rerun that separates a flake
+from a regression (CLAUDE.md rule 5).
+
+## The three P1s
+
+No ruling was found at 10:25. Paths searched:
+- The worktree QUESTIONS.md and `cooks\My-Lead-Sheet\QUESTIONS.md`. Neither has a p3-version-pill ANSWERED line. The one
+  hit, worktree :59, says no entry is ANSWERED.
+- `state\NEEDS-TERRY.md` (last written 01:15).
+- `state\brief-p3-version-pill-corrective.md` (08:55) and `-escalate.md` (07:17). Their re-aim table (:72-79) names six
+  other checks. The babysitter retry at corrective :188-194 names check:view-pill as failing but grants no re-aim, and
+  :143 still bars any check edit outside the table.
+- `briefs\`. BRIEF-p3-version-pill.md differs from .bak-core3neon only by the writer and review lock section.
+  The self-fix-1/2 and self-pr-0/1/2 briefs hold no ruling. Their ANSWERED hits are findings text that says none exists.
+- `referee\`, which holds lease and owner state only.
+- Session 3 recheck at 10:28. NEEDS-TERRY.md is still dated 01:15. The only state/, briefs/ and referee/ files newer than
+  10:20 are heartbeat, scheduler and guard state, `pathjail-blocks.log` and `wake-gate-report.md`, which has no
+  p3-version-pill hit. Neither QUESTIONS.md has a p3-version-pill ANSWERED line.
+- Path jail. Session 2 had one read-only Bash call blocked (`cd C:\Users\guard\cooks`, then `find | xargs grep`). It was not
+  retried in Bash. The same search was redone with the Grep tool.
+
+The three checks are unedited. The patches `reports\p3-version-pill-reaim-view-pill.patch`,
+`-save-model.patch` and `-band-settings.patch` still pass `git apply --check` at 83f0382. A yes on each one turns it green
+(earlier probes: exit=0 on a temp copy for each).
 
 ## Lessons (cook lessons from the brief)
-- cap-after-build: the fix was committed (a788ae8) before the proof paperwork.
-- state-machine, stale-ui, hit-target, data-shape: these don't apply. The diff touches only check scripts and has no product state, screen or stored shape.
-- neon-cleanup: this is not a cleanup cook, so it doesn't apply.
 
-## Principles
-I read no principle leaf skill this session, so I cite none. The approach was the smallest change: windows put back at the read sites, plus one guard widening in the PR's own check.
+- [lesson:weakened-check]. No assertion was removed, skipped, loosened or re-timed. The check:backup diff is +8/-2. The two
+  `-` lines are the helper's signature and its `setItem` line, which gain `laterB = []`, so the older calls send the same
+  list. check:version-pill only rewords its banner and its done line ("P1-P15" to "P1-P16"). The three P1 checks are unedited.
+- [lesson:paperwork]. EC-72 is corrected and EC-73 is added in the reports rows file. FIX-PROOF quotes a q exit line for
+  every claim, the build included.
+- [lesson:cap-after-build]. The fix was committed (ed1a20d) before the long named run, and the HANDOFF was written at 9:53.
+- [lesson:state-machine]. P16 drives the merge transition with random phone and server lists. It also covers the bad paths:
+  a second rename, a same-name with other bytes, an empty list, and no remembered version.
+- [lesson:test-pair]. The happy case and four failure cases were in 70fedd1, before the fix, and the happy case was red
+  there (`vp-before`). The twin case came with the fix in ed1a20d and is red on the old rule (`vp-oldrule`) and on the
+  nested mutant (`vp-mutant-nested`).
+- Inherited q labels. q prints the exit line to the console, not the log, so the logs back up those exits by their lines.
+  The red labels (vp-before, backup-before, vp-oldrule, vp-mutant-first, vp-mutant-nested) each hold one FAIL line. The
+  green labels (vp-after3, backup-after) hold none. probe-seeds-final ends "seeds 50 bad 0". All eight are in this run's
+  tool-logs.
 
-# REPORT: PR 154 deep fix, dead metronome CSS (standards P2)
+## Principles applied
+
+- Prove It Works. P16 runs the real `combineVersions` source, not a copy, and the loop asserts its test model equals the real
+  bytes. The build is quoted with its own q line rather than "it compiles".
+- Laziness Protocol. The rename match stays in one exported `findVersion` that both the hook and P16 call. It adds no stored
+  field and no backup.ts change. It skips the `at`-map carry, which the brief forbids.
+- Prove It Works, session 3 (leaf read again this session). The background `fix2-version-pill` log looked green, but its exit
+  code was never printed, so I reran it in the foreground and quote `fix3-version-pill exit=0`. Checking EC-73's numbers
+  against the logs found that it credited 70fedd1 with 1082 misses. That number came from `vp-oldrule`. 70fedd1 had 285 of
+  1000 (`vp-before`). The row is corrected.
+
+# Earlier passes (kept as written)
+
+# REPORT: p3-version-pill, self-fix pass 2 of 2 (P2 fixed, three P1 rulings still needed)
+
+The cook report of record is `C:\Users\guard\cooks\reports\REPORT-p3-version-pill.md`. The proof is the top block of
+FIX-PROOF.txt. The questions are the top entry of QUESTIONS.md.
+
+GOAL: fix each finding of the self-check at 21355b9, case first, fail before, pass after.
+
+| Finding | What happened | Proof |
+|---|---|---|
+| P2 stale-ui `src/song-version.ts:307` | FIXED in b79eae5. `lastVersion` holds the stored version and is found again by the merge's own identity. I picked ruling (b) without waiting (QUESTIONS.md). | Two new check:backup cases. Red on the old src (`q: [backup-before-fix] exit=1`, and again this session `q: [s1-before-backup] exit=1`, "check:backup failed (2)"). Green at HEAD (`q: [head-backup] exit=0`) |
+| P1 check:view-pill | Not edited (brief line 81). Waits on a ruling | `p1-view-pill` at b79eae5: V9 and V12 FAIL, the same as run 073305 |
+| P1 check:save-model | Not edited. Waits on a ruling | `p1-save-model` at b79eae5: 10 FAIL lines, "no the version chip to tap" |
+| P1 check:band-settings:106 | Not edited. Waits on a ruling | `p1-band-settings` at b79eae5: thrown at :106, "the private version on Sam's sheet" |
+| P3 EC rows | EC-72 now names the two check:backup cases, in FIX-PROOF.txt and `reports\EDGE-CASES-rows-p3-version-pill.md`. The runner copies EC-65 to EC-72 into `cooks\EDGE-CASES.md` (outside the jail) | |
+| P3 `src/controls.tsx:91` | Pre-existing. The brief forbids the edit, so it is untouched | |
+
+Checks at HEAD b79eae5 (session 1, logs in the tool-logs of run self-fix2_20261202-080704): `q: [head-build] exit=0`,
+`q: [head-backup] exit=0`, `q: [head-version-pill] exit=0`, `q: [head-one-copy] exit=0`, `q: [head-portable] exit=0`.
+No flock on this Windows box, so check:backup ran with no other check of mine beside it.
+
+# Earlier: self-fix pass 1 of 2 (stopped, waiting on three rulings)
+
+The full cook report is `C:\Users\guard\cooks\reports\REPORT-p3-version-pill.md`. The ruling questions are at the top of QUESTIONS.md.
+
+GOAL: get check:view-pill, check:save-model and check:band-settings green without weakening a check.
+
+STATE (resume session 2, 2026-12-02 8:02 AM ET): not done. No ruling names these three checks for this cook. I searched the
+escalate brief, `state/`, `briefs/`, queue.json, STATUS.md, DECISIONS.md and the ANSWERED lines in QUESTIONS.md. The re-aim
+rulings for view-pill V5 and save-model in QUESTIONS.md and `state/` belong to p3-save-on-exit. Brief lines 81 and 143 and
+[lesson:weakened-check] forbid editing a check outside the brief's table, so src and `scripts/` are unchanged since 29be00a.
+
+| Check | Reran at 7458305 | Patch waiting for a yes |
+|---|---|---|
+| view-pill | `q: [s2-repro-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip", FAIL V12 "got \"My version\"" | `reports\p3-version-pill-reaim-view-pill.patch` |
+| save-model | `q: [s2-repro-save-model] exit=1`, 12908 states, "no the version chip to tap" | `reports\p3-version-pill-reaim-save-model.patch` |
+| band-settings | `q: [s2-repro-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" (line 106) | `reports\p3-version-pill-reaim-band-settings.patch` |
+
+All three patches pass `git apply --check` at this head. Each ran green as a temp copy in session 1 (probe-view-pill,
+probe-band-settings, probe-save-model logs). Nits: EC-65 to EC-72 sit in `reports\EDGE-CASES-rows-p3-version-pill.md` for the runner
+to copy, because the path jail blocks `cooks\EDGE-CASES.md`. The `lastVersion` index rule waits on ruling (a), (b) or (c).
+`src/controls.tsx:91` is pre-existing, and the brief forbids editing that file.
+
+# Earlier: PR 154 deep fix, dead metronome CSS (standards P2)
 
 ## HANDOFF
 GOAL: Clear the one standards FAIL on PR #154 at 22e3ae6. The finding is dead CSS left in src/styles.css after the metronome pad JSX was deleted. A check case fails before the fix and passes after.

@@ -41,7 +41,7 @@ interface Asked {
   keeper: Who | undefined;
   selected: number | null;
   refused: boolean;
-  pick?: { index: number | null };
+  pick?: { index: number | null; mine?: boolean };
 }
 interface State {
   /** The mark on disk, and the one the open app read and keeps. */
@@ -186,7 +186,8 @@ function next(from: State): [Move, State][] {
         moves.push([
           `pick ${index ?? "default"}`,
           (s) => {
-            if (changed(s)) s.question = { s: s.held!, keeper: s.keeper, selected: s.selected, refused: false, pick: { index } };
+            if (index === s.selected) return;
+            if (changed(s)) s.question = { s: s.held!, keeper: s.keeper, selected: s.selected, refused: false, pick: { index, mine: index !== null && s.versions.length < 2 } };
             else pickNow(s, index);
           },
         ]);
@@ -208,7 +209,7 @@ function next(from: State): [Move, State][] {
           s.selected = at;
         }
         writeDraft(s, question.keeper, null);
-        answered(s, question);
+        answered(s, question.pick?.mine ? { ...question, pick: { index: s.selected } } : question);
       },
     ]);
     moves.push([
@@ -506,11 +507,13 @@ async function play(move: Move) {
   if (move === "save" || move === "don't save") return tap(named(questionBox()?.elements ?? [], move === "save" ? "Save" : "Don't save"), `${move} in the question`);
   if (move === "later") return tap(elements().find((el) => el.getAttribute("class") === "version-exit-backdrop"), "the dimmed page around the question");
   if (move.startsWith("pick ")) {
-    const chip = line().find((el) => el.nodeName === "BUTTON" && (el.getAttribute("class") ?? "").includes("version-chip"));
-    await tap(chip, "the version chip");
+    const part = (name: string) => line().find((el) => el.getAttribute("role") === "radio" && el.textContent.trim() === name);
+    if (move === "pick default") return tap(part("Original"), "the pill's Original");
+    if (real.loadScrollVersions(REF).versions.length < 2) return tap(part("My version"), "the pill's My version");
+    const more = line().find((el) => el.nodeName === "BUTTON" && (el.getAttribute("class") ?? "").includes("version-more"));
+    await tap(more, "the version More");
     const choices = elements().filter((el) => el.getAttribute("role") === "menuitemradio");
-    const at = move === "pick default" ? choices.length - 1 : Number(move.slice(5));
-    return tap(choices[at], move);
+    return tap(choices[Number(move.slice(5))], move);
   }
   if (move === "me answers A") return answer("A");
   if (move === "me answers 401") return answer("401");

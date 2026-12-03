@@ -91,11 +91,15 @@ try {
   await settle();
   await site.evaluate(`location.hash = "#/song/10"`);
   await settle();
-  const versionChip = await box(".shell-header .song-line .version-chip");
-  check(!!versionChip && versionChip.h >= 48 && versionChip.x >= 0 && versionChip.x + versionChip.w <= 390, `the version chip in the header is a 48px touch target on the phone (${JSON.stringify(versionChip)})`);
-  check(await click("My version ▾"), "the version chip's list");
+  const versionPill = await box(".shell-header .song-line .version-pill");
+  const versionMore = await box(".shell-header .song-line .version-more");
+  check(
+    !!versionPill && versionPill.h >= 48 && versionPill.x >= 0 && versionPill.x + versionPill.w <= 390 && !!versionMore && versionMore.h >= 48 && versionMore.x >= 0 && versionMore.x + versionMore.w <= 390,
+    `the version pill and More in the header are 48px touch targets on the phone (${JSON.stringify({ versionPill, versionMore })})`,
+  );
+  check(await tapLabel("More version options"), "More opens");
   await settle();
-  check(await click("Edit tempo…"), "Edit tempo opens");
+  check(await click("Edit tempo"), "Edit tempo opens");
   await settle();
   const opening = await site.evaluate<string>(`document.querySelector("[role=dialog] input[aria-label='Opening BPM']")?.value ?? ""`);
   check(opening === "117", `the sheet shows the take's opening BPM (${opening})`);

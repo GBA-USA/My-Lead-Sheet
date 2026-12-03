@@ -103,7 +103,7 @@ async function appChecks() {
     await site.send("Page.reload");
     await app.library();
     await site.evaluate(`location.hash = "#/song/${firstSong}"`);
-    await app.until(`document.body.textContent.includes(${JSON.stringify(PRIVATE_NAME)})`, "the private version on Sam's sheet");
+    await app.until(`document.querySelector(".song-line .version-pill [role=radio][aria-checked=true]")?.textContent.trim() === "My version"`, "the private version on Sam's sheet");
     await site.evaluate(`location.hash = "#/songs"`);
     await app.library();
     pass("Sam's phone holds a private timing version the app loads");

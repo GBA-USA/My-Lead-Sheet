@@ -489,7 +489,7 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
   await page.type("Your @name", handle);
   await page.type("Password", password);
   await page.click("Sign in", `document.querySelector(".account-sheet")`);
-  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "signed in account", 15000);
+  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "signed in account");
   await page.click("✕");
   await page.closeMenu();
 }

@@ -1,3 +1,291 @@
+# p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): three check re-aims (ANSWERED 2026-12-02 by CoS)
+
+**ANSWERED 2026-12-02 by CoS (RESOLVED by CoS). Source: `reports\p3vp-pr.ps1:3` (file written 11:16 AM ET; the 11:40 AM ET time is the one that line quotes).** YES to all three re-aim patches, applied in commit `8931edbe` (CoS third fix):
+1. `scripts/check-view-pill.ts` (10 lines, +4/-6): V9 seeds two versions (`Acoustic`, `Electric`) and clicks `.shell-header button.version-more`; V12 scopes its selector to `.notes-switch`.
+2. `scripts/check-save-model.ts` (17 lines, +10/-7): driver re-aimed off the removed chip onto the pill and `.version-more`, plus the two model rules (re-picking the checked choice is inert; `My version` resolves after Save).
+3. `scripts/check-band-settings.ts:106` (2 lines, +1/-1): waits for `.song-line .version-pill [role=radio][aria-checked=true]` reading `"My version"` instead of the stored name in body text; all privacy assertions unchanged.
+Reason: brief P1, P7 and P13 remove the old version chip, its `Default (even pace)` row, and the stored version name on the sheet; each re-aim keeps equal assertion strength. Covered by EC-68 and EC-71.
+
+The three questions this pass asked, all ANSWERED YES by the CoS ruling above (applied in `8931edbe`):
+
+1. check:view-pill V9 and V12. Apply `reports\p3-version-pill-reaim-view-pill.patch`? ANSWERED: yes
+2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? ANSWERED: yes
+3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? ANSWERED: yes
+
+**ANSWERED 2026-12-02 2:14 PM ET by CoS: NO for this PR. src/styles.css stays untouched here (brief do-not-touch); the dead rules at styles.css:435-461 go to a follow-up cleanup cook, logged in cooks\STATUS.md (2026-12-02 3:00 PM ET). Was: OPEN (deep fix 2026-12-02, needs an owner ruling): dead `.version-chip` / `.chip-name` rules in `src/styles.css:435-461`.**
+The pill removed their only users. The brief lists `src/styles.css` as do-not-touch, so this cook left them. Delete the three rule
+blocks in a follow-up cleanup cook, or rule that this cook may touch styles.css? yes / no
+
+New facts. All three patches still pass `git apply --check` at 47198b8. Rerun on this head: fix2-view-pill, fix2-save-model and fix2-band-settings each exit=1, the same lines as at ed1a20d (V9 and V12; 10 FAIL over 12908 states; the private version on Sam's sheet). No ruling found
+at 10:40 in this file, `My-Lead-Sheet\QUESTIONS.md`, `state\NEEDS-TERRY.md` (still dated 01:15, no p3-version-pill question),
+`referee\` or `briefs\` (newest: this pass's own brief, 10:35). `cooks\state` is outside this cook's write jail, so the
+question cannot be put in NEEDS-TERRY.md from here. The runner must carry it.
+
+# p3-version-pill: 2026-12-02 (self-fix pass 1 of 2, run s2_20261202-093307): P2 fixed, the same three rulings still needed
+
+The P2 (re-find after a merge rename) is fixed in ed1a20d. It has nothing to ask. The three questions below still stand,
+unchanged.
+
+1. check:view-pill V9 and V12. Apply `reports\p3-version-pill-reaim-view-pill.patch`? yes / no
+2. check:save-model (two model rules re-aimed off the removed chip). Apply `reports\p3-version-pill-reaim-save-model.patch`? yes / no
+3. check:band-settings:106 (wait for the pill's checked "My version" radio, not the name in body text). Apply `reports\p3-version-pill-reaim-band-settings.patch`? yes / no
+
+New facts. All three patches pass `git apply --check` at 83f0382. Each check is still red at ed1a20d with the same lines
+(`fix1-view-pill`, `fix1-save-model`, `fix1-band-settings`, each exit=1). The rest of the brief's named checks are
+exit=0, except ux-sheet-controls-save, which is red on Windows only (tsc spawn ENOENT). check:backup is exit=0
+(`fix1-backup`, session 2). At 10:25, and again at 10:28, no ruling was found in: this file, `My-Lead-Sheet\QUESTIONS.md`,
+`state\NEEDS-TERRY.md` (last written 01:15), `state\brief-p3-version-pill-corrective.md` and `-escalate.md` (the re-aim
+table names six other checks, and the babysitter retry names check:view-pill as failing but grants no re-aim),
+`briefs\` (the main brief vs .bak-core3neon, self-fix-1/2, self-pr-0/1/2) and `referee\` (lease state only).
+
+# p3-version-pill: 2026-12-02 (corrective retry 2 of 2, run s2_20261202-085559): stopped, check:view-pill still needs a ruling
+
+The corrective names only `check:view-pill` and says to fix it. No src change inside the brief can turn it green, and
+`scripts/check-view-pill.ts` is not in the brief's existing-check table, so it is not edited. The corrective names the
+failing check, not that file as editable, and it says to stop and say why if a small focused fix is not possible.
+
+- **V9** waits for `.shell-header button.version-chip` and wants at least 3 menu rows on song 701 with one untimed version.
+  The brief removes the chip (P1). With one version in use, More holds only Delete (P6: Rename needs two or more versions,
+  Edit tempo needs a timing). Only an edit to the check gets past this.
+- **V12** reads the first `[role=radiogroup]` in the folded bar. That is now the version pill, which `src/App.tsx:313`
+  mounts before `.controls`. G2 forbids changing App.tsx.
+
+New facts since the entry below:
+- Head 210dced: `git diff --stat b79eae5 HEAD -- src scripts package.json` is empty.
+- `q: [repro-view-pill] exit=1` (tool-log `20261202-085936-819-20696-95267-repro-view-pill.log`) shows the same FAIL V9 and V12 lines.
+- `q: [build] exit=0`, `q: [version-pill] exit=0` ("P1-P15 and G1-G2 passed"), `q: [portable] exit=0`.
+- Deep verify run 46892035571 also has `check:band-settings` and `check:save-model` red, plus 19 shard 2 checks that "never
+  reported". The failed-job log gives no cause for the shard 2 stop.
+- I found no ruling in `state/` (newest relevant file: the corrective brief itself), in `referee/`, or in an ANSWERED line in this file.
+- `origin/cook/settle-checks` and `origin/cook/settle-checks-rest` do not touch the three checks.
+- The brief's full check list, run once at 210dced on this laptop: 17 exit=0 (save-on-exit, teach, teach-screen, bar,
+  learned, heard, ux-theme-sweep, ux-theme-tokens, ux-gig-view, ux-collapse-everywhere, phone-layout, screens,
+  song-start, send-song, chords, one-copy, backup alone). view-pill exit=1 (V9, V12). ux-sheet-controls-save exit=1
+  on Windows only, because spawnSync ENOENT on `node_modules\.bin\tsc` stops it before any case runs. Deep verify run
+  46892035571 shard 3 reports it `0 94s` on Linux.
+
+Ruling still needed: apply `C:\Users\guard\cooks\reports\p3-version-pill-reaim-view-pill.patch`, yes or no. It
+re-seeds V9 with two versions, aims V9 at `button.version-more`, and aims V12 at `.notes-switch`. `git apply --check`
+still accepts it at 210dced. The band-settings and save-model patches beside it are unchanged.
+
+# p3-version-pill: 2026-12-02 (self-fix pass 2 of 2): `lastVersion` ruled (b) by the cook, three P1 rulings still needed
+
+**`lastVersion` (P2, `src/song-version.ts:307`): the cook picked (b) without waiting, at b79eae5.** The self-check
+reproduced the bug by hand (phone B taps My version after a sync and gets phone A's "Learned on iPad"). Choosing (a)
+keeps the bug. Choosing (c) loses the memory on every backup pull and song save. A version has no id, and the brief
+forbids a new stored field. So `Visit.lastVersion` now holds the version as stored, and `mine` finds it again with
+`JSON.stringify`, the same identity `combineVersions` (`src/backup.ts:46`) uses to merge. If there is no match, it
+falls back to the newest version. CLAUDE.md rule 5 and the obsolete "same song by content" pattern are about sharing
+and privacy between players. This is one phone re-finding a version in one song's own list, by the identity the merge
+already defines. It is reversible. To overrule it, revert the `src/song-version.ts` half of b79eae5. The two
+check:backup cases would then go red, and they show what (a) costs.
+
+**Still needed: the three P1 rulings below (apply each re-aim patch, yes or no).** I searched again at 8:20 AM ET.
+`state/NEEDS-TERRY.md` was last written at 01:15 and `state/brief-p3-version-pill-escalate.md` at 07:17. No
+p3-version-pill entry in this file is ANSWERED. Reproduced at b79eae5, whose only src change is the `lastVersion` fix
+(tool-logs of run self-fix2_20261202-080704):
+
+| Check | Log | Result at b79eae5 |
+|---|---|---|
+| view-pill | `20261202-081625-117092-p1-view-pill.log` | 2 failed: FAIL V9 "timed out waiting for version chip at .../#/song/701", FAIL V12 "got \"My version\"" |
+| save-model | `20261202-081717-117137-p1-save-model.log` | 10 FAIL lines (12908 states), every move line "no the version chip to tap" |
+| band-settings | `20261202-081931-117168-p1-band-settings.log` | "timed out waiting for the private version on Sam's sheet at .../#/song/1", thrown at check-band-settings.ts:106 |
+
+These are the same FAIL lines as run 073305, so the `lastVersion` fix did not change them. None of the three checks
+is edited (brief line 81). The patches in `C:\Users\guard\cooks\reports\p3-version-pill-reaim-*.patch` are unchanged.
+
+# p3-version-pill: 2026-12-02 (self-fix pass 1, fresh session 1): no new ruling, the entry below stands
+
+I searched again after the handoff and found no ruling in `referee/`, `state/brief-p3-version-pill-escalate.md`,
+`STATUS.md`, `queue.json` or this file. `git diff --stat 29be00a HEAD -- src scripts package.json` is empty, so the
+07:35 to 07:40 repro and probe logs of run 073305 still hold. All three patches still pass `git apply --check` at HEAD.
+
+No src change turns the three checks green without gaming them. V9 and save-model:509 tap `button.version-chip`, which
+the brief removes. band-settings:106 wants the stored name in the page text, which P7 takes off the pill. Putting
+`version-chip` on More would satisfy the selector and nothing else.
+
+A third option for `lastVersion`: (c) forget it when `storageGeneration()` moves. The hook can see that number.
+I did not build (c) because it does not fix the finding. Every backup pull and song save moves the number, so the
+player's last version would be lost on unrelated syncs. After a reorder it also falls back to the newest version,
+which can be a different wrong pick. Ruling needed: (a), (b) or (c).
+
+# p3-version-pill: 2026-12-02 (self-fix pass 1 of 2, s2 run 073305): still no ruling, three patches ready to apply
+
+The fix brief says to fix the code. Brief line 81 says not to edit a red check outside the table, and each P1 says "after
+a ruling". I searched the briefs, `state/`, `reports/`, DECISIONS.md and this file's ANSWERED lines and found no ruling
+that names the three checks. None of the three checks is edited, and no src changed.
+
+Reproduced at HEAD 29be00a (tool-logs of run 073305):
+
+| Check | Result at HEAD |
+|---|---|
+| view-pill | `q: [repro-view-pill] exit=1`, FAIL V9 "timed out waiting for version chip at .../#/song/701", FAIL V12 "got \"My version\"" |
+| save-model | `q: [repro-save-model] exit=1`, 10 FAIL lines, 9 of them "no the version chip to tap" |
+| band-settings | `q: [repro-band-settings] exit=1`, "timed out waiting for the private version on Sam's sheet" (line 106) |
+
+Each re-aim is now a patch that `git apply --check` accepts at HEAD. Each was run as a temp copy at HEAD, and the copy
+was deleted after its run:
+
+| Patch (in `C:\Users\guard\cooks\reports`) | Lines | Temp copy at HEAD |
+|---|---|---|
+| `p3-version-pill-reaim-view-pill.patch` (probe 4) | +4/-6 | `q: [probe-view-pill] exit=0`, V1 to V15 ok, "all passed" |
+| `p3-version-pill-reaim-band-settings.patch` (line 106) | +1/-1 | `q: [probe-band-settings] exit=0`, 6 ok lines, the privacy case included |
+| `p3-version-pill-reaim-save-model.patch` (probe C) | +10/-7 | `q: [probe-save-model] exit=0`, "10094 states, 45761 transitions", the same as the earlier probe C |
+
+Ruling needed: apply each patch, yes or no. With a yes, the next cook runs `git apply <patch>` and the full suite.
+
+The `lastVersion` nit (P3, `src/song-version.ts:307`) can happen. `combineVersions` (`src/backup.ts:46`) puts the
+server's versions ahead of the phone's, and the restore calls `storageChanged`, which reloads the visit's versions. A
+`lastVersion` of 0 would then point at the server's first version, not the one the player last used. Stored
+`selected` is also an index, but the merge remaps it (`at[theirs.selected]`). `lastVersion` lives only in memory, so the
+merge cannot remap it. A stored version has no id (`StoredVersion`, `src/storage.ts:954`), and the brief forbids a new
+stored field. The only fix left is to match the remembered version by its JSON, as the merge itself does at
+`src/backup.ts:48`. CLAUDE.md's obsolete-patterns list rules out content matching, so I have not made that change.
+Ruling needed: (a) keep the index (the guard falls back to the newest version), or (b) match by stored JSON as the merge does.
+
+The `src/controls.tsx:91` arrow-key focus nit is pre-existing in the shared `SegmentedPill`, and the brief rejects
+editing src/controls.tsx (REPORT, REJECTED). It is left for its owner.
+
+# p3-version-pill: 2026-12-02 (escalated S2, Claude Opus with a Fable advisor): still stopped, the same three rulings
+
+I found no ruling that names `scripts/check-view-pill.ts`, `scripts/check-save-model.ts` or `scripts/check-band-settings.ts`
+as editable. I searched the brief, its self-fix and self-pr briefs, DECISIONS-plan3.md, DECISIONS.md and this run's brief.
+None of the three is edited. At HEAD e2266a1, build, check:version-pill (three runs), check:portable and check:one-copy
+each print `exit=0`. The three re-aims below (band-settings:106, view-pill probe 4, save-model probe C) are still the
+recommended edits. Once they are ruled, a cook can apply them as named edits and run the full suite.
+
+# p3-version-pill: 2026-12-02 (escalated S0, Claude Opus): stopped, three checks outside the brief's table need a ruling
+
+The Deep verify failed on `check:band-settings`, `check:view-pill` and `check:save-model`. None of the three is in the
+brief's existing-check table. The brief says "do not edit it: write the case name and the reason in QUESTIONS.md, commit,
+and stop", so this pass has edited none of them. No product change inside the brief can turn them green: each one needs
+the old chip, its `Default (even pace)` row, or the version's name printed on the sheet. P1, P7 and P13 forbid all three.
+
+**check:band-settings (new, not in the entries below).** It is not a load flake. Case "Sam's phone holds a private timing
+version the app loads" (`scripts/check-band-settings.ts:106`) waits for `document.body.textContent` to include the stored
+version name `Sam private take 7F3A`. The old chip printed that name. The pill reads `My version` (P7). With one version,
+More lists no names (brief: names "when there are two or more"), so the name never shows.
+
+| Run (tool-logs of run p3-version-pill_20261202-070802) | Result |
+|---|---|
+| HEAD c62f71d src | `q: [band-settings-head] exit=1`, "timed out waiting for the private version on Sam's sheet" |
+| HEAD, the one logged rerun | `q: [band-settings-rerun] exit=1`, the same line 106 |
+| base origin/mls-int-20261113 src (restored after, tree clean) | `q: [band-settings-base] exit=0`, 6 ok lines |
+| Probe: a temp copy, `scripts/check-band-settings-probe.ts`, deleted after its run | `q: [band-settings-probe] exit=0`, 6 ok lines |
+
+The probe's only change is at line 106. The wait becomes
+`document.querySelector(".song-line .version-pill [role=radio][aria-checked=true]")?.textContent.trim() === "My version"`.
+That still proves the app loaded the stored version: the pill draws only for a song with a version, and `My version`
+is chosen only when the stored `selected` points at it. The privacy assertions (the pack, the socket, the 35 sends) are
+unchanged and green.
+
+**check:view-pill and check:save-model.** Still red at HEAD, exactly as the two entries below say:
+`q: [view-pill-head] exit=1` (FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version") and
+`q: [save-model-head] exit=1` (10 FAIL lines, 9 of them "no the version chip to tap").
+
+Ruling needed, one for each check:
+- band-settings: the line 106 re-aim above. Recommended.
+- view-pill: probe 4 below. Recommended.
+- save-model: probe C below. Recommended, but it changes two model rules, not only the driver.
+
+check:version-pill, the build and check:portable are green at HEAD (`exit=0` each, same run). Once the three re-aims are
+ruled, the next cook can apply them as named edits.
+
+# p3-version-pill: 2026-12-02 (self-fix pass 2, s1): check:save-model is red and is not in the brief's table
+
+`scripts/check-save-model.ts` is not in the brief's Checks list or its existing-check table, so I have not edited it
+(brief line 81: "do not edit it: write the case name and the reason in QUESTIONS.md, commit, and stop").
+
+Case: "the control for the move is on screen" after every `pick N` and `pick default` move, for example
+`[mark none, drafts signed out none, A none, 1 version(s)] open → pick 0: move should be "pick 0", the app has "no the
+version chip to tap"`. The app driver (`play`, line 508) opens `button.version-chip` and picks a `menuitemradio`,
+with the last row as `Default (even pace)`. This cook removes the chip and that row (P1, P13).
+
+Which commit made it red. Same check file at every commit; only src changes (tool-logs of run self-fix2):
+
+| src from | Result |
+|---|---|
+| 7c07d57 (base) | `q: [bis-save-model-7c07d57] exit=0` |
+| 628529f (writer) | `q: [bis-save-model-628529f] exit=1`, the same 14 lines |
+| a9c49a9 (before fix2) | `q: [bis-save-model-a9c49a9] exit=1`, the same 14 lines |
+| HEAD | `q: [fin-save-model] exit=1` and rerun `q: [fix2-save-model-rerun] exit=1`, the same 14 lines |
+
+Probes. Each was a temporary copy, `scripts/check-save-model-probe.ts`, deleted after its run; `git status` was clean.
+
+| Probe | Change in the copy | Result |
+|---|---|---|
+| A | Driver only. `pick default` taps the pill's `Original` radio. `pick N` taps `My version` when one version is stored, else opens `button.version-more` and taps `menuitemradio` N. | exit=1. The question opens in the model and not in the app after a pick of the choice already in use (`open → pick default` with Original in use: "question should be true, the app has false") (062420) |
+| B | A, plus in the `pick` move: `if (index === s.selected) return;` | exit=1. Only `pick 0 → save` from Original with one version: "shown should be 0, the app has 2", versions `[[null,2],0]` against the app's `[[null,2],1]` (062640) |
+| C | B, plus the question remembers a pill My version pick (`pick: { index, mine: index !== null && s.versions.length < 2 }`), and `save` passes `{ ...question, pick: { index: s.selected } }` to `answered` when `mine` is set | **exit=0**, "ok the Save model: 10094 states, 45761 transitions within 6 moves of 36 phones" (062857) |
+
+Why the model changes, not only the driver:
+- B: the old chip menu called `select(index)` even on the row already ticked, so it asked first. A tap on the
+  pill's chosen part, or on the ticked row in More, does nothing (`src/teach.tsx` `choice`, the pill's `onChange`).
+- C: My version means the version last in use, not index 0 (brief P5). After a Save from Original appends a version,
+  My version is the saved one. Pass 1 fixed that in the app on the judge's finding (P14), and P15 pins it.
+
+Ruling needed, one of:
+- (a) Probe C as the edit to `scripts/check-save-model.ts`: driver re-aim plus the two model rules above. Every
+  observable and every other rule stay unchanged. The state count drops (12908 to 10094) only because a pick of the
+  choice in use no longer opens a question.
+- (b) Retire the pick moves from the model and leave them to `check:version-pill` P3, P5, P11, P14 and P15. This
+  removes cases, so I do not recommend it.
+
+I recommend (a). This pass has not edited the check; that waits for the ruling.
+
+# p3-version-pill: 2026-12-02 (self-fix pass 2): check:view-pill still red, probe results for the ruling
+
+Still unedited (brief line 81). At a9c49a9: `q: [fix2-view-pill-head] exit=1`, FAIL V9 "timed out waiting for version chip"
+and FAIL V12 "got My version" (tool-logs of run self-fix2, 20261202-054342). Each probe below was a temporary copy,
+`scripts/check-view-pill-probe.ts`, deleted after its run. `git status` was clean after each.
+
+| Probe | Change in the copy | Result |
+|---|---|---|
+| 1 | The re-aim proposed in pass 1: V9 waits for and clicks `.shell-header button.version-more`; V12 reads `.notes-switch [role=radio][aria-checked=true]` | exit=1. V12 ok. V9 FAIL "version menu has rows ([{text: Delete, h: 48}])" (054433) |
+| 3 | Probe 1, plus V9's seed (line 602) writes two versions | exit=1, V9 the same. The seed is under `if (!localStorage.getItem(...701))` and an earlier case has already seeded 701, so it never writes (054626) |
+| 4 | Probe 1, plus line 601 `if (!localStorage.getItem(...))` becomes `if (true)` and line 602 seeds `Acoustic` and `Electric` | **exit=0, all passed** (054709) |
+
+Probe 2 also changed the seeds at lines 457 and 480, which other cases use, so it is not evidence and is left out.
+
+Why V9 needs its seed changed, not only its selector: song 701 holds one untimed version in use. Brief P6 says "With one
+version only: no Rename" and "With an untimed version in use: no Edit tempo", so More holds only Delete. The old chip menu
+had 3 or more rows because it listed `Default (even pace)` and `Rename`, which P6 and P13 remove. With two versions, More
+lists both names, then Rename and Delete, so `versionRows.length >= 3` and every `>= 44 px` assertion stay unchanged.
+
+Ruling needed, one of:
+- (a) Probe 4 as the edit to `scripts/check-view-pill.ts`: V9 opens More (`button.version-more`) and seeds two versions
+  every time; V12 is scoped to `.notes-switch`. No assertion changes.
+- (b) Probe 1 with V9's count lowered to `>= 1`. This loosens the assertion, so I do not recommend it.
+
+I recommend (a). This pass has not edited the check; that waits for the ruling.
+
+# p3-version-pill: 2026-12-02 (self-fix pass 1, s3): check:view-pill is red, ruling needed
+
+`check:view-pill` is in the brief's list of checks to run (line 116) but not in its table of existing checks to edit. Brief
+line 81 says not to edit a red check that is outside the table, so `scripts/check-view-pill.ts` is unchanged. Two cases fail:
+
+- **V9 menu rows** (`scripts/check-view-pill.ts:623-624`): it waits for `.shell-header button.version-chip` on song 701
+  and clicks it to measure the version menu rows. This cook replaces that chip with the pill and More, as the brief asks,
+  so the wait times out.
+- **V12 folded bar** (`scripts/check-view-pill.ts:815`): `bar.querySelector("[role=radiogroup] [role=radio][aria-checked=true]")`
+  takes the first radio group in the bar. That is now the version pill (`My version`), not the notes switch, so it reads
+  "My version" instead of the view.
+
+Evidence (tool-logs of run self-fix1-s2):
+- At HEAD: exit=1 on both runs, V9 and V12 (`final-view-pill`, then `rerun-view-pill` 20261202-052507). That rules out a flake.
+- At base 7c07d57 src: exit=0, all passed (`base-view-pill` 20261202-052604).
+- At cook head 628529f src: exit=1, the same V9 and V12 (`cookhead-view-pill` 20261202-052645). The original cook caused
+  it. Fix1 neither caused it nor fixed it.
+- No product change in the owned files makes it green without bringing back the chip (which P6 and P13 forbid) or moving
+  the pill out of the bar (which the brief forbids).
+
+Proposed re-aim, same assertions, needing a ruling:
+- V9: open `.shell-header .version-more` instead of `button.version-chip`, and read `[role=menu] [role=menuitemradio], [role=menu] [role=menuitem]` rows. The same row height rule (>= 44 px) applies.
+- V12: scope the selector to the notes switch: `bar.querySelector(".notes-switch [role=radio][aria-checked=true]")`.
+  The line above it already reads `bar.querySelector(".notes-switch")`.
+
+The p3-save-on-exit entry below asked for option (b) to wait on this cook. `check:ux-chords-only` is now green at HEAD
+(exit=0, `final-ux-chords-only` 20261202-052748), so that entry can close.
 # p5-metronome-start: 2026-12-01: three additions to check:metronome-start after commit 1 (no case edited or loosened)
 
 **Status: decided by the escalated writer under the brief's mutation rule ("A case that stays green is rewritten or

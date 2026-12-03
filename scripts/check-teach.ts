@@ -123,8 +123,8 @@ const button = (name: string, within: () => FakeElement | undefined = () => dom.
   within()?.elements.find((el) => el.nodeName === "BUTTON" && (el.getAttribute("aria-label") ?? el.textContent) === name);
 const dialog = () => elements().find((el) => el.getAttribute("role") === "dialog");
 const menuItems = () => elements().filter((el) => el.getAttribute("role")?.startsWith("menuitem"));
-const chipButton = () => elements().find((el) => el.getAttribute("class") === "version-chip");
-const chip = () => chipButton()?.textContent;
+const moreButton = () => elements().find((el) => el.getAttribute("class") === "version-more");
+const chip = () => line()?.elements.find((el) => el.getAttribute("role") === "radio" && el.getAttribute("aria-checked") === "true")?.textContent;
 const line = () => elements().find((el) => el.getAttribute("class") === "song-line");
 const lineText = () => line()?.textContent ?? "";
 const drafted = () => store.has(`leadSheetsSongDraft.${CHAIN_BREAKER}`);
@@ -136,7 +136,7 @@ async function tap(target: FakeElement | undefined, name: string) {
   await settle();
 }
 async function chooseVersion(item: string) {
-  await tap(chipButton(), "the version chip");
+  await tap(moreButton(), "More");
   await tap(menuItems().find((el) => el.textContent === item), item);
 }
 const question = () => elements().find((el) => el.getAttribute("role") === "dialog" && el.elements.some((child) => child.nodeName === "H2" && child.textContent === "Save this as your version?"));
@@ -246,20 +246,19 @@ await scenario("Discard while teaching", async () => {
 
 await scenario("Delete a saved version", async () => {
   await open({ versions: [V1, LEARNED], selected: 1 });
-  await chooseVersion("Delete Slow intro…");
+  await chooseVersion("Delete");
   check(lineText().includes("Delete Slow intro?"), `Delete names the version and asks once (${lineText()})`);
   await tap(button("Cancel", line), "Cancel");
   check(saved().versions.length === 2 && saved().selected === 1, "Cancel keeps it");
-  await chooseVersion("Delete Slow intro…");
+  await chooseVersion("Delete");
   await tap(button("Delete", line), "Delete (confirm)");
   const after = saved();
   check(after.versions.length === 1 && after.versions[0].name === "V1", `only the learned "Slow intro" is deleted (${JSON.stringify(after.versions.map((v) => v.name))})`);
-  check(after.selected === null && chip() === "Default ▾", `the selection falls back to the default even scroll (selected ${after.selected}, ${chip()})`);
-  await tap(chipButton(), "the version chip");
-  check(!menuItems().some((el) => el.textContent.startsWith("Delete")), "with Default chosen there is nothing to delete");
+  check(after.selected === null && chip() === "Original", `the selection falls back to the default even scroll (selected ${after.selected}, ${chip()})`);
+  check(!moreButton() && !button("Delete", line), "with Original chosen and one version there is no More button and nothing to delete");
 
   await open({ versions: [V1, LEARNED], selected: 0 });
-  await chooseVersion("Delete V1…");
+  await chooseVersion("Delete");
   await tap(button("Delete", line), "Delete (confirm)");
   check(JSON.stringify(saved().versions.map((v) => v.name)) === '["Slow intro"]' && saved().selected === null, "deleting V1 keeps the other version and resets the selection");
 });
@@ -279,7 +278,12 @@ await scenario("The take reaches the end", async () => {
   check(after.versions.length === 2 && after.versions[1].name === "My version" && after.selected === 1, `Save stores the take as My version and selects it (${JSON.stringify(after.versions.map((v) => v.name))}, selected ${after.selected})`);
   const last = after.versions[1].marks.at(-1)!;
   check(after.versions[1].bpm === 78 && last.progress === 1 && Math.abs(last.at - RUNTIME) < 0.1, `the saved take ends where the song did (${last.at.toFixed(2)} s)`);
-  check(!dialog() && !drafted() && chip() === "My version ▾", `the question closes, the draft goes and the chip shows My version (${chip()})`);
+  check(!dialog() && !drafted() && chip() === "My version", `the question closes, the draft goes and the pill shows My version (${chip()})`);
+  await tap(moreButton(), "More");
+  const ticked = menuItems().filter((el) => el.getAttribute("aria-checked") === "true").map((el) => el.textContent);
+  const listed = menuItems().filter((el) => el.getAttribute("role") === "menuitemradio").map((el) => el.textContent);
+  check(JSON.stringify(ticked) === JSON.stringify([listed[1]]) && listed[1]?.endsWith("My version") === true, `More ticks the saved take, the second version (ticked ${JSON.stringify(ticked)} of ${JSON.stringify(listed)})`);
+  await tap(moreButton(), "More");
   check(!("tempo" in after.versions[1]), `a take with no BPM entered saves one BPM, as before (${JSON.stringify(after.versions[1])})`);
 });
 
@@ -413,7 +417,7 @@ await scenario("A saved tempo map plays back", async () => {
 
 await scenario("Editing the tempo map later", async () => {
   await open(MAPPED);
-  await chooseVersion("Edit tempo…");
+  await chooseVersion("Edit tempo");
   check(!!dialog() && field("BPM of change 1")?.value === "117", `Edit tempo lists the changes (${dialog()?.textContent})`);
   check(field("Start of change 1")?.value === "0:30" && field("Start of change 2")?.value === "1:00", "each start shows as heard: 0:30, and 1:00 after 30 s at 117");
   await type(field("BPM of change 1"), "135");
@@ -442,13 +446,13 @@ await scenario("Editing the tempo map later", async () => {
   check(edited90 === 90, `and 90 from 2:00 heard (${edited90})`);
   await tap(button("Scroll: On"), "Scroll: On");
 
-  await chooseVersion("Edit tempo…");
+  await chooseVersion("Edit tempo");
   await tap(button("Remove change 1", dialog), "Remove change 1");
   await tap(button("Save", dialog), "Save");
   const removed = saved().versions[1].tempo ?? [];
   check(removed.length === 2 && removed[1].bpm === 90 && near(removed[1].at, want[3].at), `removing the 135 change merges the two 78 stretches (${JSON.stringify(removed)})`);
 
-  await chooseVersion("Edit tempo…");
+  await chooseVersion("Edit tempo");
   await tap(button("Remove change 1", dialog), "Remove change 1");
   await tap(button("Save", dialog), "Save");
   check(!("tempo" in saved().versions[1]), "removing every change leaves one BPM, with no map");

@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Menu } from "./controls";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Menu, SegmentedPill } from "./controls";
+import { useEscape } from "./hooks";
 import {
   clockAt,
   finishTake,
@@ -48,11 +49,27 @@ export { VersionExit } from "./version-exit";
 
 export type LineMenu = "versions";
 
+type VersionChoice = "original" | "mine";
+
+const VERSION_OPTIONS: readonly [VersionChoice, string][] = [
+  ["original", "Original"],
+  ["mine", "My version"],
+];
+
+const WORDS = {
+  group: "Version",
+  moreLabel: "More version options",
+  rename: "Rename",
+  editTempo: "Edit tempo",
+  remove: "Delete",
+} as const;
+
 const versionLabel = (version: SongVersion) => (version.learned ? `${version.name} · learned` : version.name);
 
 /**
- * The header's second line, shown only on a locked song or a song with versions, so a change never moves the sheet
- * down: the lock, and the version chip. Rename and Delete take the line over until they finish.
+ * The header's second line, shown only on a locked song or a song with versions: the lock, the Original | My version
+ * pill, and More when there are versions to pick from or tools for the version in use. Rename and Delete take the line
+ * over until they finish.
  */
 export function SongLine({
   state,
@@ -68,7 +85,23 @@ export function SongLine({
   const [naming, setNaming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [retiming, setRetiming] = useState(false);
+  const lineRef = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef(false);
+  const openMenu = useRef(menu);
+  openMenu.current = menu;
   const { versions, selected, version } = state;
+
+  // Registered once at mount, before More first opens, so it runs ahead of the menu's own Escape close.
+  useEscape(
+    useCallback(() => {
+      if (openMenu.current === "versions") returnFocus.current = true;
+    }, []),
+  );
+  useEffect(() => {
+    if (menu === "versions" || !returnFocus.current) return;
+    returnFocus.current = false;
+    lineRef.current?.querySelector<HTMLButtonElement>(".version-more")?.focus();
+  }, [menu]);
 
   if (!state.locked && versions.length === 0) return null;
 
@@ -81,8 +114,8 @@ export function SongLine({
     if (name && selected != null) state.rename(selected, name);
     setNaming(null);
   };
-  const choice = (label: string, checked: boolean, index: number | null) => (
-    <button key={index ?? "default"} type="button" role="menuitemradio" aria-checked={checked} onClick={pick(() => state.select(index))}>
+  const choice = (label: string, checked: boolean, index: number) => (
+    <button key={index} type="button" role="menuitemradio" aria-checked={checked} onClick={pick(() => index !== selected && state.select(index))}>
       {checked ? <span aria-hidden="true">✓ </span> : null}
       {label}
     </button>
@@ -92,7 +125,7 @@ export function SongLine({
       <div className="song-line">
         <Confirm
           question={`Delete ${version.name}?`}
-          action="Delete"
+          action={WORDS.remove}
           onConfirm={() => {
             setDeleting(false);
             state.remove(selected);
@@ -103,9 +136,14 @@ export function SongLine({
     );
   }
 
+  const showList = versions.length >= 2;
+  const showActions = version != null && !state.locked;
+  const hasMore = showList || (showActions && Boolean(version.plan));
+  const onlyDelete = showActions && !hasMore;
+
   return (
     <>
-      <div className="song-line">
+      <div className="song-line" ref={lineRef}>
         {state.locked ? (
           <span className="song-lock" role="img" aria-label="Locked">
             🔒
@@ -135,46 +173,68 @@ export function SongLine({
             }}
           />
         ) : versions.length > 0 ? (
-          <Menu
-            button={
-              <>
-                <span className="chip-name">{version ? versionLabel(version) : "Default"}</span>
-                <Caret />
-              </>
-            }
-            className="version-chip"
-            open={menu === "versions"}
-            onToggle={() => onToggleMenu("versions")}
-            onClose={onCloseMenu}
-            align="start"
-          >
-            {versions.map((each, index) => choice(versionLabel(each), index === selected, index))}
-            {choice("Default (even pace)", version == null, null)}
-            {version && !state.locked ? (
-              <>
-                <div className="menu-divider" role="separator" />
-                <button type="button" role="menuitem" onClick={pick(() => setNaming(version.name))}>
-                  Rename {version.name}…
-                </button>
-                {version.plan ? (
-                  <button type="button" role="menuitem" onClick={pick(() => setRetiming(true))}>
-                    Edit tempo…
-                  </button>
+          <>
+            <SegmentedPill
+              className="version-pill"
+              label={WORDS.group}
+              options={VERSION_OPTIONS}
+              value={version ? "mine" : "original"}
+              onChange={(next) => {
+                if (next === "original") {
+                  if (version) state.select(null);
+                } else if (!version && state.mine != null) {
+                  state.select("mine");
+                }
+              }}
+            />
+            {onlyDelete ? (
+              <button
+                type="button"
+                className="version-delete"
+                aria-label={WORDS.remove}
+                onClick={() => {
+                  onCloseMenu();
+                  setDeleting(true);
+                }}
+              >
+                <TrashIcon />
+              </button>
+            ) : hasMore ? (
+              <Menu
+                button={<VersionMoreIcon />}
+                label={WORDS.moreLabel}
+                className="version-more"
+                open={menu === "versions"}
+                onToggle={() => onToggleMenu("versions")}
+                onClose={onCloseMenu}
+                align="end"
+              >
+                {showList ? versions.map((each, index) => choice(versionLabel(each), index === selected, index)) : null}
+                {showList && showActions ? <div className="menu-divider" role="separator" /> : null}
+                {showActions ? (
+                  <>
+                    {versions.length >= 2 ? (
+                      <button type="button" role="menuitem" onClick={pick(() => setNaming(version.name))}>
+                        {WORDS.rename}
+                      </button>
+                    ) : null}
+                    {version.plan ? (
+                      <button type="button" role="menuitem" onClick={pick(() => setRetiming(true))}>
+                        {WORDS.editTempo}
+                      </button>
+                    ) : null}
+                    <button type="button" role="menuitem" onClick={pick(() => setDeleting(true))}>
+                      {WORDS.remove}
+                    </button>
+                  </>
                 ) : null}
-                <button type="button" role="menuitem" onClick={pick(() => setDeleting(true))}>
-                  Delete {version.name}…
-                </button>
-              </>
+              </Menu>
             ) : null}
-          </Menu>
+          </>
         ) : null}
       </div>
     </>
   );
-}
-
-function Caret() {
-  return <span aria-hidden="true"> ▾</span>;
 }
 
 export function TakeBar({
@@ -388,5 +448,23 @@ function TempoSheet({ version, onSave, onClose }: { version: ScrollPlan & { name
         </div>
       </div>
     </div>
+  );
+}
+
+function VersionMoreIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M2.5 4h11M2.5 8h11M2.5 12h11" />
+      <path d="M6 2.5v3M10.5 6.5v3M5 10.5v3" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4 4.5l.7 8.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4.5" />
+      <path d="M6.5 7.5v4M9.5 7.5v4" />
+    </svg>
   );
 }

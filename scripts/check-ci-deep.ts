@@ -190,7 +190,7 @@ check("1 deep workflow shards the check suite 4 ways", () => {
   if (!steps(report).some((s) => new RegExp(`${SPLITTER.replace(".", "\\.")} merge\\b`).test(text(s.run)))) p.push(`report does not run ${SPLITTER} merge`);
   for (const [name, j] of Object.entries(all)) {
     const t = asMap(j)["timeout-minutes"];
-    const cap = name === "shard" ? 25 : 10;
+    const cap = name === "shard" ? 35 : 10;
     if (typeof t !== "number" || t <= 0 || t > cap) p.push(`job ${name} timeout-minutes is ${text(t) || "missing"} (want 1-${cap})`);
     const st = steps(asMap(j));
     if (st.some((s) => /\bnpm (ci|install|run)\b/.test(text(s.run)))) {

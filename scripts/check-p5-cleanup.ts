@@ -732,22 +732,43 @@ function c1SelfTest(): string {
 
 // The runner's npm ci writes these logs into the worktree and its agy writer stages with add -A,
 // so they must be ignored, not only untracked, or the next fix round commits them again.
+// Outside a work-tree top level (a git archive, a scratch copy) git cannot say what is tracked,
+// so only the .gitignore line is judged there, and a copy with no .gitignore is not judged.
 {
   const NPM_LOGS = [".npm-ci.out", ".npm-ci.out.err"];
   const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
-  const tracked = git(["ls-files", "--", ...NPM_LOGS]);
-  const ignored = git(["check-ignore", "--no-index", ...NPM_LOGS]);
-  const gitBroken = tracked.status !== 0 || (ignored.status !== 0 && ignored.status !== 1);
-  const lines = (out: string | null) => (out ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
-  const trackedNames = lines(tracked.stdout);
-  const notIgnored = NPM_LOGS.filter((name) => !lines(ignored.stdout).includes(name));
-  check(
-    !gitBroken && trackedNames.length === 0 && notIgnored.length === 0,
-    "runner npm ci logs are neither tracked nor stageable",
-    gitBroken
-      ? `git failed: ${tracked.error ?? tracked.stderr} ${ignored.error ?? ignored.stderr}`
-      : `tracked [${trackedNames.join(", ")}], not ignored [${notIgnored.join(", ")}]`,
-  );
+  const prefix = git(["rev-parse", "--show-prefix"]);
+  if (prefix.status !== 0 || (prefix.stdout ?? "").trim() !== "") {
+    let gitignore: string | null = null;
+    try {
+      gitignore = readFileSync(join(root, ".gitignore"), "utf8");
+    } catch {
+      gitignore = null;
+    }
+    if (gitignore === null) {
+      console.log("note runner npm ci logs not judged: not a git work-tree top level and no .gitignore");
+    } else {
+      check(
+        gitignore.split("\n").some((line) => line.trim() === ".npm-ci.out*"),
+        "runner npm ci logs are ignored (.gitignore only, not a git work-tree top level)",
+        ".gitignore has no .npm-ci.out* line",
+      );
+    }
+  } else {
+    const tracked = git(["ls-files", "--", ...NPM_LOGS]);
+    const ignored = git(["check-ignore", "--no-index", ...NPM_LOGS]);
+    const gitBroken = tracked.status !== 0 || (ignored.status !== 0 && ignored.status !== 1);
+    const lines = (out: string | null) => (out ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+    const trackedNames = lines(tracked.stdout);
+    const notIgnored = NPM_LOGS.filter((name) => !lines(ignored.stdout).includes(name));
+    check(
+      !gitBroken && trackedNames.length === 0 && notIgnored.length === 0,
+      "runner npm ci logs are neither tracked nor stageable",
+      gitBroken
+        ? `git failed: ${tracked.error ?? tracked.stderr} ${ignored.error ?? ignored.stderr}`
+        : `tracked [${trackedNames.join(", ")}], not ignored [${notIgnored.join(", ")}]`,
+    );
+  }
 }
 
 if (failures > 0) {

@@ -2,8 +2,9 @@
 
 ## HANDOFF
 GOAL: Clear the four failing items of the 6d4c9761 review: a C1 self-test that a later `close` button would turn red, two tracked npm logs, a missing EDGE-CASES row and a stale line count. Show each code finding red before and green after.
-DONE: 8b42bc8 (tests first, red), c1abc34 (fix, green, npm logs untracked), then this paperwork commit. Only `scripts/check-p5-cleanup.ts`, `FIX-PROOF.txt`, `REPORT.md` and the untracking changed. No file under `src/`, no `package.json`, no `.gitignore` and no other script was touched. Nothing was pushed, merged or deployed. I did not run the full suite or `npm run verify`.
-OPEN: None. `.npm-ci.out*` show as untracked in this worktree because this branch's `.gitignore` predates beafd3c's ignore line. The merge brings that line in. I left `.gitignore` alone, since the brief says to touch nothing else.
+DONE: 8b42bc8 (tests first, red), c1abc34 (fix, green, npm logs untracked), b089c0c (paperwork), 50af273 (P2-2 test first, red), 715c911 (P2-2 `.gitignore` line, green), then this paperwork commit. Only `scripts/check-p5-cleanup.ts`, `.gitignore`, `FIX-PROOF.txt`, `REPORT.md` and the untracking changed. No file under `src/`, no `package.json` and no other script was touched. Nothing was pushed, merged or deployed. I did not run the full suite or `npm run verify`.
+Two deliberate additions go beyond "touch nothing else", both for P2-2. One is the `.gitignore` line `.npm-ci.out*`, byte for byte the line beafd3c adds, so the merge is clean. The other is the case `runner npm ci logs are neither tracked nor stageable` in `check:p5-cleanup`. Without them P2-2 comes back on the next agy fix round (root cause below).
+OPEN: The runner's agy writers stage everything with `git add -A -- . ':!node_modules'` (`C:\Users\guard\cooks\run-agy-writer.ps1:225`, `run-agy-opus-writer.ps1:230`), and `npm ci` writes `.npm-ci.out*` into the worktree. Those files are outside this cook's write jail and I did not edit them. The `.gitignore` line covers this branch. Any other branch without that line would pick the logs up the same way.
 NEEDS TERRY: None.
 
 ## Failing items
@@ -12,24 +13,29 @@ NEEDS TERRY: None.
   - Red first at 8b42bc8: the case ran the old self-test on src/ plus a later-feature file with `className="close band theme"`, exit 1, `real src probe got [probe.css:.phone, probe.css:.sound]`.
   - The reviewer's own repro, a `<button className="X">` appended to `src/band-settings.tsx`, gives exit 1 for X = close, band and theme with the 6d4c976 check file, and exit 0 for all three at c1abc34.
   - **Removed assertion, named as the reviewer asked.** The real-src probe (`realDeadProbe`, `expectedRealDead`, `probeOk`) is deleted. It asserted a fact about live src/, so any later feature could break it. This is the removal the review prescribed, and it does not loosen C1. Every non-class form src/ used for the five words now sits in the inline sample and is expected unused: a type union, `{ kind: "band" }`, an `as const` array, `addEventListener("close")`, a `Set` of strings and `route.name === "band"`. The sample already had `id`, `data-*`, `aria-*` and conditions. The new case adds the happy path: on a later-feature file alone, C1 counts `close band theme` as used and leaves `.phone .sound` dead.
-  - Mutations at c1abc34 show the check is no weaker. Swapping the collector for a literal scan gives exit 1, because the sample alone sees all five words as used. A dead `.close` rule in `src/settings.css` gives exit 1 on `C1 no dead CSS`.
+  - The new case lost its self-test half between 8b42bc8 and c1abc34. At 8b42bc8 it also ran the self-test against src/ plus the later-feature file. `c1SelfTest()` no longer takes sources, so that half cannot be written any more. Its end-to-end equivalent is the reviewer repro above, exit 0 for close, band and theme at c1abc34.
+  - Mutations show the check is no weaker. Mutant M3 keeps the real collector and also counts every string literal's words as used. It gives exit 1 with `sample got [sample.css:.button, sample.css:.never-used]`, so the sample's five non-class words read as used and fail the self-test. The earlier M3 runs are void (a mangled `\s+`, and a mutant that replaced the whole collector). A dead `.close` rule in `src/settings.css` gives exit 1 on `C1 no dead CSS`.
 - [x] P2-2 | CLASS=other | .npm-ci.out, .npm-ci.out.err | Commit 6d4c976 adds the runner's `npm ci` logs to the repo.
-  **FIXED in c1abc34** with `git rm --cached .npm-ci.out .npm-ci.out.err`. `git ls-files` listed both before and none after. The files stay on disk, and beafd3c's `.gitignore` covers them after the merge.
+  **FIXED in c1abc34 and 715c911**, proved by `check:p5-cleanup`, case `runner npm ci logs are neither tracked nor stageable`.
+  - c1abc34 ran `git rm --cached .npm-ci.out .npm-ci.out.err`. `git ls-files` listed both before and none after.
+  - Root cause of the commit: the agy writer stages with `add -A` (see OPEN), so untracking alone would not last. 50af273 adds the case, which fails if either log is tracked or not ignored. It was red there with `not ignored [.npm-ci.out, .npm-ci.out.err]`. 715c911 adds `.npm-ci.out*` to `.gitignore`, the same line in the same place as beafd3c. The check is green, `git status --short` is empty and `git merge-tree HEAD beafd3c` shows no `.gitignore` conflict.
+  - Tracked-half mutant: `git add -f .npm-ci.out` gives exit 1 with `tracked [.npm-ci.out]`.
+  - Runner proof replayed: at 6d4c976 with this check file laid over it, exit 1 (`tracked` and `not ignored` both list the two logs). So the runner's holds test is expected to pass for `CHECK=check:p5-cleanup`.
 - [x] P2-3 | CLASS=paperwork | EDGE-CASES rows | The fix round added no row.
-  **FIXED**: two `EC-XX` rows appended to `cooks/reports/p5-cleanup/EDGE-CASES-rows.md`. One covers a dead-CSS check that counts any string as a use (review 1). One covers a self-test that asserts facts about live src/ (review 2).
+  **FIXED**: two `EC-XX` rows appended to `cooks/reports/p5-cleanup/EDGE-CASES-rows.md`. One covers a dead-CSS check that counts any string as a use (review 1). One covers a self-test that asserts facts about live src/ (review 2). A third covers runner logs that a stage-all writer commits again after they are untracked (P2-2).
 - [x] P2-4 | CLASS=paperwork | cooks/reports/REPORT-p5-cleanup.md:294 | The line count is stale.
-  **FIXED**: the table in `cooks/reports/REPORT-p5-cleanup.md` now gives `git diff --numstat 73855d6 <this commit>` for every file, with `scripts/check-p5-cleanup.ts` at 736 added lines (727 at 6d4c976, plus 9 net from c1abc34).
+  **FIXED**: the table in `cooks/reports/REPORT-p5-cleanup.md` gives `git diff --numstat 73855d6 <final head>` for every file. The counts live only in that table, which is updated at the final head, so this file holds no line count that can go stale.
 
 ## Make it impossible
-`CHECK=check:p5-cleanup` (`CLASS=other`). The C1 self-test takes no source map and reads only its inline sample, so nothing in src/ can change its verdict. The case `C1 self-test holds when src gains a real className close/band/theme` pins the later-feature scenario.
+`CHECK=check:p5-cleanup` (`CLASS=other`). The C1 self-test takes no source map and reads only its inline sample, so nothing in src/ can change its verdict. The case `C1 self-test holds when src gains a real className close/band/theme` pins the later-feature scenario. The case `runner npm ci logs are neither tracked nor stageable` fails if the logs are tracked again or the ignore line goes.
 
 ## Cook lessons
-- weakened-check: one assertion removed, the one the reviewer prescribed. Its coverage moved into the sample, and the literal-scan mutation still fails. See P2-1.
-- test-pair: a happy path (real `className="close band theme"` counts as used) and a failure case (a literal scan or a dead `.close` rule turns the check red).
+- weakened-check: one assertion removed, the one the reviewer prescribed. Its coverage moved into the sample, and mutant M3 (real collector plus a literal scan) still fails. See P2-1. Two cases added, none loosened.
+- test-pair: a happy path (real `className="close band theme"` counts as used; logs untracked and ignored) and failure cases (M3 or a dead `.close` rule turns the check red; a force-added log or a missing ignore line turns it red).
 - paperwork: the EDGE-CASES rows and line counts are in this commit. FIX-PROOF.txt's new block is last, so the runner reads `CHECK=check:p5-cleanup`.
 
-## Reruns at c1abc34
-`check:p5-cleanup` exit 0. `npm run build` exit 0. `check:ci-shard`, `check:one-copy` and `check:portable` exit 0. `check:legal-audit` exited 1 on `R0 no-build` because it ran before the build, then exit 0 after the build. `check:settle` missed one timing bound once (1441 ms against cap + 500 ms) and exited 0 on the one rerun. Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-cleanup-fix-deep_20261202-205614/tool-logs/`.
+## Reruns
+At 715c911 and the final head, `check:p5-cleanup` exit 0. At c1abc34, `check:p5-cleanup` exit 0. `npm run build` exit 0. `check:ci-shard`, `check:one-copy` and `check:portable` exit 0. `check:legal-audit` exited 1 on `R0 no-build` because it ran before the build, then exit 0 after the build. `check:settle` missed one timing bound once (1441 ms against cap + 500 ms) and exited 0 on the one rerun. Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-cleanup-fix-deep_20261202-205614/tool-logs/`.
 
 # REPORT: PR #164 fix round (p5-cleanup), C1 class-name collection
 

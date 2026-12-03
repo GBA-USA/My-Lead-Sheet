@@ -5,6 +5,9 @@ import { usePlayingLearned } from "./cues";
 import { onPlayhead, useLookAhead } from "./hooks";
 import { BeatDot, type MetronomeState } from "./metronome-view";
 import { displayChordLine, displayKeyLabel, namesChords, type Notation } from "./music";
+import type { SheetEdit } from "./quick-edit.js";
+// @ts-expect-error TS5097: quick-edit.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
+import { LyricEditor, QuickEditHint, useQuickEdit } from "./quick-edit.tsx";
 import { useReadingRow } from "./reading-row";
 import { evenPlan } from "./scroll-timing";
 import { OriginalKeyHint, SongInfo } from "./song-info";
@@ -20,6 +23,7 @@ export function LeadSheet({
   notation,
   metronome,
   notes,
+  edit,
 }: {
   song: Song;
   scale: number;
@@ -27,6 +31,7 @@ export function LeadSheet({
   notation: Notation;
   metronome: MetronomeState;
   notes?: ReactNode;
+  edit?: SheetEdit;
 }) {
   const battery = useBattery();
   useReadingRow(scale);
@@ -46,7 +51,7 @@ export function LeadSheet({
 
       <SongInfo key={`info/${song.ref}`} song={song} semitones={semitones} notation={notation} notes={notes} />
 
-      <Chart key={song.ref} song={song} scale={scale} semitones={semitones} notation={notation} />
+      <Chart key={song.ref} song={song} scale={scale} semitones={semitones} notation={notation} edit={edit} />
     </article>
   );
 }
@@ -72,14 +77,17 @@ function Chart({
   scale,
   semitones,
   notation,
+  edit,
 }: {
   song: Song;
   scale: number;
   semitones: number;
   notation: Notation;
+  edit?: SheetEdit;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const quick = useQuickEdit(ref, song, notation, edit);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -126,7 +134,7 @@ function Chart({
   }, [notation]);
 
   return (
-    <div className="chart" id="chord-section" ref={ref}>
+    <div className={edit ? "chart is-editable" : "chart"} id="chord-section" ref={ref} onDoubleClick={quick.onDoubleClick}>
       <BandLine />
       {notation === "chords" && !evenPlan(song) && !hasTiming(song.ref) ? (
         <p className="chart-note">This song has no tempo and length yet, so the chords don't fill as it plays.</p>
@@ -138,20 +146,38 @@ function Chart({
         return (
           <section key={`${section.heading}-${index}`} className="chart-section">
             <h3 className="chart-heading">{section.heading}</h3>
-            {rows.map((line, lineIndex) => (
-              <ChartRow
-                key={lineIndex}
-                line={line}
-                columns={columns}
-                fontFor={fontFor}
-                song={song}
-                semitones={semitones}
-                notation={notation}
-              />
-            ))}
+            {rows.map((line, rowIndex) => {
+              const lineIndex = heard ? rowIndex - 1 : rowIndex;
+              const isEditing = quick.active?.section === index && quick.active?.line === lineIndex && lineIndex >= 0;
+              return (
+                <ChartRow
+                  key={rowIndex}
+                  line={line}
+                  columns={columns}
+                  fontFor={fontFor}
+                  song={song}
+                  scale={scale}
+                  semitones={semitones}
+                  notation={notation}
+                  editTarget={edit && lineIndex >= 0 && line.lyrics !== undefined ? { section: index, line: lineIndex } : undefined}
+                  editing={
+                    isEditing && quick.active
+                      ? {
+                          caret: quick.active.caret,
+                          inset: quick.inset,
+                          onCommit: (nextLyrics) => quick.commit(index, lineIndex, nextLyrics),
+                          onCancel: quick.cancel,
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })}
           </section>
         );
       })}
+      {quick.active ? <div style={{ height: `${quick.inset + 120}px` }} aria-hidden="true" /> : null}
+      {quick.hint ? <QuickEditHint /> : null}
     </div>
   );
 }
@@ -211,31 +237,51 @@ function ChartRow({
   columns,
   fontFor,
   song,
+  scale,
   semitones,
   notation,
+  editTarget,
+  editing,
 }: {
   line: ChartLine;
   columns: number;
   fontFor: (piece: ChartPiece) => string;
   song: Song;
+  scale: number;
   semitones: number;
   notation: Notation;
+  editTarget?: { section: number; line: number };
+  editing?: { caret: number; inset: number; onCommit: (nextLyrics: string) => void; onCancel: () => void };
 }) {
   const chordsOnly = notation === "chords";
   const chordText = (text: string, width: number) => (chordsOnly ? <TimedChords text={text} width={width} /> : text);
+  const targetAttrs = (from = 0) =>
+    editTarget ? { "data-edit-section": editTarget.section, "data-edit-line": editTarget.line, "data-edit-from": from } : {};
   return (
     <>
-      {line.chords !== undefined ? (
+      {editing ? (
+        <LyricEditor
+          line={line}
+          caret={editing.caret}
+          song={song}
+          scale={scale}
+          semitones={semitones}
+          notation={notation}
+          inset={editing.inset}
+          onCommit={editing.onCommit}
+          onCancel={editing.onCancel}
+        />
+      ) : line.chords !== undefined ? (
         wrapAligned(displayChordLine(line.chords, song, semitones, notation), line.lyrics, columns).map((piece, index) => {
           if (chordsOnly && !piece.chords.trim()) return null;
           const mono = { fontSize: fontFor(piece) };
           return (
-            <div className="pair" key={index}>
+            <div className="pair" key={index} {...(chordsOnly ? targetAttrs(piece.from) : {})}>
               <div className="chords" style={mono}>
                 {chordText(piece.chords, Math.max(piece.chords.length, piece.lyrics?.length ?? 0))}
               </div>
               {piece.lyrics !== undefined && !chordsOnly ? (
-                <div className="lyrics" style={mono}>
+                <div className="lyrics" style={mono} {...targetAttrs(piece.from)}>
                   {piece.lyrics}
                 </div>
               ) : null}
@@ -243,7 +289,9 @@ function ChartRow({
           );
         })
       ) : line.lyrics !== undefined && !chordsOnly ? (
-        <p className="lyric-only">{line.lyrics}</p>
+        <p className="lyric-only" {...targetAttrs(0)}>
+          {line.lyrics}
+        </p>
       ) : null}
       {line.bars !== undefined
         ? wrapAligned(displayChordLine(line.bars, song, semitones, notation), undefined, columns).map((piece, index) => (

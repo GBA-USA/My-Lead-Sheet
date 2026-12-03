@@ -19,6 +19,7 @@ import { browserSearcher, SongSearch, WebSearchLink } from "./song-search.tsx";
 import type { Draft } from "./song-import.js";
 import { CAPO_VIEW, capoNote, readPaste, type CapoView, type LeftOut, type Pasted } from "./song-paste";
 import { KEY_ROOTS, ownSong, parseSheet, sectionsToText, sheetProblem, type SongFacts, type SongMeta } from "./song-text";
+import { hasChart } from "./song-version";
 import { addOwnSong, loadLibrary, removeOwnSong, replaceOwnSong, saveSongData, songByRef, withSongData } from "./storage";
 import type { ChartSection, Song, SongData, SongRef } from "./types";
 
@@ -79,6 +80,7 @@ const EDIT_WORDS = {
   "not-kept": "This phone couldn't keep a copy of your changes. Save before you leave this page.",
   changed: "This song changed since you opened it here: it was saved in another tab or window. Replace with mine puts your version in its place. Cancel keeps the saved one and drops yours.",
   kept: "You have changes to this song that you haven't saved.",
+  originalChart: "You are editing the Original. Your version keeps its own words and chords.",
 };
 
 /** One paste: the raw text, what the box held before it, and which reading of it the box shows. */
@@ -525,6 +527,7 @@ function SongEditor({
         }}
       >
         <h2 id={titleId}>{short ? (wordsBelow ? "Add words" : "Paste chart") : song ? "Edit song" : "New song"}</h2>
+        {song && hasChart(song.ref) ? <p className="song-editor-hint">{EDIT_WORDS.originalChart}</p> : null}
         {keeping.unkept || (initial.raw !== null && unsaved) ? (
           <p className="song-editor-hint" role="status">
             {EDIT_WORDS[keeping.unkept ?? "restored"]}

@@ -95,6 +95,421 @@ WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md a
   | CLEAN at a788ae8: npm run build exit 0; check:setlist-builder exit 0, B20 ok, B21 ok (C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-settle-checks-rest-fix_20261202-032956/tool-logs/20261202-033325-595416-builder-clean-fix.log); check:song-search exit 0 "all passed" (C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-settle-checks-rest-fix_20261202-032956/tool-logs/20261202-033819-595758-song-search-fix.log).
   | NOTE: test-only fix, so a harness that runs CHECK against old and new product code reads holds=False by design; the guard red/green and M1 above are the proof.
   | 
+
+# Incoming from origin/mls-int-20261113 (earlier FIX-PROOF text of that branch, kept for the record; this PR's proof is at the top)
+  | CHECK=none
+  | CLASS=other
+  | WHY=p3-lyric-edit self-check fix pass 2 of 2 on 9179c97 (branch cook/p3-lyric-edit). Product src/ was already fixed at b0eb488/9179c97 (Heard-row offset at src/sheet.tsx:150); the findings were a P0 widened timeout in scripts/check-lyric-edit.ts:492 (15000 ms instead of the 8000 ms default in scripts/app-page.ts:25) and P2 paperwork gaps (missing EC-81 for Heard-row offset, missing L21 and its mutant proof in REPORT-p3-lyric-edit.md and FIX-PROOF.txt, plus out-of-worktree host/harness actions).
+  | 
+  | p3-lyric-edit SELF-CHECK FIX PASS 2 OF 2 (2026-12-03, worktree wt-mls-p3-lyric-edit on top of 9179c97)
+  | 
+  | 1. P0 | CLASS=other | scripts/check-lyric-edit.ts:492
+  |    - Repro on 9179c97 before edit: Select-String matched line 492:
+  |      `await page.until(\`document.querySelector(".account-sheet")?.dataset.step === "account"\`, "signed in account", 15000);`
+  |    - Fix: restored the 8000 ms default (`scripts/app-page.ts:25`):
+  |      `await page.until(\`document.querySelector(".account-sheet")?.dataset.step === "account"\`, "signed in account");`
+  |    - Proof: 4/4 runs with the 8000 ms default passed L12 (`two phones, real Worker`) cleanly (1 mutant run + 3 consecutive full green runs). No wider timeout remains in `signInPassword`.
+  | 
+  | 2. L21 Heard-row offset mutant proof (`src/sheet.tsx:150`, fixed in b0eb488/9179c97)
+  |    - SHA-256 of `src/sheet.tsx` before mutation: `C5B17D246DCE708C650D974AFFEB4AEC85FEEF947411F84E2A4F1FBB270133BA`
+  |    - Mutant: `src/sheet.tsx:150` changed from `const lineIndex = heard ? rowIndex - 1 : rowIndex;` to `const lineIndex = rowIndex;`, rebuilt (`npm run build` exit 0), ran `npm run check:lyric-edit` (with restored 8000 ms default at `:492`):
+  |      - Exit code: `1` (`check:lyric-edit failed (1 case)`)
+  |      - Verbatim red line:
+  |        `FAIL L21 learned version with Heard bar row: after line 0 edit got {"chords":"G           D/F#        Em","lyrics":"Paper boats on a silver tide"}, want {"lyrics":"Paper boats on a old silver tide","chords":"G           D/F#            Em"}`
+  |      - Every other case (`G1`-`G3`, `L1`-`L20`, including `L12`) printed `ok`.
+  |    - Restored `src/sheet.tsx` byte-for-byte (verified SHA-256 `C5B17D246DCE708C650D974AFFEB4AEC85FEEF947411F84E2A4F1FBB270133BA`), rebuilt (`npm run build` exit 0).
+  | 
+  | 3. P2 | CLASS=paperwork findings
+  |    - Repro on 9179c97 before edits:
+  |      - `EDGE-CASES-rows-p3-lyric-edit.md` match count for `heard` (case-insensitive): `0`
+  |      - `REPORT-p3-lyric-edit.md` match count for `L21`: `0`
+  |      - `FIX-PROOF.txt` match count for `L21`: `0`
+  |    - Fixed in worktree:
+  |      - `EDGE-CASES-rows-p3-lyric-edit.md`: added `EC-81` for L21 / Heard-row offset (`src/sheet.tsx:150`) and updated `EC-08` to `L1`-`L21`.
+  |      - `REPORT-p3-lyric-edit.md` and `.cook-report.md`: updated `DONE MEANS` to `L1 to L21`, added L21 and its Heard-row offset mutant proof, added `EC-81`, documented the `:492` P0 default-wait restore, and updated commit history / check results.
+  |      - `FIX-PROOF.txt`: added this `p3-lyric-edit` proof block and updated the RUNNER TRAILER below.
+  |    - Blocked by AGY sandbox (outside worktree `C:\Users\guard\cooks\wt-mls-p3-lyric-edit`; for host harness / CoS post-commit):
+  |      - Copy `REPORT-p3-lyric-edit.md` (or `.cook-report.md`) to `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md`.
+  |      - Append `EC-78`, `EC-79`, `EC-80`, `EC-81` and the `PATTERN-BUFFER.md` line from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\EDGE-CASES.md` and `C:\Users\guard\cooks\state\PATTERN-BUFFER.md`.
+  |      - Include the `## HANDOFF` block from `REPORT-p3-lyric-edit.md` in the final commit body on `cook/p3-lyric-edit` (`.git` is outside the sandbox; `AGY WRITER OVERRIDES` forbids running `git add` / `git commit`).
+  | 
+  | 4. Final green runs after restoring `:492` and `src/sheet.tsx` (clean src identical to 9179c97):
+  |    - `npm run build`: exit 0 (`dist/assets/index-CyeRA_g_.js`, 728.39 kB / gzip 233.18 kB)
+  |    - `npm run check:portable`: exit 0
+  |    - `npm run check:one-copy`: exit 0
+  |    - `npm run check:lyric-edit` run 1 of 3: exit 0 (`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=20261202, 500 runs)`)
+  |    - `npm run check:lyric-edit` run 2 of 3: exit 0 (`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=20261202, 500 runs)`)
+  |    - `npm run check:lyric-edit` run 3 of 3: exit 0 (`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=20261202, 500 runs)`)
+  | 
+  | ---
+  | EARLIER BLOCKS (kept as written):
+  | CHECK=none
+  | CLASS=other
+  | WHY=The re-aim in an earlier round turned check-teach:258 "nothing to delete" into `!moreButton()`, which cannot see the standalone `.version-delete` the rule-10 fix added. The root cause is in the check, not the product. The product was correct at 9e0b472, so "red" below is a mutant that shows Delete with Original chosen. The old line passes that mutant and the new line `!moreButton() && !button("Delete", line)` fails it.
+  | 
+  | PR #163 DEEP FIX ROUND (2026-12-02, detached worktree wt-fix-deep-pr163 on top of 9e0b472; commits db6a4e9 tests, 79937df stray logs, then the paperwork commit)
+  | Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-p3-version-pill-fix-deep_20261202-133108\tool-logs\
+  | 
+  | M1, the P0 (check-teach:258). Mutant src/teach.tsx `const onlyDelete = !state.locked && !hasMore;` (Delete shows with Original chosen), rebuilt.
+  | - OLD check (9e0b472's check-teach.ts, temp copy): q: [m1-teach-oldcheck] exit=0   <- blind to the stray Delete
+  | - NEW check:                                       q: [m1-teach] exit=1
+  |                                                    FAIL with Original chosen and one version there is no More button and nothing to delete
+  | - Mutant reverted (`git checkout -- src`, `git diff --quiet -- src`), rebuilt:  q: [final-teach] exit=0
+  | 
+  | M3, the P18 layout widths (check-version-pill). Mutant appended to src/teach.css: `@media (min-width: 700px) { .song-line .version-delete { width: 32px; height: 32px; min-width: 32px } }`, rebuilt.
+  | - OLD check (9e0b472's check-version-pill.ts, temp copy, P18 at 360 only): q: [m3-vp-oldcheck] exit=0
+  | - NEW check:                                                               q: [m3-vp] exit=1
+  |   FAIL P18 standalone Delete for one untimed version (rule 10): at 768px standalone Delete button must be >=44x44 icon button with aria-label Delete: {... "w":32,"h":32 ...}
+  | - Reverted, rebuilt: q: [final-vp] exit=0 (check:version-pill ok: P1-P19, G1 and G3 passed)
+  | 
+  | M2, P19 (teach.css:241 drops `.shell-header `, so styles.css:417 `flex: 0 1 auto` wins), rebuilt.
+  | - check:version-pill: q: [m2-vp] exit=1  FAIL P19 ... flexShrink is "1", want "0"
+  | - Temp copy with ONLY the flexShrink line removed (the new behaviour case alone): q: [m2-vp-behaviour-only] exit=0
+  |   So at 360px no line is full enough for the rule to change what the player sees. The new behaviour case (More 48px inside its
+  |   anchor and the line, beside the pill, centre hit, own song and locked copy) stays as a layout guard. The flexShrink assertion
+  |   stays because it is the only thing that catches M2 and removing it would weaken an existing check (lesson:weakened-check).
+  | 
+  | M5, the P19 behaviour case on its own (session s2). Mutant appended to src/teach.css:
+  | `.shell-header .song-line .version-more { width: 40px; min-width: 40px; }`, rebuilt (q: [m5-build] exit=0).
+  | - Temp copy of check-version-pill.ts with ONLY the `expect(anchorFlexShrink === "0"` line removed: q: [m5-behaviour] exit=1
+  |   FAIL P19 version More anchor does not shrink: own song at 360px: More squeezed out of its anchor (More 40px, anchor 40px)
+  | - P10 ("widths ... more:40") and P17 ("More icon button under 44x44") went red on the same mutant, so P19 is not the only catcher.
+  | - Reverted (`git checkout -- src`), temp copy deleted, rebuilt: q: [m5-restore-build] exit=0, q: [green-version-pill] exit=0
+  | So the behaviour case can go red. M2 (the flexShrink rule itself) is caught only by the flexShrink line, which is why it stays.
+  | 
+  | Why CHECK=none (runner proof): Read-FixProof (C:\Users\guard\cooks\laptop-cycle.ps1:1022-1031) keeps the LAST CHECK=/CLASS=/WHY=
+  | line in this file, and Test-FixProof (:1012-1019) overlays the fix's scripts/ onto 9e0b472 and wants exit != 0 there. src is
+  | identical at 9e0b472 and at the fix, so no real check can be red at the failed head. The red runs are the mutants above. The
+  | quick round's "no npm script 'check:version-pill, check:bar, ...'" PROOF failure came from the runner reading the old CHECK= line 157
+  | (a four-script list). The trailer at the end of this file now sets the values the runner reads.
+  | 
+  | Dead chip paths (G1, P13, openMore, P9, P10): no mutant needed. At 9e0b472 the build has no `.version-chip`, so the else-branches could not run. G1 and P13 now fail with "no Original | My version pill in the line" if the pill is missing. openMore, P9 and P10 assert the positive `.version-more` class. All ok at head (final-vp).
+  | 
+  | Stray logs: before, `git ls-files .npm-ci.out .npm-ci.out.err` listed both. After 79937df it lists none (count 0). The files stay on disk untracked.
+  | 
+  | Final runs at the fix (src identical to 9e0b472):
+  |   q: [final-build] exit=0
+  |   q: [final-teach] exit=0
+  |   q: [final-vp] exit=0
+  |   q: [final-one-copy] exit=0
+  | 
+  | ---
+  | EARLIER BLOCKS (kept as written):
+  | CHECK=npm run check:version-pill (P1, P10, P17, P18, P19, G3)
+  | CLASS=other
+  | WHY=Groovist rule 1 (icon-only More distinct from song dots), rule 10 (standalone 48px Delete icon button instead of a 1-item menu for one untimed version, enforced structurally by `hasMore = showList || (showActions && Boolean(version.plan))`), `.shell-header .song-line > .menu-anchor { flex: none }` specificity over `styles.css:417`, single `scripts/contrast.ts` home, deletion of permanent `G2`/`APP_SHA256` guard, and CoS third-fix ruling paperwork are all verified by `check:version-pill` (6 FAIL before at `8931edbe`, 0 FAIL after).
+  | 
+  | PR #163 DEEP-VERIFY FIX ROUND (2026-12-02, branch cook/stretch-fix-24e4c4a0 on top of 8931edbe):
+  | - FAIL BEFORE (unmodified 8931edbe src + new cases in scripts/check-version-pill.ts):
+  |   `npm run check:version-pill` exit=1 (`6 version-pill check(s) failed`):
+  |   FAIL G3 (contrast helpers found in ["check-version-pill.ts","check-view-pill.ts"])
+  |   FAIL P1 (hasMore:true, hasDelete:false for single untimed saved version)
+  |   FAIL P10 (360 px: clipped controls: ["More"])
+  |   FAIL P17 (More button text:"More", hasSvg:false)
+  |   FAIL P18 (1 untimed version in use had hasMore:true, hasDelete:false)
+  |   FAIL P19 (.song-line > .menu-anchor flexShrink is "1", want "0")
+  | - PASS AFTER:
+  |   npm run build exit=0
+  |   npm run check:version-pill exit=0 (P1-P19, G1 and G3 passed)
+  |   npm run check:view-pill exit=0 (all passed)
+  |   npm run check:bar exit=0
+  |   npm run check:teach exit=0
+  |   npm run check:teach-screen exit=0 (after quiet-machine rerun; concurrent run missed pre-existing 1500 ms sleep vs 1484 ms ready time)
+  |   npm run check:save-model exit=0 (10094 states, 45761 transitions)
+  |   npm run check:ux-theme-tokens exit=0
+  |   npm run check:one-copy exit=0
+  |   npm run check:chords exit=0
+  | - APP.TSX UNCHANGED PROOF: normalized LF SHA-256 = b755f08127e716fa57d736d0b26efb61e666d4d1f2bcd59cbb334364298b1c1f (matches origin/mls-int-20261113).
+  | - COS THIRD FIX RULING (8931edbe, 2026-12-02 11:40 AM ET): recorded ANSWERED / RESOLVED by CoS in QUESTIONS.md entry 1 and REPORT.md HANDOFF with per-file line counts (check-view-pill.ts 10 lines [+4/-6], check-save-model.ts 17 lines [+10/-7], check-band-settings.ts:106 2 lines [+1/-1]); covered by EC-68 and EC-71.
+  | - EDGE-CASES: EC-74 and EC-75 drafted in REPORT.md (cooks\EDGE-CASES.md is outside this worktree's sandbox).
+  | 
+  | ---
+  | EARLIER BLOCKS (kept as written):
+  | SELF-FIX 2 (run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-103541, self-check at 016a6aa, VERDICT: FAIL)
+  | CHECK=reports\p3-version-pill-handoff-check.mjs (P2 paperwork); check:view-pill, check:save-model, check:band-settings (P1 x3, open, no ruling)
+  | CLASS=paperwork (P2), other (P1 x3)
+  | WHY=
+  |   P2: the HANDOFF block lived only in the pass-2 section of the report and in no commit body, and its DONE MEANS said P1-P15 after P16 was added. Root cause: the HANDOFF was hand-copied text with nothing that read it back. Fix: a script that fails when the report's top section or the last commit's body lacks GOAL, DECIDED, REJECTED, Ruled out or DONE MEANS, or when DONE MEANS stops short of the highest P case in scripts/check-version-pill.ts. Red on 47198b8 (`q: [handoff-before] exit=1`, 11 FAIL; `q: [handoff-before2] exit=1` after the top-section split learned to skip "## HANDOFF"). Green after this commit: `q: [handoff-after]` on the commit that holds this block (exit line in REPORT-p3-version-pill.md).
+  |   P1 x3: not fixable inside the brief. Brief P7 makes the pill read My version, and the brief's re-aim table does not name these three checks. Rerun on this head: fix2-view-pill, fix2-save-model and fix2-band-settings each exit=1, the same lines as at ed1a20d (V9 and V12; 10 FAIL over 12908 states; the private version on Sam's sheet).
+  |   No src, scripts or package.json change in this pass.
+  | 
+  | CHECK=check:version-pill P16, check:backup (P2); check:view-pill, check:save-model, check:band-settings (P1 x3, open, no ruling)
+  | CLASS=state-machine (P2 src/song-version.ts:309), other (P1 x3, checks outside the brief's table)
+  | Self-fix pass 1 of 2 for the self-check at 0789186 (VERDICT: FAIL), run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-093307. Tests 70fedd1, fix ed1a20d. Logs in that run's tool-logs/.
+  | WHY=
+  |   P2 state-machine src/song-version.ts:309. The visit remembers the version last in use as stored, and re-found it only by its exact bytes. When phone B's version shares a name with a different server version, the backup merge (src/backup.ts combineVersions:51) stores B's copy as "<name> · <phone>". The name is part of the bytes, so the re-find missed and My version fell back to the newest version. The check:backup rename case passed only because B's renamed version was also its newest. Root cause: the re-find matched the merge's dedupe identity (bytes) but not the merge's rename step.
+  |   Fix: `findVersion(versions, wanted)` (exported, so the check runs the hook's real rule). Exact bytes first. Else the version with the same bytes but the name, under the merge's rename form `<name> · <label>` or `<name> · <label> <n>`. A phone label (src/backup.ts phoneLabel) never holds " · ", so a name renamed a second time ("Scratch · Phone · Phone", another of B's versions) is not taken. Of several such copies the last one wins, because the merge appends B's copy after every server version. The rule now runs only when no version is in use (P3 nit: no JSON.stringify of every version on renders with a version in use).
+  |   Not done: carrying the version through the merge's `at` map. That needs src/backup.ts or a stored field, and the brief forbids both (brief lines 11 and 105).
+  |   Known limit, measured: if B itself holds a second version with the very same bytes under "<name> · <other phone>" (from an earlier merge), the rule may tick that one. The sheet plays the same either way. P16 counts these ("found B's own same-bytes twin", 6 of 5000) and fails on any other miss.
+  | NEW CASES:
+  |   check:version-pill P16 (pure, no Chrome). It bundles src/song-version.ts and src/backup.ts with esbuild. The bundle appends `export { combineVersions }` to backup.ts in memory only, so backup.ts is unchanged.
+  |     happy: the review's smallest miss. B [Scratch, My version] after a sync against [Gig take, Scratch (other bytes)] finds "Scratch · Phone".
+  |     failure: the same name with other bytes, a renamed name with other bytes, a null wanted and an empty list each give -1, so the hook falls back to the newest version.
+  |     twin: B [Scratch, Scratch · Phone] with the same bytes, against [Scratch, Scratch · Phone] with other bytes, finds "Scratch · Phone 2", not "Scratch · Phone · Phone".
+  |     loop: 5000 seeded random phone and server lists, names from this phone's label and another's. A test model of the merge must equal combineVersions' bytes, B's last-used version must land on `at[k]`, and at least 500 merges must rename it.
+  |   check:backup (+8/-2 lines, the helper takes an optional `laterB` list, defaulting to empty, so the two older calls are unchanged): "My version after a merge that renamed phone B's version, with a newer B version after it, is the renamed version B used, not the newest".
+  | FAIL BEFORE (70fedd1, the old rule moved unchanged into findVersion):
+  |   `q: [vp-before] exit=1`: "1000 merges, 285 renamed B's version, 285 misses". FAIL P16 "is undefined, want \"Scratch · Phone\"".
+  |   `q: [backup-before] exit=1`: FAIL "... is the renamed version B used, not the newest (got \"Spare on phone B\", want \"Scratch on phone B · Windows\")".
+  |   The final P16 against the 70fedd1 rule: `q: [vp-oldrule] exit=1`, "5000 merges, 1082 renamed B's version, 1082 misses".
+  | MUTANTS (each run on the final P16, src restored after, `diff -q` clean):
+  |   first match instead of last: `q: [vp-mutant-first] exit=1`, 24 misses.
+  |   twice-renamed names allowed: `q: [vp-mutant-nested] exit=1`, the twin line "is \"Scratch · Phone · Phone\", want \"Scratch · Phone 2\"".
+  |   A first-match draft failed the 1000-loop (`vp-after`, 9 misses). A last-match draft passed seed 0x5eed1e55 but missed on 11 of 20 other seeds (`probe-seeds`, temp probe). That is why the twin rule and the bigger pool exist. With them: 50 seeds, 0 misses (`probe-seeds2`). With other-phone names: 22 twin picks and 0 picks with other bytes in 50000 (`probe-seeds3`).
+  | SEEDS (committed P16 body at ed1a20d, temp probe, 50 seeds x 5000 merges): `q: [probe-seeds-final] exit=0`, "seeds 50 bad 0", 0 misses on every seed, 0 to 6 twin picks per seed.
+  | AFTER (ed1a20d): `q: [vp-after3] exit=0` "5000 merges, 1082 renamed B's version, 6 found B's own same-bytes twin, 0 misses", P1-P16 and G1-G2. `q: [backup-after] exit=0`. Build at 83f0382 (same src as ed1a20d), after NAMED-DONE: `q: [fix1-build] exit=0` (tool-log 20261202-101737-119716-fix1-build.log).
+  | NAMED CHECKS at ed1a20d (dist built from ed1a20d, fix1-* logs, one at a time): exit=0 for version-pill x3, portable, one-copy, save-on-exit, teach, teach-screen, bar, learned, heard, ux-theme-sweep, ux-theme-tokens, ux-gig-view, ux-collapse-everywhere, phone-layout, screens, song-start, send-song, chords; backup exit=0 (`q: [fix1-backup] exit=0`, session 2, at 3073198, same src as ed1a20d, tool-log 20261202-102130-119873-fix1-backup.log, "check:backup passed"). exit=1, all known and unchanged: view-pill (FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version"), save-model (10 FAIL, the version chip), band-settings (:106 "the private version on Sam's sheet"): the three P1s, no ruling, not edited. ux-sheet-controls-save: Windows only, spawnSync node_modules\.bin\tsc ENOENT before any case (green on Linux shard 3). Every red's FAIL lines were read and match the cause named here, so none needed a rerun to tell flake from regression. The three re-aim patches in cooks/reports still pass `git apply --check` at 83f0382. A ruling search at 10:25 found none. Searched: worktree QUESTIONS.md and My-Lead-Sheet/QUESTIONS.md (no p3-version-pill ANSWERED line; worktree :59 says no entry is ANSWERED), state/NEEDS-TERRY.md (last written 01:15), state/brief-p3-version-pill-corrective.md and -escalate.md (re-aim table :72-79 names six other checks; the babysitter retry at corrective :188-194 names check:view-pill as failing but grants no re-aim; :143 bars other check edits), briefs/ (main brief vs .bak-core3neon adds only the writer and review lock; self-fix-1/2 and self-pr-0/1/2 hold no ruling) and referee/ (lease and owner state only). Inherited q labels: all eight logs are in this run's tool-logs. The red ones each hold one FAIL line, the green ones none, and probe-seeds-final ends "seeds 50 bad 0". TEST-PAIR: 70fedd1 held the happy case, four failure cases and a 1000-merge loop (rename floor 100), red in vp-before. The twin case, 5000 merges, iPad names and the 500 floor came with ed1a20d and are red on the old rule in vp-oldrule.
+  | EDGE-CASES: EC-72's Test column is corrected (the rename case passed by luck), and EC-73 is added, in C:\Users\guard\cooks\reports\EDGE-CASES-rows-p3-version-pill.md. C:\Users\guard\cooks\EDGE-CASES.md is outside the write jail, so the runner copies EC-65 to EC-73 in.
+  | SESSION 3 (at e266615, same src as ed1a20d): `q: [fix3-version-pill] exit=0` (tool-log 20261202-102708-120157-fix3-version-pill.log), P16 "5000 merges, 1082 renamed B's version, 6 found B's own same-bytes twin, 0 misses", "P1-P16 and G1-G2 passed". It reruns the session 2 background fix2-version-pill, whose log showed the same lines but whose exit code was printed only to a lost console. EC-73's Test column now gives 285 misses of 1000 for 70fedd1 (vp-before) and 1082 for the final loop on the old rule (vp-oldrule); it had credited 70fedd1 with 1082. Ruling recheck at 10:28: NEEDS-TERRY.md still dated 01:15. The state/, briefs/ and referee/ files newer than 10:20 are heartbeat, scheduler and guard state, pathjail-blocks.log and wake-gate-report.md (no p3-version-pill hit). Neither QUESTIONS.md has a p3-version-pill ANSWERED line. The three P1 checks stay unedited.
+  | 
+  | EARLIER PASS (self-check at 21355b9, kept as written):
+  | CHECK=check:backup (P2); check:view-pill, check:save-model, check:band-settings (P1 x3, open, QUESTIONS.md top entry)
+  | CLASS=stale-ui (P2 src/song-version.ts:307), other (P1 x3, checks outside the brief's table)
+  | Self-fix pass 2 of 2, self-check at 21355b9 (VERDICT: FAIL). Code and checks b79eae5. Logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-080704/tool-logs/.
+  | WHY=
+  |   P2 stale-ui src/song-version.ts:307. `Visit.lastVersion` was an index into the stored list and lived only in memory. The backup merge (src/backup.ts combineVersions) puts the server's versions ahead of the phone's and remaps only the stored `selected`. After a sync, the remembered index named phone A's version, so My version showed it until a reload. Root cause: the hook kept a position into data another writer reorders. Fix: `lastVersion` holds the version as stored (`StoredVersion | null`), and `mine` finds it again with `JSON.stringify`, the identity combineVersions merges by. If there is no match, it falls back to the newest version. `opened` takes the whole ScrollVersions, `pick(index, before = inUse, list = stored.versions)`, and `answered` passes the saved version or `asked.over`. The index remap in `remove` is deleted because nothing indexes any more. Ruling (b) taken by the cook, reason in QUESTIONS.md top entry.
+  |   Edits leave no stale form behind: rename, retime and remove are called only on the version in use (src/teach.tsx:115, :132, :157). While a version is in use `mine` reads `inUse`, and the Original tap stores the fresh form through `before`.
+  |   P1 x3. Not product bugs. They are not editable here (brief line 81) and wait on a ruling. Reproduced at b79eae5 with the same FAIL lines as run 073305 (p1-view-pill, p1-save-model, p1-band-settings logs).
+  | NEW CASES (scripts/check-backup.ts, open-sheet session, +43/-0 lines, no existing assertion changed). These use the real Worker and the real merge. Phone B is offline through Network.setBlockedURLs ["*/api/*"]:
+  |   happy: "My version on the open sheet after the sync is the version phone B last used, not phone A's". B adds "Mine on phone B" offline, A syncs more versions, B taps Original, reconnects and syncs, then taps My version.
+  |   failure pair: "My version after a merge that renamed phone B's version is that renamed version, not phone A's". The remembered version changes under the merge, so the reference must follow the merge's rename and not land on phone A's.
+  | FAIL BEFORE (new check cases on the unchanged src of dc39b9b, the same src as 21355b9, before the src edit): `q: [backup-before-fix] exit=1` (20261202-081157-116841-backup-before-fix.log), "check:backup failed (2)":
+  |   FAIL ... phone B last used, not phone A's (got "Learned on iPad later" from ["Mine","Learned on iPad","Learned on iPad later","Mine on phone B"])
+  |   FAIL ... renamed phone B's version ... (got "Take on phone B", want "Take on phone B · Windows")
+  | AFTER: `q: [backup-after-fix] exit=0` (20261202-081408-116936), "check:backup passed". `q: [version-pill-after] exit=0` P1-P15, G1-G2. `q: [teach-after] exit=0`. `q: [one-copy] exit=0`. `q: [portable] exit=0`. `q: [tsc] exit=0`. `q: [build-fix] exit=0`. Rerun at committed HEAD: the head-* logs (see REPORT).
+  |   P1 at b79eae5: p1-view-pill exit=1 (V9, V12), p1-save-model exit=1 (10 FAIL), p1-band-settings exit=1 (:106). All unedited.
+  | RESTORED: no mutant in session s0. The case was written first, run red, then the src was fixed and both were committed in b79eae5. The session 1 re-proof (`git checkout dc39b9b -- src/song-version.ts`, run, `git checkout HEAD -- src/song-version.ts`) is recorded in REPORT.
+  | EDGE-CASES: EC-72's Test column now names the two check:backup cases (below and in C:\Users\guard\cooks\reports\EDGE-CASES-rows-p3-version-pill.md). C:\Users\guard\cooks\EDGE-CASES.md is outside the write jail, so the runner copies EC-65 to EC-72 in.
+  | | EC-72 | A hook kept an in-memory index into a stored list (`lastVersion` in src/song-version.ts). Another writer (the backup merge, src/backup.ts combineVersions) puts the server's entries ahead of the phone's and remaps only the stored `selected`, so after a sync mid-visit the remembered index named phone A's version. | p3-version-pill self-check 2026-12-02 at 21355b9, P2 CLASS=stale-ui at src/song-version.ts:307, reproduced by hand (probe-lastversion-merge exit=1). Fixed b79eae5: remember the stored version, re-find it by the merge's identity. | check:backup "My version on the open sheet after the sync is the version phone B last used, not phone A's" (reorder) and "My version after a merge that renamed phone B's version is that renamed version, not phone A's" (rename). Both red on 21355b9 src. | Any in-memory index or position into stored data that a sync, restore or merge can rewrite. Remember an id, or the entry under the writer's own identity, and re-find it on each render. Test with a real second phone and a real merge, not a hand-built list. |
+  | 
+  | EARLIER PASS 2 (self-check at ede6a6f, kept as written):
+  | CHECK=check:bar, check:version-pill, check:view-pill, check:save-model (open, QUESTIONS.md)
+  | CLASS=other (P0 loosened assertion check-bar :288, P1 check:view-pill red), state-machine (P3 song-version :344)
+  | Self-fix pass 2 of p3-version-pill (in-cook self-check at ede6a6f, VERDICT: FAIL). Code and checks a8b2e52. Logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix2_20261202-053915/tool-logs/.
+  | WHY=
+  |   P0 scripts/check-bar.ts:288. Pass 1 swept :226 and :243 for EC-66 but missed "Discard ends the take and the row comes back". Its old chip text `V1 · learned ▾` proved V1 was still in use after Discard; `Original | My version | More` reads the same for any version in use. Root cause: the pass fixed the named lines instead of every line the old CHIP constant fed. Fix: the case now needs the pill on My version and More ticking `✓ V1 · learned`. The same sweep found :333, "a Delete left unconfirmed does not follow to the next song" (old `next.controls[0] === CHIP`), which now also reads the tick in More for the next song.
+  |   P3 state-machine src/song-version.ts:344. `pick` took the version My version comes back to from the render's `selected`. After a Save that appends (the versions moved under the question), that value is the pre-Save index, and it overwrote the `saved.selected` that `answered` had just set. Fix: `pick(index, last)`; `answered` passes `saved.selected` after a Save.
+  |   P1 check:view-pill V9 and V12. Not a product bug and not editable here (brief line 81). Probed, see QUESTIONS.md top entry.
+  | NEW CASES:
+  |   check:bar "Discard ends the take and the row comes back with V1 still in use": pill on My version and More ticks ✓ V1 · learned.
+  |   check:bar "a Delete left unconfirmed does not follow to the next song": also More ticks ✓ V1 · learned on the next song.
+  |   check:version-pill P15 "My version after a Save that waited for Original": happy path (change on V1, Original, Save, My version gives V1 with the change, A major) and failure path (a backup restore moves the list while the question is open: Save adds version 2, Original in use, My version must put version 2 in use, A major).
+  | FAIL BEFORE:
+  |   P0, Discard mutants in src/App.tsx `discardTake` (temporary; App.tsx restored with `git checkout -- src/App.tsx`, `git diff --quiet HEAD -- src` true):
+  |     D1 `songVersion.select(1)` (Discard moves to Sunday): HEAD check-bar `q: [mutD1-head-bar] exit=1` with "ok   Discard ends the take and the row comes back" (only "opening More closes the song menu" failed, the next case); new check-bar `q: [mutD1-new-bar] exit=1`, "FAIL Discard ends the take and the row comes back with V1 still in use (ticked in More: ✓ Sunday)".
+  |     D2 `songVersion.select(null)` (Discard moves to Original): HEAD check-bar "ok   Discard ends the take and the row comes back" (mutD2-head-bar, 1 FAIL, the next case); new check-bar "FAIL Discard ends ... (ticked in More: )" (mutD2-new-bar, 2 FAIL).
+  |   P3, P15 on a9c49a9 src: `q: [p15-head] exit=1`, "FAIL P15 ...: after Save over a moved list, My version put 0 in use (key "B major"); want the saved change, version 2, "A major"". Its happy half passed.
+  |   P1: `q: [fix2-view-pill-head] exit=1`, FAIL V9 "timed out waiting for version chip", FAIL V12 "got My version".
+  | AFTER:
+  |   `q: [fix2-bar] exit=0` on clean src (both strengthened cases ok). `q: [p15-fix-1] exit=0`, "check:version-pill ok: P1-P15 and G1-G2 passed". Full list in REPORT-p3-version-pill.md.
+  |   check:view-pill stays exit=1 at a8b2e52 (unedited). Probe 4 (re-aim plus a two-version V9 seed) exit=0.
+  |   check:save-model (not a finding; found by the s0 chain): exit=1 at HEAD and on rerun, every FAIL "no the version chip to tap". Green with base 7c07d57 src, red with 628529f and a9c49a9 src, so the writer commit made it red, not fix2. Unedited (brief line 81). Probe C (driver re-aim plus two model rules) exit=0. See QUESTIONS.md top entry.
+  |   Sweep: `git grep -l "version-chip\|Default (even pace)" HEAD -- scripts` lists only check-save-model, check-view-pill (both red, both in QUESTIONS.md) and check-version-pill (G1/P13 fallbacks, on purpose).
+  | NOT ISOLATED: the :333 tightening has no mutant of its own. It is green at a8b2e52 and reads the same tick as :288.
+  | RESTORED: D1 and D2 reverted with `git checkout -- src/App.tsx`; scripts/check-bar-head.ts and every scripts/check-view-pill-probe.ts deleted; `git status --short` showed only intended edits after each.
+  | EDGE-CASES: (draft rows; C:\Users\guard\cooks\EDGE-CASES.md is outside this cook's write jail, so the runner copies them in)
+  | | EC-69 | A fix round fixed the lines the judge named for a loosened-assertion class (check-bar :226, :243) and left a third line of the same class (:288 Discard, plus :333) that read the same removed constant. | p3-version-pill self-check 2 2026-12-02 at ede6a6f, P0 CLASS=other at scripts/check-bar.ts:288. Mutants D1/D2 (Discard switches to Sunday or Original) pass the pass-1 check and fail a8b2e52. | check:bar "Discard ends the take ... with V1 still in use" and "a Delete left unconfirmed ..." read the tick in More. | Any fix round for a class of finding. Grep every use of the removed thing (`git diff <base> -- <file> \| grep "^-.*CHIP"`) and fix each hit, not only the named lines. |
+  | | EC-70 | A deferred action that runs after an answer recomputed "what was in use before" from the render that asked, so after a Save that changed the list the stale value overwrote the fresh one. | p3-version-pill self-check 2 2026-12-02, P3 at src/song-version.ts:344. P15 red at a9c49a9 (My version put the restored version 0 in use). | check:version-pill P15, both halves. | Any callback queued behind a question or a network reply that reads hook state (song-version `answered`/`pick`, version-exit). Pass the answer's result into the callback; do not read the closure's pre-answer state. |
+  | | EC-71 | A cook removed a control (the version chip) and ran only the brief's check list, so a model check outside that list that drives the control (check:save-model) went red unseen until a later full chain. | p3-version-pill self-fix 2 2026-12-02, s0 chain `fin-save-model` exit=1; bisect green at 7c07d57, red at 628529f. | `git grep -l "<removed selector or label>" HEAD -- scripts` before the push; every hit is either re-aimed under the brief's table or written up in QUESTIONS.md. | Any cook that removes or renames a control, class or label. Grep all of scripts/, not only the brief's Checks list. |
+  | 
+  | PASS 1 (kept as written):
+  | CHECK=check:version-pill, check:bar, check:teach, check:ux-sheet-controls-save
+  | CLASS=state-machine (P14), other (three P0 loosened UI assertions, P8 holes), layout-width (P10)
+  | Self-fix pass 1 of p3-version-pill (in-cook self-check at 628529f, VERDICT: FAIL). Tests 669816e, code 65a6954.
+  | WHY=
+  |   P2 state-machine src/song-version.ts:353. The pill's My version tap passed `state.mine`, an index fixed at tap time. With Original in use and an unsaved change, Save appended a new version (selected = versions.length), then the waiting pick ran with the stale index and chose the older version. Root cause: the pick that waits on a question stored a resolved index instead of the intent. Fix: `Target = number | null | "mine"`; `Asked.pick = { to: Target }`; on answer, "mine" resolves to `saved.selected` after a Save and to `mine` otherwise. A named pick keeps its own index.
+  |   P0 x3 (check-bar 226 and 243, check-teach 281). The cook re-aimed header-name assertions to the pill label "My version", which holds for every version, so the UI half no longer told versions apart. Now each one reads the tick in More.
+  |   P2 P8 holes. Tools hidden while a version is in use on a locked copy, and the My version radio on a locked copy, were untested.
+  |   P2 P10 layout-width. Only 360 and 390 px were measured.
+  | NEW CASES:
+  |   check:version-pill P14 "Save from Original lands on the saved version": Save gives 2 versions, selected 1, A major; Don't save gives selected 0 (V1); a tap outside keeps Original and the draft; a More pick of V1, then Save, gives selected 0 (guard against over-fixing).
+  |   check:version-pill P8: no Rename/Edit tempo/Delete in More with V1 in use or with Sunday live in use; Original, then the My version radio, gives A major (Sunday live) with storage bytes unchanged.
+  |   check:version-pill P10: widths 360, 390, 768, 1024, 1280, 1440; at each width More's menu is inside the screen and its items are at least 44 px; `.shell-header .text-size button` must match 2.
+  |   check:bar "picking Sunday" ticks ✓ Sunday in More; "Enter saves the new name" ticks ✓ Gig · learned; "fit" at 390 and 320 px lists the long name ticked inside the screen.
+  |   check:teach "The take reaches the end" ticks the saved take (✓ My version, item 2) in More.
+  |   check:ux-sheet-controls-save "...the pill and More select, rename, retime and delete a version": ticks ✓ Sunday after the pick and ✓ Gig after Rename.
+  | FAIL BEFORE (head 628529f code + 669816e tests; logs in C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-041557/tool-logs/):
+  |   q: [head-version-pill] exit=1, only FAIL P14 `got {"names":["V1","My version"],"selected":0}` (20261202-042419-109621-head-version-pill.log). The other new assertions pass at head (the product was right, the checks were weak); the mutants below are their red runs, old check green, new check red:
+  |   M1 drop `!state.locked` in showActions: old 0, new 1 FAIL P8 "offered tools in More with V1 in use".
+  |   M2 drop `remembered ??` in the locked pick: old 0, new 1 FAIL P8 "locked My version brought back G major, want A major".
+  |   M3 tick item 0 in More: check-bar old 0, new 1 FAIL "picking Sunday ... (ticked in More: ✓ V1 · learned)"; check-teach old 0, new 1 FAIL "More ticks the saved take"; check-ux-sheet-controls-save (Windows copy, tsc spawn line only patched) exit 1 at 390 and 1280 px, "picking Sunday ticks [✓ V1 · learned]".
+  |   M4 More labels frozen at mount: check-bar old 0, new 1 FAIL "Enter saves the new name and More lists it in use".
+  |   M5 `@media (min-width:700px){.version-more{min-height:32px;height:32px}}`: old 0, new 1 FAIL P10 "768 px: control height under 44 px".
+  | AFTER at 65a6954: q: [fix-version-pill] exit=0, P1-P14 and G1-G2 ok (20261202-043442-110139-fix-version-pill.log); q: [fix-bar2] exit=0; q: [fix-teach] exit=0; q: [uxscs-win] exit=0, 34 ok.
+  | RESTORED: every mutant restored with `git checkout -q -- src/`, temp check copies deleted, `git status --short` empty after each (see /tmp/mut13.out lines "status after <id>: []").
+  | EDGE-CASES: (draft rows, pass 1)
+  | | EC-65 | A pick that waits on a "Save your change?" question stored the index the player meant at tap time. Save from Original appends a new version, so the stale index lands on an older version: the player answers "Save this as your version?" and sees a different one. | p3-version-pill self-check 2026-12-02 at 628529f, P2 CLASS=state-machine at src/song-version.ts:353. Fix 65a6954 stores the intent (`Target` "mine") and resolves it after the answer. | check:version-pill P14 "Save from Original lands on the saved version": Save, Don't save, tap outside, plus a named pick then Save keeps its own index. Red at 628529f. | Any deferred action queued behind a question, confirm or network reply (src/song-version.ts `select`/`answered`, version-exit, save-on-exit). Store the intent, resolve it after the answer, and test the answer that changes the list (append, delete). |
+  | | EC-66 | Re-aiming an existing check to a new control swapped an on-screen identity assertion (the chip read the version's name) for a label that holds for every version ("My version"). The check stayed green while the UI could show the wrong version. | p3-version-pill self-check 2026-12-02, three P0 CLASS=other at scripts/check-bar.ts:226, :243 and scripts/check-teach.ts:281. Tests 669816e: a mutant that ticks item 0 in More passes the old checks and fails the new ones. | check:bar "picking Sunday" and "Enter saves the new name", check:teach "The take reaches the end", check:ux-sheet-controls-save "pill and More select, rename..." each read the ticked item in More. | A cook that replaces a control other checks read (a chip, a label, a menu). Each re-aimed assertion must still tell the items apart. If the new control shows a fixed label, read the identity where it still shows (the tick in a list, aria-checked). |
+  | | EC-67 | A permission branch (locked copy) was tested only in the state where the gate is already closed for everyone (Original in use, so no tools at all), so dropping the locked condition stayed green. | p3-version-pill self-check 2026-12-02, P2 at scripts/check-version-pill.ts:650 and :643. Mutants M1 (drop `!state.locked`) and M2 (drop `remembered ??`) pass the old P8 and fail the new one. | check:version-pill P8: no tools with V1 or Sunday live in use on a locked copy; the My version radio brings back Sunday live with no storage write. | Any role or lock gate in the phone UI (src/teach.tsx showActions, band roles). Test the gate in the state where only the gate hides the control. |
+  | | EC-68 | A cook replaced a header control (the version chip) and added a second radio group to the song bar. A check outside the brief's edit table still waited for the chip and read the first radio group in the bar, so it went red (V9 timed out, V12 read "My version" as the view). | p3-version-pill self-fix1 s3 2026-12-02: check:view-pill green at base 7c07d57, red at cook head 628529f and at HEAD, same two cases on a rerun. Not edited (brief line 81); see QUESTIONS.md. | None yet: the re-aim waits for a ruling (QUESTIONS.md top entry; pass 2 probe 4 is exit=0). | Any cook that removes or adds a control in a shared bar. Before commit 1, grep every check for the removed class and for first-match role selectors (`[role=radiogroup]`, `[role=menu]`) in that bar, and list each hit in the brief's table or QUESTIONS.md. Checks should scope role selectors to their own control's class. |
+  | VIEW-PILL: check:view-pill exit=1 at HEAD (V9, V12; rerun the same), exit=0 at base 7c07d57, exit=1 at 628529f. Unchanged; QUESTIONS.md top entry.
+  | 
+  | Self-fix pass 1 of 2, run My-Lead-Sheet_mlsb-ux-p3-version-pill-self-fix1-s2_20261202-073305 (HEAD 29be00a). No ruling found, so no check or src edit. Reproduced: repro-view-pill exit=1 (V9, V12), repro-save-model exit=1 (10 FAIL, 9 chip), repro-band-settings exit=1 (line 106). Patches in cooks/reports, each a temp copy at HEAD: probe-view-pill exit=0, probe-band-settings exit=0, probe-save-model exit=0 (10094 states). EC-65 to EC-72 copied to cooks/reports/EDGE-CASES-rows-p3-version-pill.md.
+  | | EC-72 | A hook kept an in-memory index into a stored list (`lastVersion` in src/song-version.ts). Another writer (the backup merge, src/backup.ts combineVersions) puts the server's entries ahead of the phone's and remaps only the stored `selected`, so the remembered index can name a different entry after a restore mid-visit. | p3-version-pill self-check 2026-12-02 at 29be00a, P3 at src/song-version.ts:307 (inferred). The fix waits on a ruling because a version has no id and the brief forbids a stored field (QUESTIONS.md top entry). | None yet. Once ruled: a check:version-pill case that remembers a version, runs a backup merge that adds a server version, and asserts My version is the same version; plus a case where the remembered version is gone and My version falls back to the newest. | Any in-memory index or position into stored data that a sync, restore or merge can rewrite. Remember an id, or remap in the writer, or reread the reference after each storage generation. |
+  | 
+  | CoS third fix 2026-12-02 11:40 AM ET: applied the three owner-ruling re-aim patches (the brief removes the version chip, P1) to check-view-pill V9/V12, check-save-model, check-band-settings:106. Same assertions, new controls. check:view-pill, check:save-model, check:band-settings exit=0; logs cooks\reports\p3vp-third-fix-20261202\.
+  | 
+  | ---
+  | # Incoming from origin/mls-int-20261113 (earlier FIX-PROOF text of that branch, kept for the record; this PR's proof is at the top and in the RUNNER TRAILER at the bottom)
+  |   | CHECK=check:metronome-start
+  |   | CLASS=stale-ui
+  |   | Tags by finding: stale-ui for the live flip and the cold launch; other for the glyph in two files and the sleep in A8. The CLASS line holds one tag, the one that drove this deep round.
+  |   | WHY=PR #161 review at e3f3bb9, spec P2 and standards P2s. (1) No case flipped the switch in Settings without a reload and then opened another song, so a hook that read startWithSong once at mount passed all 17 cases. (2) StartIcon was hand-written in src/personal-settings.tsx and copied the metronome body and arm paths that src/metronome-view.tsx already held. (3) A8 paused 200 ms after Close instead of waiting on a state. The product code for (1) was right at e3f3bb9. Only the check was missing, so the red proof for (1) is two mutants. The red proof for (2) is the head itself.
+  |   | NEW CASES (scripts/check-metronome-start.ts, test commit 95d4104, `git diff --stat e3f3bb9 95d4104 -- src` empty):
+  |   |   "A1 a live flip applies from the next song": at 390 px with no reload, switch on: song 801 in view stays off, song 803 opens at sound 149; switch off: 803 in view keeps running, 801 opens at off.
+  |   |   "A5 a cold launch": no autoplay flag, the page's first input is a real touch on a song row, and that song opens at sound only.
+  |   |   "G2 guard": each glyph path string is in exactly one src file, settings-rows.tsx.
+  |   |   A8: `sleep(200)` -> `phone.until(Leave button)` after Close, plus `phone.until(!.song-import)` after Leave.
+  |   | BEFORE (95d4104 = e3f3bb9 product code + new check):
+  |   |   q: [g2-red] exit=1  log TL/20261201-234032-105464-g2-red.log
+  |   |     FAIL G2 ... the path "M8.5 20.5h7L13.6 4.5h-3.2z" is written in ["metronome-view.tsx","personal-settings.tsx"]
+  |   |   q: [a1-head] exit=0  log TL/20261201-234054-105499-a1-head.log  (CASE=A1: the live flip is GREEN on head; the product was right, the check was missing)
+  |   |   Read-once mutant (src/metronome-view.tsx: `const mountPrefs = useRef(prefs)`, the [songId] effect reads mountPrefs.current; uncommitted, reverted):
+  |   |     q: [m-readonce-new] exit=1  log TL/20261201-234202-105533-m-readonce-new.log
+  |   |       FAIL A1 a live flip ... song 2, the first song opened after the live fl[ip on]
+  |   |     q: [m-readonce-old] exit=0  log TL/20261201-234304-105567-m-readonce-old.log  (the e3f3bb9 check, all cases, stays green: the gap the reviewer named)
+  |   |   Latch-on mutant (once startWithSong is seen true, the effect keeps it true; uncommitted, reverted):
+  |   |     q: [m-latch-new] exit=1  log TL/20261201-234605-105593-m-latch-new.log
+  |   |       FAIL A1 a live flip ... song 1, the first song opened after the live fl[ip off]
+  |   |   A8 wait, the reviewer's form (wait for `!.song-import-preview` after Close; uncommitted, reverted):
+  |   |     q: [a1a8-reviewer-wait] exit=1  log TL/20261201-234948-105732-a1a8-reviewer-wait.log
+  |   |       FAIL A8 ... timed out waiting for the import preview closed at #/songs
+  |   |     q: [a1a8-head] exit=0  log TL/20261201-234828-105701-a1a8-head.log  (the committed wait on Leave)
+  |   |     Why: src/song-import.tsx close() opens the "Leave without saving" ask while a row is unsaved, so the preview stays mounted until Leave. A8 alone needs A1's signed-in account (CASE=A8 alone: q: [a8-head] exit=1, "timed out waiting for the sheet Paper Road", log TL/20261201-234745-105664-a8-head.log), so both runs use CASE=A1,A8.
+  |   |   Cold launch, 3 runs on head: q: [a45-head-run1] exit=0, q: [a45-head-run2] exit=0, q: [a45-head-run3] exit=0  (CASE=A4,A5)
+  |   |   No-unlock mutant (unlock body emptied): q: [m-nounlock-a5] exit=1, but "A5 a cold launch" stays ok: on a cold launch the clock is first made after the tap and Chrome lets it run. "A5 the first tap" catches this mutant.
+  |   |   No-create mutant (audioRuns() and the unlock read `audio` and never create it): q: [m-nocreate-a5] exit=1
+  |   |     FAIL A5 a cold launch ... the song whose row took the first tap: the icon reads "off" (Metronome: off), not sound
+  |   | AFTER (fix c4c053a: StartIcon on svg() in src/settings-rows.tsx, METRONOME_BODY/METRONOME_ARM exported there, metronome-view.tsx imports them):
+  |   |   q: [g2-green] exit=0  log TL/20261201-235510-105968-g2-green.log
+  |   |   q: [build] exit=0  log TL/20261201-235516-105998-build.log  (npm run build)
+  |   |   q: [one-copy] exit=0  log TL/20261201-235540-106034-one-copy.log
+  |   |   q: [metronome-icon] exit=0  log TL/20261201-235542-106064-metronome-icon.log
+  |   |   q: [settings-panel-2] exit=0  log TL/20261202-000919-106344-settings-panel-2.log
+  |   |   check:metronome-start, 3 full runs in a row, 20 ok and 0 FAIL each:
+  |   |     q: [mstart-after-run1] exit=0  log TL/20261202-001221-106392-mstart-after-run1.log
+  |   |     q: [mstart-after-run2] exit=0  log TL/20261202-001535-106424-mstart-after-run2.log
+  |   |     q: [mstart-after-run3] exit=0  log TL/20261202-001852-106456-mstart-after-run3.log
+  |   |   (An earlier background batch, mstart-fix-run1..3 and settings-panel, hit the 10-minute background limit before its q: lines printed. Its logs each end "passed", but it is not counted here.)
+  |   |   Not run: npm run verify and the full suite (brief: the merge gate runs it); check:chords (c4c053a moves two path constants and one icon, not the sheet).
+  |   | TL = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-start-fix-deep_20261201-233602\tool-logs
+  |   | 
+  |   | # Earlier proof (kept as it was at e3f3bb9)
+  |   |   | CHECK=check:metronome-icon
+  |   |   | CLASS=other
+  |   |   | WHY=Standards P2 at 22e3ae6 (src/styles.css:1646, dead code). The icon change deleted the metronome pad JSX and kept its CSS. No src .ts/.tsx file or index.html uses .metro-pad, .metro-name, .metro-status, .metro-lamp, .metro-step or .metro-stop. Those rules were the only readers of @keyframes metro-blink, its prefers-reduced-motion block and the --lamp-off token (five theme blocks). --metro-bpm was read and never set. Fix f429168 deletes all of it (99 lines out of src/styles.css, with the .metro-input merge). The grouped rule `.metro-step, .metro-stop, .metro-input` keeps only .metro-input, merged with the next .metro-input rule. Their properties do not overlap and no rule sits between them, so the cascade is unchanged. .metronome-controls, .metro-input, .metro-unit and .metro-hint are live and stay.
+  |   |   | NEW CASE (scripts/check-metronome-icon.ts, static, runs before Chrome):
+  |   |   |   S1 "no dead metronome CSS". deadMetronomeCss(css, code) is a pure scan over strings. It lists every class, keyframes and custom property whose name holds "metro" or "lamp" when nothing uses it: a class no src .ts/.tsx or index.html names, a keyframes no `animation` plays, a property set and never read or read and never set.
+  |   |   |   Test pair inside S1: a live sample (used class, its keyframes and property) gives [], and a planted sample gives exactly [class .metro-ghost, keyframes metro-fade, property --lamp-dim (read, never set), property --lamp-spare (set, never read)]. Both samples live in memory, never in src/.
+  |   |   | BEFORE (22e3ae6 product code, only the check edited, `git diff --stat -- src` empty):
+  |   |   |   q: [s1-red] exit=1  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163526-93083-s1-red.log
+  |   |   |     FAIL S1 ... src CSS has metronome rules nothing uses: class .metro-pad, class .metro-name, class .metro-status, class .metro-lamp, class .metro-step, class .metro-stop, property --metro-bpm (read, never set)
+  |   |   |   MIDWAY (rules deleted, @keyframes metro-blink and --lamp-off left in, to prove leftovers are caught):
+  |   |   |   q: [s1-leftovers] exit=1  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163627-93132-s1-leftovers.log
+  |   |   |     FAIL S1 ... src CSS has metronome rules nothing uses: keyframes metro-blink, property --lamp-off (set, never read)
+  |   |   | AFTER (f429168):
+  |   |   |   q: [s1-green] exit=0  log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119/tool-logs/20261201-163719-93193-s1-green.log
+  |   |   |   q: [build] exit=0  log .../tool-logs/20261201-163751-93233-build.log
+  |   |   |   q: [metronome-icon] exit=0  log .../tool-logs/20261201-163814-93285-metronome-icon.log  (26 ok, 0 FAIL; M24 finger 540 ms, mouse 516 ms)
+  |   |   |   q: [ux-metronome-sheet] exit=0  log .../tool-logs/20261201-164223-93635-ux-metronome-sheet.log  (17 ok, 0 FAIL)
+  |   |   |   q: [metronome] exit=0  log .../tool-logs/20261201-164419-93771-metronome.log  ("metronome checks passed")
+  |   |   |   q: [ux-theme-sweep] exit=0  log .../tool-logs/20261201-164422-93804-ux-theme-sweep.log  (10 ok, 0 FAIL; the five theme blocks lost --lamp-off)
+  |   |   | RE-PROOF (fresh session 1, at 1fbcc19; src/styles.css swapped to its 22e3ae6 copy for the red run, then restored by `git checkout`, `git status --short` clean):
+  |   |   |   q: [s1-red-s1] exit=1  log .../tool-logs/20261201-165205-94054-s1-red-s1.log  (CASE=S1; FAIL S1 ... class .metro-pad, class .metro-name, class .metro-status, class .metro-lamp, class .metro-step, class .metro-stop ...)
+  |   |   |   q: [s1-green-s1] exit=0  log .../tool-logs/20261201-165220-94088-s1-green-s1.log  (full check, 26 ok, 0 FAIL; M24 finger 529 ms, mouse 508 ms)
+  |   |   |   q: [build-s1] exit=0, q: [theme-s1] exit=0 (check:ux-theme-sweep), q: [metro-s1] exit=0 (check:metronome), q: [sheet-s1] exit=0 (check:ux-metronome-sheet), q: [chords-s1] exit=0 (check:chords, top rule 1)
+  |   |   | Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-163119\tool-logs
+  |   |   | 
+  |   |   | # Earlier PR 154 proof (kept as it was at 22e3ae6)
+  |   |   |   | CHECK=check:metronome-icon
+  |   |   |   | CLASS=state-machine
+  |   |   |   | WHY=Two P2s (spec) in useHold (src/hooks.ts), both proven red before the fix with the product code of the failed head 844d1fb.
+  |   |   |   | (1) The hold timer decided before a lift that was still on its way. Measured with an event log in useHold: down ts628, timer ran at 1137, pointerup ran at 1138 with ts686. The tap lasted 58 ms by its own event times, but the page was busy until 1137, the 500 ms timer ran first and held. Yielding once to queued input did not help (measured: setTimeout 0 left M23 red 3 of 3, log 20261201-011917-479079-after-M23-yield.log; a frame plus a task was worse, the 910 ms busy tap went red too, log 20261201-012131-479225-proto-raf-M23.log). The reason, inferred from those two runs and not measured directly: the lift reaches the page more than a frame after it frees up. A timer cannot see a lift in flight. It can see whether the page stalled during the press. The fix: while a press lasts, each frame notes the longest wait between frames. At 500 ms a press on a page that never stalled for 50 ms (BUSY_GAP_MS) holds at once, as before. After a stall the hold waits HOLD_LATE_MS 250 for the lift, and the lift ends the press by its own timeStamp in `ends` (>= 500 ms is a hold, less is a tap).
+  |   |   |   | (2) `swallow` was a sticky boolean, so after a touch hold, a right-click, a drag or the menu key it ate the next click even when that click had no press of its own (assistive tech, a script). It is now a Set of pointerIds. A click is eaten only when its own pointerId is in the set, the entry goes when that click comes, and a fresh primary press clears the set. A click with no pointerId is never eaten.
+  |   |   |   | Also: M6, M7, M15, M16, M17 and M18 wait on the state (phone.until) instead of asserting after a fixed sleep (spec P2-2). A sleep stays only before an "opens nothing" negative. scripts/chrome.ts close() no longer throws EPERM/EBUSY when Edge on Windows still holds its temp profile after exit, which turned runs with every case ok red. K30 (check:gig-check-in) covers the K7 first-read wait (standards P1). M12, M19 and M21 loop over 360/390/768/1024/1280/1440 (standards P2).
+  |   |   |   | NEW CASES (scripts/check-metronome-icon.ts):
+  |   |   |   |   M22 "a press that ends with no click eats nothing after it" (touch hold, right-click, touch drag, menu key, then element.click() steps)
+  |   |   |   |   M23 "a busy page" (a 40 ms tap with the page busy until 910, 505, 515 and 530 ms steps once and opens nothing; a 600 ms hold through a busy page opens Settings and steps nothing). The 505 ms tap is the measured shape: the timer is a few ms late with the lift still in flight.
+  |   |   |   |   K30 in scripts/check-gig-check-in.ts (the leader's warning waits for the first read of the names; the answered read shows See who, the read that never answers shows the warning without it after 4 s)
+  |   |   |   | BEFORE (844d1fb src/hooks.ts + src/metronome-view.tsx, new checks):
+  |   |   |   |   q: [before-M22] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013610-480097-before-M22.log
+  |   |   |   |     FAIL M22 ... timed out waiting for after a touch hold and a tap on Close: the next activation to step off to sound at #/song/801
+  |   |   |   |   q: [before-M23] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013621-480122-before-M23.log
+  |   |   |   |     FAIL M23 ... a tap through a page busy until 505 ms: data-state reads "sound", not dot (Metronome: sound only, 96 bpm; Settings panels open: 1)
+  |   |   |   |   q: [before-K30] exit=1  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013639-480158-before-K30.log  (src/gig-check-in.tsx from 9170f9c~1)
+  |   |   |   |     FAIL K30 ... no warning while the names are still being read ("3 not ready")
+  |   |   |   |   WIP grace code (e4c329f hooks, timer grace only when the timer ran > 750 ms after the press): M23 red 3 of 3, "a tap through a page busy until 505 ms: data-state reads "sound", not dot", log 20261201-011824-479026-before-M23-wip-grace.log
+  |   |   |   | AFTER (this commit):
+  |   |   |   |   loop, 3 x each of M2 M4 M5 M6 M7 M15 M16 M18 M22 M23 at the 61c57ef hooks: 30 of 30 exit 0, log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-013022-479765-loop-after.log (q reports exit=1 for the loop script's own trailing test, not a case)
+  |   |   |   |   q: [after-K30] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015422-480951-after-K30.log
+  |   |   |   |   three serial full runs with the final src (unmount cleanup included), nothing else running:
+  |   |   |   |   q: [after-full-icon-1] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014615-480520-after-full-icon-1.log
+  |   |   |   |   q: [after-full-icon-2] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-014912-480671-after-full-icon-2.log
+  |   |   |   |   q: [after-full-icon-3] exit=0  log C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456/tool-logs/20261201-015147-480796-after-full-icon-3.log
+  |   |   |   |   Residual: after a stall during the press, a lift that reaches the page more than 250 ms after the hold was due still reads as a hold. Linux CI has not run this head.
+  |   |   |   | pointerId note: Chrome and Edge give the click from a tap or mouse press the pointerId of the press (a PointerEvent click). A click from element.click(), the keyboard or assistive tech has pointerId -1 or none, so it never matches a swallowed press. Checked in Chrome and Edge only.
+  |   |   |   | Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-p5-metronome-icon-fix-deep_20261201-010456\tool-logs
+  |   |   | 
+  |   |   | # Incoming from origin/mls-int-20261113 (earlier FIX-PROOF text of that branch, kept for the record; this PR's proof is the CHECK= at the top of this file)
+  |   |   |   | CHECK=check:fanout
+  |   |   |   | CLASS=state-machine
+  |   |   |   | WHY=Spec P2-1. The room's ended copy is held.rev + 1, and src/gig-state.ts receive ranked states by (epoch, claim, leader, rev) only. A leader whose tap the room never took (socket down, or the op still in flight when End landed) and every follower fed that tap on Wi-Fi already held that rev, so they dropped the ended copy as duplicate or old and stayed live until the 30 s poll. A room refusal 'ended' changed nothing on the phone either. The fix is on the phone, as the CoS ruled: receive ranks ended above live at the same epoch, claim and leader, whatever the rev (after the leader key, so a cut-off old-epoch leader's own End never ends a follower of the take-over). In src/leader-fanout.ts, a phone that goes from live to ended this way, or hears the room refuse a send 'ended', drops its pending send and passes the ended state once on its direct links. reduce already refuses every tap on an ended state, so nothing live goes out after it. The same fault had an epoch twin: a backup who takes over while his room socket is down puts his Wi-Fi followers at epoch 1, and the room's epoch-0 ended copy read as old-epoch. Since the room refuses every send once its gig ended, a room copy that says ended now ends a live phone whatever receive orders it (84d3622); copies heard on a link still go through receive.
+  |   |   |   | NEW CASES (scripts/check-fanout.ts pure part, after "the fan-out holds no timers"; the real gigSync and the real worker/room-relay.ts gigRelay on a stand-in gigs row; no case that was there before this PR is edited):
+  |   |   |   |   "pure t951u: Lee taps Next while his room socket is down, the admin ends, his socket comes back: Lee and Fran (on Wi-Fi) both end"
+  |   |   |   |   "pure t951u: after that End, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
+  |   |   |   |   "pure t951u: Lee taps Next, Fran gets it on Wi-Fi, End reaches the room before Lee's op: both end and the room refuses the op 'ended'"
+  |   |   |   |   "pure t951u: after End beat Lee's op, a live copy at a higher rev does not revive Fran, and Lee's next tap goes nowhere"
+  |   |   |   |   "pure t951u: a room that ended the gig but still holds a live copy refuses Lee's tap 'ended', and that refusal ends Lee and Fran"
+  |   |   |   |   "pure t951u: a cut-off epoch-0 leader's own End over Wi-Fi does not end a follower of the backup's take-over" (the guard; green before and after)
+  |   |   |   |   "pure t951u: Sam, the backup, takes over while his room socket is down, Lee and Fran follow on Wi-Fi, the admin ends: all three end" (test commit b7f526d; 098086e rewords its last message, since Sam ends over Wi-Fi from Lee and Fran before his socket is back)
+  |   |   |   |   "pure t951u: Sam takes over alone while his room socket is down, the admin ends, his socket comes back: Sam's phone ends and his next tap goes nowhere" (test commit 098086e; the take-over leader's own reconnect)
+  |   |   |   | BEFORE (check at 098086e, src/gig-state.ts and src/leader-fanout.ts at fda8af3): check:fanout exit 1, 29 ok 7 FAIL, exactly the seven t951u cases above that are not the guard (Lee's phone ends (live rev 1); a live copy at a higher rev leaves Fran ended (live rev 4); the room's ended copy ends Lee while Sam is offline (live epoch 1 leader sam); Sam's phone ends when his socket comes back (live epoch 1 leader sam)); the guard and every existing case read ok (tool-logs fanout-samalone-fda8af3). With src at ac4df51, the first fix, the same check reads 34 ok 2 FAIL, the two take-over cases (fanout-samalone-ac4df51). The first five were also red with the d6921ad check (fanout-red, fanout-red2).
+  |   |   |   | AFTER (fix commits ac4df51 + 84d3622, check at 098086e): check:fanout 36 ok 0 FAIL (fanout-samalone). On this laptop a run often exits 1 after every case reads ok, from an EPERM in scripts/chrome.ts close rmSync of an Edge profile dir. The control settles it: the fda8af3 check file, with no new case, on the fixed src EPERMs 2 runs of 2 (fanout-ctl1, fanout-ctl2). So it is Edge teardown on this Windows box, not the cases or the fix. CI's Linux runners read check:fanout exit 0 at fda8af3.
+  |   |   |   | MUTATIONS (.verify-logs/deep2/mutate.mjs, one exact edit per run, exactly one match asserted, file restored from memory, git diff -- src/ worker/ empty after each): all 5 red with the 098086e check (tool-logs mutate4).
+  |   |   |   |   M1 no ended rank in receive (gap made 0): 4 t951u FAILs, both "does not revive Fran" cases, the refusal case and the take-over case (the two "both end" cases now also end through 84d3622's room branch, so the revive and refusal cases are what pin receive's ended rank).
+  |   |   |   |   M2 a refusal 'ended' does not close the phone: FAIL "a room that ended the gig but still holds a live copy ...".
+  |   |   |   |   M3 an ended phone does not pass it on its links: FAIL on that same case (Fran hears the end only from Lee).
+  |   |   |   |   M4 ended ranked ahead of epoch: FAIL the guard case, plus the existing "pure: a change from an old epoch is refused ..." and "3. a change from an old epoch is refused on every phone".
+  |   |   |   |   M5 the room's ended copy ends a phone only when receive applies it (drop `|| via === "room"`): FAIL both take-over cases.
+  |   |   |   | Earlier round of this PR (1fc63d0, CHECK=check:mirror, the refused-End auth case): git show 1fc63d0:FIX-PROOF.txt
+  |   |   |   | 
+  |   |   |   | # Incoming from origin/mls-int-20261113 (the leader-drawer round, kept for the record; this PR's proof is the CHECK= above)
+  |   |   |   | CHECK=check:leader-drawer
+  |   |   |   | CLASS=stale-ui (also state-machine)
+  |   |   |   | WHY=P2-1. GigStageBar keys InGig on `${gig.me}/${state.gigId}`, so the drawer's open, locked, panel and draft state lived on after the phone lost the lead and came back when it won the lead again. The drawer reopened by itself, or came back still locked. A follower who is the admin saw the leader's "Tonight's order" with a Done that the gig refuses. The fix is in src/stage-bar.tsx InGig: `ledHere` holds the `leading` value the drawer state belongs to. When `leading` flips either way, the render resets open and locked and calls close() (panel and draft). It is not a useEffect, because an effect would commit one frame of the stale Order panel in the follower branch. InGig is not remounted on a lead change, because that would drop notes, Undo tracking and the low-power sample.
+  |   |   |   | P2-2 is a test gap only. The refusal, no-click, empty-song and offline paths were already right at df595a2, so their fail-before comes from the mutants below.
+  |   |   |   | NEW CASES (scripts/check-leader-drawer.ts; the harness gains fake-room drop()/back() as check:stage has, __boot cfg.admin, __takerJoin(who) and a BARE song set):
+  |   |   |   |   P2-2  "a hold on Stop with nothing running sends nothing and says \"The click isn't running\""
+  |   |   |   |   P2-2  "a hold on + with no click running sends no tempo and says \"The click isn't running\""
+  |   |   |   |   P2-2  "a second hold on that chip sends nothing, says \"Already there\" and leaves the drawer open"
+  |   |   |   |   P2-2  "offline with the drawer open, the leader reads \"Your phone isn't reaching anyone\"", the drawer stays open and put with the note above it, and the note goes back online
+  |   |   |   |   P2-2  "a Done the gig refuses sends no reorder and says \"You're not leading now\"" and "the Order list stays open with the swap kept" (session.tap stubbed once with stale-epoch)
+  |   |   |   |   P2-2  "on a song with no tempo and no sections, the drawer has no Count in and no chips row", and it still has Stop and − + with the bpm shown as "–"
+  |   |   |   |   P2-1  Ann (admin) takes the lead while Terry's drawer is open and locked, then hands it back: "won back, Terry's drawer is closed", "opened again, it is not still locked"
+  |   |   |   |   P2-1  Terry is the admin with Order open when Mike (backup) takes over: "Terry's phone, now following, does not show \"Tonight's order\"", then "won back, Terry's drawer is closed", "opened again, the drawer shows its controls, not the old Order list"
+  |   |   |   | BEFORE (df595a2's src/stage-bar.tsx plus the final check from c6fa783, npm run --silent check:leader-drawer): exit 1, 5 FAIL, all P2-1:
+  |   |   |   |   won back, Terry's drawer is closed (aria-expanded "true", body true), twice
+  |   |   |   |   opened again, it is not still locked ([])
+  |   |   |   |   Terry's phone, now following, does not show "Tonight's order" (shown true)
+  |   |   |   |   opened again, the drawer shows its controls, not the old Order list ([])
+  |   |   |   |   log tool-logs/20261130-214409-71127-before-final.log
+  |   |   |   | AFTER (committed tree, c6fa783 plus this file): check:leader-drawer exit 0, "check:leader-drawer passed", three runs in a row:
+  |   |   |   |   tool-logs/20261130-213859-71062-after-refused-done.log, 20261130-214611-71185-stable-1.log, 20261130-214741-71227-stable-2.log
+  |   |   |   | MUTATIONS (.verify-logs/deep/mutate-drawer.mjs, gitignored; one exact-string edit to src/stage-bar.tsx each, the file is restored from memory, git status clean afterwards):
+  |   |   |   |   no-lead-reset (`if (ledHere !== leading) {` to `if (false) {`): exit 1, the same 5 P2-1 FAILs as BEFORE
+  |   |   |   |   drop-refusal (no say() on a refused send): exit 1, 3 FAIL (Stop refusal, "Already there", refused Done)
+  |   |   |   |   done-closes-anyway (Done closes the Order list even when refused): exit 1, 1 FAIL "the Order list stays open with the swap kept ([])"
+  |   |   |   |   tempo-silent: exit 1 (1). count-in-always: exit 1 (1). chips-always: exit 1 (1). offline-silent: exit 1 (2)
+  |   |   |   |   logs tool-logs/20261130-212619-70847-mutate-drawer.log, 20261130-214110-71093-mutate-done.log
+  |   |   |   | OTHER CHECKS (Edge on Windows, committed tree, each exit 0): npm run build, npx tsc --noEmit -p ., check:one-copy, check:stage-selectors, check:gig-corners, check:band-chart-room, check:stage.
+  |   | 
+  | 
+  | ---
+  | RUNNER TRAILER (Read-FixProof, laptop-cycle.ps1:1022-1031, keeps the LAST CHECK=/CLASS=/WHY= line, so this round's values sit here):
+  | CHECK=none
+  | CLASS=other
+  | WHY=Product src/ was already fixed at 9179c97 (Heard-row offset at src/sheet.tsx:150; src identical before and after this pass); this fix pass restored the 8000 ms default sign-in wait in scripts/check-lyric-edit.ts:492 (P0) and updated worktree paperwork with L21 mutant proof and EC-81 (P2), so no check can be red at 9179c97 with scripts/ overlaid; red proof is the L21 Heard-row mutant on src/sheet.tsx:150 (exit=1, FAIL L21 only) plus the pre-edit repro checks quoted at the top of this file.
+
   | # Earlier FIX-PROOF content (PR #160 round and before, kept for the record)
   | CHECK=check:settle
   | CLASS=state-machine

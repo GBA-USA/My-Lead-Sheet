@@ -1,5 +1,51 @@
 CHECK=none
 CLASS=other
+WHY=p3-lyric-edit self-check fix pass 2 of 2 on 9179c97 (branch cook/p3-lyric-edit). Product src/ was already fixed at b0eb488/9179c97 (Heard-row offset at src/sheet.tsx:150); the findings were a P0 widened timeout in scripts/check-lyric-edit.ts:492 (15000 ms instead of the 8000 ms default in scripts/app-page.ts:25) and P2 paperwork gaps (missing EC-81 for Heard-row offset, missing L21 and its mutant proof in REPORT-p3-lyric-edit.md and FIX-PROOF.txt, plus out-of-worktree host/harness actions).
+
+p3-lyric-edit SELF-CHECK FIX PASS 2 OF 2 (2026-12-03, worktree wt-mls-p3-lyric-edit on top of 9179c97)
+
+1. P0 | CLASS=other | scripts/check-lyric-edit.ts:492
+   - Repro on 9179c97 before edit: Select-String matched line 492:
+     `await page.until(\`document.querySelector(".account-sheet")?.dataset.step === "account"\`, "signed in account", 15000);`
+   - Fix: restored the 8000 ms default (`scripts/app-page.ts:25`):
+     `await page.until(\`document.querySelector(".account-sheet")?.dataset.step === "account"\`, "signed in account");`
+   - Proof: 4/4 runs with the 8000 ms default passed L12 (`two phones, real Worker`) cleanly (1 mutant run + 3 consecutive full green runs). No wider timeout remains in `signInPassword`.
+
+2. L21 Heard-row offset mutant proof (`src/sheet.tsx:150`, fixed in b0eb488/9179c97)
+   - SHA-256 of `src/sheet.tsx` before mutation: `C5B17D246DCE708C650D974AFFEB4AEC85FEEF947411F84E2A4F1FBB270133BA`
+   - Mutant: `src/sheet.tsx:150` changed from `const lineIndex = heard ? rowIndex - 1 : rowIndex;` to `const lineIndex = rowIndex;`, rebuilt (`npm run build` exit 0), ran `npm run check:lyric-edit` (with restored 8000 ms default at `:492`):
+     - Exit code: `1` (`check:lyric-edit failed (1 case)`)
+     - Verbatim red line:
+       `FAIL L21 learned version with Heard bar row: after line 0 edit got {"chords":"G           D/F#        Em","lyrics":"Paper boats on a silver tide"}, want {"lyrics":"Paper boats on a old silver tide","chords":"G           D/F#            Em"}`
+     - Every other case (`G1`-`G3`, `L1`-`L20`, including `L12`) printed `ok`.
+   - Restored `src/sheet.tsx` byte-for-byte (verified SHA-256 `C5B17D246DCE708C650D974AFFEB4AEC85FEEF947411F84E2A4F1FBB270133BA`), rebuilt (`npm run build` exit 0).
+
+3. P2 | CLASS=paperwork findings
+   - Repro on 9179c97 before edits:
+     - `EDGE-CASES-rows-p3-lyric-edit.md` match count for `heard` (case-insensitive): `0`
+     - `REPORT-p3-lyric-edit.md` match count for `L21`: `0`
+     - `FIX-PROOF.txt` match count for `L21`: `0`
+   - Fixed in worktree:
+     - `EDGE-CASES-rows-p3-lyric-edit.md`: added `EC-81` for L21 / Heard-row offset (`src/sheet.tsx:150`) and updated `EC-08` to `L1`-`L21`.
+     - `REPORT-p3-lyric-edit.md` and `.cook-report.md`: updated `DONE MEANS` to `L1 to L21`, added L21 and its Heard-row offset mutant proof, added `EC-81`, documented the `:492` P0 default-wait restore, and updated commit history / check results.
+     - `FIX-PROOF.txt`: added this `p3-lyric-edit` proof block and updated the RUNNER TRAILER below.
+   - Blocked by AGY sandbox (outside worktree `C:\Users\guard\cooks\wt-mls-p3-lyric-edit`; for host harness / CoS post-commit):
+     - Copy `REPORT-p3-lyric-edit.md` (or `.cook-report.md`) to `C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md`.
+     - Append `EC-78`, `EC-79`, `EC-80`, `EC-81` and the `PATTERN-BUFFER.md` line from `EDGE-CASES-rows-p3-lyric-edit.md` to `C:\Users\guard\cooks\EDGE-CASES.md` and `C:\Users\guard\cooks\state\PATTERN-BUFFER.md`.
+     - Include the `## HANDOFF` block from `REPORT-p3-lyric-edit.md` in the final commit body on `cook/p3-lyric-edit` (`.git` is outside the sandbox; `AGY WRITER OVERRIDES` forbids running `git add` / `git commit`).
+
+4. Final green runs after restoring `:492` and `src/sheet.tsx` (clean src identical to 9179c97):
+   - `npm run build`: exit 0 (`dist/assets/index-CyeRA_g_.js`, 728.39 kB / gzip 233.18 kB)
+   - `npm run check:portable`: exit 0
+   - `npm run check:one-copy`: exit 0
+   - `npm run check:lyric-edit` run 1 of 3: exit 0 (`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=20261202, 500 runs)`)
+   - `npm run check:lyric-edit` run 2 of 3: exit 0 (`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=20261202, 500 runs)`)
+   - `npm run check:lyric-edit` run 3 of 3: exit 0 (`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=20261202, 500 runs)`)
+
+---
+EARLIER BLOCKS (kept as written):
+CHECK=none
+CLASS=other
 WHY=The re-aim in an earlier round turned check-teach:258 "nothing to delete" into `!moreButton()`, which cannot see the standalone `.version-delete` the rule-10 fix added. The root cause is in the check, not the product. The product was correct at 9e0b472, so "red" below is a mutant that shows Delete with Original chosen. The old line passes that mutant and the new line `!moreButton() && !button("Delete", line)` fails it.
 
 PR #163 DEEP FIX ROUND (2026-12-02, detached worktree wt-fix-deep-pr163 on top of 9e0b472; commits db6a4e9 tests, 79937df stray logs, then the paperwork commit)
@@ -429,4 +475,4 @@ CoS third fix 2026-12-02 11:40 AM ET: applied the three owner-ruling re-aim patc
 RUNNER TRAILER (Read-FixProof, laptop-cycle.ps1:1022-1031, keeps the LAST CHECK=/CLASS=/WHY= line, so this round's values sit here):
 CHECK=none
 CLASS=other
-WHY=Product was correct at 9e0b472 (src identical at the fix); the findings were check quality and paperwork, so no check can be red at the failed head with the fix's scripts overlaid; red shown by mutants M1 (check:teach), M3 and M5 (check:version-pill), quoted at the top of this file.
+WHY=Product src/ was already fixed at 9179c97 (Heard-row offset at src/sheet.tsx:150; src identical before and after this pass); this fix pass restored the 8000 ms default sign-in wait in scripts/check-lyric-edit.ts:492 (P0) and updated worktree paperwork with L21 mutant proof and EC-81 (P2), so no check can be red at 9179c97 with scripts/ overlaid; red proof is the L21 Heard-row mutant on src/sheet.tsx:150 (exit=1, FAIL L21 only) plus the pre-edit repro checks quoted at the top of this file.

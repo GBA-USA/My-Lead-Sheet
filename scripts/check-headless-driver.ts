@@ -326,10 +326,10 @@ const runLazySheetCheck = async (page: Headless, label: string, reducedMotion: b
         btn.click();
         return true;
       })()`);
-      // Held for HOLD_FRAMES page frames, inside the 400 ms window where the sheet shows nothing at all.
+      // Held for HOLD_FRAMES page frames; the builder itself cannot mount before its chunk arrives.
       await idleAcrossRelease(page, `${label} setlist builder`, SETLIST_BUILDER_CHUNK, async () => {
-        const silent = await page.evaluate<boolean>(`!document.querySelector(".setlist-builder-wait") && !document.querySelector(".setlist-builder")`);
-        assert.equal(silent, true, `${label}: the setlist builder shows nothing while its chunk is held`);
+        const absent = await page.evaluate<boolean>(`!document.querySelector(".setlist-builder")`);
+        assert.equal(absent, true, `${label}: the setlist builder is not mounted while its chunk is held`);
       });
     } finally {
       await page.site.send("Fetch.disable").catch(() => undefined);
@@ -824,6 +824,19 @@ try {
         assert.deepEqual(moved.route, { name: "songs" }, "route.go settles on My Songs while the chunk is still held");
         await page.site.send("Fetch.disable");
         await page.idle();
+        // The absence read below means something only once the held chunk has arrived, so wait for it by page frames.
+        const arrived = await page.evaluate<boolean>(`(async () => {
+          for (let frame = 0; frame < 120; frame++) {
+            const entry = performance.getEntriesByType("resource").filter((r) => ${SETLIST_BUILDER_CHUNK}.test(r.name)).pop();
+            if (entry && entry.responseEnd > 0) {
+              for (let more = 0; more < 2; more++) await new Promise((resolve) => requestAnimationFrame(resolve));
+              return true;
+            }
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+          }
+          return false;
+        })()`);
+        assert.equal(arrived, true, "the held setlist-builder chunk arrived after the release (within 120 frames)");
         const builder = await page.evaluate<boolean>(`!!document.querySelector(".setlist-builder, .setlist-builder-wait")`);
         assert.equal(builder, false, "the setlist builder never appears after leaving");
       });

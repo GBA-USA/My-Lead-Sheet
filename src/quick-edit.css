@@ -1,0 +1,99 @@
+.chart.is-editable {
+  touch-action: manipulation;
+}
+
+.quick-edit {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0.25em 0 0.65em;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--paper-2);
+  border: 1.5px solid var(--paper-border-strong);
+  box-shadow: 0 2px 10px var(--shadow-soft);
+}
+
+.quick-edit-track {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.quick-edit-chords {
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  white-space: pre;
+  line-height: 1.35;
+  color: var(--heading);
+  font-weight: 500;
+  padding: 0 10px 2px;
+  overflow: hidden;
+  user-select: none;
+}
+
+.quick-edit-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 2px solid var(--accent);
+  background: var(--paper-bright);
+  color: var(--ink);
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  font-size: 16px;
+  line-height: 1.35;
+  outline: none;
+}
+
+.quick-edit-done {
+  flex: none;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: var(--control-border);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 15px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.quick-edit-hint {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 25;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px var(--shadow);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-theme="contrast"] .quick-edit-hint {
+  border: var(--control-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-edit,
+  .quick-edit-hint {
+    transition: none;
+    animation: none;
+  }
+}

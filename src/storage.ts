@@ -959,6 +959,7 @@ export type StoredVersion = Partial<ScrollPlan> & {
   scrollPercent?: number;
   notation?: Notation;
   data?: SongData;
+  chart?: string;
 };
 
 export interface ScrollVersions {
@@ -1057,6 +1058,7 @@ const isSettings = shaped<Omit<StoredVersion, keyof ScrollPlan | "learned">>({
   scrollPercent: optional(isPositive),
   notation: optional(isNotation),
   data: optional(isSongData),
+  chart: optional(isString),
 });
 
 const isTiming: Check = (value) => {

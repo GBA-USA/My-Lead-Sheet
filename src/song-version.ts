@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Owner } from "./account";
+import { chordProToSong } from "./chordpro";
 import { initialMetronomeBpm } from "./metronome";
 import { clampScrollPercent, isNotation, type Notation } from "./music";
 import type { PersonalDefaults } from "./personal-settings-model";
@@ -17,10 +18,11 @@ import {
   songByRef,
   storedLearned,
   updateScrollVersions,
+  withSongData,
   type ScrollVersions,
   type StoredVersion,
 } from "./storage";
-import type { Song, SongData, SongRef } from "./types";
+import type { ChartSection, Song, SongData, SongRef } from "./types";
 
 /** A named saved set of a song's attributes. A null attribute was saved before versions held it, and the song's default applies. */
 export interface SongVersion {
@@ -34,17 +36,18 @@ export interface SongVersion {
   plan: ScrollPlan | null;
   learned?: Learned;
   data?: SongData;
+  chart?: string;
 }
 
 /** What the sheet plays with now: every attribute set. It is a draft while it differs from the version in use. */
-export type Draft = { semitones: number; bpm: number | null; scrollPercent: number; notation: Notation; plan: ScrollPlan | null; learned?: Learned; data?: SongData };
+export type Draft = { semitones: number; bpm: number | null; scrollPercent: number; notation: Notation; plan: ScrollPlan | null; learned?: Learned; data?: SongData; chart?: string };
 
 export const SAVE_REFUSED = "Couldn't save. Free some space and try again.";
 
 /** A copy from a friend or a band, or a song held in a band's room. Locked songs never ask to save, show no Send, and nothing they change is kept. */
 export const locked = (song: Song): boolean => song.copy !== undefined || !song.ref.startsWith("local/");
 
-function fromStored({ name, bpm, marks, tempo, learned, semitones, metronomeBpm, scrollPercent, notation, data }: StoredVersion): SongVersion {
+function fromStored({ name, bpm, marks, tempo, learned, semitones, metronomeBpm, scrollPercent, notation, data, chart }: StoredVersion): SongVersion {
   return {
     name,
     semitones: semitones ?? null,
@@ -54,6 +57,7 @@ function fromStored({ name, bpm, marks, tempo, learned, semitones, metronomeBpm,
     plan: bpm !== undefined && marks !== undefined ? { bpm, marks, ...(tempo ? { tempo } : {}) } : null,
     ...(learned ? { learned } : {}),
     ...(data ? { data } : {}),
+    ...(chart !== undefined ? { chart } : {}),
   };
 }
 
@@ -67,6 +71,7 @@ function toStored(name: string, draft: Draft): StoredVersion {
     scrollPercent: draft.scrollPercent,
     notation: draft.notation,
     ...(draft.data ? { data: draft.data } : {}),
+    ...(draft.chart !== undefined ? { chart: draft.chart } : {}),
   };
 }
 
@@ -85,6 +90,23 @@ export function timingVersions(ref: SongRef): ScrollVersion[] {
 
 /** Whether any of the song's versions holds taught or learned timing. A version can hold only settings, such as a key. */
 export const hasTiming = (ref: SongRef): boolean => loadSongVersions(ref).versions.some((version) => version.plan !== null);
+
+/** Reads only the body sections from a version's ChordPro chart, or null when missing or invalid. */
+export function chartBody(chart: unknown): ChartSection[] | null {
+  if (typeof chart !== "string" || !chart.trim()) return null;
+  const body = chordProToSong(chart).body;
+  return body.some((section) => section.lines.length > 0) ? body : null;
+}
+
+/** The song as shown for `draft`: metadata comes from the Original (with draft data), body from `draft.chart` when valid. */
+export function withDraft(song: Song, draft: Draft | null): Song {
+  const withData = draft?.data ? withSongData(song, draft.data) : song;
+  const body = draft?.chart !== undefined ? chartBody(draft.chart) : null;
+  return body ? { ...withData, body } : withData;
+}
+
+/** Whether any saved version of `ref` holds its own chart body. */
+export const hasChart = (ref: SongRef): boolean => loadSongVersions(ref).versions.some((version) => chartBody(version.chart) !== null);
 
 /** The song as it opens with no version picked: the player's defaults and the song's own tempo and even pace. */
 export function songDefaults(song: Song, personal: PersonalDefaults): Draft {
@@ -107,11 +129,12 @@ export function baseline(version: SongVersion | null, defaults: Draft): Draft {
     plan: version.plan,
     ...(version.learned ? { learned: version.learned } : {}),
     ...(version.data ? { data: version.data } : {}),
+    ...(version.chart !== undefined ? { chart: version.chart } : {}),
   };
 }
 
 const print = (draft: Draft) =>
-  JSON.stringify([draft.semitones, draft.bpm, draft.scrollPercent, draft.notation, draft.plan, draft.learned ?? null, draft.data ?? null]);
+  JSON.stringify([draft.semitones, draft.bpm, draft.scrollPercent, draft.notation, draft.plan, draft.learned ?? null, draft.data ?? null, draft.chart ?? null]);
 
 export const differs = (draft: Draft, version: Draft): boolean => print(draft) !== print(version);
 
@@ -120,7 +143,8 @@ function parseDraft(value: unknown): Draft | null {
   const draft = value as Draft;
   const notation = isNotation(draft.notation);
   const numbers = Number.isInteger(draft.semitones) && (draft.bpm === null || Number.isFinite(draft.bpm)) && Number.isFinite(draft.scrollPercent);
-  if (!notation || !numbers) return null;
+  const chart = draft.chart === undefined || typeof draft.chart === "string";
+  if (!notation || !numbers || !chart) return null;
   const timing = draft.plan === null || (Array.isArray(draft.plan?.marks) && draft.plan.marks.length >= 2 && Number.isFinite(draft.plan.bpm));
   return timing ? { ...draft, scrollPercent: clampScrollPercent(draft.scrollPercent) } : null;
 }
@@ -346,8 +370,16 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
   const set = (patch: Patch) => {
     if (!latest.current || !base) return;
     const next = { ...latest.current, ...(patch instanceof Function ? patch(latest.current) : patch) };
+    if (next.chart !== undefined && song && JSON.stringify(chartBody(next.chart)) === JSON.stringify(song.body)) {
+      delete next.chart;
+    }
     latest.current = next;
     keepDraft(next);
+    const nextChanged = !isLocked && differs(next, base);
+    seen.current =
+      song && ref && nextChanged
+        ? { keeper, ref, draft: next, selected, over: selected == null ? null : (stored.versions[selected] ?? null), title: song.title, owner, at: screen, refused: false }
+        : null;
   };
 
   const write = (change: (current: ScrollVersions) => ScrollVersions): boolean => {

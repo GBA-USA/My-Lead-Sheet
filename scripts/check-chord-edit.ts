@@ -1,0 +1,1609 @@
+/**
+ * Quick chord edit: cases C1 to C14 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
+ * Drives the built app in headless Chrome (360 x 740 default, plus 390 px in C11) with touch emulation on
+ * and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
+ */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build as bundle } from "esbuild";
+import type { ChartLine, ChartSection, KeyMode, Song } from "../src/types.ts";
+import { appPage, settle } from "./app-page.ts";
+import { chordAnchors, type Row } from "./chord-anchors.ts";
+import { openSite, type Site } from "./chrome.ts";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const shots = process.env.CHORD_EDIT_SHOTS;
+const js = (value: unknown) => JSON.stringify(value);
+
+const APP_SHA256 = "e7ba7494623d361954f80799cbf583e732bc194c1be3d92436d2fa8feb21c569";
+const SEED_C7 = 20261203;
+const SEED_C14 = 20261204;
+const LOOP_COUNT = 500;
+
+const ASK = "Save this as your version?";
+const SWITCH_HINT = "Switch to Chords to edit";
+const NOT_CHORD = "That is not a chord name";
+
+// -----------------------------------------------------------------------------
+// Pure module bundles (new exports loaded inside try so commit 1 fails cleanly)
+// -----------------------------------------------------------------------------
+const fakeStore = new Map<string, string>();
+Object.assign(globalThis, {
+  localStorage: {
+    getItem: (key: string) => fakeStore.get(key) ?? null,
+    setItem: (key: string, value: string) => void fakeStore.set(key, String(value)),
+    removeItem: (key: string) => void fakeStore.delete(key),
+    get length() {
+      return fakeStore.size;
+    },
+    key: (index: number) => [...fakeStore.keys()][index] ?? null,
+  },
+});
+
+type CoreMod = typeof import("../src/chordpro.ts") &
+  typeof import("../src/storage.ts") &
+  typeof import("../src/song-version.ts") &
+  typeof import("../src/chart-fit.ts") &
+  typeof import("../src/song-text.ts") &
+  typeof import("../src/music.ts") & {
+    chordsOfKey?: (root: string, mode: KeyMode, semitones?: number) => string[];
+  };
+
+const coreBuilt = await bundle({
+  stdin: {
+    contents: [
+      'export * from "./src/chordpro.ts";',
+      'export * from "./src/storage.ts";',
+      'export * from "./src/song-version.ts";',
+      'export * from "./src/chart-fit.ts";',
+      'export * from "./src/song-text.ts";',
+      'export * from "./src/music.ts";',
+    ].join("\n"),
+    resolveDir: root,
+    loader: "ts",
+  },
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "neutral",
+  loader: { ".json": "json" },
+  logLevel: "silent",
+});
+const core = (await import(
+  `data:text/javascript;base64,${Buffer.from(coreBuilt.outputFiles[0].text).toString("base64")}`
+)) as CoreMod;
+
+type ChordEdit =
+  | { kind: "replace"; section: number; line: number; token: number; chord: string; semitones?: number }
+  | { kind: "move"; section: number; line: number; token: number; column: number };
+
+type QuickEditMod = {
+  replaceChordInLine?: (line: ChartLine, tokenIndex: number, nextName: string) => ChartLine;
+  moveChordInLine?: (line: ChartLine, tokenIndex: number, targetCol: number) => ChartLine;
+  storedChordName?: (picked: string, song: Song, semitones: number) => string;
+  chordListForSong?: (song: Song, semitones: number) => { inSong: string[]; inKey: string[] };
+  applyChordEdit?: (song: Song, edit: ChordEdit) => ChartSection[];
+  editSongChord?: (song: Song, edit: ChordEdit) => string | null;
+};
+
+let quickEdit: QuickEditMod = {};
+if (existsSync(join(root, "src", "quick-edit.ts"))) {
+  try {
+    const built = await bundle({
+      entryPoints: [join(root, "src", "quick-edit.ts")],
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "neutral",
+      logLevel: "silent",
+    });
+    quickEdit = (await import(
+      `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString("base64")}`
+    )) as QuickEditMod;
+  } catch {
+    quickEdit = {};
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Made-up test songs (A major: Paper boats on a silver tide + F#m + Intro bars)
+// -----------------------------------------------------------------------------
+const MAIN_ID = 931;
+const COPY_ID = 932;
+const SETLIST_ID = 940;
+const TEST_USER = { userId: "u-chord-edit", handle: "alex", displayName: "Alex", ways: [] };
+
+function chordRowAt(placed: [string, number][]): string {
+  let row = "";
+  for (const [chord, at] of placed) row = row.padEnd(at) + chord;
+  return row;
+}
+
+const INTRO_BARS = "| A | D | E | A |";
+const ORIG_LYRICS = "Paper boats on a silver tide";
+const ORIG_CHORDS = chordRowAt([
+  ["A", ORIG_LYRICS.indexOf("Paper")],
+  ["D/F#", ORIG_LYRICS.indexOf("on")],
+  ["E", ORIG_LYRICS.indexOf("tide")],
+]);
+const VERSE1_LINE1_LYRICS = "Drifting slow beneath the moon";
+const VERSE1_LINE1_CHORDS = chordRowAt([
+  ["F#m", VERSE1_LINE1_LYRICS.indexOf("Drifting")],
+  ["E", VERSE1_LINE1_LYRICS.indexOf("moon")],
+]);
+const LONG_LYRICS = "Lanterns glow along the harbor wall beside the quiet pine";
+const LONG_CHORDS = chordRowAt([
+  ["A", LONG_LYRICS.indexOf("Lanterns")],
+  ["D/F#", LONG_LYRICS.indexOf("harbor")],
+  ["E", LONG_LYRICS.indexOf("quiet")],
+]);
+const VERSE2_LYRICS = "Wooden oars against the stone";
+const VERSE2_CHORDS = chordRowAt([
+  ["A", VERSE2_LYRICS.indexOf("Wooden")],
+  ["D/F#", VERSE2_LYRICS.indexOf("against")],
+  ["F#m", VERSE2_LYRICS.indexOf("stone")],
+]);
+
+function makeSong(id: number, title: string, copy?: Song["copy"]): Song {
+  const extraVerses: ChartSection[] = Array.from({ length: 5 }, (_, i) => ({
+    heading: `Verse ${i + 2}`,
+    lines: [
+      { chords: VERSE2_CHORDS, lyrics: `${VERSE2_LYRICS} ${i + 2}` },
+      { lyrics: `Quiet ripples fade away ${i + 2}` },
+    ],
+  }));
+  return {
+    ref: core.localRef(id),
+    id,
+    title,
+    artist: "Harbor Trio",
+    keyLabel: "A major",
+    keyRoot: "A",
+    keyMode: "major",
+    keyNote: "",
+    tempo: 96,
+    tempoNote: "",
+    timeSignature: "4/4",
+    officialRuntimeSec: 190,
+    feel: "",
+    sourceNote: "",
+    atAGlance: "",
+    howToPlay: "",
+    practiceTip: "",
+    ...(copy ? { copy } : {}),
+    body: [
+      {
+        heading: "Intro",
+        lines: [{ bars: INTRO_BARS }],
+      },
+      {
+        heading: "Verse 1",
+        lines: [
+          { chords: ORIG_CHORDS, lyrics: ORIG_LYRICS },
+          { chords: VERSE1_LINE1_CHORDS, lyrics: VERSE1_LINE1_LYRICS },
+          { lyrics: "Soft waves wash along the pier" },
+        ],
+      },
+      {
+        heading: "Chorus",
+        lines: [
+          { chords: LONG_CHORDS, lyrics: LONG_LYRICS },
+          { lyrics: "Hold the steady beat until the dawn" },
+        ],
+      },
+      ...extraVerses,
+    ],
+  };
+}
+
+const MAIN_SONG = makeSong(MAIN_ID, "Silver Harbor");
+const COPY_SONG = makeSong(COPY_ID, "Borrowed Silver", { id: "copy-friend-932", canSendOn: false, from: { name: "Sam" } });
+
+const SEED_LIBRARY = {
+  songs: [MAIN_SONG, COPY_SONG].map((song) => core.songToStored(song)),
+  setlists: [{ id: SETLIST_ID, name: "Harbor Set", songIds: [MAIN_ID] }],
+  seedPrints: { songs: {}, setlists: {} },
+  lastSongId: MAIN_ID,
+};
+
+const VERSIONS_KEY = (id: number) => `leadSheetsScrollVersions.${id}`;
+const DRAFT_KEY = (id: number, owner?: string) => `leadSheetsSongDraft.${id}${owner ? `.${owner}` : ""}`;
+
+// -----------------------------------------------------------------------------
+// Test runner
+// -----------------------------------------------------------------------------
+class Failed extends Error {}
+let failures = 0;
+let problems: string[] = [];
+const expect = (ok: boolean, detail: string) => {
+  if (!ok) problems.push(detail);
+  return ok;
+};
+
+async function test(name: string, run: () => Promise<void> | void) {
+  problems = [];
+  try {
+    await run();
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+  if (problems.length) failures += 1;
+  console.log(problems.length ? `FAIL ${name}: ${problems[0].split("\n")[0]}` : `ok   ${name}`);
+}
+
+// -----------------------------------------------------------------------------
+// Local API stub (no Worker needed; supports /api/me for band song & import preview in C9)
+// -----------------------------------------------------------------------------
+const stubServer = createServer((req, res) => {
+  const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+  if (path === "/api/me") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ account: TEST_USER }));
+    return;
+  }
+  if (path === "/api/auth/config") {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ google: false, password: false, previewOpen: false }));
+    return;
+  }
+  res.writeHead(404, { "content-type": "application/json" });
+  res.end(JSON.stringify({ error: "not-found" }));
+});
+await new Promise<void>((resolve) => stubServer.listen(0, "127.0.0.1", resolve));
+const stubAddr = stubServer.address();
+const stubBase = `http://127.0.0.1:${typeof stubAddr === "object" && stubAddr ? stubAddr.port : 0}`;
+
+// -----------------------------------------------------------------------------
+// Browser & touch helpers (copied shape from check-lyric-edit.ts)
+// -----------------------------------------------------------------------------
+let touchClock = Math.floor(Date.now() / 1000) + 100;
+let navSeq = 0;
+
+async function setViewport(site: Site, width: number, height = 740) {
+  await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+}
+
+async function setupPhone(site: Site) {
+  const page = await appPage(site);
+  await setViewport(site, 360, 740);
+  await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  return page;
+}
+
+async function openHash(site: Site, hash: string) {
+  navSeq += 1;
+  await site.send("Page.navigate", { url: `${site.origin}/?n=${navSeq}${hash}` });
+}
+
+async function seedAndOpen(
+  site: Site,
+  page: Awaited<ReturnType<typeof appPage>>,
+  hash: string,
+  extraStorage: Record<string, string> = {},
+) {
+  await openHash(site, "#/songs");
+  await page.until(`document.readyState === "complete" && !!document.querySelector(".app")`, "page load");
+  await site.evaluate(`(() => {
+    localStorage.clear();
+    localStorage.setItem("leadSheetsLibraryV2", ${js(JSON.stringify(SEED_LIBRARY))});
+    for (const [k, v] of Object.entries(${js(extraStorage)})) localStorage.setItem(k, v);
+  })()`);
+  await openHash(site, hash);
+  await page.until(`document.readyState === "complete" && !!document.querySelector(".app")`, "app mount");
+  if (hash.startsWith("#/song/") || hash.startsWith("#/live/") || hash.startsWith("#/band/")) {
+    await page.until(`!!document.querySelector(".sheet .chart")`, "sheet chart");
+    await site.evaluate(`document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+  }
+}
+
+async function touchTap(site: Site, x: number, y: number, durationSec = 0.02) {
+  touchClock += 2;
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: rx, y: ry, id: 1 }],
+    timestamp: touchClock,
+  });
+  touchClock += durationSec;
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    timestamp: touchClock,
+  });
+}
+
+async function touchSwipe(site: Site, x: number, startY: number, deltaY: number, totalSec = 0.3) {
+  touchClock += 2;
+  const steps = 6;
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: Math.round(x), y: Math.round(startY), id: 1 }],
+    timestamp: touchClock,
+  });
+  for (let i = 1; i <= steps; i += 1) {
+    touchClock += totalSec / steps;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: Math.round(x), y: Math.round(startY + (deltaY * i) / steps), id: 1 }],
+      timestamp: touchClock,
+    });
+  }
+  touchClock += 0.016;
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    timestamp: touchClock,
+  });
+}
+
+/** Starts a 600 ms touch hold (under 10 px movement) without releasing yet. */
+async function touchHold(site: Site, x: number, y: number, dx = 2, dy = 0) {
+  touchClock += 2;
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: rx, y: ry, id: 1 }],
+    timestamp: touchClock,
+  });
+  touchClock += 0.6;
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [{ x: rx + dx, y: ry + dy, id: 1 }],
+    timestamp: touchClock,
+  });
+}
+
+async function touchMoveSteps(site: Site, fromX: number, fromY: number, toX: number, toY: number, steps = 5) {
+  for (let i = 1; i <= steps; i += 1) {
+    touchClock += 0.02;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [
+        {
+          x: Math.round(fromX + ((toX - fromX) * i) / steps),
+          y: Math.round(fromY + ((toY - fromY) * i) / steps),
+          id: 1,
+        },
+      ],
+      timestamp: touchClock,
+    });
+  }
+}
+
+async function touchRelease(site: Site) {
+  touchClock += 0.02;
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    timestamp: touchClock,
+  });
+}
+
+async function touchCancel(site: Site) {
+  touchClock += 0.02;
+  await site.send("Input.dispatchTouchEvent", {
+    type: "touchCancel",
+    touchPoints: [],
+    timestamp: touchClock,
+  });
+}
+
+async function pressKey(site: Site, key: string, code: string, windowsVirtualKeyCode: number) {
+  await site.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode });
+  await site.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode });
+}
+
+/** Center of a character inside `selector[nth]` (firstChild text node). */
+async function charCenter(
+  site: Site,
+  selector: string,
+  charIndex: number,
+  nth = 0,
+  scroll = true,
+): Promise<{ x: number; y: number }> {
+  const point = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+    const el = document.querySelectorAll(${js(selector)})[${nth}];
+    if (!el) return null;
+    if (${scroll}) el.scrollIntoView({ block: "center", behavior: "instant" });
+    const node = el.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    const len = node.textContent.length;
+    const at = Math.max(0, Math.min(len - 1, ${charIndex}));
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, Math.min(len, at + 1));
+    const r = range.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  if (!point) throw new Failed(`element ${selector}[${nth}] not found`);
+  return point;
+}
+
+/** Center of a token matching `tokenText` (or `occ`-th occurrence) inside `selector[nth]`. */
+async function tokenCenter(
+  site: Site,
+  selector: string,
+  tokenText: string,
+  nth = 0,
+  occ = 0,
+  scroll = true,
+): Promise<{ x: number; y: number }> {
+  const point = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+    const el = document.querySelectorAll(${js(selector)})[${nth}];
+    if (!el) return null;
+    if (${scroll}) el.scrollIntoView({ block: "center", behavior: "instant" });
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let seen = 0;
+    for (let node; (node = walker.nextNode()); ) {
+      for (const m of node.textContent.matchAll(/[^\\s|]+/g)) {
+        if (m[0] !== ${js(tokenText)}) continue;
+        if (seen === ${occ}) {
+          const range = document.createRange();
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          const r = range.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        }
+        seen += 1;
+      }
+    }
+    return null;
+  })()`);
+  if (!point) throw new Failed(`token ${js(tokenText)} not found in ${selector}[${nth}]`);
+  return point;
+}
+
+async function verse1Pair(site: Site): Promise<{ chords: string; lyrics: string }> {
+  return site.evaluate<{ chords: string; lyrics: string }>(`(() => {
+    const pair = document.querySelector(".chart .chart-section:nth-of-type(2) .pair");
+    return {
+      chords: pair?.querySelector(".chords")?.textContent ?? "",
+      lyrics: pair?.querySelector(".lyrics")?.textContent ?? "",
+    };
+  })()`);
+}
+
+async function savePairShots(site: Site, name: string) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  const prev = await site.evaluate<string>(`document.documentElement.dataset.theme ?? "stage"`);
+  for (const [theme, suffix] of [["day", "light"], ["stage", "dark"]] as const) {
+    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+    await settle(180);
+    const shot = await site.send("Page.captureScreenshot", { format: "png" });
+    writeFileSync(join(shots, `${name}-${suffix}.png`), Buffer.from(shot.data, "base64"));
+  }
+  await site.evaluate(`document.documentElement.dataset.theme = ${js(prev)}`);
+}
+
+// -----------------------------------------------------------------------------
+// Guard G4 (App.tsx unchanged) + Pure property loop C14
+// -----------------------------------------------------------------------------
+await test("G4 App.tsx unchanged", () => {
+  const text = readFileSync(join(root, "src", "App.tsx"), "utf8").replace(/\r\n/g, "\n");
+  const hash = createHash("sha256").update(text).digest("hex");
+  expect(hash === APP_SHA256, `src/App.tsx changed (sha256=${hash.slice(0, 12)}, want ${APP_SHA256.slice(0, 12)})`);
+});
+
+await test("C14 property loop", () => {
+  if (typeof quickEdit.replaceChordInLine !== "function") throw new Failed("replaceChordInLine does not exist yet");
+  if (typeof quickEdit.moveChordInLine !== "function") throw new Failed("moveChordInLine does not exist yet");
+  const replace = quickEdit.replaceChordInLine;
+  const move = quickEdit.moveChordInLine;
+
+  let state = SEED_C14 >>> 0;
+  const nextInt = (max: number) => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) % max;
+  };
+  const pick = <T,>(arr: readonly T[]): T => arr[nextInt(arr.length)];
+
+  const VALID_CHORDS = [
+    "A", "Bm", "C#m", "D", "D/F#", "E", "F#m", "F#m7b5", "G#dim", "C/E", "N.C.", "Bbmaj7", "Am9", "E7#9", "Dsus4", "G6/9",
+  ] as const;
+  const WORDS = [
+    "paper", "boats", "silver", "tide", "lantern", "harbor", "wind", "pine", "shore", "moon",
+    "drift", "quiet", "bell", "river", "stone", "meadow", "light", "harbor's",
+  ] as const;
+
+  let anchoredChecked = 0;
+
+  for (let iter = 0; iter < LOOP_COUNT; iter += 1) {
+    const wordCount = 4 + nextInt(5);
+    const baseWords = Array.from({ length: wordCount }, () => pick(WORDS));
+    const baseLyrics = baseWords.join(" ");
+    const wordStarts: number[] = [];
+    for (const m of baseLyrics.matchAll(/\S+/g)) wordStarts.push(m.index);
+
+    const chordCount = 1 + nextInt(4); // 1..4 chords
+    const chosen: { name: string; at: number }[] = [];
+    const used = new Set<number>();
+    for (let c = 0; c < chordCount; c += 1) {
+      const wi = nextInt(wordStarts.length);
+      const at = wordStarts[wi] + nextInt(Math.min(2, baseWords[wi].length));
+      if (used.has(at)) continue;
+      used.add(at);
+      chosen.push({ name: pick(VALID_CHORDS), at });
+    }
+    chosen.sort((a, b) => a.at - b.at);
+    const line0: ChartLine = core.placeChords(chosen, baseLyrics).line;
+
+    const fail = (why: string) => {
+      throw new Failed(`seed=${SEED_C14} iter=${iter}: ${why}`);
+    };
+
+    const verifyCommon = (before: ChartLine, after: ChartLine, label: string) => {
+      const bTok = [...(before.chords ?? "").matchAll(/\S+/g)].map((m) => ({ name: m[0], at: m.index }));
+      const aTok = [...(after.chords ?? "").matchAll(/\S+/g)].map((m) => ({ name: m[0], at: m.index }));
+      if (aTok.length !== bTok.length) fail(`${label}: chord count changed ${bTok.length} -> ${aTok.length}`);
+      for (let k = 1; k < aTok.length; k += 1) {
+        if (aTok[k].at - (aTok[k - 1].at + aTok[k - 1].name.length) < 1) {
+          fail(`${label}: tokens touched in ${js(after.chords)}`);
+        }
+      }
+      if ((after.chords ?? "") !== (after.chords ?? "").trimEnd()) fail(`${label}: trailing space in chords`);
+      if ((after.lyrics ?? "") !== (after.lyrics ?? "").trimEnd()) fail(`${label}: trailing space in lyrics`);
+
+      const songCopy: Song = {
+        ...MAIN_SONG,
+        body: MAIN_SONG.body.map((sec, si) =>
+          si !== 1 ? sec : { ...sec, lines: sec.lines.map((ln, li) => (li !== 0 ? ln : after)) },
+        ),
+      };
+      const { ref: _r, id: _i, copy: _c, ...content } = songCopy;
+      const rt = core.chordProToSong(core.songToChordPro(content)).body;
+      if (rt.length !== MAIN_SONG.body.length || rt[1].lines.length !== MAIN_SONG.body[1].lines.length) {
+        fail(`${label}: section/line counts changed`);
+      }
+      if (JSON.stringify(rt) !== JSON.stringify(songCopy.body)) {
+        fail(`${label}: ChordPro round-trip differed: ${js(rt[1].lines[0])} vs ${js(after)}`);
+      }
+    };
+
+    // 1. Random replace
+    const rToks = [...(line0.chords ?? "").matchAll(/\S+/g)];
+    const rIdx = nextInt(rToks.length);
+    const rName = pick(VALID_CHORDS);
+    const afterReplace = replace(line0, rIdx, rName);
+    verifyCommon(line0, afterReplace, "replace");
+    const repToks = [...(afterReplace.chords ?? "").matchAll(/\S+/g)];
+    if (repToks[rIdx]?.[0] !== rName) fail(`replace: token ${rIdx} was ${js(repToks[rIdx]?.[0])}, want ${js(rName)}`);
+
+    // 2. Random move on afterReplace
+    const beforeMove = afterReplace;
+    const oldLyrics = beforeMove.lyrics ?? "";
+    const oldToks = [...(beforeMove.chords ?? "").matchAll(/\S+/g)].map((m, id) => ({ id, name: m[0], at: m.index }));
+    const moveIdx = nextInt(oldToks.length);
+    const targetWordStarts = [...oldLyrics.matchAll(/\S+/g)].map((m) => m.index);
+    const targetCol = iter % 5 === 0 ? nextInt(oldLyrics.length) : pick(targetWordStarts);
+
+    const afterMove = move(beforeMove, moveIdx, targetCol);
+    verifyCommon(beforeMove, afterMove, "move");
+
+    // Independent tagged-character model
+    const newLyrics = afterMove.lyrics ?? "";
+    const newToks = [...(afterMove.chords ?? "").matchAll(/\S+/g)].map((m) => ({ name: m[0], at: m.index }));
+    type Tagged = { ch: string; orig: number | null };
+    const modelTags: Tagged[] = [...oldLyrics].map((ch, i) => ({ ch, orig: i }));
+    const modelChords = oldToks
+      .map((t) => ({ id: t.id, name: t.name, at: t.id === moveIdx ? targetCol : t.at, moved: t.id === moveIdx }))
+      .sort((a, b) => a.at - b.at || (a.moved === b.moved ? a.id - b.id : a.moved ? 1 : -1));
+
+    let intraWordCollision = false;
+    for (let k = 1; k < modelChords.length; k += 1) {
+      const before = modelChords[k - 1];
+      const short = before.at + before.name.length + 1 - modelChords[k].at;
+      if (short <= 0) continue;
+      if (modelChords[k].at >= modelTags.length) {
+        modelChords[k].at += short;
+        continue;
+      }
+      let gap = -1;
+      for (let g = modelChords[k].at; g >= 0; g -= 1) {
+        if (modelTags[g]?.ch === " ") {
+          gap = g;
+          break;
+        }
+      }
+      if (gap > before.at) {
+        modelTags.splice(gap, 0, ...Array.from({ length: short }, () => ({ ch: " ", orig: null })));
+        for (let m = k; m < modelChords.length; m += 1) modelChords[m].at += short;
+      } else {
+        intraWordCollision = true;
+        modelChords[k].at += short;
+      }
+    }
+
+    if (!intraWordCollision) {
+      anchoredChecked += 1;
+      for (let k = 0; k < modelChords.length; k += 1) {
+        const mc = modelChords[k];
+        const actual = newToks[k];
+        if (!actual || actual.name !== mc.name) {
+          fail(`move: token ${k} mismatch ${js(actual)} vs ${js(mc)}`);
+        }
+        const wantOrig = mc.moved ? targetCol : oldToks[mc.id].at;
+        if (wantOrig < oldLyrics.length) {
+          if (actual.at >= newLyrics.length || modelTags[actual.at]?.orig !== wantOrig || newLyrics[actual.at] !== oldLyrics[wantOrig]) {
+            fail(
+              `move: ${mc.moved ? "moved" : "unmoved"} chord ${mc.name} landed at ${actual.at} (orig=${modelTags[actual.at]?.orig}, ch=${js(newLyrics[actual.at])}), want orig=${wantOrig} (${js(oldLyrics[wantOrig])})`,
+            );
+          }
+        }
+      }
+    }
+  }
+  expect(anchoredChecked >= 350, `too few collision-free anchor checks: ${anchoredChecked}`);
+});
+
+// -----------------------------------------------------------------------------
+// Screen cases (C1..C13, G3) in headless Chrome at 360 x 740 with touch
+// -----------------------------------------------------------------------------
+const site = await openSite(root, "chord-edit", () => stubBase);
+const page = await setupPhone(site);
+
+try {
+  // ---------------------------------------------------------------------------
+  // G3 no stray change (guard — green on commit 1 and after implementation)
+  // ---------------------------------------------------------------------------
+  await test("G3 no stray change", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await touchHold(site, pt.x, pt.y);
+    await touchRelease(site);
+    await settle(150);
+    const hasDialog = await site.evaluate<boolean>(`!!document.querySelector('[role="dialog"]')`);
+    if (hasDialog) {
+      await page.click("Cancel", `document.querySelector('[role="dialog"]')`);
+      await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed");
+    }
+    await site.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await settle(200);
+    const asked = await site.evaluate<boolean>(`(document.querySelector('[role="dialog"]')?.textContent ?? "").includes(${js(ASK)})`);
+    const draftKeys = await site.evaluate<string[]>(`Object.keys(localStorage).filter((k) => k.startsWith("leadSheetsSongDraft"))`);
+    expect(!asked, "leaving after lift + Cancel asked to save");
+    expect(draftKeys.length === 0, `lift + Cancel wrote draft keys: ${js(draftKeys)}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C1 a hold lifts
+  // ---------------------------------------------------------------------------
+  await test("C1 a hold lifts", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const dfPt = await tokenCenter(site, chordSel, "D/F#");
+
+    // 1. 150 ms tap lifts nothing
+    await touchTap(site, dfPt.x, dfPt.y, 0.15);
+    await settle(100);
+    const afterTap = await site.evaluate<{ lifted: number; dialog: boolean }>(`({
+      lifted: document.querySelectorAll('[data-chord-lifted="true"]').length,
+      dialog: !!document.querySelector('[role="dialog"]'),
+    })`);
+    expect(afterTap.lifted === 0 && !afterTap.dialog, `150 ms tap lifted or opened dialog: ${js(afterTap)}`);
+
+    // 2. 30 px move within 300 ms starting on D/F# scrolls sheet and lifts nothing
+    await site.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
+    const dfPt2 = await tokenCenter(site, chordSel, "D/F#", 0, 0, false);
+    const scrollBefore = await site.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+    await touchSwipe(site, dfPt2.x, dfPt2.y, -30, 0.3);
+    await settle(120);
+    const afterSwipe = await site.evaluate<{ scrollTop: number; lifted: number; dialog: boolean }>(`({
+      scrollTop: document.getElementById("sheet-scroll").scrollTop,
+      lifted: document.querySelectorAll('[data-chord-lifted="true"]').length,
+      dialog: !!document.querySelector('[role="dialog"]'),
+    })`);
+    expect(afterSwipe.scrollTop > scrollBefore, `30 px move starting on chord did not scroll (${scrollBefore} -> ${afterSwipe.scrollTop})`);
+    expect(afterSwipe.lifted === 0 && !afterSwipe.dialog, `30 px move lifted chord or opened dialog: ${js(afterSwipe)}`);
+
+    // 3. 600 ms hold on a lyric word lifts nothing
+    await site.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
+    const wordPt = await charCenter(site, ".chart .chart-section:nth-of-type(2) .pair .lyrics", ORIG_LYRICS.indexOf("silver"));
+    await touchHold(site, wordPt.x, wordPt.y);
+    const wordLifted = await site.evaluate<number>(`document.querySelectorAll('[data-chord-lifted="true"]').length`);
+    await touchRelease(site);
+    expect(wordLifted === 0, "600 ms hold on a lyric word lifted something");
+
+    // 4. 600 ms hold on D/F# with <10 px move lifts that chord + polite status "Moving D/F#"
+    const dfPt3 = await tokenCenter(site, chordSel, "D/F#");
+    await touchHold(site, dfPt3.x, dfPt3.y, 3, 2);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted chord state", 2000);
+    const liftedState = await site.evaluate<{ count: number; label: string; status: string; live: string }>(`(() => {
+      const els = [...document.querySelectorAll('[data-chord-lifted="true"]')];
+      const st = [...document.querySelectorAll('[role="status"]')].find((e) => e.textContent.trim().startsWith("Moving "));
+      return {
+        count: els.length,
+        label: els[0]?.getAttribute("aria-label") ?? "",
+        status: st?.textContent?.trim() ?? "",
+        live: st?.getAttribute("aria-live") ?? "",
+      };
+    })()`);
+    expect(liftedState.count === 1 && liftedState.label === "Chord D/F#", `lifted chord mismatch: ${js(liftedState)}`);
+    expect(liftedState.status === "Moving D/F#" && liftedState.live === "polite", `polite status mismatch: ${js(liftedState)}`);
+    await touchCancel(site);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C2 the list
+  // ---------------------------------------------------------------------------
+  await test("C2 the list", async () => {
+    if (typeof core.chordsOfKey !== "function") throw new Failed("chordsOfKey does not exist yet");
+    if (typeof quickEdit.chordListForSong !== "function") throw new Failed("chordListForSong does not exist yet");
+
+    // Pure check: chords of common major and minor keys against music-theory literals
+    const expectedKeys: [string, KeyMode, string[]][] = [
+      ["A", "major", ["A", "Bm", "C#m", "D", "E", "F#m", "G#dim"]],
+      ["C", "major", ["C", "Dm", "Em", "F", "G", "Am", "Bdim"]],
+      ["G", "major", ["G", "Am", "Bm", "C", "D", "Em", "F#dim"]],
+      ["F", "major", ["F", "Gm", "Am", "Bb", "C", "Dm", "Edim"]],
+      ["Bb", "major", ["Bb", "Cm", "Dm", "Eb", "F", "Gm", "Adim"]],
+      ["E", "major", ["E", "F#m", "G#m", "A", "B", "C#m", "D#dim"]],
+      ["A", "minor", ["Am", "Bdim", "C", "Dm", "Em", "F", "G"]],
+      ["E", "minor", ["Em", "F#dim", "G", "Am", "Bm", "C", "D"]],
+      ["D", "minor", ["Dm", "Edim", "F", "Gm", "Am", "Bb", "C"]],
+    ];
+    for (const [rootNote, mode, want] of expectedKeys) {
+      const got = core.chordsOfKey(rootNote, mode);
+      expect(js(got) === js(want), `chordsOfKey(${rootNote}, ${mode}) was ${js(got)}, want ${js(want)}`);
+    }
+
+    // Screen check: hold D/F# and release in place
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await touchHold(site, pt.x, pt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted chord", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "Change chord dialog", 2000);
+
+    await savePairShots(site, "chord-picker-360");
+
+    const info = await site.evaluate<{
+      heading: string;
+      groups: { title: string; items: { text: string; current: boolean }[] }[];
+      hasInput: boolean;
+      hasUse: boolean;
+      hasCancel: boolean;
+      orderOk: boolean;
+    }>(`(() => {
+      const dlg = document.querySelector('[role="dialog"]');
+      const heading = dlg.querySelector("h2")?.textContent?.trim() ?? "";
+      const groups = [...dlg.querySelectorAll('[role="group"]')].map((g) => ({
+        title: g.querySelector("h3")?.textContent?.trim() ?? "",
+        items: [...g.querySelectorAll("button")].map((b) => ({
+          text: b.textContent.trim(),
+          current: b.getAttribute("aria-current") === "true",
+        })),
+      }));
+      const input = dlg.querySelector('input[type="text"]');
+      const useBtn = [...dlg.querySelectorAll("button")].find((b) => b.textContent.trim() === "Use");
+      const cancelBtn = [...dlg.querySelectorAll("button")].find((b) => b.textContent.trim() === "Cancel");
+      const gEls = [...dlg.querySelectorAll('[role="group"]')];
+      const orderOk =
+        gEls.length === 2 &&
+        !!input &&
+        !!useBtn &&
+        !!cancelBtn &&
+        Boolean(gEls[0].compareDocumentPosition(gEls[1]) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        Boolean(gEls[1].compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        Boolean(input.compareDocumentPosition(useBtn) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+        Boolean(useBtn.compareDocumentPosition(cancelBtn) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return { heading, groups, hasInput: !!input, hasUse: !!useBtn, hasCancel: !!cancelBtn, orderOk };
+    })()`);
+
+    expect(info.heading === "Change chord", `dialog heading was ${js(info.heading)}, want "Change chord"`);
+    expect(info.groups[0]?.title === "In this song", `first group heading was ${js(info.groups[0]?.title)}`);
+    expect(
+      js(info.groups[0]?.items.map((i) => i.text)) === js(["A", "D/F#", "E", "F#m"]),
+      `In this song was ${js(info.groups[0]?.items.map((i) => i.text))}`,
+    );
+    expect(info.groups[1]?.title === "In this key", `second group heading was ${js(info.groups[1]?.title)}`);
+    expect(
+      js(info.groups[1]?.items.map((i) => i.text)) === js(["Bm", "C#m", "D", "G#dim"]),
+      `In this key was ${js(info.groups[1]?.items.map((i) => i.text))}`,
+    );
+    const currents = info.groups.flatMap((g) => g.items.filter((i) => i.current).map((i) => i.text));
+    expect(js(currents) === js(["D/F#"]), `current chord marked was ${js(currents)}, want ["D/F#"]`);
+    expect(info.hasInput && info.hasUse && info.hasCancel && info.orderOk, `controls/order invalid: ${js(info)}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C3 only that chord changes
+  // ---------------------------------------------------------------------------
+  await test("C3 only that chord changes", async () => {
+    if (typeof quickEdit.replaceChordInLine !== "function") throw new Failed("replaceChordInLine does not exist yet");
+
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await touchHold(site, pt.x, pt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted chord", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "picker open", 2000);
+    await page.click("Bm", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed", 2000);
+
+    const row = await verse1Pair(site);
+    const wantChords = "A           Bm          E";
+    expect(row.chords === wantChords, `chords row was ${js(row.chords)}, want ${js(wantChords)}`);
+    expect(row.lyrics === ORIG_LYRICS, `lyrics changed to ${js(row.lyrics)}`);
+    const anchors = chordAnchors([row]);
+    const wantAnchors = ['A on word 1 "Paper" at 0', 'Bm on word 3 "on" at 0', 'E on word 6 "tide" at 0'];
+    expect(js(anchors) === js(wantAnchors), `anchors were ${js(anchors)}, want ${js(wantAnchors)}`);
+
+    // Every other line in the stored draft body is deep-equal to before (including Chorus D/F#!)
+    const draftChart = await site.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    expect(typeof draftChart === "string", "no draft chart written after picking Bm");
+    if (draftChart) {
+      const body = core.chordProToSong(draftChart).body;
+      const expectedBody = MAIN_SONG.body.map((sec, si) =>
+        si !== 1 ? sec : { ...sec, lines: sec.lines.map((ln, li) => (li !== 0 ? ln : { chords: wantChords, lyrics: ORIG_LYRICS })) },
+      );
+      expect(js(body) === js(expectedBody), `other lines changed when replacing D/F#: Chorus=${js(body[2]?.lines[0])}`);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // C4 a typed name
+  // ---------------------------------------------------------------------------
+  await test("C4 a typed name", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+
+    const openForToken1 = async (currentToken: string) => {
+      const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", currentToken);
+      await touchHold(site, pt.x, pt.y);
+      await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted", 2000);
+      await touchRelease(site);
+      await page.until(`!!document.querySelector('[role="dialog"]')`, "picker open", 2000);
+    };
+
+    const submitTyped = async (text: string) => {
+      await site.evaluate(`(() => {
+        const input = document.querySelector('[role="dialog"] input[type="text"]');
+        input.focus();
+        input.setSelectionRange(0, input.value.length);
+      })()`);
+      if (text.length === 0) {
+        await pressKey(site, "Backspace", "Backspace", 8);
+      } else {
+        await pressKey(site, "Backspace", "Backspace", 8);
+        await site.send("Input.insertText", { text });
+      }
+      await page.click("Use", `document.querySelector('[role="dialog"]')`);
+    };
+
+    let current = "D/F#";
+    for (const good of ["F#m7b5", "C/E", "N.C."]) {
+      await openForToken1(current);
+      await submitTyped(good);
+      await page.until(`!document.querySelector('[role="dialog"]')`, `picker closed for ${good}`, 2000);
+      const shown = (await verse1Pair(site)).chords;
+      const toks = shown.trim().split(/\s+/);
+      expect(toks[1] === good, `typed ${good} was not shown (got ${js(shown)})`);
+      current = good;
+    }
+
+    const beforeBad = await verse1Pair(site);
+    await openForToken1(current);
+    for (const bad of ["H7", "", `Gmaj${"x".repeat(20)}`, "A B"]) {
+      await submitTyped(bad);
+      const alertState = await site.evaluate<{ open: boolean; alert: string }>(`({
+        open: !!document.querySelector('[role="dialog"]'),
+        alert: document.querySelector('[role="dialog"] [role="alert"]')?.textContent?.trim() ?? "",
+      })`);
+      expect(alertState.open, `dialog closed for invalid chord ${js(bad)}`);
+      expect(alertState.alert === NOT_CHORD, `alert for ${js(bad)} was ${js(alertState.alert)}, want ${js(NOT_CHORD)}`);
+      const afterBad = await verse1Pair(site);
+      expect(js(afterBad) === js(beforeBad), `invalid chord ${js(bad)} modified the line`);
+    }
+    await page.click("Cancel", `document.querySelector('[role="dialog"]')`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C5 a drag moves it
+  // ---------------------------------------------------------------------------
+  await test("C5 a drag moves it", async () => {
+    if (typeof quickEdit.moveChordInLine !== "function") throw new Failed("moveChordInLine does not exist yet");
+
+    // 1. Hold E, slide to over silver, release
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const lyricSel = ".chart .chart-section:nth-of-type(2) .pair .lyrics";
+    const ePt = await tokenCenter(site, chordSel, "E");
+    const silverPt = await charCenter(site, lyricSel, ORIG_LYRICS.indexOf("silver"), 0, false);
+
+    await touchHold(site, ePt.x, ePt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted E", 2000);
+    await touchMoveSteps(site, ePt.x, ePt.y, silverPt.x, silverPt.y);
+    await savePairShots(site, "chord-drag-360");
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "E dropped", 2000);
+
+    const moved = await verse1Pair(site);
+    const movedAnchors = chordAnchors([moved]);
+    expect(
+      js(movedAnchors) === js(['A on word 1 "Paper" at 0', 'D/F# on word 3 "on" at 0', 'E on word 5 "silver" at 0']),
+      `after moving E to silver anchors were ${js(movedAnchors)} (row=${js(moved)})`,
+    );
+
+    // 2. Slide D/F# to one character after A (col 1, 'a' of Paper): never touch, each still over a syllable
+    const dfPt = await tokenCenter(site, chordSel, "D/F#", 0, 0, false);
+    const col1Pt = await charCenter(site, lyricSel, 1, 0, false);
+    await touchHold(site, dfPt.x, dfPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted D/F#", 2000);
+    await touchMoveSteps(site, dfPt.x, dfPt.y, col1Pt.x, col1Pt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "D/F# dropped", 2000);
+
+    const closeRow = await verse1Pair(site);
+    const toks = [...closeRow.chords.matchAll(/\S+/g)];
+    expect(toks.length === 3, `expected 3 tokens after close drop, got ${js(closeRow.chords)}`);
+    for (let k = 1; k < toks.length; k += 1) {
+      expect(
+        toks[k].index - (toks[k - 1].index + toks[k - 1][0].length) >= 1,
+        `tokens touched after close drop: ${js(closeRow.chords)}`,
+      );
+    }
+    const closeAnchors = chordAnchors([closeRow]);
+    expect(closeAnchors.every((a) => !a.includes("after word")), `chord fell off syllables: ${js(closeAnchors)}`);
+
+    // 3. Release on chord's own column writes no draft
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const ePt2 = await tokenCenter(site, chordSel, "E");
+    const tidePt = await charCenter(site, lyricSel, ORIG_LYRICS.indexOf("tide"), 0, false);
+    await touchHold(site, ePt2.x, ePt2.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted E for same-col", 2000);
+    await touchMoveSteps(site, ePt2.x, ePt2.y, ePt2.x - 30, ePt2.y);
+    await touchMoveSteps(site, ePt2.x - 30, ePt2.y, tidePt.x, tidePt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "same-col dropped", 2000);
+    const sameRow = await verse1Pair(site);
+    const draftAfter = await site.evaluate<string | null>(`localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))})`);
+    expect(sameRow.chords === ORIG_CHORDS, `same-column drop changed row to ${js(sameRow.chords)}`);
+    expect(draftAfter === null, `same-column drop wrote draft: ${draftAfter}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C6 a wrapped line, and out of bounds
+  // ---------------------------------------------------------------------------
+  await test("C6 a wrapped line, and out of bounds", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const chorusLyricsSel = ".chart .chart-section:nth-of-type(3) .pair .lyrics";
+    const chorusChordsSel = ".chart .chart-section:nth-of-type(3) .pair .chords";
+    const pieces = await site.evaluate<string[]>(`[...document.querySelectorAll(${js(chorusLyricsSel)})].map((el) => el.textContent)`);
+    expect(pieces.length >= 2, `Chorus line did not wrap at 360 px: ${js(pieces)}`);
+
+    const piece1Idx = pieces.findIndex((p) => p.includes("beside"));
+    expect(piece1Idx >= 1, `"beside" not in piece 2 of Chorus: ${js(pieces)}`);
+
+    // Drag A from piece 0 to "beside" in piece 2
+    const aPt = await tokenCenter(site, chorusChordsSel, "A", 0);
+    const localBeside = (pieces[piece1Idx] ?? "").indexOf("beside");
+    const besidePt = await charCenter(site, chorusLyricsSel, localBeside, piece1Idx, false);
+    await touchHold(site, aPt.x, aPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted wrapped A", 2000);
+    await touchMoveSteps(site, aPt.x, aPt.y, besidePt.x, besidePt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "dropped wrapped A", 2000);
+
+    const draftChart = await site.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    expect(typeof draftChart === "string", "no draft written after wrapped cross-piece drag");
+    if (draftChart) {
+      const chorusLine = core.chordProToSong(draftChart).body[2]?.lines[0];
+      const aTok = [...(chorusLine?.chords ?? "").matchAll(/\S+/g)].find((m) => m[0] === "A");
+      const wantCol = LONG_LYRICS.indexOf("beside");
+      expect(aTok?.index === wantCol, `wrapped A stored at col ${aTok?.index}, want ${wantCol} (line=${js(chorusLine)})`);
+    }
+
+    // Drag onto another line -> returns, no draft
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const v1ChordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const dfPt = await tokenCenter(site, v1ChordSel, "D/F#", 0);
+    const otherLinePt = await charCenter(site, ".chart .chart-section:nth-of-type(2) .pair .lyrics", 5, 1, false);
+    await touchHold(site, dfPt.x, dfPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted for other-line", 2000);
+    await touchMoveSteps(site, dfPt.x, dfPt.y, otherLinePt.x, otherLinePt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "other-line released", 2000);
+    expect(
+      (await site.evaluate<string | null>(`localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))})`)) === null,
+      "dropping onto another line wrote a draft",
+    );
+
+    // Drag off the chart -> returns, no draft
+    const dfPt2 = await tokenCenter(site, v1ChordSel, "D/F#", 0);
+    await touchHold(site, dfPt2.x, dfPt2.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted for off-chart", 2000);
+    await touchMoveSteps(site, dfPt2.x, dfPt2.y, 180, 12);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "off-chart released", 2000);
+    expect(
+      (await site.evaluate<string | null>(`localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))})`)) === null,
+      "dropping off the chart wrote a draft",
+    );
+  });
+
+  // ---------------------------------------------------------------------------
+  // C7 a transposed view (+ 500-iteration seeded loop)
+  // ---------------------------------------------------------------------------
+  await test("C7 a transposed view", async () => {
+    if (typeof quickEdit.storedChordName !== "function") throw new Failed("storedChordName does not exist yet");
+    const toStored = quickEdit.storedChordName;
+
+    // No transposition: stored equals picked exactly
+    for (const sym of ["A", "D/F#", "Bm", "F#m7b5", "Eb/G", "N.C."]) {
+      expect(toStored(sym, MAIN_SONG, 0) === sym, `0-step stored ${sym} as ${toStored(sym, MAIN_SONG, 0)}`);
+    }
+
+    // Seeded 500-iteration loop
+    let state = SEED_C7 >>> 0;
+    const nextInt = (max: number) => {
+      state ^= state << 13;
+      state ^= state >>> 17;
+      state ^= state << 5;
+      return (state >>> 0) % max;
+    };
+    const pick = <T,>(arr: readonly T[]): T => arr[nextInt(arr.length)];
+    const ROOTS = ["C", "C#", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"] as const;
+    const MODES: readonly KeyMode[] = ["major", "minor"];
+    const QUALITIES = ["", "m", "7", "maj7", "m7", "m7b5", "sus4", "dim", "aug", "add9", "6/9", "7#9"] as const;
+
+    for (let iter = 0; iter < LOOP_COUNT; iter += 1) {
+      const keyRoot = pick(ROOTS);
+      const keyMode = pick(MODES);
+      const steps = nextInt(13) - 6; // -6..+6
+      const testSong: Song = { ...MAIN_SONG, keyRoot, keyMode, keyLabel: `${keyRoot} ${keyMode}` };
+      const picked =
+        iter % 25 === 0
+          ? "N.C."
+          : `${pick(ROOTS)}${pick(QUALITIES)}${nextInt(3) === 0 ? `/${pick(ROOTS)}` : ""}`;
+      const stored = toStored(picked, testSong, steps);
+      if (((steps % 12) + 12) % 12 === 0 && stored !== picked) {
+        throw new Failed(`seed=${SEED_C7} iter=${iter}: 0-step changed ${picked} -> ${stored}`);
+      }
+      const shown = core.displayChordLine(stored, testSong, steps, "notes").trim();
+      if (picked === "N.C.") {
+        if (shown !== "N.C.") throw new Failed(`seed=${SEED_C7} iter=${iter}: N.C. became ${shown}`);
+        continue;
+      }
+      const pWant = core.parseChord(picked);
+      const pGot = core.parseChord(shown);
+      if (!pWant || !pGot) {
+        throw new Failed(`seed=${SEED_C7} iter=${iter}: parse failed picked=${picked} stored=${stored} shown=${shown}`);
+      }
+      const sameRoot = core.pitchClass(pGot.root) === core.pitchClass(pWant.root);
+      const sameQual = pGot.quality === pWant.quality;
+      const sameBass = (pGot.bass ? core.pitchClass(pGot.bass) : null) === (pWant.bass ? core.pitchClass(pWant.bass) : null);
+      if (!sameRoot || !sameQual || !sameBass) {
+        throw new Failed(
+          `seed=${SEED_C7} iter=${iter} key=${keyRoot} ${keyMode} steps=${steps}: picked ${picked}, stored ${stored}, shown ${shown}`,
+        );
+      }
+    }
+
+    // Screen test: transpose up +2 (B major shown), open list, pick C#m -> shows C#m, stores Bm
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    for (let i = 0; i < 2; i += 1) {
+      await site.evaluate(`document.querySelector('[aria-label="Transpose up"]').click()`);
+    }
+    await page.until(
+      `(document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords")?.textContent ?? "").includes("E/G#")`,
+      "transposed to B major",
+    );
+    const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "E/G#");
+    await touchHold(site, pt.x, pt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted E/G#", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "transposed picker open", 2000);
+
+    const songGroup = await site.evaluate<string[]>(
+      `[...document.querySelectorAll('[role="dialog"] [role="group"]:first-of-type button')].map((b) => b.textContent.trim())`,
+    );
+    expect(js(songGroup) === js(["B", "E/G#", "F#", "G#m"]), `transposed In this song was ${js(songGroup)}`);
+
+    await page.click("C#m", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "transposed picker closed", 2000);
+
+    const shown = await verse1Pair(site);
+    expect(shown.chords === "B           C#m         F#", `transposed sheet showed ${js(shown.chords)}`);
+    const draftChart = await site.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    expect(typeof draftChart === "string", "no draft written in transposed view");
+    if (draftChart) {
+      const storedChords = core.chordProToSong(draftChart).body[1]?.lines[0]?.chords;
+      expect(storedChords === "A           Bm          E", `stored chart held ${js(storedChords)}, want "A           Bm          E"`);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // C8 a bar row
+  // ---------------------------------------------------------------------------
+  await test("C8 a bar row", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const barsSel = ".chart .chart-section:first-of-type .bars";
+    const dPt = await tokenCenter(site, barsSel, "D");
+    await touchHold(site, dPt.x, dPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted bar chord", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "bar picker open", 2000);
+
+    await site.evaluate(`document.querySelector('[role="dialog"] input[type="text"]').focus()`);
+    await site.send("Input.insertText", { text: "Dsus4" });
+    await page.click("Use", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "bar picker closed", 2000);
+
+    const barText = await site.evaluate<string>(`document.querySelector(${js(barsSel)})?.textContent ?? ""`);
+    expect(barText === "| A | Dsus4 | E | A |", `bar row read ${js(barText)}, want "| A | Dsus4 | E | A |"`);
+
+    // Slide while holding moves nothing
+    const dsusPt = await tokenCenter(site, barsSel, "Dsus4");
+    await touchHold(site, dsusPt.x, dsusPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted bar chord for slide", 2000);
+    await touchMoveSteps(site, dsusPt.x, dsusPt.y, dsusPt.x + 80, dsusPt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "bar slide released", 2000);
+    const barAfter = await site.evaluate<string>(`document.querySelector(${js(barsSel)})?.textContent ?? ""`);
+    expect(barAfter === "| A | Dsus4 | E | A |", `sliding bar row changed it to ${js(barAfter)}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C9 where it is off (+ Nashville & Chords-only hint)
+  // ---------------------------------------------------------------------------
+  await test("C9 where it is off", async () => {
+    // First confirm own song lifts (so commit 1 fails C9 cleanly!)
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const ownPt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await touchHold(site, ownPt.x, ownPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "own song lifts", 2000);
+    await touchCancel(site);
+
+    const assertNoLift = async (label: string, selector: string, token: string, scroll = true) => {
+      const pt = await tokenCenter(site, selector, token, 0, 0, scroll);
+      await touchHold(site, pt.x, pt.y);
+      const lifted = await site.evaluate<number>(`document.querySelectorAll('[data-chord-lifted="true"]').length`);
+      await touchRelease(site);
+      const dialog = await site.evaluate<boolean>(`!!document.querySelector(".chord-picker")`);
+      expect(lifted === 0 && !dialog, `chord lifted or opened on ${label}`);
+    };
+
+    // 1. Friend's copy
+    await seedAndOpen(site, page, `#/song/${COPY_ID}`);
+    await assertNoLift("friend's copy", ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+
+    // 2. Band song (seeded in IndexedDB mls-phone with signed-in user via stub /api/me)
+    const { ref: _r, id: _i, copy: _c, ...mainContent } = MAIN_SONG;
+    const mainChordPro = core.songToChordPro(mainContent);
+    await seedAndOpen(site, page, "#/songs", {
+      leadSheetsSignedIn: TEST_USER.userId,
+      leadSheetsPhoneOwner: TEST_USER.userId,
+    });
+    await site.evaluate(`(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open("mls-phone", 2);
+        req.onupgradeneeded = () => {
+          for (const s of ["bandSongs", "gigPacks", "syncHistory"]) {
+            if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("bandSongs", "readwrite");
+        tx.objectStore("bandSongs").put(
+          { bandId: "b1", bandName: "Test Band", songId: "s1", song: { chordpro: ${js(mainChordPro)} }, sharedAs: "public", updatedAt: Date.now() },
+          "b1/s1",
+        );
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    })()`);
+    await openHash(site, "#/band/b1/song/s1");
+    await page.until(`!!document.querySelector(".chart .pair .chords")`, "band song chart");
+    await assertNoLift("band song", ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+
+    // 3. Live route of own setlist
+    await seedAndOpen(site, page, `#/live/${SETLIST_ID}/0`);
+    await assertNoLift("Live route", ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+
+    // 4. Editor preview
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`, { leadSheetsSignedIn: TEST_USER.userId });
+    await site.evaluate(`document.querySelector('.shell-header [aria-label="More"]').click()`);
+    await page.until(`[...document.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent.trim() === "Edit")`, "Edit menu");
+    await site.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.trim() === "Edit").click()`);
+    await page.until(`!!document.querySelector(".song-editor-preview .chart .pair .chords")`, "editor preview");
+    await assertNoLift("editor preview", ".song-editor-preview .chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await page.click("Cancel", `document.querySelector(".song-editor")`);
+    await page.until(`!document.querySelector(".song-editor")`, "editor closed");
+
+    // 5. Import preview
+    await openHash(site, "#/songs");
+    await page.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Import files")`, "Import files button");
+    await page.click("Import files");
+    await page.until(`!!document.querySelector('.song-import input[type="file"]')`, "import sheet");
+    await site.evaluate(`(() => {
+      const input = document.querySelector('.song-import input[type="file"]');
+      const dt = new DataTransfer();
+      dt.items.add(new File([${js(mainChordPro)}], "silver.cho", { type: "text/plain" }));
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await page.until(`!!document.querySelector(".song-import-open")`, "import row ready");
+    await site.evaluate(`document.querySelector(".song-import-open").click()`);
+    await page.until(`!!document.querySelector(".song-import .chart .pair .chords")`, "import preview sheet");
+    await assertNoLift("import preview", ".song-import .chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+
+    // 6. While a take is running
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    await site.evaluate(`document.querySelector(".scroll-caret")?.click()`);
+    await page.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Learn this song")`, "scroll sheet");
+    await site.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Learn this song").click()`);
+    await page.until(`!!document.querySelector('button[aria-label="Learn by user"]')`, "learn chooser");
+    await site.evaluate(`document.querySelector('button[aria-label="Learn by user"]').click()`);
+    await page.until(`!!document.querySelector(".teach-bar")`, "take bar");
+    await assertNoLift("while take runs", ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#", false);
+    await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
+    await settle(80);
+    await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
+    await page.until(`!document.querySelector(".teach-bar")`, "take discarded");
+
+    // 7. Heard row drawn by a learned version during playback
+    const learnedVersion = {
+      name: "Learned take",
+      bpm: 96,
+      marks: [{ at: 0, progress: 0 }, { at: 190, progress: 1 }],
+      semitones: 0,
+      scrollPercent: 100,
+      notation: "notes" as const,
+      learned: {
+        beatsPerBar: 4,
+        downbeat: 8,
+        beats: [8, 8.625, 9.25, 9.875, 10.5],
+        sections: MAIN_SONG.body.map((section, idx) => ({
+          heading: section.heading,
+          at: 8 + idx * 24,
+          ...(idx === 1 ? { heard: ["A", "D/F#", "E", null] } : {}),
+        })),
+        vocals: [{ start: 8.5, end: 50 }],
+      },
+    };
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`, {
+      [VERSIONS_KEY(MAIN_ID)]: JSON.stringify({ versions: [learnedVersion], selected: 0 }),
+    });
+    await site.evaluate(`document.querySelector(".scroll-pill").click()`);
+    await page.until(
+      `(document.querySelector(".chart .chart-section:nth-of-type(2) .bars")?.textContent ?? "").startsWith("Heard |")`,
+      "Heard row",
+    );
+    await assertNoLift("Heard row", ".chart .chart-section:nth-of-type(2) .bars", "D/F#", false);
+
+    // 8. Nashville and Chords only: hold shows "Switch to Chords to edit" and lifts nothing
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    for (const [mode, token] of [["Nashville", "4/6"], ["Chords only", "D/F#"]] as const) {
+      await site.evaluate(`[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.textContent.trim() === ${js(mode)}).click()`);
+      await page.until(
+        `[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.getAttribute("aria-checked") === "true")?.textContent?.trim() === ${js(mode)}`,
+        `switched to ${mode}`,
+      );
+      const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", token);
+      await touchHold(site, pt.x, pt.y);
+      await page.until(
+        `[...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.trim() === ${js(SWITCH_HINT)})`,
+        `${mode} switch hint`,
+        2000,
+      );
+      const lifted = await site.evaluate<number>(`document.querySelectorAll('[data-chord-lifted="true"]').length`);
+      await touchRelease(site);
+      expect(lifted === 0, `${mode} hold lifted a chord`);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // C10 saved, Original untouched
+  // ---------------------------------------------------------------------------
+  await test("C10 saved, Original untouched", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const libBefore = await site.evaluate<string>(`localStorage.getItem("leadSheetsLibraryV2")`);
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const lyricSel = ".chart .chart-section:nth-of-type(2) .pair .lyrics";
+
+    // Pick Bm for D/F#
+    const dfPt = await tokenCenter(site, chordSel, "D/F#");
+    await touchHold(site, dfPt.x, dfPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted D/F#", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "picker open", 2000);
+    await page.click("Bm", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed", 2000);
+
+    // Drag E over silver
+    const ePt = await tokenCenter(site, chordSel, "E");
+    const silverPt = await charCenter(site, lyricSel, ORIG_LYRICS.indexOf("silver"), 0, false);
+    await touchHold(site, ePt.x, ePt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted E", 2000);
+    await touchMoveSteps(site, ePt.x, ePt.y, silverPt.x, silverPt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "E dropped", 2000);
+
+    // Back -> Save
+    await site.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await page.until(`(document.querySelector('[role="dialog"]')?.textContent ?? "").includes(${js(ASK)})`, "save prompt");
+    await page.click("Save", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "save prompt closed");
+
+    const libAfter = await site.evaluate<string>(`localStorage.getItem("leadSheetsLibraryV2")`);
+    expect(libAfter === libBefore, "leadSheetsLibraryV2 changed after saving chord edits");
+
+    const saved = await site.evaluate<{ versions: { chart?: string }[]; selected: number | null }>(
+      `JSON.parse(localStorage.getItem(${js(VERSIONS_KEY(MAIN_ID))}) ?? '{"versions":[],"selected":null}')`,
+    );
+    const chart = saved.selected != null ? saved.versions[saved.selected]?.chart : undefined;
+    expect(typeof chart === "string", `saved version missing chart: ${js(saved)}`);
+    if (chart) {
+      const line0 = core.chordProToSong(chart).body[1]?.lines[0];
+      expect(
+        js(chordAnchors([line0 as Row])) === js(['A on word 1 "Paper" at 0', 'Bm on word 3 "on" at 0', 'E on word 5 "silver" at 0']),
+        `saved chart line 0 was ${js(line0)}`,
+      );
+    }
+
+    // Reopen -> My version shows new chords; Original shows old chords
+    await openHash(site, `#/song/${MAIN_ID}`);
+    await page.until(`!!document.querySelector(".chart .pair .chords")`, "reopened song");
+    const mineRow = await verse1Pair(site);
+    expect(
+      js(chordAnchors([mineRow])) === js(['A on word 1 "Paper" at 0', 'Bm on word 3 "on" at 0', 'E on word 5 "silver" at 0']),
+      `My version showed ${js(mineRow.chords)}`,
+    );
+    await site.evaluate(`[...document.querySelectorAll('.song-line [role="radio"]')].find((b) => b.textContent.trim() === "Original")?.click()`);
+    await page.until(
+      `document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords")?.textContent === ${js(ORIG_CHORDS)}`,
+      "Original restored",
+    );
+    await site.evaluate(`[...document.querySelectorAll('.song-line [role="radio"]')].find((b) => b.textContent.trim() === "My version")?.click()`);
+    await page.until(
+      `(document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords")?.textContent ?? "").includes("Bm")`,
+      "My version back",
+    );
+
+    // Don't save keeps nothing
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const dfPt2 = await tokenCenter(site, chordSel, "D/F#");
+    await touchHold(site, dfPt2.x, dfPt2.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted for drop", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "picker for drop", 2000);
+    await page.click("Bm", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed for drop", 2000);
+    await site.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await page.until(`(document.querySelector('[role="dialog"]')?.textContent ?? "").includes(${js(ASK)})`, "drop prompt");
+    await page.click("Don't save", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "drop prompt closed");
+    const afterDrop = await site.evaluate<{ v: string | null; d: string | null }>(`({
+      v: localStorage.getItem(${js(VERSIONS_KEY(MAIN_ID))}),
+      d: localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}),
+    })`);
+    expect(afterDrop.v === null && afterDrop.d === null, `Don't save left data: ${js(afterDrop)}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // C11 keys, mouse and sizes
+  // ---------------------------------------------------------------------------
+  await test("C11 keys, mouse and sizes", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+
+    // Tab reaches each chord of Verse 1 line 0 with accessible name "Chord <name>"
+    const firstChordExists = await site.evaluate<boolean>(`!!document.querySelector('.chart button[aria-label="Chord A"]')`);
+    expect(firstChordExists, "editable chord buttons with aria-label 'Chord A' do not exist");
+
+    // Focus the first chord button on Verse 1 line 0, Tab through its siblings
+    const line0Btns = await site.evaluate<string[]>(`(() => {
+      const row = document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords");
+      return [...(row?.querySelectorAll("button") ?? [])].map((b) => b.getAttribute("aria-label") ?? "");
+    })()`);
+    expect(js(line0Btns) === js(["Chord A", "Chord D/F#", "Chord E"]), `Verse 1 line 0 chord buttons were ${js(line0Btns)}`);
+
+    // Focus first button and press Tab twice to verify keyboard Tab traversal
+    await site.evaluate(`document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords button")?.focus()`);
+    const tab1 = await site.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
+    await pressKey(site, "Tab", "Tab", 9);
+    const tab2 = await site.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
+    await pressKey(site, "Tab", "Tab", 9);
+    const tab3 = await site.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
+    expect(js([tab1, tab2, tab3]) === js(["Chord A", "Chord D/F#", "Chord E"]), `Tab order was ${js([tab1, tab2, tab3])}`);
+
+    // Focus Chord D/F#: Enter opens dialog named by its heading; Escape closes and returns focus
+    await site.evaluate(`document.querySelector('.chart .chart-section:nth-of-type(2) .pair .chords button[aria-label="Chord D/F#"]').focus()`);
+    await pressKey(site, "Enter", "Enter", 13);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "Enter opened picker", 2000);
+    const dlgName = await site.evaluate<{ labeledBy: string; headingText: string }>(`(() => {
+      const d = document.querySelector('[role="dialog"]');
+      const id = d?.getAttribute("aria-labelledby") ?? "";
+      return { labeledBy: id, headingText: id ? document.getElementById(id)?.textContent?.trim() ?? "" : "" };
+    })()`);
+    expect(dlgName.labeledBy !== "" && dlgName.headingText === "Change chord", `dialog not named by heading: ${js(dlgName)}`);
+
+    // Check 44 px sizes and no clipping at 360 and 390 px
+    try {
+      for (const width of [360, 390]) {
+        await setViewport(site, width, 740);
+        await site.evaluate(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+        const geom = await site.evaluate<{ pageWidth: number; bad: string[] }>(`(() => {
+          const dlg = document.querySelector('[role="dialog"]');
+          const bad = [];
+          const items = [...dlg.querySelectorAll("button, input")];
+          for (const el of items) {
+            const r = el.getBoundingClientRect();
+            const label = el.tagName === "INPUT" ? "input" : el.textContent.trim();
+            if (r.height < 44) bad.push(label + " h=" + r.height.toFixed(1));
+            if (r.left < -0.5 || r.right > ${width} + 0.5) bad.push(label + " x=[" + r.left.toFixed(1) + "," + r.right.toFixed(1) + "]");
+            if (el.scrollWidth > el.clientWidth + 0.5) bad.push(label + " clipped " + el.scrollWidth + ">" + el.clientWidth);
+          }
+          return { pageWidth: document.documentElement.scrollWidth, bad };
+        })()`);
+        expect(geom.pageWidth <= width + 0.5, `@${width}px dialog caused horizontal scroll (${geom.pageWidth})`);
+        expect(geom.bad.length === 0, `@${width}px dialog target/clip issues: ${geom.bad.join(", ")}`);
+      }
+    } finally {
+      await setViewport(site, 360, 740);
+    }
+
+    // Escape closes dialog with no change and returns focus to Chord D/F#
+    await pressKey(site, "Escape", "Escape", 27);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "Escape closed dialog", 2000);
+    await page.until(`document.activeElement?.getAttribute("aria-label") === "Chord D/F#"`, "focus returned to Chord D/F#", 2000);
+    expect((await verse1Pair(site)).chords === ORIG_CHORDS, "Escape changed the chord row");
+
+    // ArrowRight moves D/F# one column right; ArrowLeft moves it back
+    await pressKey(site, "ArrowRight", "ArrowRight", 39);
+    await page.until(
+      `document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords")?.textContent === "A            D/F#       E"`,
+      "ArrowRight moved D/F# +1 col",
+      2000,
+    );
+    await pressKey(site, "ArrowLeft", "ArrowLeft", 37);
+    await page.until(
+      `document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords")?.textContent === ${js(ORIG_CHORDS)}`,
+      "ArrowLeft moved D/F# -1 col",
+      2000,
+    );
+
+    // Escape cancels a lift too
+    const dfPt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await touchHold(site, dfPt.x, dfPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted before Escape", 2000);
+    await pressKey(site, "Escape", "Escape", 27);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "Escape cleared lift", 2000);
+    await touchCancel(site);
+
+    // 600 ms mouse press, move, release moves E over silver
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const ePt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "E");
+    const silverPt = await charCenter(site, ".chart .chart-section:nth-of-type(2) .pair .lyrics", ORIG_LYRICS.indexOf("silver"), 0, false);
+    await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: Math.round(ePt.x), y: Math.round(ePt.y) });
+    await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: Math.round(ePt.x), y: Math.round(ePt.y), button: "left", clickCount: 1 });
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "mouse 600ms hold lifted E", 2000);
+    for (let i = 1; i <= 4; i += 1) {
+      await site.send("Input.dispatchMouseEvent", {
+        type: "mouseMoved",
+        x: Math.round(ePt.x + ((silverPt.x - ePt.x) * i) / 4),
+        y: Math.round(ePt.y + ((silverPt.y - ePt.y) * i) / 4),
+        buttons: 1,
+      });
+    }
+    await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: Math.round(silverPt.x), y: Math.round(silverPt.y), button: "left", clickCount: 1 });
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "mouse drop done", 2000);
+    const mouseRow = await verse1Pair(site);
+    expect(
+      js(chordAnchors([mouseRow])) === js(['A on word 1 "Paper" at 0', 'D/F# on word 3 "on" at 0', 'E on word 5 "silver" at 0']),
+      `mouse drag did not move E to silver: ${js(mouseRow)}`,
+    );
+  });
+
+  // ---------------------------------------------------------------------------
+  // C12 reduced motion
+  // ---------------------------------------------------------------------------
+  await test("C12 reduced motion", async () => {
+    try {
+      await site.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+      const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+      await touchHold(site, pt.x, pt.y);
+      await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted in reduced motion", 2000);
+
+      const chordMotion = await site.evaluate<{ td: string; tp: string; an: string; ad: string }>(`(() => {
+        const el = document.querySelector('[data-chord-lifted="true"]');
+        const cs = getComputedStyle(el);
+        return { td: cs.transitionDuration, tp: cs.transitionProperty, an: cs.animationName, ad: cs.animationDuration };
+      })()`);
+      const noTrans = (td: string, tp: string) => tp === "none" || td.split(",").every((s) => parseFloat(s) === 0);
+      const noAnim = (an: string, ad: string) => an === "none" || ad.split(",").every((s) => parseFloat(s) === 0);
+      expect(noTrans(chordMotion.td, chordMotion.tp) && noAnim(chordMotion.an, chordMotion.ad), `lifted chord animated under reduced motion: ${js(chordMotion)}`);
+
+      await touchRelease(site);
+      await page.until(`!!document.querySelector('[role="dialog"]')`, "picker open in reduced motion", 2000);
+      const dlgMotion = await site.evaluate<{ td: string; tp: string; an: string; ad: string }>(`(() => {
+        const el = document.querySelector('[role="dialog"]');
+        const cs = getComputedStyle(el);
+        return { td: cs.transitionDuration, tp: cs.transitionProperty, an: cs.animationName, ad: cs.animationDuration };
+      })()`);
+      expect(noTrans(dlgMotion.td, dlgMotion.tp) && noAnim(dlgMotion.an, dlgMotion.ad), `picker animated under reduced motion: ${js(dlgMotion)}`);
+    } finally {
+      await site.send("Emulation.setEmulatedMedia", { features: [] });
+    }
+  });
+
+  // ---------------------------------------------------------------------------
+  // C13 the scroll
+  // ---------------------------------------------------------------------------
+  await test("C13 the scroll", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+
+    const visibleChordPoint = async (): Promise<{ x: number; y: number }> => {
+      const pt = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+        const chromeBottom = document.querySelector(".song-chrome-bar")?.getBoundingClientRect().bottom ?? 0;
+        for (const row of document.querySelectorAll(".chart .pair .chords")) {
+          const r = row.getBoundingClientRect();
+          if (r.top <= chromeBottom + 12 || r.bottom >= innerHeight - 20) continue;
+          const node = row.firstChild;
+          if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+          const m = node.textContent.match(/\\S+/);
+          if (!m) continue;
+          const range = document.createRange();
+          range.setStart(node, m.index);
+          range.setEnd(node, m.index + m[0].length);
+          const cr = range.getBoundingClientRect();
+          return { x: cr.left + cr.width / 2, y: cr.top + cr.height / 2 };
+        }
+        return null;
+      })()`);
+      if (!pt) throw new Failed("no visible chord row below song chrome during scroll");
+      return pt;
+    };
+
+    // Start scroll -> hold stops it -> Cancel keeps it off
+    await site.evaluate(`document.querySelector(".scroll-pill").click()`);
+    await page.until(`!!document.querySelector(".scroll-pill.is-on")`, "scroll started");
+    await site.evaluate(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+    const pt1 = await visibleChordPoint();
+    await touchHold(site, pt1.x, pt1.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted during scroll", 2000);
+    expect(!(await site.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "hold did not stop auto-scroll");
+    await touchRelease(site);
+    await page.until(`!!document.querySelector('[role="dialog"]')`, "picker opened during scroll", 2000);
+    await page.click("Cancel", `document.querySelector('[role="dialog"]')`);
+    await page.until(`!document.querySelector('[role="dialog"]')`, "picker closed", 2000);
+    expect(!(await site.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "closing picker restarted auto-scroll");
+
+    // Start scroll again -> hold & drag -> stays off
+    await site.evaluate(`document.querySelector(".scroll-pill").click()`);
+    await page.until(`!!document.querySelector(".scroll-pill.is-on")`, "scroll restarted");
+    await site.evaluate(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
+    const pt2 = await visibleChordPoint();
+    await touchHold(site, pt2.x, pt2.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted for drag during scroll", 2000);
+    await touchMoveSteps(site, pt2.x, pt2.y, pt2.x + 60, pt2.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "drag ended during scroll", 2000);
+    expect(!(await site.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "ending drag restarted auto-scroll");
+  });
+} finally {
+  await site.close();
+  await new Promise<void>((resolve) => stubServer.close(() => resolve()));
+}
+
+if (failures > 0) {
+  console.error(`check:chord-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
+  process.exit(1);
+}
+console.log(`check:chord-edit passed: C1-C14 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);

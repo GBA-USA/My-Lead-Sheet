@@ -58,6 +58,7 @@
                     "check:library-consistency":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-library-consistency.ts",
                     "check:links":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-links.ts",
                     "check:look-ahead":  "node --experimental-strip-types scripts/check-look-ahead.ts",
+                    "check:lyric-edit":  "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts",
                     "check:metronome":  "node --experimental-strip-types scripts/check-metronome.ts",
                     "check:metronome-icon":  "tsc -p worker && node --experimental-strip-types scripts/check-metronome-icon.ts",
                     "check:metronome-start":  "tsc -p worker && node --experimental-strip-types scripts/check-metronome-start.ts",

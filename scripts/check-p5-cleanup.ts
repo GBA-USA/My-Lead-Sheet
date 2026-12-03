@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -727,6 +728,26 @@ function c1SelfTest(): string {
     }
   }
   check(unusedExports.length === 0, "C5 nothing exported for nobody", `unused exports: ${unusedExports.join(", ")}`);
+}
+
+// The runner's npm ci writes these logs into the worktree and its agy writer stages with add -A,
+// so they must be ignored, not only untracked, or the next fix round commits them again.
+{
+  const NPM_LOGS = [".npm-ci.out", ".npm-ci.out.err"];
+  const git = (args: string[]) => spawnSync("git", args, { cwd: root, encoding: "utf8" });
+  const tracked = git(["ls-files", "--", ...NPM_LOGS]);
+  const ignored = git(["check-ignore", "--no-index", ...NPM_LOGS]);
+  const gitBroken = tracked.status !== 0 || (ignored.status !== 0 && ignored.status !== 1);
+  const lines = (out: string | null) => (out ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+  const trackedNames = lines(tracked.stdout);
+  const notIgnored = NPM_LOGS.filter((name) => !lines(ignored.stdout).includes(name));
+  check(
+    !gitBroken && trackedNames.length === 0 && notIgnored.length === 0,
+    "runner npm ci logs are neither tracked nor stageable",
+    gitBroken
+      ? `git failed: ${tracked.error ?? tracked.stderr} ${ignored.error ?? ignored.stderr}`
+      : `tracked [${trackedNames.join(", ")}], not ignored [${notIgnored.join(", ")}]`,
+  );
 }
 
 if (failures > 0) {

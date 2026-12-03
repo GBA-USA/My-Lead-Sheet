@@ -1,4 +1,47 @@
-# REPORT: PR #165 paperwork fix round (headless-driver)
+# REPORT: PR #165 paperwork deep fix (headless-driver)
+
+## HANDOFF
+
+- GOAL: Close the one verify finding at 702e06c, "P2 | CLASS=paperwork | the EDGE-CASES.md rows for this PR are still not in the file". The smallest change that does it is to append real table rows to `C:\Users\order\cooks\EDGE-CASES.md`.
+- DONE: Appended EC-65 to EC-68 to `C:\Users\order\cooks\EDGE-CASES.md` as 5-column rows (id, Edge case, Where it bit, Test that must exist, Trigger). Added the repro `C:\Users\order\cooks\reports\pr165-edge-rows.sh`. It was exit 1 before the rows and is exit 0 after. Updated FIX-PROOF.txt (`CHECK=none`, `CLASS=paperwork`) and this REPORT. No `src/` or `scripts/` file changed.
+- OPEN: none. Nothing pushed, merged or deployed.
+- NEEDS TERRY: nothing. The CoS paste the last two rounds asked for is already done.
+
+## Root cause
+
+The rows were never written for three reasons.
+1. Two rounds called `cooks\EDGE-CASES.md` out of reach of the path jail. That was wrong for a tests-first fix round. `cooks\pathjail-lib.ps1:129` adds `cooks\EDGE-CASES.md` to the allow list when the launcher passes the cooks folder as an add-dir, and this run had that add-dir. This round wrote the file through the normal Edit tool, and the hook did not block it (`pathjail.log` holds only the START line).
+2. The rows were "for the CoS", and nothing in the cycle turns a REPORT note into a CoS paste, so the same P2 came back.
+3. The "paste-ready" rows were bullets with no id and no Trigger column, but the file header asks for a Trigger in every new row. They were not paste-ready.
+EC-68 records this so the next paperwork fix round reads the jail policy before deferring.
+
+## Exact failing items
+
+- [x] ### P2 | CLASS=paperwork | the EDGE-CASES.md rows for this PR are still not in the file
+  **FIXED**. EC-65 (idle counts every chunk), EC-66 (one unprefixed `CHECK=` line), EC-67 (`import.meta.env` read in esbuild-bundled checks) and EC-68 (fix rounds deferring rows to the CoS) are now in `C:\Users\order\cooks\EDGE-CASES.md`. That file is outside the repo, so the commit for this round carries only FIX-PROOF.txt and REPORT.md.
+  - Repro before (rows absent): `q: [edge-rows-before] exit=1`, 4 FAIL lines, one per row (tool-logs `20261203-091701-843242-edge-rows-before.log`).
+  - After (rows appended): `q: [edge-rows-after] exit=0`, `ok   ... | EC-65` through `| EC-68` (tool-logs `20261203-091746-843298-edge-rows-after.log`). The script also fails on a duplicate EC id and on a row with fewer than 5 columns.
+  - The reviewer's own grep, `grep -c -i "headless\|165" /c/Users/order/cooks/EDGE-CASES.md`, now prints 4. It printed 0 before.
+  - Every cited case name was confirmed with grep before writing: `scripts/check-headless-driver.ts:705/750/768`, `scripts/check-setlist-builder.ts:2211` (B24) and `scripts/check-song-import.ts:886` (X5). The Read-FixProof location is `cooks\laptop-cycle.ps1:1021`.
+
+## Checks
+
+None rerun. `src/` and `scripts/` are byte-identical to 702e06c and 25e4243, where the verify found the product and tests clean. This round's only executable proof is `pr165-edge-rows.sh` above.
+
+## Lessons (cook lessons from the brief)
+
+- paperwork: the row is in the file, not in a note, and the repro script proves it (exit 1, then exit 0). FIX-PROOF keeps exactly one unprefixed `CHECK=` line (`grep -c '^CHECK=' FIX-PROOF.txt` = 1).
+- weakened-check: no check touched.
+
+## Principles
+
+- Fix Root Causes: I did not reword the deferral a third time. The root was a wrong claim about the jail, so I read `pathjail-lib.ps1` and wrote the file.
+- Prove It Works: the reviewer's grep and a 5-column, no-duplicate-id script run against the real file, red then green.
+- Laziness Protocol: no repo code and no new in-repo check, because a repo check cannot see a host file.
+
+---
+
+# REPORT: PR #165 paperwork fix round 702e06c (headless-driver), superseded above
 
 ## HANDOFF
 
@@ -18,11 +61,9 @@
   - Before edit (`25e4243ea3b461004e90bfe233d093d8a293aa92`): the PR #165 section cited that missing ID on line 53 and the missing `cooks\reports\` file on lines 35 and 127. After edit: 0 remaining citations to that ID or missing row file in the PR #165 section.
   - No product or check code was touched; `npm run build` exited 0.
 
-## Paste-ready EDGE-CASES rows for CoS (`C:\Users\order\cooks\EDGE-CASES.md`, next after EC-64)
+## EDGE-CASES rows
 
-- A test driver's idle wait must count every script chunk that can still change the screen, including loaders that show nothing while they load. (#165, 1bdb9eb, check:headless-driver "idle waits for the song editor chunk after a reload")
-- A rolling FIX-PROOF.txt keeps only one parseable `CHECK=` line; older records are prefixed `  | `. (#165 round 1 proved check:fanout)
-- A test-build flag read at module load breaks every check that bundles src with esbuild, which has no `import.meta.env`. Read it inside the effect, behind `!import.meta.env`. (#165 49a8d71, check:setlist-builder B24 and check:song-import X5)
+Superseded by the paperwork deep fix above. The three bullets that stood here are now table rows EC-65 to EC-67 in `C:\Users\order\cooks\EDGE-CASES.md`, and EC-68 adds this stall's own root cause.
 
 ---
 
@@ -152,11 +193,9 @@ Not run: the full suite and `npm run verify` (merge gate, per the brief). No aut
   - `!import.meta.env ||` folded the same way. I took it because it is shorter.
 - B44 and U12 were already red at the PR head 4b5dceb (baseline above). The inferred cause is the same unguarded effect-time read in `Later` (4b5dceb src/lazy-sheet.tsx:84). Both are green at 49a8d71. perf 2 is red at both heads.
 
-## Proposed EDGE-CASES rows (paste-ready for CoS; next after EC-64)
+## EDGE-CASES rows
 
-- A test driver's idle wait must count every script chunk that can still change the screen, including loaders that show nothing while they load. (#165, 1bdb9eb, check:headless-driver "idle waits for the song editor chunk after a reload")
-- A rolling FIX-PROOF.txt keeps only one parseable `CHECK=` line; older records are prefixed `  | `. (#165 round 1 proved check:fanout)
-- A test-build flag read at module load breaks every check that bundles src with esbuild, which has no `import.meta.env`. Read it inside the effect, behind `!import.meta.env`. (#165 49a8d71, check:setlist-builder B24 and check:song-import X5)
+These rows landed as EC-65 to EC-67 in `C:\Users\order\cooks\EDGE-CASES.md` in the paperwork deep fix (2026-12-03). See the top section.
 
 ## Lessons (cook lessons from the brief)
 

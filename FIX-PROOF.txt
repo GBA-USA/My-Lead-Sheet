@@ -1,6 +1,11 @@
 CHECK=none
-CLASS=other
-WHY=PR #165 paperwork round (25e4243): C:\Users\order\cooks\EDGE-CASES.md and cooks\reports\ live outside this git worktree and sandbox, so no in-repo check or lint rule can verify host-side EDGE-CASES.md rows; REPORT.md removes the invalid EC-76 citation and missing cooks\reports\ path claim and leaves the three paste-ready rows for the CoS.
+CLASS=paperwork
+WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md as bullets for the CoS because two rounds called cooks\EDGE-CASES.md out of reach, but a tests-first fix round may write it (cooks\pathjail-lib.ps1:129). This round appended EC-65 to EC-68 to cooks\EDGE-CASES.md itself. The file is outside the repo, so no in-repo check can see it. Proof is cooks\reports\pr165-edge-rows.sh: exit 1 before the rows (tool-logs 20261203-091701-843242-edge-rows-before.log, all 4 rows missing) and exit 0 after (20261203-091746-843298-edge-rows-after.log). No src or scripts file changed.
+
+# Earlier FIX-PROOF content (PR #165 paperwork round 702e06c, kept for the record)
+  | CHECK=none
+  | CLASS=other
+  | WHY=PR #165 paperwork round (25e4243): C:\Users\order\cooks\EDGE-CASES.md and cooks\reports\ live outside this git worktree and sandbox, so no in-repo check or lint rule can verify host-side EDGE-CASES.md rows; REPORT.md removes the invalid EC-76 citation and missing cooks\reports\ path claim and leaves the three paste-ready rows for the CoS.
 
 # Earlier FIX-PROOF content (PR #165 deep fix, kept for the record)
   | CHECK=check:headless-driver

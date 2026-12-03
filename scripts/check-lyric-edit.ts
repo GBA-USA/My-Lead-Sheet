@@ -435,6 +435,51 @@ async function clickDone(site: Site) {
   await settle(150);
 }
 
+async function setVisualViewport(site: Site, height: number) {
+  await site.evaluate(`(() => {
+    const vv = window.visualViewport;
+    if (vv) {
+      Object.defineProperty(vv, "height", { value: ${height}, configurable: true });
+      Object.defineProperty(vv, "offsetTop", { value: 0, configurable: true });
+      vv.dispatchEvent(new Event("resize"));
+    }
+  })()`);
+  await settle(160);
+}
+
+async function readViewState(site: Site) {
+  return site.evaluate<{ scrollTop: number; maxScroll: number; hash: string; notation: string; title: string }>(`(() => {
+    const scroller = document.getElementById("sheet-scroll");
+    const checked = [...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.getAttribute("aria-checked") === "true");
+    return {
+      scrollTop: scroller ? scroller.scrollTop : -1,
+      maxScroll: scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : -1,
+      hash: location.hash,
+      notation: checked?.textContent?.trim() ?? "",
+      title: document.querySelector(".sheet-name")?.textContent ?? "",
+    };
+  })()`);
+}
+
+/** Center of a visible `.chart .pair .lyrics` line that sits below y=380 (without scrolling), so shrinking visualViewport to 380 forces a scroll. */
+async function visibleLowerLyricPoint(site: Site): Promise<{ x: number; y: number }> {
+  const point = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+    const scroller = document.getElementById("sheet-scroll");
+    const sr = scroller?.getBoundingClientRect();
+    if (!sr) return null;
+    const els = [...document.querySelectorAll(".chart .pair .lyrics")];
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0 && r.top >= sr.top + 8 && r.bottom > 420 && r.bottom <= Math.min(sr.bottom, 730)) {
+        return { x: r.left + Math.min(20, r.width / 2), y: r.top + r.height / 2 };
+      }
+    }
+    return null;
+  })()`);
+  if (!point) throw new Failed("no visible lyric line below 420px found at current scrollTop");
+  return point;
+}
+
 async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPage>>, handle: string, password = "violet tram 42 lantern") {
   await page.openMenu();
   await page.pick("Sign in");
@@ -971,6 +1016,95 @@ try {
     await pressKey(siteA, "Escape", "Escape", 27);
     await assertClosed("Escape");
     expect((await firstPair(siteA)).lyrics === ORIG_LYRICS, `Escape did not restore original line: ${js((await firstPair(siteA)).lyrics)}`);
+
+    // 9. Closing restores the same scroll position and the same view (after keyboard pushes scrollTop)
+    const checkScrollAndViewRestored = async (
+      label: string,
+      startScroll: "top" | "mid" | "bottom",
+      closeAction: () => Promise<void>,
+      expectSamePage = true,
+    ) => {
+      await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+      const initial = await readViewState(siteA);
+      const targetTop = startScroll === "top" ? 0 : startScroll === "mid" ? Math.min(180, Math.floor(initial.maxScroll / 2)) : initial.maxScroll;
+      await siteA.evaluate(`document.getElementById("sheet-scroll").scrollTop = ${targetTop}`);
+      await settle(80);
+      const before = await readViewState(siteA);
+      const pt = await visibleLowerLyricPoint(siteA);
+      await doubleTap(siteA, pt.x, pt.y, 120);
+      if ((await inputState(siteA)).count !== 1) throw new Failed(`${label}: double-tap did not open typing`);
+      await setVisualViewport(siteA, 380);
+      const during = await readViewState(siteA);
+      expect(during.scrollTop > before.scrollTop + 5, `${label}: keyboard did not scroll sheet to clear keyboard (${before.scrollTop} -> ${during.scrollTop})`);
+
+      await closeAction();
+      await setVisualViewport(siteA, 740);
+      await assertClosed(label);
+
+      const after = await readViewState(siteA);
+      if (expectSamePage) {
+        expect(Math.abs(after.scrollTop - before.scrollTop) <= 1, `${label}: scrollTop not restored (${before.scrollTop} -> ${during.scrollTop} -> ${after.scrollTop}, max ${after.maxScroll})`);
+        expect(after.hash === before.hash && after.notation === "Chords" && after.title === "Harbor Lanterns", `${label}: view changed after close (${js(after)} vs ${js(before)})`);
+      } else {
+        expect(after.hash === "#/songs", `${label}: Back did not navigate to #/songs (${js(after.hash)})`);
+      }
+    };
+
+    await checkScrollAndViewRestored("Done from top", "top", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      await clickDone(siteA);
+    });
+    await checkScrollAndViewRestored("Enter from top", "top", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      await pressKey(siteA, "Enter", "Enter", 13);
+    });
+    await checkScrollAndViewRestored("blur (header tap) from top", "top", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      const hdr2 = await elementCenter(siteA, ".shell-header .shell-title");
+      touchClock += 2;
+      await touchTap(siteA, hdr2.x, hdr2.y, touchClock);
+      await settle(180);
+    });
+    await checkScrollAndViewRestored("Escape from top", "top", async () => {
+      await siteA.send("Input.insertText", { text: "nope " });
+      await pressKey(siteA, "Escape", "Escape", 27);
+    });
+    await checkScrollAndViewRestored("window resize from top", "top", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      await siteA.send("Emulation.setDeviceMetricsOverride", { width: 420, height: 740, deviceScaleFactor: 2, mobile: true });
+      await settle(180);
+      await siteA.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+      await settle(120);
+    });
+    await checkScrollAndViewRestored("visibility hidden from top", "top", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      await siteA.evaluate(`(() => {
+        Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+      })()`);
+      await settle(180);
+    });
+    await checkScrollAndViewRestored("Done from mid-sheet", "mid", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      await clickDone(siteA);
+    });
+    await checkScrollAndViewRestored("Done from bottom", "bottom", async () => {
+      await siteA.send("Input.insertText", { text: "warm " });
+      await clickDone(siteA);
+    });
+    await checkScrollAndViewRestored(
+      "Back with keyboard up",
+      "top",
+      async () => {
+        await siteA.send("Input.insertText", { text: "warm " });
+        await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+        await settle(250);
+        const askUp = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
+        expect(askUp, "Back with keyboard up did not show save prompt");
+      },
+      false,
+    );
   });
 
   // ---------------------------------------------------------------------------

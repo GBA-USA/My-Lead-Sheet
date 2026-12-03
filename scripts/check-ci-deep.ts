@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const WORKFLOW = ".github/workflows/deep-verify.yml";
 const SPLITTER = "scripts/ci-shard.mjs";
-const PAGES_SHA256 = "96f37f60ba6105fddd3513bc0443e296fb00db8dcd5022810e1fc8c9b2f8be99";
-const SHARDS = 4;
+const PAGES_SHA256 = "1bb8e78763891e1bee7d148ba3d6209f6b45527db64383e9cbe851e21f63f186"; // 2026-12-03: pages.yml checkout fetch-depth 0 (check:storage needs history)
+const SHARDS = 7; // 2026-12-03 audit: 4 -> 7 shards (cap hits)
 
 type Yaml = string | number | boolean | null | Yaml[] | { [key: string]: Yaml };
 type Map = { [key: string]: Yaml };
@@ -168,7 +168,7 @@ function merge(summaries: Record<number, string[][]>): { status: number; rows: s
   }
 }
 
-check("1 deep workflow shards the check suite 4 ways", () => {
+check("1 deep workflow shards the check suite 7 ways", () => {
   const p: string[] = [];
   const all = jobs();
   for (const name of ["guard", "build", "shard", "report"]) if (!all[name]) p.push(`no ${name} job`);

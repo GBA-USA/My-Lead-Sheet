@@ -210,15 +210,6 @@ function installStorageObserver() {
 
 installStorageObserver();
 
-function isLazySheetLoading(): boolean {
-  if ((window.__groovistTestLazy ?? 0) > 0) return true;
-  if (document.querySelector(".setlist-builder-wait")) return true;
-  const statuses = document.querySelectorAll('.song-data-backdrop [role="status"]');
-  for (const el of statuses) {
-    if (/^Opening\b/.test(el.textContent?.trim() ?? "")) return true;
-  }
-  return false;
-}
 
 function runningAnimations(): Animation[] {
   return document.getAnimations().filter((anim) => anim.pending || anim.playState === "running");
@@ -231,7 +222,7 @@ function idle(): Promise<IdleResult> {
     let frames = 0;
     let cleanFrames = 0;
     let mutated = false;
-    let blocker: "fetch" | "animation" | "mutation" = "mutation";
+    let blocker: "fetch" | "animation" | "chunk" | "mutation" = "mutation";
     let finished = false;
 
     const observer = new MutationObserver(() => {
@@ -275,8 +266,8 @@ function idle(): Promise<IdleResult> {
       } else if (runningAnimations().length > 0) {
         blocker = "animation";
         cleanFrames = 0;
-      } else if (isLazySheetLoading()) {
-        blocker = "mutation";
+      } else if ((window.__groovistTestLazy ?? 0) > 0) {
+        blocker = "chunk";
         cleanFrames = 0;
       } else if (mutated) {
         mutated = false;

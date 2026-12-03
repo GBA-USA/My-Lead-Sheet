@@ -14,37 +14,23 @@ type Attempt<P> = { Sheet: LazyExoticComponent<ComponentType<P>>; stop: AbortCon
  * other failure shows `Unloaded`. The open sheet owns its try: once it leaves, by Close, Back, another tab or another
  * account, a reload not yet started is called off and the next open loads again.
  */
-function trackPendingLazy(): () => void {
-  let active = true;
-  window.__groovistTestLazy = (window.__groovistTestLazy ?? 0) + 1;
-  return () => {
-    if (!active) return;
-    active = false;
-    window.__groovistTestLazy = Math.max(0, (window.__groovistTestLazy ?? 0) - 1);
-  };
-}
-
 export function lazySheet<P extends { onClose: () => void }>(load: () => Promise<ComponentType<P>>, Unloaded: ComponentType<P>, Waiting: ComponentType<P>): ComponentType<P> {
   const begin = (): Attempt<P> => {
     const next: Attempt<P> = {
       stop: new AbortController(),
       loaded: false,
-      Sheet: lazy(() => {
-        const finish = import.meta.env.VITE_GROOVIST_TEST === "1" ? trackPendingLazy() : null;
-        if (finish) next.stop.signal.addEventListener("abort", finish, { once: true });
-        return load().then(
+      Sheet: lazy(() =>
+        load().then(
           (Loaded) => {
             next.loaded = true;
-            finish?.();
             return { default: Loaded };
           },
           async () => {
             if ((await reloadOntoPublished(next.stop.signal)) === "reloading") await new Promise<never>(() => {});
-            finish?.();
             return { default: Unloaded };
           },
-        );
-      }),
+        ),
+      ),
     };
     return next;
   };
@@ -78,12 +64,23 @@ export function lazySheet<P extends { onClose: () => void }>(load: () => Promise
   };
 }
 
+/** Counts, in the test build only, a mounted loader still waiting on its script, so the test driver's idle() waits too. */
+function useChunkWaitInTest(waiting: boolean) {
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    window.__groovistTestLazy = (window.__groovistTestLazy ?? 0) + 1;
+    return () => {
+      window.__groovistTestLazy = Math.max(0, (window.__groovistTestLazy ?? 0) - 1);
+    };
+  }, [waiting]);
+}
+
+/** A normal build compiles this to nothing, so the phone runs no test code. */
+export const useChunkWait: (waiting: boolean) => void = import.meta.env.VITE_GROOVIST_TEST === "1" ? useChunkWaitInTest : () => undefined;
+
 function Later({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
-  useLayoutEffect(() => {
-    if (import.meta.env.VITE_GROOVIST_TEST !== "1") return;
-    return trackPendingLazy();
-  }, []);
+  useChunkWait(true);
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), WAITING_SHOWN_MS);
     return () => clearTimeout(timer);

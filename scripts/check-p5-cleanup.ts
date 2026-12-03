@@ -389,15 +389,17 @@ function findUnusedCssClasses(cssFiles: Map<string, string>, sources: Map<string
 }
 
 // C1 self-test: C1 only counts names used in className, classList, or selector strings (including templates), never plain string literals.
-function c1SelfTest(sources: Map<string, ts.SourceFile>): string {
-  const realDeadProbe = findUnusedCssClasses(
-    new Map([["probe.css", ".phone { color: red; } .sound {} .close {} .theme {} .band {}"]]),
-    sources,
-  );
-  const expectedRealDead = ["probe.css:.phone", "probe.css:.sound", "probe.css:.close", "probe.css:.theme", "probe.css:.band"];
-
+function c1SelfTest(): string {
   const sampleCode = `
+    type Place = "phone" | "server";
+    const MODES = ["off", "sound", "dot"] as const;
+    const SCREENS = new Set(["songs", "theme", "band"]);
+    const invite = { kind: "band", bandId: 1 };
     const label = "phone";
+    function onRoute(route: { name: string }, dc: any) {
+      dc.addEventListener("close", () => {});
+      return route.name === "band" || route.name === "theme";
+    }
     const MAP = { a: "used-map" };
     const SEL = ".used-const-sel > :not(.used-not)";
     function makeCls(flag: boolean) {
@@ -479,32 +481,24 @@ function c1SelfTest(sources: Map<string, ts.SourceFile>): string {
     "sample.css:.never-used",
   ];
 
-  const probeOk = JSON.stringify(realDeadProbe) === JSON.stringify(expectedRealDead);
   const sampleOk = JSON.stringify(sampleUnused) === JSON.stringify(expectedSampleUnused);
-  return [
-    probeOk ? "" : `real src probe got [${realDeadProbe.join(", ")}]`,
-    sampleOk ? "" : `sample got [${sampleUnused.join(", ")}]`,
-  ]
-    .filter(Boolean)
-    .join("; ");
+  return sampleOk ? "" : `sample got [${sampleUnused.join(", ")}]`;
 }
 {
-  const failure = c1SelfTest(srcAst);
+  const failure = c1SelfTest();
   check(failure === "", "C1 self-test (className, classList, selectors, templates)", failure);
 }
 
-// C1 self-test holds whatever src uses: a later feature that styles a real `close`, `band` or `theme` class must not turn it red.
+// C1 self-test holds whatever src uses: it reads only its own sample, and a later feature's real `close`, `band` or `theme` class counts as used.
 {
   const laterFeature = new Map([
     ["src/zz-later-feature.tsx", parseSource("src/zz-later-feature.tsx", `export const B = () => <button className="close band theme">x</button>;`)],
   ]);
-  const failure = c1SelfTest(new Map([...srcAst, ...laterFeature]));
   const probe = findUnusedCssClasses(new Map([["probe.css", ".phone {} .sound {} .close {} .theme {} .band {}"]]), laterFeature);
-  const probeOk = JSON.stringify(probe) === JSON.stringify(["probe.css:.phone", "probe.css:.sound"]);
   check(
-    failure === "" && probeOk,
+    JSON.stringify(probe) === JSON.stringify(["probe.css:.phone", "probe.css:.sound"]),
     "C1 self-test holds when src gains a real className close/band/theme",
-    [failure, probeOk ? "" : `C1 on that src got [${probe.join(", ")}], expected [probe.css:.phone, probe.css:.sound]`].filter(Boolean).join("; "),
+    `C1 on that src got [${probe.join(", ")}], expected [probe.css:.phone, probe.css:.sound]`,
   );
 }
 

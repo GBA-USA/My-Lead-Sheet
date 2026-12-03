@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const SHARDS = 4;
+const SHARDS = 7;
 export const DEFAULT_SECONDS = 60;
 
 // Median seconds per check from the deep-summary artifacts of five green Deep verify runs (Nov 28 2026), the same

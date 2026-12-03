@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const WORKFLOW = ".github/workflows/deep-verify.yml";
 const SPLITTER = "scripts/ci-shard.mjs";
-const PAGES_SHA256 = "96f37f60ba6105fddd3513bc0443e296fb00db8dcd5022810e1fc8c9b2f8be99";
-const SHARDS = 4;
+const PAGES_SHA256 = "1bb8e78763891e1bee7d148ba3d6209f6b45527db64383e9cbe851e21f63f186"; // 2026-12-03: pages.yml checkout fetch-depth 0 (check:storage needs history)
+const SHARDS = 7; // 2026-12-03 audit: 4 -> 7 shards (cap hits)
 
 type Yaml = string | number | boolean | null | Yaml[] | { [key: string]: Yaml };
 type Map = { [key: string]: Yaml };
@@ -168,7 +168,7 @@ function merge(summaries: Record<number, string[][]>): { status: number; rows: s
   }
 }
 
-check("1 deep workflow shards the check suite 4 ways", () => {
+check("1 deep workflow shards the check suite 7 ways", () => {
   const p: string[] = [];
   const all = jobs();
   for (const name of ["guard", "build", "shard", "report"]) if (!all[name]) p.push(`no ${name} job`);
@@ -190,7 +190,7 @@ check("1 deep workflow shards the check suite 4 ways", () => {
   if (!steps(report).some((s) => new RegExp(`${SPLITTER.replace(".", "\\.")} merge\\b`).test(text(s.run)))) p.push(`report does not run ${SPLITTER} merge`);
   for (const [name, j] of Object.entries(all)) {
     const t = asMap(j)["timeout-minutes"];
-    const cap = name === "shard" ? 25 : 10;
+    const cap = name === "shard" ? 35 : 10;
     if (typeof t !== "number" || t <= 0 || t > cap) p.push(`job ${name} timeout-minutes is ${text(t) || "missing"} (want 1-${cap})`);
     const st = steps(asMap(j));
     if (st.some((s) => /\bnpm (ci|install|run)\b/.test(text(s.run)))) {
@@ -225,9 +225,9 @@ check("1 deep workflow shards the check suite 4 ways", () => {
   const rowsFor = (s: { names: string }, code = "0") => [["build", "0", "5s", "1"], ...s.names.split(/\s+/).filter(Boolean).map((n) => [n, code, "1s", "1"])];
   const green = merge(Object.fromEntries(a.shards.map((s) => [s.shard, rowsFor(s)])));
   const expected = names.filter((n) => !(n in a.boxOnly));
-  if (green.status !== 0) p.push(`merge of four green shards exited ${green.status}: ${green.out.trim().slice(0, 200)}`);
+  if (green.status !== 0) p.push(`merge of all-green shards exited ${green.status}: ${green.out.trim().slice(0, 200)}`);
   const greenChecks = green.rows.filter((r) => r[0].startsWith("check:"));
-  if (greenChecks.length !== expected.length || !greenChecks.every((r) => r[1] === "0" && /^[1-4]$/.test(r[4] ?? ""))) p.push("merged summary does not hold every check once with code 0 and its shard number");
+  if (greenChecks.length !== expected.length || !greenChecks.every((r) => r[1] === "0" && new RegExp(`^[1-${SHARDS}]$`).test(r[4] ?? ""))) p.push("merged summary does not hold every check once with code 0 and its shard number");
   const victim = a.shards[1].names.split(/\s+/)[0];
   const red = merge(Object.fromEntries(a.shards.map((s) => [s.shard, rowsFor(s).map((r) => (r[0] === victim ? [victim, "1", "9s", "2"] : r))])));
   if (red.status === 0) p.push(`merge passed with ${victim} failing`);

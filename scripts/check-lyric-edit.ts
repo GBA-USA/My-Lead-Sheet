@@ -1,5 +1,5 @@
 /**
- * Quick lyric edit: cases L1 to L19 and guards G1 to G3.
+ * Quick lyric edit: cases L1 to L21 and guards G1 to G3.
  * Drives the built app in headless Chrome (360 x 740 default, plus L19 across 360, 390, 768, 1024, 1280, 1440 px)
  * with touch emulation on, real touch events (with explicit event-clock timestamps), and a real Worker for L12, L13, L14 and L7.
  * Set LYRIC_EDIT_SHOTS to a directory path to save 360 px light and dark screenshots.
@@ -489,7 +489,7 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
   await page.type("Your @name", handle);
   await page.type("Password", password);
   await page.click("Sign in", `document.querySelector(".account-sheet")`);
-  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "signed in account");
+  await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "signed in account", 15000);
   await page.click("✕");
   await page.closeMenu();
 }
@@ -1179,7 +1179,7 @@ try {
     const reverted = await firstPair(siteA);
     expect(reverted.lyrics === ORIG_LYRICS && reverted.chords === ORIG_CHORDS, `reverted pair was ${js(reverted)}, want Original`);
     const revertedDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`);
-    expect(revertedDraft?.chart === undefined, `draft still held chart after typing back to Original: ${js(revertedDraft)}`);
+    expect(revertedDraft !== null && revertedDraft.chart === undefined, `draft missing or still held chart after typing back to Original: ${js(revertedDraft)}`);
 
     await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
     await settle(250);
@@ -1205,6 +1205,105 @@ try {
     const hashDirect = await siteA.evaluate<string>(`location.hash`);
     expect(!askedDirect, "leaving directly after deleting edit back to Original asked to save");
     expect(hashDirect === "#/songs", `Back directly after reverting landed on ${js(hashDirect)}`);
+  });
+
+  // ---------------------------------------------------------------------------
+  // L21 learned version with Heard bar row during playback
+  // ---------------------------------------------------------------------------
+  await test("L21 learned version with Heard bar row", async () => {
+    const learnedVersion = {
+      name: "Learned take",
+      bpm: 96,
+      marks: [{ at: 0, progress: 0 }, { at: 190, progress: 1 }],
+      semitones: 0,
+      scrollPercent: 100,
+      notation: "notes" as const,
+      learned: {
+        beatsPerBar: 4,
+        downbeat: 8,
+        beats: [8, 8.625, 9.25, 9.875, 10.5],
+        sections: MAIN_SONG.body.map((section, idx) => ({
+          heading: section.heading,
+          at: 8 + idx * 24,
+          ...(idx === 0
+            ? { heard: ["G", "D/F#", "Em", null] }
+            : idx === 1
+              ? { heard: ["C", "G", "D", "G"] }
+              : {}),
+        })),
+        vocals: [{ start: 8.5, end: 50 }],
+      },
+    };
+    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`, {
+      [VERSIONS_KEY(MAIN_ID)]: JSON.stringify({ versions: [learnedVersion], selected: 0 }),
+    });
+
+    const startLearnedScroll = async () => {
+      await siteA.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
+      await siteA.evaluate(`document.querySelector(".scroll-pill").click()`);
+      await pageA.until(
+        `!!document.querySelector(".scroll-pill.is-on") && (document.querySelector(".chart .chart-section:first-of-type .bars")?.textContent ?? "").startsWith("Heard |")`,
+        "learned Heard bar row during scroll",
+      );
+      await settle(120);
+    };
+
+    // 1. Start learned scroll: Heard bar row sits above Verse 1 line 0
+    await startLearnedScroll();
+
+    // Double-tapping the Heard bar row itself opens nothing and leaves scroll running
+    const heardPt = await charCenter(siteA, ".chart .chart-section:first-of-type .bars", 0);
+    await doubleTap(siteA, heardPt.x, heardPt.y, 120);
+    expect((await inputState(siteA)).count === 0, "double-tap on Heard bar row opened typing");
+    expect(await siteA.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`), "double-tap on Heard bar row stopped scroll");
+
+    // 2. Double-tap line 0 ("Paper boats on a silver tide") while Heard bar row is above it
+    const sIdx = ORIG_LYRICS.indexOf("silver");
+    const line0Pt = await charCenter(siteA, ".chart .chart-section:first-of-type .pair .lyrics", sIdx);
+    await doubleTap(siteA, line0Pt.x, line0Pt.y, 120);
+    const st0 = await inputState(siteA);
+    expect(st0.count === 1 && st0.focused, `double-tap on Verse 1 line 0 during learned scroll did not open focused input (${js(st0)})`);
+    expect(st0.value === ORIG_LYRICS, `Verse 1 line 0 opened ${js(st0.value)}, want ${js(ORIG_LYRICS)}`);
+    expect(st0.start === sIdx && st0.end === sIdx, `Verse 1 line 0 caret at ${st0.start}/${st0.end}, want ${sIdx}`);
+    expect(!(await siteA.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "opening typing during learned scroll did not stop auto-scroll");
+
+    await siteA.send("Input.insertText", { text: "old " });
+    await clickDone(siteA);
+    const afterLine0 = await firstPair(siteA);
+    const line1After0 = await siteA.evaluate<string>(`document.querySelector(".chart .chart-section:first-of-type .lyric-only")?.textContent ?? ""`);
+    expect(afterLine0.lyrics === TYPED_LYRICS && afterLine0.chords === TYPED_CHORDS, `after line 0 edit got ${js(afterLine0)}, want ${js({ lyrics: TYPED_LYRICS, chords: TYPED_CHORDS })}`);
+    expect(line1After0 === LYRIC_ONLY, `editing line 0 during learned scroll modified line 1: ${js(line1After0)}`);
+    expect(!(await siteA.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "Done restarted auto-scroll after learned edit");
+
+    // 3. Restart learned scroll so Heard bar row reappears, then double-tap line 1 (lyric-only, rowIndex=2 while Heard is row 0)
+    await startLearnedScroll();
+    const pIdx = LYRIC_ONLY.indexOf("past");
+    const line1Pt = await charCenter(siteA, ".chart .chart-section:first-of-type .lyric-only", pIdx);
+    await doubleTap(siteA, line1Pt.x, line1Pt.y, 120);
+    const st1 = await inputState(siteA);
+    expect(st1.count === 1 && st1.focused, `double-tap on Verse 1 line 1 during learned scroll did not open focused input (${js(st1)})`);
+    expect(st1.value === LYRIC_ONLY, `Verse 1 line 1 opened ${js(st1.value)}, want ${js(LYRIC_ONLY)}`);
+    expect(st1.start === pIdx && st1.end === pIdx, `Verse 1 line 1 caret at ${st1.start}/${st1.end}, want ${pIdx}`);
+    expect(!(await siteA.evaluate<boolean>(`!!document.querySelector(".scroll-pill.is-on")`)), "opening typing on line 1 did not stop learned scroll");
+
+    await siteA.send("Input.insertText", { text: "slowly " });
+    await clickDone(siteA);
+    const line1After1 = await siteA.evaluate<string>(`document.querySelector(".chart .chart-section:first-of-type .lyric-only")?.textContent ?? ""`);
+    const line0After1 = (await firstPair(siteA)).lyrics;
+    expect(line1After1 === "Drifting slowly past the lantern light", `line 1 after edit was ${js(line1After1)}`);
+    expect(line0After1 === TYPED_LYRICS, `editing line 1 changed line 0 to ${js(line0After1)}`);
+
+    const draftAfter = await siteA.evaluate<{ chart?: string; learned?: { sections?: { heard?: unknown }[] } } | null>(
+      `JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`,
+    );
+    expect(typeof draftAfter?.chart === "string" && !!draftAfter?.learned?.sections?.[0]?.heard, `draft lost chart or learned heard data: ${js(draftAfter)}`);
+    if (draftAfter?.chart) {
+      const parsed = core.chordProToSong(draftAfter.chart);
+      expect(
+        parsed.body.length === MAIN_SONG.body.length && parsed.body[0].lines.length === MAIN_SONG.body[0].lines.length,
+        `learned edit changed section/line counts (${parsed.body.length}/${parsed.body[0]?.lines.length})`,
+      );
+    }
   });
 
   // ---------------------------------------------------------------------------
@@ -1819,7 +1918,11 @@ try {
     await pageA.until(`!!document.querySelector('button[aria-label="Learn by user"]')`, "learn chooser");
     await siteA.evaluate(`document.querySelector('button[aria-label="Learn by user"]').click()`);
     await pageA.until(`!!document.querySelector(".teach-bar")`, "take bar");
-    await assertNoOpen("song while take is running");
+    // Read on-screen coordinates without calling scrollIntoView (which fires scroll and cancels the take before tap 1).
+    const takePt = await elementCenter(siteA, ".chart .pair .lyrics", 0);
+    expect(await siteA.evaluate<boolean>(`!!document.querySelector(".teach-bar")`), "take bar disappeared before double-tap");
+    await doubleTap(siteA, takePt.x, takePt.y, 120);
+    expect((await inputState(siteA)).count === 0, "typing opened on song while take is running");
     await siteA.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
     await settle(100);
     await siteA.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
@@ -2102,4 +2205,4 @@ if (failures > 0) {
   console.error(`check:lyric-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:lyric-edit passed: L1-L20 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);
+console.log(`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);

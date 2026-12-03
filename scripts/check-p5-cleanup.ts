@@ -82,36 +82,421 @@ const srcText = new Map(srcTsFiles.map((file) => [file, readFileSync(join(root, 
 const scriptText = new Map(scriptTsFiles.map((file) => [file, readFileSync(join(root, file), "utf8")]));
 const srcAst = new Map(srcTsFiles.map((file) => [file, parseSource(file, srcText.get(file)!)]));
 
-// C1 no dead CSS: every class selector in src/settings.css and src/metronome.css is used as a class name somewhere in src/.
-{
-  const literals: string[] = [];
-  for (const sf of srcAst.values()) {
+const DYNAMIC_HOLE = "\0";
+const SELECTOR_METHODS = new Set(["querySelector", "querySelectorAll", "closest", "matches"]);
+const CLASSLIST_ALL_ARGS = new Set(["add", "remove", "contains", "replace"]);
+
+interface LocalEnv {
+  vars: Map<string, ts.Expression[]>;
+  fns: Map<string, ts.Expression[]>;
+}
+
+function collectReturnExprs(body: ts.ConciseBody): ts.Expression[] {
+  if (!ts.isBlock(body)) return [body];
+  const out: ts.Expression[] = [];
+  const walk = (node: ts.Node) => {
+    if (ts.isFunctionLike(node)) return;
+    if (ts.isReturnStatement(node) && node.expression) out.push(node.expression);
+    ts.forEachChild(node, walk);
+  };
+  walk(body);
+  return out;
+}
+
+function buildLocalEnv(sf: ts.SourceFile): LocalEnv {
+  const vars = new Map<string, ts.Expression[]>();
+  const fns = new Map<string, ts.Expression[]>();
+  const addVar = (name: string, expr: ts.Expression) => {
+    let list = vars.get(name);
+    if (!list) vars.set(name, (list = []));
+    list.push(expr);
+  };
+  const addFn = (name: string, exprs: ts.Expression[]) => {
+    let list = fns.get(name);
+    if (!list) fns.set(name, (list = []));
+    list.push(...exprs);
+  };
+  const walk = (node: ts.Node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer)) {
+        addFn(node.name.text, collectReturnExprs(node.initializer.body));
+      } else {
+        addVar(node.name.text, node.initializer);
+      }
+    } else if (ts.isParameter(node) && ts.isIdentifier(node.name) && node.initializer) {
+      addVar(node.name.text, node.initializer);
+    } else if (ts.isFunctionDeclaration(node) && node.name && node.body) {
+      addFn(node.name.text, collectReturnExprs(node.body));
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(sf);
+  return { vars, fns };
+}
+
+function combineParts(parts: string[][]): string[] {
+  let acc = [""];
+  for (const choices of parts) {
+    const unique = [...new Set(choices)];
+    if (acc.length * unique.length > 64) return [...acc, ...unique];
+    const next: string[] = [];
+    for (const prefix of acc) {
+      for (const choice of unique) next.push(prefix + choice);
+    }
+    acc = next;
+  }
+  return acc;
+}
+
+function evalStrings(expr: ts.Expression, env: LocalEnv, seen = new Set<ts.Node>()): string[] {
+  if (seen.has(expr)) return [];
+  seen.add(expr);
+  try {
+    if (
+      ts.isParenthesizedExpression(expr) ||
+      ts.isAsExpression(expr) ||
+      ts.isSatisfiesExpression(expr) ||
+      ts.isNonNullExpression(expr) ||
+      ts.isTypeAssertionExpression(expr)
+    ) {
+      return evalStrings(expr.expression, env, seen);
+    }
+    if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return [expr.text];
+    if (ts.isNumericLiteral(expr)) return [expr.text];
+    if (expr.kind === ts.SyntaxKind.NullKeyword || expr.kind === ts.SyntaxKind.FalseKeyword) return [""];
+    if (ts.isConditionalExpression(expr)) {
+      return [...new Set([...evalStrings(expr.whenTrue, env, seen), ...evalStrings(expr.whenFalse, env, seen)])];
+    }
+    if (ts.isBinaryExpression(expr)) {
+      const op = expr.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+        return [...new Set(["", ...evalStrings(expr.right, env, seen)])];
+      }
+      if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+        return [...new Set([...evalStrings(expr.left, env, seen), ...evalStrings(expr.right, env, seen)])];
+      }
+      if (op === ts.SyntaxKind.PlusToken) {
+        const left = evalStrings(expr.left, env, seen);
+        const right = evalStrings(expr.right, env, seen);
+        return combineParts([left.length > 0 ? left : [DYNAMIC_HOLE], right.length > 0 ? right : [DYNAMIC_HOLE]]);
+      }
+      return [];
+    }
+    if (ts.isTemplateExpression(expr)) {
+      const parts: string[][] = [[expr.head.text]];
+      for (const span of expr.templateSpans) {
+        const vals = evalStrings(span.expression, env, seen);
+        parts.push(vals.length > 0 ? vals : [DYNAMIC_HOLE]);
+        parts.push([span.literal.text]);
+      }
+      return combineParts(parts);
+    }
+    if (ts.isArrayLiteralExpression(expr)) {
+      const out: string[] = [];
+      for (const el of expr.elements) {
+        const target = ts.isSpreadElement(el) ? el.expression : el;
+        out.push(...evalStrings(target, env, seen));
+      }
+      return [...new Set(out)];
+    }
+    if (ts.isObjectLiteralExpression(expr)) {
+      const out: string[] = [];
+      for (const prop of expr.properties) {
+        if (ts.isPropertyAssignment(prop)) out.push(...evalStrings(prop.initializer, env, seen));
+        else if (ts.isShorthandPropertyAssignment(prop)) out.push(...evalStrings(prop.name, env, seen));
+      }
+      return [...new Set(out)];
+    }
+    if (ts.isIdentifier(expr)) {
+      if (expr.text === "undefined") return [""];
+      const decls = env.vars.get(expr.text);
+      if (!decls) return [];
+      const out: string[] = [];
+      for (const init of decls) out.push(...evalStrings(init, env, seen));
+      return [...new Set(out)];
+    }
+    if (ts.isElementAccessExpression(expr)) {
+      const obj = expr.expression;
+      const key = ts.isStringLiteral(expr.argumentExpression) ? expr.argumentExpression.text : null;
+      if (ts.isIdentifier(obj)) {
+        const decls = env.vars.get(obj.text);
+        if (!decls) return [];
+        const out: string[] = [];
+        for (const init of decls) {
+          if (key && ts.isObjectLiteralExpression(init)) {
+            for (const prop of init.properties) {
+              if (
+                ts.isPropertyAssignment(prop) &&
+                ((ts.isIdentifier(prop.name) && prop.name.text === key) || (ts.isStringLiteral(prop.name) && prop.name.text === key))
+              ) {
+                out.push(...evalStrings(prop.initializer, env, seen));
+              }
+            }
+          } else {
+            out.push(...evalStrings(init, env, seen));
+          }
+        }
+        return [...new Set(out)];
+      }
+      return [];
+    }
+    if (ts.isPropertyAccessExpression(expr)) {
+      const obj = expr.expression;
+      const key = expr.name.text;
+      if (ts.isIdentifier(obj)) {
+        const decls = env.vars.get(obj.text);
+        if (!decls) return [];
+        const out: string[] = [];
+        for (const init of decls) {
+          if (ts.isObjectLiteralExpression(init)) {
+            for (const prop of init.properties) {
+              if (
+                ts.isPropertyAssignment(prop) &&
+                ((ts.isIdentifier(prop.name) && prop.name.text === key) || (ts.isStringLiteral(prop.name) && prop.name.text === key))
+              ) {
+                out.push(...evalStrings(prop.initializer, env, seen));
+              }
+            }
+          }
+        }
+        return [...new Set(out)];
+      }
+      return [];
+    }
+    if (ts.isCallExpression(expr)) {
+      if (ts.isIdentifier(expr.expression)) {
+        const returns = env.fns.get(expr.expression.text);
+        if (!returns) return [];
+        const out: string[] = [];
+        for (const ret of returns) out.push(...evalStrings(ret, env, seen));
+        return [...new Set(out)];
+      }
+      if (ts.isPropertyAccessExpression(expr.expression)) {
+        const method = expr.expression.name.text;
+        const target = expr.expression.expression;
+        if (method === "trim" || method === "filter") return evalStrings(target, env, seen);
+        if (method === "join") {
+          const sep =
+            expr.arguments.length === 0
+              ? ","
+              : ts.isStringLiteral(expr.arguments[0]) || ts.isNoSubstitutionTemplateLiteral(expr.arguments[0])
+                ? expr.arguments[0].text
+                : null;
+          if (sep !== null && /^\s+$/.test(sep)) return evalStrings(target, env, seen);
+          if (sep !== null && ts.isArrayLiteralExpression(target)) {
+            const parts: string[][] = [];
+            target.elements.forEach((el, idx) => {
+              if (idx > 0) parts.push([sep]);
+              const vals = evalStrings(ts.isSpreadElement(el) ? el.expression : el, env, seen);
+              parts.push(vals.length > 0 ? vals : [DYNAMIC_HOLE]);
+            });
+            return combineParts(parts);
+          }
+          return evalStrings(target, env, seen);
+        }
+      }
+    }
+    return [];
+  } finally {
+    seen.delete(expr);
+  }
+}
+
+function addClassTokens(values: string[], out: Set<string>) {
+  for (const value of values) {
+    for (const token of value.split(/\s+/)) {
+      if (!token || token.includes(DYNAMIC_HOLE)) continue;
+      if (/^[a-zA-Z_][\w-]*$/.test(token)) out.add(token);
+    }
+  }
+}
+
+function addSelectorClasses(values: string[], out: Set<string>) {
+  for (const value of values) {
+    const withoutAttrs = value.replace(/\[[^\]]*\]/g, "");
+    for (const match of withoutAttrs.matchAll(/\.([a-zA-Z_][\w\0-]*)/g)) {
+      if (!match[1].includes(DYNAMIC_HOLE)) out.add(match[1]);
+    }
+  }
+}
+
+function collectUsedClassNames(sources: Map<string, ts.SourceFile>): Set<string> {
+  const used = new Set<string>();
+  for (const sf of sources.values()) {
+    const env = buildLocalEnv(sf);
     const walk = (node: ts.Node) => {
-      if (
-        ts.isStringLiteral(node) ||
-        ts.isNoSubstitutionTemplateLiteral(node) ||
-        ts.isTemplateHead(node) ||
-        ts.isTemplateMiddle(node) ||
-        ts.isTemplateTail(node)
+      if (ts.isJsxAttribute(node) && node.name.getText(sf) === "className" && node.initializer) {
+        if (ts.isStringLiteral(node.initializer)) {
+          addClassTokens([node.initializer.text], used);
+        } else if (ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+          addClassTokens(evalStrings(node.initializer.expression, env), used);
+        }
+      } else if (
+        ts.isPropertyAssignment(node) &&
+        ((ts.isIdentifier(node.name) && node.name.text === "className") ||
+          (ts.isStringLiteral(node.name) && node.name.text === "className"))
       ) {
-        literals.push(node.text);
+        addClassTokens(evalStrings(node.initializer, env), used);
+      } else if (ts.isShorthandPropertyAssignment(node) && node.name.text === "className") {
+        addClassTokens(evalStrings(node.name, env), used);
+      } else if (
+        ts.isBinaryExpression(node) &&
+        (node.operatorToken.kind === ts.SyntaxKind.EqualsToken || node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken) &&
+        ts.isPropertyAccessExpression(node.left) &&
+        node.left.name.text === "className"
+      ) {
+        addClassTokens(evalStrings(node.right, env), used);
+      } else if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
+        const method = node.expression.name.text;
+        const receiver = node.expression.expression;
+        if (ts.isPropertyAccessExpression(receiver) && receiver.name.text === "classList") {
+          if (CLASSLIST_ALL_ARGS.has(method)) {
+            for (const arg of node.arguments) {
+              addClassTokens(evalStrings(ts.isSpreadElement(arg) ? arg.expression : arg, env), used);
+            }
+          } else if (method === "toggle" && node.arguments.length >= 1) {
+            addClassTokens(evalStrings(node.arguments[0], env), used);
+          }
+        } else if (SELECTOR_METHODS.has(method) && node.arguments.length >= 1) {
+          addSelectorClasses(evalStrings(node.arguments[0], env), used);
+        } else if (method === "getElementsByClassName" && node.arguments.length >= 1) {
+          addClassTokens(evalStrings(node.arguments[0], env), used);
+        } else if (method === "setAttribute" && node.arguments.length >= 2 && evalStrings(node.arguments[0], env).includes("class")) {
+          addClassTokens(evalStrings(node.arguments[1], env), used);
+        }
       }
       ts.forEachChild(node, walk);
     };
     walk(sf);
   }
-  const haystack = literals.join("\n");
+  return used;
+}
+
+function findUnusedCssClasses(cssFiles: Map<string, string>, sources: Map<string, ts.SourceFile>): string[] {
+  const used = collectUsedClassNames(sources);
   const unused: string[] = [];
-  for (const cssFile of PLAN5_CSS) {
-    const rules = parseCssRules(readFileSync(join(root, cssFile), "utf8"));
+  for (const [cssFile, cssText] of cssFiles) {
+    const rules = parseCssRules(cssText);
     const classes = new Set<string>();
     for (const rule of rules) {
       for (const match of rule.selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)) classes.add(match[1]);
     }
     for (const name of classes) {
-      if (!new RegExp(`(^|[^\\w-])${name}([^\\w-]|$)`).test(haystack)) unused.push(`${cssFile}:.${name}`);
+      if (!used.has(name)) unused.push(`${cssFile}:.${name}`);
     }
   }
+  return unused;
+}
+
+// C1 self-test: C1 only counts names used in className, classList, or selector strings (including templates), never plain string literals.
+{
+  const realDeadProbe = findUnusedCssClasses(
+    new Map([["probe.css", ".phone { color: red; } .sound {} .close {} .theme {} .band {}"]]),
+    srcAst,
+  );
+  const expectedRealDead = ["probe.css:.phone", "probe.css:.sound", "probe.css:.close", "probe.css:.theme", "probe.css:.band"];
+
+  const sampleCode = `
+    const label = "phone";
+    const MAP = { a: "used-map" };
+    const SEL = ".used-const-sel > :not(.used-not)";
+    function makeCls(flag: boolean) {
+      return ["used-fn", flag && "used-fn-on"].filter(Boolean).join(" ");
+    }
+    export function Demo({ cond, mode, extra, k, el }: any) {
+      el.className = "used-dom";
+      el.classList.add("used-add");
+      el.classList.remove("used-rem");
+      el.classList.toggle("used-toggle", mode === "sound");
+      el.classList.contains("used-has");
+      el.classList.replace("used-old", "used-new");
+      el.setAttribute("class", "used-setattr");
+      document.querySelector(".used-qs");
+      document.querySelector('button[data-mode="phone"]');
+      document.querySelectorAll(SEL);
+      el.closest(".used-closest");
+      el.matches(".used-matches");
+      document.getElementsByClassName("used-gebc");
+      const props = { className: "used-obj" };
+      return (
+        <div className="used-static used-two" id="theme" data-kind="band" aria-label="close">
+          <span className={mode === "sound" ? "used-a" : "used-b"} />
+          <span className={\`used-tpl used-pre-\${cond ? "on" : "off"} \${extra}\`} />
+          <span className={MAP[k]} />
+          <span className={makeCls(cond)} {...props} />
+        </div>
+      );
+    }
+  `;
+  const sampleAst = new Map([["sample.tsx", parseSource("sample.tsx", sampleCode)]]);
+  const sampleCss = new Map([
+    [
+      "sample.css",
+      [
+        ".used-static {}",
+        ".used-two {}",
+        ".used-a {}",
+        ".used-b {}",
+        ".used-tpl {}",
+        ".used-pre-on {}",
+        ".used-pre-off {}",
+        ".used-map {}",
+        ".used-fn {}",
+        ".used-fn-on {}",
+        ".used-obj {}",
+        ".used-dom {}",
+        ".used-add {}",
+        ".used-rem {}",
+        ".used-toggle {}",
+        ".used-has {}",
+        ".used-old {}",
+        ".used-new {}",
+        ".used-setattr {}",
+        ".used-qs {}",
+        ".used-const-sel {}",
+        ".used-not {}",
+        ".used-closest {}",
+        ".used-matches {}",
+        ".used-gebc {}",
+        ".phone {}",
+        ".sound {}",
+        ".close {}",
+        ".theme {}",
+        ".band {}",
+        ".button {}",
+        ".never-used {}",
+      ].join(" "),
+    ],
+  ]);
+  const sampleUnused = findUnusedCssClasses(sampleCss, sampleAst);
+  const expectedSampleUnused = [
+    "sample.css:.phone",
+    "sample.css:.sound",
+    "sample.css:.close",
+    "sample.css:.theme",
+    "sample.css:.band",
+    "sample.css:.button",
+    "sample.css:.never-used",
+  ];
+
+  const probeOk = JSON.stringify(realDeadProbe) === JSON.stringify(expectedRealDead);
+  const sampleOk = JSON.stringify(sampleUnused) === JSON.stringify(expectedSampleUnused);
+  check(
+    probeOk && sampleOk,
+    "C1 self-test (className, classList, selectors, templates)",
+    [
+      probeOk ? "" : `real src probe got [${realDeadProbe.join(", ")}]`,
+      sampleOk ? "" : `sample got [${sampleUnused.join(", ")}]`,
+    ]
+      .filter(Boolean)
+      .join("; "),
+  );
+}
+
+// C1 no dead CSS: every class selector in src/settings.css and src/metronome.css is used as a class name somewhere in src/.
+{
+  const plan5CssMap = new Map(PLAN5_CSS.map((cssFile) => [cssFile, readFileSync(join(root, cssFile), "utf8")]));
+  const unused = findUnusedCssClasses(plan5CssMap, srcAst);
   check(unused.length === 0, "C1 no dead CSS", `unused class selectors: ${unused.join(", ")}`);
 }
 

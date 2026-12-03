@@ -1155,6 +1155,59 @@ try {
   });
 
   // ---------------------------------------------------------------------------
+  // L20 typing back to Original asks nothing
+  // ---------------------------------------------------------------------------
+  await test("L20 typing back to Original asks nothing", async () => {
+    // Path 1: type "old " before silver -> Done -> double-tap -> delete "old " -> Done -> Back
+    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+    const sPt = await charCenter(siteA, ".chart .pair .lyrics", ORIG_LYRICS.indexOf("silver"));
+    await doubleTap(siteA, sPt.x, sPt.y, 120);
+    if ((await inputState(siteA)).count !== 1) throw new Failed("double-tap did not open typing");
+    await siteA.send("Input.insertText", { text: "old " });
+    await clickDone(siteA);
+    expect((await firstPair(siteA)).lyrics === TYPED_LYRICS, `after typing line was ${js((await firstPair(siteA)).lyrics)}`);
+    const midDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`);
+    expect(typeof midDraft?.chart === "string" && midDraft.chart.includes("old silver"), `draft missing edited chart before revert (${js(midDraft)})`);
+
+    const sPt2 = await charCenter(siteA, ".chart .pair .lyrics", TYPED_LYRICS.indexOf("silver"));
+    await doubleTap(siteA, sPt2.x, sPt2.y, 120);
+    const reopened = await inputState(siteA);
+    expect(reopened.count === 1 && reopened.value === TYPED_LYRICS, `second double-tap value was ${js(reopened)}`);
+    for (let i = 0; i < 4; i += 1) await pressKey(siteA, "Backspace", "Backspace", 8);
+    expect((await inputState(siteA)).value === ORIG_LYRICS, `after deleting "old ", input was ${js((await inputState(siteA)).value)}`);
+    await clickDone(siteA);
+    const reverted = await firstPair(siteA);
+    expect(reverted.lyrics === ORIG_LYRICS && reverted.chords === ORIG_CHORDS, `reverted pair was ${js(reverted)}, want Original`);
+    const revertedDraft = await siteA.evaluate<{ chart?: string } | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")`);
+    expect(revertedDraft?.chart === undefined, `draft still held chart after typing back to Original: ${js(revertedDraft)}`);
+
+    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await settle(250);
+    const askedDone = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
+    const hashDone = await siteA.evaluate<string>(`location.hash`);
+    const versionsDone = await siteA.evaluate<string | null>(`localStorage.getItem(${js(VERSIONS_KEY(MAIN_ID))})`);
+    expect(!askedDone, "leaving after typing words back to Original asked to save");
+    expect(hashDone === "#/songs", `Back after reverting to Original landed on ${js(hashDone)}`);
+    expect(versionsDone === null, `reverting to Original created versions: ${versionsDone}`);
+
+    // Path 2: type "old " -> Done -> double-tap -> delete "old " -> Back directly (blur commits original body)
+    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+    const sPt3 = await charCenter(siteA, ".chart .pair .lyrics", ORIG_LYRICS.indexOf("silver"));
+    await doubleTap(siteA, sPt3.x, sPt3.y, 120);
+    await siteA.send("Input.insertText", { text: "old " });
+    await clickDone(siteA);
+    const sPt4 = await charCenter(siteA, ".chart .pair .lyrics", TYPED_LYRICS.indexOf("silver"));
+    await doubleTap(siteA, sPt4.x, sPt4.y, 120);
+    for (let i = 0; i < 4; i += 1) await pressKey(siteA, "Backspace", "Backspace", 8);
+    await siteA.evaluate(`document.querySelector('.shell-header [aria-label="Back"]').click()`);
+    await settle(250);
+    const askedDirect = await siteA.evaluate<boolean>(`(document.querySelector("[role=dialog]")?.textContent ?? "").includes(${js(ASK)})`);
+    const hashDirect = await siteA.evaluate<string>(`location.hash`);
+    expect(!askedDirect, "leaving directly after deleting edit back to Original asked to save");
+    expect(hashDirect === "#/songs", `Back directly after reverting landed on ${js(hashDirect)}`);
+  });
+
+  // ---------------------------------------------------------------------------
   // L6 the pill switches words
   // ---------------------------------------------------------------------------
   await test("L6 the pill switches words", async () => {
@@ -2049,4 +2102,4 @@ if (failures > 0) {
   console.error(`check:lyric-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:lyric-edit passed: L1-L19 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);
+console.log(`check:lyric-edit passed: L1-L20 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);

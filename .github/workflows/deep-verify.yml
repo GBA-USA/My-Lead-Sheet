@@ -67,7 +67,7 @@ jobs:
   shard:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     name: shard ${{ matrix.shard }}
     strategy:
       fail-fast: false

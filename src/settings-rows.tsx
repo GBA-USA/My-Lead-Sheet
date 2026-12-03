@@ -1,6 +1,10 @@
 import { useId, type ReactNode } from "react";
 import { SegmentedPill } from "./controls";
 
+export const SETTINGS_MESSAGES: Record<string, string> = {
+  "not-saved": "This phone did not keep that change. It lasts until you close the app.",
+};
+
 type RowText = { icon: ReactNode; name: string; help: string };
 
 /** An on/off setting: the whole row is the switch's label, so a tap anywhere on it flips it. */

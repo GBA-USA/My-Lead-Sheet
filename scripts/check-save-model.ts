@@ -311,7 +311,7 @@ const PROBE = `
   import { createElement as h, useMemo, useState } from "react";
   import { useAccount } from "./src/account.tsx";
   import { useSongVersion, saveDraft, loadDraft, songDefaults } from "./src/song-version.ts";
-  import { SongLine } from "./src/teach.tsx";
+  import { SongLine } from "./src/version-line.tsx";
   import { VersionExit } from "./src/version-exit.tsx";
   import { loadLibrary, loadPersonal, loadScrollVersions, saveScrollVersions, songByRef } from "./src/storage.ts";
   export { createRoot } from "react-dom/client";

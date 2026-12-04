@@ -3,7 +3,7 @@
 1. Finding 9. `src/quick-edit.tsx` listens for `touchmove` with `passive: false` so a chord drag can call `preventDefault` and the page does not scroll under the finger. That makes every touch scroll on an own song wait on the main thread. Left as it is. A real phone was not available on this machine, so scroll smoothness is still for a phone check.
 2. Finding 11. A drop on a column another chord already holds should do nothing. That changes 19 of the 500 pinned `moveChordInLine` inputs (seed 1044479006). The pin is not edited, so the function was not changed.
 3. Finding 12, the row text. One Tab stop per chord row is in. `aria-hidden` on the chord text is not: wrapping that text makes it no longer the first child of `.chords`, and `check:chords` measures that text node. That check is not one this cook may edit.
-4. `scripts/check-save-model.ts` still imports `SongLine` from `src/teach.tsx`. The line now lives in `src/version-line.tsx`. That check is not one this cook may edit, so Deep verify will fail it until it is re-aimed.
+4. Resolved in the fix round: `scripts/check-save-model.ts` imports `SongLine` from `src/version-line.tsx`. teach.tsx does not re-export it. check:save-model exits 0.
 
 # p3-chord-edit: 2026-12-03 (escalated retry, Claude S0): 44 px chord touch area over the lyric rows (Terry, please confirm)
 

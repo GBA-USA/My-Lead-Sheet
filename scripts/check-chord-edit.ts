@@ -1343,8 +1343,19 @@ try {
     await page.until(`!!document.querySelector(".song-import .chart .pair .chords")`, "import preview sheet");
     await assertNoLift("import preview", ".song-import .chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
 
-    // 6. While a take is running
+    // 6. While a take is running.
+    // A layout shift (a font finishing, the learn sheet closing) moves the scroller, and any scroll the take did not
+    // write ends the take. The chart is editable again, and the hold then lifts. Wait until the sheet height has
+    // stayed put, then hold. The control bar sits on the chord's box, so the finger has to pass through it.
+    const sheetSettled = `(() => {
+      const sheet = document.getElementById("sheet-scroll");
+      const h = String(sheet ? sheet.scrollHeight : 0);
+      const same = sheet?.getAttribute("data-c9-h") === h;
+      sheet?.setAttribute("data-c9-h", h);
+      return document.fonts.status === "loaded" && !document.querySelector(".bottom-sheet") && same && h !== "0";
+    })()`;
     await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    await page.until(sheetSettled, "sheet layout settled");
     await site.evaluate(`document.querySelector(".scroll-caret")?.click()`);
     await page.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Learn this song")`, "scroll sheet");
     await site.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Learn this song").click()`);
@@ -1352,8 +1363,10 @@ try {
     await site.evaluate(`document.querySelector('button[aria-label="Learn by user"]').click()`);
     await page.until(`!!document.querySelector(".teach-bar") && !document.querySelector(".chart.is-editable")`, "take bar, chart locked");
     await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Hold")?.click()`);
-    await page.until(`[...document.querySelectorAll(".teach-bar button")].some((b) => b.textContent.trim() === "Continue") && !document.querySelector(".chart.is-editable")`, "take held, chart locked");
+    await page.until(`[...document.querySelectorAll(".teach-bar button")].some((b) => b.textContent.trim() === "Continue") && !document.querySelector(".chart.is-editable") && ${sheetSettled}`, "take held, chart locked, layout settled");
+    await site.evaluate(`document.querySelector(".controls")?.style.setProperty("pointer-events", "none")`);
     await assertNoLift("while take runs", ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#", false);
+    await site.evaluate(`document.querySelector(".controls")?.style.removeProperty("pointer-events")`);
     await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
     await settle(80);
     await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);

@@ -5,6 +5,7 @@ Ruled out: comparing old and new code through git inside a check; pinning pixel 
 DONE MEANS: pins N1-N4 green on commit 1 and every later commit, unedited; debt cases R1-R5 printed FAIL on commit 1 and ok at the end; each pin proven by its mutation; npm run build, check:portable, check:one-copy and the named checks exit 0; check:edit-cleanup three times; App.tsx line count before and after; every deleted rule and export.
 
 Commits: c798844 pins; fcba3b1 stop exporting chartBody, versionName, dropChange; 5370b91 move the version line; d7edc7f useSongPage; then the follow-up commit and this report.
+Fix round: check:save-model imports SongLine from src/version-line.tsx. C9 waits for a settled sheet, then the hold reaches the chord through the control bar.
 
 Pins on commit 1: N1-N4 ok, R1-R5 FAIL (version line still in teach, version-line.css missing, App.tsx 484 lines, unused exports and missing files, Confirm not yet one home beside the new file).
 Pins at the end: check:edit-cleanup exit 0 three times (N1-N4 and R1-R5 ok).
@@ -18,7 +19,7 @@ Moved, not deleted: .song-line, .song-line > .menu-anchor, .song-line .menu butt
 Deleted exports: chartBody, versionName, dropChange; LyricEdit, applyLyricEdit; ActiveEdit, ChordTarget, LiftedChord.
 Not deleted, not owned: saveScrollPercent and saveNotation in src/storage.ts.
 
-Follow-ups: 7 import HOLD_MS. 8 a lift sooner than HOLD_MS is a tap. 10 ArrowRight clamps to the lyric length. 12 one Tab stop per chord row. 13 preventDefault only while a gesture runs. 14 chord rows are a grid. 15 the picker closes when song.body changes. 17 getSelection() is empty after a real hold. 18 touch hold and drag at 768 and 1024. 19 Nashville after the transposed pick in C7. 20 C22 maps a lyric-less drop back onto the stored columns. 21 C21 repeats the wrapped drag at a larger text size. 23 a shorter visualViewport keeps the picker input on screen. 27 Chrome profile cleanup retries ENOTEMPTY, and C9 holds the take before it asserts.
+Follow-ups: 7 import HOLD_MS. 8 a lift sooner than HOLD_MS is a tap. 10 ArrowRight clamps to the lyric length. 12 one Tab stop per chord row. 13 preventDefault only while a gesture runs. 14 chord rows are a grid. 15 the picker closes when song.body changes. 17 getSelection() is empty after a real hold. 18 touch hold and drag at 768 and 1024. 19 Nashville after the transposed pick in C7. 20 C22 maps a lyric-less drop back onto the stored columns. 21 C21 repeats the wrapped drag at a larger text size. 23 a shorter visualViewport keeps the picker input on screen. 27 Chrome profile cleanup retries ENOTEMPTY. C9 waits until the sheet height has stayed put and the learn sheet is gone, then the hold passes through the control bar onto the chord. A shift that ends the take first was what let the chord lift in CI.
 Finding 16: no undo for one chord edit. A wrong drop is dragged back, or Don't save, which also drops unsaved lyric edits. Same as lyric edit. Not built.
 Finding 22: a chord edit saved as My version uses the same sync, backup and send path as lyric edit. check:lyric-edit L12 and L14 passed (exit 0). No new assertion.
 Finding 24: C18 was added in 6bb507e against code that already existed, so it was a regression case added afterwards. This cook added the real-hold getSelection() check.
@@ -26,10 +27,10 @@ Finding 25: C15 chords-only double-tap. C16 hold on a lyric's top edge. C17 layo
 
 scripts/ diff also contains scripts/check-chord-edit.ts and scripts/chrome.ts, the files the follow-up exception names, plus the new check.
 
-Checks, each exit 0: npm run build; check:edit-cleanup x3; check:chord-edit; check:save-on-exit; check:version-pill; check:lyric-edit; check:teach; check:teach-screen; check:bar; check:song-start; check:view-pill; check:chords; check:portable; check:one-copy.
-Not run: the full verify suite, and a real phone for finding 9. scripts/check-save-model.ts will fail on Deep verify because it still imports SongLine from teach. That file was not edited.
+Checks, each exit 0: npm run build; check:edit-cleanup x3; check:chord-edit x3; check:save-model (SongLine from src/version-line.tsx); check:save-on-exit; check:version-pill; check:lyric-edit; check:teach; check:teach-screen; check:bar; check:song-start; check:view-pill; check:chords; check:portable; check:one-copy.
+Not run: the full verify suite, and a real phone for finding 9.
 
-Leftover risk: the save-model import, finding 11, and the chord text still being read twice by a screen reader.
+Leftover risk: finding 11, and the chord text still being read twice by a screen reader.
 
 EDGE-CASES rows:
 - A short tap whose hold timer fires during a stall does not open the picker.

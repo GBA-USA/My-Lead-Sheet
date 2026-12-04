@@ -4,7 +4,7 @@ Fix round on `cook/p3-chord-edit` for the strict review of PR 169. Findings 1 to
 
 ## HANDOFF
 GOAL: fix PR 169 review findings 1-6.
-DECIDED: 1. Guard G4 uses the line-limit form of `check:lyric-edit` G3 (`src/App.tsx` at most 483 lines) instead of an exact sha256 pin. 2. `.chart.is-editable { isolation: isolate; }` keeps the editable rows under the sticky metronome beat pill. Case C19 taps the pill's left edge at 360, 768 and 1280 px with the metronome on. 3. `storedChordName` maps a shown name back to the song token that displays as that name, and respells only a name the song does not hold. The compare trims, because `displayChordLine` pads a shorter transposed name (`Bb` viewed 2 up is `"C "`). 4. Case C20 is the literal: a C major song with Bb, viewed 2 up, picking the shown C stores Bb. The same case checks that an in-key pick (Bm) is still respelled (Am). 5. The Change chord backdrop is padded by `useKeyboardInset()` (`--keyboard`), and the focused field is brought back into view when the keyboard opens, the same way the band sheet does it. 6. This report, and the PR body replaces the placeholder "Replaces True." with a one-paragraph description.
+DECIDED: 1. Guard G4 uses the line-limit form of `check:lyric-edit` G3 (`src/App.tsx` at most 483 lines) instead of an exact sha256 pin. 2. `.chart.is-editable { isolation: isolate; }` keeps the editable rows under the sticky metronome beat pill. Case C19 taps the pill's left edge at 360, 768 and 1280 px with the metronome on. 3. `storedChordName` maps a shown name back to the song token that displays as that name, and respells only a name the song does not hold. The compare trims, because `displayChordLine` pads a shorter transposed name (`Bb` viewed 2 up is `"C "`). 4. Case C20 is the literal: a C major song with Bb, viewed 2 up, picking the shown C stores Bb. The same case checks that an in-key pick (Bm) is still respelled (Am). 5. The Change chord backdrop is padded by `useKeyboardInset()` (`--keyboard`), and the focused field is brought back into view when the keyboard opens, the same way the band sheet does it. 6. This report. The real one-paragraph description is on PR 169 after the brief. `gh pr edit` returns 403, so the laptop's opening line `Replaces True.` is still there.
 REJECTED: deleting G4 and leaving no guard; raising `.beat-rail`'s z-index; changing `chordListForSong` to return shown/stored pairs (the picker still hands the shown name to `storedChordName`, which is the one place a replace is stored); a new check that emulates the phone keyboard (review finding 23, later cook).
 Ruled out: findings 7-26 (later cleanup cook), full suite.
 DONE MEANS: findings 1-6 fixed, named checks green, report file present, PR body real.
@@ -19,7 +19,8 @@ Branch `cook/p3-chord-edit`, on top of `6bb507e`.
 - `0583e5c` — Finding 3. `src/quick-edit.ts`: an in-song pick keeps the song's token.
 - `ee00fe2` — Finding 3, follow-up. Trim the shown name before comparing, so the column padding does not hide the match.
 - `cf089eb` — Finding 5. `src/quick-edit.tsx` and `src/quick-edit.css`: pad the picker with `useKeyboardInset()`.
-- This commit — Finding 6. This report.
+- `9963598` — Finding 6. This report.
+- This commit — Finding 6, note. `gh pr edit` cannot replace the laptop's opening line.
 
 ## What changed
 
@@ -70,6 +71,12 @@ Run on this branch after `ee00fe2` (product) with `npm run build` rebuilt first.
 ## Real iPhone
 
 A real iPhone was not tested. C19 ran in headless Chrome with touch emulation at 360, 768 and 1280 px. Finding 5 follows the lyric editor, the band sheet and the account sheet: the backdrop is padded by `useKeyboardInset()`. No phone keyboard was opened over the picker on a device.
+
+## PR body
+
+`gh pr edit 169` returned HTTP 403, `Resource not accessible by integration`. The pull-request update this session can make keeps the laptop's opening lines and writes the agent section after them. The body still begins with the old sha and `Replaces True.` The paragraph that replaces that placeholder is the agent section, after the brief:
+
+> On your own song, holding a chord lifts it. Drag it along its line onto another syllable, or release without moving and pick another chord from the song, the key, or a typed name. A pick in a transposed view is stored in the song's own key, and a chord the song already holds keeps the spelling the song uses. The edit is saved as your version; the Original is never written. This fix round also keeps the metronome beat pill tappable over those rows, lifts the chord sheet above the phone keyboard, and replaces the chord-edit check's exact pin of App.tsx with the same line limit the lyric-edit check uses.
 
 ## Checks not run
 

@@ -26,7 +26,7 @@ import { clampScrollPercent, displayKeyLabel } from "./music";
 import type { PersonalDefaults } from "./personal-settings-model";
 import { backHref, bandHref, messagesHref, parseHash, roomHref, screenHash, type Route, type TabName } from "./route";
 import { Room } from "./room";
-import { READING_LINE, changeTempo, evenPlan, scrollMotion, startTake, toggleHold, type ScrollVersion, type Take } from "./scroll-timing";
+import { READING_LINE, changeTempo, evenPlan, scrollMotion, toggleHold, type ScrollVersion, type Take } from "./scroll-timing";
 import { ScrollSheet } from "./scroll-sheet";
 import { FriendsSheet } from "./friends";
 import { MySetlistCodeSheet, SetlistCopySheet } from "./setlist-code";
@@ -36,12 +36,13 @@ import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
 import { SongEditors, type SongEdit } from "./song-editor-loader";
 import { BandSongNotes } from "./song-notes";
-import { useSongVersion, withDraft } from "./song-version";
+import { useSongPage } from "./song-page";
 import { GigStageBar, stageSetOf } from "./stage-bar";
 import { SongScales, useSongTextSize } from "./song-text-size";
-import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, saveSongData, songByRef, tempoText, withSongData } from "./storage";
-import { SongLine, TakeBar, taughtPlan, useFollowTempo, VersionExit, type LineMenu } from "./teach";
-import type { Library, Setlist, Song, SongData, SongRef } from "./types";
+import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, songByRef, tempoText, withSongData } from "./storage";
+import { TakeBar, useFollowTempo, VersionExit } from "./teach";
+import { SongLine, type LineMenu } from "./version-line";
+import type { Library, Setlist, SongData, SongRef } from "./types";
 
 type MenuId = "shell" | LineMenu | null;
 
@@ -174,15 +175,22 @@ export function App() {
   const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs);
 
   const performance = useScrolling(activeSong?.ref ?? null);
-  const songVersion = useSongVersion(activeSong ?? null, owner, personal, liveRoute, under);
-  const draft = songVersion.draft;
-  const shownSong = activeSong ? withDraft(activeSong, draft) : activeSong;
-  const shownLibrary = shownSong && shownSong !== activeSong ? { ...library, songs: library.songs.map((each) => (each.ref === shownSong.ref ? shownSong : each)) } : library;
-  const [followed, setFollowed] = useState<number | null>(null);
+  const later = {
+    even: null as ReturnType<typeof evenPlan>,
+    metronome: { bpm: null as number | null, setBpm: (_bpm: number | null) => {} },
+    clock: { current: 0 },
+    performance,
+    setTeaching,
+    setSongData,
+    setEditing,
+    storedSongs: stored.songs,
+  };
+  const { songVersion, draft, shownSong, shownLibrary, followed, setFollowed, teach, finishTake, discardTake, stopTake, retempo, setSongBpm, saveData } = useSongPage(activeSong ?? null, owner, personal, liveRoute, under, library, later);
   const metronome = useMetronome(activeSong?.id ?? null, activeSong ? activeSong.tempo : null, {
     bpm: followed ?? draft?.bpm ?? null,
     setBpm: (bpm) => { setFollowed(null); songVersion.set({ bpm }); },
   });
+  later.metronome = metronome;
   const take = teaching && "take" in teaching ? teaching.take : null;
   const fold = FOLDS[route.name] ?? (activeSong ? "song" : undefined);
   const chrome = useSongChrome(fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
@@ -190,6 +198,7 @@ export function App() {
   const playing: ScrollVersion | null = bandTiming ?? (draft?.plan ? { name: "", ...draft.plan, ...(draft.learned ? { learned: draft.learned } : {}) } : null);
   const learned = take ? undefined : playing?.learned;
   const even = shownSong ? evenPlan(shownSong) : null;
+  later.even = even;
   // The metronome's speed against the plan's BPM scales the timed scroll, so a tempo change applies at once.
   const motion =
     shownSong && draft
@@ -202,6 +211,7 @@ export function App() {
     (reason) => (take ? (reason === "end" ? finishTake(take) : stopTake(take)) : performance.stopScroll()),
     useBandFollow(following, sink, metronome, activeSong ?? null, performance),
   );
+  later.clock = clock;
   useWakeLock();
   useFollowTempo(performance.scrolling && !take ? playing?.tempo : undefined, clock, setFollowed);
 
@@ -250,39 +260,6 @@ export function App() {
   const changePersonal = (next: PersonalDefaults) => {
     setPersonal(next);
     return savePersonal(owner ?? null, next);
-  };
-
-  const teach = () => {
-    if (!even) return;
-    setTeaching({ take: startTake(even, metronome.bpm ?? even.bpm) });
-    performance.setScrolling(true);
-  };
-
-  const finishTake = (current: Take) => {
-    performance.stopScroll();
-    setTeaching(null);
-    songVersion.set({ plan: taughtPlan(current, clock.current), learned: undefined });
-  };
-
-  const discardTake = () => {
-    performance.stopScroll();
-    setTeaching(null);
-  };
-
-  /** A stop mid-take keeps it in the draft, unless nothing was taught yet. */
-  const stopTake = (current: Take) => (current.marks.length > 1 ? finishTake(current) : discardTake());
-
-  /** A held draft keeps its metronome bpm, so a sheet that changes the song's tempo starts the metronome at the new one. */
-  const retempo = (song: Song, tempo: number | null) => {
-    if (tempo !== song.tempo) metronome.setBpm(initialMetronomeBpm(tempo));
-  };
-  const setSongBpm = (bpm: number) => { setFollowed(null); songVersion.set((current) => ({ bpm: initialMetronomeBpm(bpm), data: { ...current.data, tempo: bpm } })); };
-
-  const saveData = (song: Song, data: SongData) => {
-    saveSongData(song.ref, data);
-    setSongData((current) => ({ ...current, [song.ref]: data }));
-    retempo(song, data.tempo ?? songByRef(stored.songs, song.ref)?.tempo ?? null);
-    setEditing(null);
   };
 
   return (

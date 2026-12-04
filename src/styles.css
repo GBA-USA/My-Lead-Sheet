@@ -405,33 +405,6 @@ a:focus-visible {
   font-size: 16px;
 }
 
-.song-line {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding-top: 8px;
-}
-
-.song-line > .menu-anchor {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-.song-line .menu button {
-  height: 48px;
-}
-
-.song-lock {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 48px;
-  font-size: 18px;
-}
-
 .version-chip {
   height: 48px;
   min-width: 48px;
@@ -450,14 +423,6 @@ a:focus-visible {
   max-width: 100%;
   line-height: 48px;
   overflow: hidden;
-}
-
-.chip-name {
-  display: inline-block;
-  max-width: calc(100% - 1em);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: top;
 }
 
 .shell-title {

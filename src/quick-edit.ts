@@ -3,7 +3,7 @@ import { chordsOfKey, displayChordLine, transposeChordSymbol } from "./music";
 import { isChord, placeChords, type PlacedChord } from "./song-text";
 import type { ChartLine, ChartSection, Song } from "./types";
 
-export interface LyricEdit {
+interface LyricEdit {
   section: number;
   line: number;
   lyrics: string;
@@ -61,7 +61,7 @@ export function retypeLine(line: ChartLine, nextLyrics: string): ChartLine {
 }
 
 /** Applies a single lyric edit to a song body without changing section or line counts. */
-export function applyLyricEdit(body: ChartSection[], edit: LyricEdit): ChartSection[] {
+function applyLyricEdit(body: ChartSection[], edit: LyricEdit): ChartSection[] {
   const section = body[edit.section];
   const current = section?.lines[edit.line];
   if (!section || !current) return body;

@@ -133,13 +133,20 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
     // Edge on Windows keeps helper processes holding its profile after the browser exits (EPERM); a temp folder left
     // behind must not turn a check whose cases all passed red. The TEMP sweep clears what is left.
     for (const dir of [profile, out]) {
-      try {
-        rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code !== "EPERM" && code !== "EBUSY") throw error;
-        console.error(`WARN leftover temp folder ${dir}: ${code}`);
+      let removed = false;
+      let last: NodeJS.ErrnoException | null = null;
+      for (let attempt = 0; attempt < 8 && !removed; attempt += 1) {
+        try {
+          rmSync(dir, { recursive: true, force: true, maxRetries: 2 });
+          removed = true;
+        } catch (error) {
+          last = error as NodeJS.ErrnoException;
+          const code = last.code;
+          if (code !== "EPERM" && code !== "EBUSY" && code !== "ENOTEMPTY") throw error;
+          await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+        }
       }
+      if (!removed) console.error(`WARN leftover temp folder ${dir}: ${last?.code}`);
     }
   };
   return { origin, send, evaluate, close };

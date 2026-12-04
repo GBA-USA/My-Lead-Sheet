@@ -1,5 +1,5 @@
 /**
- * Quick chord edit: cases C1 to C20 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
+ * Quick chord edit: cases C1 to C23 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
  * Drives the built app in headless Chrome (360 x 740 default, plus 360/390 in C11/C16, 360..1440 in C17 and 360/768/1280 in C19)
  * with touch emulation on and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
  */
@@ -1213,6 +1213,14 @@ try {
     if (draftChart) {
       const storedChords = core.chordProToSong(draftChart).body[1]?.lines[0]?.chords;
       expect(storedChords === "A           Bm          E", `stored chart held ${js(storedChords)}, want "A           Bm          E"`);
+      const wantNash = core.displayChordLine(storedChords, MAIN_SONG, 2, "nashville");
+      await site.evaluate(`[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.textContent.trim() === "Nashville").click()`);
+      await page.until(
+        `[...document.querySelectorAll('.controls [role="radio"]')].find((b) => b.getAttribute("aria-checked") === "true")?.textContent?.trim() === "Nashville"`,
+        "Nashville after the transposed edit",
+      );
+      const nash = await verse1Pair(site);
+      expect(nash.chords === wantNash, `Nashville showed ${js(nash.chords)}, want ${js(wantNash)}`);
     }
   });
 
@@ -1335,15 +1343,30 @@ try {
     await page.until(`!!document.querySelector(".song-import .chart .pair .chords")`, "import preview sheet");
     await assertNoLift("import preview", ".song-import .chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
 
-    // 6. While a take is running
+    // 6. While a take is running.
+    // A layout shift (a font finishing, the learn sheet closing) moves the scroller, and any scroll the take did not
+    // write ends the take. The chart is editable again, and the hold then lifts. Wait until the sheet height has
+    // stayed put, then hold. The control bar sits on the chord's box, so the finger has to pass through it.
+    const sheetSettled = `(() => {
+      const sheet = document.getElementById("sheet-scroll");
+      const h = String(sheet ? sheet.scrollHeight : 0);
+      const same = sheet?.getAttribute("data-c9-h") === h;
+      sheet?.setAttribute("data-c9-h", h);
+      return document.fonts.status === "loaded" && !document.querySelector(".bottom-sheet") && same && h !== "0";
+    })()`;
     await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    await page.until(sheetSettled, "sheet layout settled");
     await site.evaluate(`document.querySelector(".scroll-caret")?.click()`);
     await page.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Learn this song")`, "scroll sheet");
     await site.evaluate(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Learn this song").click()`);
     await page.until(`!!document.querySelector('button[aria-label="Learn by user"]')`, "learn chooser");
     await site.evaluate(`document.querySelector('button[aria-label="Learn by user"]').click()`);
-    await page.until(`!!document.querySelector(".teach-bar")`, "take bar");
+    await page.until(`!!document.querySelector(".teach-bar") && !document.querySelector(".chart.is-editable")`, "take bar, chart locked");
+    await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Hold")?.click()`);
+    await page.until(`[...document.querySelectorAll(".teach-bar button")].some((b) => b.textContent.trim() === "Continue") && !document.querySelector(".chart.is-editable") && ${sheetSettled}`, "take held, chart locked, layout settled");
+    await site.evaluate(`document.querySelector(".controls")?.style.setProperty("pointer-events", "none")`);
     await assertNoLift("while take runs", ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#", false);
+    await site.evaluate(`document.querySelector(".controls")?.style.removeProperty("pointer-events")`);
     await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
     await settle(80);
     await site.evaluate(`[...document.querySelectorAll(".teach-bar button")].find((b) => b.textContent.trim() === "Discard")?.click()`);
@@ -1505,14 +1528,16 @@ try {
     })()`);
     expect(js(line0Btns) === js(["Chord A", "Chord D/F#", "Chord E"]), `Verse 1 line 0 chord buttons were ${js(line0Btns)}`);
 
-    // Focus first button and press Tab twice to verify keyboard Tab traversal
+    // One Tab stop per chord row. The other chords on the row stay in the page but out of the Tab order.
+    const stops = await site.evaluate<number[]>(`[...document.querySelectorAll(".chart .chart-section:nth-of-type(2) .pair .chords")].map((row) => [...row.querySelectorAll("button")].filter((b) => b.tabIndex === 0).length)`);
+    expect(js(stops) === js([1, 1]), `Verse 1 Tab stops per row were ${js(stops)}`);
     await site.evaluate(`document.querySelector(".chart .chart-section:nth-of-type(2) .pair .chords button")?.focus()`);
     const tab1 = await site.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
     await pressKey(site, "Tab", "Tab", 9);
     const tab2 = await site.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
     await pressKey(site, "Tab", "Tab", 9);
     const tab3 = await site.evaluate<string>(`document.activeElement?.getAttribute("aria-label") ?? ""`);
-    expect(js([tab1, tab2, tab3]) === js(["Chord A", "Chord D/F#", "Chord E"]), `Tab order was ${js([tab1, tab2, tab3])}`);
+    expect(js([tab1, tab2, tab3]) === js(["Chord A", "Chord F#m", "Chord A"]), `Tab order was ${js([tab1, tab2, tab3])}`);
 
     // Focus Chord D/F#: Enter opens dialog named by its heading; Escape closes and returns focus
     await site.evaluate(`document.querySelector('.chart .chart-section:nth-of-type(2) .pair .chords button[aria-label="Chord D/F#"]').focus()`);
@@ -1649,7 +1674,7 @@ try {
         for (const row of document.querySelectorAll(".chart .pair .chords")) {
           const r = row.getBoundingClientRect();
           if (r.top <= chromeBottom + 12 || r.bottom >= innerHeight - 20) continue;
-          const node = row.firstChild;
+          const node = row.querySelector("[aria-hidden='true']")?.firstChild ?? row.firstChild;
           if (!node || node.nodeType !== Node.TEXT_NODE) continue;
           const m = node.textContent.match(/\\S+/);
           if (!m) continue;
@@ -1916,6 +1941,18 @@ try {
         await pressKey(site, "Escape", "Escape", 27);
         await page.until(`!document.querySelector('[role="dialog"]')`, `@${width}px dialog closed`, 2000);
         await page.until(`document.activeElement?.getAttribute("aria-label") === "Chord D/F#"`, `@${width}px focus returned`, 2000);
+        if (width === 768 || width === 1024) {
+          const touchPt = await tokenCenter(site, chordSel, "D/F#");
+          await touchHold(site, touchPt.x, touchPt.y);
+          await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px touch hold lifted D/F#`, 2000);
+          await touchMoveSteps(site, touchPt.x, touchPt.y, touchPt.x + 36, touchPt.y);
+          await touchRelease(site);
+          await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px touch released`, 2000);
+          if (await site.evaluate<boolean>(`!!document.querySelector('[role="dialog"]')`)) {
+            await pressKey(site, "Escape", "Escape", 27);
+            await page.until(`!document.querySelector('[role="dialog"]')`, `@${width}px touch picker closed`, 2000);
+          }
+        }
         measured.push(width);
       }
       console.log(`     C17 widths measured: ${measured.join(", ")}`);
@@ -1989,6 +2026,8 @@ try {
       "D/F# lifted from lyric edge",
       2000,
     );
+    const realSelection = await site.evaluate<string>(`window.getSelection()?.toString() ?? ""`);
+    expect(realSelection === "", `real touch hold on the lyric edge selected ${js(realSelection)}`);
     const liftedEv = await probeEvents(lyricSel);
     expect(liftedEv.selectBlocked, `selectstart on lyric edge was not default-prevented while lifted: ${js(liftedEv)}`);
     expect(liftedEv.contextBlocked, `contextmenu on lyric edge was not default-prevented while lifted: ${js(liftedEv)}`);
@@ -2013,7 +2052,7 @@ try {
     await touchCancel(site);
     expect(!farWord.selectBlocked && !farWord.contextBlocked, `hold on "silver" (no chord near) blocked events: ${js(farWord)}`);
 
-    // 6. Right-click (contextmenu) on a .chord-hit is blocked with no active gesture; right-click on .lyrics is allowed
+    // 6. Right-click on a chord is allowed when no gesture is running, and blocked on a lyric word the same way.
     const rightClickProbe = async (x: number, y: number) => {
       const rx = Math.round(x);
       const ry = Math.round(y);
@@ -2047,15 +2086,15 @@ try {
     const dfPt = await tokenCenter(site, chordSel, "D/F#", 0, 0, false);
     const rcChord = await rightClickProbe(dfPt.x, dfPt.y);
     expect(
-      rcChord.fired && rcChord.targetClass.includes("chord-hit") && rcChord.prevented,
-      `right-click on D/F# chord-hit was not blocked: ${js(rcChord)}`,
+      rcChord.fired && rcChord.targetClass.includes("chord-hit") && !rcChord.prevented,
+      `right-click on D/F# chord-hit was blocked with no gesture: ${js(rcChord)}`,
     );
 
     const barDPt = await tokenCenter(site, barsSel, "D");
     const rcBar = await rightClickProbe(barDPt.x, barDPt.y);
     expect(
-      rcBar.fired && rcBar.targetClass.includes("chord-hit") && rcBar.prevented,
-      `right-click on bar chord-hit D was not blocked: ${js(rcBar)}`,
+      rcBar.fired && rcBar.targetClass.includes("chord-hit") && !rcBar.prevented,
+      `right-click on bar chord-hit D was blocked with no gesture: ${js(rcBar)}`,
     );
 
     const silverPt = await charRect(site, lyricSel, ORIG_LYRICS.indexOf("silver") + 2, 0);
@@ -2152,6 +2191,99 @@ try {
       await setViewport(site, 360, 740, true);
     }
   });
+
+  // C21 repeats the C6 wrapped-line drag after the text is larger.
+  await test("C21 wrapped line at a larger text size", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    for (let i = 0; i < 2; i += 1) await site.evaluate(`document.querySelector('[aria-label="Larger text"]').click()`);
+    await settle(80);
+    const chorusLyricsSel = ".chart .chart-section:nth-of-type(3) .pair .lyrics";
+    const chorusChordsSel = ".chart .chart-section:nth-of-type(3) .pair .chords";
+    const pieces = await site.evaluate<string[]>(`[...document.querySelectorAll(${js(chorusLyricsSel)})].map((el) => el.textContent)`);
+    expect(pieces.length >= 2, `Chorus did not wrap at a larger text size: ${js(pieces)}`);
+    const piece1Idx = pieces.findIndex((p) => p.includes("beside"));
+    expect(piece1Idx >= 1, `"beside" not in a later piece at a larger text size: ${js(pieces)}`);
+    const aPt = await tokenCenter(site, chorusChordsSel, "A", 0);
+    const localBeside = (pieces[piece1Idx] ?? "").indexOf("beside");
+    const besidePt = await charCenter(site, chorusLyricsSel, localBeside, piece1Idx, false);
+    await touchHold(site, aPt.x, aPt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted A at larger text", 2000);
+    await touchMoveSteps(site, aPt.x, aPt.y, besidePt.x, besidePt.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "dropped A at larger text", 2000);
+    const draftChart = await site.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    expect(typeof draftChart === "string", "no draft written after the larger-text drag");
+    if (draftChart) {
+      const chorusLine = core.chordProToSong(draftChart).body[2]?.lines[0];
+      const aTok = [...(chorusLine?.chords ?? "").matchAll(/\S+/g)].find((m) => m[0] === "A");
+      expect(aTok?.index === LONG_LYRICS.indexOf("beside"), `larger-text A stored at col ${aTok?.index}, want ${LONG_LYRICS.indexOf("beside")}`);
+    }
+  });
+
+  // C22 a chord row with no lyric under it, read after a transpose so the shown text is not the stored text.
+  await test("C22 chord row with no lyric", async () => {
+    const bare = { ...MAIN_SONG, body: [{ heading: "Chords", lines: [{ chords: "A       D" }] }] };
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`, {
+      leadSheetsLibraryV2: JSON.stringify({
+        songs: [core.songToStored(bare), core.songToStored(COPY_SONG)],
+        setlists: [{ id: SETLIST_ID, name: "Harbor Set", songIds: [MAIN_ID] }],
+        seedPrints: { songs: {}, setlists: {} },
+        lastSongId: MAIN_ID,
+      }),
+    });
+    await site.evaluate(`document.querySelector('[aria-label="Transpose up"]').click()`);
+    await page.until(`(document.querySelector(".chart .pair .chords")?.textContent ?? "").includes("Bb")`, "transposed lyric-less row");
+    const from = await tokenCenter(site, ".chart .pair .chords", "Bb");
+    const shownCol = 4;
+    const gap = await site.evaluate<{ x: number; y: number; shown: string }>(`(() => {
+      const el = document.querySelector(".chart .pair .chords");
+      const node = el.querySelector("[aria-hidden='true']")?.firstChild ?? el.firstChild;
+      const shown = node.textContent ?? "";
+      const range = document.createRange();
+      range.setStart(node, ${shownCol});
+      range.setEnd(node, ${shownCol} + 1);
+      const r = range.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, shown };
+    })()`);
+    expect(gap.shown === "Bb      Eb", `shown lyric-less row was ${js(gap.shown)}`);
+    await touchHold(site, from.x, from.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted lyric-less chord", 2000);
+    await touchMoveSteps(site, from.x, from.y, gap.x, gap.y);
+    await touchRelease(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "dropped lyric-less chord", 2000);
+    const draftChart = await site.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(DRAFT_KEY(MAIN_ID))}) ?? "null")?.chart ?? null`);
+    expect(typeof draftChart === "string", "no draft after a drop on a lyric-less chord row");
+    if (draftChart) {
+      const line = core.chordProToSong(draftChart).body[0]?.lines[0];
+      const aTok = [...(line?.chords ?? "").matchAll(/\S+/g)].find((m) => m[0] === "A");
+      expect(aTok?.index === 3, `lyric-less A stored at ${aTok?.index} (${js(line?.chords)}), want stored column 3 for shown column ${shownCol}`);
+    }
+  });
+
+  // C23 a short visual viewport, as when a phone keyboard covers the picker.
+  await test("C23 picker input above the keyboard", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const pt = await tokenCenter(site, ".chart .chart-section:nth-of-type(2) .pair .chords", "D/F#");
+    await touchHold(site, pt.x, pt.y);
+    await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, "lifted for the keyboard case", 2000);
+    await touchRelease(site);
+    await page.until(`!!document.querySelector(".chord-picker-input")`, "picker input", 2000);
+    await site.evaluate(`(() => {
+      const vv = window.visualViewport;
+      Object.defineProperty(vv, "height", { configurable: true, get: () => 300 });
+      Object.defineProperty(window, "innerHeight", { configurable: true, get: () => 740 });
+      vv.dispatchEvent(new Event("resize"));
+    })()`);
+    await settle(60);
+    const box = await site.evaluate<{ ok: boolean; detail: string }>(`(() => {
+      const input = document.querySelector(".chord-picker-input");
+      const r = input.getBoundingClientRect();
+      const bottom = window.visualViewport.offsetTop + window.visualViewport.height;
+      const ok = r.height >= 44 && r.top >= -0.5 && r.bottom <= bottom + 0.5;
+      return { ok, detail: JSON.stringify({ top: r.top, bottom: r.bottom, height: r.height, viewBottom: bottom }) };
+    })()`);
+    expect(box.ok, `picker input not visible above the keyboard: ${box.detail}`);
+  });
 } finally {
   await site.close();
   await new Promise<void>((resolve) => stubServer.close(() => resolve()));
@@ -2161,4 +2293,4 @@ if (failures > 0) {
   console.error(`check:chord-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:chord-edit passed: C1-C20 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);
+console.log(`check:chord-edit passed: C1-C23 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);

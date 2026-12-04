@@ -230,6 +230,9 @@ async function test(name: string, run: () => Promise<void> | void) {
     await run();
   } catch (error) {
     problems.push(error instanceof Error ? error.message : String(error));
+    // A case that throws mid-hold must not leave a finger down for the next case.
+    touchClock += 0.02;
+    await site.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [], timestamp: touchClock }).catch(() => undefined);
   }
   if (problems.length) failures += 1;
   console.log(problems.length ? `FAIL ${name}: ${problems[0].split("\n")[0]}` : `ok   ${name}`);

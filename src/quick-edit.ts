@@ -80,10 +80,26 @@ export function editSongChart(song: Song, edit: LyricEdit): string | null {
   return songToChordPro({ ...content, body: nextBody });
 }
 
-/** Converts a chord picked in a transposed view back into the song's own key. */
+/** Every chord token the song holds, chord rows and bar rows, in order of use. */
+function* songChordTokens(song: Song): Generator<string> {
+  for (const section of song.body) {
+    for (const line of section.lines) {
+      if (line.chords !== undefined) for (const match of line.chords.matchAll(/\S+/g)) if (isChord(match[0])) yield match[0];
+      if (line.bars !== undefined) for (const match of line.bars.matchAll(/[^\s|]+/g)) if (isChord(match[0])) yield match[0];
+    }
+  }
+}
+
+/**
+ * Converts a chord picked in a transposed view back into the song's own key. A chord the song already holds keeps the
+ * song's spelling (a C major song's Bb shown 2 up as C stays Bb, not A#); any other name is spelled for the key.
+ */
 export function storedChordName(picked: string, song: Song, semitones: number): string {
   const clean = picked.trim();
   if (((semitones % 12) + 12) % 12 === 0) return clean;
+  for (const token of songChordTokens(song)) {
+    if (displayChordLine(token, song, semitones, "notes") === clean) return token;
+  }
   const flats = chordsOfKey(song.keyRoot, song.keyMode).some((chord) => chord.includes("b"));
   return transposeChordSymbol(clean, -semitones, flats);
 }

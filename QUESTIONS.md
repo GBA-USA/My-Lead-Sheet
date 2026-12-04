@@ -1,8 +1,15 @@
-# p3-chord-edit: 2026-12-03 (escalated retry, Claude S0): 44 px chord touch area over the lyric rows (UI rule kept, no answer needed)
+# p3-edit-cleanup: 2026-12-04 (Grok 4.7)
+
+1. Finding 9. `src/quick-edit.tsx` listens for `touchmove` with `passive: false` so a chord drag can call `preventDefault` and the page does not scroll under the finger. That makes every touch scroll on an own song wait on the main thread. Left as it is. A real phone was not available on this machine, so scroll smoothness is still for a phone check.
+2. Finding 11. A drop on a column another chord already holds should do nothing. That changes 19 of the 500 pinned `moveChordInLine` inputs (seed 1044479006). The pin is not edited, so the function was not changed.
+3. Finding 12, the row text. One Tab stop per chord row is in. `aria-hidden` on the chord text is not: wrapping that text makes it no longer the first child of `.chords`, and `check:chords` measures that text node. That check is not one this cook may edit.
+4. `scripts/check-save-model.ts` still imports `SongLine` from `src/teach.tsx`. The line now lives in `src/version-line.tsx`. That check is not one this cook may edit, so Deep verify will fail it until it is re-aimed.
+
+# p3-chord-edit: 2026-12-03 (escalated retry, Claude S0): 44 px chord touch area over the lyric rows (Terry, please confirm)
 
 GROOVIST-UI-RULES rule 6 (every tap target at least 44 px) and the brief ("a chord keeps its drawn size but gets a touch area of 44 px without moving text"; "a hold on a word lifts nothing"; "a double-tap on a word acts as before") meet on the word right under a chord: a chord row is about 17-20 px tall, so a 44 px box centred on the chord reaches about 12 px into the lyric rows above and below.
 Kept the rule. A hold (about 500 ms, under 10 px) anywhere inside the 44 x 44 box centred on a chord lifts that chord, nearest centre first, even over the top or bottom edge of a lyric glyph. A tap, a scroll, a swipe and a double-tap there still go to the lyric exactly as before; only the hold changes meaning. A hold on a word with no chord within 22 px lifts nothing. Proven by check:chord-edit C16 (hold sweep at 360 and 390 px, double-tap on the top edge of "on" under D/F# still opens typing, hold on "silver" lifts nothing) and C1.
-If Terry wants the box clipped at the lyric glyphs instead, the touch area falls to the chord row height (about 20 px), below rule 6.
+If Terry wants the box clipped at the lyric glyphs instead, the touch area falls to the chord row height (about 20 px), below rule 6. Marked 2026-12-04 for Terry to confirm: a hold on the top or bottom edge of a lyric under a chord lifts that chord.
 
 # p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): three check re-aims (ANSWERED 2026-12-02 by CoS)
 

@@ -396,6 +396,7 @@ export function useQuickEdit(
     if (!el || !editable) return;
     let track: TouchTrack | null = null;
     let lastTap: LastTap | null = null;
+    let finger: { id: number; x: number; y: number } | null = null;
 
     const hitTargetColumn = (target: ChordTarget, clientX: number, clientY: number) => {
       const chartRect = el.getBoundingClientRect();
@@ -528,13 +529,15 @@ export function useQuickEdit(
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1) {
         track = null;
+        finger = null;
         lastTap = null;
         cancelChordGesture(false);
         return;
       }
       const touch = event.touches[0];
+      finger = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
       // A tap or double-tap acts as before: the lyric tracking runs whether or not a chord press starts too.
-      // Only a hold (promotePress) turns the touch into a chord gesture.
+      // Only a hold (promotePress) turns the touch into a chord gesture. This start stays passive, so the finger can still scroll.
       const target = readTarget(event.target);
       if (target) {
         track = {
@@ -546,15 +549,6 @@ export function useQuickEdit(
           moved: false,
           ...target,
         };
-        // The second tap of a double-tap. Cancel the browser's word selection and zoom before it starts.
-        if (
-          lastTap &&
-          lastTap.key === target.key &&
-          event.timeStamp - lastTap.at <= DOUBLE_TAP_MS &&
-          Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) <= DOUBLE_TAP_SLOP_PX
-        ) {
-          event.preventDefault();
-        }
       } else {
         track = null;
         lastTap = null;
@@ -564,6 +558,11 @@ export function useQuickEdit(
     };
 
     const onTouchMove = (event: TouchEvent) => {
+      const dragging = finger ? [...event.changedTouches].find((t) => t.identifier === finger?.id) : undefined;
+      if (dragging && finger && Math.hypot(dragging.clientX - finger.x, dragging.clientY - finger.y) > MOVE_SLOP_PX) {
+        finger = null;
+        sheetTapDragged();
+      }
       const g = gestureRef.current;
       if (g && g.source === "touch") {
         const touch = [...event.changedTouches].find((t) => t.identifier === g.id);
@@ -597,11 +596,13 @@ export function useQuickEdit(
 
     const onTouchCancel = () => {
       track = null;
+      finger = null;
       lastTap = null;
       cancelChordGesture(false);
     };
 
     const onTouchEnd = (event: TouchEvent) => {
+      finger = null;
       const g = gestureRef.current;
       if (g && g.source === "touch") {
         const touch = [...event.changedTouches].find((t) => t.identifier === g.id);
@@ -693,7 +694,7 @@ export function useQuickEdit(
       if (gestureRef.current?.source === "touch") event.preventDefault();
     };
 
-    el.addEventListener("touchstart", onTouchStart, { passive: false });
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchmove", onTouchMove, { passive: false });
     el.addEventListener("touchcancel", onTouchCancel, { passive: true });
     el.addEventListener("touchend", onTouchEnd, { passive: false });

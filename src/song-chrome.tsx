@@ -79,19 +79,34 @@ export function useSongChrome(page: string | null, scrolling: boolean, holdOpen:
       fold.current = now.holdOpen ? { ...held, folded: false } : held;
       setFolded(fold.current.folded);
     };
+    const releaseHeld = () => {
+      window.clearTimeout(heldFold);
+      heldFold = 0;
+    };
+    // A fold queued during a stationary tap waits out the whole quiet window. The second tap starts
+    // that window again, so a timer booked by the first tap must not commit inside it. When the
+    // timer fires still quiet, it reads the live scroll and waits for whatever quiet is left.
+    const queueHeld = () => {
+      releaseHeld();
+      heldFold = window.setTimeout(() => {
+        heldFold = 0;
+        if (sheetTapIsQuiet()) {
+          queueHeld();
+          return;
+        }
+        commit(foldAfterScroll(fold.current, el.scrollTop, latest.current.room));
+      }, sheetTapQuietLeft());
+    };
     const onScroll = () => {
       const next = foldAfterScroll(fold.current, el.scrollTop, latest.current.room);
-      // A stationary tap defers one fold change until the double-tap window ends, so a second tap
-      // cannot show the full header for a frame and hide it again. A drag clears the window first.
       if (next.folded !== fold.current.folded && sheetTapIsQuiet()) {
-        window.clearTimeout(heldFold);
-        heldFold = window.setTimeout(() => commit(next), sheetTapQuietLeft());
+        queueHeld();
         return;
       }
-      window.clearTimeout(heldFold);
+      releaseHeld();
       commit(next);
     };
-    const dropWatch = watchQuietFold(() => window.clearTimeout(heldFold));
+    const dropWatch = watchQuietFold(releaseHeld);
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       dropWatch();

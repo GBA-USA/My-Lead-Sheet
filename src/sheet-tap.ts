@@ -17,9 +17,10 @@ function sheetText(sel: Selection): boolean {
  * tap's selection. A drag calls `sheetTapDragged` and the fold follows the finger as before.
  */
 export function debounceSheetTap(quiet = true) {
-  document.documentElement.dataset.sheetSelect = "off";
+  const root = document.documentElement;
+  if (root) root.dataset.sheetSelect = "off";
   if (quiet) until = performance.now() + QUIET_MS;
-  const sel = document.getSelection();
+  const sel = document.getSelection?.();
   if (sel && sel.rangeCount > 0 && sheetText(sel)) sel.removeAllRanges();
 }
 

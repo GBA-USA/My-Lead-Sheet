@@ -1,4 +1,6 @@
+/* Rows below are lifted over the chord hits; isolation keeps them under the sticky beat pill (z-index 2) all the same. */
 .chart.is-editable {
+  isolation: isolate;
   touch-action: manipulation;
 }
 

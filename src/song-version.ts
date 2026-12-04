@@ -92,7 +92,7 @@ export function timingVersions(ref: SongRef): ScrollVersion[] {
 export const hasTiming = (ref: SongRef): boolean => loadSongVersions(ref).versions.some((version) => version.plan !== null);
 
 /** Reads only the body sections from a version's ChordPro chart, or null when missing or invalid. */
-export function chartBody(chart: unknown): ChartSection[] | null {
+function chartBody(chart: unknown): ChartSection[] | null {
   if (typeof chart !== "string" || !chart.trim()) return null;
   const body = chordProToSong(chart).body;
   return body.some((section) => section.lines.length > 0) ? body : null;
@@ -212,7 +212,7 @@ export interface Change {
 }
 
 /** The name of a new version: My version, then My version 2, 3 and on past any name the song already has. */
-export function versionName(versions: readonly { name: string }[]): string {
+function versionName(versions: readonly { name: string }[]): string {
   const taken = new Set(versions.map((version) => version.name));
   let count = 1;
   while (taken.has(count === 1 ? "My version" : `My version ${count}`)) count += 1;
@@ -240,7 +240,7 @@ export function saveChange({ keeper, ref, draft, selected, over }: Change): Scro
 }
 
 /** Don't save: the change goes and the song keeps what it had. */
-export const dropChange = ({ keeper, ref }: Pick<Change, "keeper" | "ref">) => holdDraft(keeper, ref, null);
+const dropChange = ({ keeper, ref }: Pick<Change, "keeper" | "ref">) => holdDraft(keeper, ref, null);
 
 /**
  * Where a version the visit used is in the list now: by its bytes, the way the backup merge finds it, or by its bytes

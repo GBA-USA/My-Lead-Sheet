@@ -90,6 +90,7 @@
                     "check:settle":  "node --experimental-strip-types scripts/check-settle.ts",
                     "check:share-guard":  "node --experimental-strip-types scripts/check-share-guard.ts",
                     "check:share-rule":  "node --experimental-strip-types scripts/check-share-rule.ts",
+                    "check:sheet-double-tap":  "node --experimental-strip-types scripts/check-sheet-double-tap.ts",
                     "check:song-import":  "node --experimental-strip-types scripts/check-song-import.ts",
                     "check:song-info":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-song-info.ts",
                     "check:song-notes":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-song-notes.ts",

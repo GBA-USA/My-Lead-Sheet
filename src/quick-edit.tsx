@@ -16,6 +16,7 @@ import { chartFont } from "./chart-fit";
 import { HOLD_MS, trapTab, useEscape, useKeyboardInset } from "./hooks";
 import { displayChordLine, type Notation } from "./music";
 import { chordListForSong, editSongChart, editSongChord, retypeLine, type SheetEdit } from "./quick-edit.js";
+import { debounceSheetTap, sheetTapDragged } from "./sheet-tap";
 import { isChord } from "./song-text";
 import type { ChartLine, Song } from "./types";
 import "./quick-edit.css";
@@ -384,6 +385,11 @@ export function useQuickEdit(
 
   const editable = Boolean(edit);
 
+  // Sheet words stay unselectable in read mode, before the first tap. Quiet fold is only for a real tap.
+  useLayoutEffect(() => {
+    debounceSheetTap(false);
+  }, []);
+
   // Unified gesture listeners: double-tap for lyrics and press-hold/drag/release for chords.
   useEffect(() => {
     const el = chartRef.current;
@@ -540,6 +546,15 @@ export function useQuickEdit(
           moved: false,
           ...target,
         };
+        // The second tap of a double-tap. Cancel the browser's word selection and zoom before it starts.
+        if (
+          lastTap &&
+          lastTap.key === target.key &&
+          event.timeStamp - lastTap.at <= DOUBLE_TAP_MS &&
+          Math.hypot(touch.clientX - lastTap.x, touch.clientY - lastTap.y) <= DOUBLE_TAP_SLOP_PX
+        ) {
+          event.preventDefault();
+        }
       } else {
         track = null;
         lastTap = null;
@@ -576,6 +591,7 @@ export function useQuickEdit(
       if (Math.hypot(touch.clientX - track.startX, touch.clientY - track.startY) > MOVE_SLOP_PX) {
         track.moved = true;
         lastTap = null;
+        sheetTapDragged();
       }
     };
 
@@ -619,6 +635,7 @@ export function useQuickEdit(
         lastTap = null;
         return;
       }
+      debounceSheetTap();
       const now = event.timeStamp;
       const x = touch.clientX;
       const y = touch.clientY;
@@ -676,7 +693,7 @@ export function useQuickEdit(
       if (gestureRef.current?.source === "touch") event.preventDefault();
     };
 
-    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
     el.addEventListener("touchmove", onTouchMove, { passive: false });
     el.addEventListener("touchcancel", onTouchCancel, { passive: true });
     el.addEventListener("touchend", onTouchEnd, { passive: false });

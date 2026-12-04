@@ -302,6 +302,8 @@ html[data-theme="contrast"] .chord-hit[data-chord-lifted="true"] {
 }
 
 .quick-edit-input {
+  -webkit-user-select: text;
+  user-select: text;
   display: block;
   width: 100%;
   min-width: 0;

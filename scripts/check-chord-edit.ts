@@ -506,6 +506,19 @@ async function tokenCenter(
   return point;
 }
 
+/** Page expression: the label of the lifted chord once one lifts, or "" when none lifts within `ms`. */
+function liftedLabelWithin(ms: number): string {
+  return `new Promise((resolve) => {
+    const end = performance.now() + ${ms};
+    const poll = () => {
+      const label = document.querySelector('[data-chord-lifted="true"]')?.getAttribute("data-chord-label") ?? "";
+      if (label || performance.now() >= end) resolve(label);
+      else requestAnimationFrame(poll);
+    };
+    poll();
+  })`;
+}
+
 async function verse1Pair(site: Site): Promise<{ chords: string; lyrics: string }> {
   return site.evaluate<{ chords: string; lyrics: string }>(`(() => {
     const pair = document.querySelector(".chart .chart-section:nth-of-type(2) .pair");
@@ -1754,6 +1767,27 @@ try {
         await touchHold(site, dfPt.x, dfPt.y);
         await page.until(`!!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px D/F# still lifts`, 2000);
         await touchCancel(site);
+        await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px D/F# put back`, 2000);
+
+        // Where a touch lands, not what the CSS says: a 600 ms hold anywhere in the 44 x 44 box
+        // centred on D/F# lifts D/F#, even where the box lies over the lyric rows above and below.
+        const sweep: [number, number][] = [[0, -21], [0, -11], [0, 11], [0, 21], [-21, 0], [21, 0]];
+        const missed: string[] = [];
+        for (const [dx, dy] of sweep) {
+          await touchHold(site, dfPt.x + dx, dfPt.y + dy, 1, 0);
+          const liftedLabel = await site.evaluate<string>(liftedLabelWithin(1500));
+          if (liftedLabel !== "D/F#") missed.push(`(${dx},${dy})->${js(liftedLabel)}`);
+          await touchCancel(site);
+          await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, `@${width}px sweep put back`, 2000);
+        }
+        expect(missed.length === 0, `@${width}px hold inside the 44 px box of D/F# did not lift it at ${missed.join(" ")}`);
+
+        // A hold on the top edge of a word with no chord within 22 px lifts nothing.
+        const silverRect = await charRect(site, lyricSel, ORIG_LYRICS.indexOf("silver") + 2, 0, false);
+        await touchHold(site, silverRect.x, silverRect.top + 1, 1, 0);
+        const silverLifted = await site.evaluate<string>(liftedLabelWithin(1500));
+        await touchCancel(site);
+        expect(silverLifted === "", `@${width}px a hold on "silver" (no chord near) lifted ${js(silverLifted)}`);
       }
     } finally {
       await setViewport(site, 360, 740, true);
@@ -1765,6 +1799,7 @@ try {
   // ---------------------------------------------------------------------------
   await test(`C17 layout widths (${REVIEW_WIDTHS.join(", ")})`, async () => {
     const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const measured: number[] = [];
     try {
       for (const width of REVIEW_WIDTHS) {
         const height = width >= 1024 ? 900 : 740;
@@ -1799,6 +1834,16 @@ try {
           await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: Math.round(dfPt.x), y: Math.round(dfPt.y), button: "left", clickCount: 1 });
         }
         await page.until(`!!document.querySelector('[role="dialog"]')`, `@${width}px picker open`, 2000);
+        // Measure the settled dialog, not a frame of its 140 ms entry animation.
+        await page.until(
+          `(() => {
+            const dlg = document.querySelector('[role="dialog"]');
+            const root = dlg?.closest(".chord-picker-backdrop") ?? dlg;
+            return !!root && root.getAnimations({ subtree: true }).every((a) => a.playState === "finished");
+          })()`,
+          `@${width}px picker animation finished`,
+          2000,
+        );
 
         const dlgGeom = await site.evaluate<{ pageWidth: number; dlgRect: { left: number; right: number; top: number; bottom: number; width: number }; bad: string[] }>(`(() => {
           const dlg = document.querySelector('[role="dialog"]');
@@ -1835,7 +1880,10 @@ try {
         await pressKey(site, "Escape", "Escape", 27);
         await page.until(`!document.querySelector('[role="dialog"]')`, `@${width}px dialog closed`, 2000);
         await page.until(`document.activeElement?.getAttribute("aria-label") === "Chord D/F#"`, `@${width}px focus returned`, 2000);
+        measured.push(width);
       }
+      console.log(`     C17 widths measured: ${measured.join(", ")}`);
+      expect(measured.length === REVIEW_WIDTHS.length, `C17 measured only ${measured.join(", ")} of ${REVIEW_WIDTHS.join(", ")}`);
     } finally {
       await setViewport(site, 360, 740, true);
     }

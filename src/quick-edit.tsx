@@ -38,6 +38,8 @@ const DOUBLE_TAP_SLOP_PX = 30;
 const MOVE_SLOP_PX = 10;
 const HOLD_MS = 500;
 const HINT_MS = 2500;
+/** Touch area of a chord, centred on its drawn box. Where it reaches over a lyric row, only a hold lifts the chord. */
+const CHORD_TOUCH_PX = 44;
 
 export interface ActiveEdit {
   section: number;
@@ -371,10 +373,33 @@ export function useQuickEdit(
       return { col: from + localCol, from, localCol };
     };
 
+    /**
+     * The chord whose 44 x 44 touch box, centred on the drawn chord, holds the point (nearest centre wins).
+     * The box reaches over the lyric rows above and below, which sit on top, so the event target cannot tell.
+     */
+    const chordHitNear = (x: number, y: number): ChordTarget | null => {
+      let best: { target: ChordTarget; dist: number } | null = null;
+      for (const hit of el.querySelectorAll<HTMLElement>(".chord-hit")) {
+        const r = hit.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const dx = Math.abs(x - (r.left + r.width / 2));
+        const dy = Math.abs(y - (r.top + r.height / 2));
+        if (dx > Math.max(r.width, CHORD_TOUCH_PX) / 2 || dy > Math.max(r.height, CHORD_TOUCH_PX) / 2) continue;
+        const target = readChordTarget(hit);
+        if (!target || target === "hint") continue;
+        const dist = Math.hypot(dx, dy);
+        if (!best || dist < best.dist) best = { target, dist };
+      }
+      return best?.target ?? null;
+    };
+
     const promotePress = () => {
       const g = gestureRef.current;
       if (!g || g.phase !== "pressed") return false;
       window.clearTimeout(g.timer);
+      // A hold is never a tap: the lyric double-tap tracking that ran beside the press ends here.
+      track = null;
+      lastTap = null;
       const current = stateRef.current;
       if (!current.edit) {
         gestureRef.current = null;
@@ -458,28 +483,25 @@ export function useQuickEdit(
         return;
       }
       const touch = event.touches[0];
-      const chordTarget = readChordTarget(event.target);
-      if (chordTarget) {
-        track = null;
-        lastTap = null;
-        startChordPress("touch", touch.identifier, touch.clientX, touch.clientY, event.timeStamp, chordTarget);
-        return;
-      }
+      // A tap or double-tap acts as before: the lyric tracking runs whether or not a chord press starts too.
+      // Only a hold (promotePress) turns the touch into a chord gesture.
       const target = readTarget(event.target);
-      if (!target) {
+      if (target) {
+        track = {
+          id: touch.identifier,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          x: touch.clientX,
+          y: touch.clientY,
+          moved: false,
+          ...target,
+        };
+      } else {
         track = null;
         lastTap = null;
-        return;
       }
-      track = {
-        id: touch.identifier,
-        startX: touch.clientX,
-        startY: touch.clientY,
-        x: touch.clientX,
-        y: touch.clientY,
-        moved: false,
-        ...target,
-      };
+      const chordTarget = readChordTarget(event.target) ?? chordHitNear(touch.clientX, touch.clientY);
+      if (chordTarget) startChordPress("touch", touch.identifier, touch.clientX, touch.clientY, event.timeStamp, chordTarget);
     };
 
     const onTouchMove = (event: TouchEvent) => {
@@ -487,21 +509,20 @@ export function useQuickEdit(
       if (g && g.source === "touch") {
         const touch = [...event.changedTouches].find((t) => t.identifier === g.id);
         if (!touch) return;
-        if (g.phase === "pressed") {
-          const dist = Math.hypot(touch.clientX - g.startX, touch.clientY - g.startY);
-          if (dist >= MOVE_SLOP_PX) {
-            window.clearTimeout(g.timer);
-            gestureRef.current = null;
-            return;
-          }
-          if (event.timeStamp - g.startTime >= HOLD_MS) {
-            if (promotePress()) event.preventDefault();
-          }
+        if (g.phase !== "pressed") {
+          event.preventDefault();
+          moveLifted(touch.clientX, touch.clientY);
           return;
         }
-        event.preventDefault();
-        moveLifted(touch.clientX, touch.clientY);
-        return;
+        const dist = Math.hypot(touch.clientX - g.startX, touch.clientY - g.startY);
+        if (dist >= MOVE_SLOP_PX) {
+          // A scroll or swipe: no chord press; the lyric tracking below sees the move too.
+          window.clearTimeout(g.timer);
+          gestureRef.current = null;
+        } else if (event.timeStamp - g.startTime >= HOLD_MS) {
+          if (promotePress()) event.preventDefault();
+          return;
+        }
       }
       if (!track) return;
       const touch = [...event.changedTouches].find((t) => t.identifier === track!.id);
@@ -531,15 +552,15 @@ export function useQuickEdit(
           if (dist < MOVE_SLOP_PX && event.timeStamp - g.startTime >= HOLD_MS) {
             promotePress();
           } else {
+            // A short touch is a tap: no chord press; the lyric double-tap below decides.
             gestureRef.current = null;
-            return;
           }
         }
         if (gestureRef.current && gestureRef.current.phase !== "pressed") {
           event.preventDefault();
           finishLifted();
+          return;
         }
-        return;
       }
       if (!track) return;
       const touch = [...event.changedTouches].find((t) => t.identifier === track!.id);
@@ -599,7 +620,12 @@ export function useQuickEdit(
     };
 
     const onContextMenu = (event: globalThis.MouseEvent) => {
-      if (readChordTarget(event.target)) event.preventDefault();
+      if (readChordTarget(event.target) || gestureRef.current) event.preventDefault();
+    };
+
+    // A hold over the edge of a lyric row near a chord must not start a text selection.
+    const onSelectStart = (event: Event) => {
+      if (gestureRef.current?.source === "touch") event.preventDefault();
     };
 
     el.addEventListener("touchstart", onTouchStart, { passive: true });
@@ -608,6 +634,7 @@ export function useQuickEdit(
     el.addEventListener("touchend", onTouchEnd, { passive: false });
     el.addEventListener("mousedown", onMouseDown);
     el.addEventListener("contextmenu", onContextMenu);
+    el.addEventListener("selectstart", onSelectStart);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     return () => {
@@ -618,6 +645,7 @@ export function useQuickEdit(
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("mousedown", onMouseDown);
       el.removeEventListener("contextmenu", onContextMenu);
+      el.removeEventListener("selectstart", onSelectStart);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
     };

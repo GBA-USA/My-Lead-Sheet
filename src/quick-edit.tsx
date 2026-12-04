@@ -13,7 +13,7 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { chartFont } from "./chart-fit";
-import { trapTab, useEscape, useKeyboardInset } from "./hooks";
+import { HOLD_MS, trapTab, useEscape, useKeyboardInset } from "./hooks";
 import { displayChordLine, type Notation } from "./music";
 import { chordListForSong, editSongChart, editSongChord, retypeLine, type SheetEdit } from "./quick-edit.js";
 import { isChord } from "./song-text";
@@ -37,18 +37,17 @@ const WORDS = {
 const DOUBLE_TAP_MS = 400;
 const DOUBLE_TAP_SLOP_PX = 30;
 const MOVE_SLOP_PX = 10;
-const HOLD_MS = 500;
 const HINT_MS = 2500;
 /** Touch area of a chord, centred on its drawn box. Where it reaches over a lyric row, only a hold lifts the chord. */
 const CHORD_TOUCH_PX = 44;
 
-export interface ActiveEdit {
+interface ActiveEdit {
   section: number;
   line: number;
   caret: number;
 }
 
-export interface ChordTarget {
+interface ChordTarget {
   section: number;
   line: number;
   token: number;
@@ -56,7 +55,7 @@ export interface ChordTarget {
   shown: string;
 }
 
-export interface LiftedChord extends ChordTarget {
+interface LiftedChord extends ChordTarget {
   targetCol: number | null;
   targetPieceFrom: number | null;
   targetLocalCol: number | null;
@@ -105,6 +104,7 @@ type ChordGesture =
       id: number;
       startX: number;
       startY: number;
+      startTime: number;
       target: ChordTarget;
       targetCol: number | null;
       targetPieceFrom: number | null;
@@ -162,7 +162,8 @@ function caretIndexAt(element: HTMLElement, clientX: number, clientY: number, fr
 /** Monospace character column under `clientX` inside a chord or lyric row element. */
 function columnIndexAt(element: HTMLElement | null, clientX: number): number {
   if (!element) return 0;
-  const node = element.firstChild;
+  let node: ChildNode | null = element.firstChild;
+  while (node && node.nodeType !== Node.TEXT_NODE) node = node.firstChild;
   if (!node || node.nodeType !== Node.TEXT_NODE) return 0;
   const text = node.textContent ?? "";
   if (text.length === 0) return 0;
@@ -174,6 +175,35 @@ function columnIndexAt(element: HTMLElement | null, clientX: number): number {
   if (clientX < full.left) return 0;
   const advance = full.width / text.length;
   return Math.max(0, Math.min(text.length, Math.floor((clientX - full.left) / advance)));
+}
+
+/** A transposed chord row is wider than the stored row. Map a column in the shown text back onto the stored row. */
+function mapShownColumn(stored: string, shown: string, shownCol: number): number {
+  if (stored === shown) return Math.max(0, Math.min(stored.length, shownCol));
+  const storedTokens = [...stored.matchAll(/\S+/g)];
+  const shownTokens = [...shown.matchAll(/\S+/g)];
+  const col = Math.max(0, shownCol);
+  for (let i = 0; i < shownTokens.length; i += 1) {
+    const sh = shownTokens[i];
+    const st = storedTokens[i];
+    if (!sh || !st || sh.index === undefined || st.index === undefined) break;
+    const prevShown = i === 0 ? 0 : (shownTokens[i - 1].index ?? 0) + shownTokens[i - 1][0].length;
+    const prevStored = i === 0 ? 0 : (storedTokens[i - 1].index ?? 0) + storedTokens[i - 1][0].length;
+    if (col < sh.index) {
+      const shownGap = sh.index - prevShown;
+      const storedGap = st.index - prevStored;
+      const into = col - prevShown;
+      if (shownGap <= 0) return prevStored;
+      return prevStored + Math.min(storedGap, Math.round((into * storedGap) / shownGap));
+    }
+    if (col < sh.index + sh[0].length) return st.index;
+  }
+  const lastStored = storedTokens.at(-1);
+  const lastShown = shownTokens.at(-1);
+  if (lastStored && lastShown && lastStored.index !== undefined && lastShown.index !== undefined) {
+    return lastStored.index + lastStored[0].length + Math.max(0, col - (lastShown.index + lastShown[0].length));
+  }
+  return Math.min(stored.length, col);
 }
 
 function readTarget(node: EventTarget | null): { element: HTMLElement; section: number; line: number; from: number; key: string } | null {
@@ -274,6 +304,10 @@ export function useQuickEdit(
   }, [song.ref, clearHint, cancelChordGesture]);
 
   useEffect(() => {
+    setPicker(null);
+  }, [song.body]);
+
+  useEffect(() => {
     if (notation === "notes") clearHint();
     else {
       setActive(null);
@@ -369,9 +403,17 @@ export function useQuickEdit(
       });
       if (!piece) return null;
       const from = Number(piece.dataset.editFrom ?? "0");
-      const textEl = piece.querySelector<HTMLElement>(".lyrics") ?? piece.querySelector<HTMLElement>(".chords");
+      const lyricEl = piece.querySelector<HTMLElement>(".lyrics");
+      const textEl = lyricEl ?? piece.querySelector<HTMLElement>(".chords");
       const localCol = columnIndexAt(textEl, clientX);
-      return { col: from + localCol, from, localCol };
+      if (lyricEl || !textEl) return { col: from + localCol, from, localCol };
+      const current = stateRef.current;
+      const stored = current.song.body[target.section]?.lines[target.line]?.chords ?? "";
+      const shown = displayChordLine(stored, current.song, current.semitones, current.notation);
+      const pieceText = textEl.textContent ?? "";
+      const pieceAt = pieceText.length > 0 ? shown.indexOf(pieceText) : 0;
+      const storedCol = mapShownColumn(stored, shown, (pieceAt >= 0 ? pieceAt : 0) + localCol);
+      return { col: storedCol, from, localCol: storedCol - from };
     };
 
     /**
@@ -419,6 +461,7 @@ export function useQuickEdit(
         id: g.id,
         startX: g.startX,
         startY: g.startY,
+        startTime: g.startTime,
         target,
         targetCol: null,
         targetPieceFrom: null,
@@ -558,9 +601,13 @@ export function useQuickEdit(
           }
         }
         if (gestureRef.current && gestureRef.current.phase !== "pressed") {
-          event.preventDefault();
-          finishLifted();
-          return;
+          // A page stall can fire the hold timer before the finger lifts. A lift sooner than the hold is still a tap.
+          if (event.timeStamp - gestureRef.current.startTime < HOLD_MS) cancelChordGesture(false);
+          else {
+            event.preventDefault();
+            finishLifted();
+            return;
+          }
         }
       }
       if (!track) return;
@@ -621,7 +668,7 @@ export function useQuickEdit(
     };
 
     const onContextMenu = (event: globalThis.MouseEvent) => {
-      if (readChordTarget(event.target) || gestureRef.current) event.preventDefault();
+      if (gestureRef.current) event.preventDefault();
     };
 
     // A hold over the edge of a lyric row near a chord must not start a text selection.
@@ -687,7 +734,8 @@ export function useQuickEdit(
       const tokens = [...(chartLine?.chords ?? "").matchAll(/\S+/g)];
       const tok = tokens[target.token];
       if (!tok) return;
-      const nextCol = event.key === "ArrowLeft" ? Math.max(0, tok.index - 1) : tok.index + 1;
+      const lyricLen = chartLine.lyrics?.length;
+      const nextCol = event.key === "ArrowLeft" ? Math.max(0, tok.index - 1) : lyricLen == null ? tok.index + 1 : Math.min(lyricLen, tok.index + 1);
       current.edit.onOpen();
       const chart = editSongChord(current.song, {
         kind: "move",
@@ -762,6 +810,12 @@ export function ChordHits({
   chordEdit: ChordEditController;
 }) {
   const lifted = chordEdit.lifted;
+  const [roving, setRoving] = useState(tokens[0]?.token ?? 0);
+  const tokenIds = tokens.map((tok) => tok.token).join(",");
+  useEffect(() => {
+    const ids = tokenIds.length === 0 ? [] : tokenIds.split(",").map(Number);
+    if (!ids.includes(roving)) setRoving(ids[0] ?? 0);
+  }, [tokenIds, roving]);
   const showGhost =
     kind === "chords" &&
     lifted &&
@@ -792,7 +846,9 @@ export function ChordHits({
             data-chord-kind={kind}
             data-chord-label={tok.shown}
             data-chord-lifted={isLifted ? "true" : undefined}
+            tabIndex={tok.token === roving ? 0 : -1}
             style={{ left: `${tok.localAt}ch`, width: `${tok.shown.length}ch` }}
+            onFocus={() => setRoving(tok.token)}
             onKeyDown={(event) => chordEdit.onKeyDown(target, event)}
           />
         );
@@ -868,10 +924,12 @@ function ChordPicker({
 
   /** The keyboard opens after the text box takes focus and the sheet then shrinks above it, so bring the box back into view. */
   useLayoutEffect(() => {
+    if (!keyboard || !dialogRef.current) return;
     const focused = document.activeElement;
-    if (keyboard && focused instanceof HTMLElement && dialogRef.current?.contains(focused)) {
+    if (focused instanceof HTMLElement && dialogRef.current.contains(focused)) {
       (focused.closest("form") ?? focused).scrollIntoView({ block: "nearest" });
     }
+    dialogRef.current.querySelector("form")?.scrollIntoView({ block: "nearest" });
   }, [keyboard]);
 
   useLayoutEffect(() => {

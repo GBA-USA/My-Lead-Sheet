@@ -1,6 +1,6 @@
 /**
- * Quick chord edit: cases C1 to C18 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
- * Drives the built app in headless Chrome (360 x 740 default, plus 360/390 in C11/C16 and 360..1440 in C17)
+ * Quick chord edit: cases C1 to C20 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
+ * Drives the built app in headless Chrome (360 x 740 default, plus 360/390 in C11/C16, 360..1440 in C17 and 360/768/1280 in C19)
  * with touch emulation on and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,6 +23,7 @@ const SEED_C7 = 20261203;
 const SEED_C14 = 20261204;
 const LOOP_COUNT = 500;
 const REVIEW_WIDTHS = [360, 390, 768, 1024, 1280, 1440] as const;
+const PILL_WIDTHS = [360, 768, 1280] as const;
 
 const ASK = "Save this as your version?";
 const SWITCH_HINT = "Switch to Chords to edit";
@@ -704,6 +705,39 @@ await test("C14 property loop", () => {
     }
   }
   expect(anchoredChecked >= 350, `too few collision-free anchor checks: ${anchoredChecked}`);
+});
+
+await test("C20 a transposed pick keeps the song's spelling", () => {
+  if (typeof quickEdit.chordListForSong !== "function") throw new Failed("chordListForSong does not exist yet");
+  if (typeof quickEdit.editSongChord !== "function") throw new Failed("editSongChord does not exist yet");
+  // C major with the flat seven (Bb), viewed 2 up in D major, where Bb shows as C.
+  const lyrics = "Sail the bay and home";
+  const song: Song = {
+    ...MAIN_SONG,
+    keyLabel: "C major",
+    keyRoot: "C",
+    keyMode: "major",
+    body: [
+      {
+        heading: "Verse",
+        lines: [
+          { chords: "C        Bb      F", lyrics },
+          { chords: "G", lyrics: "Wind along the shore" },
+        ],
+      },
+    ],
+  };
+  const list = quickEdit.chordListForSong(song, 2);
+  expect(js(list.inSong) === js(["D", "C", "G", "A"]), `In this song at +2 was ${js(list.inSong)}, want ["D","C","G","A"]`);
+
+  const storedRow = (shown: string) => {
+    const chart = quickEdit.editSongChord!(song, { kind: "replace", section: 0, line: 0, token: 2, chord: shown, semitones: 2 });
+    return chart === null ? null : core.chordProToSong(chart).body[0]?.lines[0]?.chords;
+  };
+  const fromSong = storedRow("C");
+  expect(fromSong === "C        Bb      Bb", `In this song pick C at +2 stored ${js(fromSong)}, want "C        Bb      Bb"`);
+  const fromKey = storedRow("Bm");
+  expect(fromKey === "C        Bb      Am", `In this key pick Bm at +2 stored ${js(fromKey)}, want "C        Bb      Am"`);
 });
 
 // -----------------------------------------------------------------------------
@@ -2031,6 +2065,93 @@ try {
       `right-click on .lyrics ("silver") was unexpectedly blocked or missed: ${js(rcLyric)}`,
     );
   });
+
+  // ---------------------------------------------------------------------------
+  // C19 the beat pill stays tappable over an own song's rows (metronome on)
+  // ---------------------------------------------------------------------------
+  const ICON = ".controls .metronome-pill";
+  const PILL = "article.sheet .beat-pill";
+  const iconState = () => site.evaluate<string>(`document.querySelector(${js(ICON)})?.dataset.state ?? ""`);
+  const metronomeTo = async (state: string, label: string) => {
+    for (let taps = 0; taps < 4; taps += 1) {
+      const now = await iconState();
+      if (now === state) return;
+      const at = await site.evaluate<{ x: number; y: number }>(`(() => {
+        const r = document.querySelector(${js(ICON)}).getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`);
+      await touchTap(site, at.x, at.y, 0.04);
+      await page.until(`(document.querySelector(${js(ICON)})?.dataset.state ?? "") !== ${js(now)}`, `${label} metronome icon stepped from ${now}`, 2000);
+    }
+    if ((await iconState()) !== state) throw new Failed(`${label} metronome icon never read ${state}`);
+  };
+
+  await test(`C19 beat pill over editable rows (${PILL_WIDTHS.join(", ")})`, async () => {
+    const summary: string[] = [];
+    try {
+      for (const width of PILL_WIDTHS) {
+        const height = width >= 1024 ? 900 : 740;
+        await setViewport(site, width, height, width < 768);
+        await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+        await metronomeTo("both", `@${width}px`);
+        await page.until(`!!document.querySelector(${js(PILL)}) && !!document.querySelector(".chart.is-editable")`, `@${width}px beat pill on an own song`, 3000);
+
+        // The pill's left edge reaches over the text column; sweep the sheet and hit-test that edge.
+        const sweep = await site.evaluate<{ overRow: number; missed: string[]; tapTop: number | null }>(`(() => {
+          const scroller = document.getElementById("sheet-scroll");
+          const pill = document.querySelector(${js(PILL)});
+          const rows = ".lyrics, .bars, .lyric-only, .chart-note, .chart-heading";
+          const max = scroller.scrollHeight - scroller.clientHeight;
+          let overRow = 0;
+          let tapTop = null;
+          const missed = [];
+          for (let i = 0; i < 60; i += 1) {
+            const top = Math.round((max * i) / 59);
+            scroller.scrollTop = top;
+            const r = pill.getBoundingClientRect();
+            const x = r.left + 2;
+            const y = r.top + r.height / 2;
+            const under = document.elementsFromPoint(x, y).some((el) => el.matches(rows) && !!el.closest(".chart.is-editable"));
+            if (under) {
+              overRow += 1;
+              if (tapTop === null) tapTop = top;
+            }
+            const hit = document.elementFromPoint(x, y);
+            if (hit?.closest(".beat-pill") !== pill) missed.push(top + " " + (hit?.className || hit?.tagName || "null"));
+          }
+          return { overRow, missed, tapTop };
+        })()`);
+        summary.push(`${width}px rows under edge ${sweep.overRow}/60, lost ${sweep.missed.length}/60`);
+        expect(sweep.overRow > 0 && sweep.tapTop !== null, `@${width}px no scroll position put a chart row under the pill's left edge`);
+        expect(sweep.missed.length === 0, `@${width}px pill's left edge lost ${sweep.missed.length}/60 hit tests to the chart: ${sweep.missed.slice(0, 3).join(", ")}`);
+        if (sweep.tapTop === null) continue;
+
+        // A real tap on the left edge where a row lies under it steps the metronome (both -> off) like a tap on the icon.
+        await site.evaluate(`document.getElementById("sheet-scroll").scrollTop = ${sweep.tapTop}`);
+        await settle(120);
+        const edge = await site.evaluate<{ x: number; y: number }>(`(() => {
+          const r = document.querySelector(${js(PILL)}).getBoundingClientRect();
+          return { x: r.left + 2, y: r.top + r.height / 2 };
+        })()`);
+        await touchTap(site, edge.x, edge.y, 0.04);
+        const after = await site.evaluate<string>(`new Promise((resolve) => {
+          const end = performance.now() + 1500;
+          const poll = () => {
+            const state = document.querySelector(${js(ICON)})?.dataset.state ?? "";
+            if (state !== "both" || performance.now() >= end) resolve(state);
+            else requestAnimationFrame(poll);
+          };
+          poll();
+        })`);
+        summary.push(`${width}px edge tap -> ${after}`);
+        expect(after === "off", `@${width}px tap on the pill's left edge at scrollTop ${sweep.tapTop} left the metronome at ${js(after)}, want "off"`);
+      }
+      console.log(`     C19 ${summary.join("; ")}`);
+    } finally {
+      if ((await iconState()) !== "off") await metronomeTo("off", "C19 end").catch(() => undefined);
+      await setViewport(site, 360, 740, true);
+    }
+  });
 } finally {
   await site.close();
   await new Promise<void>((resolve) => stubServer.close(() => resolve()));
@@ -2040,4 +2161,4 @@ if (failures > 0) {
   console.error(`check:chord-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:chord-edit passed: C1-C18 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);
+console.log(`check:chord-edit passed: C1-C20 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);

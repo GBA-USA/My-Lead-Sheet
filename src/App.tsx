@@ -40,7 +40,8 @@ import { useSongVersion, withDraft } from "./song-version";
 import { GigStageBar, stageSetOf } from "./stage-bar";
 import { SongScales, useSongTextSize } from "./song-text-size";
 import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, saveSongData, songByRef, tempoText, withSongData } from "./storage";
-import { SongLine, TakeBar, taughtPlan, useFollowTempo, VersionExit, type LineMenu } from "./teach";
+import { TakeBar, taughtPlan, useFollowTempo, VersionExit } from "./teach";
+import { SongLine, type LineMenu } from "./version-line";
 import type { Library, Setlist, Song, SongData, SongRef } from "./types";
 
 type MenuId = "shell" | LineMenu | null;

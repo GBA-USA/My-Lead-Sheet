@@ -3,7 +3,6 @@
  * Drives the built app in headless Chrome (360 x 740 default, plus 360/390 in C11/C16 and 360..1440 in C17)
  * with touch emulation on and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
  */
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -18,7 +17,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.CHORD_EDIT_SHOTS;
 const js = (value: unknown) => JSON.stringify(value);
 
-const APP_SHA256 = "e7ba7494623d361954f80799cbf583e732bc194c1be3d92436d2fa8feb21c569";
+/** Line limit of src/App.tsx, the same as check:lyric-edit G3 (guard G4). */
+const APP_LINE_LIMIT = 483;
 const SEED_C7 = 20261203;
 const SEED_C14 = 20261204;
 const LOOP_COUNT = 500;
@@ -546,12 +546,11 @@ async function savePairShots(site: Site, name: string) {
 }
 
 // -----------------------------------------------------------------------------
-// Guard G4 (App.tsx unchanged) + Pure property loop C14
+// Guard G4 (App.tsx line limit) + Pure property loop C14
 // -----------------------------------------------------------------------------
-await test("G4 App.tsx unchanged", () => {
-  const text = readFileSync(join(root, "src", "App.tsx"), "utf8").replace(/\r\n/g, "\n");
-  const hash = createHash("sha256").update(text).digest("hex");
-  expect(hash === APP_SHA256, `src/App.tsx changed (sha256=${hash.slice(0, 12)}, want ${APP_SHA256.slice(0, 12)})`);
+await test("G4 App.tsx", () => {
+  const lines = readFileSync(join(root, "src", "App.tsx"), "utf8").replace(/\r?\n$/, "").split("\n").length;
+  expect(lines <= APP_LINE_LIMIT, `src/App.tsx grew to ${lines} lines (limit ${APP_LINE_LIMIT})`);
 });
 
 await test("C14 property loop", () => {

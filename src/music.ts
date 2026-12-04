@@ -181,6 +181,21 @@ export function transposeNoteNames(text: string, semitones: number, flats: boole
 /** Whether text names a chord or a note, so it reads in the song's own key. */
 export const namesChords = (text: string): boolean => [...text.matchAll(CHORD_RE)].some((match) => match[0] !== "N.C.");
 
+const DIATONIC: Record<KeyMode, readonly [number, string][]> = {
+  major: [[0, ""], [2, "m"], [4, "m"], [5, ""], [7, ""], [9, "m"], [11, "dim"]],
+  minor: [[0, "m"], [2, "dim"], [3, ""], [5, "m"], [7, "m"], [8, ""], [10, ""]],
+};
+
+/** The seven diatonic triads of a key (major or minor), spelled with the key's own sharp or flat names. */
+export function chordsOfKey(root: string, mode: KeyMode, semitones = 0): string[] {
+  const step = mod12(semitones);
+  const tonic = step === 0 ? root : TONICS[mode][mod12(pitchClass(root) + step)];
+  const flats = tonic.includes("b") || FLAT_KEYS.has(`${tonic} ${mode}`);
+  const names = flats ? FLAT_NAMES : SHARP_NAMES;
+  const base = pitchClass(tonic);
+  return DIATONIC[mode].map(([offset, quality]) => `${names[mod12(base + offset)]}${quality}`);
+}
+
 /**
  * The whole-page scroll for a song without a runtime and BPM. 100% = the song's stored BPM × 0.25 pixels
  * per second. A null tempo uses 90 BPM for scroll only, never for the metronome.

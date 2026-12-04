@@ -1,3 +1,9 @@
+# p3-chord-edit: 2026-12-03 (escalated retry, Claude S0): 44 px chord touch area over the lyric rows (UI rule kept, no answer needed)
+
+GROOVIST-UI-RULES rule 6 (every tap target at least 44 px) and the brief ("a chord keeps its drawn size but gets a touch area of 44 px without moving text"; "a hold on a word lifts nothing"; "a double-tap on a word acts as before") meet on the word right under a chord: a chord row is about 17-20 px tall, so a 44 px box centred on the chord reaches about 12 px into the lyric rows above and below.
+Kept the rule. A hold (about 500 ms, under 10 px) anywhere inside the 44 x 44 box centred on a chord lifts that chord, nearest centre first, even over the top or bottom edge of a lyric glyph. A tap, a scroll, a swipe and a double-tap there still go to the lyric exactly as before; only the hold changes meaning. A hold on a word with no chord within 22 px lifts nothing. Proven by check:chord-edit C16 (hold sweep at 360 and 390 px, double-tap on the top edge of "on" under D/F# still opens typing, hold on "silver" lifts nothing) and C1.
+If Terry wants the box clipped at the lyric glyphs instead, the touch area falls to the chord row height (about 20 px), below rule 6.
+
 # p3-version-pill: 2026-12-02 (self-fix pass 2 of 2, run self-fix2_20261202-103541): three check re-aims (ANSWERED 2026-12-02 by CoS)
 
 **ANSWERED 2026-12-02 by CoS (RESOLVED by CoS). Source: `reports\p3vp-pr.ps1:3` (file written 11:16 AM ET; the 11:40 AM ET time is the one that line quotes).** YES to all three re-aim patches, applied in commit `8931edbe` (CoS third fix):

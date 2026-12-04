@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -861,8 +862,17 @@ function ChordPicker({
   const [typed, setTyped] = useState("");
   const [invalid, setInvalid] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const keyboard = useKeyboardInset();
 
   useEscape(onClose);
+
+  /** The keyboard opens after the text box takes focus and the sheet then shrinks above it, so bring the box back into view. */
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (keyboard && focused instanceof HTMLElement && dialogRef.current?.contains(focused)) {
+      (focused.closest("form") ?? focused).scrollIntoView({ block: "nearest" });
+    }
+  }, [keyboard]);
 
   useLayoutEffect(() => {
     const first =
@@ -887,6 +897,7 @@ function ChordPicker({
   return (
     <div
       className="chord-picker-backdrop"
+      style={{ "--keyboard": `${keyboard}px` } as CSSProperties}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

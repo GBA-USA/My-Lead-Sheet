@@ -130,18 +130,19 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding-bottom: var(--keyboard, 0px);
   background: var(--scrim);
 }
 
 .chord-picker {
   width: 100%;
   max-width: 440px;
-  max-height: min(92vh, 690px);
+  max-height: min(92vh, 690px, 100%);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  padding: 14px 16px calc(14px + max(0px, env(safe-area-inset-bottom) - var(--keyboard, 0px)));
   border-radius: 20px 20px 0 0;
   background: var(--surface-2);
   color: var(--text);

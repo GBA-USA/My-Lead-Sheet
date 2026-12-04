@@ -98,7 +98,8 @@ export function storedChordName(picked: string, song: Song, semitones: number): 
   const clean = picked.trim();
   if (((semitones % 12) + 12) % 12 === 0) return clean;
   for (const token of songChordTokens(song)) {
-    if (displayChordLine(token, song, semitones, "notes") === clean) return token;
+    // A shorter transposed name is padded so its column stays put ("Bb" shows as "C "), and the picker shows the name alone.
+    if (displayChordLine(token, song, semitones, "notes").trim() === clean) return token;
   }
   const flats = chordsOfKey(song.keyRoot, song.keyMode).some((chord) => chord.includes("b"));
   return transposeChordSymbol(clean, -semitones, flats);

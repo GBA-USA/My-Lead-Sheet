@@ -1,5 +1,5 @@
 /**
- * Quick chord edit: cases C1 to C17 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
+ * Quick chord edit: cases C1 to C18 and guards G3 to G4 (G1 and G2 also run via their own npm checks).
  * Drives the built app in headless Chrome (360 x 740 default, plus 360/390 in C11/C16 and 360..1440 in C17)
  * with touch emulation on and explicit event-clock timestamps via Input.dispatchTouchEvent. No Worker needed.
  */
@@ -1891,6 +1891,147 @@ try {
       await setViewport(site, 360, 740, true);
     }
   });
+
+  // ---------------------------------------------------------------------------
+  // C18 touch hold blocks selection and context menu (onSelectStart & onContextMenu)
+  // ---------------------------------------------------------------------------
+  await test("C18 touch hold blocks selection and context menu", async () => {
+    await seedAndOpen(site, page, `#/song/${MAIN_ID}`);
+    const chordSel = ".chart .chart-section:nth-of-type(2) .pair .chords";
+    const barsSel = ".chart .chart-section:first-of-type .bars";
+    const lyricSel = ".chart .chart-section:nth-of-type(2) .pair .lyrics";
+    const onIdx = ORIG_LYRICS.indexOf("on");
+    const onRect = await charRect(site, lyricSel, onIdx, 0);
+    const edgeY = onRect.top + 1;
+
+    // Confirm the touch point lands on .lyrics (not .chord-hit), directly under D/F#
+    const edgeHit = await site.evaluate<string>(`(() => {
+      const el = document.elementFromPoint(${Math.round(onRect.x)}, ${Math.round(edgeY)});
+      return el ? el.className : "null";
+    })()`);
+    expect(edgeHit.includes("lyrics"), `top edge of "on" under D/F# hit ${js(edgeHit)}, want .lyrics`);
+
+    const probeEvents = async (selector: string) =>
+      site.evaluate<{ liftedCount: number; selectBlocked: boolean; contextBlocked: boolean; selectedText: string }>(`(() => {
+        const el = document.querySelector(${js(selector)});
+        const textNode = el?.firstChild ?? el;
+        const sel = new Event("selectstart", { bubbles: true, cancelable: true });
+        textNode.dispatchEvent(sel);
+        const cm = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+        el.dispatchEvent(cm);
+        return {
+          liftedCount: document.querySelectorAll('[data-chord-lifted="true"]').length,
+          selectBlocked: sel.defaultPrevented,
+          contextBlocked: cm.defaultPrevented,
+          selectedText: window.getSelection()?.toString() ?? "",
+        };
+      })()`);
+
+    // 1. Negative control: with no gesture active, selectstart and contextmenu on .lyrics are allowed
+    const idle = await probeEvents(lyricSel);
+    expect(!idle.selectBlocked && !idle.contextBlocked, `idle .lyrics events were blocked: ${js(idle)}`);
+
+    // 2. Pending touch press (< 500 ms) on the lyric edge under D/F# blocks both selectstart and contextmenu
+    touchClock += 2;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: Math.round(onRect.x), y: Math.round(edgeY), id: 1 }],
+      timestamp: touchClock,
+    });
+    const pending = await probeEvents(lyricSel);
+    expect(pending.liftedCount === 0, `chord lifted immediately on touchStart: ${js(pending)}`);
+    expect(pending.selectBlocked, `selectstart on lyric edge under D/F# was not default-prevented while press pending: ${js(pending)}`);
+    expect(pending.contextBlocked, `contextmenu on lyric edge under D/F# was not default-prevented while press pending: ${js(pending)}`);
+    expect(pending.selectedText === "", `selection was non-empty while press pending: ${js(pending.selectedText)}`);
+
+    // 3. Once the hold lifts D/F# (>= 500 ms), both selectstart and contextmenu remain blocked
+    touchClock += 0.6;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: Math.round(onRect.x) + 1, y: Math.round(edgeY), id: 1 }],
+      timestamp: touchClock,
+    });
+    await page.until(
+      `document.querySelector('[data-chord-lifted="true"]')?.getAttribute("data-chord-label") === "D/F#"`,
+      "D/F# lifted from lyric edge",
+      2000,
+    );
+    const liftedEv = await probeEvents(lyricSel);
+    expect(liftedEv.selectBlocked, `selectstart on lyric edge was not default-prevented while lifted: ${js(liftedEv)}`);
+    expect(liftedEv.contextBlocked, `contextmenu on lyric edge was not default-prevented while lifted: ${js(liftedEv)}`);
+    expect(liftedEv.selectedText === "", `selection was non-empty while lifted: ${js(liftedEv.selectedText)}`);
+
+    await touchCancel(site);
+    await page.until(`!document.querySelector('[data-chord-lifted="true"]')`, "D/F# put back after hold", 2000);
+
+    // 4. After touch ends, .lyrics selectstart and contextmenu are allowed again
+    const afterCancel = await probeEvents(lyricSel);
+    expect(!afterCancel.selectBlocked && !afterCancel.contextBlocked, `events stayed blocked after touchCancel: ${js(afterCancel)}`);
+
+    // 5. Negative control: holding on a lyric word far from any chord ("silver") does not block selectstart or contextmenu
+    const silverRect = await charRect(site, lyricSel, ORIG_LYRICS.indexOf("silver") + 2, 0, false);
+    touchClock += 2;
+    await site.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: Math.round(silverRect.x), y: Math.round(silverRect.top + 1), id: 1 }],
+      timestamp: touchClock,
+    });
+    const farWord = await probeEvents(lyricSel);
+    await touchCancel(site);
+    expect(!farWord.selectBlocked && !farWord.contextBlocked, `hold on "silver" (no chord near) blocked events: ${js(farWord)}`);
+
+    // 6. Right-click (contextmenu) on a .chord-hit is blocked with no active gesture; right-click on .lyrics is allowed
+    const rightClickProbe = async (x: number, y: number) => {
+      const rx = Math.round(x);
+      const ry = Math.round(y);
+      await site.evaluate(`(() => {
+        window.__cmProbe = { fired: false, prevented: false, targetClass: "" };
+        window.__cmListener = (ev) => {
+          window.__cmProbe = {
+            fired: true,
+            prevented: ev.defaultPrevented,
+            targetClass: ev.target instanceof Element ? ev.target.className : "",
+          };
+          ev.preventDefault();
+        };
+        window.addEventListener("contextmenu", window.__cmListener);
+      })()`);
+      try {
+        await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: rx, y: ry });
+        await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: rx, y: ry, button: "right", clickCount: 1 });
+        await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: rx, y: ry, button: "right", clickCount: 1 });
+        await settle(50);
+        return await site.evaluate<{ fired: boolean; prevented: boolean; targetClass: string }>(`window.__cmProbe`);
+      } finally {
+        await site.evaluate(`(() => {
+          if (window.__cmListener) window.removeEventListener("contextmenu", window.__cmListener);
+          delete window.__cmListener;
+          delete window.__cmProbe;
+        })()`);
+      }
+    };
+
+    const dfPt = await tokenCenter(site, chordSel, "D/F#", 0, 0, false);
+    const rcChord = await rightClickProbe(dfPt.x, dfPt.y);
+    expect(
+      rcChord.fired && rcChord.targetClass.includes("chord-hit") && rcChord.prevented,
+      `right-click on D/F# chord-hit was not blocked: ${js(rcChord)}`,
+    );
+
+    const barDPt = await tokenCenter(site, barsSel, "D");
+    const rcBar = await rightClickProbe(barDPt.x, barDPt.y);
+    expect(
+      rcBar.fired && rcBar.targetClass.includes("chord-hit") && rcBar.prevented,
+      `right-click on bar chord-hit D was not blocked: ${js(rcBar)}`,
+    );
+
+    const silverPt = await charRect(site, lyricSel, ORIG_LYRICS.indexOf("silver") + 2, 0);
+    const rcLyric = await rightClickProbe(silverPt.x, silverPt.y);
+    expect(
+      rcLyric.fired && rcLyric.targetClass.includes("lyrics") && !rcLyric.prevented,
+      `right-click on .lyrics ("silver") was unexpectedly blocked or missed: ${js(rcLyric)}`,
+    );
+  });
 } finally {
   await site.close();
   await new Promise<void>((resolve) => stubServer.close(() => resolve()));
@@ -1900,4 +2041,4 @@ if (failures > 0) {
   console.error(`check:chord-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:chord-edit passed: C1-C17 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);
+console.log(`check:chord-edit passed: C1-C18 and G3-G4 ok (C7 seed=${SEED_C7} x${LOOP_COUNT}, C14 seed=${SEED_C14} x${LOOP_COUNT})`);

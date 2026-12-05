@@ -163,9 +163,10 @@ export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; us
     );
   }
 
-  const heldByRef = new Map(held.map((item) => [bandSongRef(item.bandId, item.songId), item]));
-  const bandSongs = held.map((item): Song => ({ ...item.song, ref: bandSongRef(item.bandId, item.songId), id: 0 }));
-  const bands = new Map(held.map((item) => [item.bandId, item.bandName]));
+  const listed = held.filter((item) => !item.aliasOf);
+  const heldByRef = new Map(listed.map((item) => [bandSongRef(item.bandId, item.songId), item]));
+  const bandSongs = listed.map((item): Song => ({ ...item.song, ref: bandSongRef(item.bandId, item.songId), id: 0 }));
+  const bands = new Map(listed.map((item) => [item.bandId, item.bandName]));
   const keys = [...new Set([...songs, ...bandSongs].map(keyName))].sort();
   const row = (song: Song) => {
     const band = heldByRef.get(song.ref);

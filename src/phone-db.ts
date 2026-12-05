@@ -5,7 +5,7 @@ import type { HistoryStore, SyncRecord } from "./sync-history";
 import type { SongRef } from "./types";
 
 /** A band song as cached in IndexedDB: keeps whatever wire shape the reply gave. */
-export type StoredBandSong = { bandId: string; bandName: string; songId: string; song: WireSong; sharedAs: ShareChoice; updatedAt: number };
+export type StoredBandSong = { bandId: string; bandName: string; songId: string; song: WireSong; sharedAs: ShareChoice; updatedAt: number; aliasOf?: string };
 /** A band song cached on this phone, past the door as `SongContent`, so search and the gig pack can read it with no signal (PLAN.md 10). */
 export type CachedBandSong = Omit<StoredBandSong, "song"> & { song: SongContent };
 
@@ -157,13 +157,22 @@ export async function claimPhone(userId: string): Promise<void> {
   localStorage.setItem(PHONE_OWNER_KEY, userId);
 }
 
-/** Replaces one band's songs on this phone with the list its band screen just loaded, so search finds them with no signal (PLAN.md 9.2). */
-export async function holdBandSongs(userId: string, bandId: string, bandName: string, songs: WireBandSong[]): Promise<void> {
+/**
+ * Replaces one band's songs on this phone with the list its band screen just loaded, so search finds them with no signal
+ * (PLAN.md 9.2). A collapsed id is stored as the survivor (`aliasOf`), so a chat card for that id still opens the row.
+ */
+export async function holdBandSongs(userId: string, bandId: string, bandName: string, songs: WireBandSong[], aliases: Record<string, string> = {}): Promise<void> {
   await claimPhone(userId);
   await written(["bandSongs"], (writing) => {
     const store = writing.objectStore("bandSongs");
     store.delete(bandKeys(bandId));
+    const byId = new Map(songs.map((item) => [item.songId, item]));
     for (const { songId, song, sharedAs, updatedAt } of songs) store.put({ bandId, bandName, songId, song, sharedAs, updatedAt }, bandSongRef(bandId, songId));
+    for (const [hidden, survivor] of Object.entries(aliases)) {
+      const song = byId.get(survivor);
+      if (!song || hidden === survivor) continue;
+      store.put({ bandId, bandName, songId: hidden, song: song.song, sharedAs: song.sharedAs, updatedAt: song.updatedAt, aliasOf: survivor }, bandSongRef(bandId, hidden));
+    }
   });
   phoneChanged();
 }

@@ -1134,12 +1134,20 @@ export function LyricEditor({
       inputRef.current?.blur();
     };
     const onEnd = () => finish(true);
+    // A soft keyboard opening shrinks the window's height only (Android Chrome, Fold 7). That must not end the typing it was opened for.
+    // A width change is a real change of screen (rotate, fold or unfold, split view), and still ends it.
+    let width = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      finish(true);
+    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") finish(true);
     };
     document.addEventListener("pointerdown", onOutside, { passive: true, capture: true });
     document.addEventListener("touchstart", onOutside, { passive: true, capture: true });
-    window.addEventListener("resize", onEnd);
+    window.addEventListener("resize", onResize);
     window.addEventListener("popstate", onEnd);
     window.addEventListener("hashchange", onEnd);
     window.addEventListener("pagehide", onEnd);
@@ -1147,7 +1155,7 @@ export function LyricEditor({
     return () => {
       document.removeEventListener("pointerdown", onOutside, { capture: true });
       document.removeEventListener("touchstart", onOutside, { capture: true });
-      window.removeEventListener("resize", onEnd);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("popstate", onEnd);
       window.removeEventListener("hashchange", onEnd);
       window.removeEventListener("pagehide", onEnd);

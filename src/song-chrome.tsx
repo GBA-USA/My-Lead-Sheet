@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import type { Route } from "./route";
+import { sheetTapIsQuiet, sheetTapQuietLeft, watchQuietFold } from "./sheet-tap";
 
 export const FOLDS: Partial<Record<Route["name"], "song" | "list">> = { song: "song", "band-song": "song", setlists: "list", band: "list" };
 
@@ -71,15 +72,47 @@ export function useSongChrome(page: string | null, scrolling: boolean, holdOpen:
     open();
     const el = document.getElementById("sheet-scroll");
     if (!page || !el) return;
-    const onScroll = () => {
+    let heldFold = 0;
+    const commit = (held: Fold) => {
       const now = latest.current;
-      const next = foldAfterScroll(fold.current, el.scrollTop, now.room);
-      if (next.folded && !fold.current.folded && !now.holdOpen) now.onFold();
-      fold.current = now.holdOpen ? { ...next, folded: false } : next;
+      if (held.folded && !fold.current.folded && !now.holdOpen) now.onFold();
+      fold.current = now.holdOpen ? { ...held, folded: false } : held;
       setFolded(fold.current.folded);
     };
+    const releaseHeld = () => {
+      window.clearTimeout(heldFold);
+      heldFold = 0;
+    };
+    // A fold queued during a stationary tap waits out the whole quiet window. The second tap starts
+    // that window again, so a timer booked by the first tap must not commit inside it. When the
+    // timer fires still quiet, it reads the live scroll and waits for whatever quiet is left.
+    const queueHeld = () => {
+      releaseHeld();
+      heldFold = window.setTimeout(() => {
+        heldFold = 0;
+        if (sheetTapIsQuiet()) {
+          queueHeld();
+          return;
+        }
+        commit(foldAfterScroll(fold.current, el.scrollTop, latest.current.room));
+      }, sheetTapQuietLeft());
+    };
+    const onScroll = () => {
+      const next = foldAfterScroll(fold.current, el.scrollTop, latest.current.room);
+      if (next.folded !== fold.current.folded && sheetTapIsQuiet()) {
+        queueHeld();
+        return;
+      }
+      releaseHeld();
+      commit(next);
+    };
+    const dropWatch = watchQuietFold(releaseHeld);
     el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    return () => {
+      dropWatch();
+      window.clearTimeout(heldFold);
+      el.removeEventListener("scroll", onScroll);
+    };
   }, [page]);
 
   const onBarClick = (event: MouseEvent) => {

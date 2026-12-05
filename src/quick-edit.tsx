@@ -16,6 +16,7 @@ import { chartFont } from "./chart-fit";
 import { HOLD_MS, trapTab, useEscape, useKeyboardInset } from "./hooks";
 import { displayChordLine, type Notation } from "./music";
 import { chordListForSong, editSongChart, editSongChord, retypeLine, type SheetEdit } from "./quick-edit.js";
+import { debounceSheetTap, sheetTapDragged } from "./sheet-tap";
 import { isChord } from "./song-text";
 import type { ChartLine, Song } from "./types";
 import "./quick-edit.css";
@@ -384,12 +385,18 @@ export function useQuickEdit(
 
   const editable = Boolean(edit);
 
+  // Sheet words stay unselectable in read mode, before the first tap. Quiet fold is only for a real tap.
+  useLayoutEffect(() => {
+    debounceSheetTap(false);
+  }, []);
+
   // Unified gesture listeners: double-tap for lyrics and press-hold/drag/release for chords.
   useEffect(() => {
     const el = chartRef.current;
     if (!el || !editable) return;
     let track: TouchTrack | null = null;
     let lastTap: LastTap | null = null;
+    let finger: { id: number; x: number; y: number } | null = null;
 
     const hitTargetColumn = (target: ChordTarget, clientX: number, clientY: number) => {
       const chartRect = el.getBoundingClientRect();
@@ -522,13 +529,15 @@ export function useQuickEdit(
     const onTouchStart = (event: TouchEvent) => {
       if (event.touches.length !== 1) {
         track = null;
+        finger = null;
         lastTap = null;
         cancelChordGesture(false);
         return;
       }
       const touch = event.touches[0];
+      finger = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
       // A tap or double-tap acts as before: the lyric tracking runs whether or not a chord press starts too.
-      // Only a hold (promotePress) turns the touch into a chord gesture.
+      // Only a hold (promotePress) turns the touch into a chord gesture. This start stays passive, so the finger can still scroll.
       const target = readTarget(event.target);
       if (target) {
         track = {
@@ -549,6 +558,11 @@ export function useQuickEdit(
     };
 
     const onTouchMove = (event: TouchEvent) => {
+      const dragging = finger ? [...event.changedTouches].find((t) => t.identifier === finger?.id) : undefined;
+      if (dragging && finger && Math.hypot(dragging.clientX - finger.x, dragging.clientY - finger.y) > MOVE_SLOP_PX) {
+        finger = null;
+        sheetTapDragged();
+      }
       const g = gestureRef.current;
       if (g && g.source === "touch") {
         const touch = [...event.changedTouches].find((t) => t.identifier === g.id);
@@ -576,16 +590,19 @@ export function useQuickEdit(
       if (Math.hypot(touch.clientX - track.startX, touch.clientY - track.startY) > MOVE_SLOP_PX) {
         track.moved = true;
         lastTap = null;
+        sheetTapDragged();
       }
     };
 
     const onTouchCancel = () => {
       track = null;
+      finger = null;
       lastTap = null;
       cancelChordGesture(false);
     };
 
     const onTouchEnd = (event: TouchEvent) => {
+      finger = null;
       const g = gestureRef.current;
       if (g && g.source === "touch") {
         const touch = [...event.changedTouches].find((t) => t.identifier === g.id);
@@ -619,6 +636,7 @@ export function useQuickEdit(
         lastTap = null;
         return;
       }
+      debounceSheetTap();
       const now = event.timeStamp;
       const x = touch.clientX;
       const y = touch.clientY;

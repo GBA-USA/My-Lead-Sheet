@@ -2,7 +2,8 @@
 
 Read this first. A lead-sheet app for guitar and piano players: a React phone app in `src/`, a Cloudflare Worker with two
 SQLite-backed Durable Objects (Directory and Room) in `worker/`, and executable checks in `scripts/`.
-The plan is `/workspace/mls-social-plan-2026-11-13/PLAN.md`. Where this file and the plan disagree, say so in your report.
+The Nov 13 social plan lives outside this repository (a box-only note, not a laptop or repo file).
+Do not add that plan to the repo. Where this file and that plan disagree, say so in your report.
 
 ## Verify
 
@@ -97,6 +98,7 @@ the checks that cover both sides, not only your own.
 Add a line here when a verify catches the same class of bug a second time. Oldest first.
 
 1. Sharing or privacy decided by content match instead of ids and lineage (band-library-verify P2-1).
+   PR #173 is an intentional scoped exception: a repeat share or a later identical chart from the same person can collapse to the row already in the band. It is not a general content-match rule for sharing or privacy.
 2. A signed-out visitor trapped in the sign-in sheet after opening a link (bands-verify P2-1).
 3. Merge seams left unchecked: imports, codes `target_id` and the backup-send path after merging a sibling
    branch broke `check:band-settings` (int-merge, PR #48).

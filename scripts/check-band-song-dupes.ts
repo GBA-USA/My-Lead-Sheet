@@ -379,6 +379,114 @@ async function phonePicksUpCollapsedPack(terry: Player) {
   pass("a phone holding the old pack picks up the survivor-only pack");
 }
 
+/**
+ * The rev a phone stores for the collapsed pack must keep rising: a setSongs that drops the collapse,
+ * the collapse ending, and a lineup change each advertise a higher rev, so the band page fetches.
+ */
+async function packRevMonotonic(terry: Player) {
+  const mike = await passwordPlayer(terry.base, TEST_ORIGIN, "Mike Keys", "mikemonotonic");
+  const bandId = (await terry.call("/api/bands/create", { name: "Rev Charts" })).body.bandId as string;
+  const code = (await terry.call("/api/codes", { kind: "band", bandId })).body.code as string;
+  assert.equal((await mike.call("/api/bands/join", { code })).status, 200, "Mike joins Rev Charts");
+  const alphaSong = chartText("Rev Alpha", "Terry Bass", "Alpha stays on the rev");
+  const betaSong = chartText("Rev Beta", "Terry Bass", "Beta is edited onto alpha");
+  const gammaSong = chartText("Rev Gamma", "Terry Bass", "Gamma stays its own chart");
+  const share = async (chordpro: string) => {
+    const reply = await terry.call("/api/bands/library/share-song", appShareBody(bandId, chordpro, "public", 7));
+    assert.equal(reply.status, 200, `share (${JSON.stringify(reply.body)})`);
+    return reply.body as { songId: string; sharedAt: number; rev: number };
+  };
+  const alpha = await share(alphaSong);
+  const beta = await share(betaSong);
+  const gamma = await share(gammaSong);
+  const setlist = await terry.call("/api/bands/library/share-setlist", {
+    bandId,
+    name: "Rev set",
+    songIds: [beta.songId, gamma.songId, alpha.songId],
+    tags: [],
+    choice: "public",
+    localId: null,
+  });
+  const setlistId = (setlist.body as BandSetlist).setlistId;
+  const plan = async (name: string) => {
+    const reply = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: "2026-12-06" });
+    assert.equal(reply.status, 200, `${name} is planned (${JSON.stringify(reply.body)})`);
+    return (reply.body.gig as { gigId: string }).gigId;
+  };
+  const saturday = await plan("Saturday");
+  const sunday = await plan("Sunday");
+  const shown = async (gigId: string) => {
+    const reply = await terry.call("/api/bands/gig/open", { bandId, gigId });
+    assert.equal(reply.status, 200, `the gig opens (${JSON.stringify(reply.body)})`);
+    return reply.body as GigView;
+  };
+  const downloaded = async (gigId: string) => {
+    const reply = await terry.call("/api/bands/gig/pack", { bandId, gigId });
+    assert.equal(reply.status, 200, `the pack downloads (${JSON.stringify(reply.body).slice(0, 160)})`);
+    return { packRev: reply.body.packRev as number, songIds: (reply.body.songs as { songId: string }[]).map((item) => item.songId) };
+  };
+  const phoneTakes = async (gigId: string, heldRev: number, what: string) => {
+    const view = await shown(gigId);
+    assert.ok(view.packRev > heldRev, `${what} raises the pack rev (${heldRev} -> ${view.packRev})`);
+    assert.equal(phoneSkipsPack(heldRev, view.packRev), false, `${what}: the phone fetches`);
+    const held = await downloaded(gigId);
+    assert.equal(held.packRev, view.packRev, `${what}: the pack carries the rev the page asked for`);
+    assert.deepEqual(held.songIds, view.songIds, `${what}: the pack plays the advertised ids`);
+    assert.equal((await shown(gigId)).packRev, view.packRev, `${what}: reading again keeps the rev`);
+    assert.equal(phoneSkipsPack(held.packRev, view.packRev), true, `${what}: once that pack is held, the page stops fetching`);
+    return held;
+  };
+  const saturdayBefore = await downloaded(saturday);
+  const sundayBefore = await downloaded(sunday);
+  assert.deepEqual(saturdayBefore.songIds, [beta.songId, gamma.songId, alpha.songId], "Saturday's pack has both chart ids");
+  assert.equal(saturdayBefore.packRev, 1, "that pack is rev 1");
+  assert.equal(sundayBefore.packRev, 1, "Sunday's pack is rev 1");
+  const edited = await terry.call("/api/bands/library/edit-song", { bandId, songId: beta.songId, base: beta.rev, song: { chordpro: alphaSong } });
+  assert.equal(edited.status, 200, "beta's chart becomes alpha's");
+  const survivor = [alpha, beta].sort(older)[0].songId;
+  const hidden = survivor === alpha.songId ? beta.songId : alpha.songId;
+  const collapsed = [survivor, gamma.songId];
+  const saturdayHeld = await phoneTakes(saturday, saturdayBefore.packRev, "the collapse");
+  const sundayHeld = await phoneTakes(sunday, sundayBefore.packRev, "the collapse on Sunday");
+  assert.deepEqual([saturdayHeld.songIds, sundayHeld.songIds], [collapsed, collapsed], "both phones hold the collapsed list");
+
+  const sundaySongs = await terry.call("/api/bands/gig/songs", { bandId, gigId: sunday, songIds: [gamma.songId, survivor] });
+  assert.equal(sundaySongs.status, 200, `Sunday's setSongs drops the hidden id (${JSON.stringify(sundaySongs.body)})`);
+  const sundayView = sundaySongs.body as GigView;
+  assert.deepEqual(sundayView.songIds, [gamma.songId, survivor], "Sunday plays the reordered survivor list");
+  assert.ok(sundayView.packRev > sundayHeld.packRev, `setSongs raises the pack rev (${sundayHeld.packRev} -> ${sundayView.packRev})`);
+  assert.equal(phoneSkipsPack(sundayHeld.packRev, sundayView.packRev), false, "setSongs: the phone fetches");
+  const sundayFresh = await downloaded(sunday);
+  assert.equal(sundayFresh.packRev, sundayView.packRev, "Sunday's pack carries the rev the page asked for");
+  assert.deepEqual(sundayFresh.songIds, sundayView.songIds, "Sunday's pack plays the new order");
+  assert.equal(phoneSkipsPack(sundayFresh.packRev, sundayView.packRev), true, "setSongs: once that pack is held, the page stops fetching");
+
+  const saturdaySongs = await terry.call("/api/bands/gig/songs", { bandId, gigId: saturday, songIds: [gamma.songId, survivor, hidden] });
+  assert.equal(saturdaySongs.status, 200, `Saturday's setSongs reorders the collapsed set (${JSON.stringify(saturdaySongs.body)})`);
+  const moved = await phoneTakes(saturday, saturdayHeld.packRev, "setSongs while the collapse remains");
+  assert.deepEqual(moved.songIds, [gamma.songId, survivor], "Saturday plays gamma then the survivor");
+
+  const restored = await terry.call("/api/bands/library/edit-song", { bandId, songId: beta.songId, base: (edited.body as { rev: number }).rev, song: { chordpro: betaSong } });
+  assert.equal(restored.status, 200, "beta's chart is its own again");
+  const ended = await phoneTakes(saturday, moved.packRev, "the collapse ending");
+  assert.deepEqual(ended.songIds, [gamma.songId, survivor, hidden], "ending the collapse plays the hidden row again");
+  assert.equal((await shown(sunday)).packRev, sundayFresh.packRev, "Sunday's rev stays put when its played ids do not change");
+
+  const lined = await terry.call("/api/bands/gig/lineup", { bandId, gigId: saturday, lineup: [terry.userId] });
+  assert.equal(lined.status, 200, `Terry takes Mike off Saturday (${JSON.stringify(lined.body)})`);
+  const lineView = lined.body as GigView & { gig: { lineup: string[] } };
+  assert.deepEqual(lineView.gig.lineup, [terry.userId], "the lineup change is stored");
+  assert.deepEqual(lineView.songIds, ended.songIds, "the lineup change does not change the played ids");
+  assert.ok(lineView.packRev > ended.packRev, `the lineup change raises the pack rev (${ended.packRev} -> ${lineView.packRev})`);
+  assert.equal(phoneSkipsPack(ended.packRev, lineView.packRev), false, "lineup change: the phone fetches");
+  const lineHeld = await downloaded(saturday);
+  assert.equal(lineHeld.packRev, lineView.packRev, "the pack carries the lineup's rev");
+  assert.deepEqual(lineHeld.songIds, ended.songIds, "and the same songs");
+  assert.equal((await shown(saturday)).packRev, lineView.packRev, "reading again keeps the lineup's rev");
+  assert.equal(phoneSkipsPack(lineHeld.packRev, lineView.packRev), true, "lineup change: once that pack is held, the page stops fetching");
+  pass("a collapsed pack rev keeps rising through setSongs, the collapse ending, and a lineup change");
+}
+
 async function notesFollowSurvivor(terry: Player) {
   const { bandId, survivor, hidden } = await collapsedPair(terry);
   const added = await terry.call("/api/bands/notes/add", { bandId, songId: hidden, body: "Note on the hidden row", noteId: "note_hidden_row_01" });
@@ -408,6 +516,7 @@ try {
   await importKeepsBothRows(shared.terry);
   await gigPlaysSurvivor(shared.terry);
   await phonePicksUpCollapsedPack(shared.terry);
+  await packRevMonotonic(shared.terry);
   await notesFollowSurvivor(shared.terry);
 } finally {
   await api.worker.dispose();

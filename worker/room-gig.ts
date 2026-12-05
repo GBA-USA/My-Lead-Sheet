@@ -35,6 +35,10 @@ type GigRow = {
   started_at: number | null;
   ended_at: number | null;
   secret_rev: number;
+  /** Last pack rev advertised for this gig. Null on a row that has not advertised one yet. */
+  pack_rev: number | null;
+  /** JSON id list that `pack_rev` was advertised for. Null until the first read records it. */
+  played_ids: string | null;
   kind: GigKind;
   start_time: string | null;
   call_time: string | null;
@@ -43,8 +47,17 @@ type GigRow = {
   notes: string | null;
 };
 
-/** The P2 columns. A band room made before them has its `gigs` table as it was, so each is added there once. */
-const GIG_COLUMNS_ADDED: Record<string, string> = { kind: "TEXT NOT NULL DEFAULT 'gig'", start_time: "TEXT", call_time: "TEXT", venue: "TEXT", address: "TEXT", notes: "TEXT" };
+/** Columns added after `gigs` first shipped. A band room made before them has its table as it was, so each is added there once. */
+const GIG_COLUMNS_ADDED: Record<string, string> = {
+  kind: "TEXT NOT NULL DEFAULT 'gig'",
+  start_time: "TEXT",
+  call_time: "TEXT",
+  venue: "TEXT",
+  address: "TEXT",
+  notes: "TEXT",
+  pack_rev: "INTEGER",
+  played_ids: "TEXT",
+};
 
 /**
  * `GigPack` from `src/gig-pack.ts` as this Room makes it. That file reaches the phone's scroll code, which the Worker
@@ -58,7 +71,8 @@ export function createGigTables(sql: SqlStorage) {
     gig_id TEXT PRIMARY KEY, setlist_id TEXT NOT NULL, name TEXT NOT NULL, date TEXT NOT NULL, song_order TEXT NOT NULL,
     lineup TEXT NOT NULL, leader TEXT NOT NULL, backup TEXT, route TEXT NOT NULL, epoch INTEGER NOT NULL, rev INTEGER NOT NULL,
     state TEXT, status TEXT NOT NULL, started_at INTEGER, ended_at INTEGER, secret_rev INTEGER NOT NULL,
-    kind TEXT NOT NULL DEFAULT 'gig', start_time TEXT, call_time TEXT, venue TEXT, address TEXT, notes TEXT
+    kind TEXT NOT NULL DEFAULT 'gig', start_time TEXT, call_time TEXT, venue TEXT, address TEXT, notes TEXT,
+    pack_rev INTEGER, played_ids TEXT
   )`);
   addColumns(sql, "gigs", GIG_COLUMNS_ADDED);
   sql.exec(`CREATE TABLE IF NOT EXISTS pack_receipts (gig_id TEXT NOT NULL, user_id TEXT NOT NULL, pack_rev INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gig_id, user_id))`);
@@ -132,13 +146,27 @@ const planOf = (row: GigRow, bandId: string): GigPlan => ({
 });
 
 /**
- * The songs a phone should play, and the pack rev it should hold. When collapse drops a hidden id, the rev is one
- * higher than the stored gig rev. The gig row is not written: the same collapse derives the same rev every time.
+ * The songs a phone should play, and the pack rev it should hold. The row stores that rev (`pack_rev`) and the played
+ * ids it was for (`played_ids`). A read whose played ids differ records the next rev, so the number only moves up.
+ * Collapse starting and collapse ending advance it here. A set change stores the new played ids and advances the rev
+ * in that write, so the read that answers does not advance it again. A lineup change and a new secret advance it in
+ * the write that raises `rev`. The first read of a row records the rev it already has. That rev was for the stored
+ * order, so a different played list moves the record up by one. Later reads never recompute it from `rev`.
  */
 function played(sql: SqlStorage, row: GigRow): { songIds: string[]; packRev: number } {
-  const stored = songsOf(row);
-  const songIds = collapsedSongIds(sql, stored);
-  return { songIds, packRev: row.rev + (JSON.stringify(songIds) === JSON.stringify(stored) ? 0 : 1) };
+  const songIds = collapsedSongIds(sql, songsOf(row));
+  const fingerprint = JSON.stringify(songIds);
+  if (row.played_ids === fingerprint && row.pack_rev != null) return { songIds, packRev: row.pack_rev };
+  let packRev = row.pack_rev ?? row.rev;
+  if (row.played_ids == null) {
+    if (fingerprint !== row.song_order) packRev += 1;
+  } else {
+    packRev += 1;
+  }
+  sql.exec(`UPDATE gigs SET pack_rev = ?, played_ids = ? WHERE gig_id = ?`, packRev, fingerprint, row.gig_id);
+  row.pack_rev = packRev;
+  row.played_ids = fingerprint;
+  return { songIds, packRev };
 }
 
 function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
@@ -191,7 +219,7 @@ function save(band: RoomStore, row: GigRow, changes: Changes): GigView {
   const route = changes.route ?? row.route;
   if (!lineupChanged && leader === row.leader && backup === row.backup && route === row.route) return viewOf(band, row);
   band.sql.exec(
-    `UPDATE gigs SET lineup = ?, leader = ?, backup = ?, route = ?, rev = rev + 1, secret_rev = secret_rev + ? WHERE gig_id = ?`,
+    `UPDATE gigs SET lineup = ?, leader = ?, backup = ?, route = ?, rev = rev + 1, secret_rev = secret_rev + ?, pack_rev = COALESCE(pack_rev, rev) + 1 WHERE gig_id = ?`,
     JSON.stringify(lineup),
     leader,
     backup,
@@ -300,14 +328,21 @@ export const gigRoom = {
   /**
    * An admin sets a planned gig's own songs and their order. The setlist it came from stays as it was. A live gig's set
    * is locked until phones can follow a change on stage (C21). The same order again changes nothing, so a retry after a
-   * lost reply raises the pack rev once. The secret stays, since the lineup did not change.
+   * lost reply raises the pack rev once. The new played ids are stored with that rev, so the read that answers does not
+   * raise it again. The secret stays, since the lineup did not change.
    */
   setSongs(band: RoomStore, userId: string, gigId: string, songIds: string[]): GigView {
     const row = changeable(band, userId, gigId, "songs");
     if (row.status === "live") throw refused("set-locked");
     bandSongsOnly(band.sql, songIds);
     if (JSON.stringify(songIds) === JSON.stringify(songsOf(row))) return viewOf(band, row);
-    band.sql.exec(`UPDATE gigs SET song_order = ?, rev = rev + 1 WHERE gig_id = ?`, JSON.stringify(songIds), gigId);
+    const playedIds = JSON.stringify(collapsedSongIds(band.sql, songIds));
+    band.sql.exec(
+      `UPDATE gigs SET song_order = ?, rev = rev + 1, pack_rev = COALESCE(pack_rev, rev) + 1, played_ids = ? WHERE gig_id = ?`,
+      JSON.stringify(songIds),
+      playedIds,
+      gigId,
+    );
     return viewOf(band, gigRow(band.sql, gigId));
   },
 

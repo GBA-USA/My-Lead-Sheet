@@ -13,9 +13,11 @@ import {
   type SetlistSort,
   type SongContent,
   type SongSort,
+  songFromSent,
   type WireBandSong,
 } from "./band-library-model";
 import type { BandView } from "./bands-model";
+import { chartAlreadyShared } from "./chart-key";
 import { newMsgId } from "./chat-model";
 import { songToChordPro } from "./chordpro";
 import { matchingSongs } from "./search";
@@ -310,7 +312,7 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
       </li>
     );
     const unsendable = (song: Song | undefined) => song?.copy?.canSendOn === false;
-    const heldByMe = new Set(library.songs.filter((item) => item.sharedBy === me && item.localId !== null).map((item) => item.localId));
+    const sharedByMe = library.songs.filter((item) => item.sharedBy === me).map((item) => ({ sharedBy: item.sharedBy, song: songFromSent(item.song) }));
     const found = matchingSongs(myLibrary.songs, query);
     return (
       <div className="account-form band-library-pick">
@@ -324,7 +326,7 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
                   <>
                     {song.title}
                     <small>{unsendable(song) ? "Shared with you privately" : song.artist}</small>
-                    {heldByMe.has(song.id) ? <small>Already in the band</small> : null}
+                    {chartAlreadyShared(song, sharedByMe, me) ? <small>Already in the band</small> : null}
                   </>,
                   unsendable(song),
                   { kind: "song", song },

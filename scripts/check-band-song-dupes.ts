@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import type { BandLibrary, BandSetlist } from "../src/band-library-model.ts";
+import type { SongContent } from "../src/chordpro.ts";
+import { chartAlreadyShared } from "../src/chart-key.ts";
 import { startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { downloadBandFile, importBandFile } from "./band-move.ts";
 import { openSite } from "./chrome.ts";
 import { appShareBody, chartText, reproBandDupes } from "./repro-band-dupes.ts";
 
@@ -156,6 +159,200 @@ async function uiChecks(site: Awaited<ReturnType<typeof openSite>>, origin: stri
     assert.deepEqual(fit.consoleErrors, [], `${size.name} has no console errors (${fit.consoleErrors.join("; ")})`);
     pass(`${size.name} ${size.width}x${size.height}: one song, already-in-band notice, no overflow, no console errors`);
   }
+
+  const bandId = await site.evaluate<string>(`location.hash.match(/#\\/band\\/([^/?]+)/)?.[1] ?? ""`);
+  assert.ok(bandId, "the band page names its band");
+  const copied = await site.evaluate<boolean>(`(() => {
+    const key = "leadSheetsLibraryV2";
+    const raw = JSON.parse(localStorage.getItem(key) ?? "null");
+    const fire = raw?.songs?.find((song) => song.title === "Fire Away" || (typeof song.chordpro === "string" && song.chordpro.includes("{title: Fire Away}")));
+    if (!fire) return false;
+    const id = (raw.lastSongId ?? 0) + 1;
+    raw.songs.push(fire.chordpro ? { id, chordpro: fire.chordpro.replace("{title: Fire Away}", "{title: Public Copy}") } : { ...fire, id, title: "Public Copy" });
+    raw.lastSongId = id;
+    localStorage.setItem(key, JSON.stringify(raw));
+    return true;
+  })()`);
+  assert.equal(copied, true, "a second local song with Fire Away's chart is on this phone");
+  await site.send("Page.navigate", { url: `${origin}/#/band/${bandId}?s=songs` });
+  await view("band");
+  await app.click("+ Add songs");
+  await app.type("Find a song", "Public Copy");
+  const copyRow = await site.evaluate<{ text: string; disabled: boolean }>(
+    `(() => { const button = [...document.querySelectorAll(".band-library-pick-row")].find((item) => item.firstChild?.textContent === "Public Copy"); return { text: button?.textContent ?? "", disabled: !!button?.disabled }; })()`,
+  );
+  assert.match(copyRow.text, /Already in the band/, "a public copy of a chart already shared as Private is marked already in the band");
+  assert.equal(copyRow.disabled, false, "the hint does not disable that row");
+  pass("the picker marks a local song when its chart matches a row this member shared");
+
+  const made = await site.evaluate<{ survivor: string; hidden: string }>(`(async () => {
+    const bandId = ${JSON.stringify(bandId)};
+    const post = async (path, body) => {
+      const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: JSON.stringify(body) });
+      const reply = await response.json();
+      if (response.status !== 200) throw new Error(path + " " + response.status + " " + JSON.stringify(reply));
+      return reply;
+    };
+    const lib = await post("/api/bands/library", { bandId });
+    const fire = lib.songs.find((item) => (item.song.chordpro ?? "").includes("{title: Fire Away}"));
+    const shared = await post("/api/bands/library/share-song", { bandId, song: { chordpro: "{title: Other Chart}\\n{artist: Sam Rivera}\\n[D]a different line" }, choice: "public", localId: null, shareId: "share_hidden_card" });
+    await post("/api/bands/library/edit-song", { bandId, songId: shared.songId, base: shared.rev, song: { chordpro: fire.song.chordpro } });
+    const after = await post("/api/bands/library", { bandId });
+    const hidden = after.aliases?.[shared.songId] ? shared.songId : fire.songId;
+    const survivor = after.aliases[hidden];
+    await post("/api/bands/notes/add", { bandId, songId: hidden, body: "Note on the hidden row", noteId: "note_hidden_card" });
+    return { survivor, hidden };
+  })()`);
+  await site.send("Page.navigate", { url: `${origin}/#/band/${bandId}?s=chat` });
+  await view("band");
+  const survivorJs = JSON.stringify(made.survivor);
+  await app.until(
+    `(() => { const card = document.querySelector(".chat-band-song"); return !!card && card.tagName === "A" && !card.textContent.includes("No longer in this band") && (card.getAttribute("href") ?? "").includes(${survivorJs}); })()`,
+    "the collapsed card opens the survivor",
+  );
+  const aliasOf = await site.evaluate<string | null>(`new Promise((done) => {
+    const open = indexedDB.open("mls-phone");
+    open.onerror = () => done(null);
+    open.onsuccess = () => {
+      const req = open.result.transaction("bandSongs").objectStore("bandSongs").get(${JSON.stringify(`${bandId}/${made.hidden}`)});
+      req.onsuccess = () => done(req.result ? req.result.aliasOf ?? "" : null);
+    };
+  })`);
+  assert.equal(aliasOf, made.survivor, "the phone keeps the collapsed id as the survivor");
+  await site.evaluate(`document.querySelector(".chat-band-song").click()`);
+  await app.until(`document.body.textContent.includes("Note on the hidden row")`, "the survivor shows the hidden row's note");
+  pass("a chat card for a collapsed id opens the survivor and shows that row's note");
+}
+
+/** A one-line chart. Title is not part of the print, so a second title with this body is the same chart. */
+const localChart = (title: string, lyric: string): SongContent => ({
+  title,
+  artist: "Sam Rivera",
+  keyLabel: "C major",
+  keyRoot: "C",
+  keyMode: "major",
+  keyNote: "",
+  tempo: null,
+  tempoNote: "",
+  timeSignature: "",
+  officialRuntimeSec: null,
+  feel: "",
+  sourceNote: "",
+  atAGlance: "",
+  howToPlay: "",
+  practiceTip: "",
+  body: [{ heading: "Verse 1", lines: [{ chords: "G", lyrics: lyric }] }],
+});
+
+function sameChartHint() {
+  const shared = localChart("Private chart", "the line the band already has");
+  const copy = localChart("Public copy", "the line the band already has");
+  const other = localChart("Different chart", "a different line");
+  const mine = [{ sharedBy: "sam", song: shared }];
+  assert.equal(chartAlreadyShared(copy, mine, "sam"), true, "a public copy of a chart this member shared as Private matches");
+  assert.equal(chartAlreadyShared(other, mine, "sam"), false, "a different chart does not match");
+  assert.equal(chartAlreadyShared(copy, mine, "lee"), false, "another member's row does not mark this member's song");
+  pass("a local song is marked already in the band when its chart matches a row this member shared");
+}
+
+/** Two stored rows with one chart. The library view collapses them; the file still has both. */
+async function collapsedPair(terry: Player) {
+  const bandId = (await terry.call("/api/bands/create", { name: "Same Chart" })).body.bandId as string;
+  const alphaSong = chartText("Same Chart", "Terry Bass", "One chart, shared twice in the file");
+  const betaSong = chartText("Other Chart", "Terry Bass", "Other chart, edited onto the first");
+  const share = async (chordpro: string) => {
+    const reply = await terry.call("/api/bands/library/share-song", appShareBody(bandId, chordpro, "public", 4));
+    assert.equal(reply.status, 200, `share (${JSON.stringify(reply.body)})`);
+    return reply.body as { songId: string; sharedAt: number; rev: number };
+  };
+  const alpha = await share(alphaSong);
+  const beta = await share(betaSong);
+  const edited = await terry.call("/api/bands/library/edit-song", { bandId, songId: beta.songId, base: beta.rev, song: { chordpro: alphaSong } });
+  assert.equal(edited.status, 200, "the second row is edited onto the first chart");
+  const survivor = [alpha, beta].sort(older)[0].songId;
+  const hidden = survivor === alpha.songId ? beta.songId : alpha.songId;
+  return { terry, bandId, survivor, hidden, alphaSong };
+}
+
+async function importKeepsBothRows(terry: Player) {
+  const { bandId } = await collapsedPair(terry);
+  const admin = { base: terry.base, origin: TEST_ORIGIN, cookie: terry.cookie };
+  const file = await downloadBandFile(admin, bandId);
+  assert.equal(file.status, 200, "the band file downloads");
+  assert.equal(file.body.songs.length, 2, "the file still holds both rows");
+  const dest = (await terry.call("/api/bands/create", { name: "Imported Charts" })).body.bandId as string;
+  const first = await importBandFile(admin, dest, JSON.stringify(file.body));
+  assert.deepEqual(first.body.songs, { added: 2, skipped: 0 }, "the first import adds both rows");
+  const stored = await downloadBandFile(admin, dest);
+  assert.equal(stored.body.songs.length, 2, "both rows are stored, not dropped by the print match");
+  assert.equal((await library(terry, dest)).songs.length, 1, "the library view still shows the one chart");
+  const second = await importBandFile(admin, dest, JSON.stringify(file.body));
+  assert.deepEqual(second.body.songs, { added: 0, skipped: 2 }, "the second import skips both rows by sent id");
+  assert.equal((await downloadBandFile(admin, dest)).body.songs.length, 2, "the second import did not add a row");
+  pass("import keeps a second same-chart row, and a second import skips it");
+}
+
+type GigView = { packRev: number; songIds: string[]; songCount: number };
+
+async function gigPlaysSurvivor(terry: Player) {
+  const bandId = (await terry.call("/api/bands/create", { name: "Gig Charts" })).body.bandId as string;
+  const alphaSong = chartText("Gig Alpha", "Terry Bass", "Alpha stays");
+  const betaSong = chartText("Gig Beta", "Terry Bass", "Beta is edited onto alpha");
+  const gammaSong = chartText("Gig Gamma", "Terry Bass", "Gamma stays its own chart");
+  const share = async (chordpro: string) => {
+    const reply = await terry.call("/api/bands/library/share-song", appShareBody(bandId, chordpro, "public", 5));
+    assert.equal(reply.status, 200, `share (${JSON.stringify(reply.body)})`);
+    return reply.body as { songId: string; sharedAt: number; rev: number };
+  };
+  const alpha = await share(alphaSong);
+  const beta = await share(betaSong);
+  const gamma = await share(gammaSong);
+  const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Tonight", songIds: [beta.songId, gamma.songId, alpha.songId], tags: [], choice: "public", localId: null });
+  const setlistId = (setlist.body as BandSetlist).setlistId;
+  const plan = (name: string) => terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: "2026-12-05" });
+  const open = (gigId: string) => terry.call("/api/bands/gig/open", { bandId, gigId });
+  const early = await plan("Early gig");
+  assert.equal(early.status, 200, `the gig is planned before the charts match (${JSON.stringify(early.body)})`);
+  const earlyId = (early.body.gig as { gigId: string }).gigId;
+  assert.deepEqual((early.body as GigView).songIds, [beta.songId, gamma.songId, alpha.songId], "the early gig starts with both chart ids");
+  const edited = await terry.call("/api/bands/library/edit-song", { bandId, songId: beta.songId, base: beta.rev, song: { chordpro: alphaSong } });
+  assert.equal(edited.status, 200, "beta's chart becomes alpha's");
+  const survivor = [alpha, beta].sort(older)[0].songId;
+  const hidden = survivor === alpha.songId ? beta.songId : alpha.songId;
+  const shown = [survivor, gamma.songId];
+  const opened = await open(earlyId);
+  const earlyView = opened.body as GigView;
+  assert.deepEqual([earlyView.songIds, earlyView.songCount, earlyView.packRev], [shown, 2, 1], "opening the early gig shows the survivor once and does not rewrite the gig");
+  const pack = await terry.call("/api/bands/gig/pack", { bandId, gigId: earlyId });
+  const packed = (pack.body.songs as { songId: string }[]).map((item) => item.songId);
+  assert.deepEqual(packed, shown, "the pack plays the survivor once, not the hidden id");
+  assert.equal((await open(earlyId)).body.packRev, 1, "reading the pack did not rewrite the gig");
+  const later = await plan("Later gig");
+  const laterView = later.body as GigView;
+  const laterId = (later.body.gig as { gigId: string }).gigId;
+  assert.deepEqual([laterView.songIds, laterView.songCount], [shown, 2], "a gig planned after the charts match starts on the survivor");
+  const saved = await terry.call("/api/bands/gig/songs", { bandId, gigId: laterId, songIds: laterView.songIds });
+  assert.equal((saved.body as GigView).packRev, 1, "the planned order was already the collapsed one, so saving it changes nothing");
+  assert.equal(shown.includes(hidden), false, "the hidden id is not played");
+  pass("planning a gig, opening one, and packing one play the survivor once");
+}
+
+async function notesFollowSurvivor(terry: Player) {
+  const { bandId, survivor, hidden } = await collapsedPair(terry);
+  const added = await terry.call("/api/bands/notes/add", { bandId, songId: hidden, body: "Note on the hidden row", noteId: "note_hidden_row_01" });
+  assert.equal(added.status, 200, `the note is stored on the hidden row (${JSON.stringify(added.body)})`);
+  assert.equal((added.body as { songId: string }).songId, hidden, "the note row still names the hidden song");
+  const onSurvivor = await terry.call("/api/bands/notes/list", { bandId, songId: survivor });
+  const notes = onSurvivor.body.notes as { songId: string; body: string }[];
+  assert.deepEqual(
+    notes.map((note) => note.body),
+    ["Note on the hidden row"],
+    "the survivor's notes include the hidden row's note",
+  );
+  assert.equal(notes[0].songId, hidden, "listing the survivor does not rewrite the note onto it");
+  const lib = await library(terry, bandId);
+  assert.equal(lib.aliases?.[hidden], survivor, "the library names the survivor for the collapsed id");
+  pass("a collapsed id resolves to the survivor, and that row's notes show on the survivor");
 }
 
 const api = await startApi({ PASSWORD_PEPPER });
@@ -165,6 +362,10 @@ try {
   await perSharer(api.base, TEST_ORIGIN, shared);
   await collapseExisting(shared.terry);
   await retrySameShareId(shared.terry, shared.bandId);
+  sameChartHint();
+  await importKeepsBothRows(shared.terry);
+  await gigPlaysSurvivor(shared.terry);
+  await notesFollowSurvivor(shared.terry);
 } finally {
   await api.worker.dispose();
 }

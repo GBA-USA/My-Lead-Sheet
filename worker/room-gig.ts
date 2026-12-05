@@ -8,7 +8,7 @@ import { deliver } from "./directory-inbox";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { addColumns, chatRoom, type Posted } from "./room-chat";
 import { firstName, guestGigsOf, guestOpens, liveGuestGigs, type GuestOpens } from "./room-guest";
-import { bandSongsOnly, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
+import { bandSongsOnly, collapsedSongIds, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, type RoomStore } from "./room-members";
 import { hmacKey } from "./session";
 
@@ -138,7 +138,8 @@ function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
     .toArray()
     .filter((receipt) => lineup.includes(receipt.user_id))
     .map((receipt): PackReceipt => ({ userId: receipt.user_id, packRev: receipt.pack_rev, at: receipt.at }));
-  const songIds = songsOf(row);
+  // Read-only: a gig stored with a hidden duplicate id shows the survivor once, and this does not write the gig or the song rows.
+  const songIds = collapsedSongIds(sql, songsOf(row));
   return { gig: planOf(row, bandId), packRev: row.rev, receipts, songIds, songCount: songIds.length };
 }
 
@@ -204,9 +205,10 @@ export type GigFields = { gigId: string; setlistId: string; name: string; date: 
 export const gigRoom = {
   /**
    * An admin plans a gig from a band setlist. The setlist's order is copied now, so every pack has the same songs in the
-   * same order however the setlist changes later. The card goes into the band chat in the same step, its words the gig's
-   * name and `gigLine`. The same `gigId` again returns the gig already made, so a retry after a lost reply makes no
-   * second gig or card.
+   * same order however the setlist changes later. Ids go through the library's collapse first, so a hidden duplicate
+   * is not copied into the new gig. The card goes into the band chat in the same step, its words the gig's name and
+   * `gigLine`. The same `gigId` again returns the gig already made, so a retry after a lost reply makes no second gig
+   * or card.
    */
   plan(band: RoomStore, planner: Person, fields: GigFields, now: number): { view: GigView; posted: Posted } {
     const { me } = inRoom(band.sql, planner.userId);
@@ -220,6 +222,7 @@ export const gigRoom = {
     const leader = fields.leader ?? planner.userId;
     const lineup = checkedLineup(band.sql, fields.lineup ?? [...activeIds(band.sql)], leader);
     const backup = checkedBackup(fields.backup, lineup, leader);
+    const songIds = collapsedSongIds(band.sql, JSON.parse(setlist.song_ids) as string[]);
     band.sql.exec(
       `INSERT INTO gigs (gig_id, setlist_id, name, date, song_order, lineup, leader, backup, route, epoch, rev, state, status, started_at, ended_at, secret_rev,
          kind, start_time, call_time, venue, address, notes)
@@ -228,7 +231,7 @@ export const gigRoom = {
       fields.setlistId,
       fields.name,
       fields.date,
-      setlist.song_ids,
+      JSON.stringify(songIds),
       JSON.stringify(lineup),
       leader,
       backup,
@@ -311,7 +314,7 @@ export const gigRoom = {
     const guest = me.role === "guest" ? me.pass : null;
     const playing = lineupOf(row).includes(userId);
     if (!playing && !guest && me.role !== "admin") throw refused("not-on-lineup");
-    const songs = songsOf(row).flatMap((songId): PackSong[] => {
+    const songs = collapsedSongIds(band.sql, songsOf(row)).flatMap((songId): PackSong[] => {
       const song = band.sql.exec<{ song: string }>(`SELECT song FROM band_songs WHERE song_id = ?`, songId).toArray()[0];
       return song ? [{ songId, song: storedSong(song.song), bandTiming: null }] : [];
     });

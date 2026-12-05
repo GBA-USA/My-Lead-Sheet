@@ -41,8 +41,8 @@ type Shared = { sharedBy: string; sharedByName: string; sharedAt: number; update
 export type BandSong = Shared & { songId: string; song: SongContent };
 export type WireBandSong = Shared & { songId: string; song: WireSong; alreadyInBand?: boolean };
 export type BandSetlist = Shared & { setlistId: string; name: string; songIds: string[]; tags: string[] };
-export type BandLibrary = { songs: BandSong[]; setlists: BandSetlist[] };
-export type WireBandLibrary = { songs: WireBandSong[]; setlists: BandSetlist[] };
+export type BandLibrary = { songs: BandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
+export type WireBandLibrary = { songs: WireBandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 
 export type CopiedSong = { song: SongContent; copy: { id: string; canSendOn: boolean } };
 

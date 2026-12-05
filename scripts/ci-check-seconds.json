@@ -52,6 +52,7 @@
 "check:ux-theme-tokens": 19,
 "check:learned": 18,
 "check:band-library": 17,
+"check:band-song-dupes": 17,
 "check:auth": 16,
 "check:headers": 14,
 "check:band-status": 14,

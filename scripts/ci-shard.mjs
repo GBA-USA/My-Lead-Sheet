@@ -22,7 +22,7 @@ export const SECONDS = {
   "check:ux-plan-gig-route": 25, "check:fanout": 25, "check:library-consistency": 25, "check:search": 25,
   "check:ux-chat-rooms": 23, "check:chordpro-phone": 22, "check:phone-layout": 22, "check:view-pill": 22,
   "check:gig-songs": 21, "check:spike-links": 20, "check:friends": 20, "check:chat-songs": 20, "check:gig-plan": 20,
-  "check:ux-theme-tokens": 19, "check:learned": 18, "check:band-library": 17, "check:auth": 16, "check:headers": 14,
+  "check:ux-theme-tokens": 19, "check:learned": 18, "check:band-library": 17, "check:band-song-dupes": 17, "check:auth": 16, "check:headers": 14,
   "check:band-status": 14, "check:song-start": 14, "check:list-rows": 14, "check:send-song": 14,
   "check:ux-preview-entry": 13, "check:band-move": 13, "check:band-settings": 13, "check:ux-passkey-msg-fix": 12,
   "check:chords": 12, "check:time": 12, "check:chordpro-worker": 11, "check:codes": 11, "check:bar": 11,

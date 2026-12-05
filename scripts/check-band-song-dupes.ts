@@ -181,9 +181,9 @@ async function uiChecks(site: Awaited<ReturnType<typeof openSite>>, origin: stri
   const copyRow = await site.evaluate<{ text: string; disabled: boolean }>(
     `(() => { const button = [...document.querySelectorAll(".band-library-pick-row")].find((item) => item.firstChild?.textContent === "Public Copy"); return { text: button?.textContent ?? "", disabled: !!button?.disabled }; })()`,
   );
-  assert.match(copyRow.text, /Already in the band/, "a public copy of a chart already shared as Private is marked already in the band");
-  assert.equal(copyRow.disabled, false, "the hint does not disable that row");
-  pass("the picker marks a local song when its chart matches a row this member shared");
+  assert.doesNotMatch(copyRow.text, /Already in the band/, "a different title is not marked already in the band");
+  assert.equal(copyRow.disabled, false, "the row stays enabled");
+  pass("the picker leaves a different title unmarked");
 
   const made = await site.evaluate<{ survivor: string; hidden: string }>(`(async () => {
     const bandId = ${JSON.stringify(bandId)};
@@ -246,13 +246,18 @@ const localChart = (title: string, lyric: string): SongContent => ({
 
 function sameChartHint() {
   const shared = localChart("Private chart", "the line the band already has");
-  const copy = localChart("Public copy", "the line the band already has");
-  const other = localChart("Different chart", "a different line");
+  const copy = localChart("Private chart", "the line the band already has");
+  const renamed = localChart("Other title", "the line the band already has");
+  const other = localChart("Private chart", "a different line");
+  const blank = { ...localChart("Private chart", "the line the band already has"), body: [] };
   const mine = [{ sharedBy: "sam", song: shared }];
-  assert.equal(chartAlreadyShared(copy, mine, "sam"), true, "a public copy of a chart this member shared as Private matches");
+  assert.equal(chartAlreadyShared(copy, mine, "sam"), true, "the same title and the same chart match");
+  assert.equal(chartAlreadyShared(renamed, mine, "sam"), false, "a different title is not already in the band");
   assert.equal(chartAlreadyShared(other, mine, "sam"), false, "a different chart does not match");
+  assert.equal(chartAlreadyShared(blank, mine, "sam"), false, "a blank chart is not already in the band");
+  assert.equal(chartAlreadyShared(blank, [{ sharedBy: "sam", song: blank }], "sam"), false, "two blank charts are not the same song");
   assert.equal(chartAlreadyShared(copy, mine, "lee"), false, "another member's row does not mark this member's song");
-  pass("a local song is marked already in the band when its chart matches a row this member shared");
+  pass("a local song is marked already in the band only when its title and non-empty chart match");
 }
 
 /** Two stored rows with one chart. The library view collapses them; the file still has both. */
@@ -322,11 +327,11 @@ async function gigPlaysSurvivor(terry: Player) {
   const shown = [survivor, gamma.songId];
   const opened = await open(earlyId);
   const earlyView = opened.body as GigView;
-  assert.deepEqual([earlyView.songIds, earlyView.songCount, earlyView.packRev], [shown, 2, 1], "opening the early gig shows the survivor once and does not rewrite the gig");
+  assert.deepEqual([earlyView.songIds, earlyView.songCount, earlyView.packRev], [shown, 2, 2], "opening the early gig shows the survivor once at a new pack rev");
   const pack = await terry.call("/api/bands/gig/pack", { bandId, gigId: earlyId });
   const packed = (pack.body.songs as { songId: string }[]).map((item) => item.songId);
   assert.deepEqual(packed, shown, "the pack plays the survivor once, not the hidden id");
-  assert.equal((await open(earlyId)).body.packRev, 1, "reading the pack did not rewrite the gig");
+  assert.equal((await open(earlyId)).body.packRev, 2, "reading the pack keeps the derived rev");
   const later = await plan("Later gig");
   const laterView = later.body as GigView;
   const laterId = (later.body.gig as { gigId: string }).gigId;
@@ -335,6 +340,43 @@ async function gigPlaysSurvivor(terry: Player) {
   assert.equal((saved.body as GigView).packRev, 1, "the planned order was already the collapsed one, so saving it changes nothing");
   assert.equal(shown.includes(hidden), false, "the hidden id is not played");
   pass("planning a gig, opening one, and packing one play the survivor once");
+}
+
+/** The band page skips a pack it already holds at this rev (src/bands.tsx). */
+const phoneSkipsPack = (heldRev: number, viewRev: number) => heldRev >= viewRev;
+
+async function phonePicksUpCollapsedPack(terry: Player) {
+  const bandId = (await terry.call("/api/bands/create", { name: "Pack Charts" })).body.bandId as string;
+  const alphaSong = chartText("Pack Alpha", "Terry Bass", "Alpha stays on the pack");
+  const betaSong = chartText("Pack Beta", "Terry Bass", "Beta is edited onto alpha");
+  const share = async (chordpro: string) => {
+    const reply = await terry.call("/api/bands/library/share-song", appShareBody(bandId, chordpro, "public", 6));
+    assert.equal(reply.status, 200, `share (${JSON.stringify(reply.body)})`);
+    return reply.body as { songId: string; sharedAt: number; rev: number };
+  };
+  const alpha = await share(alphaSong);
+  const beta = await share(betaSong);
+  const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Pack set", songIds: [beta.songId, alpha.songId], tags: [], choice: "public", localId: null });
+  const setlistId = (setlist.body as BandSetlist).setlistId;
+  const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Saturday", date: "2026-12-05" });
+  assert.equal(planned.status, 200, `the gig is planned (${JSON.stringify(planned.body)})`);
+  const gigId = (planned.body.gig as { gigId: string }).gigId;
+  const held = await terry.call("/api/bands/gig/pack", { bandId, gigId });
+  const heldIds = (held.body.songs as { songId: string }[]).map((item) => item.songId);
+  assert.deepEqual(heldIds, [beta.songId, alpha.songId], "the phone's pack has both ids");
+  assert.equal(held.body.packRev, 1, "that pack is rev 1");
+  const edited = await terry.call("/api/bands/library/edit-song", { bandId, songId: beta.songId, base: beta.rev, song: { chordpro: alphaSong } });
+  assert.equal(edited.status, 200, "beta's chart becomes alpha's");
+  const survivor = [alpha, beta].sort(older)[0].songId;
+  const view = (await terry.call("/api/bands/gig/open", { bandId, gigId })).body as GigView;
+  assert.deepEqual(view.songIds, [survivor], "the gig now shows the survivor only");
+  assert.equal(phoneSkipsPack(held.body.packRev as number, view.packRev), false, "the band page does not keep the pack at the old rev");
+  const fresh = await terry.call("/api/bands/gig/pack", { bandId, gigId });
+  assert.deepEqual((fresh.body.songs as { songId: string }[]).map((item) => item.songId), [survivor], "the new pack plays the survivor only");
+  assert.equal(fresh.body.packRev, view.packRev, "the new pack carries the rev the page asked for");
+  assert.equal(phoneSkipsPack(fresh.body.packRev as number, view.packRev), true, "once that pack is held, the page stops fetching");
+  assert.equal((await terry.call("/api/bands/gig/open", { bandId, gigId })).body.packRev, view.packRev, "opening again keeps the same derived rev");
+  pass("a phone holding the old pack picks up the survivor-only pack");
 }
 
 async function notesFollowSurvivor(terry: Player) {
@@ -365,6 +407,7 @@ try {
   sameChartHint();
   await importKeepsBothRows(shared.terry);
   await gigPlaysSurvivor(shared.terry);
+  await phonePicksUpCollapsedPack(shared.terry);
   await notesFollowSurvivor(shared.terry);
 } finally {
   await api.worker.dispose();

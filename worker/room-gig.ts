@@ -131,6 +131,16 @@ const planOf = (row: GigRow, bandId: string): GigPlan => ({
   notes: row.notes ?? null,
 });
 
+/**
+ * The songs a phone should play, and the pack rev it should hold. When collapse drops a hidden id, the rev is one
+ * higher than the stored gig rev. The gig row is not written: the same collapse derives the same rev every time.
+ */
+function played(sql: SqlStorage, row: GigRow): { songIds: string[]; packRev: number } {
+  const stored = songsOf(row);
+  const songIds = collapsedSongIds(sql, stored);
+  return { songIds, packRev: row.rev + (JSON.stringify(songIds) === JSON.stringify(stored) ? 0 : 1) };
+}
+
 function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
   const lineup = lineupOf(row);
   const receipts = sql
@@ -138,9 +148,8 @@ function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
     .toArray()
     .filter((receipt) => lineup.includes(receipt.user_id))
     .map((receipt): PackReceipt => ({ userId: receipt.user_id, packRev: receipt.pack_rev, at: receipt.at }));
-  // Read-only: a gig stored with a hidden duplicate id shows the survivor once, and this does not write the gig or the song rows.
-  const songIds = collapsedSongIds(sql, songsOf(row));
-  return { gig: planOf(row, bandId), packRev: row.rev, receipts, songIds, songCount: songIds.length };
+  const { songIds, packRev } = played(sql, row);
+  return { gig: planOf(row, bandId), packRev, receipts, songIds, songCount: songIds.length };
 }
 
 /** A lineup of active members, each once. The leader must be on it. */
@@ -314,7 +323,8 @@ export const gigRoom = {
     const guest = me.role === "guest" ? me.pass : null;
     const playing = lineupOf(row).includes(userId);
     if (!playing && !guest && me.role !== "admin") throw refused("not-on-lineup");
-    const songs = collapsedSongIds(band.sql, songsOf(row)).flatMap((songId): PackSong[] => {
+    const { songIds, packRev } = played(band.sql, row);
+    const songs = songIds.flatMap((songId): PackSong[] => {
       const song = band.sql.exec<{ song: string }>(`SELECT song FROM band_songs WHERE song_id = ?`, songId).toArray()[0];
       return song ? [{ songId, song: storedSong(song.song), bandTiming: null }] : [];
     });
@@ -324,12 +334,12 @@ export const gigRoom = {
          ON CONFLICT (gig_id, user_id) DO UPDATE SET pack_rev = excluded.pack_rev, at = excluded.at WHERE excluded.pack_rev > pack_receipts.pack_rev`,
         gigId,
         userId,
-        row.rev,
+        packRev,
         now,
       );
     }
     const secret = playing || guest ? await gigSecret(sessionSecret, band.bandId, gigId, row.secret_rev) : null;
-    return { gig: planOf(row, band.bandId), songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev: row.rev, expiresAt: guest?.expires_at ?? null };
+    return { gig: planOf(row, band.bandId), songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
   },
 
   /** A gig link opens the gig for its lineup and the band's admins. Anyone else hears only that it is for the lineup. */
@@ -357,7 +367,7 @@ export const gigRoom = {
     const lead = leadingNow(row);
     const to = new Set(admins.map((admin) => admin.user_id));
     if (active.has(lead)) to.add(lead);
-    return { lineup: lineupOf(row).filter((id) => active.has(id)), packRev: row.rev, receipts, to };
+    return { lineup: lineupOf(row).filter((id) => active.has(id)), packRev: played(band.sql, row).packRev, receipts, to };
   },
 
   /** The leader, the backup or an admin ends the gig for everyone. Ending it again changes nothing and answers the same. */

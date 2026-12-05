@@ -13,8 +13,12 @@ export function chartStamp(song: SongContent): string {
   return JSON.stringify(shown);
 }
 
-/** True when `song` is the same chart as a row `me` already shared into the band. */
+/**
+ * True when `song` would collapse into a row `me` already shared: the chart shows something, and the title matches.
+ * A blank chart and a different title are new rows on the server, so the picker does not mark them.
+ */
 export function chartAlreadyShared(song: SongContent, shared: { sharedBy: string; song: SongContent }[], me: string): boolean {
   const stamp = chartStamp(song);
-  return shared.some((item) => item.sharedBy === me && chartStamp(item.song) === stamp);
+  if (stamp === "[]") return false;
+  return shared.some((item) => item.sharedBy === me && item.song.title === song.title && chartStamp(item.song) === stamp);
 }

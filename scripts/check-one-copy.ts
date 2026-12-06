@@ -265,6 +265,11 @@ check(
   }
 }
 
+// spike/ must not return: the parked local-network experiment was deleted
+{
+  check(!existsSync(join(root, "spike")), "spike/ experiment was removed and must not return");
+}
+
 if (failures > 0) {
   console.log(`${failures} failed`);
   process.exit(1);

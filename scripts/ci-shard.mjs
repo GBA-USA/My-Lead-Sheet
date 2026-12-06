@@ -32,7 +32,7 @@ export const SECONDS = {
   "check:ux-scroll-sync": 4, "check:api": 3, "check:bpm": 1, "check:fit": 1, "check:metronome": 1, "check:teach": 1,
   "check:scroll-sync": 1, "check:screens": 1, "check:chordpro": 1, "check:learn-local": 1, "check:music": 1,
   "check:portable": 1, "check:one-copy": 1, "check:update-now-wait": 2, "check:update-now-rule": 1, "check:bulk-import-plan": 0, "check:personal-settings": 0,
-  "check:ci-deep": 0, "check:gig": 0, "check:share-guard": 0, "check:share-rule": 0, "check:spend-guard": 0,
+  "check:ci-deep": 0, "check:gig": 0, "check:share-guard": 0, "check:share-rule": 0,
   "check:chord-grab-plan": 0, "check:legal-audit": 0, "check:scroll": 0, "check:ux-settings-only-old-build": 0,
   "check:data": 0, "check:storage": 0,
   // Added Nov 30 2026 (FIX K7, cook/p5-metronome-icon): checks the table missed, at their largest first-try time in

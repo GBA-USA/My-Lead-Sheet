@@ -51,9 +51,8 @@ A removed member's open socket closes with code 4403 and their chat calls answer
 | `GOOGLE_ISSUER` | Where Google sign-in is found by OIDC discovery, `https://accounts.google.com` in both envs. Checks and local dev point it at the mock issuer. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_REDIRECT_URI` | Google sign-in client and its callback address, `<APP_ORIGIN>/api/auth/google/callback`. While `GOOGLE_CLIENT_ID` is empty the app hides Continue with Google. |
 | `PRIVACY_CONTACT` | Contact address on the privacy page |
-| `CF_ACCOUNT_ID` | Account whose relay usage the spend guard reads |
+| `CF_ACCOUNT_ID` | Cloudflare account id |
 | `TURN_KEY_ID` | Cloudflare Realtime TURN key id |
-| `RELAY_CAP_GB` | Monthly relay cap, 50 |
 | `MY_SONGS_PER_ACCOUNT` | `1` keeps My Songs per account: a phone lists only the signed-in account's own songs, the rows its backup holds. Empty (the default) keeps My Songs per phone. |
 
 Secrets go in with `wrangler secret put NAME --env production`, never in a file: `SESSION_SECRET`, `PASSWORD_PEPPER`, `CODE_SIGNING_KEY`, `GOOGLE_CLIENT_SECRET`, `TURN_API_TOKEN`, `CF_ANALYTICS_TOKEN`.

@@ -103,7 +103,6 @@
                     "check:song-search":  "node --experimental-strip-types scripts/check-song-search.ts",
                     "check:song-start":  "node --experimental-strip-types scripts/check-song-start.ts",
                     "check:song-text-size":  "tsc -p worker && node --experimental-strip-types scripts/check-song-text-size.ts",
-                    "check:spend-guard":  "node --experimental-strip-types scripts/check-spend-guard.ts",
                     "check:sql-audit":  "tsc -p worker && node --experimental-strip-types scripts/check-sql-audit.ts",
                     "check:stage":  "node --experimental-strip-types scripts/check-stage.ts",
                     "check:stage-selectors":  "node --experimental-strip-types scripts/check-stage-selectors.ts",

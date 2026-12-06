@@ -154,7 +154,7 @@ check(
 // Orphan product files: every .ts/.tsx under src/ and worker/ (not .d.ts) must be reachable from an app entry point
 {
   const ENTRY_POINTS = ["src/main.tsx", "worker/index.ts", "src/learn-worker.ts"];
-  const ORPHAN_ALLOWLIST = ["worker/spend-guard.ts"];
+  const ORPHAN_ALLOWLIST: string[] = [];
   const productFiles = sources.filter((file) => !file.endsWith(".d.ts")).sort();
   const productSet = new Set(productFiles);
 

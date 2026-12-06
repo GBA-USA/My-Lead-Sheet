@@ -398,25 +398,6 @@ Turn Scroll with the leader back on after this drill.
 
 ---
 
-## Sync check rerun (C20, at a real gig)
-
-Not part of this rehearsal sheet's drills. At a real gig, on whatever Wi-Fi is there, run the Sync check once
-(Settings, then Sync check; the admin taps Start a 60 s run) and compare with PLAN.md 7.15. See `docs/sync-results.md`
-for how a run is filmed and read.
-
-| Route of the two phones | Screens p95 / max | Clicks p95 / max |
-|---|---|---|
-| Both on the Wi-Fi link, or the leader and a Wi-Fi link phone | 17 / 30 ms | 5 / 10 ms |
-| Both over the internet, direct | 18 / 32 ms | 8 / 18 ms |
-| Both on the server | 20 / 35 ms | 10 / 20 ms |
-| Mixed gig, any pair | The looser target of the two phones' routes. The worst pair is held to 20 / 35. | The looser of the two. Worst pair 10 / 20. |
-
-- Logged spread 5 ms or less at p95 on every route. Late changes 1% or fewer.
-- Remaining skew after estimation 2 ppm or less. Across a handoff the step on any phone stays under the route's click max.
-- Bluetooth earbuds are outside every bar; the dot nudge stays for them.
-
----
-
 ## Results
 
 Filled in at the rehearsal, not before.

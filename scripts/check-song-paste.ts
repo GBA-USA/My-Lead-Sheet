@@ -975,7 +975,7 @@ await check("R7. these cases load readPaste from src/song-paste.ts, the module t
   const editor = source("src/song-editor.tsx");
   assert.match(editor, /import \{[^}]*\breadPaste\b[^}]*\} from "\.\/song-paste"/, "the editor imports readPaste from song-paste");
   assert.match(editor, /const takePaste = \(raw: string, before: string\) => \{\s*const pasted = readPaste\(raw\);/, "takePaste reads the paste with readPaste(raw)");
-  assert.match(source("src/song-import.ts"), /const \{ facts, chart \} = readPaste\(extracted\.text\);/, "Import files reads each file with readPaste");
+  assert.match(source("src/song-import-model.ts"), /const \{ facts, chart \} = readPaste\(extracted\.text\);/, "Import files reads each file with readPaste");
   const self = source("scripts/check-song-paste.ts");
   const own = new RegExp(["function\\s+readPaste\\b", "\\breadPaste\\s*=\\s*(?:\\(|function)"].join("|"));
   assert.ok(!own.test(self), "this check defines no readPaste of its own");

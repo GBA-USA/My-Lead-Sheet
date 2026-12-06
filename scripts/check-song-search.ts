@@ -14,7 +14,7 @@ import { settle, SETTLE_CAP_MS } from "./settle.ts";
  * Song search: start a new sheet from a public song catalog, and Find chords on the web. One case per pass condition,
  * numbered by it. The cases fix this contract:
  *
- * `src/song-search.ts` is pure (no DOM), so other screens can import it:
+ * `src/song-search-model.ts` is pure (no DOM), so other screens can import it:
  * - `chartSearchUrl(title, artist)` is `https://www.google.com/search?q=` plus encodeURIComponent of
  *   `"<title>" "<artist>" chords`, leaving out a field that is blank.
  * - `catalogSearcher(deps)` gives `{ search(query, report), stop() }`. `deps` is `{ fetch, now, setTimeout,
@@ -102,7 +102,7 @@ const busy = (status: 503 | 429, retryAfter?: string) =>
 let mod: SongSearch | null = null;
 try {
   const bundle = await build({
-    entryPoints: [join(root, "src", "song-search.ts")],
+    entryPoints: [join(root, "src", "song-search-model.ts")],
     bundle: true,
     write: false,
     format: "esm",
@@ -111,11 +111,11 @@ try {
   });
   mod = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 } catch (error) {
-  console.log(`FAIL src/song-search.ts loads as a pure module: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  console.log(`FAIL src/song-search-model.ts loads as a pure module: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
   failed += 1;
 }
 const need = (): SongSearch => {
-  assert.ok(mod, "src/song-search.ts loaded");
+  assert.ok(mod, "src/song-search-model.ts loaded");
   return mod;
 };
 
@@ -208,7 +208,7 @@ await check("2a. building the chords search asks no network at all", () => {
   assert.equal(asked, 0, "fetch was never called");
 });
 
-const OWNED = ["src/song-search.ts", "src/song-search.tsx", "src/song-search.css", "src/library-lists.tsx", "src/song-editor.tsx"];
+const OWNED = ["src/song-search-model.ts", "src/song-search.tsx", "src/song-search.css", "src/library-lists.tsx", "src/song-editor.tsx"];
 await check("2b. this feature's files hold no lyrics site, no lyrics API and no network step but the catalog search", () => {
   const LYRICS_HOSTS = /genius\.com|azlyrics|musixmatch|lyrics\.ovh|lyricfind|songlyrics|lyricsfreak|metrolyrics|lyrics\.com|chartlyrics|letras\.|lyricstranslate|happi\.dev|apiseeds|lololyrics/i;
   for (const file of OWNED) {
@@ -671,7 +671,7 @@ function lookupRun(reply: (url: string) => Reply, { online = () => true, known =
   const run = harness(reply, online);
   const heard: Lookup[] = [];
   const { pasteLookup } = need() as SongSearch & LookupModule;
-  assert.equal(typeof pasteLookup, "function", "src/song-search.ts exports pasteLookup");
+  assert.equal(typeof pasteLookup, "function", "src/song-search-model.ts exports pasteLookup");
   pasteLookup(run.searcher, known, sections, (lookup) => heard.push(lookup));
   return { ...run, heard, final: () => heard[heard.length - 1] };
 }

@@ -4,7 +4,7 @@ import { signedIn, who, type Person, type Route } from "./directory-http";
 import { deliver } from "./directory-inbox";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { chatRoom, type Posted } from "./room-chat";
-import { isText, storedSong } from "./room-library";
+import { chartSongIds, isText, storedSong } from "./room-library";
 import { bandIdIn, bandRoom, inRoom, roomOf, type RoomStore } from "./room-members";
 
 type NoteRow = { note_id: string; song_id: string; author: string; author_name: string; body: string; created_at: number; deleted_at: number | null };
@@ -41,10 +41,13 @@ export const noteRoom = {
   list(band: RoomStore, userId: string, songId: string): NoteList {
     const { me } = inRoom(band.sql, userId);
     bandSongTitle(band.sql, songId);
-    const notes = band.sql
-      .exec<NoteRow>(`SELECT * FROM song_notes WHERE song_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC`, songId)
-      .toArray()
-      .map(noteOf);
+    const ids = chartSongIds(band.sql, songId);
+    const notes = (ids.length === 1
+      ? band.sql.exec<NoteRow>(`SELECT * FROM song_notes WHERE song_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, rowid DESC`, ids[0]).toArray()
+      : ids
+          .flatMap((id) => band.sql.exec<NoteRow>(`SELECT * FROM song_notes WHERE song_id = ? AND deleted_at IS NULL`, id).toArray())
+          .sort((a, b) => b.created_at - a.created_at || (a.note_id < b.note_id ? 1 : a.note_id > b.note_id ? -1 : 0))
+    ).map(noteOf);
     return { notes, canWrite: me.role === "admin" };
   },
 

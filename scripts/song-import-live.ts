@@ -32,7 +32,7 @@ type Module = {
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const bundle = await build({
-  stdin: { contents: `export * from "./src/song-import.ts"; export { readFiles } from "./src/import-read.ts";`, resolveDir: root, loader: "ts" },
+  stdin: { contents: `export * from "./src/song-import-model.ts"; export { readFiles } from "./src/import-read.ts";`, resolveDir: root, loader: "ts" },
   bundle: true,
   write: false,
   format: "esm",

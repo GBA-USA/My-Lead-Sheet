@@ -1,5 +1,6 @@
 import seedLibrary from "../data/library.json" with { type: "json" };
 import type { BandSetlist, BandSong } from "../src/band-library-model";
+import { chartStamp } from "../src/chart-key";
 import { chordProToSong, normalizeChordPro, songToChordPro, type SentSong, type SongContent } from "../src/chordpro";
 import type { ChartLine, ChartSection } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
@@ -121,6 +122,60 @@ const setlistOf = (sql: SqlStorage, row: SetlistRow, userId: string, names = mem
 const songRow = (sql: SqlStorage, songId: string) => sql.exec<SongRow>(`SELECT * FROM band_songs WHERE song_id = ?`, songId).toArray()[0];
 const setlistRow = (sql: SqlStorage, setlistId: string) => sql.exec<SetlistRow>(`SELECT * FROM band_setlists WHERE setlist_id = ?`, setlistId).toArray()[0];
 
+/**
+ * The oldest row for each sharer and chart. edit-song can make two rows identical, so this collapse has to stay in
+ * the view: the rows are still stored, and a unique index on (shared_by, print) cannot be created while they are.
+ * The print leaves the title out, so two songs that show the same chords under different names stay two rows.
+ * A chart with nothing shown prints the same for every song, so it is not a duplicate either.
+ * Nothing here deletes a row.
+ */
+function shownSongs(rows: SongRow[]): { rows: SongRow[]; survivorOf: Map<string, string> } {
+  const ordered = [...rows].sort((a, b) => a.shared_at - b.shared_at || (a.song_id < b.song_id ? -1 : a.song_id > b.song_id ? 1 : 0));
+  const firstId = new Map<string, string>();
+  const survivorOf = new Map<string, string>();
+  const kept: SongRow[] = [];
+  for (const row of ordered) {
+    const song = storedSong(row.song);
+    const key = chartStamp(song) === "[]" ? `\0${row.song_id}` : `${row.shared_by}\0${row.print}\0${song.title}`;
+    const prior = firstId.get(key);
+    if (prior) {
+      survivorOf.set(row.song_id, prior);
+      continue;
+    }
+    firstId.set(key, row.song_id);
+    survivorOf.set(row.song_id, row.song_id);
+    kept.push(row);
+  }
+  return { rows: kept, survivorOf };
+}
+
+/** Ids through the library's collapse: the survivor once, in the order given. Reads band songs and writes nothing. */
+export function collapsedSongIds(sql: SqlStorage, songIds: string[]): string[] {
+  return shownSongIds(songIds, shownSongs(sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray()).survivorOf);
+}
+
+/** The survivor and every stored row that collapses onto it. Empty when `songId` is not a band song. Read-only. */
+export function chartSongIds(sql: SqlStorage, songId: string): string[] {
+  const rows = sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray();
+  const survivorOf = shownSongs(rows).survivorOf;
+  const survivor = survivorOf.get(songId);
+  if (!survivor) return [];
+  return rows.map((row) => row.song_id).filter((id) => survivorOf.get(id) === survivor);
+}
+
+/** Setlist ids follow the same collapse: the survivor once, in the order the setlist named the charts. */
+function shownSongIds(songIds: string[], survivorOf: Map<string, string>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of songIds) {
+    const survivor = survivorOf.get(id) ?? id;
+    if (seen.has(survivor)) continue;
+    seen.add(survivor);
+    out.push(survivor);
+  }
+  return out;
+}
+
 function editable<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T {
   const { me } = inRoom(band.sql, userId);
   if (!row) throw refused("not-found");
@@ -134,7 +189,7 @@ export function bandSongsOnly(sql: SqlStorage, songIds: string[]) {
 
 /** A band song as the room returns it: `song` is the stored column (ChordPro text or legacy JSON), shaped on the way out. */
 export type StoredBandSong = Omit<BandSong, "song"> & { song: string };
-export type StoredBandLibrary = { songs: StoredBandSong[]; setlists: BandSetlist[] };
+export type StoredBandLibrary = { songs: StoredBandSong[]; setlists: BandSetlist[]; aliases: Record<string, string> };
 
 /** `sentId` is the phone's own id for this share, so a retry after a lost reply gets the band song it already made. */
 export type SongShare = { song: SongContent; print: string; localId: number | null; choice: ShareChoice; sentId: string | null };
@@ -147,15 +202,19 @@ export const bandLibrary = {
   view(band: RoomStore, userId: string): StoredBandLibrary {
     const { me } = inRoom(band.sql, userId, "setlists");
     const names = memberNames(band.sql, me.role === "guest");
+    const shown = shownSongs(band.sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray());
+    const aliases: Record<string, string> = {};
+    for (const [id, survivor] of shown.survivorOf) if (id !== survivor) aliases[id] = survivor;
     return {
-      songs: band.sql
-        .exec<SongRow>(`SELECT * FROM band_songs ORDER BY shared_at, song_id`)
-        .toArray()
-        .map((row) => songOf(band.sql, row, userId, names)),
+      songs: shown.rows.map((row) => songOf(band.sql, row, userId, names)),
+      aliases,
       setlists: band.sql
         .exec<SetlistRow>(`SELECT * FROM band_setlists ORDER BY shared_at, setlist_id`)
         .toArray()
-        .map((row) => setlistOf(band.sql, row, userId, names)),
+        .map((row) => {
+          const setlist = setlistOf(band.sql, row, userId, names);
+          return { ...setlist, songIds: shownSongIds(setlist.songIds, shown.survivorOf) };
+        }),
     };
   },
 
@@ -163,10 +222,19 @@ export const bandLibrary = {
     inRoom(band.sql, userId);
   },
 
-  shareSong(band: RoomStore, userId: string, share: SongShare, from: Chain | null, now: number): StoredBandSong {
+  shareSong(band: RoomStore, userId: string, share: SongShare, from: Chain | null, now: number, matchPrint = false): StoredBandSong & { alreadyInBand?: true } {
     inRoom(band.sql, userId);
     const sent = band.sql.exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ? AND sent_id = ?`, userId, share.sentId).toArray()[0];
     if (sent) return songOf(band.sql, sent, userId);
+    // Only the share-song route sets matchPrint. Import leaves it off and inserts each file song by sent id.
+    // The title is part of the match: the print leaves it out, so a different name is a different song.
+    if (matchPrint) {
+      const held = band.sql
+        .exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ? AND print = ? ORDER BY shared_at, song_id`, userId, share.print)
+        .toArray()
+        .find((row) => storedSong(row.song).title === share.song.title);
+      if (held) return { ...songOf(band.sql, held, userId), alreadyInBand: true };
+    }
     const songId = newId("song");
     const shareId = adopt(band.sql, `${band.bandId}/${songId}`, userId, from, share.choice);
     band.sql.exec(
@@ -494,10 +562,7 @@ export function setlistIn(body: Record<string, unknown>): SetlistFields {
 
 /** A one-way code of the chart as a sheet shows it, so changes that never show (spacing at line ends, empty lines) give the same code. */
 export async function printOf(song: SongContent): Promise<string> {
-  const shown = song.body
-    .map((section) => [section.heading.trim(), section.lines.map((line) => LINE_FIELDS.map((field) => line[field]?.trimEnd() ?? "")).filter((fields) => fields.some(Boolean))] as const)
-    .filter(([heading, lines]) => heading || lines.length > 0);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(shown)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chartStamp(song)));
   return toBase64Url(new Uint8Array(digest));
 }
 
@@ -603,8 +668,10 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const print = await printOf(song);
     const sentId = c.body.shareId === undefined ? null : idIn(c.body.shareId);
     const from = await guardContent(c, userId, print, choice, c.body.copyId === undefined ? null : idIn(c.body.copyId), null);
-    const item = await fromRoom(roomOf(c, bandId).shareSong(userId, { song, print, localId: localIdIn(c.body.localId), choice, sentId }, from, c.now));
-    return { body: shapeBandSong(item, wantsChordPro(c.request)) };
+    const item = await fromRoom(roomOf(c, bandId).shareSong(userId, { song, print, localId: localIdIn(c.body.localId), choice, sentId }, from, c.now, chartStamp(song) !== "[]"));
+    const { alreadyInBand, ...stored } = item;
+    const body = shapeBandSong(stored, wantsChordPro(c.request));
+    return { body: alreadyInBand ? { ...body, alreadyInBand } : body };
   },
 
   async "POST /api/bands/library/share-setlist"(c) {

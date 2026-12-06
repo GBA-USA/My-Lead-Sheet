@@ -203,7 +203,7 @@ export const guestRoom = {
     if (!row) throw refused("not-found");
     if (!row.revoked) {
       band.sql.exec(`UPDATE guest_passes SET revoked = 1 WHERE pass_id = ?`, passId);
-      band.sql.exec(`UPDATE gigs SET secret_rev = secret_rev + 1, rev = rev + 1 WHERE gig_id = ?`, row.gig_id);
+      band.sql.exec(`UPDATE gigs SET secret_rev = secret_rev + 1, rev = rev + 1, pack_rev = COALESCE(pack_rev, rev) + 1 WHERE gig_id = ?`, row.gig_id);
     }
     const after = passRow(band.sql, passId);
     return { pass: viewOf(after), codeId: after.code_id, guest: guestHolding(band.sql, after) };

@@ -8,7 +8,7 @@ import { deliver } from "./directory-inbox";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { addColumns, chatRoom, type Posted } from "./room-chat";
 import { firstName, guestGigsOf, guestOpens, liveGuestGigs, type GuestOpens } from "./room-guest";
-import { bandSongsOnly, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
+import { bandSongsOnly, collapsedSongIds, isText, MAX_SETLIST_SONGS, songForCaller, storedSong } from "./room-library";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, type RoomStore } from "./room-members";
 import { hmacKey } from "./session";
 
@@ -35,6 +35,10 @@ type GigRow = {
   started_at: number | null;
   ended_at: number | null;
   secret_rev: number;
+  /** Last pack rev advertised for this gig. Null on a row that has not advertised one yet. */
+  pack_rev: number | null;
+  /** JSON id list that `pack_rev` was advertised for. Null until the first read records it. */
+  played_ids: string | null;
   kind: GigKind;
   start_time: string | null;
   call_time: string | null;
@@ -43,8 +47,17 @@ type GigRow = {
   notes: string | null;
 };
 
-/** The P2 columns. A band room made before them has its `gigs` table as it was, so each is added there once. */
-const GIG_COLUMNS_ADDED: Record<string, string> = { kind: "TEXT NOT NULL DEFAULT 'gig'", start_time: "TEXT", call_time: "TEXT", venue: "TEXT", address: "TEXT", notes: "TEXT" };
+/** Columns added after `gigs` first shipped. A band room made before them has its table as it was, so each is added there once. */
+const GIG_COLUMNS_ADDED: Record<string, string> = {
+  kind: "TEXT NOT NULL DEFAULT 'gig'",
+  start_time: "TEXT",
+  call_time: "TEXT",
+  venue: "TEXT",
+  address: "TEXT",
+  notes: "TEXT",
+  pack_rev: "INTEGER",
+  played_ids: "TEXT",
+};
 
 /**
  * `GigPack` from `src/gig-pack.ts` as this Room makes it. That file reaches the phone's scroll code, which the Worker
@@ -58,7 +71,8 @@ export function createGigTables(sql: SqlStorage) {
     gig_id TEXT PRIMARY KEY, setlist_id TEXT NOT NULL, name TEXT NOT NULL, date TEXT NOT NULL, song_order TEXT NOT NULL,
     lineup TEXT NOT NULL, leader TEXT NOT NULL, backup TEXT, route TEXT NOT NULL, epoch INTEGER NOT NULL, rev INTEGER NOT NULL,
     state TEXT, status TEXT NOT NULL, started_at INTEGER, ended_at INTEGER, secret_rev INTEGER NOT NULL,
-    kind TEXT NOT NULL DEFAULT 'gig', start_time TEXT, call_time TEXT, venue TEXT, address TEXT, notes TEXT
+    kind TEXT NOT NULL DEFAULT 'gig', start_time TEXT, call_time TEXT, venue TEXT, address TEXT, notes TEXT,
+    pack_rev INTEGER, played_ids TEXT
   )`);
   addColumns(sql, "gigs", GIG_COLUMNS_ADDED);
   sql.exec(`CREATE TABLE IF NOT EXISTS pack_receipts (gig_id TEXT NOT NULL, user_id TEXT NOT NULL, pack_rev INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (gig_id, user_id))`);
@@ -131,6 +145,30 @@ const planOf = (row: GigRow, bandId: string): GigPlan => ({
   notes: row.notes ?? null,
 });
 
+/**
+ * The songs a phone should play, and the pack rev it should hold. The row stores that rev (`pack_rev`) and the played
+ * ids it was for (`played_ids`). A read whose played ids differ records the next rev, so the number only moves up.
+ * Collapse starting and collapse ending advance it here. A set change stores the new played ids and advances the rev
+ * in that write, so the read that answers does not advance it again. A lineup change and a new secret advance it in
+ * the write that raises `rev`. The first read of a row records the rev it already has. That rev was for the stored
+ * order, so a different played list moves the record up by one. Later reads never recompute it from `rev`.
+ */
+function played(sql: SqlStorage, row: GigRow): { songIds: string[]; packRev: number } {
+  const songIds = collapsedSongIds(sql, songsOf(row));
+  const fingerprint = JSON.stringify(songIds);
+  if (row.played_ids === fingerprint && row.pack_rev != null) return { songIds, packRev: row.pack_rev };
+  let packRev = row.pack_rev ?? row.rev;
+  if (row.played_ids == null) {
+    if (fingerprint !== row.song_order) packRev += 1;
+  } else {
+    packRev += 1;
+  }
+  sql.exec(`UPDATE gigs SET pack_rev = ?, played_ids = ? WHERE gig_id = ?`, packRev, fingerprint, row.gig_id);
+  row.pack_rev = packRev;
+  row.played_ids = fingerprint;
+  return { songIds, packRev };
+}
+
 function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
   const lineup = lineupOf(row);
   const receipts = sql
@@ -138,8 +176,8 @@ function viewOf({ sql, bandId }: RoomStore, row: GigRow): GigView {
     .toArray()
     .filter((receipt) => lineup.includes(receipt.user_id))
     .map((receipt): PackReceipt => ({ userId: receipt.user_id, packRev: receipt.pack_rev, at: receipt.at }));
-  const songIds = songsOf(row);
-  return { gig: planOf(row, bandId), packRev: row.rev, receipts, songIds, songCount: songIds.length };
+  const { songIds, packRev } = played(sql, row);
+  return { gig: planOf(row, bandId), packRev, receipts, songIds, songCount: songIds.length };
 }
 
 /** A lineup of active members, each once. The leader must be on it. */
@@ -181,7 +219,7 @@ function save(band: RoomStore, row: GigRow, changes: Changes): GigView {
   const route = changes.route ?? row.route;
   if (!lineupChanged && leader === row.leader && backup === row.backup && route === row.route) return viewOf(band, row);
   band.sql.exec(
-    `UPDATE gigs SET lineup = ?, leader = ?, backup = ?, route = ?, rev = rev + 1, secret_rev = secret_rev + ? WHERE gig_id = ?`,
+    `UPDATE gigs SET lineup = ?, leader = ?, backup = ?, route = ?, rev = rev + 1, secret_rev = secret_rev + ?, pack_rev = COALESCE(pack_rev, rev) + 1 WHERE gig_id = ?`,
     JSON.stringify(lineup),
     leader,
     backup,
@@ -204,9 +242,10 @@ export type GigFields = { gigId: string; setlistId: string; name: string; date: 
 export const gigRoom = {
   /**
    * An admin plans a gig from a band setlist. The setlist's order is copied now, so every pack has the same songs in the
-   * same order however the setlist changes later. The card goes into the band chat in the same step, its words the gig's
-   * name and `gigLine`. The same `gigId` again returns the gig already made, so a retry after a lost reply makes no
-   * second gig or card.
+   * same order however the setlist changes later. Ids go through the library's collapse first, so a hidden duplicate
+   * is not copied into the new gig. The card goes into the band chat in the same step, its words the gig's name and
+   * `gigLine`. The same `gigId` again returns the gig already made, so a retry after a lost reply makes no second gig
+   * or card.
    */
   plan(band: RoomStore, planner: Person, fields: GigFields, now: number): { view: GigView; posted: Posted } {
     const { me } = inRoom(band.sql, planner.userId);
@@ -220,6 +259,7 @@ export const gigRoom = {
     const leader = fields.leader ?? planner.userId;
     const lineup = checkedLineup(band.sql, fields.lineup ?? [...activeIds(band.sql)], leader);
     const backup = checkedBackup(fields.backup, lineup, leader);
+    const songIds = collapsedSongIds(band.sql, JSON.parse(setlist.song_ids) as string[]);
     band.sql.exec(
       `INSERT INTO gigs (gig_id, setlist_id, name, date, song_order, lineup, leader, backup, route, epoch, rev, state, status, started_at, ended_at, secret_rev,
          kind, start_time, call_time, venue, address, notes)
@@ -228,7 +268,7 @@ export const gigRoom = {
       fields.setlistId,
       fields.name,
       fields.date,
-      setlist.song_ids,
+      JSON.stringify(songIds),
       JSON.stringify(lineup),
       leader,
       backup,
@@ -288,14 +328,21 @@ export const gigRoom = {
   /**
    * An admin sets a planned gig's own songs and their order. The setlist it came from stays as it was. A live gig's set
    * is locked until phones can follow a change on stage (C21). The same order again changes nothing, so a retry after a
-   * lost reply raises the pack rev once. The secret stays, since the lineup did not change.
+   * lost reply raises the pack rev once. The new played ids are stored with that rev, so the read that answers does not
+   * raise it again. The secret stays, since the lineup did not change.
    */
   setSongs(band: RoomStore, userId: string, gigId: string, songIds: string[]): GigView {
     const row = changeable(band, userId, gigId, "songs");
     if (row.status === "live") throw refused("set-locked");
     bandSongsOnly(band.sql, songIds);
     if (JSON.stringify(songIds) === JSON.stringify(songsOf(row))) return viewOf(band, row);
-    band.sql.exec(`UPDATE gigs SET song_order = ?, rev = rev + 1 WHERE gig_id = ?`, JSON.stringify(songIds), gigId);
+    const playedIds = JSON.stringify(collapsedSongIds(band.sql, songIds));
+    band.sql.exec(
+      `UPDATE gigs SET song_order = ?, rev = rev + 1, pack_rev = COALESCE(pack_rev, rev) + 1, played_ids = ? WHERE gig_id = ?`,
+      JSON.stringify(songIds),
+      playedIds,
+      gigId,
+    );
     return viewOf(band, gigRow(band.sql, gigId));
   },
 
@@ -311,7 +358,8 @@ export const gigRoom = {
     const guest = me.role === "guest" ? me.pass : null;
     const playing = lineupOf(row).includes(userId);
     if (!playing && !guest && me.role !== "admin") throw refused("not-on-lineup");
-    const songs = songsOf(row).flatMap((songId): PackSong[] => {
+    const { songIds, packRev } = played(band.sql, row);
+    const songs = songIds.flatMap((songId): PackSong[] => {
       const song = band.sql.exec<{ song: string }>(`SELECT song FROM band_songs WHERE song_id = ?`, songId).toArray()[0];
       return song ? [{ songId, song: storedSong(song.song), bandTiming: null }] : [];
     });
@@ -321,12 +369,12 @@ export const gigRoom = {
          ON CONFLICT (gig_id, user_id) DO UPDATE SET pack_rev = excluded.pack_rev, at = excluded.at WHERE excluded.pack_rev > pack_receipts.pack_rev`,
         gigId,
         userId,
-        row.rev,
+        packRev,
         now,
       );
     }
     const secret = playing || guest ? await gigSecret(sessionSecret, band.bandId, gigId, row.secret_rev) : null;
-    return { gig: planOf(row, band.bandId), songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev: row.rev, expiresAt: guest?.expires_at ?? null };
+    return { gig: planOf(row, band.bandId), songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
   },
 
   /** A gig link opens the gig for its lineup and the band's admins. Anyone else hears only that it is for the lineup. */
@@ -354,7 +402,7 @@ export const gigRoom = {
     const lead = leadingNow(row);
     const to = new Set(admins.map((admin) => admin.user_id));
     if (active.has(lead)) to.add(lead);
-    return { lineup: lineupOf(row).filter((id) => active.has(id)), packRev: row.rev, receipts, to };
+    return { lineup: lineupOf(row).filter((id) => active.has(id)), packRev: played(band.sql, row).packRev, receipts, to };
   },
 
   /** The leader, the backup or an admin ends the gig for everyone. Ending it again changes nothing and answers the same. */

@@ -350,6 +350,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const [past, setPast] = useState<GigView[]>([]);
   const [packs, setPacks] = useState<Record<string, GigPack>>({});
   const [cached, setCached] = useState<CachedBandSong[] | null>(null);
+  const [cachedAliases, setCachedAliases] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<BandSetlist | undefined>(undefined);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [inviteRound, setInviteRound] = useState(0);
@@ -392,7 +393,16 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     if (!unreachable(caught)) return failed(caught);
     const mine = heldFor(me) ? allOnPhone("bandSongs") : Promise.resolve([]);
     mine.then(
-      (all) => setCached(all.filter((item) => item.bandId === bandId).map((item) => ({ ...item, song: songFromSent(item.song) }))),
+      (all) => {
+        const aliases: Record<string, string> = {};
+        const songs: CachedBandSong[] = [];
+        for (const item of all.filter((row) => row.bandId === bandId)) {
+          if (item.aliasOf) aliases[item.songId] = item.aliasOf;
+          else songs.push({ ...item, song: songFromSent(item.song) });
+        }
+        setCached(songs);
+        setCachedAliases(aliases);
+      },
       () => setCached([]),
     );
     if (heldFor(me)) {
@@ -457,8 +467,8 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   }, [view.name]);
 
   useEffect(() => {
-    if (band && rawSongs) holdBandSongs(me, bandId, band.name, rawSongs).catch(() => {});
-  }, [band?.name, rawSongs]);
+    if (band && rawSongs) holdBandSongs(me, bandId, band.name, rawSongs, library?.aliases ?? {}).catch(() => {});
+  }, [band?.name, rawSongs, library?.aliases]);
 
   /** A lineup phone fetches a pack it lacks, or one older than the plan, as soon as it sees the gig or a new plan. A failure waits for Get ready. */
   const planRevs = (gigs ?? []).map((item) => `${item.gig.gigId}:${item.packRev}:${item.gig.lineup.includes(me)}`).join();
@@ -646,7 +656,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       ) : (
         <>
           {!band && cached ? cannotReach : null}
-          <Room me={me} roomId={bandId} entry={chatEntry} inline band={{ members: band?.members ?? [], songs: library?.songs ?? cached, reload: reloadLibrary }} onEntry={inbox.change} onGone={failed} onSignedOut={onSignedOut} />
+          <Room me={me} roomId={bandId} entry={chatEntry} inline band={{ members: band?.members ?? [], songs: library?.songs ?? cached, aliases: library?.aliases ?? cachedAliases, reload: reloadLibrary }} onEntry={inbox.change} onGone={failed} onSignedOut={onSignedOut} />
         </>
       ),
     gigs: () =>

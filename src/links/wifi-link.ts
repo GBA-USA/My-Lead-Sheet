@@ -18,7 +18,7 @@ function addressKind(address: unknown): string {
   return address.includes(":") ? "ipv6" : "ipv4";
 }
 
-/** The candidate pair a data channel is using: the transport's pick in Chrome, the nominated pair in Safari (spike/lan/links.js). */
+/** The candidate pair a data channel is using: the transport's pick in Chrome, the nominated pair in Safari. */
 export function selectedPair(stats: Stats): CandidatePair | null {
   let pair: Record<string, unknown> | undefined;
   stats.forEach((entry) => {

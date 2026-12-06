@@ -1,5 +1,5 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -38,11 +38,11 @@ const ONE_COPY: { what: string; pattern: RegExp; home: string | string[]; dir?: 
   { what: "LeadSheet is the only sheet renderer", pattern: /className="sheet"/, home: "src/sheet.tsx", dir: "src/" },
   { what: "ROUTE_WORDS, the words for each kind of live link", pattern: /server: "Through the server"/, home: "src/routes.ts", dir: "src/" },
   { what: "unzip, the one zip reader, for a .zip and a .docx", pattern: /DecompressionStream\(|0x06054b50/, home: "src/import-read.ts", dir: "src/" },
-  { what: "decodeText, which picks the encoding of a text file", pattern: /new TextDecoder\("utf-8", \{ fatal: true \}\)/, home: "src/song-import.ts", dir: "src/" },
+  { what: "decodeText, which picks the encoding of a text file", pattern: /new TextDecoder\("utf-8", \{ fatal: true \}\)/, home: "src/song-import-model.ts", dir: "src/" },
   { what: "L1.9 the song listener, so analysis runs off the main thread,", pattern: /new SongListener\(/, home: "src/learn-worker.ts", dir: "src/" },
-  { what: "general web search URL for chords and lyrics", pattern: /\b(?:function|const)\s+sheetSearchUrl\b/, home: "src/song-search.ts", dir: "src/" },
-  { what: "general web search URL for lyrics", pattern: /\b(?:function|const)\s+lyricsSearchUrl\b/, home: "src/song-search.ts", dir: "src/" },
-  { what: "general web search URL for chords", pattern: /\b(?:function|const)\s+chordsSearchUrl\b/, home: "src/song-search.ts", dir: "src/" },
+  { what: "general web search URL for chords and lyrics", pattern: /\b(?:function|const)\s+sheetSearchUrl\b/, home: "src/song-search-model.ts", dir: "src/" },
+  { what: "general web search URL for lyrics", pattern: /\b(?:function|const)\s+lyricsSearchUrl\b/, home: "src/song-search-model.ts", dir: "src/" },
+  { what: "general web search URL for chords", pattern: /\b(?:function|const)\s+chordsSearchUrl\b/, home: "src/song-search-model.ts", dir: "src/" },
   { what: "web search link for chords and lyrics", pattern: /className=\{[^}]*"find-chords"|className="find-chords"/, home: "src/song-search.tsx", dir: "src/" },
   { what: "smart paste reader", pattern: /\b(?:function|const)\s+readPaste\b/, home: "src/song-paste.ts", dir: "src/" },
   { what: "Learn this song chooser definition", pattern: /\b(?:function|const)\s+LearnChooser\b/, home: "src/learn-chooser.tsx", dir: "src/" },
@@ -118,6 +118,156 @@ check(
     readers.length === 1 && readers[0] === "worker/room-library.ts" && songJson.length === 0,
     `W14: worker/ holds one storedSong reader (worker/room-library.ts) and no other worker file calls JSON.parse on a song column (readers: ${readers.join(", ") || "none"}; song JSON.parse: ${songJson.join(", ") || "none"})`,
   );
+}
+
+// Same-stem ban and TS5097 suppression ban in src/
+{
+  const srcFiles = sources.filter((file) => file.startsWith("src/")).sort();
+  const tsStems = new Set(srcFiles.filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts")).map((file) => file.slice(0, -3)));
+  const sameStem = srcFiles.filter((file) => file.endsWith(".tsx") && tsStems.has(file.slice(0, -4))).map((file) => file.slice(0, -4));
+  if (sameStem.length === 0) {
+    check(true, "no src/ .ts and .tsx files share a stem");
+  } else {
+    for (const stem of sameStem) {
+      check(false, `${stem}.ts and ${stem}.tsx share a stem; rename the logic file to ${stem}-model.ts`);
+    }
+  }
+
+  const ts5097: string[] = [];
+  for (const file of srcFiles) {
+    const fileLines = (text.get(file) ?? "").split(/\r?\n/);
+    fileLines.forEach((line, index) => {
+      if (/@ts-expect-error\b.*\bTS5097\b/.test(line)) {
+        ts5097.push(`${file}:${index + 1}`);
+      }
+    });
+  }
+  if (ts5097.length === 0) {
+    check(true, "no src/ file suppresses TS5097");
+  } else {
+    for (const loc of ts5097) {
+      check(false, `${loc} suppresses TS5097; the cause is a same-stem .ts/.tsx pair, rename the logic file to *-model.ts`);
+    }
+  }
+}
+
+// Orphan product files: every .ts/.tsx under src/ and worker/ (not .d.ts) must be reachable from an app entry point
+{
+  const ENTRY_POINTS = ["src/main.tsx", "worker/index.ts", "src/learn-worker.ts"];
+  const ORPHAN_ALLOWLIST = ["worker/spend-guard.ts"];
+  const productFiles = sources.filter((file) => !file.endsWith(".d.ts")).sort();
+  const productSet = new Set(productFiles);
+
+  const resolveImport = (fromFile: string, spec: string): string | null => {
+    if (!spec.startsWith(".")) return null;
+    const base = posix.normalize(posix.join(posix.dirname(fromFile), spec));
+    const candidates = [base];
+    if (base.endsWith(".js")) {
+      const stem = base.slice(0, -3);
+      candidates.push(`${stem}.ts`, `${stem}.tsx`);
+    } else if (base.endsWith(".jsx")) {
+      candidates.push(`${base.slice(0, -4)}.tsx`);
+    } else if (!/\.\w+$/.test(base)) {
+      candidates.push(`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`);
+    }
+    return candidates.find((candidate) => productSet.has(candidate)) ?? null;
+  };
+
+  const specifiersIn = (content: string): string[] => {
+    const specs: string[] = [];
+    const patterns = [
+      /^\s*(?:import|export)\s+(?:type\s+)?[^;'"`]*?\bfrom\s*["']([^"']+)["']/gm,
+      /^\s*import\s*["']([^"']+)["']/gm,
+      /\bimport\(\s*["']([^"']+)["']\s*\)/g,
+      /\bnew\s+URL\(\s*["']([^"']+)["']/g,
+    ];
+    for (const pattern of patterns) {
+      for (const match of content.matchAll(pattern)) specs.push(match[1]);
+    }
+    return specs;
+  };
+
+  const reachable = new Set<string>();
+  const queue = [...ENTRY_POINTS];
+  for (let i = 0; i < queue.length; i += 1) {
+    const file = queue[i];
+    if (reachable.has(file) || !productSet.has(file)) continue;
+    reachable.add(file);
+    for (const spec of specifiersIn(text.get(file) ?? "")) {
+      const target = resolveImport(file, spec);
+      if (target && !reachable.has(target)) queue.push(target);
+    }
+  }
+
+  const allow = new Set(ORPHAN_ALLOWLIST);
+  const orphans = productFiles.filter((file) => !reachable.has(file) && !allow.has(file));
+  if (orphans.length === 0) {
+    check(true, "every src/ and worker/ file is reachable from an app entry point");
+  } else {
+    for (const file of orphans) {
+      check(false, `${file} is unreachable from the app; delete it, or import it from the code that uses it. A file only a check script bundles is dead product code.`);
+    }
+  }
+
+  for (const allowed of ORPHAN_ALLOWLIST) {
+    check(productSet.has(allowed), `orphan allowlist entry ${allowed} still exists (remove it from ORPHAN_ALLOWLIST when deleted)`);
+    check(!reachable.has(allowed), `orphan allowlist entry ${allowed} is still unreachable (remove it from ORPHAN_ALLOWLIST once wired in)`);
+  }
+}
+
+// Dangling paths: no package.json script command and no static ../ import in scripts/*.ts|mjs may point at a missing file
+{
+  const FIX = "delete the script and its package.json entry together, with its entries in scripts/ci-shard.mjs and scripts/ci-check-seconds.json";
+  const pkg: { scripts?: Record<string, string> } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const missingScriptTargets: string[] = [];
+  for (const [name, cmd] of Object.entries(pkg.scripts ?? {})) {
+    for (const token of cmd.split(/\s+/)) {
+      if (/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._/-]+\.(?:ts|tsx|js|mjs|cjs|sh)$/.test(token) && !existsSync(join(root, token))) {
+        missingScriptTargets.push(`package.json script "${name}" points at missing file ${token}`);
+      }
+    }
+  }
+  if (missingScriptTargets.length === 0) {
+    check(true, "every package.json script file target exists");
+  } else {
+    for (const problem of missingScriptTargets) {
+      check(false, `${problem}; ${FIX}`);
+    }
+  }
+
+  const scriptFiles = readdirSync(join(root, "scripts"))
+    .filter((file) => /\.(?:ts|mjs)$/.test(file))
+    .sort();
+  const missingImports: string[] = [];
+  for (const file of scriptFiles) {
+    const rel = `scripts/${file}`;
+    const content = readFileSync(join(root, rel), "utf8");
+    for (const match of content.matchAll(/^import\s+(?:type\s+)?(?:[^;'"`]*?\bfrom\s*)?["'](\.\.\/[^"']+)["']/gm)) {
+      const spec = match[1];
+      const resolved = posix.normalize(posix.join("scripts", spec));
+      const candidates = [resolved];
+      if (!/\.\w+$/.test(resolved)) {
+        candidates.push(`${resolved}.ts`, `${resolved}.tsx`, `${resolved}.mjs`, `${resolved}.js`);
+      } else if (resolved.endsWith(".js")) {
+        candidates.push(`${resolved.slice(0, -3)}.ts`, `${resolved.slice(0, -3)}.tsx`);
+      }
+      if (!candidates.some((candidate) => existsSync(join(root, candidate)))) {
+        missingImports.push(`${rel} imports missing "${spec}" (${resolved})`);
+      }
+    }
+  }
+  if (missingImports.length === 0) {
+    check(true, "every static ../ import in scripts/*.ts|mjs resolves to an existing file");
+  } else {
+    for (const problem of missingImports) {
+      check(false, `${problem}; ${FIX}`);
+    }
+  }
+}
+
+// spike/ must not return: the parked local-network experiment was deleted
+{
+  check(!existsSync(join(root, "spike")), "spike/ experiment was removed and must not return");
 }
 
 if (failures > 0) {

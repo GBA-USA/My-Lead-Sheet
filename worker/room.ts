@@ -334,8 +334,8 @@ export class Room extends DurableObject<Env> {
     bandLibrary.requireMember(this.band, userId);
   }
 
-  shareSong(userId: string, share: SongShare, from: StoredShare[] | null, now: number) {
-    return bandLibrary.shareSong(this.band, userId, share, from, now);
+  shareSong(userId: string, share: SongShare, from: StoredShare[] | null, now: number, matchPrint = false) {
+    return bandLibrary.shareSong(this.band, userId, share, from, now, matchPrint);
   }
 
   shareSetlist(userId: string, fields: SetlistShare, now: number) {

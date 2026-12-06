@@ -1,7 +1,6 @@
 import { tempoChoices } from "./bpm-detect";
-import { sheetSearchUrl } from "./song-search.js";
-// @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
-import { WebSearchLink } from "./song-search.tsx";
+import { sheetSearchUrl } from "./song-search-model";
+import { WebSearchLink } from "./song-search";
 import { madeHere } from "./storage";
 import type { Song } from "./types";
 

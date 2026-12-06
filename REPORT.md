@@ -1,62 +1,248 @@
-# REPORT: PR #164 deep fix (p5-cleanup review 2), C1 self-test independent of src/
+# REPORT: PR #165 paperwork deep fix (headless-driver)
 
 ## HANDOFF
-GOAL: Clear the four failing items of the 6d4c9761 review: a C1 self-test that a later `close` button would turn red, two tracked npm logs, a missing EDGE-CASES row and a stale line count. Show each code finding red before and green after.
-DONE: 8b42bc8 (tests first, red), c1abc34 (fix, green, npm logs untracked), b089c0c (paperwork), 50af273 (P2-2 test first, red), 715c911 (P2-2 `.gitignore` line, green), d347a56 (the P2-2 case judged outside a git work tree), then this paperwork commit. Only `scripts/check-p5-cleanup.ts`, `.gitignore`, `FIX-PROOF.txt`, `REPORT.md` and the untracking changed. No file under `src/`, no `package.json` and no other script was touched. Nothing was pushed, merged or deployed. I did not run the full suite or `npm run verify`.
-Two deliberate additions go beyond "touch nothing else", both for P2-2. One is the `.gitignore` line `.npm-ci.out*`, byte for byte the line beafd3c adds, so the merge is clean. The other is the case `runner npm ci logs are neither tracked nor stageable` in `check:p5-cleanup`. Without them P2-2 comes back on the next agy fix round (root cause below).
-OPEN: The runner's agy writers stage everything with `git add -A -- . ':!node_modules'` (`C:\Users\guard\cooks\run-agy-writer.ps1:225`, `run-agy-opus-writer.ps1:230`), and `npm ci` writes `.npm-ci.out*` into the worktree. Those files are outside this cook's write jail and I did not edit them. The `.gitignore` line covers this branch. Any other branch without that line would pick the logs up the same way.
-NEEDS TERRY: None.
 
-## Failing items
-- [x] P2-1 | CLASS=other | scripts/check-p5-cleanup.ts:391 | The new C1 self-test fails when unrelated code uses an ordinary class name.
-  **FIXED in c1abc34**, proved by `check:p5-cleanup`, case `C1 self-test holds when src gains a real className close/band/theme`.
-  - Red first at 8b42bc8: the case ran the old self-test on src/ plus a later-feature file with `className="close band theme"`, exit 1, `real src probe got [probe.css:.phone, probe.css:.sound]`.
-  - The reviewer's own repro, a `<button className="X">` appended to `src/band-settings.tsx`, gives exit 1 for X = close, band and theme with the 6d4c976 check file, and exit 0 for all three at c1abc34.
-  - **Removed assertion, named as the reviewer asked.** The real-src probe (`realDeadProbe`, `expectedRealDead`, `probeOk`) is deleted. It asserted a fact about live src/, so any later feature could break it. This is the removal the review prescribed, and it does not loosen C1. Every non-class form src/ used for the five words now sits in the inline sample and is expected unused: a type union, `{ kind: "band" }`, an `as const` array, `addEventListener("close")`, a `Set` of strings and `route.name === "band"`. The sample already had `id`, `data-*`, `aria-*` and conditions. The new case adds the happy path: on a later-feature file alone, C1 counts `close band theme` as used and leaves `.phone .sound` dead.
-  - The new case lost its self-test half between 8b42bc8 and c1abc34. At 8b42bc8 it also ran the self-test against src/ plus the later-feature file. `c1SelfTest()` no longer takes sources, so that half cannot be written any more. Its end-to-end equivalent is the reviewer repro above, exit 0 for close, band and theme at c1abc34.
-  - Mutations show the check is no weaker. Mutant M3 keeps the real collector and also counts every string literal's words as used. It gives exit 1 with `sample got [sample.css:.button, sample.css:.never-used]`, so the sample's five non-class words read as used and fail the self-test. The earlier M3 runs are void (a mangled `\s+`, and a mutant that replaced the whole collector). A dead `.close` rule in `src/settings.css` gives exit 1 on `C1 no dead CSS`.
-- [x] P2-2 | CLASS=other | .npm-ci.out, .npm-ci.out.err | Commit 6d4c976 adds the runner's `npm ci` logs to the repo.
-  **FIXED in c1abc34 and 715c911**, proved by `check:p5-cleanup`, case `runner npm ci logs are neither tracked nor stageable`.
-  - c1abc34 ran `git rm --cached .npm-ci.out .npm-ci.out.err`. `git ls-files` listed both before and none after.
-  - Root cause of the commit: the agy writer stages with `add -A` (see OPEN), so untracking alone would not last. 50af273 adds the case, which fails if either log is tracked or not ignored. It was red there with `not ignored [.npm-ci.out, .npm-ci.out.err]`. 715c911 adds `.npm-ci.out*` to `.gitignore`, the same line in the same place as beafd3c. The check is green, `git status --short` is empty and `git merge-tree HEAD beafd3c` shows no `.gitignore` conflict.
-  - Tracked-half mutant: `git add -f .npm-ci.out` gives exit 1 with `tracked [.npm-ci.out]`.
-  - Outside a git work tree (a git archive or a scratch copy, as the reviewer ran) the case at 86a65b1 went red with `git failed: fatal: not a git repository`, a false red of the P2-1 class. d347a56 fixes it. When `git rev-parse --show-prefix` does not show a work-tree top level, the case asserts only the `.gitignore` line `.npm-ci.out*`. A copy with no `.gitignore` prints `note ... not judged` and does not fail, because there is nothing to judge and failing would be a false red again. It does not assert the logs are absent, because a copy of a runner worktree carries them untracked. Archive of 86a65b1 red, then green with d347a56's check. A scratch copy inside the worktree is green with and without `.gitignore`. An archive of 6d4c976 with the new check is red on the missing line. Logs are in FIX-PROOF.txt.
-  - Runner proof replayed with d347a56's check file: at 6d4c976 with it laid over, exit 1 (`tracked` and `not ignored` both list the two logs). So the runner's holds test is expected to pass for `CHECK=check:p5-cleanup`.
-- [x] P2-3 | CLASS=paperwork | EDGE-CASES rows | The fix round added no row.
-  **FIXED**: two `EC-XX` rows appended to `cooks/reports/p5-cleanup/EDGE-CASES-rows.md`. One covers a dead-CSS check that counts any string as a use (review 1). One covers a self-test that asserts facts about live src/ (review 2). A third covers runner logs that a stage-all writer commits again after they are untracked (P2-2).
-- [x] P2-4 | CLASS=paperwork | cooks/reports/REPORT-p5-cleanup.md:294 | The line count is stale.
-  **FIXED**: `scripts/check-p5-cleanup.ts` adds 778 lines and removes 0 (`git diff --numstat 73855d6 d347a56`; no later commit touches it). The table in `cooks/reports/REPORT-p5-cleanup.md` gives `git diff --numstat 73855d6 <final head>` for every file. The counts for `REPORT.md` and `FIX-PROOF.txt` live only in that table, because each commit to them changes them.
+- GOAL: Close the one verify finding at 702e06c, "P2 | CLASS=paperwork | the EDGE-CASES.md rows for this PR are still not in the file". The smallest change that does it is to append real table rows to `C:\Users\order\cooks\EDGE-CASES.md`.
+- DONE: Appended EC-65 to EC-68 to `C:\Users\order\cooks\EDGE-CASES.md` as 5-column rows (id, Edge case, Where it bit, Test that must exist, Trigger). Added the repro `C:\Users\order\cooks\reports\pr165-edge-rows.sh`. It was exit 1 before the rows and is exit 0 after. Updated FIX-PROOF.txt (`CHECK=none`, `CLASS=paperwork`) and this REPORT. No `src/` or `scripts/` file changed.
+- OPEN: none. Nothing pushed, merged or deployed.
+- NEEDS TERRY: nothing. The CoS paste the last two rounds asked for is already done.
 
-## Make it impossible
-`CHECK=check:p5-cleanup` (`CLASS=other`). The C1 self-test takes no source map and reads only its inline sample, so nothing in src/ can change its verdict. The case `C1 self-test holds when src gains a real className close/band/theme` pins the later-feature scenario. The case `runner npm ci logs are neither tracked nor stageable` fails if the logs are tracked again or the ignore line goes. Outside a git work tree it judges only the ignore line.
+## Root cause
 
-## Cook lessons
-- weakened-check: one assertion removed, the one the reviewer prescribed. Its coverage moved into the sample, and mutant M3 (real collector plus a literal scan) still fails. See P2-1. Two cases added, none loosened.
-- test-pair: a happy path (real `className="close band theme"` counts as used; logs untracked and ignored) and failure cases (M3 or a dead `.close` rule turns the check red; a force-added log or a missing ignore line turns it red).
-- paperwork: the EDGE-CASES rows and the line-count table live in `cooks/reports` (outside the repo), updated at the final head. FIX-PROOF.txt's new block is last, so the runner reads `CHECK=check:p5-cleanup`.
+The rows were never written for three reasons.
+1. Two rounds called `cooks\EDGE-CASES.md` out of reach of the path jail. That was wrong for a tests-first fix round. `cooks\pathjail-lib.ps1:129` adds `cooks\EDGE-CASES.md` to the allow list when the launcher passes the cooks folder as an add-dir, and this run had that add-dir. This round wrote the file through the normal Edit tool, and the hook did not block it (`pathjail.log` holds only the START line).
+2. The rows were "for the CoS", and nothing in the cycle turns a REPORT note into a CoS paste, so the same P2 came back.
+3. The "paste-ready" rows were bullets with no id and no Trigger column, but the file header asks for a Trigger in every new row. They were not paste-ready.
+EC-68 records this so the next paperwork fix round reads the jail policy before deferring.
 
-## Reruns
-At 715c911, d347a56 and the final head, `check:p5-cleanup` exit 0. At c1abc34, `check:p5-cleanup` exit 0. `npm run build` exit 0. `check:ci-shard`, `check:one-copy` and `check:portable` exit 0. `check:legal-audit` exited 1 on `R0 no-build` because it ran before the build, then exit 0 after the build. `check:settle` missed one timing bound once (1441 ms against cap + 500 ms) and exited 0 on the one rerun. Logs are in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-p5-cleanup-fix-deep_20261202-205614/tool-logs/`.
+## Exact failing items
 
-# REPORT: PR #164 fix round (p5-cleanup), C1 class-name collection
+- [x] ### P2 | CLASS=paperwork | the EDGE-CASES.md rows for this PR are still not in the file
+  **FIXED**. EC-65 (idle counts every chunk), EC-66 (one unprefixed `CHECK=` line), EC-67 (`import.meta.env` read in esbuild-bundled checks) and EC-68 (fix rounds deferring rows to the CoS) are now in `C:\Users\order\cooks\EDGE-CASES.md`. That file is outside the repo, so the commit for this round carries only FIX-PROOF.txt and REPORT.md.
+  - Repro before (rows absent): `q: [edge-rows-before] exit=1`, 4 FAIL lines, one per row (tool-logs `20261203-091701-843242-edge-rows-before.log`).
+  - After (rows appended): `q: [edge-rows-after] exit=0`, `ok   ... | EC-65` through `| EC-68` (tool-logs `20261203-091746-843298-edge-rows-after.log`). The script also fails on a duplicate EC id and on a row with fewer than 5 columns.
+  - The reviewer's own grep, `grep -c -i "headless\|165" /c/Users/order/cooks/EDGE-CASES.md`, now prints 4. It printed 0 before.
+  - Every cited case name was confirmed with grep before writing: `scripts/check-headless-driver.ts:705/750/768`, `scripts/check-setlist-builder.ts:2211` (B24) and `scripts/check-song-import.ts:886` (X5). The Read-FixProof location is `cooks\laptop-cycle.ps1:1021`.
+
+## Checks
+
+None rerun. `src/` and `scripts/` are byte-identical to 702e06c and 25e4243, where the verify found the product and tests clean. This round's only executable proof is `pr165-edge-rows.sh` above.
+
+## Lessons (cook lessons from the brief)
+
+- paperwork: the row is in the file, not in a note, and the repro script proves it (exit 1, then exit 0). FIX-PROOF keeps exactly one unprefixed `CHECK=` line (`grep -c '^CHECK=' FIX-PROOF.txt` = 1).
+- weakened-check: no check touched.
+
+## Principles
+
+- Fix Root Causes: I did not reword the deferral a third time. The root was a wrong claim about the jail, so I read `pathjail-lib.ps1` and wrote the file.
+- Prove It Works: the reviewer's grep and a 5-column, no-duplicate-id script run against the real file, red then green.
+- Laziness Protocol: no repo code and no new in-repo check, because a repo check cannot see a host file.
+
+---
+
+# REPORT: PR #165 paperwork fix round 702e06c (headless-driver), superseded above
 
 ## HANDOFF
-GOAL: Clear the single P2 finding on PR #164 (`7661bc65`): tighten C1 in `scripts/check-p5-cleanup.ts` so it collects class names only from `className`, `classList`, and selector strings (including template-built class names) rather than every string literal in `src/`, and lock the behavior with a test that fails before the fix and passes after.
-DONE: Updated `scripts/check-p5-cleanup.ts` (left in working tree on `cook/stretch-fix-5bd17571` for harness commit), plus `FIX-PROOF.txt`, `REPORT.md`, and `.cook-report.md`. No product files under `src/`, no `package.json`, and no other scripts were changed (`scripts/` still holds only the two new PR #164 files). Ran only `npm run build` and `npm run check:p5-cleanup` (plus the temporary `.phone` mutation check, restored byte-for-byte). Nothing was committed, pushed, merged, or deployed.
-OPEN: None.
-NEEDS TERRY: None.
 
-## Failing items
-- [x] P2 | CLASS=other | scripts/check-p5-cleanup.ts:85 | C1 does not test "used as a class name". It accepts the word anywhere in any string literal in `src/`.
-  **FIXED** (working tree on `cook/stretch-fix-5bd17571`, harness commits; proved by `npm run check:p5-cleanup` case `C1 self-test (className, classList, selectors, templates)` and `.phone` mutation).
-  - Repro first (before changing the C1 collector): factored C1 into `findUnusedCssClasses` with the original literal-scanning body and added `C1 self-test` probing `.phone`, `.sound`, `.close`, `.theme`, `.band` against real `src/` plus synthetic positive/negative cases (`className`, `classList`, selectors, templates, local maps/helpers, and non-class strings/attributes/conditions). Running `npm run check:p5-cleanup` exited 1 with:
-    `FAIL C1 self-test (className, classList, selectors, templates): real src probe got []; sample got [sample.css:.used-pre-on, sample.css:.used-pre-off, sample.css:.never-used]`
-  - Fix: replaced the literal scan with `collectUsedClassNames` in `scripts/check-p5-cleanup.ts`, which collects class tokens strictly from JSX `className` attributes, object `{ className }` properties, DOM `.className =`/`+=` assignments, `classList.{add,remove,contains,replace,toggle}`, `setAttribute("class", ...)`, `getElementsByClassName(...)`, and `.class` selectors in `querySelector`/`querySelectorAll`/`closest`/`matches` (ignoring `[...]` attribute brackets and condition expressions, and evaluating templates, `+` concatenation, ternaries, `&&`/`||`/`??`, `.join()`/`.filter()`/`.trim()`, and local `const`/object-map/helper-function bindings).
-  - After fix (without changing the self-test): `npm run check:p5-cleanup` exit 0 (`ok C1 self-test`, `ok C1 no dead CSS`, `ok C2-C5`, `all passed`); `npm run build` exit 0.
-  - Reviewer mutation repro: temporarily appended `.phone { color: red; }` to `src/settings.css`, ran `check:p5-cleanup` -> exit 1 (`FAIL C1 no dead CSS: unused class selectors: src/settings.css:.phone`), restored `src/settings.css` byte-for-byte.
+- GOAL: Address the single paperwork P2 finding from the verify of PR #165 at `25e4243ea3b461004e90bfe233d093d8a293aa92` (`no EDGE-CASES.md row for this PR`).
+- DONE: Corrected the two in-repo inaccuracies in `REPORT.md` (removed the invalid `EC-76` citation and the false claim that `cooks\reports\EDGE-CASES-rows-headless-driver.md` exists on disk), answered the exact failing item with WHY NOT for the out-of-worktree `C:\Users\order\cooks\EDGE-CASES.md` edit, updated `FIX-PROOF.txt` with `CHECK=none` (`CLASS=other`, keeping prior records prefixed with `  | `), and verified `npm run build` exits 0. Product code and tests were not touched ("The product and the tests are clean. Do not touch anything else."). Changes left in the working tree on `cook/stretch-fix-02f6506c` for the harness to commit; nothing pushed, merged, or deployed.
+- OPEN: `C:\Users\order\cooks\EDGE-CASES.md` and `C:\Users\order\cooks\reports\` are outside this git worktree (`C:\Users\order\cooks\wt-fix-pr165`) and outside the sandbox write boundary, so this session cannot write to `C:\Users\order\cooks\EDGE-CASES.md`.
+- NEEDS TERRY: One CoS action (per the verify report: "Per REVIEW.md a paperwork-only FAIL goes to the CoS to fix with a plain push, not to a fix cook"): paste the three rows below (next after `EC-64`) into `C:\Users\order\cooks\EDGE-CASES.md` and assign their real EC IDs.
 
-## Make it impossible
-`CHECK=check:p5-cleanup` (`CLASS=other`): `C1 self-test` runs automatically inside `npm run check:p5-cleanup`, asserting that `.phone`, `.sound`, `.close`, `.theme`, `.band` are reported unused against real `src/` and verifying both positive (`className`, `classList`, selectors, templates) and negative (plain strings, non-class attributes, condition branches, tag/attribute selectors) cases.
+## Exact failing items
+
+- [ ] ### P2 | CLASS=paperwork | no EDGE-CASES.md row for this PR
+  **WHY NOT (out-of-worktree file blocked; in-repo `REPORT.md` citations fixed)**:
+  - `C:\Users\order\cooks\EDGE-CASES.md` (last id `EC-64`) and `C:\Users\order\cooks\reports\EDGE-CASES-rows-headless-driver.md` are outside this git worktree (`C:\Users\order\cooks\wt-fix-pr165`) and outside the sandbox write boundary ("Work only here"). This session cannot edit files outside the worktree.
+  - The two in-repo inaccuracies named in the finding are fixed in the prior PR #165 section of `REPORT.md` (working tree on `cook/stretch-fix-02f6506c`):
+    1. Removed the non-existent EC-76 citation from the "Cases 4k and 4l stay in the permanent suite" heading (CoS assigns the real IDs after `EC-64`).
+    2. Removed the false claim that an external `cooks\reports\` row file exists on disk; the three paste-ready rows live directly in `REPORT.md` below.
+  - Before edit (`25e4243ea3b461004e90bfe233d093d8a293aa92`): the PR #165 section cited that missing ID on line 53 and the missing `cooks\reports\` file on lines 35 and 127. After edit: 0 remaining citations to that ID or missing row file in the PR #165 section.
+  - No product or check code was touched; `npm run build` exited 0.
+
+## EDGE-CASES rows
+
+Superseded by the paperwork deep fix above. The three bullets that stood here are now table rows EC-65 to EC-67 in `C:\Users\order\cooks\EDGE-CASES.md`, and EC-68 adds this stall's own root cause.
+
+---
+
+# REPORT: PR #165 deep fix (headless-driver)
+
+Goal: close the five findings of the 4b5dceb verify with a red-first case for each, then the smallest root fix. `idle()` must count every chunk a loader still waits on, and the tree must stop tracking the runner's install logs.
+
+## HANDOFF
+
+- Done. Commits on the detached worktree at 4b5dceb: da73517 (tests first), 1bdb9eb (fix), f4f24d5 (two check tightenings, below), 49a8d71 (a regression of 1bdb9eb, fixed, below), then the paperwork commit. Not pushed.
+- Tree clean after the paperwork commit. `.npm-ci.out` and `.npm-ci.out.err` are untracked and gitignored, so the runner's `npm ci` no longer dirties it.
+- Nothing open. The full suite is left to the merge gate, per the brief.
+
+## Root cause
+
+- `idle()` learned that a chunk was loading from three sources: a counter that only `lazySheet` fed, and two DOM-text guesses (`.setlist-builder-wait` and an "Opening…" status).
+- The song editor chunk is a plain `import()` in src/song-editor-loader.tsx. With no sheet asked for, it renders nothing, so neither the counter nor the guesses saw it.
+- The fix makes one counter the only source and has every loader feed it. `useChunkWait(waiting)` in src/lazy-sheet.tsx counts while a mounted loader waits on its script.
+  - `lazySheet`'s `<Later>` calls `useChunkWait(true)` while its Suspense fallback is mounted.
+  - `SongEditors` calls `useChunkWait(!Sheets && !failed)`. It counts from mount until the script comes or the couldn't-load note shows.
+- The hook reads the test-build flag inside its layout effect, behind `!import.meta.env` (49a8d71). Vite folds the plain member read, so a normal build drops the effect's body and the phone runs no test code. Case 1, "live build has no driver", still finds no `__groovistTest` string in a normal build.
+
+## Exact failing items
+
+- [x] P1 lazy sheet `idle()`. FIXED in dd3ef4e for `lazySheet` sheets, and the residual (the song editor chunk) is FIXED in 1bdb9eb. Proof: check:headless-driver "idle waits for a lazy sheet", "idle rejects when a lazy sheet chunk never loads", "idle waits for the song editor chunk after a reload" (red at 4b5dceb, green at 1bdb9eb) and "idle rejects when the song editor chunk never loads" (red at 4b5dceb, green at 1bdb9eb).
+- [x] P2 reloads in the model walk and views. FIXED in dd3ef4e. Proof: "sequences match the model" and "views", ok at 1bdb9eb.
+- [x] P2 ports at 360 and 390. FIXED in dd3ef4e. Proof: "headless ports run every case at 360 and 390" ok at 1bdb9eb and f4f24d5, and check:headless-edit and check:headless-text-size exit 0 at 49a8d71 (logs below).
+- [x] P2 untested mutation and hashchange caps. FIXED in dd3ef4e. Proof: "idle rejects on non-stop DOM mutations" and "route.go rejects at cap when hashchange never fires", ok at 1bdb9eb.
+
+## Findings of the 4b5dceb verify
+
+| # | Finding | Status | Commit | Case that proves it |
+|---|---------|--------|--------|---------------------|
+| 1 | `.npm-ci.out*` tracked | FIXED | 1bdb9eb (`git rm --cached`) | "the tree tracks no runner install log", red at 4b5dceb |
+| 2 | `idle()` resolves before the song editor chunk | FIXED | 1bdb9eb | "idle waits for the song editor chunk after a reload", red at 4b5dceb with `{"at":224,"frames":2,"waitedMs":26.9}`, the reviewer's 2 frames. Failure pair: "idle rejects when the song editor chunk never loads", red at 4b5dceb. |
+| 3 | Untested lazy tracking | FIXED by deletion plus cases | 1bdb9eb | The `lazy()` factory counter and both DOM-text guesses are deleted. The one counter left is covered by new cases for a failed chunk ("idle settles when a lazy sheet chunk fails", "idle settles when the song editor chunk fails"), for leaving while held ("idle settles on My Songs after leaving a held lazy sheet") and for the Opening note ("idle waits for the Opening the song editor note"). Mutants below. |
+| 4 | 250 ms sleep in the lazy-sheet case | FIXED | da73517 | The chunk is now held for `HOLD_FRAMES = 12` page frames (`pageFrames`), then released. "headless checks hold chunks by page frames, not sleeps" scans every headless script; its regex matches 4b5dceb's line 240 (measured, `git show 4b5dceb:` piped to the same regex). |
+| 5 | No EDGE-CASES row | PROPOSED (CoS action) | paperwork commit | Paste-ready rows live directly in REPORT.md below (`cooks\EDGE-CASES.md` and `cooks\reports\` are outside the worktree/path jail, so the CoS pastes them, as for EC rows from #156). |
+
+Nits fixed on the way: the `lazySheet` doc comment sits on `lazySheet` again; `idle()` names a held chunk `chunk`, not `mutation`.
+Nits not taken: P3 :83, the empty `useLayoutEffect` a normal build keeps (now in `Later` and `SongEditors`). WHY NOT: the only way to drop the hook call itself is to choose it at module load, and 1bdb9eb did that and broke every check that bundles src with esbuild (see the regression section). An empty layout effect costs nothing a player can see. Also not taken: the source-reading port case and HT messages without the width (outside the findings; "Do not touch anything else"); the merge commit's rolling-file choice (history).
+
+## Replaced assert (weakened-check lesson)
+
+`lazyIdle.waitedMs >= 200` after a 250 ms sleep is gone. `idleAcrossRelease` asserts something stronger for every held chunk:
+
+- `idle()` did not resolve before the release;
+- it settled after the release on the page's own clock (`settled.at > releasedAt`);
+- it ran at least `HOLD_FRAMES` frames;
+- the chunk's resource entry spans the release (`startTime < releasedAt < responseEnd`), so the hold was real.
+
+The lazy-sheet case also asserts that `.setlist-builder` is not mounted while its chunk is held. In f4f24d5 that read no longer also requires the waiting note to be absent. That half was new in da73517, never in a reviewed head, and it only held while 12 frames stayed under `WAITING_SHOWN_MS = 400`. So it was a timing margin, not behavior.
+
+f4f24d5 also tightens case 4j ("idle settles on My Songs after leaving a held lazy sheet"). After the release, it waits by page frames (at most 120) until the setlist-builder chunk's resource entry has `responseEnd > 0`, plus 2 frames. Only then does it read that no builder appeared, so the absence read can't pass before the chunk has arrived (the EC-63 class). No case was removed or loosened against any reviewed head.
+
+## Cases 4k and 4l stay in the permanent suite (permanent-suite rule; CoS assigns EC id)
+
+- 4k, "headless checks hold chunks by page frames, not sleeps", encodes the brief's standing rule (no `setTimeout` sleep in a headless check) for every headless file. It isn't frozen to this PR's diff.
+- 4l, "the tree tracks no runner install log", checks `git ls-files -- .npm-ci.out .npm-ci.out.err` against `.gitignore:9`. The runner rewrites those logs on every `npm ci`, so a later merge that tracks them again would dirty every cook worktree. That makes it a standing repo-hygiene guard, not a one-PR freeze.
+
+## Why a tracked FIX-PROOF read check:fanout last round
+
+`Read-FixProof` (cooks\laptop-cycle.ps1:1022) keeps the last `CHECK=` line in FIX-PROOF.txt. The rolling file kept older rounds verbatim, and line 99 held `CHECK=check:fanout` from PR 160. So round 1's proof ran check:fanout at both heads and logged `holds=False`. This round prefixes every older line with `  | `, so the top `CHECK=check:headless-driver` is the only one that parses (`grep -cE '^\s*CHECK\s*=' FIX-PROOF.txt` gives 1). The second EDGE-CASES row proposes making that a runner guard. The runner is outside the path jail, so I did not edit it.
+
+## Dynamic import sites in src/ (all 6)
+
+| Site | Chunk | Counted by |
+|------|-------|-----------|
+| src/library-lists.tsx:228 setlist-builder | own chunk, `lazySheet` | `<Later>` |
+| src/learn-sheet.tsx:10 learn-song | own chunk, `lazySheet` | `<Later>` |
+| src/song-editor.tsx:32 song-import | own chunk, `lazySheet` | `<Later>` |
+| src/song-editor-loader.tsx:22 song-editor | own chunk, plain `import()` | `SongEditors` `useChunkWait` (new) |
+| src/controls.tsx:379 settings | none: src/App.tsx imports ./settings statically, so it is in the main script | nothing to count |
+| src/main.tsx:40 test-driver | test build only | headless.ts `waitForDriverOn` waits for the driver before any call |
+
+## Files outside the brief's Owned list
+
+- src/lazy-sheet.tsx: the counter's home. It held the old factory counter, so the fix had to subtract there, and it is the one home of `useChunkWait`.
+- src/song-editor-loader.tsx: the loader finding 2 names. One line calls the hook.
+
+## Mutation proof
+
+Each mutant ran on its own and was restored with `git checkout -- src`. The tree was clean after each one.
+
+| Mutant | q exit line | Cases that went red |
+|--------|-------------|---------------------|
+| `SongEditors` calls `useChunkWait(false)` | `q: [mutant-songeditors] exit=1` | 3: after a reload, the Opening note, never loads |
+| `Later` calls `useChunkWait(false)` | `q: [mutant-later] exit=1` | 4: idle waits for a lazy sheet, lazy chunk never loads, lazy chunk fails, views (360px) |
+| `SongEditors` calls `useChunkWait(!Sheets)` (drops `!failed`) | `q: [mutant-nofailed] exit=1` | 1: "idle settles when the song editor chunk fails", with `not idle: chunk (after 10015 ms, cap 10000 ms)` |
+| `Later` calls `useChunkWait(false)`, rerun at 49a8d71 (final hook shape) | `q: [mutant-later-49a8d71] exit=1` | the same 4 |
+
+Logs are in tool-logs/: 20261203-043019-146435-mutant-songeditors.log, 20261203-043525-146562-mutant-later.log, 20261203-044705-146729-mutant-nofailed.log and 20261203-052546-148667-mutant-later-49a8d71.log. The first three ran at 1bdb9eb or f4f24d5 src. The reviewer's surviving mutant (F3) targeted code that this fix deletes.
+
+## Checks rerun
+
+At 49a8d71, the final code, run in sequence through q (logs in tool-logs/):
+
+- `q: [final-build] exit=0`
+- `q: [final-headless-driver] exit=0`, all passed, including case 1 "live build has no driver" (20261203-051904-148405-final-headless-driver.log)
+- `q: [final-headless-edit] exit=0`
+- `q: [final-headless-text-size] exit=0`
+- `q: [final-one-copy] exit=0`
+- `q: [final-portable] exit=0`
+- `q: [final-settle] exit=0`
+- `q: [envfix2-setlist-builder] exit=0`, all passed
+- `q: [envfix2-song-import] exit=1`. Only "perf 2" failed (15285 ms against 5 s). It also failed at the base (below), and song-import perf is a known failure on this laptop. My diff does not touch the import path.
+
+Baselines at 4b5dceb, the PR head, in a temp worktree under %TEMP% (removed after):
+
+- `q: [base-setlist-builder] exit=1`, B44 FAIL.
+- `q: [base-song-import] exit=1`, U12 and perf 2 FAIL (14781 ms).
+
+check:settle at f4f24d5: `q: [rerun-settle] exit=1` on one timing cap (1449 ms against cap + 500 ms) right after a build, then `q: [rerun-settle-2] exit=0`. My diff touches no settle file, so that was load (rule 5: one rerun). It is green again at 49a8d71 (`final-settle`).
+
+Not run: the full suite and `npm run verify` (merge gate, per the brief). No auth-family check covers these files.
+
+## Regression found and fixed (49a8d71)
+
+- 1bdb9eb chose `useChunkWait` once, at module load, from `import.meta.env.VITE_GROOVIST_TEST`. Vite defines `import.meta.env`. The checks that bundle src with esbuild (check:setlist-builder, check:song-import) do not, so the read threw at import time.
+- Red at f4f24d5:
+  - `q: [rerun-setlist-builder] exit=1`: B24 and B44, `TypeError: Cannot read properties of undefined (reading 'VITE_GROOVIST_TEST')`.
+  - `q: [rerun-song-import] exit=1`: X5, X8, X13b, B6, B6c and perf 3 with the same TypeError, plus U12 and perf 2.
+- 49a8d71 makes `useChunkWait` a plain hook. Its layout effect returns early on `!waiting || !import.meta.env || import.meta.env.VITE_GROOVIST_TEST !== "1"`.
+- I prototyped three guard shapes against case 1's rule: no `__groovistTest` in a normal `dist`, and the counter present in the test build.
+  - `import.meta.env?.VITE_GROOVIST_TEST` left the string in the normal dist. Rejected.
+  - `typeof import.meta.env === "undefined" ||` folded: 0 hits in the normal dist.
+  - `!import.meta.env ||` folded the same way. I took it because it is shorter.
+- B44 and U12 were already red at the PR head 4b5dceb (baseline above). The inferred cause is the same unguarded effect-time read in `Later` (4b5dceb src/lazy-sheet.tsx:84). Both are green at 49a8d71. perf 2 is red at both heads.
+
+## EDGE-CASES rows
+
+These rows landed as EC-65 to EC-67 in `C:\Users\order\cooks\EDGE-CASES.md` in the paperwork deep fix (2026-12-03). See the top section.
+
+## Lessons (cook lessons from the brief)
+
+- weakened-check: no case removed or loosened. The one replaced assert (`waitedMs >= 200`) is named above with its stronger replacement.
+- paperwork: the proposed EDGE-CASES rows in REPORT.md (for CoS to paste into `cooks\EDGE-CASES.md`), this REPORT section, and a FIX-PROOF that parses to this round's check.
+- cap-after-build: the fix was committed (1bdb9eb) before the mutant runs.
+- state-machine: the loader's states are mounted-waiting, loaded, failed, reloading and left. Each one has a case: held then released, failed, never loads, and left while held. "reloading" never releases, because the page reloads.
+- test-pair: the happy case "idle waits for the song editor chunk after a reload" pairs with the failure cases "idle rejects when the song editor chunk never loads" and "idle settles when the song editor chunk fails".
+
+## Principles
+
+- Subtract Before You Add: deleted the `lazy()` factory counter and both DOM-text guesses before adding the one hook. They had covered nothing `<Later>` did not.
+- Fix Root Causes: the root was a counter fed by only one of the loaders. The fix feeds it from every loader, with no extra DOM guess for the song page. "Fix the pattern, not the instance": the guarded read in 49a8d71 also covers `Later`, whose unguarded effect-time read at 4b5dceb:84 had already made B44 and U12 red at the PR head.
+- Laziness Protocol: one 1-line call in the loader and one shared hook. No new driver API.
+- Test Behavior, Not Implementation: the cases hold real chunks over CDP and assert what the player sees (the note, the couldn't-load text), plus resource timing proving the hold.
+- Prove It Works: red at 4b5dceb, green at 1bdb9eb, f4f24d5 and 49a8d71, three mutants killed, and the two checks that bundle `lazy-sheet.tsx` rerun. That rerun found my own regression, which the headless check alone could not see.
+- Prototype the fork (poteto-mode trigger, not a principle): three guards for the flag read were built and judged by case 1's rule (no `__groovistTest` in a normal build, counter present in the test build). `import.meta.env?.X` kept the string, so it was rejected. `typeof` and `!import.meta.env ||` both folded, and I took the shorter one.
+
+# REPORT: PR #165 fix round (headless-driver)
+
+## HANDOFF
+GOAL: Clear the P1 and three P2 findings from the failed PR #165 check at `6518803f535c3697291fa3093210610efd14adba`: make `idle()` wait for real `lazySheet` dynamic imports from 0 ms (and test a real delayed/hung lazy chunk in case 2 and views), raise reload and kept-edit coverage in model sequences and `views` with coverage assertions, run every case in both headless ports at 360 px and 390 px, and test the `not idle: mutation` and `waitForHashChange` cap failure paths.
+DONE: All 4 findings reproduced red before fixing (5 FAIL on `check:headless-driver`), then fixed across `src/lazy-sheet.tsx`, `src/test-driver.ts`, `scripts/check-headless-driver.ts`, `scripts/check-headless-edit.ts`, and `scripts/check-headless-text-size.ts`. `npm run build`, `npm run check:headless-driver`, `npm run check:headless-edit`, and `npm run check:headless-text-size` all exit 0. Changes left in the working tree on `cook/stretch-fix-51dc698c` for the harness to commit. Nothing pushed, merged, or deployed.
+NEEDS TERRY: none.
+
+## Exact failing items
+- [x] ### P1 | CLASS=state-machine | src/test-driver.ts:212-219, scripts/check-headless-driver.ts:159-222 | `idle()` does not wait for a lazy sheet, and case 2 never loads one
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` cases `"idle waits for a lazy sheet"`, `"idle rejects when a lazy sheet chunk never loads"`, and `"views"`).
+  - Repro before fix: updated `runLazySheetCheck` to reload `#/setlists` with service worker & cache bypassed, assert `setlist-builder-*.js` is not preloaded, hold `*setlist-builder-*.js` for 250 ms (< 400 ms `WAITING_SHOWN_MS`) via CDP `Fetch.enable`, click `+ New setlist`, and verify `idle()` does not resolve early; also added `"idle rejects when a lazy sheet chunk never loads"`. On untouched `src/`, `check:headless-driver` exited 1 with `FAIL idle waits for a lazy sheet` (resolved after 12.4 ms), `FAIL idle rejects when a lazy sheet chunk never loads`, and `FAIL views` (resolved after 30.5 ms).
+  - Fix: `src/lazy-sheet.tsx` tracks active `lazy()` loads (cleaned up on resolve, reject, or unmount abort) and mounted `<Later>` Suspense fallbacks in `window.__groovistTestLazy`, strictly gated under `import.meta.env.VITE_GROOVIST_TEST === "1"` so Vite eliminates it completely from production builds (proved by Case 1 `"live build has no driver"`). `src/test-driver.ts` `isLazySheetLoading()` checks `(window.__groovistTestLazy ?? 0) > 0`.
+  - After fix: `check:headless-driver` exit 0 (`ok idle waits for a lazy sheet`, `ok idle rejects when a lazy sheet chunk never loads`, `ok views`).
+- [x] ### P2 | CLASS=state-machine | scripts/check-headless-driver.ts:262-338, :619-638 | The model sequences barely reload, and the `views` runs never do
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` cases `"sequences match the model"` and `"views"`).
+  - Repro before fix: added coverage assertions to `runModelSequences` (`minReloads: 20, minReloadsWithDraft: 10, minTypes: 50` for main; `minReloads: 2, minReloadsWithDraft: 1, minTypes: 2` per view). On the original loop (`step % 25 === 0`, 15 steps in views), `check:headless-driver` failed with `main seed=20261201: expected >= 20 reload steps (got 5)`.
+  - Fix: made `reload` a regular action in `runModelSequences` (weighted when a kept draft exists) and raised each `views` walk to 50 steps, yielding 72 reloads / 39 with kept draft in main and 5-12 reloads / 1-10 with kept draft / 4-9 types in every one of the 6 views.
+  - After fix: `check:headless-driver` exit 0 (`ok sequences match the model`, `ok views`).
+- [x] ### P2 | CLASS=layout-width | scripts/check-headless-edit.ts:140-173, scripts/check-headless-text-size.ts:140-152 | Most ports run at 360 only
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` case `"headless ports run every case at 360 and 390"`, `check:headless-edit`, and `check:headless-text-size`).
+  - Repro before fix: added `"headless ports run every case at 360 and 390"` in `scripts/check-headless-driver.ts` asserting `check()` in both port files loops `WIDTHS = [360, 390]` and calls `setViewport(width, ...)`. Failed on head (`check-headless-edit.ts defines WIDTHS = [360, 390]`).
+  - Fix: moved the `for (const width of WIDTHS)` (`WIDTHS = [360, 390]`) loop and `innerWidth === width` assertion directly into `check()` in both `scripts/check-headless-edit.ts` and `scripts/check-headless-text-size.ts`, so every case (HE1, HE2, HE4, HE5, HE6, HE13 and HT1-HT8) structurally runs at both 360 px and 390 px.
+  - After fix: `check:headless-driver` exit 0, `check:headless-edit` exit 0 (6 ok), `check:headless-text-size` exit 0 (8 ok).
+- [x] ### P2 | CLASS=other | src/test-driver.ts:291-293, :371-376 | Two failure paths have no test, one of them this commit's fix
+  **FIXED** (working tree on `cook/stretch-fix-51dc698c`; proved by `check:headless-driver` cases `"idle rejects on non-stop DOM mutations"` and `"route.go rejects at cap when hashchange never fires"`).
+  - Added both cases to `scripts/check-headless-driver.ts`: continuous rAF DOM mutations trigger `not idle: mutation` at `IDLE_CAP_MS`, and a capturing `hashchange` blocker calling `stopImmediatePropagation()` triggers `not idle: no hashchange` at `IDLE_CAP_MS`.
+  - Mutation proof: temporarily mutating `src/test-driver.ts` (`waitForHashChange` cap `reject(...)` -> `resolve()` and `MutationObserver` `mutated = true` -> `mutated = false`, restored cleanly in `finally`) turned `check:headless-driver` exit 1 with exactly those 2 cases failing and all 12 other cases passing.
+
+---
 
 # REPORT: PR #162 deep fix (settle-checks-rest), B18 and U4 absence windows
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
 import { reloadOntoPublished } from "./app-build";
 
 /** How long a sheet's code may take before `Waiting` shows, so a load from the phone's cache does not flash it. */
@@ -64,8 +64,24 @@ export function lazySheet<P extends { onClose: () => void }>(load: () => Promise
   };
 }
 
+/**
+ * Counts, in the test build only, a mounted loader still waiting on its script, so the test driver's idle() waits too.
+ * Checks that bundle src with esbuild have no import.meta.env, so it is guarded and read only inside the effect.
+ * Vite still folds the plain member read, so a normal build drops the effect's body.
+ */
+export function useChunkWait(waiting: boolean) {
+  useLayoutEffect(() => {
+    if (!waiting || !import.meta.env || import.meta.env.VITE_GROOVIST_TEST !== "1") return;
+    window.__groovistTestLazy = (window.__groovistTestLazy ?? 0) + 1;
+    return () => {
+      window.__groovistTestLazy = Math.max(0, (window.__groovistTestLazy ?? 0) - 1);
+    };
+  }, [waiting]);
+}
+
 function Later({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState(false);
+  useChunkWait(true);
   useEffect(() => {
     const timer = setTimeout(() => setShown(true), WAITING_SHOWN_MS);
     return () => clearTimeout(timer);

@@ -49,9 +49,9 @@ type Sample = { setup: string; selected: { local: Side; remote: Side } | null; w
 const side = (type: string, address = "ipv4", protocol = "udp"): Side => ({ type, protocol, relayProtocol: null, address });
 
 /**
- * The `selected` record spike/lan/links.js saves per link (local and remote candidate type, protocol, address kind),
- * one row per C1 and C2 setup in spike/RUNBOOK.md. C1 and C2 have not run on real phones yet (parked with Terry), so
- * these are the shapes the spike records, not files from phones. C20 swaps in the real files. Relay rows are gone (t28u).
+ * The `selected` record per link (local and remote candidate type, protocol, address kind),
+ * one row per C1 and C2 setup. C1 and C2 have not run on real phones yet (parked with Terry), so
+ * these are the recorded shapes, not files from phones. Relay rows are gone (t28u).
  */
 const SAMPLES: Sample[] = [
   { setup: "C1 own-router, .local names resolved", selected: { local: side("host", "local-name"), remote: side("host", "local-name") }, words: "Wi-Fi link" },

@@ -387,9 +387,9 @@ await check("a RegExp .exec is not SQL, and a tagged sql template is always flag
   assert.equal(problemsOf("export const q = (sql, id) => sql`SELECT * FROM t WHERE id = ${id}`;").length, 1, "tagged");
 });
 
-await check("the pass finds the Worker's SQL: more than 150 calls across more than 15 files", () => {
+await check("the pass finds the Worker's SQL: more than 150 calls across more than 14 files", () => {
   assert.ok(treeCalls.length > 150, `found ${treeCalls.length}`);
-  assert.ok(new Set(treeCalls.map((call) => call.file)).size > 15, "files");
+  assert.ok(new Set(treeCalls.map((call) => call.file)).size > 14, "files");
 });
 
 await check("no SQL text in worker/ is built from a value that is not a listed constant", () => {

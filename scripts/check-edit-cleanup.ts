@@ -97,7 +97,7 @@ const bundled = await build({
   stdin: {
     contents: `
       export { baseline, differs, saveChange } from "./src/song-version.ts";
-      export { retypeLine, replaceChordInLine, moveChordInLine } from "./src/quick-edit.ts";
+      export { retypeLine, replaceChordInLine, moveChordInLine } from "./src/quick-edit-model.ts";
       export { chordsOfKey } from "./src/music.ts";
     `,
     resolveDir: root,
@@ -526,7 +526,7 @@ const maxBudget = PINS?.appMax ?? captured.appMax;
 const r3 = appLines <= lineBudget && appMax <= maxBudget;
 report(r3, "R3 App.tsx room", `src/App.tsx has ${appLines} lines (want at most ${lineBudget}) and longest line ${appMax} (want at most ${maxBudget})`);
 
-const owned = ["src/song-version.ts", "src/teach.tsx", "src/version-line.tsx", "src/version-exit.tsx", "src/quick-edit.ts", "src/quick-edit.tsx", "src/song-page.ts"];
+const owned = ["src/song-version.ts", "src/teach.tsx", "src/version-line.tsx", "src/version-exit.tsx", "src/quick-edit-model.ts", "src/quick-edit.tsx", "src/song-page.ts"];
 const unusedExports: string[] = [];
 for (const file of owned) {
   const code = texts.get(file);

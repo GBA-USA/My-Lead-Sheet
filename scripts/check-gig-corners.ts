@@ -4,7 +4,7 @@
  * sheet's top bar is one line and one height, A+ keeps the line being read on screen, and the sheet's title stops
  * growing at the 1.15 step.
  *
- * The harness is check:stage's: the real App in headless Chrome, App's `./gig-live.tsx` import wrapped only to hand
+ * The harness is check:stage's: the real App in headless Chrome, App's `./gig-live` import wrapped only to hand
  * `useGigStage` stand-in deps, a page-side band room, and a second phone in the same page, Sam, that follows the gig.
  * Every control is pressed with DevTools mouse or touch events at its own box. Songs are made up here. Every page stores
  * `leadSheetsTextScale` = 1 before the App first renders. A scroll rate is read over a 2-second window of frames.
@@ -97,7 +97,7 @@ const WRAP = `
 const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { App } from "./src/App.tsx";
-  import { liveGig } from "./src/gig-live.ts";
+  import { liveGig } from "./src/gig-live-model.ts";
   import { startGig } from "./src/gig-state.ts";
   import { addOwnSetlist, addOwnSongs } from "./src/storage.ts";
   import "./src/styles.css";
@@ -241,11 +241,11 @@ const HARNESS = `
   };
 `;
 
-/** App imports "./gig-live.tsx"; only that import is swapped, for the wrapper above. */
+/** App imports "./gig-live"; only that import is swapped, for the wrapper above. */
 const wrapLive: Plugin = {
   name: "corner-deps",
   setup(b) {
-    b.onResolve({ filter: /gig-live\.tsx$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "corner-wrap", namespace: "corner" } : undefined));
+    b.onResolve({ filter: /gig-live(\.tsx)?$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "corner-wrap", namespace: "corner" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "corner" }, () => ({ contents: WRAP, resolveDir: root, loader: "tsx" }));
   },
 };

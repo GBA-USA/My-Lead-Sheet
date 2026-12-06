@@ -1,6 +1,6 @@
 /**
  * check:stage (C22, PLAN.md 8.2 steps 11-16, 8.3). The leader's stage bar in a live gig, driven through the real App in
- * headless Chrome at 390×844. App's `./gig-live.tsx` import is wrapped only to hand `useGigStage` stand-in deps, so the
+ * headless Chrome at 390×844. App's `./gig-live` import is wrapped only to hand `useGigStage` stand-in deps, so the
  * real `useLiveGig`, `liveGig`, `gigSync`, `reduce` and strip run. The band room is a page-side stand-in that speaks the
  * room's messages (hello, join-gig, gig-state, gig-op, link pings), and a second phone in the same page, Sam, follows the
  * gig through it on the server route, so "every phone flips" is read from a real follower's state.
@@ -74,7 +74,7 @@ const WRAP = `
 const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { App } from "./src/App.tsx";
-  import { liveGig } from "./src/gig-live.ts";
+  import { liveGig } from "./src/gig-live-model.ts";
   import { startGig, reduce, position } from "./src/gig-state.ts";
   import * as stage from "./src/stage-bar.tsx";
   import "./src/styles.css";
@@ -176,11 +176,11 @@ const HARNESS = `
   });
 `;
 
-/** App imports "./gig-live.tsx"; only that import is swapped, for the wrapper above. */
+/** App imports "./gig-live"; only that import is swapped, for the wrapper above. */
 const wrapLive: Plugin = {
   name: "stage-deps",
   setup(b) {
-    b.onResolve({ filter: /gig-live\.tsx$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "stage-wrap", namespace: "stage" } : undefined));
+    b.onResolve({ filter: /gig-live(\.tsx)?$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "stage-wrap", namespace: "stage" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "stage" }, () => ({ contents: WRAP, resolveDir: root, loader: "tsx" }));
   },
 };

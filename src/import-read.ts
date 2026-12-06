@@ -15,7 +15,7 @@ import {
   type ReadResult,
   type Reader,
   type UnreadReason,
-} from "./song-import.js";
+} from "./song-import-model";
 import { untab } from "./song-text";
 
 /**

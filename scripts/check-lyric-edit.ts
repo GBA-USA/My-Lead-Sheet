@@ -83,10 +83,10 @@ type QuickEditMod = {
 
 let quickEdit: QuickEditMod | null = null;
 let quickEditMissing = "the line-retype function does not exist yet";
-if (existsSync(join(root, "src", "quick-edit.ts"))) {
+if (existsSync(join(root, "src", "quick-edit-model.ts"))) {
   try {
     const built = await bundle({
-      entryPoints: [join(root, "src", "quick-edit.ts")],
+      entryPoints: [join(root, "src", "quick-edit-model.ts")],
       bundle: true,
       write: false,
       format: "esm",
@@ -97,11 +97,11 @@ if (existsSync(join(root, "src", "quick-edit.ts"))) {
       `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString("base64")}`
     )) as QuickEditMod;
     if (typeof quickEdit.retypeLine !== "function") {
-      quickEditMissing = "src/quick-edit.ts does not export retypeLine";
+      quickEditMissing = "src/quick-edit-model.ts does not export retypeLine";
       quickEdit = null;
     }
   } catch (error) {
-    quickEditMissing = `src/quick-edit.ts failed to bundle (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`;
+    quickEditMissing = `src/quick-edit-model.ts failed to bundle (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`;
   }
 }
 

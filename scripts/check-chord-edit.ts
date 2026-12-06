@@ -92,10 +92,10 @@ type QuickEditMod = {
 };
 
 let quickEdit: QuickEditMod = {};
-if (existsSync(join(root, "src", "quick-edit.ts"))) {
+if (existsSync(join(root, "src", "quick-edit-model.ts"))) {
   try {
     const built = await bundle({
-      entryPoints: [join(root, "src", "quick-edit.ts")],
+      entryPoints: [join(root, "src", "quick-edit-model.ts")],
       bundle: true,
       write: false,
       format: "esm",

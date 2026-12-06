@@ -12,7 +12,7 @@
  *     right third (by their centres), both inside the sheet's box;
  * and Prev and Next on that bar move the band: Sam's phone, following the gig, goes to song 2 and back.
  *
- * The harness is check:gig-corners': the real App in headless Chrome, App's `./gig-live.tsx` import wrapped only to hand
+ * The harness is check:gig-corners': the real App in headless Chrome, App's `./gig-live` import wrapped only to hand
  * `useGigStage` stand-in deps, a page-side band room, and a second phone in the same page, Sam, that follows the gig.
  */
 import { execFileSync } from "node:child_process";
@@ -90,7 +90,7 @@ const WRAP = `
 const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { App } from "./src/App.tsx";
-  import { liveGig } from "./src/gig-live.ts";
+  import { liveGig } from "./src/gig-live-model.ts";
   import { startGig, position } from "./src/gig-state.ts";
   import "./src/styles.css";
 
@@ -177,11 +177,11 @@ const HARNESS = `
   w.__look = { rect, shown, box: (selector) => { const el = document.querySelector(selector); return shown(el) ? rect(el) : null; } };
 `;
 
-/** App imports "./gig-live.tsx"; only that import is swapped, for the wrapper above. */
+/** App imports "./gig-live"; only that import is swapped, for the wrapper above. */
 const wrapLive: Plugin = {
   name: "room-deps",
   setup(b) {
-    b.onResolve({ filter: /gig-live\.tsx$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "room-wrap", namespace: "room" } : undefined));
+    b.onResolve({ filter: /gig-live(\.tsx)?$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "room-wrap", namespace: "room" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "room" }, () => ({ contents: WRAP, resolveDir: root, loader: "tsx" }));
   },
 };

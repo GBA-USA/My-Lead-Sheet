@@ -46,7 +46,7 @@ type SongSearchMod = {
 let searchMod: SongSearchMod | null = null;
 try {
   const bundle = await build({
-    entryPoints: [join(root, "src", "song-search.ts")],
+    entryPoints: [join(root, "src", "song-search-model.ts")],
     bundle: true,
     write: false,
     format: "esm",
@@ -55,14 +55,14 @@ try {
   });
   searchMod = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 } catch (error) {
-  console.log(`FAIL src/song-search.ts loads: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  console.log(`FAIL src/song-search-model.ts loads: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
   failed += 1;
 }
 
 // ---------------------------------------------------------------------------------------------- S1 (unit)
 
 await check("S1. sheetSearchUrl (plus chordsSearchUrl and lyricsSearchUrl) build general web search URLs from data/song-search.json, leaving out blank fields", () => {
-  assert.ok(searchMod, "src/song-search.ts loaded");
+  assert.ok(searchMod, "src/song-search-model.ts loaded");
   assert.equal(typeof searchMod.sheetSearchUrl, "function", "sheetSearchUrl is exported");
   assert.equal(typeof searchMod.chordsSearchUrl, "function", "chordsSearchUrl is exported");
   assert.equal(typeof searchMod.lyricsSearchUrl, "function", "lyricsSearchUrl is exported");

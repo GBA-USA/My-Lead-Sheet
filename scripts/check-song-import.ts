@@ -18,7 +18,7 @@ import { settle, SETTLE_CAP_MS } from "./settle.ts";
  * good row to My Songs. Cases are U1 to U13 of section 1, X1 to X13 of section 2 and B1 to B14 of section 4 of
  * docs/PLAN-bulk-import.md, each one named line.
  *
- * The pure half (`src/song-import.ts`, `src/import-read.ts`, `addOwnSongs` in `src/storage.ts`) runs in node. Cases
+ * The pure half (`src/song-import-model.ts`, `src/import-read.ts`, `addOwnSongs` in `src/storage.ts`) runs in node. Cases
  * that need `DOMParser` or the canvas run the readers in headless Chrome (`CHROME`). Screen cases build the app and
  * hand files to the picker with the browser's own file-input command, signed in against a stub `/api/me`, with no
  * Worker. The check builds its own `.docx` and `.zip` with `node:zlib`. Every chart here is written for this check,
@@ -280,7 +280,7 @@ const freshStorage = () => {
 freshStorage();
 
 const NEW_MODULES = `
-export * from "./src/song-import.ts";
+export * from "./src/song-import-model.ts";
 export * from "./src/import-read.ts";
 export { MESSAGES, CHECK_MESSAGES, PileRow } from "./src/song-import.tsx";
 export * as storage from "./src/storage.ts";
@@ -309,7 +309,7 @@ async function load<T>(contents: string, what: string): Promise<T | null> {
   }
 }
 
-const importMod = await load<ImportModule>(NEW_MODULES, "src/song-import.ts, src/import-read.ts and src/song-import.tsx");
+const importMod = await load<ImportModule>(NEW_MODULES, "src/song-import-model.ts, src/import-read.ts and src/song-import.tsx");
 const pasteMod = await load<PasteModule>(`export { readPaste } from "./src/song-paste.ts";`, "src/song-paste.ts");
 const textMod = await load<TextModule>(`export { parseSheet } from "./src/song-text.ts";`, "src/song-text.ts");
 const M = (): ImportModule => {
@@ -527,8 +527,8 @@ await check("R13i. DataMuse B1 and B2 read as files give whole lyric lines under
   assert.deepEqual(b2, [{ heading: "VERSE 1", said: ["Lanterns on the water", "L.A. nights"] }, { heading: "VERSE 2", said: ["Paper boats drifting"] }, { heading: "CHORUS", said: ["Carry me home"] }], `B2: the real sections (${js(b2)})`);
 });
 
-await check("X12. src/song-import.ts and src/import-read.ts contain no fetch, XMLHttpRequest or WebSocket", () => {
-  const files = ["song-import.ts", "import-read.ts"].map((name) => join(root, "src", name));
+await check("X12. src/song-import-model.ts and src/import-read.ts contain no fetch, XMLHttpRequest or WebSocket", () => {
+  const files = ["song-import-model.ts", "import-read.ts"].map((name) => join(root, "src", name));
   for (const file of files) {
     assert.ok(existsSync(file), `${file} exists`);
     const source = readFileSync(file, "utf8");

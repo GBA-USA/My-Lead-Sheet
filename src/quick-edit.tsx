@@ -15,7 +15,7 @@ import { createPortal, flushSync } from "react-dom";
 import { chartFont } from "./chart-fit";
 import { HOLD_MS, trapTab, useEscape, useKeyboardInset } from "./hooks";
 import { displayChordLine, type Notation } from "./music";
-import { chordListForSong, editSongChart, editSongChord, retypeLine, type SheetEdit } from "./quick-edit.js";
+import { chordListForSong, editSongChart, editSongChord, retypeLine, type SheetEdit } from "./quick-edit-model";
 import { debounceSheetTap, sheetTapDragged } from "./sheet-tap";
 import { isChord } from "./song-text";
 import type { ChartLine, Song } from "./types";

@@ -13,7 +13,7 @@
  * tempo, stop, undo, reorder, setBackup, handOff and, from the admin's •••, takeOver each go out through the gig's own
  * `send()` and reach Sam's phone; Lock leaves the handle, and a locked drawer has only Count in, Stop and Hold to unlock.
  *
- * The harness is check:band-chart-room's: the real App in headless Chrome, App's `./gig-live.tsx` import wrapped only to
+ * The harness is check:band-chart-room's: the real App in headless Chrome, App's `./gig-live` import wrapped only to
  * hand `useGigStage` stand-in deps, a page-side band room, and a second phone in the same page, Sam, that follows the gig.
  * LEADER_DRAWER_SHOTS=<dir> also saves 360 px screenshots, closed and open, in the stage (dark) and day (light) looks.
  */
@@ -96,7 +96,7 @@ const WRAP = `
 const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { App } from "./src/App.tsx";
-  import { liveGig } from "./src/gig-live.ts";
+  import { liveGig } from "./src/gig-live-model.ts";
   import { startGig, position } from "./src/gig-state.ts";
   import "./src/styles.css";
 
@@ -207,11 +207,11 @@ const HARNESS = `
   };
 `;
 
-/** App imports "./gig-live.tsx"; only that import is swapped, for the wrapper above. */
+/** App imports "./gig-live"; only that import is swapped, for the wrapper above. */
 const wrapLive: Plugin = {
   name: "drawer-deps",
   setup(b) {
-    b.onResolve({ filter: /gig-live\.tsx$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "drawer-wrap", namespace: "drawer" } : undefined));
+    b.onResolve({ filter: /gig-live(\.tsx)?$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "drawer-wrap", namespace: "drawer" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "drawer" }, () => ({ contents: WRAP, resolveDir: root, loader: "tsx" }));
   },
 };

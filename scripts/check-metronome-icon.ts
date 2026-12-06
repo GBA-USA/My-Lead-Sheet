@@ -884,7 +884,7 @@ try {
 // ---------------------------------------------------------------------------------------------- M14 on the gig stage
 
 /**
- * The real App in a live gig, as check:stage runs it: App's `./gig-live.tsx` import is wrapped only to hand `useGigStage`
+ * The real App in a live gig, as check:stage runs it: App's `./gig-live` import is wrapped only to hand `useGigStage`
  * stand-in deps and to read the metronome App hands `useBandFollow`. The band room is a page-side stand-in. The card
  * draws its beat pill only while this phone's own metronome plays, which nothing on the stage starts, so the case mounts
  * the real BeatDot on that same metronome in its own corner of the page.
@@ -907,7 +907,7 @@ const HARNESS = `
   import { createRoot } from "react-dom/client";
   import { App } from "./src/App.tsx";
   import { BeatDot } from "./src/metronome-view.tsx";
-  import { liveGig } from "./src/gig-live.ts";
+  import { liveGig } from "./src/gig-live-model.ts";
   import { startGig } from "./src/gig-state.ts";
   import "./src/styles.css";
 
@@ -980,7 +980,7 @@ const HARNESS = `
 const wrapLive: Plugin = {
   name: "stage-deps",
   setup(b) {
-    b.onResolve({ filter: /gig-live\.tsx$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "stage-wrap", namespace: "stage" } : undefined));
+    b.onResolve({ filter: /gig-live(\.tsx)?$/ }, (args) => (args.importer.endsWith("App.tsx") ? { path: "stage-wrap", namespace: "stage" } : undefined));
     b.onLoad({ filter: /.*/, namespace: "stage" }, () => ({ contents: WRAP, resolveDir: root, loader: "tsx" }));
   },
 };

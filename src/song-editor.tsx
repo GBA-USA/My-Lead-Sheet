@@ -12,11 +12,9 @@ import { YouHaveIt } from "./search-box";
 import { LeadSheet } from "./sheet";
 import { BpmField, parseBpm, SongDataEditor } from "./song-data-editor";
 import { LoadNote } from "./song-editor-loader";
-// The half with no screen is "./song-search.js", as it is in song-search.tsx.
-import { chordsSearchUrl, lengthText, pasteLookup, type CatalogSong, type Lookup } from "./song-search.js";
-// @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
-import { browserSearcher, SongSearch, WebSearchLink } from "./song-search.tsx";
-import type { Draft } from "./song-import.js";
+import { chordsSearchUrl, lengthText, pasteLookup, type CatalogSong, type Lookup } from "./song-search-model";
+import { browserSearcher, SongSearch, WebSearchLink } from "./song-search";
+import type { Draft } from "./song-import-model";
 import { CAPO_VIEW, capoNote, readPaste, type CapoView, type LeftOut, type Pasted } from "./song-paste";
 import { KEY_ROOTS, ownSong, parseSheet, sectionsToText, sheetProblem, type SongFacts, type SongMeta } from "./song-text";
 import { hasChart } from "./song-version";
@@ -29,8 +27,7 @@ export type SongEdit = "timing" | "new" | "chart" | "delete" | "import" | { past
 type ImportProps = { songs: Song[]; files: File[]; editor: (start: Draft, done: (songId: number | null) => void) => ReactNode; onClose: () => void };
 /** Import files and its readers load on the first tap, so the main script keeps its size. The service worker holds every built file, so it opens offline too. */
 const SongImport = lazySheet<ImportProps>(
-  // @ts-expect-error TS5097: song-import.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
-  () => import("./song-import.tsx").then((module: { SongImport: (props: ImportProps) => ReactNode }) => module.SongImport),
+  () => import("./song-import").then((module: { SongImport: (props: ImportProps) => ReactNode }) => module.SongImport),
   (props) => <LoadNote title="Import files" words={IMPORT_NOTE} failed onClose={props.onClose} />,
   (props) => <LoadNote title="Import files" words={IMPORT_NOTE} failed={false} onClose={props.onClose} />,
 );

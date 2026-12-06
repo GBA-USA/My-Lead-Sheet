@@ -5,9 +5,8 @@ import { usePlayingLearned } from "./cues";
 import { onPlayhead, useLookAhead } from "./hooks";
 import { BeatDot, type MetronomeState } from "./metronome-view";
 import { displayChordLine, displayKeyLabel, namesChords, type Notation } from "./music";
-import type { SheetEdit } from "./quick-edit.js";
-// @ts-expect-error TS5097: quick-edit.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
-import { ChordEditOverlays, ChordHits, LyricEditor, QuickEditHint, useQuickEdit, type ChordEditController } from "./quick-edit.tsx";
+import type { SheetEdit } from "./quick-edit-model";
+import { ChordEditOverlays, ChordHits, LyricEditor, QuickEditHint, useQuickEdit, type ChordEditController } from "./quick-edit";
 import { isChord } from "./song-text";
 import { useReadingRow } from "./reading-row";
 import { evenPlan } from "./scroll-timing";

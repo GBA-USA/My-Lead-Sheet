@@ -7,7 +7,7 @@ import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
-import type { SheetEdit } from "./quick-edit.js";
+import type { SheetEdit } from "./quick-edit-model";
 import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
@@ -16,8 +16,7 @@ import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
-// @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
-import { SongSearch } from "./song-search.tsx";
+import { SongSearch } from "./song-search";
 import { SongStartPanel } from "./song-start";
 import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";

@@ -30,7 +30,7 @@ const PASTE_LOOKUP_LINE = "When you paste a chart with no title or artist, the a
 
 /** What the real `pasteLookup` sends the catalog for a pasted chart with no title, by a searcher that finds nothing. */
 async function sentForUntitledPaste(): Promise<string[]> {
-  const built = await bundle({ entryPoints: [join(root, "src", "song-search.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+  const built = await bundle({ entryPoints: [join(root, "src", "song-search-model.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
   const { pasteLookup } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString("base64")}`);
   const sent: string[] = [];
   const searcher = { titled: (asked: string, report: (state: { kind: string; query: string }) => void) => (sent.push(asked), report({ kind: "none", query: asked })) };

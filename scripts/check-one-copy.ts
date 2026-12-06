@@ -38,11 +38,11 @@ const ONE_COPY: { what: string; pattern: RegExp; home: string | string[]; dir?: 
   { what: "LeadSheet is the only sheet renderer", pattern: /className="sheet"/, home: "src/sheet.tsx", dir: "src/" },
   { what: "ROUTE_WORDS, the words for each kind of live link", pattern: /server: "Through the server"/, home: "src/routes.ts", dir: "src/" },
   { what: "unzip, the one zip reader, for a .zip and a .docx", pattern: /DecompressionStream\(|0x06054b50/, home: "src/import-read.ts", dir: "src/" },
-  { what: "decodeText, which picks the encoding of a text file", pattern: /new TextDecoder\("utf-8", \{ fatal: true \}\)/, home: "src/song-import.ts", dir: "src/" },
+  { what: "decodeText, which picks the encoding of a text file", pattern: /new TextDecoder\("utf-8", \{ fatal: true \}\)/, home: "src/song-import-model.ts", dir: "src/" },
   { what: "L1.9 the song listener, so analysis runs off the main thread,", pattern: /new SongListener\(/, home: "src/learn-worker.ts", dir: "src/" },
-  { what: "general web search URL for chords and lyrics", pattern: /\b(?:function|const)\s+sheetSearchUrl\b/, home: "src/song-search.ts", dir: "src/" },
-  { what: "general web search URL for lyrics", pattern: /\b(?:function|const)\s+lyricsSearchUrl\b/, home: "src/song-search.ts", dir: "src/" },
-  { what: "general web search URL for chords", pattern: /\b(?:function|const)\s+chordsSearchUrl\b/, home: "src/song-search.ts", dir: "src/" },
+  { what: "general web search URL for chords and lyrics", pattern: /\b(?:function|const)\s+sheetSearchUrl\b/, home: "src/song-search-model.ts", dir: "src/" },
+  { what: "general web search URL for lyrics", pattern: /\b(?:function|const)\s+lyricsSearchUrl\b/, home: "src/song-search-model.ts", dir: "src/" },
+  { what: "general web search URL for chords", pattern: /\b(?:function|const)\s+chordsSearchUrl\b/, home: "src/song-search-model.ts", dir: "src/" },
   { what: "web search link for chords and lyrics", pattern: /className=\{[^}]*"find-chords"|className="find-chords"/, home: "src/song-search.tsx", dir: "src/" },
   { what: "smart paste reader", pattern: /\b(?:function|const)\s+readPaste\b/, home: "src/song-paste.ts", dir: "src/" },
   { what: "Learn this song chooser definition", pattern: /\b(?:function|const)\s+LearnChooser\b/, home: "src/learn-chooser.tsx", dir: "src/" },
@@ -118,6 +118,37 @@ check(
     readers.length === 1 && readers[0] === "worker/room-library.ts" && songJson.length === 0,
     `W14: worker/ holds one storedSong reader (worker/room-library.ts) and no other worker file calls JSON.parse on a song column (readers: ${readers.join(", ") || "none"}; song JSON.parse: ${songJson.join(", ") || "none"})`,
   );
+}
+
+// Same-stem ban and TS5097 suppression ban in src/
+{
+  const srcFiles = sources.filter((file) => file.startsWith("src/")).sort();
+  const tsStems = new Set(srcFiles.filter((file) => file.endsWith(".ts") && !file.endsWith(".d.ts")).map((file) => file.slice(0, -3)));
+  const sameStem = srcFiles.filter((file) => file.endsWith(".tsx") && tsStems.has(file.slice(0, -4))).map((file) => file.slice(0, -4));
+  if (sameStem.length === 0) {
+    check(true, "no src/ .ts and .tsx files share a stem");
+  } else {
+    for (const stem of sameStem) {
+      check(false, `${stem}.ts and ${stem}.tsx share a stem; rename the logic file to ${stem}-model.ts`);
+    }
+  }
+
+  const ts5097: string[] = [];
+  for (const file of srcFiles) {
+    const fileLines = (text.get(file) ?? "").split(/\r?\n/);
+    fileLines.forEach((line, index) => {
+      if (/@ts-expect-error\b.*\bTS5097\b/.test(line)) {
+        ts5097.push(`${file}:${index + 1}`);
+      }
+    });
+  }
+  if (ts5097.length === 0) {
+    check(true, "no src/ file suppresses TS5097");
+  } else {
+    for (const loc of ts5097) {
+      check(false, `${loc} suppresses TS5097; the cause is a same-stem .ts/.tsx pair, rename the logic file to *-model.ts`);
+    }
+  }
 }
 
 if (failures > 0) {

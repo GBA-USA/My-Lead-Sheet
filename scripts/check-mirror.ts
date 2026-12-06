@@ -2,7 +2,7 @@
  * check:mirror (C21): following the gig live. Three parts, in this order because the later ones replace globals.
  *
  * 1. Real tabs: a leader, a backup on the Wi-Fi link, a member on the server route and a player off the lineup, each a
- *    headless browser tab running `src/gig-live.ts` against the Worker under Miniflare. The leader's band clock runs
+ *    headless browser tab running `src/gig-live-model.ts` against the Worker under Miniflare. The leader's band clock runs
  *    an offset from the machine clock, so every other tab has to measure it. There is no TURN server and no paid relay
  *    anywhere (Terry t28u): the server route is our own Worker's room socket.
  * 2. Fake clock: one phone's `liveGig` in Node against a stand-in room that plays the leader, on a clock the check
@@ -103,7 +103,7 @@ deaf(RTCDataChannel.prototype); deaf(WebSocket.prototype);
 function harnessEntry(dir: string) {
   const from = (file: string) => relative(dir, join(root, file)).replaceAll("\\", "/");
   return `
-import { liveGig, stripOf } from ${js(from("src/gig-live.ts"))};
+import { liveGig, stripOf } from ${js(from("src/gig-live-model.ts"))};
 import { roomLine } from ${js(from("src/links/server-link.ts"))};
 import { position } from ${js(from("src/gig-state.ts"))};
 import { beatAt, beatTime } from ${js(from("src/band-time.ts"))};
@@ -476,7 +476,7 @@ async function fakeClock() {
   const ORIGIN = 1_763_000_000_000;
   const L: L = await bundle(
     "live",
-    `export * from "./src/gig-live.ts";
+    `export * from "./src/gig-live-model.ts";
      export { startGig, reduce, receive, position } from "./src/gig-state.ts";
      export * as bandTime from "./src/band-time.ts";
      export { isMuted } from "./src/chat-model.ts";`,

@@ -8,7 +8,7 @@ import { LINK_LOST, asWire, localNow, type WiredLink } from "./wire";
 
 /**
  * The Attempt table, best first (PLAN.md 7.2). Each direct row says which addresses it offers. A route that fails its
- * real-phone spike (C1 for the Wi-Fi link, C2 for the internet) comes out of this table and nothing else changes.
+ * real-phone test (C1 for the Wi-Fi link, C2 for the internet) comes out of this table and nothing else changes.
  */
 export const ROUTES: readonly LinkRoute[] = ["wifi", "internet", "server"];
 const PEER_ROWS: Record<Exclude<LinkRoute, "server">, (stun: readonly string[]) => PeerRow> = { wifi: () => WIFI_ROW, internet: internetRow };

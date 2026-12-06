@@ -16,7 +16,7 @@ Do not add that plan to the repo. Where this file and that plan disagree, say so
   slow, timing-sensitive ones (600,000-round PBKDF2 sign-ins, password wait rules, a mock Google) and fail under
   load, so on a shared box they run one at a time under `flock /tmp/mls-auth-checks.lock`. `scripts/verify.sh`
   does this for you. Running one by hand on a shared box: `flock /tmp/mls-auth-checks.lock npm run check:password`.
-- Known flaky under load: `check:spike-links` (WebRTC "no path" timeout), `check:password`, `check:band-settings`.
+- Known flaky under load: `check:password`, `check:band-settings`.
   `check:google` hung once with an empty log while headless Chrome spawned gpu processes in a loop (repo-setup,
   Nov 15 2026). Rerun once before calling a failure real. A second failure is yours to explain.
 - `scripts/verify.sh` stops a check that runs past `VERIFY_CHECK_TIMEOUT` seconds (default 1200) with its whole
@@ -105,6 +105,6 @@ Add a line here when a verify catches the same class of bug a second time. Oldes
 4. A helper copied into a second file instead of imported from its home: 11 copies found (cleanup-mid,
    `check:one-copy`).
 5. Calling a failure a flake, or a flake a regression, without the one rerun that tells them apart
-   (cleanup-merge `check:spike-links`, teachtempo-verify `check:bar`).
+   (teachtempo-verify `check:bar`).
 6. Auth-family checks run alongside other cooks' checks and failing under load, so every brief since
    bands-verify runs them under the flock (bands-verify, bands-verify2).

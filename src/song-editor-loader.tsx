@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ComponentProps } from "react";
 import { reloadOntoPublished } from "./app-build";
 import { useEscape } from "./hooks";
+import { useChunkWait } from "./lazy-sheet";
 import type { SongEditors as Loaded, SongEdit } from "./song-editor";
 // The "+ Add a song" button on My Songs takes its look from here, so the stylesheet comes with the main script.
 import "./song-editor.css";
@@ -40,6 +41,8 @@ export function SongEditors(props: ComponentProps<Editors>) {
   const [Sheets, setSheets] = useState<Editors | null>(() => loaded);
   const [failed, setFailed] = useState(false);
   const asked = props.editing !== null;
+  // Counted while it shows nothing too: the song page's note of an unsaved change comes with this script.
+  useChunkWait(!Sheets && !failed);
   useEffect(() => {
     if (Sheets) return;
     const stop = new AbortController();

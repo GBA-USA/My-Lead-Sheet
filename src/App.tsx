@@ -9,8 +9,7 @@ import { landSyncCheck } from "./connection-setting";
 import { BackIcon, OverflowMenu, SongControls, TextSizeButtons } from "./controls";
 import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
-// @ts-expect-error TS5097: esbuild maps "./gig-live.jsx" to gig-live.ts, so only ".tsx" names this file in tsc, Vite and esbuild.
-import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live.tsx";
+import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
 import { GuestPassSheet } from "./guest-pass";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";

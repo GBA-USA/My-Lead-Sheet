@@ -4,7 +4,7 @@ import { GigCorners, type TextSteps } from "./gig-corners";
 import type { GigPack } from "./gig-pack";
 import type { GigPosition } from "./gig-position";
 import { latest, position, type GigState, type Refusal, type SongKey, type UserId } from "./gig-state";
-import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live.js";
+import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
 import { useEscape, useScrollSpeed } from "./hooks";
 import { bandLiveHref, type Route } from "./route";
 import { songByRef } from "./storage";

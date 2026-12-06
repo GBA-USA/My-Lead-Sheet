@@ -1,9 +1,8 @@
-// song-search.ts holds the same stem, so it is "./song-search.js" here: esbuild maps ".js" to the ".ts" file, as gig-live.tsx does.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { songHref } from "./route";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
-import { catalogSearcher, lengthText, type CatalogSong, type Floor, type SearchState } from "./song-search.js";
+import { catalogSearcher, lengthText, type CatalogSong, type Floor, type SearchState } from "./song-search-model";
 import { ownSong } from "./song-text";
 import { addOwnSong } from "./storage";
 import type { Song } from "./types";

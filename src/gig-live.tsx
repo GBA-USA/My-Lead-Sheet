@@ -1,8 +1,4 @@
-/**
- * The live gig on screen: the strip, Join gig and the click question, and the hooks App runs for the gig sheet. Its
- * model is gig-live.ts, the file of the same name, so this file imports it as "./gig-live.js" and App imports this one
- * as "./gig-live.tsx": esbuild maps both ".js" and ".jsx" to gig-live.ts first, so only ".tsx" reaches this file.
- */
+/** The live gig on screen: the strip, Join gig and the click question, and the hooks App runs for the gig sheet. */
 import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import type { LocalMs } from "./band-time";
 import type { BandView } from "./bands-model";
@@ -32,7 +28,7 @@ import {
   type OpBody,
   type Strip,
   type StripPhase,
-} from "./gig-live.js";
+} from "./gig-live-model";
 import { roomLine, type RoomLine } from "./links/server-link";
 import type { MetronomePrefs } from "./metronome";
 import { followBand, stopMetronome } from "./metronome-audio";

@@ -18,7 +18,7 @@ import {
   type ImportRow,
   type ReadyState,
   type UnreadReason,
-} from "./song-import.js";
+} from "./song-import-model";
 import { addOwnSongs, loadLibrary, replaceOwnSong } from "./storage";
 import type { Song } from "./types";
 import "./song-import.css";

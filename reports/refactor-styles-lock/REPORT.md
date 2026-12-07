@@ -24,7 +24,9 @@ Branch `cook/refactor-styles-lock`, base `origin/mls-int-20261113` = `88b819c`. 
 | `eaeda73` | check-metronome.ts: its 2 eslint errors cleared, no assert changed (see note 3). |
 | `aaa01e2` | this report, turn-2 results. |
 | `16dbd99` | fix round 1: the helper refuses an `@import` after a rule; S3 changed, S8 added (red first at aaa01e2). |
-| last commit | this report, fix round 1, FIX-PROOF.txt, EDGE-CASES-rows.md, VERIFY.md. |
+| `c5db040` | this report, fix round 1, FIX-PROOF.txt, EDGE-CASES-rows.md, VERIFY.md. |
+| `4b70d36` | laptop-verify fix round: one HEAD grammar before every `@import`; a twice-imported slice and `@IMPORT` throw; S8-S10 added (red first at c5db040). |
+| last commit | this report, the laptop-verify fix round, FIX-PROOF.txt, EDGE-CASES-rows.md, VERIFY.md. |
 
 `git diff --stat origin/mls-int-20261113...HEAD`: package.json (+1), scripts/check-edit-cleanup.ts, check-fit.ts, check-metronome.ts,
 check-one-copy.ts, check-scroll-sync.ts, check-styles-text.ts (new), styles-text.ts (new), and this report. No file under src/, worker/,
@@ -34,8 +36,11 @@ index.html, public/, .github/, scripts/verify.sh, scripts/ci-shard.mjs.
 
 `stylesText(hub = "src/styles.css")` reads the hub and replaces each plain `@import "./x.css";` / `@import url("./x.css");` line,
 in place, with the slice's text, depth-first. So a hub of contiguous slices reads as the one file it replaced, and a hub with no
-`@import` (today) reads as itself, byte for byte. It throws, naming the file, on a missing slice, an import cycle, a URL import, or an
-import with a media query or layer. A check never reads "" because a slice moved or vanished.
+`@import` (today) reads as itself, byte for byte. It throws, naming the file, on a missing slice, an import cycle, a slice imported
+twice, a URL import, an import with a media query or layer, an uppercase `@IMPORT`, and an import that the HEAD grammar does not
+allow. HEAD is what CSS allows before an `@import`: an optional `@charset`, then `@layer` statements, then `@import`s. So an import
+after a rule, or after an `@layer` statement that follows an earlier import, throws, because Vite and esbuild drop it. An `@import`
+inside a comment stays text. A check never reads "" because a slice moved or vanished, and never reads a slice the build drops.
 
 ## The 6 readers (judgment: which asserts are absence asserts)
 
@@ -131,6 +136,48 @@ self-check's `reports/refactor-styles-lock/VERIFY.md`, and this round fixes it:
 - EDGE-CASES: the PATH JAIL blocks writes to `C:\Users\guard\cooks\EDGE-CASES.md`. This round's rows are in
   `reports/refactor-styles-lock/EDGE-CASES-rows.md` for the CoS to copy.
 
+## Laptop-verify fix round (2026-12-07, run `My-Lead-Sheet_mlsb-ux-refactor-styles-lock-fix_20261207-175030`)
+
+The laptop verify of c5db040 failed with 3 P2s. Logs are in that run's `tool-logs\` (called `fix2-logs/` here). Only
+`scripts/styles-text.ts` and `scripts/check-styles-text.ts` changed, both files this PR already owns.
+
+- (fixed) Finding 1, P2 data-shape, styles-text.ts:40. Round 1 stripped every `@layer` statement before an import, wherever it sat.
+  So `@import "./a.css"; @layer x, y; @import "./b.css";` inlined b.css, while Vite and esbuild drop it.
+  - Test first: S8 layer between (must throw and name b.css), with esbuild as the judge. Also S8 charset, where a `"/*"` inside a
+    quoted `@charset` hid the import. That is the round's P3 nit at :37.
+  - Fix (4b70d36): one regex, `HEAD`, is the whole rule for what may come before an import: an optional `@charset`, then `@layer`
+    statements, then `@import`s. `withoutComments` now skips quoted strings, so the open-comment test and the HEAD test agree on what
+    a comment is.
+- (fixed) Finding 2, P2 other. check:styles-text now has S10. P1 makes 500 seeded random line splits of the real resolved styles into
+  2-9 slices, as a flat hub with 4 import spellings or a chained hub, and each must read back byte for byte. P2 builds 500 seeded random
+  hubs from comments, `@charset`, `@layer` statements and blocks, rules, three import spellings, imports inside comments and `@IMPORT`.
+  Slice keys come from 0..19, so duplicates occur. Whenever the helper reads a hub, its slice order must equal esbuild's bundle. The
+  verifier's probe found 7 differences: the `@layer` case and the P3 duplicate case (helper 19,74, esbuild 74,19). So S9 also refuses
+  a slice imported twice (postcss-import keeps the first copy, esbuild the last) and an uppercase `@IMPORT` (esbuild inlines it, Vite
+  does not). This closes the P3 nits at :17-18 and :42. The escaped `@im\port` stays open.
+- Red at c5db040, with the cases added and the helper unchanged: `q: [styles-text-red] exit=1`, 5 FAIL (S8 layer between, S8 charset,
+  S9 twice, S9 upper, and S10 P2 with 73 differences). S8 bundler was already ok, so esbuild does drop the slice.
+  (`fix2-logs/20261207-175255-180839-styles-text-red.log`)
+- Green at 4b70d36: `q: [styles-text-green] exit=0`. S10 P1 has 0 differences. S10 P2 read 265, refused 235, and has 0 differences.
+- Mutant: HEAD changed to allow `@layer` anywhere among the imports. `q: [mutant-layer-anywhere] exit=1`, with S8 layer between and
+  S10 P2 red, each on its own. The file was restored from a copy and compared with `cmp`.
+- The verifier's own `prop.mts` against this tree: `q: [probe-fixed] exit=0`, "P1 ... 0 mismatches", "P2 ... 384 read, 116 refused,
+  0 silent differences".
+- Named checks only, per the brief (no full suite, no verify): `q: [build] exit=0`, `q: [check-metronome] exit=0`,
+  `q: [check-fit] exit=0`. `npx eslint` on both touched files gives `q: [eslint] exit=0`.
+- (paperwork) Finding 3: EDGE-CASES-rows.md now uses the EDGE-CASES.md columns (id, Edge case, Where it bit, Test, Trigger). It holds
+  the 3 round-1 rows and 3 new ones (`@layer` between imports, twice or `@IMPORT`, and the seeded loop for any CSS parser). The PATH
+  JAIL blocks `C:\Users\guard\cooks\EDGE-CASES.md` itself, so the same file is also at
+  `C:\Users\guard\cooks\reports\EDGE-CASES-rows-refactor-styles-lock.md`, next to other cooks' proposed rows, for the CoS to paste.
+  VERIFY.md now marks its findings fixed, and "What the helper does" names every refusal.
+- Weakened-check scan (lesson:weakened-check): no existing case was removed, skipped or loosened. `git diff c5db040 4b70d36 --
+  scripts/check-styles-text.ts` only adds lines (87+, 0-). The reader checks are untouched this round.
+- Lesson:paperwork: FIX-PROOF.txt has exactly one unprefixed `CHECK=` line. The round-1 record is kept under a `  | ` prefix, so the
+  runner's parser cannot pick up an old check.
+- Still open, unchanged (P3): S7's regex misses a read through a variable; check-p5-cleanup.ts:20's dead list entry; the
+  check-metronome 76 -> 75 static count from the dead `buttonIn`; R5's win32 spawn; edit-cleanup R2's pre-existing `existsSync`
+  guard (:516); the escaped `@im\port` spelling.
+
 ## EVIDENCE
 
 | Objective | One proof | Result |
@@ -140,3 +187,4 @@ self-check's `reports/refactor-styles-lock/VERIFY.md`, and this round fixes it:
 | helper equals today's file at base | REPORT: helper text for src/styles.css equals `git show 88b819c:src/styles.css` | sha256 de1929be…d3fa both, 34,125 bytes, cmp exit 0 -> tool-logs/styles-text-base-equal.log |
 | late `@import` is refused, not inlined (fix round 1) | check:styles-text S8 -> fix-logs/...171325...red-styles-text.log | red at aaa01e2 (exit=1, S8 late x2 + S8 comment FAIL); green at 16dbd99 (exit=0); throw disabled -> exit=1, S8 late x2 red; 7 reader checks + build exit=0 |
 | readers unchanged in strength | check:edit-cleanup, check:fit, check:one-copy, check:metronome, check:scroll-sync, check:p5-cleanup green, assert counts equal -> tool-logs/readers.log | at eaeda73, this worktree: edit-cleanup, fit, one-copy, metronome, scroll-sync, p5-cleanup all exit=0; build exit=0; check:styles-text exit=0; outputs identical to base except edit-cleanup R3/R5 FAIL -> ok; assert-call counts equal in 5, metronome 76 -> 75 only by the dead `buttonIn` helper's never-run `fail(` (eaeda73, lint), executed asserts unchanged |
+| `@layer` between imports refused, and the helper matches esbuild on random hubs (laptop-verify fix round) | check:styles-text S8 layer between, S9, S10 -> fix2-logs/...175255...styles-text-red.log | red at c5db040 (exit=1, 5 FAIL, P2 73 differences); green at 4b70d36 (exit=0, P1 0 and P2 0 differences); layer-anywhere mutant exit=1; build, check:metronome, check:fit, eslint exit=0 |

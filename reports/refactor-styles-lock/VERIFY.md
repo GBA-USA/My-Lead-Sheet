@@ -7,3 +7,8 @@ P3 | CLASS=other | scripts/check-edit-cleanup.ts:545 | R5 Windows spawn via npm_
 P3 | CLASS=other | scripts/check-styles-text.ts:126 | S7 direct-read regex misses a read through a variable (`const p = join(root, "src/styles.css"); readFileSync(p)`) and does not cover check-p5-cleanup.ts
 P3 | CLASS=data-shape | scripts/styles-text.ts:16 | a line-start `@import "./x.css";` inside a multi-line comment is inlined (throws if missing), and a slice imported twice (diamond) is inlined twice where esbuild keeps one; both over-include, which is safe for absence asserts
 P3 PRE-EXISTING | CLASS=other | scripts/check-edit-cleanup.ts:516 | `existsSync(src/styles.css) ? ... : ""` makes R2 read "" and pass vacuously if the hub is renamed or removed; kept as-is per the brief's no-strength-change rule
+
+STATUS after fixes (this file is the self-check verdict at aaa01e2; it is kept as written above):
+- P2 data-shape late @import: FIXED in 16dbd99 (fix round 1), check:styles-text S8 late.
+- The laptop verify of c5db040 found an @layer statement between two imports still read; FIXED in 4b70d36, check:styles-text S8 layer between and S10 P2.
+- P3 metronome 76 -> 75 and P3 check-p5-cleanup.ts:20: open on purpose, see REPORT.md "Laptop-verify fix round".

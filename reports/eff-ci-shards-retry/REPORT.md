@@ -131,6 +131,38 @@ Other ways a check can end (state-machine lesson). All take one attempt, and non
 
 `find` over all the proof log dirs finds exactly one `.retry` file, the one the base script wrote.
 
+### The CI path (shard job + merge step), at 487f117
+
+The same steps the Deep verify shard job takes (`.github/workflows/deep-verify.yml:118-134`: env `VERIFY_CHECK_TIMEOUT=480`,
+`VERIFY_LOG_DIR`, `bash scripts/verify.sh $NAMES`), then the workflow's merge step (`node scripts/ci-shard.mjs merge shard-summaries
+summary.tsv 7`, :175), in %TEMP%/eff-shards-ci with `NAMES="check:ci-shard check:one-copy"` and `VERIFY_SHARD_SECONDS=old`:
+
+- shard: `q: [ci-like-shard] exit=1`, rows `check:ci-shard	1	1s	1` and `check:one-copy	0	1s	1`, `.retry files anywhere in run: 0`.
+- merge: `q: [ci-like-merge] exit=1`, first line `FAIL check:ci-shard exit 1 after 1 attempt(s) (shard 1)`, and merged row
+  `check:ci-shard	1	1s	1	1`. The other 128 "never reported" lines are expected, because only this one small shard ran.
+
+A real Deep verify run of this branch needs a push, and the goal forbids pushing. So the measured new-plan wall time will come from
+the PR's first Deep verify run. The brief asks for the *expected* shard wall time before and after, and that is in the table above.
+
+## Brief pass conditions, one line each
+
+| Brief line | Evidence in this cook |
+|---|---|
+| DONE MEANS: check:ci-shard is green | `q: [ci-shard-final] exit=0`, `all passed` at 487f117 |
+| DONE MEANS: verify.sh has no retry | `git grep -i "retry\|attempts=2" HEAD -- scripts/verify.sh` -> no match (exit 1); `run_check` appears twice (definition + one call) |
+| DONE MEANS: REPORT shows the before/after shard spread | "Before and after" table: spread 177 -> 1 s, max 906 -> 816 s |
+| DONE MEANS: REPORT starts with this HANDOFF | line 1 |
+| Required: `npm run check:ci-shard` passes | as above |
+| Required: one-check verify.sh failure exits non-zero on attempt 1 (attempts 1) | `q: [verify-after-fail] exit=1`, `check:ci-shard	1	1s	1`; CI path above |
+| Required: no `.retry` log is written | after-run dir `build.log ci-shard.log summary.tsv`; CI path `.retry files anywhere in run: 0` |
+| Reviewer: before/after expected max shard seconds | 906 s -> 816 s |
+| GOAL: tables equal | check:ci-shard case 1, 131 of 131; both generated from proof/medians.mjs |
+| DECIDED: LPT over 7 shards | `plan()` unchanged, `plan 7` in proof/plan-new.txt |
+| DECIDED: off switch VERIFY_SHARD_SECONDS=old, copy in a sidecar | sidecar blob = base blob `cb62284d`, old-switch plan `cmp`-identical to the base plan |
+| DECIDED: no retry behind a flag | no env or flag in verify.sh brings back a second run |
+| DECIDED: base after both after-cooks | `git merge-base --is-ancestor` 5d05e62 (#182) and 88b819c (#185) with origin/mls-int-20261113: exit 0 both; merge-base 88b819c |
+| REJECTED: .github/workflows, check scripts | `git diff --stat origin/mls-int-20261113...HEAD` lists neither |
+
 ## Merge seams: other checks that read these files
 
 check-ci-deep, check-deep-verify-reuse, check-lint-watch, check-one-copy and lint-report.mjs name these scripts. Rerun through the new

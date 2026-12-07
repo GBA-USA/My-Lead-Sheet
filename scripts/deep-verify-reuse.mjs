@@ -73,7 +73,7 @@ function runRefusal(run, repo) {
   if (run.status !== "completed") return `status=${run.status}`;
   if (run.conclusion !== "success") return `conclusion=${run.conclusion}`;
   const from = run.head_repository?.full_name;
-  if (from && from !== repo) return `fork=${from}`;
+  if (from !== repo) return `repo=${from ?? "none"}`;
   return "";
 }
 
@@ -105,11 +105,12 @@ export async function decide({ sha, tree, event, mode, repo, runId, api }) {
       otherRun = "none";
     }
   }
-  const same = Boolean(found.run) && found.tree === tree;
+  // verifiedRunFor only returns a run whose marker name is exactly this tree.
+  const same = Boolean(found.run);
   const notes = found.refused.length ? ` refused=${found.refused.join(",")}` : "";
   let skip = false;
   let reason;
-  if (!same) reason = found.run ? "tree-mismatch" : "no-passing-run-on-this-tree";
+  if (!same) reason = "no-passing-run-on-this-tree";
   else if (event !== "push") reason = `same-tree-but-event-${event}`;
   else if (mode === "off") reason = "same-tree-but-REUSE_POST_MERGE=off";
   else if (mode === "log") reason = "same-tree-would-skip-REUSE_POST_MERGE=log";

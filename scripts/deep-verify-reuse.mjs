@@ -24,7 +24,9 @@ const WORKFLOW_PATH = ".github/workflows/deep-verify.yml";
 const TREE = /^[0-9a-f]{40}$/;
 
 export function reuseMode(value) {
-  const v = String(value ?? "").trim().toLowerCase();
+  const v = String(value ?? "")
+    .trim()
+    .toLowerCase();
   if (v === "" || v === "on") return "on";
   if (v === "off" || v === "log") return v;
   return "unknown";
@@ -46,12 +48,21 @@ async function verifiedRunFor(tree, { repo, runId, api }) {
     const id = artifact.workflow_run.id;
     const run = await api(`repos/${repo}/actions/runs/${id}`);
     const why = runRefusal(run, repo);
-    if (why) { refused.push(`${id}:${why}`); continue; }
+    if (why) {
+      refused.push(`${id}:${why}`);
+      continue;
+    }
     const jobs = (await api(`repos/${repo}/actions/runs/${id}/jobs?per_page=100&filter=latest`)).jobs ?? [];
     const shards = jobs.filter((j) => /^shard \d+$/.test(j.name ?? ""));
-    if (shards.length === 0) { refused.push(`${id}:no-shards-ran`); continue; }
+    if (shards.length === 0) {
+      refused.push(`${id}:no-shards-ran`);
+      continue;
+    }
     const bad = shards.filter((j) => j.conclusion !== "success");
-    if (bad.length) { refused.push(`${id}:${bad[0].name}=${bad[0].conclusion}`); continue; }
+    if (bad.length) {
+      refused.push(`${id}:${bad[0].name}=${bad[0].conclusion}`);
+      continue;
+    }
     return { run: id, tree: artifact.name.slice(MARKER_PREFIX.length), shards: shards.length, refused };
   }
   return { run: null, tree: null, refused };
@@ -103,7 +114,10 @@ export async function decide({ sha, tree, event, mode, repo, runId, api }) {
   else if (mode === "off") reason = "same-tree-but-REUSE_POST_MERGE=off";
   else if (mode === "log") reason = "same-tree-would-skip-REUSE_POST_MERGE=log";
   else if (mode === "unknown") reason = "same-tree-but-REUSE_POST_MERGE-unrecognised";
-  else { skip = true; reason = "same-tree"; }
+  else {
+    skip = true;
+    reason = "same-tree";
+  }
   return finish({ ...base, skip, reason: reason + notes, otherTree, otherRun, sameTree: same });
 }
 
@@ -117,7 +131,10 @@ function finish(d) {
 }
 
 function oneLine(error) {
-  return String(error?.message ?? error).split("\n")[0].slice(0, 160).replace(/\s+/g, "_");
+  return String(error?.message ?? error)
+    .split("\n")[0]
+    .slice(0, 160)
+    .replace(/\s+/g, "_");
 }
 
 export function ghApi(path) {
@@ -127,8 +144,12 @@ export function ghApi(path) {
 async function main() {
   const env = process.env;
   const sha = env.TESTED_SHA || env.GITHUB_SHA;
-  let tree = "";
-  try { tree = treeOf(sha); } catch (error) { tree = `error:${oneLine(error)}`; }
+  let tree;
+  try {
+    tree = treeOf(sha);
+  } catch (error) {
+    tree = `error:${oneLine(error)}`;
+  }
   const d = await decide({
     sha,
     tree,

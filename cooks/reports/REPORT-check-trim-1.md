@@ -1,0 +1,92 @@
+## HANDOFF
+GOAL: Fewer one-off check scripts and a shorter full verify, with every removed assert accounted for and no coverage lost.
+DECIDED: Terry t1349u (Dec 6 2026 10:31 PM ET). claude-opus-5-5, effort high. Base origin/mls-int-20261113 after mls-lint-watch, mls-e2e-walks and check-build-once merge. Slice 1 families only: (a) plan-doc checks `bulk-import-plan`, `chord-grab-plan`, `chordpro-plan`; (b) `share-guard` + `share-rule`; (c) `update-now-rule` + `update-now-wait`; (d) `scroll`, `scroll-sync`, `ux-scroll-sync`; (e) old `unsaved-edit-guard` and `song-text-size` cases that `check:headless-edit`, `check:headless-text-size` or `check:e2e-walks` already cover; (f) fill measured times for the checks missing from `scripts/ci-shard.mjs` SECONDS and `scripts/ci-check-seconds.json`, from the deep-summary artifact of the newest green Deep verify run.
+REJECTED: Any LEARN check (`learn*`, `heard`, `teach*`); the LEARN batch hold stays. Weaker asserts, skips, retries, wider timeouts. Families outside (a) to (f).
+Ruled out: PR #99 check-registry (leave it open and untouched).
+DONE MEANS: The evidence table rows PASS. REPORT starts with this HANDOFF.
+SOURCE: inventory /workspace/mls-qa-cooks-20261206/check-inventory-31bd92f.tsv; check-integrity rules (a cook never loosens a check).
+NEEDS TERRY: none
+Decisions locked (planning grill): none needed.
+Context budget: 250K, reason: six families read side by side to prove no lost assert.
+
+# REPORT check-trim-1
+
+## Status
+Branch `cook/check-trim-1`, worktree `C:\Users\order\cooks\wt-mls-check-trim-1`, base `7e2d055` (= origin/mls-int-20261113).
+Not pushed. Nothing deployed. PR #99 not touched. No LEARN check touched. No product code changed: `src`, `worker` and
+`data` have the same tree ids at 7e2d055 and HEAD (src 36ddb6f3…, worker cdbe3529…, data 6f46439e…).
+
+Commits on top of 7e2d055:
+- 035c8a7: merged checks plus the asserts moved into the headless checks
+- ee700a3: drop the replaced checks and the cases the headless checks run
+- 5b6b2ff: CI seconds for the 18 unrecorded checks and the merged ones
+- 25d294d: docs/check-trim-ledger.md (wip handoff commit of session 1)
+- 3e1477e, 264b655: clear the two lint errors check-update-now-model.ts carried over verbatim from update-now-rule.ts:88 and :101 (ESLint flags both on the base file too; same asserts, same messages), and the ledger line numbers that follow
+- e8540f1 (escalated retry): ledger rows name the case on both sides (200 rows read `CASES[n]`; target cells had no case)
+- 7059719 (escalated retry): ledger targets are asserts inside the named case (3 rows had matched a case title: 311, 327; 568 cited one half of an `a && b`), plus the table of waits in the removed cases
+- 9523218 (session s2): `scripts/check-update-now.ts` back to base (outside the owned files). Gates re-run on 9523218: build, check:ci-shard, check:ci-deep, check:portable, check:one-copy all `exit=0`; ledger generator exit=0, LOST 0
+
+Process notes:
+- `/pstack:poteto-mode`: the Skill tool refused it in every session ("disable-model-invocation", user-invoke-only). I worked the brief directly.
+- The inventory TSV `/workspace/mls-qa-cooks-20261206/check-inventory-31bd92f.tsv` does not exist on the laptop. I took the families from package.json and the brief's list.
+- Escalated retry: the first attempt (opus, 3 sessions) ended with exit 7 G1-goal-impossible. Its judge objected to `check:ci-deep` exiting 1 in the worktree: case 5 "pages.yml is unchanged" failed because core.autocrlf=true (Program Files gitconfig) wrote the checked-out pages.yml with CRLF. The fix was outside the repo: the working copy now holds the committed LF bytes (sha256 1bb8e787…, the same as `git show HEAD:.github/workflows/pages.yml`). This retry also found and fixed the ledger naming gaps above, then re-ran every proof on the final HEAD.
+- Lesson cap-after-build: every change was committed before its proof run.
+- Session s2 (fresh session after the context budget): one repo change, 9523218 (above). Re-ran on HEAD 7059719 the five gates (build, check:ci-shard, check:ci-deep, check:portable, check:one-copy, all exit 0), the ledger generator (exit 0, LOST 0), the 3 mutations and the 8 new checks. Added the literal same-head old pass list (scratch worktree under %TEMP%, removed afterwards; its node_modules junction was unlinked first). Failed commands in s2 that are not pass conditions: the Skill refusal of poteto-mode, a two-argument `git rev-parse --short` (exit 128, re-run per revision at once), and a Monitor command the harness refused before it ran (replaced by a background wait loop).
+
+## What changed (scripts)
+| Old check(s) | Now | Notes |
+|---|---|---|
+| check:bulk-import-plan, check:chord-grab-plan, check:chordpro-plan | check:plan-docs (scripts/check-plan-docs.ts) | One section per old check, each line tagged `[bulk-import-plan]` and so on. 7 faulty-plan cases feed a section a broken plan and must print FAIL (the failure case per old behavior). The chordpro git-archive/tsc sweep runs once. |
+| check:share-guard, check:share-rule | check:share (scripts/check-share.ts) | 12 checkSend cases + lineage(c3), and the 11 share-rule asserts. Each is its own ok/FAIL, so one failure no longer hides the rest. Both the allowed and the refused side are covered. |
+| check:update-now-rule, check:update-now-wait | check:update-now-model (scripts/check-update-now-model.ts) | U14 first, then W1-W12 (reload, offline, 404, install failure and timeout outcomes). |
+| check:scroll, check:ux-scroll-sync, check:scroll-sync | check:scroll-sync (name kept for EDGE-CASES EC-13/EC-14) | Three parts, each old body byte-identical inside its own async function with its own fakes: ux-scroll-sync browser part first, then scroll, then scroll-sync. A part that throws counts as a FAIL, and the next part still runs. |
+| check:unsaved-edit-guard old cases 1, 2, 4, 5, 6, 13 | check:headless-edit HE1, HE2, HE4, HE5, HE6, HE13 | Asserts HE had no twin for moved into HE: old 1a, 4f, 6d, 6f, 13b, 13d, 13e, 13h. |
+| check:song-text-size S1, S2, S3, P1, P2, P3, S4 | check:headless-text-size HT1-HT7 | Moved: old P1 "no size key at all" into HT1. Old S4's real-sign-in asserts moved into P5 of song-text-size. S16/S17 (named by EC-29) kept. |
+| (f) | ci-shard.mjs SECONDS + ci-check-seconds.json | 9 removed entries; 18 measured entries added; the 3 new merged names = the sum of their parts as measured. |
+
+No file outside the owned list changes. An earlier commit repointed 3 comment lines in `scripts/check-update-now.ts`. That file is not owned, so 9523218 (session s2) restores it byte for byte to base (`git diff origin/mls-int-20261113 HEAD -- scripts/check-update-now.ts` is empty). Its header and W8 comment still name `check:update-now-rule` / `check:update-now-wait`, now `check:update-now-model` (listed under Known stale mentions).
+
+## Evidence table
+| Objective | Proof | Result |
+|---|---|---|
+| Zero LOST asserts | `docs/check-trim-ledger.md`: 639 rows, one per assert of every removed, merged or trimmed file. Each row names the old case (CASES entries resolved to their text) and the case or merged part the target assert runs in. KEPT 330, MOVED 210, SAFELY DROPPED 99, **LOST 0**. The generator `reports/check-trim-1/tools/ledger.mjs` exits 1 on any LOST row. It stops on any hand-mapped target that is not an assert line strictly inside its HE/HT case, and it gives an `a && b` old assert one target per half. Final run: `q: [ledger-final] exit=0`, `{"KEPT":330,"MOVED":210,"SAFELY DROPPED":99,"LOST":0} rows 639`. Every `until(`/`throw` wait in the removed ranges (16) has a listed twin, either a test-driver throw or an HE/HT assert (table in the ledger intro). | PASS |
+| Same coverage: pass lists | Old: all 14 old checks on 7e2d055, `reports/check-trim-1/old-pass/` (all exit 0). New: all 8 new/merged checks on final HEAD 7059719, `new-pass-final/`: plan-docs exit=0 ok=105, share exit=0 ok=24, update-now-model exit=0 ok=13, scroll-sync exit=0 ok=30, headless-edit exit=0 ok=6, unsaved-edit-guard exit=0 ok=14, headless-text-size exit=0 ok=8, song-text-size exit=0 ok=17 (fail=0 in every log; tree changed before 0, after 0). The app trees are equal (src/worker/data tree ids above), so both lists test the same code. `pass-diff-new-pass-final.txt`: every old ok line is present in the new runs (the 13 trimmed cases as their HE/HT twins), "old ok lines with no new line: 0". **Same head, literally (session s2):** no commit holds both sets (035c8a7 adds the merged checks and deletes the old ones together), so a scratch git worktree at 7059719 (src/worker/data untouched, `diff=none`) with the 14 old scripts and the base package.json restored from 7e2d055 ran all 14 old checks: `old-pass-samehead/summary.txt`, all exit 0, fail=0 (ok: 44, 20, 34, 13, 0 [share-rule is assert-only, same as at base], 1, 12, 8, 14, 8, 20, 24, 6, 8). The new set re-ran on 7059719 in the worktree: `new-pass-s2/summary.txt`, all 8 exit 0, same ok counts as above. `pass-diff-new-pass-s2-vs-old-pass-samehead.txt`: "old ok lines with no new line: 0". | PASS |
+| Same coverage: 3 bite mutations | `reports/check-trim-1/mutations/summary.txt` (tools/mutate.sh: one-line product edits, each restored; "tree after: 0 changed files"), re-run on 7059719. **M1** `src/song-editor.tsx`: Discard changes keeps the draft (`dropKeptEdit(owner, song.ref)` commented out). check:headless-edit exit=1, HE6 (old case 6, dropped from unsaved-edit-guard) and HE13 FAIL. **M2** `src/song-text-size.ts`: an unsized song opens at the average of the sized songs, not the base. check:headless-text-size exit=1; HT2 (old P2), HT3 (old P3) and HT7 (old S4) FAIL. **M3** `src/storage.ts`: Delete keeps the signed-out draft (exact key match removed). check:headless-edit exit=1, HE13 (old case 13) FAIL. Re-run in session s2 on 7059719 into `mutations-s2/summary.txt` (tools/final-s2.sh): the same 3 red with the same FAIL lines, every mutation restored, "tree after: 0 changed files". | PASS |
+| Faster | **Laptop wall seconds, same machine.** Families before: 2+2+6 (plans) + 2+2 (share) + 2+1 (update-now) + 2+2+27 (scroll) + 61 (unsaved) + 216 (song-text-size) + 30 + 23 (headless) = **378 s**. After, on the final HEAD: 6 + 1 + 1 + 7 + 27 + 40 + 23 + 116 = **221 s** (-42%). 14 check scripts become 8; package.json goes from 135 to 129 check:* scripts. **CI seconds**: Deep verify run 47780906870 (newest green, push on 7e2d055) measured the same families at 0+0+6+0+0+0+1+1+1+2+49+142 = 202 s, plus headless-edit 19 + headless-text-size 14 = **235 s**. A CI "after" needs a Deep run of this branch, and that needs a push, which the brief forbids. The CI tables are not the after figure: they move 199 → 229 only because the 2 headless checks are newly recorded (+33) and 3 merged values were re-measured (-3). unsaved-edit-guard (52) and song-text-size (133) keep their recorded values until the next Deep run measures them. A high value is safe for shard balance. Projected by the laptop ratios (unsaved 61->40, song-text-size 216->116): about 152 s on CI, against 235 s. **Measured on one head, one machine, one session (s2):** the 14 old checks at 7059719 (`old-pass-samehead/summary.txt` secs) sum to 2+2+5+1+1+1+1+2+3+24+62+162+31+22 = **319 s**. The 8 new checks at 7059719 (`new-pass-s2/summary.txt` secs) sum to 7+1+2+9+29+39+20+115 = **222 s** (-30%). 9523218 differs from 7059719 only in comments of check-update-now.ts, which none of these checks run. CI seconds recorded in the tables for these families: 235 s measured before, 229 s after. The after figure is an upper bound, because the two trimmed checks keep their pre-trim values. | PASS (measured on the laptop, before and after on one head; the CI after figure is the recorded table, the next Deep run re-measures it) |
+| Tables equal | `npm run check:ci-shard` and `npm run check:ci-deep` on the final HEAD in the worktree: `q: [ci-shard] exit=0` (case 1 SECONDS holds all 129 recorded checks; case 2 shards 826 x6 / 825, largest 1.000 x mean; case 3 each of the 129 check:* scripts exactly once; 4a-4c the case-goes-red twins) / `q: [ci-deep] exit=0`, all 7 ok including 5 "pages.yml is unchanged" (working copy sha256 1bb8e787…, equal to the committed blob). All 18 added values equal the deep-summary artifact of run 47780906870 ("added values != deep-summary: none"). Both tables and package.json hold the same 129 check names. | PASS |
+| No regressions | `npm run build` `q: [build] exit=0`; `npm run check:portable` `q: [portable] exit=0`; `npm run check:one-copy` `q: [one-copy] exit=0` (every src/worker file reachable, every package.json script target exists, every ../ import resolves). | PASS |
+| Lint | package.json has no `lint` script (`scripts.lint = undefined`, only `lint:report`, watch-only). `npm run lint:report`: `q: [lint-report] exit=0`, "lint: 5 errors", all in scripts/check-update-now.ts lines 29, 1000, 1055, 1088, 1113. Since 9523218 this branch does not touch that file (equal to base), and `npx eslint` on the 7e2d055 copy prints the same 5 errors. They predate the branch. Every file the branch changes is lint-clean. Prettier lists 12 touched files, but these already fail prettier at base, so I did not reformat them. | PASS (goal condition applies only with a `lint` script; there is none) |
+| Diff limited to the brief | `git diff --stat origin/mls-int-20261113...HEAD`: docs/check-trim-ledger.md, package.json, 9 deleted old checks, check-plan-docs.ts, check-share.ts, check-update-now-model.ts (git sees it as a rename of update-now-wait), check-scroll-sync.ts, check-headless-edit.ts, check-headless-text-size.ts, check-unsaved-edit-guard.ts, check-song-text-size.ts, ci-check-seconds.json, ci-shard.mjs. **20 files, all owned** (on 9523218: check-update-now.ts no longer appears). | PASS |
+
+### (f) times added (first-try seconds, deep-summary of Deep verify run 47780906870, push on 7e2d055, success)
+build-once 11, chord-edit 60, e2e-walks 17, edit-cleanup 7, headless-driver 132, headless-edit 19, headless-text-size 14,
+leader-drawer 64, lint-watch 24, lyric-edit 75, metronome-start 154, p4-pins 135, p5-cleanup 2, save-on-exit 213, settle 6,
+sheet-double-tap 8, sheet-keyboard-resize 8, version-pill 38. Merged, as the sum of the measured parts: plan-docs 6 (0+0+6),
+share 0 (0+0), update-now-model 1 (0+1), scroll-sync 4 (1+1+2). Removed: the 9 deleted checks. Written to both tables
+(check:ci-shard case 1 proves they are equal). Tests are exempt for (f) because it is a data-only table update.
+
+## Also read (samwise vetting)
+- `scripts/verify.sh:11`: reads every `check:*` key from package.json, so the removals shrink the full verify directly. No list to edit.
+- `scripts/ci-shard.mjs:12`: the `SECONDS` table; check names come from package.json. Updated.
+- `scripts/check-ci-shard.ts:63-77`: cases 1-3 (tables equal, balance within the bound, each check once). Green.
+- `scripts/check-ci-deep.ts:171-273`: workflow shape only, names no check. Green.
+- `scripts/check-one-copy.ts:203`: orphans; `:218`: dangling script targets and ../ imports. Green; the deleted files are referenced nowhere.
+- `CLAUDE.md` Verify section: every check is `scripts/check-<name>.ts` registered as `check:<name>`, prints ok/FAIL and exits 1 on any FAIL. All 4 new and merged checks follow it.
+- EDGE-CASES `covered-by` rows (`C:\Users\order\cooks\EDGE-CASES.md`): only `check:scroll-sync` (EC-13, EC-14, lines 19-20) is named among the families. The name is kept and both case names print in the new run. EC-29 names song-text-size S16/S17, both kept. No covered-by row there names a removed check.
+  The repo-local `EDGE-CASES-rows-p3-lyric-edit.md:10` (EC-02) names `check:scroll`. Not owned, now stale: its cases run as check:scroll-sync part 2.
+- Scripts that read package.json scripts: check-headless-driver.ts:116, check-lint-watch.ts:209, check-legal-audit.ts:130, check-portable.ts:22, build-cache.ts:21, compare-builds.ts:82. None names a removed check.
+
+## Known stale mentions (not owned, left alone)
+docs/PLAN-*.md and docs/cooks/* say `npm run check:<x>-plan` (now `check:plan-docs`); the `src/stage-bar.tsx:86` comment names `check:scroll`; QUESTIONS.md and old REPORT-*.md name `check:scroll`; EDGE-CASES-rows-p3-lyric-edit.md:10 (above); `scripts/check-update-now.ts` lines 10-11 and 1067 (comments naming check:update-now-rule / check:update-now-wait, now check:update-now-model). A follow-up cook that owns docs can repoint them.
+
+## COOK LESSONS
+- weakened-check: no assert was removed without a ledger row. The ledger shows LOST 0, the pass diff loses no ok line, and 3 mutations go red. There is no skip, retry, wider timeout or looser tolerance anywhere. No wait in any kept check changed: an audit of every old file outside the removed ranges finds 0 changed or missing wait/timeout/retry lines, and the added lines in the kept checks are asserts, comments and the CASES renumbering. Old S1 (20 s service-worker wait) was dropped as covered by the existing HT4 (10 s, unchanged). Moved cases keep their old wording in the line ("HE6 (old case 6): ...").
+- paperwork: the ledger is generated from git, not typed by hand. Its gates exit 1 on a LOST row, on a target that is not an assert in its named case, or on a missing CASES name. The fix round found three rows where a hand target had matched a case title (now impossible: `at()` searches only after the header and requires an assert line). Rerun from the worktree root: `node C:\Users\order\cooks\reports\check-trim-1\tools\ledger.mjs`.
+- cap-after-build: code and ledger were committed before any proof run; handoffs were written at each budget stop.
+- stale-ui, hit-target, state-machine: n/a, no UI or product change (src tree id unchanged).
+
+## Decisions made
+- I also moved old 6f and 4f instead of dropping them, which leaves fewer SAFELY DROPPED judgement calls.
+- I did not re-guess the CI values of unsaved-edit-guard and song-text-size, since (f) asks only for the missing ones and a high value is safe.
+- check:scroll-sync now survives a throwing part (it reports FAIL and runs the next part) where the old file crashed. The exit is still 1 either way.
+- Commands that failed during this retry were exploration, not pass conditions: an `iconv` + Node read of the previous run's UTF-16 stream log through a `/tmp` path Node could not resolve (re-read at once by another command), `which flock` (no flock on Windows), and a helper script whose pattern did not match (it threw before writing anything).

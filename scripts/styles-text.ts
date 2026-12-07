@@ -17,7 +17,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
 const PLAIN_IMPORT = /^[ \t]*@import\s+(?:"([^"]+)"|'([^']+)'|url\(\s*(?:"([^"]+)"|'([^']+)'|([^)"'\s]+))\s*\))\s*;[ \t]*(?:\r?\n)?/gm;
 const ANY_IMPORT = /@import\b[^;]*;?/gi;
-const COMMENT_OR_STRING = /\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\n]|\.)*"|'(?:[^'\\n]|\.)*'/g;
+const COMMENT_OR_STRING = /\/\*[\s\S]*?(?:\*\/|$)|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'/g;
 /** What CSS allows before an @import: one @charset, then @layer statements, then @imports, in that order. */
 const HEAD = /^\s*(?:@charset\s+"[^"]*"\s*;\s*)?(?:@layer\s[^;{]*;\s*)*(?:@import\b[^;]*;\s*)*$/;
 
@@ -44,7 +44,7 @@ function resolveHub(path: string, chain: string[], inlined: Set<string>): string
     const spec = groups.find((group) => group !== undefined)!;
     if (/^[a-z][a-z\d+.-]*:|^\/\//i.test(spec)) throw new Error(`styles-text: ${path} imports a URL, not a slice: ${spec}`);
     const head = withoutComments(before);
-    if (!HEAD.test(head)) throw new Error(`styles-text: ${path} imports ${spec} after a rule, so CSS ignores it: ${head.trim().slice(-40)}`);
+    if (!HEAD.test(head)) throw new Error(`styles-text: ${path} imports ${spec} after a rule or a later @layer, so CSS ignores it: ${head.trim().slice(-40)}`);
     return resolveHub(resolve(dirname(path), spec), [...chain, path], inlined);
   });
 }

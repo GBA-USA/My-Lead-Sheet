@@ -64,6 +64,7 @@
                     "check:list-rows":  "tsc -p worker && node --experimental-strip-types scripts/check-list-rows.ts",
                     "check:library-consistency":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-library-consistency.ts",
                     "check:links":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-links.ts",
+                    "check:lint-watch":  "node --experimental-strip-types scripts/check-lint-watch.ts",
                     "check:look-ahead":  "node --experimental-strip-types scripts/check-look-ahead.ts",
                     "check:lyric-edit":  "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts",
                     "check:metronome":  "node --experimental-strip-types scripts/check-metronome.ts",
@@ -139,6 +140,7 @@
                     "check:version-pill":  "node --experimental-strip-types scripts/check-version-pill.ts",
                     "check:view-pill":  "node --experimental-strip-types scripts/check-view-pill.ts",
                     "dev":  "vite",
+                    "lint:report":  "node scripts/lint-report.mjs",
                     "preview":  "vite preview",
                     "verify":  "bash scripts/verify.sh"
                 },
@@ -152,10 +154,17 @@
                      },
     "devDependencies":  {
                             "@cloudflare/workers-types":  "^5.20261114.1",
+                            "@eslint/js":  "^10.0.1",
                             "@types/react":  "^19.1.0",
                             "@types/react-dom":  "^19.1.0",
                             "@vitejs/plugin-react":  "^4.4.1",
+                            "eslint":  "^10.16.0",
+                            "eslint-config-prettier":  "^10.1.9",
+                            "eslint-plugin-react-hooks":  "^7.1.1",
+                            "eslint-plugin-react-refresh":  "^0.5.8",
+                            "prettier":  "^3.10.2",
                             "typescript":  "^5.8.3",
+                            "typescript-eslint":  "^8.74.0",
                             "vite":  "^6.3.5",
                             "wrangler":  "^4.162.0"
                         }

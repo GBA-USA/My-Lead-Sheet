@@ -336,6 +336,57 @@ check("5 pages.yml is unchanged", () => {
   return p;
 });
 
+check("6 the build job runs the watch-only lint report once and it can never fail the run", () => {
+  const p: string[] = [];
+  const all = jobs(), build = job("build");
+  const lintSteps = Object.entries(all).flatMap(([name, j]) => steps(asMap(j)).filter((s) => /\blint:report\b/.test(text(s.run))).map((s) => ({ name, s })));
+  if (lintSteps.length !== 1 || lintSteps[0].name !== "build") return [`lint:report runs in ${lintSteps.map((l) => l.name).join(", ") || "no job"}, want exactly once, in build`];
+  const step = lintSteps[0].s;
+  if (step["continue-on-error"] !== true) p.push("the lint step is not continue-on-error: true");
+  if (!/^vars\.LINT_WATCH\s*!=\s*'off'$/.test(text(step.if).trim())) p.push(`the lint step's if is "${text(step.if)}", want vars.LINT_WATCH != 'off' (the off switch)`);
+  const t = step["timeout-minutes"];
+  if (typeof t !== "number" || t <= 0 || t > 5) p.push(`the lint step timeout-minutes is ${text(t) || "missing"} (want 1-5)`);
+  if (!/\$GITHUB_STEP_SUMMARY/.test(text(step.run))) p.push("the lint step does not append to $GITHUB_STEP_SUMMARY");
+  const order = steps(build).map((s) => text(s.run));
+  const at = (re: RegExp) => order.findIndex((r) => re.test(r));
+  if (!(at(/npm ci/) < at(/npm run build/) && at(/npm run build/) < at(/lint:report/))) p.push("the lint step does not come after npm ci and npm run build");
+  const checkout = steps(build).find((s) => text(s.uses).startsWith("actions/checkout@"));
+  if (asMap(checkout?.with)["fetch-depth"] !== 0) p.push("the build checkout is not fetch-depth: 0, so the lint report has no merge base");
+  const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
+  if (!/^node scripts\/lint-report\.mjs$/.test(scripts["lint:report"] ?? "")) p.push(`package.json lint:report is "${scripts["lint:report"] ?? ""}", want node scripts/lint-report.mjs`);
+  if (checkNames().some((n) => /lint-report|lint:report/.test(scripts[n]))) p.push("a check:* script runs the lint report, so a shard would run it again");
+
+  // Run the step's script with a stand-in npm: the summary line must land in the step summary.
+  const dir = mkdtempSync(join(tmpdir(), "check-ci-deep-lint-"));
+  try {
+    const line = "lint: 3 errors, 1 warnings; format: 2 files differ";
+    writeFileSync(join(dir, "npm"), `#!/bin/sh\nmkdir -p "$VERIFY_LOG_DIR" && echo full > "$VERIFY_LOG_DIR/lint.log"\necho "${line}"\n`, { mode: 0o755 });
+    const summary = join(dir, "summary.md");
+    writeFileSync(summary, "");
+    const env = asMap(step.env);
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", text(step.run)], {
+      cwd: dir,
+      env: { ...process.env, PATH: `${dir}${process.platform === "win32" ? ";" : ":"}${process.env.PATH}`, GITHUB_STEP_SUMMARY: summary, VERIFY_LOG_DIR: text(env.VERIFY_LOG_DIR) || "lint-logs" },
+      stdio: "pipe",
+    });
+    const got = readFileSync(summary, "utf8");
+    if (!got.split(/\r?\n/).includes(line)) p.push(`the step summary holds "${got.trim().slice(0, 120)}", want the lint line`);
+  } catch (error) {
+    p.push(`the lint step's script failed with a stand-in npm: ${(error as Error).message.split("\n")[0]}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return p;
+});
+
+check("7 on push the lint step diffs against the pushed range (github.event.before), not the branch it is already on", () => {
+  const step = steps(job("build")).find((s) => /\blint:report\b/.test(text(s.run)));
+  if (!step) return ["no lint:report step in build"];
+  const lintBase = text(asMap(step.env).LINT_BASE).replace(/\s+/g, " ").trim();
+  const want = "${{ github.event_name == 'push' && github.event.before || '' }}";
+  return lintBase === want ? [] : [`the lint step's env LINT_BASE is "${lintBase}", want ${want}`];
+});
+
 if (failures > 0) {
   console.log(`${failures} failed`);
   process.exit(1);

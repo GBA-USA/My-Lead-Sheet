@@ -155,24 +155,18 @@ export const bandRoom = {
     return view(band, adminId);
   },
 
-  /**
-   * A positive `now` is the Leave button: the sole admin of a band that still has other people is refused.
-   * A negative `now` is account delete. That person leaves, and when they were the sole admin the longest-standing
-   * other member becomes admin. The Room only exposes leaveBand, and room.ts belongs to another cook, so the mode is the sign of `now`.
-   */
   leave({ sql }: Band, userId: string, now: number) {
-    const deleting = now < 0;
-    const at = deleting ? -now : now;
-    const row = memberOf(sql, userId);
-    if (deleting) {
-      if (row?.state !== "active") return;
-      handOffSoleAdmin(sql, userId, row.role);
-      setState(sql, userId, "left", at);
-      return;
-    }
     const { me } = inRoom(sql, userId);
     if (me.role === "admin" && activeOthers(sql, userId) > 0 && activeAdmins(sql) === 1) throw refused("last-admin");
-    setState(sql, userId, "left", at);
+    setState(sql, userId, "left", now);
+  },
+
+  /** Account delete. A sole admin's band goes to the longest-standing other member, then this player leaves. */
+  leaveDeleting({ sql }: Band, userId: string, now: number) {
+    const row = memberOf(sql, userId);
+    if (row?.state !== "active") return;
+    handOffSoleAdmin(sql, userId, row.role);
+    setState(sql, userId, "left", now);
   },
 
   requireAdmin({ sql }: Band, userId: string) {
@@ -253,7 +247,7 @@ function handOffSoleAdmin(sql: SqlStorage, userId: string, role: string) {
 export async function leaveEveryBand(c: Context, userId: string) {
   for (const bandId of bandIdsOf(c.sql, userId)) {
     try {
-      await fromRoom(roomOf(c, bandId).leaveBand(userId, -Math.abs(c.now)));
+      await fromRoom(roomOf(c, bandId).leaveForDelete(userId, c.now));
     } catch (error) {
       if (!(error instanceof Refused) || error.reason !== "no-band") throw error;
     }

@@ -256,7 +256,29 @@ async function bandsProof() {
 async function backupProof() {
   const label = "self-room backup rows gone";
   if (!wanted(label)) return;
-  console.log(`UNPROVEN ${label} (cook/relay-spend-cap is not on origin, so this branch does not edit worker/room.ts and cannot clear backup_items)`);
+  const state = mkdtempSync(join(tmpdir(), "account-backup-"));
+  const { worker, base } = await startApi({}, state);
+  try {
+    const terry = new Phone(base);
+    const ann = new Phone(base);
+    assert.equal((await terry.createAccount("Terry Bass")).status, 200, "Terry");
+    assert.equal((await ann.createAccount("Ann Horn")).status, 200, "Ann");
+    const terryRow = { key: "leadSheetsTextScale", kind: "settings", value: "terry-scale", base: 0 };
+    const annRow = { key: "leadSheetsTextScale", kind: "settings", value: "ann-scale", base: 0 };
+    const saved = await terry.call("/api/backup", { since: 0, changes: [terryRow] });
+    assert.equal(saved.status, 200, `Terry's backup (${JSON.stringify(saved.body)})`);
+    assert.equal(saved.body.rows?.some((row: { key: string; value: string }) => row.key === terryRow.key && row.value === terryRow.value), true, "the self room stored Terry's row");
+    const kept = await ann.call("/api/backup", { since: 0, changes: [annRow] });
+    assert.equal(kept.status, 200, `Ann's backup (${JSON.stringify(kept.body)})`);
+    assert.equal((await terry.call("/api/me/delete", { confirm: "DELETE" })).status, 200, "Terry deletes");
+    await worker.dispose();
+    assert.equal(tableCount(state, "backup_items", "value = ?", [terryRow.value]), 0, "Terry's backup row is gone");
+    assert.equal(tableCount(state, "backup_items", "value = ?", [annRow.value]), 1, "Ann's backup row stays");
+    check(true, label);
+  } catch (error) {
+    check(false, `${label} (${error instanceof Error ? error.message : String(error)})`);
+    await worker.dispose().catch(() => undefined);
+  }
 }
 
 async function screenProof() {

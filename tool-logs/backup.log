@@ -1,1 +1,3 @@
-UNPROVEN self-room backup rows gone (cook/relay-spend-cap is not on origin, so this branch does not edit worker/room.ts and cannot clear backup_items)
+(node:3385) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   self-room backup rows gone

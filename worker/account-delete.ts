@@ -1,5 +1,6 @@
 import { closeRooms } from "./directory-account";
 import { signedIn, type Context, type Reply } from "./directory-http";
+import { selfRoomId } from "./room-backup";
 import { leaveEveryBand } from "./room-members";
 import { Refused } from "./refused";
 
@@ -49,6 +50,7 @@ export async function deleteAccount(c: Context): Promise<Reply> {
   if (c.body.confirm !== CONFIRM) throw new Refused("bad-confirm");
   const user = signedIn(c);
   await leaveEveryBand(c, user.user_id);
+  await c.env.ROOM.getByName(selfRoomId(user.user_id)).clearSelfBackup();
   c.storage.transactionSync(() => {
     const current = signedIn(c);
     const version = current.session_version + 1;

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
+import { stylesText } from "./styles-text.ts";
 import type { Song } from "../src/types.ts";
 
 function fail(message: string): never {
@@ -607,7 +608,7 @@ if (nearBeat.length !== 1 || Math.abs(nearBeat[0] - newStart) > 0.1) fail(`a new
 audio.stopMetronome();
 console.log("Stop then a count-in whose first beat is 15 µs after a queued beat: one click, on the new grid");
 
-const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const css = stylesText();
 const dotRule = css.match(/\.beat-dot \{[^}]*\}/)?.[0] ?? fail("no .beat-dot rule");
 if (!/width: 12px/.test(dotRule) || !/height: 12px/.test(dotRule)) fail("the beat dot must be 12 px");
 if (/\.beat-dot[^{]*\{[^}]*(opacity|transition|animation)/.test(css)) fail("the beat dot must flash hard: no dim, fade or animation");

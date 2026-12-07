@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { appPage, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { stylesText } from "./styles-text.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const CAPTURE = process.env.EDIT_CLEANUP_CAPTURE === "1";
@@ -512,7 +513,7 @@ const r1 =
   /\bSongLine\b/.test(app);
 report(r1, "R1 own file", !lineFile ? "src/version-line.tsx does not export the header line" : /SongLine/.test(teach) ? "src/teach.tsx still exports SongLine or holds the version menu" : "src/App.tsx does not import the line from src/version-line.tsx");
 
-const styles = existsSync(join(root, "src/styles.css")) ? read("src/styles.css") : "";
+const styles = existsSync(join(root, "src/styles.css")) ? stylesText() : "";
 const dead = [".revert-btn", ".save-btn", ".song-save"].filter((name) => new RegExp(`\\${name}(?![\\w-])`).test(styles));
 const lineCss = existsSync(join(root, "src/version-line.css")) ? read("src/version-line.css") : "";
 const unusedClass = lineCss ? cssClasses(lineCss).filter((name) => !classNamedInSrc(name, "src/version-line.css")) : [];

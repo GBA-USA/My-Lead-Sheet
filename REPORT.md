@@ -28,7 +28,7 @@ requires a clean tree (`git status --porcelain -z --untracked-files=all` empty).
 - [x] P2 CLASS=paperwork, REPORT evidence rows UNPROVEN. **FIXED** in bc40ee6 (reviewer: FIXED). The rows are kept below, and
   cooks\reports\REPORT-mls-lint-watch.md is refreshed with this section.
 - [x] P2 CLASS=other, a local verify at the base tip with uncommitted edits reports the last merged PR's files too.
-  **FIXED** in the fix commit on bc40ee6 7244d0c (`mls-lint-watch: at the base tip, report local edits, not the last merge`).
+  **FIXED** in 7244d0c (on bc40ee6) (`mls-lint-watch: at the base tip, report local edits, not the last merge`).
   - Tests first. New case 13 (13a-13h) was written before the fix and run on bc40ee6's script:
     `q: [lint-watch-red-bc40] exit=1`, FAIL 13b, 13c, 13e, 13f, 13g (13a, 13d, 13h are controls and pass).
   - After the fix: `q: [lint-watch-green] exit=0`, all 46 cases ok, including 12a-12d and 13a-13h.

@@ -27,13 +27,13 @@ export const SECONDS = {
   "check:ux-preview-entry": 13, "check:band-move": 13, "check:band-settings": 13, "check:ux-passkey-msg-fix": 12,
   "check:chords": 12, "check:time": 12, "check:chordpro-worker": 11, "check:codes": 11, "check:bar": 11,
   "check:backup": 11, "check:routes": 10, "check:teach-screen": 9, "check:google": 9, "check:account": 8,
-  "check:learn-file": 8, "check:privacy": 6, "check:chordpro-plan": 6,
+  "check:learn-file": 8, "check:privacy": 6,
   "check:ux-datamuse-fix": 5, "check:sql-audit": 5, "check:beat-red": 4,
-  "check:ux-scroll-sync": 4, "check:api": 3, "check:bpm": 1, "check:fit": 1, "check:metronome": 1, "check:teach": 1,
-  "check:scroll-sync": 1, "check:screens": 1, "check:chordpro": 1, "check:learn-local": 1, "check:music": 1,
-  "check:portable": 1, "check:one-copy": 1, "check:update-now-wait": 2, "check:update-now-rule": 1, "check:bulk-import-plan": 0, "check:personal-settings": 0,
-  "check:ci-deep": 0, "check:gig": 0, "check:share-guard": 0, "check:share-rule": 0,
-  "check:chord-grab-plan": 0, "check:legal-audit": 0, "check:scroll": 0, "check:ux-settings-only-old-build": 0,
+  "check:api": 3, "check:bpm": 1, "check:fit": 1, "check:metronome": 1, "check:teach": 1,
+  "check:scroll-sync": 4, "check:screens": 1, "check:chordpro": 1, "check:learn-local": 1, "check:music": 1,
+  "check:portable": 1, "check:one-copy": 1, "check:personal-settings": 0,
+  "check:ci-deep": 0, "check:gig": 0,
+  "check:legal-audit": 0, "check:ux-settings-only-old-build": 0,
   "check:data": 0, "check:storage": 0,
   // Added Nov 30 2026 (FIX K7, cook/p5-metronome-icon): checks the table missed, at their largest first-try time in
   // the deep-summary artifacts of Deep verify runs 46404548708, 46374783645, 46454251734, 46447855713, 46433281311.
@@ -41,6 +41,16 @@ export const SECONDS = {
   "check:gig-corners": 311, "check:song-text-size": 133, "check:metronome-icon": 98, "check:settings-panel": 77,
   "check:text-default": 57, "check:unsaved-edit-guard": 52, "check:save-model": 28, "check:band-chart-room": 13,
   "check:ci-shard": 1, "check:file-urls": 1, "check:stage-selectors": 1,
+  // Added Dec 7 2026 (cook/check-trim-1): the checks the table missed, at their first-try time in the deep-summary
+  // artifact of Deep verify run 47780906870 (push, 7e2d055). check:scroll-sync now also runs what were check:scroll and
+  // check:ux-scroll-sync, and plan-docs, share and update-now-model replace the checks they merged: each has the sum of
+  // its parts in that run (check:chordpro-plan 6 s, the other two plan checks 0 s; the share checks 0 s; update-now
+  // rule 0 s and wait 1 s; scroll 1 s, scroll-sync 1 s and ux-scroll-sync 2 s).
+  "check:save-on-exit": 213, "check:metronome-start": 154, "check:p4-pins": 135, "check:headless-driver": 132,
+  "check:lyric-edit": 75, "check:leader-drawer": 64, "check:chord-edit": 60, "check:version-pill": 38,
+  "check:lint-watch": 24, "check:headless-edit": 19, "check:e2e-walks": 17, "check:headless-text-size": 14,
+  "check:build-once": 11, "check:sheet-double-tap": 8, "check:sheet-keyboard-resize": 8, "check:edit-cleanup": 7,
+  "check:settle": 6, "check:p5-cleanup": 2, "check:plan-docs": 6, "check:update-now-model": 1, "check:share": 0,
 };
 
 const BOX_ONLY = {};

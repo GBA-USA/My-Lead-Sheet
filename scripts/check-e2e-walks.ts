@@ -1,0 +1,297 @@
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { startApi } from "./api-session.ts";
+import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
+import { openHeadless, type Headless } from "./headless.ts";
+
+/**
+ * Four end-to-end walks of the main player paths, each at Galaxy Z Fold 7 folded (344x882) and unfolded (884x1104)
+ * sizes, mobile touch, on the real app against the real Worker. Every step presses the real control by its accessible
+ * name through the test driver (`VITE_GROOVIST_TEST=1`) and settles through `idle()`; nothing sleeps.
+ *
+ *   1. Start: a guest opens the app with no login wall, then a player signs in with a password (the route
+ *      `check:password` uses) and the song list shows. Twins: a wrong password is refused; an offline start still
+ *      opens the list and the sign-in shows the offline note.
+ *   2. Song: a made-up song opens with its title, chords and lyrics, and a reload keeps it. Twin: an unknown song link
+ *      fails kindly.
+ *   3. Setlist: a setlist of three songs is built, one is reordered, it is saved and the page reloaded, and storage holds
+ *      the same order. Twin: a setlist with no name is refused and nothing is stored.
+ *   4. Live: Live starts from that setlist, steps to the next song and ends, with no error text. Twin: an empty setlist
+ *      cannot start Live.
+ */
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const js = (value: unknown) => JSON.stringify(value);
+
+type Size = { name: string; width: number; height: number };
+const SIZES: Size[] = [
+  { name: "Fold 7 folded 344x882", width: 344, height: 882 },
+  { name: "Fold 7 unfolded 884x1104", width: 884, height: 1104 },
+];
+
+const PASSWORD = "violet tram 42 lantern";
+const WRONG_PASSWORD = "violet tram 42 lanterns";
+const OFFLINE_NOTE = "Can't reach the server. Check your connection and try again.";
+const WRONG_NOTE = "That @name and password don't match. Check both and try again.";
+const SET_NAME = "Walk Set";
+
+/** Made-up songs: invented titles and lyrics, never real ones. */
+const SONGS = [
+  { title: "Alder Lantern Walk", lyric: "Alder lantern by the gate", second: "Tin cups ringing late" },
+  { title: "Birch Kettle Walk", lyric: "Birch kettle on the stove", second: "Window fog and cloves" },
+  { title: "Cedar Ladder Walk", lyric: "Cedar ladder to the loft", second: "Feet are quick and soft" },
+];
+const chartOf = (song: (typeof SONGS)[number]) =>
+  ["VERSE 1", "G       C", song.lyric, "D       G", song.second, "", "CHORUS", "C       G", "Sing the walking chorus"].join("\n");
+
+let failed = 0;
+const times: { walk: string; size: string; seconds: number }[] = [];
+async function check(name: string, size: Size, run: () => Promise<void>) {
+  const label = `${name} @ ${size.name}`;
+  const start = performance.now();
+  try {
+    await run();
+    console.log(`ok   ${label}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${label}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  } finally {
+    times.push({ walk: name, size: size.name, seconds: (performance.now() - start) / 1000 });
+  }
+}
+
+let apiBase = "";
+let page: Headless | null = null;
+let worker: Awaited<ReturnType<typeof startApi>>["worker"] | null = null;
+
+try {
+  page = await openHeadless(root, { name: "check-e2e-walks", apiBase: () => apiBase, width: SIZES[0].width, height: SIZES[0].height, mobile: true });
+  const p = page;
+  // The Worker's sign-in cookie and Origin check want the app on localhost, as every other sign-in check runs it.
+  const origin = p.origin.replace("127.0.0.1", "localhost");
+  const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  worker = api.worker;
+  apiBase = api.base;
+
+  const hash = async () => (await p.route.current()).hash;
+  const signedInMark = () => p.evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`);
+  const noErrors = async (what: string) => {
+    assert.deepEqual(await p.ui.alerts(), [], `${what}: no error text on screen`);
+    assert.deepEqual(await p.errors(), [], `${what}: no page errors`);
+  };
+
+  /** A phone that never ran the app: no storage, no cookies, at this size, on the song list. */
+  const fresh = async (size: Size) => {
+    await p.site.send("Network.clearBrowserCookies");
+    await p.site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    await p.setViewport(size.width, size.height, true);
+    await p.goto(`${origin}/#/songs`);
+  };
+
+  /** Settings, Sign in, Sign in with a password, the @name and password, Sign in: the route `check:password` uses. */
+  const signIn = async (handle: string, password: string) => {
+    await p.ui.press("Settings", { within: ".shell-header" });
+    await p.ui.press("Sign in", { within: ".settings [role=group][aria-label=Account]" });
+    await p.ui.until(".account-sheet[data-step=start]");
+    await p.ui.press("Sign in with a password", { within: ".account-sheet" });
+    await p.ui.until(".account-sheet[data-step=password]");
+    await p.ui.fill("Your @name", handle, { within: ".account-sheet" });
+    await p.ui.fill("Password", password, { within: ".account-sheet" });
+    await p.ui.press("Sign in", { within: ".account-sheet" });
+    await p.ui.until(".account-sheet[data-step=account], .account-sheet [role=alert]");
+  };
+
+  /** Closes the account sheet and Settings, back to the song list. */
+  const backToSongs = async () => {
+    await p.ui.press("Close", { within: ".account-sheet" });
+    await p.ui.press("Back", { within: ".shell-header" });
+    assert.equal(await hash(), "#/songs", "Back from Settings lands on the song list");
+  };
+
+  const songRows = () => p.evaluate<number>(`[...document.querySelectorAll(".song-list a.song-row[href]")].filter((a) => a.getClientRects().length > 0).length`);
+
+  for (const size of SIZES) {
+    const tag = size.width <= 400 ? "fold" : "open";
+    const handle = `walk${tag}${size.width}`;
+    const player = await passwordPlayer(apiBase, origin, `Walk ${tag}`, handle);
+    const songRefs: string[] = [];
+    let setlistId = -1;
+
+    // -------------------------------------------------------------------------------------------- walk 1: Start
+    await check("walk 1 start twin: offline start shows the offline note", size, async () => {
+      await fresh(size);
+      await p.site.send("Network.enable");
+      await p.site.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
+      try {
+        await p.reload({ hash: "#/songs" });
+        assert.ok((await songRows()) > 0, "offline, a guest still gets the song list");
+        await signIn(handle, PASSWORD);
+        assert.deepEqual(await p.ui.alerts(), [OFFLINE_NOTE], "the sign-in sheet shows the offline note");
+        assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "password", "and stays on the password step");
+        assert.equal(await signedInMark(), null, "nothing signs in while offline");
+      } finally {
+        await p.site.send("Network.setBlockedURLs", { urls: [] });
+        await p.site.send("Network.disable");
+      }
+    });
+
+    await check("walk 1 start twin: wrong password refused", size, async () => {
+      await fresh(size);
+      await signIn(handle, WRONG_PASSWORD);
+      assert.deepEqual(await p.ui.alerts(), [WRONG_NOTE], "a wrong password is refused in plain words");
+      assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "password", "the sheet stays on the password step");
+      assert.equal(await signedInMark(), null, "the phone is not signed in");
+      assert.equal((await p.evaluate<number>(`document.querySelectorAll('.account-sheet input[type=password]').length`)) > 0, true, "the password field is still there to try again");
+    });
+
+    await check("walk 1 start", size, async () => {
+      await fresh(size);
+      assert.equal(await hash(), "#/songs", "a guest opens on the song list");
+      assert.equal(await p.evaluate<number>(`document.querySelectorAll("[role=dialog], .account-sheet").length`), 0, "no login wall: no sheet over the list");
+      assert.ok((await songRows()) > 0, "a guest sees songs");
+      await signIn(handle, PASSWORD);
+      assert.deepEqual(await p.ui.alerts(), [], "the right password is not refused");
+      assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "account", "the sheet ends on the account");
+      assert.ok((await p.ui.text(".account-sheet")).includes(`@${handle}`), "the account shows the player's @name");
+      await backToSongs();
+      assert.equal(await signedInMark(), player.userId, "the phone is signed in as the player");
+      assert.ok((await songRows()) > 0, "the song list shows");
+      await noErrors("start");
+    });
+
+    // -------------------------------------------------------------------------------------------- walk 2: Song
+    await check("walk 2 song", size, async () => {
+      for (const song of SONGS) {
+        await p.edit.openNew();
+        await p.edit.set({ title: song.title, artist: "Walk Trio", chart: chartOf(song) });
+        const saved = await p.edit.save();
+        assert.equal(saved.ok, true, `${song.title} saves (${js(saved)})`);
+      }
+      const listed = await p.songs.list();
+      for (const song of SONGS) {
+        const found = listed.find((item) => item.title === song.title);
+        assert.ok(found, `${song.title} is stored`);
+        songRefs.push(found.ref);
+      }
+      const opened = await p.songs.open(songRefs[0]);
+      const songHash = await hash();
+      assert.equal(songHash, `#/song/${opened.id}`, "the song opens at its own address");
+      const sheet = async () => ({
+        title: await p.ui.text("article.sheet .sheet-name"),
+        chords: await p.ui.text("article.sheet .chords"),
+        lyrics: await p.ui.text("article.sheet .lyrics"),
+      });
+      const shown = await sheet();
+      assert.equal(shown.title, SONGS[0].title, "the sheet shows the title");
+      assert.match(shown.chords, /\bG\b.*\bC\b/, "the sheet shows the chords");
+      assert.ok(shown.lyrics.includes(SONGS[0].lyric), "the sheet shows the lyrics");
+      await p.reload();
+      assert.equal(await hash(), songHash, "a reload keeps the same song address");
+      assert.deepEqual(await sheet(), shown, "a reload shows the same song");
+      await noErrors("song");
+    });
+
+    await check("walk 2 song twin: unknown song link fails kindly", size, async () => {
+      await p.reload({ hash: "#/song/987654" });
+      assert.equal((await p.ui.text(".missing p")).trim(), "That song isn't in this library.", "an unknown song says so in plain words");
+      assert.equal(await p.evaluate<number>(`document.querySelectorAll("article.sheet").length`), 0, "no sheet for a song that is not there");
+      await p.ui.press("Back to My Songs", { within: ".missing" });
+      assert.equal(await hash(), "#/songs", "the way back lands on the song list");
+      assert.ok((await songRows()) > 0, "and the list shows");
+      await noErrors("unknown song");
+    });
+
+    // -------------------------------------------------------------------------------------------- walk 3: Setlist
+    await check("walk 3 setlist twin: a setlist with no name is refused", size, async () => {
+      await p.route.go("#/setlists");
+      await p.ui.press("+ New setlist");
+      await p.ui.fill("Setlist name", "   ", { within: "[role=dialog]" });
+      await p.ui.press("Save", { within: "[role=dialog]" });
+      assert.deepEqual(await p.ui.alerts(), ["Give the setlist a name."], "a blank name is refused in plain words");
+      assert.equal((await p.saved.setlists()).length, 0, "nothing is stored");
+      await p.ui.press("Close", { within: "[role=dialog]" });
+      assert.equal(await p.evaluate<number>(`document.querySelectorAll("[role=dialog]").length`), 0, "the sheet closes");
+    });
+
+    await check("walk 3 setlist", size, async () => {
+      assert.equal(songRefs.length, SONGS.length, "walk 2 made the songs");
+      await p.route.go("#/setlists");
+      await p.ui.press("+ New setlist");
+      await p.ui.fill("Setlist name", SET_NAME, { within: "[role=dialog]" });
+      await p.ui.press("Save", { within: "[role=dialog]" });
+      await p.ui.until("[role=dialog] .setlist-builder-footer");
+      await p.ui.press("+ Add songs", { within: "[role=dialog]" });
+      for (const song of SONGS) await p.ui.press(song.title, { within: "[role=dialog]", role: "checkbox", match: "start" });
+      await p.ui.press("Add", { within: "[role=dialog]" });
+      const built = await p.saved.setlists();
+      assert.deepEqual(built.map((s) => [s.name, s.titles]), [[SET_NAME, SONGS.map((s) => s.title)]], "the three songs are in the setlist in the order picked");
+      await p.ui.key(`Reorder ${SONGS[2].title}`, "ArrowUp", { within: "[role=dialog]" });
+      const want = [SONGS[0].title, SONGS[2].title, SONGS[1].title];
+      assert.deepEqual(
+        await p.evaluate<string[]>(`[...document.querySelectorAll("[role=dialog] .setlist-builder-handle")].map((b) => b.getAttribute("aria-label").replace(/^Reorder /, ""))`),
+        want,
+        "the builder shows the new order",
+      );
+      await p.ui.press("Close", { within: "[role=dialog]" });
+      await p.reload({ hash: "#/setlists" });
+      const stored = await p.saved.setlists();
+      assert.deepEqual(stored.map((s) => [s.name, s.titles]), [[SET_NAME, want]], "after a reload, storage holds the same order");
+      setlistId = stored[0].id;
+      assert.deepEqual(
+        await p.evaluate<string[]>(`[...document.querySelectorAll(${js(`section.setlist[aria-label="${SET_NAME}"] li .song-title`)})].map((el) => el.textContent.trim())`),
+        want,
+        "and the Setlists tab lists it in that order",
+      );
+      await noErrors("setlist");
+    });
+
+    // -------------------------------------------------------------------------------------------- walk 4: Live
+    await check("walk 4 live", size, async () => {
+      assert.ok(setlistId >= 0, "walk 3 saved the setlist");
+      await p.route.go("#/setlists");
+      await p.ui.press("Live", { within: `section.setlist[aria-label="${SET_NAME}"]` });
+      assert.equal(await hash(), `#/live/${setlistId}/0`, "Live starts at the first song");
+      assert.equal(await p.ui.text("article.sheet .sheet-name"), SONGS[0].title, "Live shows the first song");
+      await p.ui.press("Next song", { within: ".live-nav" });
+      assert.equal(await hash(), `#/live/${setlistId}/1`, "Next steps to the second song");
+      assert.equal(await p.ui.text("article.sheet .sheet-name"), SONGS[2].title, "Live shows the reordered second song");
+      await noErrors("live");
+      await p.ui.press("Back", { within: ".shell-header" });
+      assert.equal(await hash(), "#/setlists", "ending Live returns to Setlists");
+      assert.equal(await p.evaluate<number>(`document.querySelectorAll(".live-nav").length`), 0, "the Live bar is gone");
+      assert.equal(await p.evaluate<number>(`document.querySelectorAll(".missing").length`), 0, "no missing-setlist note");
+      await noErrors("end live");
+    });
+
+    await check("walk 4 live twin: empty setlist cannot start Live", size, async () => {
+      await p.route.go("#/setlists");
+      await p.ui.press("+ New setlist");
+      await p.ui.fill("Setlist name", "Walk Empty", { within: "[role=dialog]" });
+      await p.ui.press("Save", { within: "[role=dialog]" });
+      await p.ui.until("[role=dialog] .setlist-builder-footer");
+      await p.ui.press("Close", { within: "[role=dialog]" });
+      await p.ui.press("Live", { within: `section.setlist[aria-label="Walk Empty"]` });
+      assert.match(await hash(), /^#\/live\/\d+\/0$/, "the Live link opens");
+      assert.equal((await p.ui.text(".missing p")).trim(), "This setlist is empty.", "an empty setlist says so");
+      assert.equal(await p.evaluate<number>(`document.querySelectorAll("article.sheet, .live-nav").length`), 0, "no sheet and no Live bar to step through");
+      await p.ui.press("Back to Setlists", { within: ".missing" });
+      assert.equal(await hash(), "#/setlists", "the way back lands on Setlists");
+      await noErrors("empty setlist");
+    });
+  }
+} catch (error) {
+  failed += 1;
+  console.log(`FAIL e2e walks could not run: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+} finally {
+  await page?.close().catch(() => undefined);
+  await worker?.dispose().catch(() => undefined);
+}
+
+const bySize = new Map<string, number>();
+for (const { walk, size, seconds } of times) {
+  console.log(`time ${seconds.toFixed(2)}s  ${walk} @ ${size}`);
+  bySize.set(size, (bySize.get(size) ?? 0) + seconds);
+}
+for (const [size, seconds] of bySize) console.log(`time ${seconds.toFixed(2)}s  all walks @ ${size}`);
+console.log(failed ? `check:e2e-walks: ${failed} failed` : "check:e2e-walks passed: four walks and their failure twins at Fold 7 folded and unfolded");
+process.exit(failed ? 1 : 0);

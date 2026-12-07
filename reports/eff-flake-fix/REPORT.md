@@ -10,6 +10,69 @@ Context budget: 200K
 
 ---
 
+# Fix round 1: PR #185 laptop check (FAIL at 9cd13b4)
+
+Goal: make the two loop guards in the flake fixes reachable by a test, so that deleting either one fails check:sync-rating.
+Worktree `wt-fix-pr185`, detached at 9cd13b4. Fix commit 5cd9584. Nothing pushed, merged or deployed.
+Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-eff-flake-fix-fix_20261207-123716\tool-logs\` (`fixr/` below).
+
+## Exact failing items
+- [x] GUARD tests: FAIL. FIXED in 5cd9584. Proved by `npm run check:sync-rating`: cases 3g, 3h and 4i are red on the reviewer's
+  two mutants and green at 5cd9584. Unit case 3i is red at 9cd13b4 and green at 5cd9584. Details below.
+
+## Findings
+| # | Finding | Case added | Red (before) | Green (after) |
+|---|---|---|---|---|
+| 1 | P1 sync-history.ts:185: no test reaches `failed === 0` | 3g (/api/health 503, phone online, Can't test now in < 6 s, nothing saved). 3h (STUN never answers, Tested in < 6 s, internet saved as `tries [false]`) | Reviewer's mutant (`rtts.length < ENOUGH`): `q: [red-mutant1-no-failed-guard] exit=1`, FAIL 3g and 3h (both "timed out waiting for Test now to finish"), 4i ok. `fixr/20261207-123949-174804-red-mutant1-no-failed-guard.log` | `q: [green-final-sync-rating] exit=0`, 53 ok. `fixr/20261207-124921-175006-green-final-sync-rating.log` |
+| 2 | P1 sync-bandmate.tsx:163: no test reaches `pings.length === sent` | 4i (phone A's page drops every `"k":"pong"` WebSocket send; the server route must end in < 12 s and save `tries [false]` on both phones) | Reviewer's mutant (`sent < ENOUGH_PINGS`): `q: [red-mutant2-pingfor-no-answer-guard] exit=1`, FAIL 4i "the server route ended 40946 ms after it began, want under 12000", 3g/3h ok. `fixr/20261207-124209-174841-red-mutant2-pingfor-no-answer-guard.log` | same green log |
+| 3 | P2 paperwork: no EDGE-CASES.md row | EC-87 to EC-90 below | n/a | see "EDGE-CASES" |
+
+The finding was a missing test, not wrong product code. At 9cd13b4 both guards are right, so the red side of each new case is the
+reviewer's own mutant (src changed with sed, run, restored with `git checkout`). The product src at 9cd13b4 also passes 3g, 3h and
+4i: `q: [green-head-sync-rating] exit=0` (`fixr/20261207-124445-174905-green-head-sync-rating.log`, after `q: [build] exit=0`).
+
+## Make it impossible (FIX-PROOF.txt)
+Structure: the two loops wrote the same rule by hand (`short` in sync-history.ts, `short` in pingFor), which is how half of it
+could go missing in either file. `triesAgain(timeLeft, answered, tried, enough)` in src/sync-history.ts is now the one rule.
+probeServer, probeInternet and pingFor all call it. Behavior is the same: `failed === 0` is `answered === tried`.
+- Unit case 3i pins the rule, including "time up after a failed try: stop". It fails at 9cd13b4 because the rule does not exist there:
+  `q: [red-failed-head-src-new-check] exit=1`, FAIL 3i only (`fixr/20261207-124724-174943-red-failed-head-src-new-check.log`).
+- A mutant of the shared rule (`timeLeft || answered < enough`) fails 3i, 3g, 3h and 4i together:
+  `q: [red-mutant-shared-rule] exit=1`, 4 FAIL (`fixr/20261207-125110-175045-red-mutant-shared-rule.log`). With no send cap,
+  4i ran past its 60 s wait. The file was restored and compared byte for byte (`cmp`: identical).
+- Final: `q: [build-final] exit=0`, `q: [green-final-sync-rating] exit=0`, 53 ok, `sync-rating: all checks passed`.
+
+## No weakening (lesson:weakened-check)
+No case was removed, skipped, loosened or re-timed. 3a-3f, 4a-4h assert exactly as at 9cd13b4. The STUN responder and the
+proxy change only while the new `fail` flags are set. Each case puts them back in `finally`. The 4i pong drop lives only in phone
+A's page and ends when that page is next loaded.
+
+## State machine (lesson:state-machine)
+The probe states are: time left (try again), time up with every try answered and short of the count (try again), time up after a
+failed try (stop), count reached (stop). 3i covers each transition as a pure case, and 3g, 3h and 4i drive the "failed try" stop
+end to end: a dead server, a STUN server that never answers, a link that stays open while its pongs are lost.
+
+## EDGE-CASES
+`C:\Users\guard\cooks\EDGE-CASES.md` is outside this session's write jail (worktree, temp, cooks\reports), so I did not try to write
+it. Rows for the runner to add, after EC-86 (EC-87 to EC-89 are the cook's, restated under "Proposed EDGE-CASES rows" below):
+- **EC-90**: a loop that runs past its time while it is short of a count must also stop on a failed try, and a test must reach that
+  stop (a dead server, a silent STUN server, a lost pong). Otherwise the guard can be deleted with every check still green.
+  Trigger: src/sync-history.ts `triesAgain`, `probeServer`, `probeInternet`; src/sync-bandmate.tsx `pingFor`.
+  Cases: check:sync-rating 3g, 3h, 3i, 4i. Source: PR #185 laptop verify at 9cd13b4, findings 1 and 2 (P1 state-machine).
+
+## Not run
+Only `npm run build` and `npm run check:sync-rating`, as the brief says. No full suite, no `npm run verify`. check:password is not
+named by these findings, and no file it covers changed.
+
+## pstack:poteto-mode (this round)
+Loaded with the Skill tool this round. Principles applied (leaf skills read this session):
+- Test Behavior, Not Implementation: 3g, 3h and 4i assert what a player sees (Can't test now, Tested, Done, a rating word), how long
+  it takes, and what is saved. They do not read the loop's counters, so they survive any rewrite of the loops. 3i is the exception
+  on purpose. It pins the exported `triesAgain`, so inlining the rule again fails it. That is the structure guard.
+- Encode Lessons in Structure: the second hand-written copy of the stop rule became one exported function, not another comment.
+
+---
+
 # REPORT: eff-flake-fix (cook + self-check fix pass 1)
 
 Branch `cook/eff-flake-fix`, base `origin/mls-int-20261113` = 597d9e4. Nothing pushed, merged or deployed.

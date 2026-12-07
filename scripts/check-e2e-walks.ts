@@ -55,6 +55,11 @@ async function check(name: string, size: Size, run: () => Promise<void>) {
   } catch (error) {
     failed += 1;
     console.log(`FAIL ${label}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+    // What the player had in front of them, so a red walk says where it stopped.
+    const seen = await page
+      ?.evaluate<string>(`location.hash + " | " + [...document.querySelectorAll("button, a[href]")].filter((el) => el.getClientRects().length).map((el) => (el.getAttribute("aria-label") ?? el.textContent).trim()).slice(0, 16).join(", ")`)
+      .catch(() => "");
+    if (seen) console.log(`     on screen: ${seen}`);
   } finally {
     times.push({ walk: name, size: size.name, seconds: (performance.now() - start) / 1000 });
   }
@@ -80,12 +85,13 @@ try {
     assert.deepEqual(await p.errors(), [], `${what}: no page errors`);
   };
 
-  /** A phone that never ran the app: no storage, no cookies, at this size, on the song list. */
+  /** A phone that never ran the app: no storage, no cookies, at this size, on the song list. A new query makes it a full load. */
+  let loads = 0;
   const fresh = async (size: Size) => {
     await p.site.send("Network.clearBrowserCookies");
     await p.site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await p.setViewport(size.width, size.height, true);
-    await p.goto(`${origin}/#/songs`);
+    await p.goto(`${origin}/?walk=${(loads += 1)}#/songs`);
   };
 
   /** Settings, Sign in, Sign in with a password, the @name and password, Sign in: the route `check:password` uses. */
@@ -124,11 +130,19 @@ try {
       await p.site.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
       try {
         await p.reload({ hash: "#/songs" });
+        assert.equal(await p.evaluate<number>(`document.querySelectorAll("[role=dialog], .account-sheet").length`), 0, "offline, no sheet over the list");
         assert.ok((await songRows()) > 0, "offline, a guest still gets the song list");
-        await signIn(handle, PASSWORD);
+        await p.ui.press("Settings", { within: ".shell-header" });
+        await p.ui.press("Sign in", { within: ".settings [role=group][aria-label=Account]" });
+        await p.ui.until(".account-sheet[data-step=start]");
+        // Offline the server's sign-in ways cannot load, so the phone's own way, Face ID, is the one on offer.
+        await p.ui.press("Sign in with Face ID or fingerprint", { within: ".account-sheet" });
+        await p.ui.until(".account-sheet [role=alert]");
         assert.deepEqual(await p.ui.alerts(), [OFFLINE_NOTE], "the sign-in sheet shows the offline note");
-        assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "password", "and stays on the password step");
+        assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "start", "and stays on Sign in, to try again");
         assert.equal(await signedInMark(), null, "nothing signs in while offline");
+        await p.ui.press("Close", { within: ".account-sheet" });
+        assert.equal(await p.evaluate<number>(`document.querySelectorAll(".account-sheet").length`), 0, "the sheet closes: not trapped");
       } finally {
         await p.site.send("Network.setBlockedURLs", { urls: [] });
         await p.site.send("Network.disable");
@@ -162,6 +176,9 @@ try {
     // -------------------------------------------------------------------------------------------- walk 2: Song
     await check("walk 2 song", size, async () => {
       for (const song of SONGS) {
+        // Saving a new song opens it, so each one starts from the My Songs tab.
+        await p.ui.press("My Songs", { role: "link" });
+        assert.equal(await hash(), "#/songs", "the My Songs tab opens the list");
         await p.edit.openNew();
         await p.edit.set({ title: song.title, artist: "Walk Trio", chart: chartOf(song) });
         const saved = await p.edit.save();
@@ -255,6 +272,10 @@ try {
       await p.ui.press("Next song", { within: ".live-nav" });
       assert.equal(await hash(), `#/live/${setlistId}/1`, "Next steps to the second song");
       assert.equal(await p.ui.text("article.sheet .sheet-name"), SONGS[2].title, "Live shows the reordered second song");
+      await p.ui.press("Next song", { within: ".live-nav" });
+      assert.equal(await hash(), `#/live/${setlistId}/2`, "Next steps to the last song");
+      await assert.rejects(p.ui.press("Next song", { within: ".live-nav" }), /Next song is disabled/, "a tap past the last song does nothing: Next is off");
+      assert.equal(await hash(), `#/live/${setlistId}/2`, "and Live stays on the last song");
       await noErrors("live");
       await p.ui.press("Back", { within: ".shell-header" });
       assert.equal(await hash(), "#/setlists", "ending Live returns to Setlists");

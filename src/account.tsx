@@ -173,6 +173,13 @@ export const backupLine = (backup: BackupResult | null) => {
 const afterCreate = (account: Account, config: AuthConfig | null): Step =>
   config?.password && !account.ways.some((way) => way.kind === "password") ? { name: "nudge" } : { name: "account" };
 
+/**
+ * How long a signed-out sheet waits for /api/auth/config before it shows its start screen anyway. Shown first, the
+ * screen lacked Sign in with a password for a moment; waited on with no bound, a stalled answer left it on Checking….
+ * A late answer still adds its ways to the screen.
+ */
+const CONFIG_WAIT_MS = 3000;
+
 const added = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 /** `invite` says what signing in will do for a link that is waiting. Once signed in, the sheet closes itself so the link can finish. */
@@ -230,10 +237,12 @@ export function AccountSheet({
         setStep({ name: "account" });
         if (returned !== null && returned !== "in" && returned !== "linked") setError(message(new ApiError(returned)));
       },
-      (caught) => {
+      async (caught) => {
         if (!live) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
         if (signedOut) onAccount(null);
+        await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
+        if (!live) return;
         setStep((current) => (current.name === "loading" || (signedOut && current.name === "account") ? { name: "start" } : current));
         if (returned !== null) setError(message(new ApiError(returned)));
       },

@@ -1,0 +1,3 @@
+CHECK=none
+CLASS=paperwork
+WHY=The only finding was the missing C:\Users\guard\cooks\EDGE-CASES.md rows, a shared file outside the repo, so no npm script can differ between 901c15e and this commit; the proof is the grep for EC-87 to EC-90, red before the edit (q edge-rows-red exit=1, 0 lines) and green after (q edge-rows-green exit=0, 4 lines).

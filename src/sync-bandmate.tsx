@@ -11,7 +11,7 @@ import { asWire, localNow, type WiredLink } from "./links/wire";
 import { qrSvg } from "./qr-svg";
 import { ApiError, api, type SignedIn } from "./sign-in-methods";
 import { syncHistoryStore } from "./phone-db";
-import { measureFromPings, saveRun, type Run } from "./sync-history";
+import { measureFromPings, saveRun, triesAgain, type Run } from "./sync-history";
 
 /** What the two phones agree to: free public STUN (no TURN anywhere), how long the whole test runs, and how long to wait for an answer. */
 export type BandmateConfig = { stun: readonly string[]; testMs: number; timeoutMs: number };
@@ -151,9 +151,12 @@ const openWithin = (link: WiredLink, ms: number) =>
     });
   });
 
+/** Pings for the route's share of the test, going on to the `ENOUGH_PINGS` a spread needs while every ping is answered. */
 async function pingFor(link: WiredLink, ms: number, signal: AbortSignal): Promise<Ping[]> {
   const pings: Ping[] = [];
-  for (const end = performance.now() + ms; performance.now() < end && !signal.aborted && link.state === "open"; await pause(100)) {
+  let sent = 0;
+  for (const end = performance.now() + ms; triesAgain(performance.now() < end, pings.length, sent, ENOUGH_PINGS) && !signal.aborted && link.state === "open"; await pause(100)) {
+    sent += 1;
     await link.ping().then((ping) => pings.push(ping), () => {});
   }
   return pings;

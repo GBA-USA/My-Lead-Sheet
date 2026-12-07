@@ -27,13 +27,18 @@ async function loadDirectory() {
   }
 }
 
-/** Durable Object storage over an in-memory node:sqlite database, with only what the account routes use. */
+/**
+ * Durable Object storage over an in-memory node:sqlite database, with only what the account routes use. Like the
+ * Durable Object's own `sql.exec`, a query text is prepared once and reused, so parsing SQL is not counted as the handler's.
+ */
 function memoryStorage() {
   const db = new DatabaseSync(":memory:");
+  const prepared = new Map<string, ReturnType<DatabaseSync["prepare"]>>();
   return {
     sql: {
       exec(query: string, ...bindings: unknown[]) {
-        const statement = db.prepare(query);
+        let statement = prepared.get(query);
+        if (!statement) prepared.set(query, (statement = db.prepare(query)));
         const returnsRows = statement.columns().length > 0;
         const rows = returnsRows ? (statement.all(...(bindings as never[])) as Record<string, unknown>[]) : [];
         const rowsWritten = returnsRows ? (/^\s*select/i.test(query) ? 0 : rows.length) : Number(statement.run(...(bindings as never[])).changes);
@@ -78,11 +83,17 @@ export async function signInCpuMs(pepper: string): Promise<Record<string, number
   if ((await post("/api/auth/password/create", { name: "Cpu", handle: "cpucheck", salt, key })).status !== 200) throw new Error("sign-in-cpu: making the account failed");
   for (let n = 0; n < WARM_UP; n += 1) await post("/api/auth/password/sign-in", { handle: "cpucheck", key });
 
-  const cases: [string, (n: number) => Promise<Response>, number][] = [
+  return cpuPerTryMs([
     ["right password", () => post("/api/auth/password/sign-in", { handle: "cpucheck", key }), 200],
     ["right password with an address", () => post("/api/auth/password/sign-in", { handle: "cpucheck", key }, { "cf-connecting-ip": "198.51.100.7" }), 200],
     ["unknown @name, records misses", (n) => post("/api/auth/password/sign-in", { handle: `nobody${n}`, key }, { "cf-connecting-ip": `203.0.113.${n % 250}` }), 401],
-  ];
+  ]);
+}
+
+export type CpuCase = [label: string, attempt: (n: number) => Promise<{ status: number }>, status: number];
+
+/** Process CPU per try of each case: one mean over all `TRIES` tries, try `n` of a case getting `n`. */
+export async function cpuPerTryMs(cases: CpuCase[]): Promise<Record<string, number>> {
   const perTry: Record<string, number> = {};
   for (const [label, attempt, status] of cases) {
     const start = process.cpuUsage();

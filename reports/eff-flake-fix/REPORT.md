@@ -153,4 +153,5 @@ Principles still applied: fix root causes (the statement cache, not a best-of-N;
   `q: [password-prove] exit=0`, `=== 20 of 20 passed` (11:05:05 to about 11:32), `fix1/20261207-110505-173818-password-prove.log`.
   Per-case CPU means over the 20 runs: 0.52-0.94 ms against the 2 ms bar (one mean over 1,000 tries, as at base).
   The hook-flagged `password-red-6281e74` exit=1 was the intended red run before 02239a6. It is not a current failure.
-- check:sync-rating x20 at HEAD: running (`fix1/*-sync-rating-prove.log`). The result goes below.
+- check:sync-rating x20 at HEAD, run alone: `q: [sync-rating-prove] exit=0`, `=== 20 of 20 passed` (11:32:49 to about 11:56), `fix1/20261207-113249-174104-sync-rating-prove.log`.
+  20 `sync-rating: all checks passed` lines, no FAIL line, and the new 3e, 3f and 4h cases ok in every run (60 ok lines).

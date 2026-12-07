@@ -44,4 +44,4 @@ Each failing case was committed first (6281e74 tests only, then 4e11d5a), shown 
   This file. EDGE-CASES.md is outside the write jail, so EC-87, EC-88 and EC-89 are proposed in REPORT.md for the runner to add.
 
 [P2 paperwork] 20-run proofs at HEAD
-  See REPORT.md "Proof results".
+  Done: check:password 20/20 (20261207-110505-173818-password-prove.log) and check:sync-rating 20/20 (20261207-113249-174104-sync-rating-prove.log), both exit=0. See REPORT.md "Proof results".

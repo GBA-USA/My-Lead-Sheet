@@ -149,3 +149,8 @@ Principles still applied: fix root causes (the statement cache, not a best-of-N;
 - No conflict with the Nov 13 plan was seen (that plan is not in this repo).
 
 ## Proof results
+- check:password x20 at 8db68ae (code identical at a02e837, which added only reports), run alone with nothing else heavy:
+  `q: [password-prove] exit=0`, `=== 20 of 20 passed` (11:05:05 to about 11:32), `fix1/20261207-110505-173818-password-prove.log`.
+  Per-case CPU means over the 20 runs: 0.52-0.94 ms against the 2 ms bar (one mean over 1,000 tries, as at base).
+  The hook-flagged `password-red-6281e74` exit=1 was the intended red run before 02239a6. It is not a current failure.
+- check:sync-rating x20 at HEAD: running (`fix1/*-sync-rating-prove.log`). The result goes below.

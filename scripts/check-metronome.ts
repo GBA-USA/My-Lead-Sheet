@@ -182,8 +182,6 @@ const elements = () => dom.container.elements;
 const hasClass = (el: FakeElement, name: string) => (el.getAttribute("class") ?? "").split(" ").includes(name);
 const byClass = (name: string) => elements().find((el) => hasClass(el, name));
 const byLabel = (label: string) => elements().find((el) => el.getAttribute("aria-label") === label);
-const buttonIn = (within: FakeElement | undefined, text: string) =>
-  within?.elements.find((el) => el.nodeName === "BUTTON" && el.textContent === text) ?? fail(`no ${text} button`);
 const tap = async (el: FakeElement | undefined) => {
   dom.click(el ?? fail("nothing to tap"));
   await settle();
@@ -346,7 +344,10 @@ inSync("one tap on: sheet dot", playing, heardFrom(0.01));
 const states = new Set(playing.map((frame) => frame.state));
 if ([...states].some((state) => state !== "on" && state !== "off")) fail(`dot shows a state other than fully on or off: ${[...states]}`);
 const runs = playing.reduce<number[]>((lengths, frame, index) => {
-  if (frame.state === "on") playing[index - 1]?.state === "on" ? lengths[lengths.length - 1]++ : lengths.push(1);
+  if (frame.state === "on") {
+    if (playing[index - 1]?.state === "on") lengths[lengths.length - 1]++;
+    else lengths.push(1);
+  }
   return lengths;
 }, []);
 const flashFrames = Math.round(model.BEAT_FLASH_SECONDS / FRAME);

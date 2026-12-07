@@ -146,6 +146,12 @@ the PR's first Deep verify run. The brief asks for the *expected* shard wall tim
 
 ## Brief pass conditions, one line each
 
+Quoted from the runner's brief-system.md: "DONE MEANS: check:ci-shard is green, verify.sh has no retry, and REPORT shows the before/after
+shard spread. REPORT starts with this HANDOFF." Required: "`npm run check:ci-shard` passes. A one-check verify.sh failure exits
+non-zero on attempt 1 (attempts column is 1). No `.retry` log is written." Reviewer: "Those two proofs in REPORT, plus the before/after
+expected max shard seconds." The brief asks for *expected* wall time. It does not ask for a full `npm run verify` or a real CI run (a
+real CI run would need a push, and the goal forbids that).
+
 | Brief line | Evidence in this cook |
 |---|---|
 | DONE MEANS: check:ci-shard is green | `q: [ci-shard-final] exit=0`, `all passed` at 487f117 |
@@ -169,8 +175,21 @@ check-ci-deep, check-deep-verify-reuse, check-lint-watch, check-one-copy and lin
 verify.sh (`q: [verify-seams]`): deep-verify-reuse 0, lint-watch 0, one-copy 0, check-names 0, ci-shard 0. **ci-deep 1** on case 5,
 "pages.yml is unchanged": it hashes the working-copy `pages.yml`, which this Windows checkout writes with CRLF. The committed blob's
 sha256 is `670ed1b4...`, exactly the `PAGES_SHA256` the check wants, and `.github` is unchanged against HEAD. The same check on HEAD
-`15db90c` in a scratch LF worktree under %TEMP% (since removed): `q: [ci-deep-lf] exit=0`, 7/7 ok. So this red is from the laptop
-checkout, not from this change.
+`15db90c` in a scratch LF worktree under %TEMP% (since removed): `q: [ci-deep-lf] exit=0`, 7/7 ok. And on the **untouched base 88b819c**
+in a normal CRLF scratch checkout (77 CRs in pages.yml): `q: [ci-deep-base-crlf2] exit=1`, the same `FAIL 5`, the same sha
+`699d67c0...`. So the red predates this branch and only happens on a Windows checkout. CI checks out on Linux with LF. Fixing it means
+editing `.github` or a check script, and the brief rejects both. (An earlier base run, `ci-deep-base-crlf`, exit=0, is not valid
+evidence: it ran under the autocrlf override described below, so it checked out LF.)
+
+## Write outside the jail (my mistake, undone)
+
+To get the LF scratch worktree I ran `git -C <scratch> config core.autocrlf false`. Worktrees share one config, so that wrote
+`core.autocrlf=false` into `C:/Users/order/cooks/My-Lead-Sheet/.git/config`, which is outside the write jail. The path-jail hook did not
+block it. Before it, the effective value was `true` (`git config core.autocrlf` printed `true` at 14:38, and only the system gitconfig
+sets it). I removed the local key (`git config --local --unset core.autocrlf`), and now
+`git config --show-origin --get-all core.autocrlf` shows only `system ... true`. For about 9 minutes (about 14:41 to 14:47 ET), a
+checkout in any worktree of that repo would have written LF files. If another cook checked out files in that window, its working copy
+may have LF line endings. Content is unaffected (autocrlf only changes line endings).
 
 ## Lessons (from the brief)
 

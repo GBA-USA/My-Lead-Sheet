@@ -1,0 +1,3 @@
+build	0	9s	1
+check:ci-shard	0	1s	1
+check:one-copy	0	1s	1

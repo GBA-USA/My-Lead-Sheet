@@ -1,0 +1,6 @@
+CHECK=none
+CLASS=other
+WHY=Not a fix round. No npm script can tell 88b819c from 15db90c here: check:ci-shard is green at both heads (each table balances its own plan), and the retry lives in scripts/verify.sh, which no check runs. So the proof is the same failing check through both verify.sh versions.
+  BEFORE (base 88b819c verify.sh, temp copy): VERIFY_SHARD_SECONDS=old bash verify.sh check:ci-shard -> q: [verify-base-fail] exit=1, row "check:ci-shard 1 3s 2", ci-shard.log.retry written (reports/eff-ci-shards-retry/proof/base-fail-summary.tsv).
+  AFTER (15db90c): same command -> q: [verify-after-fail] exit=1, row "check:ci-shard 1 1s 1", no .retry file (proof/after-fail-summary.tsv). Timeout and unknown-script paths also take 1 attempt (proof/after-states-summary.tsv).
+  IMPOSSIBLE: verify.sh has one run_check call per check and writes a literal 1 in the attempts column, and there is no flag to bring a second run back. Shard tables: check:ci-shard case 1 fails if any JSON entry differs from SECONDS, and both tables were generated from one file (proof/medians.mjs).

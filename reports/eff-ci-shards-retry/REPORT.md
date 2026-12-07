@@ -1,0 +1,177 @@
+## HANDOFF
+GOAL: Refresh the Deep verify shard timing table from recent green runs, keeping scripts/ci-shard.mjs and scripts/ci-check-seconds.json equal. Remove the hidden retry in scripts/verify.sh (the second run_check after a failed check, about lines 41-45). Failed checks must fail on the first attempt.
+DECIDED: Terry t1359u items 3 and 4 (retry removal only), 8:13 AM ET Dec 7. claude-opus-5-5, effort high. Base origin/mls-int-20261113 after groovist-check-name-guard and eff-flake-fix have merged. Use medians from recent deep-summary artifacts and /workspace/workflow-scan-20261206/median-check-seconds.json. Rebalance the 7 shards (LPT). Record before and after expected shard wall time. Off switch: VERIFY_SHARD_SECONDS=old keeps the previous numbers (leave a copy in REPORT or a sidecar). Do not put the retry back behind a flag.
+REJECTED: Editing .github/workflows, changing check scripts, leaving the two tables unequal, inventing timings, starting before the two after-cooks merge.
+DONE MEANS: check:ci-shard is green, verify.sh has no retry, and REPORT shows the before/after shard spread. REPORT starts with this HANDOFF.
+SOURCE: workflow-efficiency-scan-20261206.md items 3 and 4.
+NEEDS TERRY: none
+Context budget: 200K
+
+# REPORT: eff-ci-shards-retry
+
+Branch `cook/eff-ci-shards-retry`. Code commit `15db90c`, then the commit that adds this folder. Base `origin/mls-int-20261113` at
+`88b819c`. Both after-cooks were already merged into that base before I started: #182 groovist-check-name-guard (`5d05e62`) and #185
+eff-flake-fix (`88b819c`). Never pushed.
+
+pstack:poteto-mode: the Skill tool refused it ("cannot be used with Skill tool due to disable-model-invocation ... reserved for explicit
+user invocation"), so this cook ran without it.
+
+## DONE MEANS, each with proof
+
+| DONE MEANS | Proof (q exit line, log in the run's tool-logs) |
+|---|---|
+| check:ci-shard is green | `q: [ci-shard] exit=0` (20261207-143802-1717103-ci-shard.log). Rerun at the final head is below. Case 2: `816 / 816 / 816 / 816 / 815 / 815 / 815, largest 816 is 1.001 x the mean 815.6`. Case 1: SECONDS holds all 131 entries of the JSON. |
+| verify.sh has no retry | `git diff 88b819c -- scripts/verify.sh` below. One failing check: `check:ci-shard	1	1s	1` (attempts=1), `q: [verify-after-fail] exit=1`, and no `.retry` file in the log dir (`build.log ci-shard.log summary.tsv`). |
+| REPORT shows the before/after shard spread | "Before and after" below: expected max shard 906 s -> 816 s, spread 177 s -> 1 s. |
+| REPORT starts with this HANDOFF | Line 1 of this file. |
+| Build | `q: [build] exit=0` (20261207-143842-1717193-build.log). Rerun at the final head is below. |
+| Lint | package.json has no `lint` script (`lint => undefined`). Only the watch-only `lint:report` exists, and verify.sh runs it only on a full run. |
+
+## What changed (3 owned files + 1 sidecar)
+
+1. `scripts/ci-check-seconds.json` and `SECONDS` in `scripts/ci-shard.mjs`: rebuilt from one generated table (proof/medians.mjs), so the
+   two are equal both ways (131 entries each, check:ci-shard case 1). Largest first. The four "Added ..." blocks are folded into one
+   source comment that names the 11 runs.
+2. `scripts/ci-check-seconds.old.json`: the previous table, byte for byte (`git hash-object` of the sidecar equals
+   `git rev-parse 88b819c:scripts/ci-check-seconds.json` = `cb62284d...`). This is the sidecar the brief allows.
+3. `scripts/ci-shard.mjs`: `activeSeconds()`. `VERIFY_SHARD_SECONDS=old` makes `plan()` and the merge step's "no recorded time" line use
+   the sidecar, and `plan` prints a stderr line saying so. Any other value, or no value, uses `SECONDS`. The LPT planner is unchanged.
+4. `scripts/verify.sh`: the second `run_check` (into `$log.retry`), the `attempts=2` branch and the `rm -f "$log.retry"` are gone. The
+   attempts column is a literal `1`, and the messages no longer say "after one retry" or mention `<name>.log.retry`. There is no flag to
+   bring the retry back.
+
+## Where the numbers come from (no invented timings)
+
+- Source: the `deep-summary` artifact (`summary.tsv`) of the 12 newest green Deep verify runs (`gh run list --workflow "Deep verify"
+  --status success -L 15`). 11 of them have the artifact: 47844724511, 47847074586, 47850451390, 47854645533, 47855341908,
+  47858860565, 47860134775, 47864043275, 47873787078, 47885603297, 47899351720. 47868203260 (push, 74134eb) has none.
+- `/workspace/workflow-scan-20261206/median-check-seconds.json` is a box path, and it is not on this laptop (no `median-check-seconds.json`
+  anywhere under `C:\Users\order\cooks`). So every number comes from the 11 artifacts, which are the brief's first source.
+  If the box file disagrees, the artifacts are newer (all from Dec 7).
+- Rule: the median of the rows with exit 0 on attempt 1. Six rows took 2 attempts, so they include a failed run's time, and I
+  left them out: new-song 106 s, chordpro-phone 37 s, mirror 233 s, settings-panel 144 s, ux-chat-rooms 41 s, guest 450 s. With an even
+  count the median is the mean of the two middle values, rounded.
+- Samples per check: 97 checks have 11, 6 have 10, and `check:deep-verify-reuse` has 5 (it is new). Every check in package.json has
+  at least one sample, and every table name is in package.json.
+- `check:deep-verify-reuse` was **missing** from the old table, so the planner counted it at the 60 s default. Its median is 0 s.
+- 104 entries changed. Changes of 15 s or more: song-paste 52->122, save-model 28->107, ux-gig-view 56->89,
+  setlist-builder 91->115, gig-check-in 177->200, metronome-icon 98->116, look-ahead 31->47, ux-sheet-controls-save 135->92,
+  learn-songs 204->167, song-text-size 133->102, unsaved-edit-guard 52->29, gig-corners 311->294, ux-collapse-everywhere 172->156,
+  ux-metronome-sheet 88->72. Full list: proof/medians.out.
+
+## Before and after (expected shard seconds, 7 shards, LPT)
+
+| Plan | Scored with | Shards 1..7 (s) | Max | Min | Spread | Mean |
+|---|---|---|---|---|---|---|
+| Before (old table) | old table, what the planner believed | 835 / 835 / 835 / 835 / 834 / 834 / 834 | 835 | 834 | 1 | 834.6 |
+| **Before (old table)** | **refreshed medians, expected wall** | 824 / 729 / 830 / 737 / **906** / 802 / 881 | **906** | 729 | **177** | 815.6 |
+| **After (new table)** | **refreshed medians, expected wall** | 816 / 816 / 816 / 816 / 815 / 815 / 815 | **816** | 815 | **1** | 815.6 |
+
+Expected max shard: **906 s -> 816 s** (-90 s, about 10%, on the shard that sets the Deep verify wall time). Spread: **177 s -> 1 s**.
+These numbers are check time only. Each shard also runs build (about 10 s) and setup, and those are the same for every shard.
+
+The measured data supports the "before" row. In every one of the 11 runs the heaviest shard was **shard 5** (sum of its summary rows:
+972, 944, 937, 900, 907, 996, 974, 960, 917, 1083, 968 s), and shard 5 is the one the "before" row predicts is heaviest (906 s). The
+largest measured spread, 391 s in 47885603297, includes guest's 450 s retried row. Per-run figures are in proof/medians.out.
+
+New plan: proof/plan-new.json, with per-shard counts in proof/plan-new.txt (shard 5 now carries 32 short checks and shard 1 has 15).
+
+## Off switch: VERIFY_SHARD_SECONDS=old
+
+- `VERIFY_SHARD_SECONDS=old node scripts/ci-shard.mjs plan 7` prints a plan **byte-identical** to the base planner's
+  (`cmp proof/plan-base.json proof/plan-old-switch.json` -> "OFF SWITCH: plan identical to base"). Without the variable the plan
+  differs, as expected.
+- Limit (I am stating it, not working around it): the Deep verify plan step (`.github/workflows/deep-verify.yml:107`) runs
+  `node scripts/ci-shard.mjs plan 7` with no `VERIFY_SHARD_SECONDS` in its env, and this cook may not edit workflows. On a box or the laptop
+  the switch works as is. In CI, either add `VERIFY_SHARD_SECONDS: old` to that step's env (a workflow edit, so not this cook) or revert
+  `15db90c`'s two table files.
+- With the switch on, check:ci-shard goes **red** (case 2, 906 is 1.111 x the mean). That is right: the check measures the plan against
+  the recorded (new) seconds, and the old plan really is out of balance on them. The retry proof below uses this.
+
+## Retry removal: proof
+
+Diff (`git diff 88b819c -- scripts/verify.sh`, loop part):
+
+```
+-  rm -f "$log.retry"
+   start=$(date +%s)
+-  attempts=1
+   run_check "$name" "$log"
+   code=$?
+-  if [ "$code" -ne 0 ]; then
+-    attempts=2
+-    run_check "$name" "$log.retry"
+-    code=$?
+-  fi
+-  row "$name" "$code" "$(( $(date +%s) - start ))" "$attempts"
++  row "$name" "$code" "$(( $(date +%s) - start ))" 1
+...
+-  echo "verify: ${#failed[@]} of ${#names[@]} checks failed after one retry: ${failed[*]}"
+-  echo "verify: logs in $OUT (<name>.log and <name>.log.retry)"
++  echo "verify: ${#failed[@]} of ${#names[@]} checks failed: ${failed[*]}"
++  echo "verify: logs in $OUT (<name>.log)"
+```
+
+The same failing check, a real and deterministic failure (`VERIFY_SHARD_SECONDS=old`, check:ci-shard case 2 FAIL), run through each verify.sh:
+
+| verify.sh | q exit line | summary.tsv row | Files in the log dir |
+|---|---|---|---|
+| base 88b819c (temp copy, deleted after) | `q: [verify-base-fail] exit=1` | `check:ci-shard	1	3s	2` | build.log ci-shard.log **ci-shard.log.retry** summary.tsv |
+| this branch | `q: [verify-after-fail] exit=1` | `check:ci-shard	1	1s	1` | build.log ci-shard.log summary.tsv |
+
+Other ways a check can end (state-machine lesson). All take one attempt, and none writes a retry log
+(`q: [verify-states] exit=1`, proof/after-states-summary.tsv):
+
+| Path | Row |
+|---|---|
+| timeout (VERIFY_CHECK_TIMEOUT=3 on check:lint-watch) | `check:lint-watch	124	3s	1` |
+| unknown script | `check:no-such-check	1	1s	1` |
+| pass in the same run | `check:one-copy	0	1s	1` |
+| green-only run | `q: [verify-after-green] exit=0`, `verify: build and all 2 checks passed` |
+
+`find` over all the proof log dirs finds exactly one `.retry` file, the one the base script wrote.
+
+## Merge seams: other checks that read these files
+
+check-ci-deep, check-deep-verify-reuse, check-lint-watch, check-one-copy and lint-report.mjs name these scripts. Rerun through the new
+verify.sh (`q: [verify-seams]`): deep-verify-reuse 0, lint-watch 0, one-copy 0, check-names 0, ci-shard 0. **ci-deep 1** on case 5,
+"pages.yml is unchanged": it hashes the working-copy `pages.yml`, which this Windows checkout writes with CRLF. The committed blob's
+sha256 is `670ed1b4...`, exactly the `PAGES_SHA256` the check wants, and `.github` is unchanged against HEAD. The same check on HEAD
+`15db90c` in a scratch LF worktree under %TEMP% (since removed): `q: [ci-deep-lf] exit=0`, 7/7 ok. So this red is from the laptop
+checkout, not from this change.
+
+## Lessons (from the brief)
+
+- paperwork: this REPORT and FIX-PROOF.txt state only what a q line or a file in proof/ shows. The EDGE-CASES row is below
+  (EDGE-CASES.md is outside the write jail).
+- weakened-check: no check was removed, skipped, loosened or re-timed. `VERIFY_CHECK_TIMEOUT`, check-ci-shard.ts (BOUND 1.1) and the
+  workflows are untouched. Removing the retry makes verify **stricter**: a check that would have passed on its second try now fails.
+- cap-after-build: the code was committed (`15db90c`) before the paperwork.
+- stale-ui and hit-target: there is no UI in this change.
+- state-machine: covered by the verify.sh state table above (pass, fail, timeout, unknown script).
+
+## EDGE-CASES row (ready to paste, next id after EC-90)
+
+| EC-next | A check that fails once must fail verify: no hidden second attempt in scripts/verify.sh, and the attempts column is always 1. | eff-ci-shards-retry (Dec 7, Terry t1359u item 4) | One failing check through `bash scripts/verify.sh check:<x>` exits non-zero, its summary row reads attempts 1, and no `<x>.log.retry` exists | Any change to scripts/verify.sh or the CI shard runner |
+
+## For Terry or CoS (owned by neither this brief nor me)
+
+- CLAUDE.md line 11 says "A failed check is retried once." That is no longer true. Suggested wording: "Each check runs once; a
+  failed check fails verify." The "Rerun once before calling a failure real" rule still holds for a person deciding flake vs
+  regression, but now the rerun is manual. CLAUDE.md is not an owned file, so I did not edit it.
+- `scripts/check-ci-shard.ts` comments still say "split 4 ways" and "`ci-shard.mjs plan 4`" though the code uses 7. This predates
+  this branch, and check scripts are on the REJECTED list.
+- Runs with a retried row (for example guest 450 s in 47885603297) will now be red. Flake-prone checks (password, band-settings,
+  guest, mirror, settings-panel, new-song, chordpro-phone, ux-chat-rooms each needed a second try in these 11 runs) will show up as
+  real Deep verify failures. That is the intent of item 4.
+
+## Not run
+
+- Full `npm run verify` on the laptop. Eight checks fail on Windows even on an untouched base (laptop notes), so a full laptop run
+  would prove nothing about this change. Deep verify on the PR is the full run.
+
+## Scope
+
+`git diff --stat origin/mls-int-20261113...HEAD`: scripts/verify.sh, scripts/ci-shard.mjs, scripts/ci-check-seconds.json,
+scripts/ci-check-seconds.old.json (the brief's sidecar), and reports/eff-ci-shards-retry/ (this paperwork). package.json is
+unchanged.

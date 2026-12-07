@@ -2,8 +2,8 @@
 //
 // The names come from git history, not from a list: every scripts/check-<name>.ts that a commit deleted or renamed
 // away, kept only when package.json has no "check:<name>" today. Each tracked .md/.ts/.tsx/.mjs/.js/.yml/.json file
-// is then searched for `check:<name>`. A line that marks the name as old (was, were, replaces, replaced, old) is
-// history and is not counted. History files (VERIFY.md, the trim ledger, REPORT*, QUESTIONS.md, DECISIONS.md, the
+// is then searched for `check:<name>`. A sentence that marks the name as old (was, were, replaces, replaced, old)
+// is history and is not counted; a marker in another sentence of the same line does not count. History files (VERIFY.md, the trim ledger, REPORT*, QUESTIONS.md, DECISIONS.md, the
 // changelog, docs/handoff/, reports/, cooks/reports/, package-lock.json) are not searched.
 //
 // Watch-only: it always exits 0, on hits and on a tool error alike, so it never fails verify or CI.
@@ -29,9 +29,11 @@ const SKIPPED_DIRS = ["docs/handoff/", "reports/", "cooks/reports/"];
 const skipped = (file: string) =>
   SKIPPED_FILES.has(file) || SKIPPED_DIRS.some((dir) => file.startsWith(dir)) || /^REPORT[^/]*$/.test(file.split("/").pop()!);
 
-// A whole check name: the name scroll must not match inside scroll-sync.
-const NAME = /check:([a-z0-9]+(?:-[a-z0-9]+)*)/g;
+// A whole check name: the name scroll must not match inside scroll-sync, nor check: inside a longer word.
+const NAME = /(?<![\w-])check:([a-z0-9]+(?:-[a-z0-9]+)*)/g;
 const MARKED_OLD = /\b(was|were|replaces|replaced|old)\b/i;
+// A marker word marks only the names in its own sentence. A semicolon does not end one.
+const SENTENCE_END = /(?<=[.!?])\s+/;
 
 const git = (args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
@@ -49,12 +51,14 @@ function goneNames(log: string): Set<string> {
 
 type Hit = { file: string; line: number; name: string };
 
-/** Mentions of a stale name in one file's text, skipping lines that mark the name as old. */
+/** Mentions of a stale name in one file's text, skipping sentences that mark the name as old. */
 function hitsIn(file: string, text: string, stale: Set<string>): Hit[] {
   const hits: Hit[] = [];
   text.split(/\r?\n/).forEach((line, i) => {
-    if (MARKED_OLD.test(line)) return;
-    for (const m of line.matchAll(NAME)) if (stale.has(m[1])) hits.push({ file, line: i + 1, name: m[1] });
+    for (const sentence of line.split(SENTENCE_END)) {
+      if (MARKED_OLD.test(sentence)) continue;
+      for (const m of sentence.matchAll(NAME)) if (stale.has(m[1])) hits.push({ file, line: i + 1, name: m[1] });
+    }
   });
   return hits;
 }

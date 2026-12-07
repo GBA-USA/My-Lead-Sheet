@@ -671,7 +671,7 @@ Places that were checked and hold no chart: `leadSheetsSongDraft` (a song's view
 
 ### Where a song enters and leaves the phone
 
-The map was drawn from the Worker's side. This table is the phone's side of it: every file of the build at `61f18be` where a song comes in from a reply, a phone store or a card, and every file that calls `content`. Two sweeps found them, and `check:chordpro-plan` repeats both.
+The map was drawn from the Worker's side. This table is the phone's side of it: every file of the build at `61f18be` where a song comes in from a reply, a phone store or a card, and every file that calls `content`. Two sweeps found them, and `check:plan-docs` repeats both.
 
 1. **The compile.** Everything `api()` returns, everything `getFromPhone` and `allOnPhone` read, and the parsed text of a song card is typed as "this song may be text". The compiler then stops in seven files. Each takes a song in.
 2. **The callers.** Five files call `content`. Three send what it gives. Two use it to copy a song in memory.

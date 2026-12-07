@@ -266,6 +266,9 @@ async function screenChecks() {
     await atStep("start");
   };
   const openSignIn = async () => {
+    // From about:blank, so the page loads afresh (a hash-only change would keep the page and its finished requests).
+    await site.send("Page.navigate", { url: "about:blank" });
+    await until(`location.href === "about:blank"`, "a blank page");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
     await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
@@ -281,8 +284,13 @@ async function screenChecks() {
           let release;
           const held = new Promise((go) => (release = go));
           window.__releaseConfig = () => release();
+          window.__configHeld = 0;
           window.fetch = async (input, init) => {
-            if (String(input instanceof Request ? input.url : input).includes("/api/auth/config")) await held;
+            if (String(input instanceof Request ? input.url : input).includes("/api/auth/config")) {
+              window.__configHeld += 1;
+              await held;
+              window.__configHeld -= 1;
+            }
             return real(input, init);
           };
         })()`,
@@ -300,6 +308,7 @@ async function screenChecks() {
       for (const end = Date.now() + 1200; Date.now() < end; await sleep(50)) {
         if ((await step()) === "start") assert.ok((await sheetText()).includes("Sign in with a password"), "the start screen never shows before /api/auth/config without Sign in with a password");
       }
+      assert.ok(await site.evaluate<boolean>("window.__configHeld > 0"), "the page's /api/auth/config is still held");
       await site.evaluate(`window.__releaseConfig()`);
       await atStep("start");
       assert.ok((await sheetText()).includes("Sign in with a password"), "a late /api/auth/config: the start screen offers a password");
@@ -312,6 +321,7 @@ async function screenChecks() {
       await atStep("create");
       assert.ok(await click("I already have an account"), "and back with I already have an account");
       await atStep("start");
+      assert.ok(await site.evaluate<boolean>("window.__configHeld > 0") && !(await sheetText()).includes("Sign in with a password"), "the page's /api/auth/config is still held");
       await site.evaluate(`window.__releaseConfig()`);
       await until(`document.querySelector(".account-sheet").innerText.includes("Sign in with a password")`, "Sign in with a password after the late answer");
     } finally {

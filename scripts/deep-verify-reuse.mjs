@@ -16,7 +16,7 @@
 // GITHUB_RUN_ID, REUSE_POST_MERGE, GH_TOKEN; writes skip/line/tree to GITHUB_OUTPUT).
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const MARKER_PREFIX = "deep-verified-tree-";
@@ -138,6 +138,13 @@ function oneLine(error) {
 }
 
 export function ghApi(path) {
+  // A recorded reply file ({ "<api path>": <json> }) replays a decision offline; CI never sets it.
+  const fixture = process.env.DEEP_VERIFY_REUSE_FIXTURE;
+  if (fixture) {
+    const replies = JSON.parse(readFileSync(fixture, "utf8"));
+    if (!(path in replies)) throw new Error(`no recorded reply for ${path}`);
+    return replies[path];
+  }
   return JSON.parse(execFileSync("gh", ["api", path], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }));
 }
 

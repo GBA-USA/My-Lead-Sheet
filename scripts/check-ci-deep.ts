@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const WORKFLOW = ".github/workflows/deep-verify.yml";
 const SPLITTER = "scripts/ci-shard.mjs";
-const PAGES_SHA256 = "670ed1b4363e9cf51b76240ad6e51cf6f3285f6ce2dad91c4ae70bbffda705df"; // 2026-12-07: pull requests skip the six checks Deep verify runs (eff-ci-pages-reuse, Terry item 5); 2026-12-03: checkout fetch-depth 0
+const PAGES_SHA256 = "1bb8e78763891e1bee7d148ba3d6209f6b45527db64383e9cbe851e21f63f186"; // 2026-12-03: pages.yml checkout fetch-depth 0 (check:storage needs history)
 const SHARDS = 7; // 2026-12-03 audit: 4 -> 7 shards (cap hits)
 
 type Yaml = string | number | boolean | null | Yaml[] | { [key: string]: Yaml };

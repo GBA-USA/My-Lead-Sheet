@@ -1,0 +1,151 @@
+## HANDOFF
+GOAL: Fix the root causes of the check:sync-rating case 4a flake and the check:password flake. Prove each with 20 local runs. No waits, retries, skips, or wider timeouts.
+DECIDED: Terry t1359u item 4, 8:13 AM ET Dec 7. claude-opus-5-5, effort high. Base origin/mls-int-20261113.
+Evidence: Deep verify 47775189217 at ff5ecf1879bb0e6b7a9b3de88ca35f2f6c72e0db (Dec 7 2:50 AM ET), shard 3. check:sync-rating failed both attempts (87s). First: "A: Wi-Fi link is rated (Not tried yet)". Retry: "B: Over the internet is rated (Not tried yet)". Both at scripts/check-sync-rating.ts:713 in "4a. Test with a bandmate measures every route between two phones through one scanned code", after both phones reached Done. The earlier unit 4a passed. Password: run 47622688073 (Dec 6) passed only on attempt 2 (32s); other runs passed on attempt 1 in 27-33s.
+REJECTED: sleeps, retries, skipping a case, wider timeouts, editing verify.sh or workflows (a later cook removes the retry after this lands).
+DONE MEANS: 20 consecutive local passes of each check. REPORT starts with this HANDOFF.
+SOURCE: workflow-efficiency-scan-20261206.md item 4; logs in /workspace/eff-fix-20261207/flake/.
+NEEDS TERRY: none
+Context budget: 200K
+
+---
+
+# REPORT: eff-flake-fix (cook + self-check fix pass 1)
+
+Branch `cook/eff-flake-fix`, base `origin/mls-int-20261113` = 597d9e4. Nothing pushed, merged or deployed.
+Log folders (all tool logs are full `q` logs):
+- cook: `C:\Users\guard\cooks\runs\My-Lead-Sheet_eff-flake-fix_20261207-084557\tool-logs\` (shown below as `cook/`)
+- self-check judge: `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-eff-flake-fix-self-verify_20261207-101913\tool-logs\` (`judge/`)
+- this fix pass: `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-eff-flake-fix-self-fix1_20261207-104222\tool-logs\` (`fix1/`)
+
+## Commits
+
+| Commit | What |
+|---|---|
+| 725be2e | src/sync-bandmate.tsx `pingFor`: a route that has answered every ping goes on to ENOUGH_PINGS past its time share (4a) |
+| f2e5b7a | src/sync-history.ts `probeServer`/`probeInternet`: the same count floor (3c) |
+| adfa04c | check:password: prepared-statement cache in the CPU stand-in; patKey worked out before the address wait. It also added a best-of-5 batch min, which was removed in 02239a6 |
+| 424f6ba | src/account.tsx: the signed-out start screen waits for /api/auth/config |
+| 6281e74 | tests only: failing cases for every self-check finding (CPU measure, late and stalled config, 3e, 3f, 4h) |
+| 02239a6 | P0 fix: the CPU figure is again one mean over all 1,000 tries |
+| 4e11d5a | the start-screen cases load the page fresh and assert their hold is in effect |
+| 8db68ae | src/account.tsx: the signed-out wait for config is bounded at 3 s |
+
+## Root cause per flake
+
+### 1. check:sync-rating 4a: "Not tried yet" after Done
+- Cause: `scanSide` gives each route a wall-time share (`perRoute` = max(1500, testMs/3), so 1,500 ms in the check). `pingFor`
+  pings one at a time until that time runs out, then judges the route on a count: fewer than `ENOUGH_PINGS` (8) is
+  `{ ok: false }`. That is saved as `tries:[false]` with no numbers, and `rateRoute` shows "Not tried yet". Done still shows
+  because another route was ok. On a slow or busy phone the timers fire late, so a route that answered every ping ends up with fewer than 8.
+- Evidence: with a 3x CPU throttle (`Emulation.setCPUThrottlingRate`) on both tabs, every route got 6 pings in about 1,560 ms
+  with RTTs of 1-10 ms. The old code failed 4a in every throttled run (`cook/20261207-085954-171346-sync-rating-rate3.log`,
+  `cook/20261207-090603-171409-sync-rating-rate3b.log`). With the fix it got 8 pings per route and passed
+  (`cook/20261207-091423-171478-sync-rating-fix2-rate3.log`). The CI pattern matches: phone A's Wi-Fi and phone B's internet had no earlier history, so one failed try read "Not tried yet".
+- Fix (725be2e): the loop goes on past the share only while `sent < ENOUGH_PINGS` and every ping so far was answered.
+  A missed pong, a closed link or an abort still ends the share on time. `ping()` still rejects after PING_TIMEOUT_MS (5 s), so this cannot hang.
+- Permanent case (6281e74): **4h**. Phone B's room socket is 250 ms late each way once "Testing the server" starts. It was red with
+  src/sync-bandmate.tsx and src/sync-history.ts at 597d9e4 (`fix1/20261207-110129-173650-sync-red-old-src.log`, exit=1) and is green at HEAD.
+
+### 2. check:sync-rating 3c (local flake, the same class)
+- Cause: `probeServer` and `probeInternet` in src/sync-history.ts run for a fixed `ms` (2,500 in the check) and need `ENOUGH` = 3.
+  On this box the first `/api/health` fetch takes 1,612-1,749 ms (later ones about 14 ms), and each STUN try costs about 400 ms of
+  RTCPeerConnection setup. A slower moment leaves fewer than 3. Then the server reads "Can't test now", or the internet run is saved as a failed try ("Over the internet is rated (Not tried yet)").
+  This failed 2 of about 8 local runs before the fix.
+- Fix (f2e5b7a): both loops go on past `end` while `rtts.length < ENOUGH` and no try has failed. A failed fetch or STUN timeout still
+  stops on time, so 3d (offline) and the no-STUN path behave as before.
+- Permanent cases (6281e74): **3e** (each /api/health 700 ms late, syncTestMs 500) and **3f** (each STUN answer 700 ms late).
+  Both were red on the old src (`fix1/...-sync-red-old-src.log`, exit=1) and green at HEAD (`fix1/20261207-110243-173684-sync-green-head.log`, exit=0, 49 ok).
+
+### 3. check:password: the CPU figure ("the Worker's sign-in handler stays under 2 ms of CPU locally")
+- Cause: the stand-in storage in scripts/sign-in-cpu.ts re-prepared every SQL statement on every call (`db.prepare(query)` per exec).
+  A profile put `exec` at 46% of samples. The real Durable Object's `sql.exec` caches statements, so the check measured a cost the product does not pay, and that cost grows with machine load.
+  The same code read 0.83-2.56 ms depending on load (`cook/20261207-092000-171646-password-diag.log`: runs 2, 5 and 8 failed on the CPU bar).
+- Fix: a prepared-statement cache by query text (adfa04c, kept). adfa04c also took the cheapest of 5 batches of 200. The self-check judged that a loosened check (P0), so 02239a6 put back one mean over all 1,000 tries. The 2 ms bar, the 1,000 tries and the mean are as at base.
+- Numbers (measured with a temp harness, %TEMP%\cpu-ten.mjs):
+  - cached stand-in, mean: 0.47-0.72 ms quiet over 10 runs (`fix1/20261207-105018-173407-cpu-mean-quiet-x10.log`). With 8 of my own CPU spinners it read 0.75-1.52 ms over 10 runs (`fix1/20261207-105045-173439-cpu-mean-loaded-x10.log`).
+  - base stand-in without the cache, under the same 8-spinner load: 1.0-1.78 ms over 5 runs (`fix1/20261207-105255-173471-cpu-base-nocache-loaded-x5.log`).
+  - So the cache is the fix and the mean is not the problem. Load raises the figure about 1.6x, which still leaves headroom under 2 ms.
+- Permanent case (6281e74): "the CPU figure counts every try". A synthetic handler whose first 200 of 1,000 tries are free and the rest cost 1 ms
+  must read >= 0.6 ms. Red with the best-of-5 measure: `q: [password-red-6281e74] exit=1`, "(0.000 ms for 0.8 ms per try)"
+  (`fix1/20261207-104919-173368`). Green after 02239a6: `q: [password-after-cpu-fix] exit=0` (`fix1/20261207-105415-173497`).
+
+### 4. check:password: the address wait ("that address then waits, even with a right password")
+- Cause: the check ran a fresh 600,000-round PBKDF2 (`signInWithPassword(crowd, ...)` computing the key) between the burst and the
+  sign-in, inside the 1,500 ms address wait. On a busy box the wait ran out first and the sign-in got 200. That was run 6 of the diag log.
+- Fix (adfa04c): use the `patKey` worked out before the burst, as the 1-minute wait at the line above it already did. The assertion text is unchanged.
+  The judge's P3 notes this drops one salt call from inside the waited window. It was never asserted, so it is not a loosening.
+
+### 5. check:password: the start-screen race ("the sign-in screen offers a password")
+- Cause: `/api/me` and `/api/auth/config` load side by side in src/account.tsx. When the signed-out 401 arrived first, the sheet
+  showed its start screen with the default config (no password), and "Sign in with a password" appeared a moment later. The check
+  read the screen during that moment. This was run 7 of the cook's first prove (`cook/20261207-095328-172287-password-prove.log`). Players saw the same flash.
+- Fix 424f6ba: the signed-out path awaits the config, as the new-account path already did. Self-check P2: that wait had no bound,
+  so a stalled config left the sheet on "Checking..." Fix 8db68ae: `await Promise.race([configured, timeout(CONFIG_WAIT_MS = 3000)])`.
+  The start screen shows after at most 3 s, and a late answer still adds "Sign in with a password".
+- Permanent cases (6281e74, made real in 4e11d5a):
+  - late config (held 1 s, under the bound): the start screen must never show without "Sign in with a password". Red with src/account.tsx at 597d9e4:
+    `q: [password-red-race-account-597d9e4] exit=1` (`fix1/20261207-105746-173568`). Green at HEAD.
+  - stalled config (held until released): the start screen still comes, "New here? Create an account" works, and the password button appears after release. Red at 4e11d5a:
+    `q: [password-red-stall] exit=1`, "timed out waiting for the start screen ... Checking..." (`fix1/20261207-105615-173532`).
+    Green after 8db68ae: `q: [password-green-bound] exit=0` (`fix1/20261207-105946-173615`).
+  - Both cases assert `window.__configHeld > 0` before release, so neither can pass without holding anything. 4e11d5a fixed the case: a hash-only navigation kept the old page, and the hold never took effect.
+  - The bound does not hide a flake. It is a product time limit for a stalled server. The race case holds for only 1 s, and the stall case holds with no limit.
+
+## Failed proofs explained (no failure is left as "flaky")
+- `cook/20261207-091814-171583-sync-rating-prove.log`: runs 1-8 passed, and run 9 failed at 4a with "timed out waiting for A to finish". It started at 09:26 while the
+  cook ran a 12x check:password loop (a second headless Chrome plus workerd) and CPU profiling alongside it, against the check's 2.5 s
+  syncTimeoutMs. That load was self-made. The next sequential run with nothing alongside was 20/20 (`cook/20261207-093147-172047-sync-rating-prove.log`, at adfa04c).
+  The floor adds pings only while all were answered, at most 8, each bounded by PING_TIMEOUT_MS, so the fix cannot cause a hang. Case 4h (a slow socket) now covers a slow peer deterministically.
+- `cook/20261207-095328-172287-password-prove.log`: run 7 failed. That was the start-screen race (cause 5 above), and it was fixed.
+- `cook/20261207-100426-172564-password-prove.log`: runs 1-11 passed. Run 12 began at 10:16:31 and died with `Error: The service was stopped: write EPIPE` (esbuild).
+  The runner's `status.txt` records `killed=HARD_CAP` and `salvage.txt` records `TIMEOUT-SALVAGE 2026-12-07T10:16:40`. The run queue killed it, and it was not a check failure.
+
+## 20-run proofs at HEAD 8db68ae
+See "Proof results" at the end of this file (filled in after the runs).
+
+## Other gates at HEAD 8db68ae
+- `q: [build] exit=0` (`fix1/20261207-110442-173730-build.log`)
+- `q: [portable] exit=0` (`fix1/20261207-110455-173759-portable.log`)
+- `q: [one-copy] exit=0` (`fix1/20261207-110458-173788-one-copy.log`)
+- package.json has no lint script.
+
+## No weakening (lesson:weakened-check)
+`git diff 597d9e4..HEAD -- scripts/` removes these lines only:
+- `import { signInCpuMs }`: it now also imports `cpuPerTryMs`, the same loop extracted unchanged so the new case can call it.
+- `const blocked = await signInWithPassword(crowd, ...)`: replaced by the same call with the precomputed `patKey` (cause 4).
+- In check-sync-rating's STUN server and proxy, `socket.send(...)`, `stats.answered += 1` and `socket.pipe(upstream).pipe(socket)` moved behind the
+  `slow` setting. With `slow` at 0 they run at once and in order, and all 49 cases pass.
+- In sign-in-cpu.ts, the doc line, `db.prepare(query)` (now cached) and the `cases` array (now a parameter).
+No assertion was removed or reworded. No existing wait, timeout or retry was changed. The 2 ms bar, the 1,000 tries and the
+one mean are as at base. The new `sleep`/`setTimeout` lines are all in new cases or in the slow-answer settings that make answers late.
+The 1 s `for ... sleep(50)` loop in the race case is an observation window that checks the screen every 50 ms, and it does not widen any wait.
+In product code, the new loop conditions in `pingFor`/`probeServer`/`probeInternet` add tries only while every try so far was answered. They do not retry a failure.
+3c and 4a assertions are byte-for-byte as at base.
+
+## Scope (files outside the brief's owned list)
+The diff touches scripts/check-password.ts, scripts/check-sync-rating.ts, src/sync-bandmate.tsx and src/sync-history.ts (owned), plus two that are not on the list:
+- `scripts/sign-in-cpu.ts`: check:password's own helper. Only scripts/check-password.ts imports it. The CPU flake's cause was in it.
+- `src/account.tsx`: it owns the start-screen race that check:password hit (cause 5). The brief allows "the worker that owns the wait if that is the cause". This is the client that owns that wait, not a worker.
+Neither file was asked for in advance. I'm flagging both here: the judge or Terry decides whether they stay in this branch or move to their own.
+
+## pstack:poteto-mode
+The brief asked to load it with the Skill tool. In session s0 the tool refused it ("disable-model-invocation", so the user has to run it).
+In this fix pass the user typed `/pstack:poteto-mode`, but the skill is not in this session's skill list, so its text was not loaded here either.
+Principles still applied: fix root causes (the statement cache, not a best-of-N; a count floor, not a longer share), test behavior (the cases assert what the player sees), and explain the number (quiet, loaded and no-cache CPU figures above).
+
+## Proposed EDGE-CASES rows (for the runner to add)
+`C:\Users\guard\cooks\EDGE-CASES.md` is outside the write jail, so it was not written. Proposed rows (last id seen EC-86):
+- **EC-87**: a probe or ping that runs for wall time but is judged on a count must not lose a working route on a slow phone or link.
+  Trigger: src/sync-bandmate.tsx `pingFor`, src/sync-history.ts `probeServer`/`probeInternet`. Cases: check:sync-rating 3e, 3f, 4h.
+- **EC-88**: a check's timing window (a password wait, a CPU budget) must not contain the check's own slow work (PBKDF2) or a cost the
+  product does not pay (re-preparing SQL). A CPU figure is the mean over all tries, never the cheapest batch.
+  Trigger: scripts/check-password.ts, scripts/sign-in-cpu.ts. Case: check:password "the CPU figure counts every try".
+- **EC-89**: a screen that waits on a second request before it shows must bound the wait and still take the late answer.
+  Trigger: src/account.tsx signed-out start. Cases: check:password late and stalled /api/auth/config.
+
+## CLAUDE.md notes
+- CLAUDE.md lists `check:password` as known flaky under load. Causes 3-5 above are why. Once the proofs hold, that line can name only what is left.
+- No conflict with the Nov 13 plan was seen (that plan is not in this repo).
+
+## Proof results

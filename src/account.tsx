@@ -230,10 +230,14 @@ export function AccountSheet({
         setStep({ name: "account" });
         if (returned !== null && returned !== "in" && returned !== "linked") setError(message(new ApiError(returned)));
       },
-      (caught) => {
+      async (caught) => {
         if (!live) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
         if (signedOut) onAccount(null);
+        // The start screen lists the ways this server offers, so it waits for them: shown first, it lacked
+        // Sign in with a password for a moment whenever /api/me answered before /api/auth/config.
+        await configured;
+        if (!live) return;
         setStep((current) => (current.name === "loading" || (signedOut && current.name === "account") ? { name: "start" } : current));
         if (returned !== null) setError(message(new ApiError(returned)));
       },

@@ -31,7 +31,13 @@ type Marker = { tree?: string; name?: string; run: number; expired?: boolean; cr
 type Job = { name: string; conclusion: string | null };
 type Run = { path?: string; status?: string; conclusion?: string | null; head_repository?: { full_name: string } | null };
 
-const okRun = (over: Run = {}): Run => ({ path: WORKFLOW_PATH, status: "completed", conclusion: "success", head_repository: { full_name: REPO }, ...over });
+const okRun = (over: Run = {}): Run => ({
+  path: WORKFLOW_PATH,
+  status: "completed",
+  conclusion: "success",
+  head_repository: { full_name: REPO },
+  ...over,
+});
 const jobsWith = (third: string | null = "success", shards = 7): Job[] => [
   { name: "guard", conclusion: "success" },
   { name: "reuse", conclusion: "success" },
@@ -41,17 +47,29 @@ const jobsWith = (third: string | null = "success", shards = 7): Job[] => [
 ];
 
 // `answerAnyName` returns every marker for the exact-name query, as a looser API might.
-function fakeApi({ markers = [] as Marker[], runs = {} as Record<number, Run>, jobs = {} as Record<number, Job[]>, failOn = "", answerAnyName = false } = {}) {
+function fakeApi({
+  markers = [] as Marker[],
+  runs = {} as Record<number, Run>,
+  jobs = {} as Record<number, Job[]>,
+  failOn = "",
+  answerAnyName = false,
+} = {}) {
   const calls: string[] = [];
   const replies: Record<string, unknown> = {};
-  const artifact = (m: Marker) => ({ name: m.name ?? MARKER_PREFIX + m.tree, expired: !!m.expired, created_at: m.created ?? "2026-12-07T10:00:00Z", workflow_run: { id: m.run } });
+  const artifact = (m: Marker) => ({
+    name: m.name ?? MARKER_PREFIX + m.tree,
+    expired: !!m.expired,
+    created_at: m.created ?? "2026-12-07T10:00:00Z",
+    workflow_run: { id: m.run },
+  });
   const answer = (path: string): unknown => {
     let m = /actions\/artifacts\?name=([^&]+)/.exec(path);
     if (m) {
       const name = decodeURIComponent(m[1]);
       return { artifacts: markers.map(artifact).filter((a) => answerAnyName || a.name === name) };
     }
-    if (/actions\/artifacts\?per_page/.test(path)) return { artifacts: [{ name: "deep-summary", expired: false, workflow_run: { id: 1 } }, ...markers.map(artifact)] };
+    if (/actions\/artifacts\?per_page/.test(path))
+      return { artifacts: [{ name: "deep-summary", expired: false, workflow_run: { id: 1 } }, ...markers.map(artifact)] };
     if ((m = /actions\/runs\/(\d+)\/jobs/.exec(path))) return { jobs: jobs[Number(m[1])] ?? [] };
     if ((m = /actions\/runs\/(\d+)$/.exec(path))) return runs[Number(m[1])] ?? okRun();
     throw new Error(`unexpected ${path}`);
@@ -78,26 +96,45 @@ const run = (api: (path: string) => Promise<unknown>, over: Partial<typeof base>
     "1 the log line names this tree, the verified tree and the reused run",
     d.line,
   );
-  check(calls[0]?.includes(`name=${MARKER_PREFIX}${TREE}`) && !calls.some((c) => c.includes(SHA)), "1 the lookup is by tree, never by commit SHA", calls.join(" "));
+  check(
+    calls[0]?.includes(`name=${MARKER_PREFIX}${TREE}`) && !calls.some((c) => c.includes(SHA)),
+    "1 the lookup is by tree, never by commit SHA",
+    calls.join(" "),
+  );
 }
 {
   const d = await run(passedOn(OTHER).api);
-  check(!d.skip && d.line.includes(`this_tree=${TREE}`) && d.line.includes(`verified_tree=${OTHER}`) && d.line.includes("reused_run=none"), "2 another tree verified: run, and log both trees", d.line);
-  const bySha = await run(fakeApi({ markers: [{ name: MARKER_PREFIX + SHA, run: PASSED }], runs: { [PASSED]: okRun() }, jobs: { [PASSED]: jobsWith() } }).api);
+  check(
+    !d.skip && d.line.includes(`this_tree=${TREE}`) && d.line.includes(`verified_tree=${OTHER}`) && d.line.includes("reused_run=none"),
+    "2 another tree verified: run, and log both trees",
+    d.line,
+  );
+  const bySha = await run(
+    fakeApi({ markers: [{ name: MARKER_PREFIX + SHA, run: PASSED }], runs: { [PASSED]: okRun() }, jobs: { [PASSED]: jobsWith() } }).api,
+  );
   check(!bySha.skip, "2 a marker named after the commit SHA, not its tree, is never reused", bySha.line);
-  const loose = await run(fakeApi({ markers: [{ tree: OTHER, run: PASSED }], runs: { [PASSED]: okRun() }, jobs: { [PASSED]: jobsWith() }, answerAnyName: true }).api);
+  const loose = await run(
+    fakeApi({ markers: [{ tree: OTHER, run: PASSED }], runs: { [PASSED]: okRun() }, jobs: { [PASSED]: jobsWith() }, answerAnyName: true }).api,
+  );
   check(!loose.skip, "2 a marker of another tree is not reused even when the API returns it", loose.line);
 }
 {
   const off = await run(passedOn(TREE).api, { mode: reuseMode("off") });
-  check(!off.skip && off.line.includes("mode=off") && off.line.includes(`verified_tree=${TREE}`), "3 REUSE_POST_MERGE=off runs on the same tree", off.line);
+  check(
+    !off.skip && off.line.includes("mode=off") && off.line.includes(`verified_tree=${TREE}`),
+    "3 REUSE_POST_MERGE=off runs on the same tree",
+    off.line,
+  );
   const log = await run(passedOn(TREE).api, { mode: reuseMode("log") });
   check(!log.skip && log.line.includes("would-skip"), "3 REUSE_POST_MERGE=log logs the would-skip and still runs", log.line);
   const unset = await run(passedOn(TREE).api, { mode: reuseMode(undefined) });
   check(unset.skip && unset.mode === "on", "3 REUSE_POST_MERGE unset skips on the same tree", unset.line);
   const typo = await run(passedOn(TREE).api, { mode: reuseMode("yes please") });
   check(!typo.skip, "3 an unrecognised REUSE_POST_MERGE runs", typo.line);
-  check(reuseMode("OFF") === "off" && reuseMode(" Log ") === "log" && reuseMode("on") === "on" && reuseMode("") === "on", "3 reuseMode reads OFF, Log, on and empty");
+  check(
+    reuseMode("OFF") === "off" && reuseMode(" Log ") === "log" && reuseMode("on") === "on" && reuseMode("") === "on",
+    "3 reuseMode reads OFF, Log, on and empty",
+  );
 }
 for (const event of ["pull_request", "workflow_dispatch"]) {
   const d = await run(passedOn(TREE).api, { event });
@@ -109,7 +146,17 @@ const refusals: [string, Parameters<typeof fakeApi>[0]][] = [
   ["the run is another workflow", { runs: { [PASSED]: okRun({ path: ".github/workflows/pages.yml" }) } }],
   ["the run came from a fork", { runs: { [PASSED]: okRun({ head_repository: { full_name: "someone/fork" } }) } }],
   ["the run names no head repository", { runs: { [PASSED]: okRun({ head_repository: null }) } }],
-  ["the run ran no shards", { jobs: { [PASSED]: [{ name: "guard", conclusion: "success" }, { name: "report", conclusion: "success" }] } }],
+  [
+    "the run ran no shards",
+    {
+      jobs: {
+        [PASSED]: [
+          { name: "guard", conclusion: "success" },
+          { name: "report", conclusion: "success" },
+        ],
+      },
+    },
+  ],
   ["a shard failed", { jobs: { [PASSED]: jobsWith("failure") } }],
   ["a shard was skipped", { jobs: { [PASSED]: jobsWith("skipped") } }],
   ["a shard was cancelled", { jobs: { [PASSED]: jobsWith("cancelled") } }],
@@ -119,7 +166,9 @@ for (const [name, over] of refusals) {
   check(!d.skip && d.line.includes("refused="), `5 same tree but ${name}: run`, d.line);
 }
 {
-  const expired = await run(fakeApi({ markers: [{ tree: TREE, run: PASSED, expired: true }], runs: { [PASSED]: okRun() }, jobs: { [PASSED]: jobsWith() } }).api);
+  const expired = await run(
+    fakeApi({ markers: [{ tree: TREE, run: PASSED, expired: true }], runs: { [PASSED]: okRun() }, jobs: { [PASSED]: jobsWith() } }).api,
+  );
   check(!expired.skip, "5 an expired marker is not reused", expired.line);
   const self = await run(fakeApi({ markers: [{ tree: TREE, run: THIS_RUN }], runs: { [THIS_RUN]: okRun() }, jobs: { [THIS_RUN]: jobsWith() } }).api);
   check(!self.skip, "5 this run's own marker is not reuse", self.line);
@@ -178,13 +227,21 @@ try {
     return { status: r.status, out, skip: /^skip=(.*)$/m.exec(out)?.[1], tree: /^tree=(.*)$/m.exec(out)?.[1], stdout: r.stdout.trim() };
   };
   const push = cli("push", recorded.replies, {});
-  check(push.status === 0 && push.skip === "true" && push.tree === headTree, "7 CI run: a merge push on a verified tree writes skip=true and the tree", `${push.status} ${push.out}`);
+  check(
+    push.status === 0 && push.skip === "true" && push.tree === headTree,
+    "7 CI run: a merge push on a verified tree writes skip=true and the tree",
+    `${push.status} ${push.out}`,
+  );
   const pr = cli("pr", recorded.replies, { GITHUB_EVENT_NAME: "pull_request" });
   check(pr.status === 0 && pr.skip === "false", "7 CI run: a pull request on the same tree writes skip=false", `${pr.status} ${pr.out}`);
   const off = cli("off", recorded.replies, { REUSE_POST_MERGE: "off" });
   check(off.status === 0 && off.skip === "false", "7 CI run: REUSE_POST_MERGE=off writes skip=false", `${off.status} ${off.out}`);
   const down = cli("down", {}, {});
-  check(down.status === 0 && down.skip === "false" && /lookup-error/.test(down.stdout), "7 CI run: the API failing writes skip=false and exits 0", `${down.status} ${down.out} ${down.stdout}`);
+  check(
+    down.status === 0 && down.skip === "false" && /lookup-error/.test(down.stdout),
+    "7 CI run: the API failing writes skip=false and exits 0",
+    `${down.status} ${down.out} ${down.stdout}`,
+  );
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
@@ -197,16 +254,27 @@ const jobBlock = (name: string) => new RegExp(`^  ${name}:\\n((?:    .*\\n|[ \\t
 const key = (text: string, k: string, indent: number) => new RegExp(`^${" ".repeat(indent)}${k}: (.*)$`, "m").exec(text)?.[1]?.trim();
 type Step = { name: string; id?: string; if?: string; uses?: string; text: string };
 const stepsOf = (job: string): Step[] => {
-  const body = /^    steps:\n([\s\S]*)/m.exec(jobBlock(job))?.[1] ?? "";
+  const body = /^ {4}steps:\n([\s\S]*)/m.exec(jobBlock(job))?.[1] ?? "";
   return body
     .split(/^ {6}- /m)
     .slice(1)
     .map((chunk) => {
       const text = `        ${chunk}`;
-      return { name: key(text, "name", 8) ?? key(text, "uses", 8) ?? "", id: key(text, "id", 8), if: key(text, "if", 8), uses: key(text, "uses", 8), text };
+      return {
+        name: key(text, "name", 8) ?? key(text, "uses", 8) ?? "",
+        id: key(text, "id", 8),
+        if: key(text, "if", 8),
+        uses: key(text, "uses", 8),
+        text,
+      };
     });
 };
-const needsOf = (job: string) => (key(jobBlock(job), "needs", 4) ?? "").replace(/[[\]]/g, "").split(",").map((s) => s.trim()).filter(Boolean);
+const needsOf = (job: string) =>
+  (key(jobBlock(job), "needs", 4) ?? "")
+    .replace(/[[\]]/g, "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 type Ctx = Record<string, unknown>;
 function evalIf(expr: string | undefined, ctx: Ctx, success: () => boolean): boolean {
@@ -219,7 +287,22 @@ function evalIf(expr: string | undefined, ctx: Ctx, success: () => boolean): boo
   const get = (path: string) => path.split(".").reduce<unknown>((o, k) => (o == null ? undefined : (o as Ctx)[k]), ctx) ?? "";
   // GitHub ANDs success() into any if: that names no status function.
   if (!/\b(always|success|failure|cancelled)\(\)/.test(js) && !success()) return false;
-  return Boolean(Function("get", "always", "success", "cancelled", "failure", `return (${js});`)(get, () => true, success, () => false, () => false));
+  return Boolean(
+    Function(
+      "get",
+      "always",
+      "success",
+      "cancelled",
+      "failure",
+      `return (${js});`,
+    )(
+      get,
+      () => true,
+      success,
+      () => false,
+      () => false,
+    ),
+  );
 }
 
 type Sim = { result: Record<string, string>; conclusion: string; ran: string[] };
@@ -265,29 +348,52 @@ function simulate({ ok = "true", reuse = "success", skip = false, shardsPass = t
   }
   return { result, conclusion: Object.values(result).includes("failure") ? "failure" : "success", ran };
 }
-const show = (s: Sim) => `${Object.entries(s.result).map(([k, v]) => `${k}=${v}`).join(" ")} conclusion=${s.conclusion} report ran: ${s.ran.join(" / ")}`;
+const show = (s: Sim) =>
+  `${Object.entries(s.result)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(" ")} conclusion=${s.conclusion} report ran: ${s.ran.join(" / ")}`;
 const writesMarker = (s: Sim) => s.ran.some((name) => name.includes("verified-tree marker for post-merge"));
 
 {
   const same = simulate({ skip: true });
-  check(same.result.build === "skipped" && same.result.shard === "skipped" && same.result.report === "success" && same.conclusion === "success", "8 reuse says skip: build and shards skip, report passes", show(same));
-  check(same.ran.length === 1 && /reused/.test(same.ran[0]) && !writesMarker(same), "8 reuse says skip: report only logs the reuse, no merge, no new marker", show(same));
+  check(
+    same.result.build === "skipped" && same.result.shard === "skipped" && same.result.report === "success" && same.conclusion === "success",
+    "8 reuse says skip: build and shards skip, report passes",
+    show(same),
+  );
+  check(
+    same.ran.length === 1 && /reused/.test(same.ran[0]) && !writesMarker(same),
+    "8 reuse says skip: report only logs the reuse, no merge, no new marker",
+    show(same),
+  );
   const fresh = simulate({ skip: false });
   check(fresh.result.build === "success" && fresh.result.shard === "success", "8 reuse says run: build and every shard run", show(fresh));
-  check(fresh.ran.some((n) => /Merge the shard/.test(n)) && writesMarker(fresh), "8 every shard passed: report merges and leaves the verified-tree marker", show(fresh));
+  check(
+    fresh.ran.some((n) => /Merge the shard/.test(n)) && writesMarker(fresh),
+    "8 every shard passed: report merges and leaves the verified-tree marker",
+    show(fresh),
+  );
   const red = simulate({ skip: false, shardsPass: false });
   check(red.conclusion === "failure" && !writesMarker(red), "8 a shard failed: no marker", show(red));
   const missed = simulate({ skip: false, shardsPass: false, mergeSeesShards: false });
   check(!writesMarker(missed), "8 a shard failed that the merge step missed: still no marker", show(missed));
   const broken = simulate({ reuse: "failure" });
-  check(broken.result.build === "success" && broken.result.shard === "success", "8 the reuse job itself failed: build and shards still run", show(broken));
+  check(
+    broken.result.build === "success" && broken.result.shard === "success",
+    "8 the reuse job itself failed: build and shards still run",
+    show(broken),
+  );
   const guarded = simulate({ ok: "false" });
-  check(guarded.result.reuse === "skipped" && guarded.result.build === "skipped" && guarded.result.report === "skipped", "8 guard says no: nothing after guard runs", show(guarded));
+  check(
+    guarded.result.reuse === "skipped" && guarded.result.build === "skipped" && guarded.result.report === "skipped",
+    "8 guard says no: nothing after guard runs",
+    show(guarded),
+  );
 }
 {
   const reuse = jobBlock("reuse");
   const compare = stepsOf("reuse").find((s) => s.text.includes("node scripts/deep-verify-reuse.mjs"));
-  const outputs = /^    outputs:\n((?: {6}.*\n)*)/m.exec(reuse)?.[1] ?? "";
+  const outputs = /^ {4}outputs:\n((?: {6}.*\n)*)/m.exec(reuse)?.[1] ?? "";
   check(
     !!compare?.id && key(outputs, "skip", 6) === `\${{ steps.${compare.id}.outputs.skip }}`,
     "9 the reuse job's skip output is the one the helper writes",
@@ -295,7 +401,8 @@ const writesMarker = (s: Sim) => s.ran.some((name) => name.includes("verified-tr
   );
   const upload = stepsOf("report").find((s) => s.uses?.startsWith("actions/upload-artifact@") && s.text.includes(MARKER_PREFIX));
   check(
-    key(upload?.text ?? "", "name", 10) === `${MARKER_PREFIX}\${{ needs.build.outputs.tree }}` && /rev-parse 'HEAD\^\{tree\}'/.test(jobBlock("build")),
+    key(upload?.text ?? "", "name", 10) === `${MARKER_PREFIX}\${{ needs.build.outputs.tree }}` &&
+      /rev-parse 'HEAD\^\{tree\}'/.test(jobBlock("build")),
     "9 report names the marker after the tree build tested, the name the helper looks up",
     upload?.text ?? "no marker upload",
   );

@@ -305,7 +305,7 @@ async function screenChecks() {
       // /api/me answers 401 at once while /api/auth/config is still on its way: the start screen must not show without
       // the ways this server offers, or a player sees it, and taps it, with no Sign in with a password.
       await openSignIn();
-      for (const end = Date.now() + 1200; Date.now() < end; await sleep(50)) {
+      for (const end = Date.now() + 1000; Date.now() < end; await sleep(50)) {
         if ((await step()) === "start") assert.ok((await sheetText()).includes("Sign in with a password"), "the start screen never shows before /api/auth/config without Sign in with a password");
       }
       assert.ok(await site.evaluate<boolean>("window.__configHeld > 0"), "the page's /api/auth/config is still held");

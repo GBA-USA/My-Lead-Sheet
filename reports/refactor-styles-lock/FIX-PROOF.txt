@@ -5,9 +5,10 @@ WHY=The helper's string pattern excluded the letter n and read `\.` as a dot, so
 FIX-PROOF refactor-styles-lock, deep fix round (PR #188 at bc3e4e2), 2026-12-07
 Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-fix-deep_20261207-181442\tool-logs
 
-Root cause: scripts/styles-text.ts:20 COMMENT_OR_STRING had `"(?:[^"\n]|\.)*"`. In a regex literal `\n` is a backslash
-  then the letter n, and `\.` is a literal dot. Now `"(?:[^"\\n]|\[\s\S])*"` (and the same for '): any char but the quote,
-  a backslash or a real newline, or a backslash plus any one char.
+Root cause: scripts/styles-text.ts:20 COMMENT_OR_STRING had `"(?:[^"\\n]|\.)*"` (verbatim from bc3e4e2). In a regex
+  literal, `\\n` inside the class is a backslash then the letter n, and `\.` is a literal dot. Now `"(?:[^"\\\n]|\\[\s\S])*"`
+  (verbatim from scripts/styles-text.ts:20, and the same for '): any char but the quote, a backslash or a real newline, or a
+  backslash plus any one char.
 Commits: 12c8729 tests only (red), c75a498 the fix (green), then this paperwork.
 
 Red at 12c8729 (cases added, helper as at bc3e4e2):
@@ -17,6 +18,9 @@ Red at 12c8729 (cases added, helper as at bc3e4e2):
     ok   every S8 bundler line (esbuild keeps both slices, keeps the charset-n slice, drops the late-n and late-escape slices)
 Green at c75a498:
   q: [styles-text-green] exit=0   20261207-182341-181524-styles-text-green.log   (S10 P3: 285 read, 215 refused, 0 disagree)
+Green with refusals judged by esbuild too (08dda99 plus a judged counter that must exceed 50):
+  q: [styles-text-green3] exit=0   20261207-183310-182073-styles-text-green3.log   (S10 P3: 285 read, 215 refused, 103 judged by esbuild, 0 disagree)
+  mutant a on that P3: q: [mutant-a2] exit=1   20261207-183415-182134-mutant-a2.log   (S8 x4 and S10 P3 red, 67 disagree)
 Mutants (each alone, restored from a copy and compared with cmp, tree clean after):
   a, letter-n exclusion back:  q: [mutant-a] exit=1   20261207-182432-181564-mutant-a.log   (S8 quote-n, apostrophe, charset-n, late-n, S10 P3 red)
   b, `\.` escape branch back:  q: [mutant-b] exit=1   20261207-182509-181600-mutant-b.log   (S8 late-escape, S10 P3 red)
@@ -29,6 +33,8 @@ End to end (the verifier's r2: the real src/styles.css split at line 914 into to
 Runner note: Test-FixProof overlays every scripts/ file changed since the failed head onto that head before it runs the
   check. The fixed product file, scripts/styles-text.ts, is under scripts/ too, so the overlay carries the fix and the
   failed-head run comes out green. That is why the last round logged holds=False. The red above comes from a tests-only commit.
+  Confirmed in the live C:\Users\guard\cooks\laptop-cycle.ps1:1183-1184 (Test-FixProof, -OverlayFrom $NewHead over every
+  changed scripts/ path), so this round will likely log holds=False again even though the red at 12c8729 is real.
 
   | CHECK=check:styles-text
   | CLASS=data-shape

@@ -258,6 +258,7 @@ try {
     };
     let read3 = 0;
     let refused3 = 0;
+    let judged3 = 0;
     let p3Bad = 0;
     let p3First = "";
     for (let i = 0; i < 500; i += 1) {
@@ -281,6 +282,7 @@ try {
         // esbuild judges the refusal too: with no @IMPORT and no slice twice, a hub whose every slice ships in order was legal.
         const imports = hub.flatMap((token) => (token.kind === "import" ? [`.slice${token.k}`] : []));
         if (want === null && !hub.some((token) => token.kind === "refuse") && new Set(imports).size === imports.length) {
+          judged3 += 1;
           const kept = order3((await esbuild.build({ entryPoints: [path], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text);
           if (kept === imports.join(",")) bad(`helper and model refuse, but esbuild ships every slice in order: ${kept}`);
         }
@@ -294,7 +296,7 @@ try {
       const shipped = order3((await esbuild.build({ entryPoints: [path], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text);
       if (order3(got.text) !== want || shipped !== want) bad(`model ${want || "none"}, helper ${order3(got.text) || "none"}, esbuild ${shipped || "none"}`);
     }
-    check(p3Bad === 0 && read3 > 100 && refused3 > 50, `S10 P3: 500 seeded hubs with strings, quotes and names holding n, ${read3} read, ${refused3} refused, ${p3Bad} disagree with the CSS model or esbuild${p3First ? `; first ${p3First}` : ""}`);
+    check(p3Bad === 0 && read3 > 100 && refused3 > 50 && judged3 > 50, `S10 P3: 500 seeded hubs with strings, quotes and names holding n, ${read3} read, ${refused3} refused (${judged3} judged by esbuild), ${p3Bad} disagree with the CSS model or esbuild${p3First ? `; first ${p3First}` : ""}`);
   }
 
   // S4 no imports: a hub with no @import reads as itself, byte for byte (today's src/styles.css).

@@ -217,13 +217,30 @@ The laptop verify of bc3e4e2 failed with one P2 (data-shape, styles-text.ts:20).
 - Runner proof. Test-FixProof overlays every `scripts/` file changed since the failed head onto that head. The product file here,
   scripts/styles-text.ts, lives in `scripts/`, so the overlay carries the fix and the failed-head run is green. That is why
   the last round logged `holds=False` while its own red was real. The red here comes from the tests-only commit 12c8729.
-- Weakened-check scan (lesson:weakened-check): `git diff --numstat bc3e4e2 HEAD -- scripts/` gives check-styles-text.ts 100+ 0-, styles-text.ts 2+ 2-. `npx eslint` on both gives `q: [eslint] exit=0`.
+- Weakened-check scan (lesson:weakened-check): `git diff --numstat bc3e4e2 HEAD -- scripts/` gives check-styles-text.ts 108+ 0-, styles-text.ts 2+ 2-. `npx eslint` on both gives `q: [eslint] exit=0`.
   No reader check changed.
 - Lesson:paperwork: FIX-PROOF.txt has exactly one unprefixed `CHECK=` line, with the earlier record under `  | `. EDGE-CASES-rows.md
   has a new row, copied to `C:\Users\guard\cooks\reports\EDGE-CASES-rows-refactor-styles-lock.md`. VERIFY.md marks the finding fixed.
-- Still open (P3, not handled on purpose, contrived for a styles hub): HEAD's `@charset\s+"[^"]*"` does not allow an escaped quote
-  in the charset name, and HEAD's `@import\b[^;]*;` stops at a `;` inside a quoted path, so a later import would be refused (fail
-  closed, never a silent read). The earlier open P3s listed above are unchanged.
+- Refusals judged by esbuild too (08dda99, plus a counter here). The verifier asked that a refusal count as a failure when
+  esbuild keeps the slice and the hub is head-legal. S10 P3 now builds every refused hub that has no `@IMPORT` and no slice twice,
+  and fails if esbuild ships every imported slice in order. It also requires more than 50 such hubs, so the judge cannot be
+  vacuous. `q: [styles-text-green3] exit=0`: 285 read, 215 refused (103 judged by esbuild), 0 disagree
+  (`deep-logs/20261207-183310-182073-styles-text-green3.log`). This judge guards the model. A wrong helper refusal of a legal hub
+  is already red through the model branch. No isolated mutant was run for the judge, because it needs the helper and the model
+  wrong together.
+- Mutant a rerun on this P3: `q: [mutant-a2] exit=1`, with S8 quote-n, apostrophe, charset-n and late-n red, and S10 P3 red with 67
+  disagreements (`deep-logs/20261207-183415-182134-mutant-a2.log`). Restored from a copy, `cmp` exit 0.
+- Why P3 and not a wider P2 (lesson:weakened-check). The verifier asked to widen the S10 P2 alphabet. Changing P2's alphabet would
+  shift its seeded stream, so every P2 input would change. P3 adds the wider alphabet with its own seed and folder instead, and P2
+  stays byte for byte, still 265 read and 235 refused.
+- Still open (P3, not handled on purpose, contrived for a styles hub). Probe `%TEMP%\probe-limits.mts`, `q: [probe-limits] exit=0`
+  (`deep-logs/20261207-183341-182105-probe-limits.log`). All three are measured fail-closed, each a loud refusal and none a silent read:
+  - one line, `@import "./tokens.css"; /* "x" */ @import "./layout.css";`: refused "has an @import the helper cannot inline"
+    (an import must start a line), while esbuild ships both;
+  - an escaped quote in the charset name: HEAD's `@charset\s+"[^"]*"` stops early, refused "imports ./tokens.css after a rule";
+  - a `;` inside a quoted path: `@import\b[^;]*;` stops at it, and the later import is refused.
+  The verifier's suggested one-line S8 case is this first probe. The helper refuses it on purpose, so S8 quote-n puts each import
+  on its own line. The earlier open P3s listed above are unchanged.
 
 ## EVIDENCE
 
@@ -235,4 +252,4 @@ The laptop verify of bc3e4e2 failed with one P2 (data-shape, styles-text.ts:20).
 | late `@import` is refused, not inlined (fix round 1) | check:styles-text S8 -> fix-logs/...171325...red-styles-text.log | red at aaa01e2 (exit=1, S8 late x2 + S8 comment FAIL); green at 16dbd99 (exit=0); throw disabled -> exit=1, S8 late x2 red; 7 reader checks + build exit=0 |
 | readers unchanged in strength | check:edit-cleanup, check:fit, check:one-copy, check:metronome, check:scroll-sync, check:p5-cleanup green, assert counts equal -> tool-logs/readers.log | at eaeda73, this worktree: edit-cleanup, fit, one-copy, metronome, scroll-sync, p5-cleanup all exit=0; build exit=0; check:styles-text exit=0; outputs identical to base except edit-cleanup R3/R5 FAIL -> ok; assert-call counts equal in 5, metronome 76 -> 75 only by the dead `buttonIn` helper's never-run `fail(` (eaeda73, lint), executed asserts unchanged |
 | `@layer` between imports refused, and the helper matches esbuild on random hubs (laptop-verify fix round) | check:styles-text S8 layer between, S9, S10 -> fix2-logs/...175255...styles-text-red.log | red at c5db040 (exit=1, 5 FAIL, P2 73 differences); green at 4b70d36 (exit=0, P1 0 and P2 0 differences); layer-anywhere mutant exit=1; build, check:metronome, check:fit, eslint exit=0 |
-| a quoted string with an n, a backslash or a quote in a comment is read as a string (deep fix round) | check:styles-text S8 quote-n, apostrophe, charset-n, late-n, late-escape, S10 P3 -> deep-logs/...182251...styles-text-red.log | red at 12c8729 (exit=1, 5 S8 FAIL, P3 97 disagree); green at c75a498 (exit=0, P3 285 read, 215 refused, 0 disagree); mutants a and b exit=1; split-styles check:metronome exit=0 fixed, exit=1 at 12c8729's helper; metronome, fit, one-copy, scroll-sync exit=0; edit-cleanup R2 ok, R3 red only from the CRLF App.tsx (LF copy exit=0) |
+| a quoted string with an n, a backslash or a quote in a comment is read as a string (deep fix round) | check:styles-text S8 quote-n, apostrophe, charset-n, late-n, late-escape, S10 P3 -> deep-logs/...182251...styles-text-red.log | red at 12c8729 (exit=1, 5 S8 FAIL, P3 97 disagree); green at c75a498 (exit=0, P3 285 read, 215 refused, 0 disagree); mutants a and b exit=1; split-styles check:metronome exit=0 fixed, exit=1 at 12c8729's helper; metronome, fit, one-copy, scroll-sync exit=0; edit-cleanup R2 ok, R3 red only from the CRLF App.tsx (LF copy exit=0); refusals judged by esbuild (103), green3 exit=0, mutant-a2 exit=1 |

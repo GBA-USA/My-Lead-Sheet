@@ -217,6 +217,8 @@ function evalIf(expr: string | undefined, ctx: Ctx, success: () => boolean): boo
     .replace(/!=/g, "!==")
     .replace(/([^!=])==/g, "$1===");
   const get = (path: string) => path.split(".").reduce<unknown>((o, k) => (o == null ? undefined : (o as Ctx)[k]), ctx) ?? "";
+  // GitHub ANDs success() into any if: that names no status function.
+  if (!/\b(always|success|failure|cancelled)\(\)/.test(js) && !success()) return false;
   return Boolean(Function("get", "always", "success", "cancelled", "failure", `return (${js});`)(get, () => true, success, () => false, () => false));
 }
 

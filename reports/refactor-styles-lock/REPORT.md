@@ -1,0 +1,94 @@
+## HANDOFF
+GOAL: Tests-only lock for the styles split. The 6 checks that read src/styles.css as text read the hub's resolved text through one helper, so no absence assert goes vacuous when rules move into slices.
+DECIDED: Terry card t1381s6568, Dec 7 2026 4:33 PM ET: queue all 10. Opus high. A1, lane A (CaptainAwesome). Base origin/mls-int-20261113. No product code changes.
+REJECTED: changing any assert's strength; editing src/*.css; moving rules.
+Ruled out: measuring UI pixel pins on Windows. Touching scripts/ci-shard.mjs or ci-check-seconds.json.
+DONE MEANS: the evidence rows pass; REPORT starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: cooks\river-inputs\PLAN.md section 3 row A1 and section 1 T1 of REPORT-refactor-scan-20261207.md.
+NEEDS TERRY: none
+Context budget: 200K
+
+# refactor-styles-lock (A1), 2026-12-07
+
+Branch `cook/refactor-styles-lock`, base `origin/mls-int-20261113` = `88b819c`. Logs are in
+`C:\Users\guard\cooks\runs\My-Lead-Sheet_refactor-styles-lock_20261207-165055\tool-logs\` (called `tool-logs/` below).
+
+## Commits
+
+| Commit | What |
+|---|---|
+| `26b54ec` | `scripts/check-styles-text.ts` + the `check:styles-text` line in package.json. Tests first: red, 15 FAIL, before the helper existed. |
+| `32c3fa6` | `scripts/styles-text.ts` (the helper) + 5 readers pointed at it. |
+| `d2b8366` | check-edit-cleanup R5: runs check:one-copy on Windows too (see "Scope notes"). |
+| this commit | this report. |
+
+`git diff --stat origin/mls-int-20261113...HEAD`: package.json (+1), scripts/check-edit-cleanup.ts, check-fit.ts, check-metronome.ts,
+check-one-copy.ts, check-scroll-sync.ts, check-styles-text.ts (new), styles-text.ts (new), and this report. No file under src/, worker/,
+index.html, public/, .github/, scripts/verify.sh, scripts/ci-shard.mjs.
+
+## What the helper does
+
+`stylesText(hub = "src/styles.css")` reads the hub and replaces each plain `@import "./x.css";` / `@import url("./x.css");` line,
+in place, with the slice's text, depth-first. So a hub of contiguous slices reads as the one file it replaced, and a hub with no
+`@import` (today) reads as itself, byte for byte. It throws, naming the file, on a missing slice, an import cycle, a URL import, or an
+import with a media query or layer. A check never reads "" because a slice moved or vanished.
+
+## The 6 readers (judgment: which asserts are absence asserts)
+
+| Reader | Assert | Kind | Change |
+|---|---|---|---|
+| check-metronome.ts:610/613 | `.beat-dot` is 12 px; no opacity/transition/animation on `.beat-dot` | presence; absence | `readFileSync(new URL("../src/styles.css"))` -> `stylesText()` |
+| check-fit.ts:28/29 | html touch-action pan-x pan-y; no `.chart` overflow-x | presence; absence | `read("src/styles.css")` x2 -> `stylesText()` |
+| check-scroll-sync.ts:781 | `css` feeds the scroll-speed rule scans at :1224, :1256 | presence | `readFileSync(join(ROOT,"src","styles.css"))` -> `stylesText()` |
+| check-one-copy.ts:80 N9 | no `.bass` left | absence | `readFileSync(join(root,"src/styles.css"))` -> `stylesText()` |
+| check-edit-cleanup.ts:515 R2 | no `.revert-btn` / `.save-btn` / `.song-save` | absence | `read("src/styles.css")` -> `stylesText()`; the `existsSync` guard is kept as it was, so the assert's strength is unchanged |
+| check-p5-cleanup.ts:20 | none | n/a | **Unchanged on purpose.** `"src/styles.css"` sits in `PLAN5_FILES`, whose only use is `PLAN5_TS = PLAN5_FILES.filter(/\.tsx?$/)` (:24). The CSS scans read only `PLAN5_CSS` (settings.css, metronome.css). styles.css is never read, so no assert there can go vacuous. Rewriting a list entry nobody reads would be noise. check:p5-cleanup is run as evidence anyway. |
+
+Every changed line in the 5 readers is the read itself plus one import line. No regex, message, or branch changed (see the diff above).
+
+`check:styles-text` S7 locks the wiring. Each of the 5 readers must import `stylesText` and contain no `read(`/`readFileSync(` of
+styles.css, so a later cook cannot quietly switch a reader back (mutation c below).
+
+## Proofs
+
+- **Red before the helper**: `26b54ec` run: exit=1, 15 FAIL. The only ok row was the S2 control ("the hub file alone does not name .revert-btn"). `tool-logs/styles-text-order.log`, top section.
+- **Green after**: `check:styles-text` exit=0, 15 ok (S1 order x2, S2 x2, S3 nested, S4 no-import identity with CRLF and an `@import` inside a comment, S5 missing/cycle/media/URL, S6 default hub, S7 wiring x5).
+- **Mutations** (scratch worktree, reverted; tree clean after):
+  - a) helper returns the hub file, ignoring `@import`: exit=1, S1, S2, S3, S5 red.
+  - b) helper returns slices in reverse order: exit=1, S1 x2, S3 red.
+  - c) check-one-copy.ts switched back to a direct read: exit=1, S7 red for check-one-copy.ts.
+- **Absence asserts follow the hub, end to end** (`tool-logs/styles-text-planted.log`): in the scratch LF worktree, src/styles.css was made a hub `@import "./styles-slice.css";` over the original text plus a planted `.revert-btn {}` (not committed). With the head reader, check:edit-cleanup gives `FAIL R2 dead styles gone: src/styles.css still names .revert-btn`. With the base reader (88b819c's check-edit-cleanup.ts), the same tree gives `ok   R2 dead styles gone`, the vacuous pass this lock exists to stop.
+- **Helper equals today's file at base** (`tool-logs/styles-text-base-equal.log`): in an LF checkout (`core.autocrlf=false`) of HEAD, whose src/ has 0 diff lines against 88b819c, `stylesText()` written to a file vs `git show 88b819c:src/styles.css`: both sha256 `de1929bea8b18c4343ec4cf4911ba79375eb19d8f75d33568e67e27f3ae5d3fa`, 34,125 bytes, `cmp` exit 0.
+- **Assert counts unchanged** (`tool-logs/readers.log`). Static count of `check(`/`report(`/`fail(` calls and `.test(` calls, base vs HEAD: metronome 76/76 and 4/4, fit 29/29 and 5/5, scroll-sync 71/71 and 11/11, one-copy 22/22 and 12/12, edit-cleanup 15/15 and 15/15, p5-cleanup 10/10 and 8/8. Run output, base vs head: ok/FAIL/total line counts are equal, with 0 differing lines for fit, one-copy, metronome, p5-cleanup and scroll-sync.
+
+## Final runs at code HEAD d2b8366 (q exit lines, tool-logs/readers.log)
+
+`npm run build` exit=0 · `check:styles-text` exit=0 · `check:fit` exit=0 · `check:one-copy` exit=0 · `check:metronome` exit=0 ·
+`check:p5-cleanup` exit=0 · `check:scroll-sync` exit=0 · `check:edit-cleanup` exit=0 in the LF checkout (all 9 ok). In this CRLF worktree it is exit=1 on R3 only,
+the same failure as base (see note 1). At base the same worktree also failed R5; after d2b8366 R5 is ok.
+
+## Scope notes and environment (Windows laptop)
+
+1. **CRLF working copy.** This machine's system gitconfig sets `core.autocrlf=true`, so every working-tree file is CRLF. Two effects:
+   - check:edit-cleanup R3 reads App.tsx's longest line as 373 (372 + `\r`, pin 372). It fails at base and head alike in this worktree. That is the line endings, not code. In an LF checkout (what Linux CI sees) R3 is ok.
+   - `stylesText()` in this worktree returns CRLF text, so the byte-for-byte proof was run in an LF checkout. S4 shows the helper passes CRLF through untouched.
+2. **check:edit-cleanup R5 on Windows** (`d2b8366`, a file this brief owns). `spawnSync("npm", ...)` with no shell cannot start `npm.cmd`, so R5 read status `null` and failed without running check:one-copy, at base too (`tool-logs/*-base-edit-cleanup.log`). On win32 it now runs `process.execPath npm_execpath run check:one-copy`. Other platforms keep the exact same call. The assert (`oneCopy.status === 0` and the rest of R5) is unchanged, so R5 now really runs here instead of failing blind. Without this, `npm run check:edit-cleanup` cannot exit 0 on this laptop.
+3. **Lint.** package.json has no `lint` script (only `lint:report`). `npx eslint` on the 7 touched scripts: 2 errors, both in check-metronome.ts at :185 (`buttonIn` unused) and :349 (unused expression). The same 2 errors are at base (:184, :348), so they are not from this change and were left alone (out of scope). The two new files lint clean.
+4. **poteto-mode.** The brief says to load `pstack:poteto-mode` with the Skill tool. The tool refused (`disable-model-invocation`: user-invoked only), so this cook ran without it.
+5. **Scratch worktree.** `%TEMP%\mls-styles-lf` (detached, `core.autocrlf=false` per command, node_modules junction to this worktree). It is used only for the LF proofs and mutations, and it is clean.
+
+## Cook lessons, proved
+
+- **weakened-check**: no assert removed, skipped, loosened or re-timed. The assert-call counts are equal (above), and the diff only swaps the read call. edit-cleanup's `existsSync(...) ? ... : ""` guard is kept as written. The new check is added, not swapped in.
+- **paperwork**: this report starts with the HANDOFF and ends with the EVIDENCE table. Every proof names its log. The PATH JAIL blocks writes to `C:\Users\guard\cooks\EDGE-CASES.md`, so no EDGE-CASES row was written. The edge cases this cook covers are S4/S5 in the check: CRLF, `@import` in a comment, missing slice, cycle, media, URL.
+- **cap-after-build**: the check and the helper were committed before any proof runs. The tree was clean after each commit.
+- **state-machine**: the helper's bad inputs are tested as cases (missing slice, cycle, media import, URL import, nested import, no import), not just the happy path.
+
+## EVIDENCE
+
+| Objective | One proof | Result |
+|---|---|---|
+| helper resolves imports in order | check:styles-text order case -> tool-logs/styles-text-order.log (red before the helper) | red at 26b54ec (exit=1, S1 FAIL); green at HEAD (exit=0, S1 ok x2); mutations a, b red |
+| absence asserts follow the hub | check:styles-text planted `.revert-btn {}` case -> tool-logs/styles-text-planted.log | S2 ok (found: .revert-btn); end to end, head reader R2 FAIL "still names .revert-btn", base reader R2 vacuous ok |
+| helper equals today's file at base | REPORT: helper text for src/styles.css equals `git show 88b819c:src/styles.css` | sha256 de1929be…d3fa both, 34,125 bytes, cmp exit 0 -> tool-logs/styles-text-base-equal.log |
+| readers unchanged in strength | check:edit-cleanup, check:fit, check:one-copy, check:metronome, check:scroll-sync, check:p5-cleanup green, assert counts equal -> tool-logs/readers.log | at d2b8366: fit, one-copy, metronome, p5-cleanup, scroll-sync exit=0 (output identical to base, 0 differing lines); edit-cleanup exit=0 in the LF checkout (9/9 ok), and in the CRLF worktree only R3 fails (CR byte, same as base); assert-call counts equal in all 6; build exit=0; check:styles-text exit=0 |

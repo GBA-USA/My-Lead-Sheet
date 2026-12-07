@@ -43,7 +43,7 @@ I did not edit pathjail-lib.ps1 from this session. It is outside the jail and on
   `git diff 901c15e --stat` lists only reports/eff-flake-fix/REPORT.md and FIX-PROOF.txt.
 - lesson:paperwork. The EDGE-CASES rows are in the shared file now, not only proposed here. The green grep above proves it.
 - lesson:state-machine. No state change here. The probe states and their transition cases are under "State machine" below (3g, 3h, 3i, 4i).
-- lesson:cap-after-build. One commit, clean tree, no proof runs left open.
+- lesson:cap-after-build. Two reports-only commits (`71f7aa0`, then a wording fix on top), clean tree, no proof runs left open.
 
 ## Not run
 I did not run check:sync-rating, check:password, npm run verify or the full suite. No src or scripts file changed, so no covering

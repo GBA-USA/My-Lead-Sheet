@@ -541,7 +541,11 @@ report(unusedExports.length === 0, "R4 no unused export", unusedExports.slice(0,
 
 const confirmFiles = srcFiles.filter((file) => /function\s+Confirm\b/.test(texts.get(file)!));
 const draftFiles = srcFiles.filter((file) => /function\s+DraftInput\b/.test(texts.get(file)!));
-const oneCopy = spawnSync("npm", ["run", "check:one-copy"], { cwd: root, encoding: "utf8" });
+// Windows cannot spawn npm.cmd without a shell (status null), so there run npm's own CLI script under node.
+const npmCli = process.platform === "win32" ? process.env.npm_execpath : undefined;
+const oneCopy = npmCli
+  ? spawnSync(process.execPath, [npmCli, "run", "check:one-copy"], { cwd: root, encoding: "utf8" })
+  : spawnSync("npm", ["run", "check:one-copy"], { cwd: root, encoding: "utf8" });
 const r5 = confirmFiles.length === 1 && draftFiles.length === 1 && lineFile.length > 0 && !/function\s+Confirm\b/.test(lineFile) && oneCopy.status === 0;
 report(
   r5,

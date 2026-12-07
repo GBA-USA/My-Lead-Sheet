@@ -22,7 +22,9 @@ Branch `cook/refactor-styles-lock`, base `origin/mls-int-20261113` = `88b819c`. 
 | `d2b8366` | check-edit-cleanup R5: runs check:one-copy on Windows too (see "Scope notes"). |
 | `3eb3b6a` | this report (first version). |
 | `eaeda73` | check-metronome.ts: its 2 eslint errors cleared, no assert changed (see note 3). |
-| last commit | this report, turn-2 results. |
+| `aaa01e2` | this report, turn-2 results. |
+| `16dbd99` | fix round 1: the helper refuses an `@import` after a rule; S3 changed, S8 added (red first at aaa01e2). |
+| last commit | this report, fix round 1, FIX-PROOF.txt, EDGE-CASES-rows.md, VERIFY.md. |
 
 `git diff --stat origin/mls-int-20261113...HEAD`: package.json (+1), scripts/check-edit-cleanup.ts, check-fit.ts, check-metronome.ts,
 check-one-copy.ts, check-scroll-sync.ts, check-styles-text.ts (new), styles-text.ts (new), and this report. No file under src/, worker/,
@@ -94,6 +96,41 @@ the same failure as base (see note 1). At base the same worktree also failed R5;
 - **cap-after-build**: the check and the helper were committed before any proof runs. The tree was clean after each commit.
 - **state-machine**: the helper's bad inputs are tested as cases (missing slice, cycle, media import, URL import, nested import, no import), not just the happy path.
 
+## Self-check fix round 1 (2026-12-07, run `My-Lead-Sheet_mlsb-ux-refactor-styles-lock-self-fix1_20261207-171227`)
+
+Logs for this round are in that run's `tool-logs\` (called `fix-logs/` here).
+
+**Which findings apply.** The fix brief's pasted Findings are other cooks' VERIFY blocks: p5-cleanup, p5-metronome-start and
+p3-lyric-edit. Their only open P0 is the 15000 ms sign-in wait at `scripts/check-lyric-edit.ts:492`. It is not in this tree.
+`grep -n "15000\|15_000" scripts/check-lyric-edit.ts` prints nothing, and this branch does not touch that file (`git diff --stat
+origin/mls-int-20261113...HEAD`). Their P2 paperwork rows name p3-lyric-edit's own files. The finding for this worktree is the
+self-check's `reports/refactor-styles-lock/VERIFY.md`, and this round fixes it:
+
+- (fixed) P2 | CLASS=data-shape | scripts/styles-text.ts:33, pinned wrongly by check-styles-text.ts S3. A hub such as
+  `:root { --probe: 1; }` followed by `@import "./slice.css";` was inlined, but CSS ignores an `@import` after a rule and esbuild drops it,
+  so presence asserts could pass on a slice that never ships.
+  - Test first: S3 now nests with a valid head import, and a new S8 has the late hub, a late nested slice, an allowed head
+    (`@charset`, a comment, `@layer a, b;`), an `@import` inside a multi-line comment, and esbuild itself as the judge (it drops the
+    late slice and keeps the head one). On aaa01e2: `q: [red-styles-text] exit=1` with 3 FAIL, both S8 late lines and S8 comment
+    (`fix-logs/20261207-171325-179765-red-styles-text.log`). The two esbuild lines were already ok, which confirms the premise.
+  - Fix (16dbd99): before inlining, the helper strips comments, earlier imports, `@charset` and `@layer` statements from the text
+    ahead of the import. Anything left over is a rule, so the helper throws and names the slice. An `@import` line inside an open
+    comment is left as text, which also closes the P3 nit at styles-text.ts:16. The P3 diamond (a slice imported twice is inlined
+    twice) is still open. It over-includes, which is safe for absence asserts.
+  - After: `q: [green-styles-text] exit=0`, all ok (`...171340-179797-green-styles-text.log`).
+  - Mutation: with the throw disabled (`if (false && rule)`), `q: [mut-no-late-throw] exit=1`. Both S8 late lines go red
+    (`...171351-179833-mut-no-late-throw.log`). The file was restored with `git checkout`.
+  - Readers still green on today's hub, which has no `@import`, so the new path never runs there:
+    `npm run verify -- check:styles-text check:one-copy check:metronome check:fit check:scroll-sync check:edit-cleanup check:portable`
+    gives `q: [readers] exit=0` and "build and all 7 checks passed" (`...171404-179896-readers.log`). `npx eslint` on both touched
+    files: `q: [lint] exit=0`.
+- Weakened-check scan: check-styles-text.ts is new on this branch (absent at base 88b819c), and S3's old input was invalid CSS.
+  It moved to S8, where the helper now has to throw on it. No base check was touched this round.
+- Still-open nits from VERIFY.md, unchanged: S7's regex misses a read through a variable; check-p5-cleanup.ts:20's dead list
+  entry; the check-metronome 76 -> 75 static count; R5's win32 spawn; edit-cleanup R2's pre-existing `existsSync` guard.
+- EDGE-CASES: the PATH JAIL blocks writes to `C:\Users\guard\cooks\EDGE-CASES.md`. This round's rows are in
+  `reports/refactor-styles-lock/EDGE-CASES-rows.md` for the CoS to copy.
+
 ## EVIDENCE
 
 | Objective | One proof | Result |
@@ -101,4 +138,5 @@ the same failure as base (see note 1). At base the same worktree also failed R5;
 | helper resolves imports in order | check:styles-text order case -> tool-logs/styles-text-order.log (red before the helper) | red at 26b54ec (exit=1, S1 FAIL); green at HEAD (exit=0, S1 ok x2); mutations a, b red |
 | absence asserts follow the hub | check:styles-text planted `.revert-btn {}` case -> tool-logs/styles-text-planted.log | S2 ok (found: .revert-btn); end to end, head reader R2 FAIL "still names .revert-btn", base reader R2 vacuous ok |
 | helper equals today's file at base | REPORT: helper text for src/styles.css equals `git show 88b819c:src/styles.css` | sha256 de1929be…d3fa both, 34,125 bytes, cmp exit 0 -> tool-logs/styles-text-base-equal.log |
+| late `@import` is refused, not inlined (fix round 1) | check:styles-text S8 -> fix-logs/...171325...red-styles-text.log | red at aaa01e2 (exit=1, S8 late x2 + S8 comment FAIL); green at 16dbd99 (exit=0); throw disabled -> exit=1, S8 late x2 red; 7 reader checks + build exit=0 |
 | readers unchanged in strength | check:edit-cleanup, check:fit, check:one-copy, check:metronome, check:scroll-sync, check:p5-cleanup green, assert counts equal -> tool-logs/readers.log | at eaeda73, this worktree: edit-cleanup, fit, one-copy, metronome, scroll-sync, p5-cleanup all exit=0; build exit=0; check:styles-text exit=0; outputs identical to base except edit-cleanup R3/R5 FAIL -> ok; assert-call counts equal in 5, metronome 76 -> 75 only by the dead `buttonIn` helper's never-run `fail(` (eaeda73, lint), executed asserts unchanged |

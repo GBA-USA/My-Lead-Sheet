@@ -1,0 +1,26 @@
+FIX-PROOF refactor-styles-lock, self-check fix round 1, 2026-12-07
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-self-fix1_20261207-171227\tool-logs
+
+Finding: VERIFY.md P2 data-shape, scripts/styles-text.ts:33. A late @import (one after a rule) was inlined, but CSS and esbuild drop it.
+
+Why it cannot come back:
+  check:styles-text S8 fails whenever the helper inlines an @import that follows a rule, in a hub or in a nested slice.
+  The same S8 asks esbuild itself whether it drops the late slice and keeps the head one. If a bundler upgrade changed that
+  rule, the check would go red and the helper would no longer match the build.
+
+Repro, red first (head aaa01e2, before the fix):
+  q: [red-styles-text] exit=1   20261207-171325-179765-red-styles-text.log
+    FAIL S8 late: a hub with a rule before its @import throws and names the slice (it read as text)
+    FAIL S8 late: a slice with a rule before its own @import throws (it read as text)
+    FAIL S8 comment: an @import line inside a multi-line comment is left as text (threw: ... gone.css, which cannot be read)
+    ok   S8 bundler: esbuild drops the slice a late @import names
+Fixed (16dbd99):
+  q: [green-styles-text] exit=0   20261207-171340-179797-green-styles-text.log
+Mutation (throw disabled with `if (false && rule)`, restored with git checkout):
+  q: [mut-no-late-throw] exit=1   20261207-171351-179833-mut-no-late-throw.log   (S8 late x2 FAIL)
+Readers and build, after the fix:
+  q: [readers] exit=0   20261207-171404-179896-readers.log   build + 7 checks passed
+  q: [lint] exit=0      20261207-171359-179867-lint.log
+
+Not applied here: the pasted p3-lyric-edit P0 (15000 ms wait at check-lyric-edit.ts:492). It is not in this tree
+(grep for 15000 prints nothing), and this branch does not touch that file.

@@ -43,14 +43,16 @@ export const SECONDS = {
   "check:ci-shard": 1, "check:file-urls": 1, "check:stage-selectors": 1,
   // Added Dec 7 2026 (cook/check-trim-1): the checks the table missed, at their first-try time in the deep-summary
   // artifact of Deep verify run 47780906870 (push, 7e2d055). check:scroll-sync now also runs what were check:scroll and
-  // check:ux-scroll-sync, and plan-docs, share and update-now-model replace the checks they merged: each has the sum of
-  // its parts in that run (check:chordpro-plan 6 s, the other two plan checks 0 s; the share checks 0 s; update-now
+  // what was check:ux-scroll-sync, and plan-docs, share and update-now-model replace the checks they merged: each has the
+  // sum of its parts in that run (was check:chordpro-plan 6 s, the other two plan checks 0 s; the share checks 0 s; update-now
   // rule 0 s and wait 1 s; scroll 1 s, scroll-sync 1 s and ux-scroll-sync 2 s).
   "check:save-on-exit": 213, "check:metronome-start": 154, "check:p4-pins": 135, "check:headless-driver": 132,
   "check:lyric-edit": 75, "check:leader-drawer": 64, "check:chord-edit": 60, "check:version-pill": 38,
   "check:lint-watch": 24, "check:headless-edit": 19, "check:e2e-walks": 17, "check:headless-text-size": 14,
   "check:build-once": 11, "check:sheet-double-tap": 8, "check:sheet-keyboard-resize": 8, "check:edit-cleanup": 7,
   "check:settle": 6, "check:p5-cleanup": 2, "check:plan-docs": 6, "check:update-now-model": 1, "check:share": 0,
+  // Added Dec 7 2026 (cook/groovist-check-name-guard): measured on the laptop, 1.1 s a run over three runs with npm.
+  "check:check-names": 1,
 };
 
 const BOX_ONLY = {};

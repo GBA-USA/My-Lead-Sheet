@@ -17,6 +17,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # the reuse job reads past runs, their jobs and artifacts
 
 concurrency:
   group: deep-verify-${{ github.ref }}-${{ inputs.sha }}
@@ -43,18 +44,48 @@ jobs:
             echo "private repo (or unknown) and DEEP_CI_PRIVATE_OK is not true: skipping; the box runs the deep verify"; echo ok=false >> "$GITHUB_OUTPUT"
           fi
 
-  build:
+  # After a merge into the branch, reuse a passing Deep verify that already ran every shard on
+  # the same git tree (never the same SHA alone). Logs this tree and the verified tree every run.
+  # Repo var REUSE_POST_MERGE: off = always run shards, log = log the would-skip and still run,
+  # unset = skip when the trees match. Pull requests and manual runs always run.
+  reuse:
     needs: guard
     if: needs.guard.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      skip: ${{ steps.compare.outputs.skip }}
+      line: ${{ steps.compare.outputs.line }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+      - name: Compare this tree with the tree of a passing Deep verify
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_SHA: ${{ inputs.sha || github.sha }}
+          REUSE_POST_MERGE: ${{ vars.REUSE_POST_MERGE }}
+        run: |
+          echo "this tree: $(git rev-parse "$TESTED_SHA^{tree}") (commit $TESTED_SHA)"
+          node scripts/deep-verify-reuse.mjs
+
+  build:
+    needs: [guard, reuse]
+    if: ${{ !cancelled() && needs.guard.outputs.ok == 'true' && needs.reuse.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
+      tree: ${{ steps.tree.outputs.tree }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.sha || github.sha }}
           fetch-depth: 0
+      - name: Record the tree under test
+        id: tree
+        run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -117,25 +148,52 @@ jobs:
           retention-days: 7
 
   report:
-    needs: [guard, build, shard]
+    needs: [guard, reuse, build, shard]
     if: always() && needs.guard.outputs.ok == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Same tree already verified, shards reused
+        if: needs.reuse.outputs.skip == 'true'
+        env:
+          LINE: ${{ needs.reuse.outputs.line }}
+        run: |
+          echo "$LINE"
+          echo "Shards skipped: \`$LINE\`" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v7
+        if: needs.reuse.outputs.skip != 'true'
         with:
           ref: ${{ inputs.sha || github.sha }}
       - uses: actions/download-artifact@v8
+        if: needs.reuse.outputs.skip != 'true'
         continue-on-error: true
         with:
           pattern: summary-*
           path: shard-summaries
       - name: Merge the shard summaries into one pass or fail
+        if: needs.reuse.outputs.skip != 'true'
         run: node scripts/ci-shard.mjs merge shard-summaries summary.tsv 7
       - name: Keep the merged summary
-        if: always()
+        if: always() && needs.reuse.outputs.skip != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: deep-summary
           path: summary.tsv
+          retention-days: 7
+      - name: Write the verified-tree marker
+        id: marker
+        if: success() && needs.reuse.outputs.skip != 'true' && needs.build.result == 'success' && needs.shard.result == 'success' && needs.build.outputs.tree != ''
+        env:
+          TREE: ${{ needs.build.outputs.tree }}
+          TESTED_SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          mkdir -p verified-tree
+          printf 'tree=%s\nsha=%s\nrun=%s\n' "$TREE" "$TESTED_SHA" "$GITHUB_RUN_ID" > verified-tree/marker.txt
+          echo "every shard passed on tree $TREE (commit $TESTED_SHA, run $GITHUB_RUN_ID)"
+      - name: Keep the verified-tree marker for post-merge reuse
+        if: steps.marker.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: deep-verified-tree-${{ needs.build.outputs.tree }}
+          path: verified-tree/marker.txt
           retention-days: 7

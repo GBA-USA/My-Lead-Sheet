@@ -240,7 +240,7 @@ One rule decides each field. The catalog row wins for title, artist, and length.
 
 Every case leaves the editor open and usable. **Find chords on the web** and **Paste a sheet** are already in the editor, one tap away.
 
-Each `GrabStop` value has one row, and the `MESSAGES` map of `src/chord-grab.tsx` holds exactly these words. A row with no `GrabStop` is not a stop. The last column names the cases that test the row, and `check:chord-grab-plan` fails when a row names none.
+Each `GrabStop` value has one row, and the `MESSAGES` map of `src/chord-grab.tsx` holds exactly these words. A row with no `GrabStop` is not a stop. The last column names the cases that test the row, and `check:plan-docs` fails when a row names none.
 
 | Case | `GrabStop` | Words on the status line | What else | Cases |
 |---|---|---|---|---|
@@ -656,7 +656,7 @@ Each brief is ready to copy into the queue. The queue's own header, laptop notes
 - Read `CLAUDE.md` first. Stay inside the owned files. Add one `check:*` line to `package.json` and nothing else there.
 - Commit 1 holds the tests alone, and each new case fails on it. Paste the failing run into the report. Later commits do not weaken a case. A case that is wrong goes in `QUESTIONS.md`, which is a shared log, so add the entry at the top.
 - The required test cases are the numbered cases in the named section of `docs/PLAN-chord-grab.md`. Each case needs a named line that prints `ok` or `FAIL`.
-- Each step of the Grab flow and each row of a state table in this plan names the cases that test it, and `npm run check:chord-grab-plan` holds that. A cook that adds a state, a row, or a control adds its case to the plan in the same commit.
+- Each step of the Grab flow and each row of a state table in this plan names the cases that test it, and `npm run check:plan-docs` holds that. A cook that adds a state, a row, or a control adds its case to the plan in the same commit.
 - A new check passes three runs in a row before the report, on Windows paths and on Linux paths. Write paths with `fileURLToPath` and `path.join`, and read the browser from `CHROME`.
 - No new libraries. Screen cases use `scripts/chrome.ts` and `scripts/app-page.ts`, as `scripts/check-song-search.ts` does.
 - **The fetch rule.** The Worker may search the listed chord sites and fetch the one page a player asks for. Nothing that was fetched is stored. No page, no search HTML, and no chart text goes into a Durable Object, KV, R2, the Cache API, or a log line.

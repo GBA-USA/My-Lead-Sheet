@@ -61,7 +61,7 @@ Do not touch: anything under `worker/`, any rule in `src/song-paste.ts`, `src/ba
 
 ## Shapes to freeze
 
-`SongContent`, `SentSong`, `songToChordPro` and `chordProToSong` as plan section 1 gives them. Cooks 2 and 3 import them. The writer's output is frozen by cases C4, C5 and C6: two builds must write the same bytes for the same song. The examples those cases read are in the plan, and `check:chordpro-plan` keeps running them after this cook.
+`SongContent`, `SentSong`, `songToChordPro` and `chordProToSong` as plan section 1 gives them. Cooks 2 and 3 import them. The writer's output is frozen by cases C4, C5 and C6: two builds must write the same bytes for the same song. The examples those cases read are in the plan, and `check:plan-docs` keeps running them after this cook.
 
 ## The old build still reads what this build writes
 
@@ -73,7 +73,7 @@ The reader never throws (C12). A song with no chart, a section with no lines, an
 
 ## Checks
 
-`npm run verify`. Removing a block from the sheet moves everything under it, so every check that pins a position on the sheet is in play. The closest ones: `check:chordpro`, `check:chordpro-plan`, `check:music`, `check:chords`, `check:data`, `check:headers`, `check:ux-datamuse-fix`, `check:ux-metronome-sheet`, `check:storage`, `check:phone-layout`, `check:screens`, `check:one-copy`, `check:portable`.
+`npm run verify`. Removing a block from the sheet moves everything under it, so every check that pins a position on the sheet is in play. The closest ones: `check:chordpro`, `check:plan-docs`, `check:music`, `check:chords`, `check:data`, `check:headers`, `check:ux-datamuse-fix`, `check:ux-metronome-sheet`, `check:storage`, `check:phone-layout`, `check:screens`, `check:one-copy`, `check:portable`.
 
 ## Hints
 

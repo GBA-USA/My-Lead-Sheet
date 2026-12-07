@@ -1,3 +1,53 @@
+# REPORT: eff-ci-pages-reuse self-check fix pass 1 (verify at cbb1d3f)
+
+Goal: `npm run verify` now turns red when anyone weakens the Deep verify post-merge reuse decision or its workflow wiring.
+Before this pass, nothing in the repo exercised them.
+
+## HANDOFF
+Branch cook/eff-ci-pages-reuse, not pushed (the brief says do not push). This pass is cbb1d3f..HEAD. 13e10f7 adds
+check:deep-verify-reuse (test only, red on one case). 4167dfc is the helper fix. dbade42 and b20eea7 are a check
+modelling fix and lint. The last commit holds FIX-PROOF.txt and this section. VERIFY.md has an uncommitted change that the
+runner wrote before this pass started. It is not mine and stays uncommitted.
+
+## Exact failing items
+- P2 (deep-verify-reuse.mjs:87, no check): fixed. scripts/check-deep-verify-reuse.ts (`check:deep-verify-reuse`, about 1 s, 48 lines):
+  1-6 call `decide()` with a fake GitHub API. They cover the same tree, another tree, a SHA-named marker, a wrong-name
+  marker, off/log/unset/unknown, pull_request and workflow_dispatch, nine bad marker runs (failed, in progress, other
+  workflow, fork, no head repository, no shards, a failed, skipped or cancelled shard), expired, own run, the
+  newer-failed fallback, and three error paths. 7 runs the helper as CI runs it (env in, `GITHUB_OUTPUT` out, through its
+  recorded-reply fixture) for push, a pull request, off, and a dead API. 8 replays the guard, reuse, build, shard and report
+  jobs and the report steps from deep-verify.yml's real `if:` strings, including the `success()` GitHub implies in a bare
+  `if:`. 9 ties the reuse job's `skip` output to the helper step, the marker name to the tree build tests, and
+  `actions: read`.
+  Proof: 22 of 24 mutations red (cooks/reports/eff-ci-pages-reuse/fix1/mutate.log). The finding's two mutations are both
+  killed: `if (bad.length)` -> `if (false)` turns 3 lines red and `event !== "push"` -> `false` turns 3 red. M8 and W4
+  survive and are equivalent (see FIX-PROOF.txt).
+- P3 :76 (a run with no head_repository was accepted): fixed in 4167dfc (`from !== repo`). Case 5 "names no head
+  repository" was red at 13e10f7 and is green at 4167dfc.
+- P3 :108 (`found.tree === tree` can never be false): deleted in 4167dfc. The exact-name filter is now the only guard,
+  and M13 (drop that filter) turns case 2 red.
+- P3 check-ci-deep.ts:11 pin move: untouched in this pass. It needs an owner ruling.
+- P3 no deep-summary artifact on a reuse run, and P3 reuse drops the second sample of a flaky check: intended by the
+  brief, left as is.
+
+## Cook lessons
+- weakened-check: no existing check changed. check-ci-deep.ts is byte-identical to cbb1d3f, and the new check is add-only.
+- paperwork: EC-74 is appended to cooks/EDGE-CASES.md, FIX-PROOF.txt has the red, green and mutation lines, and the proof
+  files are in cooks/reports/eff-ci-pages-reuse/fix1.
+- cap-after-build: the check and the fix were committed before the mutation runs.
+- state-machine: the decision is a table of event x mode x marker-run state, and case 8 walks the job graph's bad
+  transitions (a failed shard the merge missed, a failed reuse job, the guard saying no).
+- stale-ui, hit-target: no UI in this change.
+
+## Not done, and why
+- No full `npm run verify` on this laptop: eight checks fail on Windows on an untouched base. The subset (build,
+  check:deep-verify-reuse, check:ci-deep, check:ci-shard, check:portable, check:one-copy) passes except check:ci-deep
+  case 5. That case is the CRLF pages.yml hash, and an LF checkout of b20eea7 passes it.
+- check:ci-shard warns `unrecorded check:deep-verify-reuse (default 60 s)`. That is a warning, not a fail.
+  scripts/ci-check-seconds.json is outside this brief's files.
+
+---
+
 # REPORT: PR #178 deep fix (mls-lint-watch), on top of bc40ee6
 
 Goal: a local verify reports lint and format only for the change under test. At the base tip with local edits, that

@@ -17,7 +17,7 @@ function check(tag: string, name: string, run: () => void) {
   }
 }
 
-// ---- check:share-guard
+// ---- was check:share-guard
 
 const store = new Map<string, StoredShare>();
 
@@ -65,7 +65,7 @@ check("share-guard", "lineage(c3) ids", () => {
   );
 });
 
-// ---- check:share-rule
+// ---- was check:share-rule
 
 const rule = (name: string, run: () => void) => check("share-rule", name, run);
 

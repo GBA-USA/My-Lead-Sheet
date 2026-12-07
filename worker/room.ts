@@ -584,7 +584,7 @@ export class Room extends DurableObject<Env> {
       this.takeMessage(ws, message, rx);
     } finally {
       try {
-        await this.env.DIRECTORY.getByName("directory").recordUsage(1, bytes);
+        await this.env.DIRECTORY.getByName("directory").recordUsage({ messages: 1, bytes });
       } catch {
         // The message was already handled. A counter miss must not change that.
       }

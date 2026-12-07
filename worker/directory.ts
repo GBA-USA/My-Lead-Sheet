@@ -86,8 +86,8 @@ export class Directory extends DurableObject<Env> {
   }
 
   /** One non-heartbeat socket message, counted after the room has handled it. */
-  recordUsage(messages: number, bytes: number) {
-    addDay(this.ctx.storage.sql, Date.now(), { messages, bytes: Math.max(0, Math.floor(bytes)) });
+  recordUsage(delta: { messages: number; bytes: number }) {
+    addDay(this.ctx.storage.sql, Date.now(), { messages: delta.messages, bytes: Math.max(0, Math.floor(delta.bytes)) });
   }
 
   /** The admin pause flag. It does not delete any other row. */
@@ -101,6 +101,7 @@ export class Directory extends DurableObject<Env> {
   usage(): { paused: boolean; days: DayRow[] } {
     const now = Date.now();
     const sql = this.ctx.storage.sql;
+    sql.exec(`DELETE FROM usage_minute WHERE bucket < ?`, minuteBucket(now) - 1);
     sql.exec(`DELETE FROM usage_day WHERE day < ?`, oldestKeptDay(now));
     const days = sql.exec<DayRow>(`SELECT day, connects, messages, backups, bytes, busy FROM usage_day ORDER BY day DESC`).toArray();
     return { paused: this.relayPaused(), days };

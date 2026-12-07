@@ -1,0 +1,18 @@
+
+> lead-sheets@0.1.0 check:bands
+> tsc -p worker && node --experimental-strip-types scripts/check-bands.ts
+
+ok   a signed-in player creates a band and is its admin
+ok   a scanned band code joins after sign-in
+ok   only an admin invites, resets, makes admins and removes
+ok   Reset link stops old codes
+ok   a removed member's socket closes and their calls are refused
+ok   a code from an admin who was removed no longer joins
+ok   members leave, and the last admin must hand over first
+ok   a band link opened signed out joins right after sign-up, with no Join step
+ok   New band and Invite show a working band code
+ok   Reset link in the app stops the old code
+ok   Remove and Make admin work from Members
+ok   Leave band takes you out
+check:bands passed
+EXIT:0

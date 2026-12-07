@@ -22,7 +22,7 @@ function report(title: string, error?: unknown) {
     console.log(error instanceof Error ? error.stack ?? error.message : error);
     return;
   }
-  console.log(`ok   ${title}`);
+  console.log(`ok  ${title}`);
 }
 
 type BoxMessage = { kind: string; [key: string]: unknown };
@@ -101,7 +101,7 @@ async function fill(base: string, cookie: string, room: string, count: number) {
   }
 }
 
-function askUpgrade(base: string, cookie: string, room: string): Promise<{ status: number; body: { error?: string }; retryAfter: number }> {
+function askUpgrade(base: string, cookie: string, room: string): Promise<{ status: number; body: { error?: string }; retryAfter: number; cache: string }> {
   const key = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64");
   const url = new URL(`/api/rooms/${room}`, base);
   return new Promise((resolve, reject) => {
@@ -121,7 +121,7 @@ function askUpgrade(base: string, cookie: string, room: string): Promise<{ statu
       },
     });
     req.on("upgrade", (response, socket) => {
-      resolve({ status: response.statusCode ?? 0, body: {}, retryAfter: Number(response.headers["retry-after"] ?? 0) });
+      resolve({ status: response.statusCode ?? 0, body: {}, retryAfter: Number(response.headers["retry-after"] ?? 0), cache: String(response.headers["cache-control"] ?? "") });
       socket.destroy();
     });
     req.on("response", (response) => {
@@ -134,7 +134,7 @@ function askUpgrade(base: string, cookie: string, room: string): Promise<{ statu
         } catch {
           body = {};
         }
-        resolve({ status: response.statusCode ?? 0, body, retryAfter: Number(response.headers["retry-after"] ?? 0) });
+        resolve({ status: response.statusCode ?? 0, body, retryAfter: Number(response.headers["retry-after"] ?? 0), cache: String(response.headers["cache-control"] ?? "") });
       });
     });
     req.on("error", reject);
@@ -154,6 +154,7 @@ async function postBackup(base: string, cookie: string, body: object) {
     status: response.status,
     bytes: Buffer.byteLength(payload),
     retryAfter: Number(response.headers.get("retry-after")),
+    cache: response.headers.get("cache-control") ?? "",
     body: JSON.parse(text) as { error?: string; rows?: { key: string; value: string | null }[] },
   };
 }
@@ -199,7 +200,7 @@ async function freshMinute(roomMs = 20_000) {
 
 async function limits() {
   pureCaps();
-  const started = await freshMinute();
+  const started = await freshMinute(45_000);
   const { worker, base } = await startApi({ ADMIN_TOKEN: TOKEN });
   const sockets: WebSocket[] = [];
   try {
@@ -212,7 +213,15 @@ async function limits() {
     const over = await askUpgrade(base, player.cookie, "band-a");
     assert.equal(over.status, 429, "the connect past the account cap is 429");
     assert.equal(over.body.error, "busy");
+    assert.equal(over.cache, "no-store");
     assert.ok(over.retryAfter >= 1, "a busy connect tells the phone when to retry");
+    const roomGet = await fetch(new URL("/api/rooms/band-a", base), { headers: { cookie: player.cookie } });
+    assert.equal(roomGet.status, 429, "a room GET at the cap is busy and does not open a socket");
+    assert.equal(((await roomGet.json()) as { error?: string }).error, "busy");
+    assert.equal(roomGet.headers.get("cache-control"), "no-store");
+    const capped = await admin(base, TOKEN, "GET");
+    assert.equal(capped.body?.days?.[0]?.connects, ACCOUNT_CONNECTS, "the refused upgrade and the room GET do not consume a connect");
+    assert.equal(capped.body?.days?.[0]?.busy, 2, "the refused upgrade and the room GET each count as busy");
     const offer = { sdp: "v=0 offer" };
     second.box.send({ kind: "intro", to: first.id, body: offer });
     const got = await first.box.next("intro after the cap");
@@ -226,7 +235,10 @@ async function limits() {
     const backupOver = await postBackup(base, player.cookie, { since: 0, changes: [] });
     assert.equal(backupOver.status, 429, "the backup past the account cap is 429");
     assert.equal(backupOver.body.error, "busy");
+    assert.equal(backupOver.cache, "no-store");
     assert.ok(backupOver.retryAfter >= 1);
+    const notPost = await fetch(new URL("/api/backup", base), { headers: { cookie: player.cookie } });
+    assert.equal(notPost.status, 404, "a non-POST backup is the room's 404 and is not capped");
 
     for (let i = 0; i < 9; i++) {
       const phone = new Phone(base);
@@ -274,9 +286,14 @@ async function pause() {
     const socket = await askUpgrade(first.base, player.cookie, "band-a");
     assert.equal(socket.status, 503, "a paused room refuses a new socket");
     assert.equal(socket.body.error, "busy");
+    assert.equal(socket.retryAfter, BUSY_RETRY_SECONDS);
+    assert.equal(socket.cache, "no-store");
+    const signedOut = await askUpgrade(first.base, "", "band-a");
+    assert.equal(signedOut.status, 401, "a paused relay still answers a signed-out socket with 401");
     const sync = await postBackup(first.base, player.cookie, { since: 0, changes: [] });
     assert.equal(sync.status, 503, "a paused room refuses a backup sync");
     assert.equal(sync.body.error, "busy");
+    assert.equal(sync.retryAfter, BUSY_RETRY_SECONDS);
     const signIn = await player.call("/api/auth/passkey/sign-in/options", {});
     assert.equal(signIn.status, 200, "sign-in still answers while the relay is paused");
     b.box.send({ kind: "intro", to: a.id, body: { sdp: "still-open" } });
@@ -338,6 +355,7 @@ async function counter() {
     joined.box.ws.close();
     const usage = await admin(base, TOKEN, "GET");
     assert.equal(usage.status, 200);
+    assert.equal(usage.body?.days?.length, 1, "the counter lists only the day that has traffic");
     const day = usage.body?.days?.[0];
     assert.ok(day, "the counter has today's row");
     assert.equal(day?.day, new Date().toISOString().slice(0, 10));

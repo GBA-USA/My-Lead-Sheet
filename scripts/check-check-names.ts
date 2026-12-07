@@ -29,7 +29,7 @@ const SKIPPED_DIRS = ["docs/handoff/", "reports/", "cooks/reports/"];
 const skipped = (file: string) =>
   SKIPPED_FILES.has(file) || SKIPPED_DIRS.some((dir) => file.startsWith(dir)) || /^REPORT[^/]*$/.test(file.split("/").pop()!);
 
-// A whole check name: `check:scroll` must not match inside `check:scroll-sync`.
+// A whole check name: the name scroll must not match inside scroll-sync.
 const NAME = /check:([a-z0-9]+(?:-[a-z0-9]+)*)/g;
 const MARKED_OLD = /\b(was|were|replaces|replaced|old)\b/i;
 

@@ -83,7 +83,7 @@ const HOLD_MS = 500;
 /** Undo is offered this long after a band move, and only until the move lands, since a landed move can't be undone. */
 const UNDO_MS = 5_000;
 const NOTE_MS = 2_500;
-/** check:scroll counts a gap over 50 ms as a stall: a hiccup, not the phone's frame rate, so it never counts here. */
+/** check:scroll-sync (part 2) counts a gap over 50 ms as a stall: a hiccup, not the phone's frame rate, so it never counts here. */
 const STALL_MS = 50;
 const SLOW_FRAME_MS = 20;
 const FRAMES_KEPT = 30;

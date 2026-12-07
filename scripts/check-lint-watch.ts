@@ -217,6 +217,72 @@ try {
     );
     check(/^lint: tool error/m.test(v.out), "7b verify prints `lint: tool error` when lint:report printed nothing", show(v));
   }
+
+  // 8 a parse error is one error, not two (ESLint's errorCount already holds its fatalErrorCount). data/ is
+  // prettierignored, so the broken file reaches ESLint only.
+  {
+    const parse = fixture((dir) => {
+      write(dir, "data/broken.mjs", "export const x = (;\n");
+      write(dir, "src/a.ts", "debugger;\n");
+      return ["data/broken.mjs", "src/a.ts"];
+    });
+    const r = report(parse);
+    check(
+      r.lines.join("\n") === "lint: 2 errors, 0 warnings; format: 0 files differ",
+      "8a one parse error plus one rule error counts 2 errors",
+      show(r),
+    );
+    check(/^data\/broken\.mjs:\d+:\d+ error parse-error /m.test(r.log), "8b lint.log lists the parse error once", show(r));
+  }
+
+  // 9 a changed file whose name starts with "-" is a file, not an option, to both tools.
+  {
+    const dash = fixture((dir) => {
+      write(dir, "-lead.ts", "debugger;\n");
+      write(dir, "-ugly.ts", "export const   dashUgly =  [1,2,\n3] ;\n");
+      return ["-lead.ts", "-ugly.ts"];
+    });
+    const r = report(dash);
+    check(
+      r.lines.join("\n") === "lint: 1 errors, 0 warnings; format: 1 files differ",
+      "9a files named -lead.ts and -ugly.ts are linted and format-checked",
+      show(r),
+    );
+    check(/^differs: -ugly\.ts$/m.test(r.log) && !/unknown option/i.test(r.log), "9b lint.log lists -ugly.ts and no option warning", show(r));
+  }
+
+  // 10 an uncommitted edit to a file that was already tracked at the base is in scope.
+  {
+    const edited = fixture((dir) => {
+      write(dir, "src/clean-old.ts", 'export const cleanOld = "kept";\ndebugger;\n');
+      write(dir, "src/clean-new.ts", 'export const cleanNew = "fine";\n');
+      return ["src/clean-new.ts"];
+    });
+    const r = report(edited);
+    check(
+      r.lines.join("\n") === "lint: 1 errors, 0 warnings; format: 0 files differ",
+      "10a an uncommitted debugger in a base file counts 1 error",
+      show(r),
+    );
+    check(/^src\/clean-old\.ts:2:1 error no-debugger /m.test(r.log), "10b lint.log names the edited base file", show(r));
+  }
+
+  // 11 more than 80 changed files are split across tool calls and every call is counted.
+  {
+    const names = Array.from({ length: 81 }, (_, i) => `src/many/f${String(i).padStart(2, "0")}.ts`);
+    const many = fixture((dir) => {
+      for (const name of names) write(dir, name, "debugger;\n");
+      write(dir, names[80], "debugger;\nexport const   last =  1 ;\n");
+      return names;
+    });
+    const r = report(many);
+    check(
+      r.lines.join("\n") === "lint: 81 errors, 0 warnings; format: 1 files differ",
+      "11a 81 changed files count 81 errors and the one differing file in the second chunk",
+      show(r),
+    );
+    check(/^differs: src\/many\/f80\.ts$/m.test(r.log), "11b lint.log lists the 81st file as differing", show(r));
+  }
 } catch (error) {
   check(false, `fixture setup: ${(error as Error).message}`);
 } finally {

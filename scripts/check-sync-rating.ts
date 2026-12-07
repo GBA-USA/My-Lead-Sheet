@@ -318,6 +318,17 @@ await check("4a. pings between two phones become the clock spread and a p99", ()
   is.equal(run.p99Ms, 5);
 });
 
+await check("3i. one rule decides whether a probe or a route's pings try again: time left, or every try answered and short of the count", () => {
+  const { triesAgain } = needHistory();
+  is.equal(typeof triesAgain, "function", "sync-history.ts exports triesAgain, the one rule both Test now and Test with a bandmate use");
+  is.equal(triesAgain(true, 0, 1, 3), true, "time left: try again even after a failed try");
+  is.equal(triesAgain(false, 0, 0, 3), true, "time up with nothing tried yet: try");
+  is.equal(triesAgain(false, 2, 2, 3), true, "time up, every try answered, short of the count: go on");
+  is.equal(triesAgain(false, 2, 3, 3), false, "time up after a failed try: stop, short or not");
+  is.equal(triesAgain(false, 0, 1, 8), false, "time up after one lost pong: stop");
+  is.equal(triesAgain(false, 3, 3, 3), false, "time up with the count reached: stop");
+});
+
 await check("3b. the test seams read only stun urls, a test length and a timeout from the address", () => {
   const h = needHistory();
   is.deepEqual(h.testOverrides("?stun=stun:127.0.0.1:3478&syncTestMs=1500&syncTimeoutMs=2000"), { stun: ["stun:127.0.0.1:3478"], testMs: 1500, timeoutMs: 2000 });
@@ -368,12 +379,15 @@ const lanAddress = Object.values(networkInterfaces())
  */
 const slow = { stunMs: 0, healthMs: 0, socketMs: 0 };
 
+/** A dead Worker (every /api/health a 503) and a STUN server that never answers, for the cases where every try fails. */
+const fail = { health: false, stun: false };
+
 /** A STUN binding responder (RFC 5389): answers each request with the sender's address, as a free public STUN server does. */
 async function startStun() {
   const socket = createSocket("udp4");
   const stats = { answered: 0 };
   socket.on("message", (message, from) => {
-    if (message.length < 20 || message.readUInt16BE(0) !== 0x0001 || from.family !== "IPv4") return;
+    if (fail.stun || message.length < 20 || message.readUInt16BE(0) !== 0x0001 || from.family !== "IPv4") return;
     const attribute = Buffer.alloc(12);
     attribute.writeUInt16BE(0x0020, 0);
     attribute.writeUInt16BE(8, 2);
@@ -403,7 +417,9 @@ function originProxy(target: string, appOrigin: string) {
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const headers = Object.fromEntries(Object.entries(request.headers).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[0] !== "host"));
     if (headers.origin) headers.origin = appOrigin;
-    if (slow.healthMs && new URL(request.url ?? "/", target).pathname === "/api/health") await sleep(slow.healthMs);
+    const health = new URL(request.url ?? "/", target).pathname === "/api/health";
+    if (fail.health && health) return void response.writeHead(503).end();
+    if (slow.healthMs && health) await sleep(slow.healthMs);
     const reply = await fetch(new URL(request.url ?? "/", target), { method: request.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined, redirect: "manual" });
     const location = reply.headers.get("location");
     response.writeHead(reply.status, { "content-type": reply.headers.get("content-type") ?? "application/json", "set-cookie": reply.headers.getSetCookie(), ...(location ? { location } : {}) });
@@ -690,6 +706,46 @@ try {
     is.ok(RATED.includes(after.internet.word), `Over the internet is rated (${after.internet.word})`);
   });
 
+  // A probe that goes on past its length while it is short of 3 round trips must stop at its first failed try, or a
+  // phone online to a dead server or a silent STUN server tests for good. 6 s is the 0.5 s length plus one 2 s STUN wait
+  // with room to spare; a probe that never stops reaches the 20 s wait instead.
+  const testNowFailing = async (set: () => void) => {
+    await goSettings(phoneB, { syncTestMs: "500" });
+    await openConnection(phoneB);
+    const before = { rows: await rows(phoneB), saved: await store(phoneB) };
+    set();
+    try {
+      await phoneB.app.click("Test now");
+      const started = Date.now();
+      await phoneB.app.until(`/^(Tested|Can't test now)/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 20_000);
+      const ms = Date.now() - started;
+      return { ms, before, status: await status(phoneB, "test-status"), rows: await rows(phoneB), saved: (await store(phoneB)) ?? [] };
+    } finally {
+      fail.health = fail.stun = false;
+    }
+  };
+
+  await check("3g. Test now on a phone that is online while every /api/health fails says Can't test now within 6 s", async () => {
+    const after = await testNowFailing(() => (fail.health = true));
+    is.ok(after.ms < 6000, `Test now ended ${after.ms} ms after the tap, want under 6000`);
+    is.match(after.status, /^Can't test now/);
+    is.deepEqual(after.rows, after.before.rows, "rows unchanged");
+    is.deepEqual(after.saved, after.before.saved ?? [], "nothing saved");
+  });
+
+  await check("3h. Test now with a STUN server that never answers saves the internet row as a failed try within 6 s", async () => {
+    try {
+      const after = await testNowFailing(() => (fail.stun = true));
+      is.ok(after.ms < 6000, `Test now ended ${after.ms} ms after the tap, want under 6000`);
+      is.match(after.status, /^Tested/);
+      is.ok(RATED.includes(after.rows.find((row) => row.name === "Server")!.word), "the server row is still rated");
+      const internet = after.saved.find(([key]) => key === `internet/${local(Date.now())}`)?.[1];
+      is.deepEqual(internet && [internet.tries, internet.source], [[false], "test-now"], `the internet row is one failed try (${js(internet)})`);
+    } finally {
+      await clearHistory(phoneB);
+    }
+  });
+
   // ---------------------------------------------------------------------------------------- 4. two phones
   const bandmateDialog = `document.querySelector("[role=dialog][aria-label='Test with a bandmate']")`;
   const openBandmate = async (phone: Phone) => {
@@ -809,6 +865,34 @@ try {
       await closeBandmate(phone);
       const row = await rowOf(phone, "Server");
       is.ok(RATED.includes(row.word), `${phone.name}: Server is rated when each of its pings takes over 0.5 s (${row.word})`);
+    }
+  });
+
+  await check("4i. a server route whose pongs are all lost ends on its share and is saved as a failed try", async () => {
+    // Phone A drops every pong it sends through the room while its link stays open, so each server ping phone B sends
+    // waits out its 5 s. A missed pong ends the route once its 1.5 s share is up: one ping, about 5 s. A route that went
+    // on to 8 pings would take about 40 s.
+    await clearHistory(phoneA);
+    await clearHistory(phoneB);
+    await goSettings(phoneA);
+    await openConnection(phoneA);
+    await phoneA.site.evaluate(`(() => { const send = WebSocket.prototype.send; WebSocket.prototype.send = function (data) { if (typeof data === "string" && data.includes('"k":"pong"')) return; return send.call(this, data); }; })()`);
+    const link = await showCode(phoneA);
+    await goSettings(phoneB);
+    await openConnection(phoneB);
+    await scanLink(phoneB, link);
+    await phoneB.app.until(`/Testing the server/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, "phone B to test the server", 30_000);
+    const started = Date.now();
+    await phoneB.app.until(`/^(Done|Your bandmate)/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, "phone B to finish", 60_000);
+    const ms = Date.now() - started;
+    is.ok(ms < 12_000, `the server route ended ${ms} ms after it began, want under 12000`);
+    await phoneA.app.until(`/^(Done|Your bandmate)/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, "phone A to finish", 20_000);
+    for (const phone of [phoneA, phoneB]) {
+      is.match(await bandmateStatus(phone), /^Done/, `${phone.name} reaches Done on the routes that answered`);
+      await closeBandmate(phone);
+      is.ok(!RATED.includes((await rowOf(phone, "Server")).word), `${phone.name}: Server is not rated`);
+      const server = ((await store(phone)) ?? []).find(([key]) => key === `server/${local(Date.now())}`)?.[1];
+      is.deepEqual(server && [server.tries, server.source], [[false], "bandmate"], `${phone.name}: the server row is one failed try (${js(server)})`);
     }
   });
 } catch (error) {

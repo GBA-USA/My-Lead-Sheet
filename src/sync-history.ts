@@ -177,18 +177,18 @@ const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const ENOUGH = 3;
 
 /**
- * Both probes run for `ms` of wall time but are judged on a count (`ENOUGH`), so a probe that has answered every try
- * goes on to that count. A slow first request (the first `/api/health` on a cold connection) or a busy phone whose
- * timers run late used to run out of time first: a working server read Can't test now, a working internet path was
- * kept as a failed try. A failed try still ends the probe when its time is up.
+ * Whether a probe (Test now's server and internet probes, a bandmate route's pings) tries again. Each runs for a length
+ * of wall time but is judged on a count, so a probe that has answered every try goes on to `enough`. A slow first
+ * request or a busy phone whose timers run late used to run out of time first, and a working route read as failed.
+ * A failed try ends the probe when its time is up, or a dead server or a lost pong keeps it trying for good.
  */
-const short = (rtts: readonly number[], failed: number) => rtts.length < ENOUGH && failed === 0;
+export const triesAgain = (timeLeft: boolean, answered: number, tried: number, enough: number) => timeLeft || (answered === tried && answered < enough);
 
 /** Round trips to this site's own Worker, one after another, for `ms`. A failed request counts as a failure, not as a slow one. */
 async function probeServer(ms: number, signal: AbortSignal): Promise<{ rtts: number[]; failed: number }> {
   const rtts: number[] = [];
   let failed = 0;
-  for (const end = performance.now() + ms; (performance.now() < end || short(rtts, failed)) && !signal.aborted; await pause(100)) {
+  for (const end = performance.now() + ms; triesAgain(performance.now() < end, rtts.length, rtts.length + failed, ENOUGH) && !signal.aborted; await pause(100)) {
     const start = performance.now();
     const asked = new AbortController();
     const giveUp = setTimeout(() => asked.abort(), 3000);
@@ -234,7 +234,7 @@ function stunRoundTrip(urls: readonly string[], timeoutMs: number): Promise<numb
 async function probeInternet(urls: readonly string[], ms: number, signal: AbortSignal): Promise<{ rtts: number[]; failed: number }> {
   const rtts: number[] = [];
   let failed = 0;
-  for (const end = performance.now() + ms; (performance.now() < end || short(rtts, failed)) && !signal.aborted; await pause(150)) {
+  for (const end = performance.now() + ms; triesAgain(performance.now() < end, rtts.length, rtts.length + failed, ENOUGH) && !signal.aborted; await pause(150)) {
     const rtt = await stunRoundTrip(urls, 2000);
     if (rtt === null) failed += 1;
     else rtts.push(rtt);

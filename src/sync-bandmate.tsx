@@ -11,7 +11,7 @@ import { asWire, localNow, type WiredLink } from "./links/wire";
 import { qrSvg } from "./qr-svg";
 import { ApiError, api, type SignedIn } from "./sign-in-methods";
 import { syncHistoryStore } from "./phone-db";
-import { measureFromPings, saveRun, type Run } from "./sync-history";
+import { measureFromPings, saveRun, triesAgain, type Run } from "./sync-history";
 
 /** What the two phones agree to: free public STUN (no TURN anywhere), how long the whole test runs, and how long to wait for an answer. */
 export type BandmateConfig = { stun: readonly string[]; testMs: number; timeoutMs: number };
@@ -151,17 +151,11 @@ const openWithin = (link: WiredLink, ms: number) =>
     });
   });
 
-/**
- * Pings for the route's share of the test, and a route that has answered every ping goes on to the `ENOUGH_PINGS` a
- * spread needs. The share is wall time but the route is judged on a count, so a phone whose timers run late (a slow or
- * busy phone) used to run out of time first: a route that answered every ping was kept as a failed try and read
- * Not tried yet after Done. A missed pong, a closed link or a stopped test still ends the share when its time is up.
- */
+/** Pings for the route's share of the test, going on to the `ENOUGH_PINGS` a spread needs while every ping is answered. */
 async function pingFor(link: WiredLink, ms: number, signal: AbortSignal): Promise<Ping[]> {
   const pings: Ping[] = [];
   let sent = 0;
-  const short = () => sent < ENOUGH_PINGS && pings.length === sent;
-  for (const end = performance.now() + ms; (performance.now() < end || short()) && !signal.aborted && link.state === "open"; await pause(100)) {
+  for (const end = performance.now() + ms; triesAgain(performance.now() < end, pings.length, sent, ENOUGH_PINGS) && !signal.aborted && link.state === "open"; await pause(100)) {
     sent += 1;
     await link.ping().then((ping) => pings.push(ping), () => {});
   }

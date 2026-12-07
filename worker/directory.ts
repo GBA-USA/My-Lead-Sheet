@@ -11,7 +11,7 @@ import { createGuestIndex, GUEST_ROUTES } from "./room-guest";
 import { LIBRARY_ROUTES } from "./room-library";
 import { BAND_ROUTES, createBandIndex } from "./room-members";
 import { NOTE_ROUTES } from "./room-notes";
-import { accountScope, dayKey, decide, GLOBAL_SCOPE, minuteBucket, oldestKeptDay, type TrafficKind } from "./usage-limits";
+import { accountScope, capsFor, dayKey, decide, GLOBAL_SCOPE, minuteBucket, oldestKeptDay, type TrafficKind } from "./usage-limits";
 
 const ROUTES = { ...ACCOUNT_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES };
 
@@ -55,7 +55,7 @@ export class Directory extends DurableObject<Env> {
     const bucket = minuteBucket(now);
     sql.exec(`DELETE FROM usage_minute WHERE bucket < ?`, bucket - 1);
     const counts = { account: countOf(sql, bucket, kind, accountScope(userId)), global: countOf(sql, bucket, kind, GLOBAL_SCOPE) };
-    const decision = decide(kind, counts, now);
+    const decision = decide(kind, counts, now, capsFor(this.env));
     if (!decision.admit) {
       addDay(sql, now, { busy: 1 });
       return { status: "busy", retryAfter: decision.retryAfter };
@@ -77,7 +77,7 @@ export class Directory extends DurableObject<Env> {
     }
     const bucket = minuteBucket(now);
     const counts = { account: countOf(sql, bucket, "connect", accountScope(userId)), global: countOf(sql, bucket, "connect", GLOBAL_SCOPE) };
-    const decision = decide("connect", counts, now);
+    const decision = decide("connect", counts, now, capsFor(this.env));
     if (!decision.admit) {
       addDay(sql, now, { busy: 1 });
       return { status: "busy", retryAfter: decision.retryAfter };

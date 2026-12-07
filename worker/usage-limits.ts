@@ -18,10 +18,23 @@ export interface WindowCounts {
 
 export type Admit = { admit: true } | { admit: false; retryAfter: number };
 
-const CAPS: Record<TrafficKind, { account: number; global: number }> = {
+export type Caps = Readonly<Record<TrafficKind, { account: number; global: number }>>;
+
+const CAPS: Caps = {
   connect: { account: ACCOUNT_CONNECTS, global: GLOBAL_CONNECTS },
   backup: { account: ACCOUNT_BACKUPS, global: GLOBAL_BACKUPS },
 };
+
+/**
+ * The caps this Worker runs with. `ACCOUNT_BACKUPS_PER_MINUTE`, a whole number above zero, replaces one account's
+ * backup cap: a check that plays many minutes of two phones on one account in seconds sets it. Anything else keeps
+ * the defaults.
+ */
+export function capsFor(env: { ACCOUNT_BACKUPS_PER_MINUTE?: string }): Caps {
+  const accountBackups = Number(env.ACCOUNT_BACKUPS_PER_MINUTE);
+  if (!Number.isInteger(accountBackups) || accountBackups <= 0) return CAPS;
+  return { ...CAPS, backup: { ...CAPS.backup, account: accountBackups } };
+}
 
 export const GLOBAL_SCOPE = "g";
 
@@ -39,8 +52,8 @@ export function oldestKeptDay(now: number): string {
 }
 
 /** Admit one connect or backup sync, or refuse for the rest of this minute. */
-export function decide(kind: TrafficKind, counts: WindowCounts, now: number): Admit {
-  const cap = CAPS[kind];
+export function decide(kind: TrafficKind, counts: WindowCounts, now: number, caps: Caps = CAPS): Admit {
+  const cap = caps[kind];
   if (counts.account >= cap.account || counts.global >= cap.global) {
     const retryAfter = Math.max(1, Math.ceil((minuteBucket(now) * MINUTE_MS + MINUTE_MS - now) / 1000));
     return { admit: false, retryAfter };

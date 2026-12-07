@@ -370,7 +370,10 @@ const BROWSER_CASES = [
   "B47 a short tap or click moves nothing",
   "B48 arrow keys on the handle move the song both ways and keep it",
   "B49 setlist running total stays visible and honest",
+  "B50 the Worker turned no backup sync or room socket away as busy",
 ] as const;
+
+const ADMIN_TOKEN = "check-setlist-builder-usage";
 
 let apiBase = "";
 let site: Site | null = null;
@@ -379,7 +382,7 @@ let worker: Awaited<ReturnType<typeof startApi>>["worker"] | null = null;
 try {
   site = await openSite(root, "check-setlist-builder", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const started = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const started = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ADMIN_TOKEN, ACCOUNT_BACKUPS_PER_MINUTE: "1000" });
   worker = started.worker;
   apiBase = started.base;
 } catch (error) {
@@ -3135,6 +3138,20 @@ try {
     server.close();
     rmSync(scratch, { recursive: true, force: true });
   }
+
+  // ---------------------------------------------------------------------------------------------- B50 the Worker turned nothing away as busy
+  await check("B50 the Worker turned no backup sync or room socket away as busy", async () => {
+    const reply = await fetch(new URL("/api/admin/usage", apiBase), { headers: { Authorization: `Bearer ${ADMIN_TOKEN}` } });
+    assert.equal(reply.status, 200, "the usage route answers");
+    const { days } = (await reply.json()) as { days: { connects: number; backups: number; busy: number }[] };
+    const total = (field: "connects" | "backups" | "busy") => days.reduce((sum, day) => sum + day[field], 0);
+    assert.ok(total("backups") > 0, "the cases above synced through the Worker");
+    assert.equal(
+      total("busy"),
+      0,
+      `the relay cap refused ${total("busy")} requests (admitted ${total("backups")} backup syncs, ${total("connects")} sockets): these cases run many minutes of two phones on one account in seconds, so the Worker needs ACCOUNT_BACKUPS_PER_MINUTE raised for them`,
+    );
+  });
 } finally {
   await site.close();
   await worker.dispose();

@@ -283,6 +283,22 @@ try {
     );
     check(/^differs: src\/many\/f80\.ts$/m.test(r.log), "11b lint.log lists the 81st file as differing", show(r));
   }
+
+  // 12 the commit under test is already the base tip (Deep verify on a push to mls-int, or a dispatch with no sha):
+  // the report covers what that commit added, never a vacuous clean zero.
+  {
+    const pushed = fixture(failing);
+    const before = git(pushed, "rev-parse", "HEAD~1").trim();
+    git(pushed, "update-ref", "refs/remotes/origin/mls-int-20261113", "HEAD");
+    const want = "lint: 2 errors, 1 warnings; format: 1 files differ";
+    const viaBefore = report(pushed, { LINT_BASE: before });
+    check(viaBefore.lines.join("\n") === want, "12a LINT_BASE=<push before sha> counts the pushed errors", show(viaBefore));
+    const noBefore = report(pushed);
+    check(noBefore.lines.join("\n") === want, "12b with no LINT_BASE and HEAD == base tip, the report diffs against HEAD^1, not a clean zero", show(noBefore));
+    check(/HEAD\^1/.test(noBefore.log), "12c lint.log says the base fell back to HEAD^1", show(noBefore));
+    const createdBranch = report(pushed, { LINT_BASE: "0000000000000000000000000000000000000000" });
+    check(createdBranch.lines.join("\n") === want, "12d an all-zero LINT_BASE (push that created the branch) uses the default base, not a tool error", show(createdBranch));
+  }
 } catch (error) {
   check(false, `fixture setup: ${(error as Error).message}`);
 } finally {

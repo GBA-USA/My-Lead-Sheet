@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const base = process.env.LINT_BASE || "origin/mls-int-20261113";
+// GitHub sends an all-zero `before` sha for a push that created the branch; that names no commit.
+const base = process.env.LINT_BASE && !/^0+$/.test(process.env.LINT_BASE) ? process.env.LINT_BASE : "origin/mls-int-20261113";
 const all = process.argv.includes("--all");
 const logDir = resolve(root, process.env.VERIFY_LOG_DIR || ".verify-logs");
 const ESLINT = join(root, "node_modules", "eslint", "bin", "eslint.js");
@@ -40,8 +41,16 @@ function gitList(args) {
 function changedFiles() {
   const r = run("git", ["merge-base", "HEAD", base]);
   if (r.status !== 0) throw new ToolError(`no merge base between HEAD and ${base} (fetch it; CI needs fetch-depth: 0): ${r.err.trim()}`);
-  const mergeBase = r.out.trim();
+  let mergeBase = r.out.trim();
   note(`base: ${base} (merge base ${mergeBase})`);
+  // HEAD already in the base (Deep verify on a push to it, or a dispatch of its head) would diff to nothing, so report
+  // what HEAD itself added.
+  if (mergeBase === run("git", ["rev-parse", "HEAD"]).out.trim()) {
+    const parent = run("git", ["rev-parse", "--verify", "-q", "HEAD^1"]);
+    if (parent.status !== 0) throw new ToolError(`HEAD is ${base} and has no parent to diff against`);
+    mergeBase = parent.out.trim();
+    note(`HEAD is already in ${base}, so the base is HEAD^1 (${mergeBase})`);
+  }
   // Committed and uncommitted changes against the merge base, plus new untracked files. Deleted files drop out.
   const tracked = gitList(["-c", "core.quotepath=off", "diff", "--name-only", "-z", "--diff-filter=ACMRT", mergeBase, "--"]);
   const untracked = gitList(["-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard", "-z"]);

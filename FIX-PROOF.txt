@@ -1,3 +1,8 @@
+CHECK=check:lint-watch
+CLASS=other
+WHY=scripts/lint-report.mjs now owns the base choice and never diffs HEAD against itself: HEAD already in the base falls back to HEAD^1, an all-zero push before is ignored, and the push step passes github.event.before; check:lint-watch 12b-12d and check:ci-deep 7 were red at 5971aae and are green here.
+
+# Earlier FIX-PROOF content (PR #165 rounds and older, kept for the record)
 CHECK=none
 CLASS=paperwork
 WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md as bullets for the CoS because two rounds called cooks\EDGE-CASES.md out of reach, but a tests-first fix round may write it (cooks\pathjail-lib.ps1:129). This round appended EC-65 to EC-68 to cooks\EDGE-CASES.md itself. The file is outside the repo, so no in-repo check can see it. Proof is cooks\reports\pr165-edge-rows.sh: exit 1 before the rows (tool-logs 20261203-091701-843242-edge-rows-before.log, all 4 rows missing) and exit 0 after (20261203-091746-843298-edge-rows-after.log). No src or scripts file changed.

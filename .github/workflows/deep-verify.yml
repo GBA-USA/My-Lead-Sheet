@@ -67,6 +67,7 @@ jobs:
         timeout-minutes: 5
         env:
           VERIFY_LOG_DIR: lint-logs
+          LINT_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           npm run --silent lint:report | tee -a "$GITHUB_STEP_SUMMARY"
           echo "::group::lint.log"; cat lint-logs/lint.log || true; echo "::endgroup::"

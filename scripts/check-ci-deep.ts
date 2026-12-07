@@ -379,6 +379,14 @@ check("6 the build job runs the watch-only lint report once and it can never fai
   return p;
 });
 
+check("7 on push the lint step diffs against the pushed range (github.event.before), not the branch it is already on", () => {
+  const step = steps(job("build")).find((s) => /\blint:report\b/.test(text(s.run)));
+  if (!step) return ["no lint:report step in build"];
+  const lintBase = text(asMap(step.env).LINT_BASE).replace(/\s+/g, " ").trim();
+  const want = "${{ github.event_name == 'push' && github.event.before || '' }}";
+  return lintBase === want ? [] : [`the lint step's env LINT_BASE is "${lintBase}", want ${want}`];
+});
+
 if (failures > 0) {
   console.log(`${failures} failed`);
   process.exit(1);

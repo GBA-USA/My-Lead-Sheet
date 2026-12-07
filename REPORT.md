@@ -1,3 +1,95 @@
+# REPORT: PR #178 fix round (mls-lint-watch), fix at the commit holding this section, on top of 5971aae
+
+Goal: Deep verify's lint step reports real ESLint and Prettier drift on every trigger, not a false clean zero on a push,
+and the REPORT evidence rows the verify could not find are here.
+
+## Exact failing items
+
+- [x] P2 CLASS=other, Deep verify on push always reports "0 errors, 0 warnings; 0 files differ". **FIXED** in this commit.
+  - `.github/workflows/deep-verify.yml`: the lint step's env gains
+    `LINT_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}`, so a push diffs the pushed range.
+  - `scripts/lint-report.mjs`: when the merge base is HEAD itself (a dispatch of the branch head, or any run where HEAD
+    is already in the base), the base becomes HEAD^1 and lint.log says so. An all-zero LINT_BASE (GitHub's `before`
+    on a push that created the branch) is ignored and the default base is used.
+  - Proof, tests first. New cases written before the fix and run on unfixed 5971aae:
+    `q: [before-lint-watch] exit=1` with `FAIL 12b`, `FAIL 12c`, `FAIL 12d` (12a passed; it guards the CI override);
+    `q: [before-ci-deep] exit=1` with `FAIL 7 ... the lint step's env LINT_BASE is ""`.
+    After the fix: `q: [after-lint-watch] exit=0`, all 38 cases ok; `q: [after-ci-deep]` case 7 ok;
+    `q: [after-build] exit=0`. Logs: runs\My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix_20261207-010612\tool-logs\
+    20261207-010737-162895-before-lint-watch.log, 20261207-010922-163266-before-ci-deep.log,
+    20261207-010942-163309-after-lint-watch.log, 20261207-011139-163680-after-ci-deep.log, 20261207-011143-163722-after-build.log.
+  - The reviewer's repro: `LINT_BASE=5971aae npm run --silent lint:report` printed `format: 0 files differ` before and now
+    prints `lint: 0 errors, 0 warnings; format: 2 files differ`, with lint.log line `HEAD is already in 5971aae, so the base is HEAD^1 (b44e645...)`.
+  - check:ci-deep exits 1 here on case 5 only (pages.yml hash). PRE-EXISTING and Windows-only (CRLF checkout):
+    `git show HEAD:.github/workflows/pages.yml | sha256sum` = 1bb8e787..., the expected base hash. Not touched.
+- [x] P2 CLASS=paperwork, evidence rows that live in REPORT are UNPROVEN. **FIXED**: the rows below, also copied to
+  cooks\reports\REPORT-mls-lint-watch.md where the verify looked, plus edge-case row EC-85 in cooks\EDGE-CASES.md.
+
+## Evidence rows
+
+### Baseline count at 31bd92f, top 10 rules (measured)
+Scratch worktree at 31bd92f under %TEMP% with this PR's eslint.config.js, .prettierrc.json, .prettierignore and
+scripts/lint-report.mjs copied in, node_modules joined, `node scripts/lint-report.mjs --all` (52.2 s, Windows):
+`lint: 456 errors, 132 warnings; format: 291 files differ`. The four copied files are in the --all scope. The worktree was removed afterwards.
+
+| # | Rule | Count |
+|---|------|-------|
+| 1 | @typescript-eslint/no-unused-vars | 136 |
+| 2 | @typescript-eslint/no-explicit-any | 112 |
+| 3 | react-hooks/refs | 98 |
+| 4 | react-refresh/only-export-components | 79 |
+| 5 | react-hooks/exhaustive-deps | 53 |
+| 6 | react-hooks/set-state-in-effect | 38 |
+| 7 | no-useless-assignment | 16 |
+| 8 | react-hooks/purity | 14 |
+| 9 | react-hooks/immutability | 10 |
+| 10 | no-empty | 8 |
+
+### Measured cost (GitHub API, `gh run view --json jobs`)
+- Lint step: 05:06:41Z to 05:06:42Z, about 1 s, run 47753815667 (pull_request at 5971aae, 10 changed files). Second-resolution timestamps, so "1 s" means 0 to 2 s.
+- Build job before the PR: 27 s (run 47672985950, push 31bd92f) and 25 s (run 47667895932, push cf5c143).
+- Build job after the PR: 26 s (run 47753815667). Within the 25 to 27 s spread of the two before runs, so no cost can be
+  measured at n=1. The step's cost grows with the diff. With this fix a push lints the merged range, so a large merge costs
+  more. The whole-repo --all run above took 52 s on Windows, under the step's 5-minute timeout.
+- Local: the report on this branch ran in 3.1 s (the verify's measurement).
+
+### The mutation that turns each case red
+Mutants run by the PR #178 verify, one at a time on the live tree (its table, kept):
+M1 lint-report exits 1 -> 1a, 3a, 4b, 6a, 6c, 6d. M2 lint row also on named-check runs -> 4f. M3 VERIFY_LINT off switch
+removed -> 5a, 5b. M4 verify.sh exits 1 when lint:report fails -> 7a, 7b. M5 parse errors counted twice -> 8a.
+M6 only the last 80-file chunk counted -> 11a. M7 CI step continue-on-error: false -> ci-deep 6. M8 CI step stops writing
+to $GITHUB_STEP_SUMMARY -> ci-deep 6.
+This round's cases, where the mutant is the unfixed code at 5971aae (run above):
+M9 no HEAD^1 fallback when HEAD is in the base -> 12b, 12c. M10 all-zero LINT_BASE used as a ref -> 12d (`lint: tool error`,
+`Not a valid commit name 0000...`). M11 no LINT_BASE env on the CI step -> ci-deep 7.
+
+## Make this bug impossible
+Structure: one function (`changedFiles` in scripts/lint-report.mjs) decides the base. It can no longer produce the empty
+"HEAD vs HEAD" diff whatever the caller passes, so a future trigger or caller that lands on the base tip still gets a real
+report. Check: check:lint-watch 12a-12d and check:ci-deep 7, red at 5971aae, green here. FIX-PROOF.txt holds the three lines.
+
+## Cook lessons
+- weakened-check: `git diff 5971aae -- scripts/check-lint-watch.ts scripts/check-ci-deep.ts` is add-only (case 12, case 7).
+  No existing case changed.
+- paperwork: EC-85 is in cooks\EDGE-CASES.md. The evidence rows are in this file and in cooks\reports\REPORT-mls-lint-watch.md.
+- cap-after-build: code, checks and paperwork go in one commit, and the tree is clean after it.
+- state-machine: the base choice has three states: HEAD ahead of base (merge base), HEAD in base (HEAD^1), base missing
+  or a bad sha (tool error, or the default base for the all-zero sha). Each state has a case (1-11, 12b, 6d and 12d).
+
+## Not done, and why
+- Only `npm run build`, `check:lint-watch` and `check:ci-deep` were run, as the brief says. No full verify.
+- A force push to mls-int-20261113 leaves `before` unreachable, so the step prints `lint: tool error` (watch-only, exit 0).
+  Not handled, because force pushes to the integration branch do not happen.
+- A local run on a clean checkout at the int tip now reports HEAD's own change (HEAD^1), where it reported nothing before.
+  This is intended: it is the same false zero on the box.
+- P3 nits from the verify (lint.log after a timeout, Prettier drift in this PR's own files, bash -e vs pipefail) were not
+  asked for and are not touched.
+
+HANDOFF: PR #178 fix round. Branch cook/mls-lint-watch, detached worktree wt-fix-pr178. The fix is one commit on 5971aae.
+Not pushed. Next is the merge gate's full verify.
+
+---
+
 # REPORT: PR #165 paperwork deep fix (headless-driver)
 
 ## HANDOFF

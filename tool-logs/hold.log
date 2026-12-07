@@ -1,0 +1,3 @@
+(node:2605) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   held handle refused day 29, free day 31

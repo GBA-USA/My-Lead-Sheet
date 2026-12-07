@@ -1,0 +1,1 @@
+UNPROVEN self-room backup rows gone (cook/relay-spend-cap is not on origin, so this branch does not edit worker/room.ts and cannot clear backup_items)

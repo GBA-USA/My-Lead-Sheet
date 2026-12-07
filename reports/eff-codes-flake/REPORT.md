@@ -7,7 +7,49 @@ DONE MEANS: 20 consecutive local passes of npm run check:codes, and every assert
 SOURCE: eff-ci-shards-retry run My-Lead-Sheet_eff-ci-shards-retry_20261207-151033.
 NEEDS TERRY: none
 Context budget: 200K
-EDGE-CASES: EC-77 is ready to paste after EC-76 in cooks/EDGE-CASES.md, from reports/eff-codes-flake/EDGE-CASES-row.md (the PATH JAIL blocks this round from writing that file). Self-check fix pass 1 added only paperwork.
+EDGE-CASES: EC-77 was pasted by CoS (line 83 of cooks/EDGE-CASES.md). EC-78, from the PR #186 fix round (CI Deep verify 47940723840 at 72e8e74), is ready to paste after EC-77 from reports/eff-codes-flake/EDGE-CASES-row.md. The PATH JAIL blocks this round from writing cooks/EDGE-CASES.md.
+
+## Fix round: PR #186 CI Deep verify 47940723840 at 72e8e74 (check:privacy, check:setlist-builder, check:song-text-size)
+
+Goal: turn the three red checks green on cook/eff-codes-flake. Make the smallest change that removes the cause, and add a check case that names that cause.
+
+Code commit `7893e23` ("worker: let a check raise one account's backup cap; describe the spend-cap tables"). Paperwork is in the commit after it. Nothing was pushed or merged.
+
+### Exact failing items
+
+- [x] Failing checks: check:privacy, check:setlist-builder, check:song-text-size. FIXED in `7893e23`.
+  - check:privacy. Before: exit 1 with the 3 CI FAIL lines (`stored key "usage_minute" / "usage_day" / "relay_switch" is described in src/data-kinds.ts`), log `20261207-183836-1743705-before-privacy.log`. After: `check:privacy passed: 62 stored keys described`, log `20261207-184645-1743871-after-privacy.log`.
+  - check:setlist-builder. Before: exit 1 on B29 "falsy value" and on B30 "timed out waiting for Phone A backup finishes", the same as CI, log `20261207-183854-1743737-before-setlist-builder.log`. The new case B50 also fails on the 72e8e74 product: "the relay cap refused 2 requests (admitted 31 backup syncs, 0 sockets)", log `20261207-184305-1743810-before-b50-setlist-builder.log`. After: B29, B30 and B50 are ok and the run ends `all passed`, log `20261207-184657-1743901-after-setlist-builder.log`.
+  - check:song-text-size. It fails only through S10, which runs check:privacy, so the privacy "before" log above reproduces it. CI shard 1 shows it red twice. After: `ok S10 privacy line` and `check:song-text-size passed`, log `20261207-184917-1743930-after-song-text-size.log`. I did not run it locally against the untouched product.
+  - `npm run build` passes (`built in 2.35s`), log `20261207-184637-1743842-after-build.log`.
+  - All logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-eff-codes-flake-fix_20261207-183659\tool-logs\`. These are the only checks this round ran, as the brief asks. Browser checks ran in Edge on Windows (CHROME=msedge). CI runs Chrome on Linux.
+  - I made the code commit after the runs. Its tree equals the tested WIP commit 0814863 (`^{tree}` compared equal).
+
+### Root cause (measured)
+
+PR #186's own code did not cause any of the three failures. All three came in with the merge of origin/mls-int-20261113 at 507ea67, which carries PR #189 (2d97ee3, relay spend cap).
+- check:privacy: #189 creates usage_minute, usage_day and relay_switch in `worker/directory.ts` createUsageTables, and it added no row for them in `src/data-kinds.ts`. Int fixed this later in d1d0ab9 (#190).
+- check:setlist-builder: #189 caps backup POSTs at 30 per account per minute (`worker/usage-limits.ts` ACCOUNT_BACKUPS). Cases B12 to B30 run Phone A and Phone B on one account and make about 33 backup POSTs within one minute. Phone B's sync gets 429 busy (B29), and Phone A's backup never finishes (B30).
+
+### Fix
+
+- `src/data-kinds.ts`: three rows for the spend-cap tables. They are byte-identical to the first three rows of d1d0ab9. I left out held_handles on purpose. That table comes from #187, which is not in this tree, and `check-privacy.ts:149` fails a key that is described but never stored.
+- `worker/usage-limits.ts`: a `Caps` type and `capsFor(env)`. `ACCOUNT_BACKUPS_PER_MINUTE`, if it is a whole number above 0, replaces the backup cap for one account. Otherwise the defaults stay. `decide(kind, counts, now, caps = CAPS)` keeps its 3-argument form. `worker/directory.ts` gate() and probe() pass `capsFor(this.env)`. `worker/index.ts` Env gains the optional variable. Production sets no such variable, so production caps do not change.
+- `scripts/check-setlist-builder.ts`: startApi now passes `ADMIN_TOKEN` and `ACCOUNT_BACKUPS_PER_MINUTE: "1000"`. New case B50 reads `GET /api/admin/usage` and asserts `busy === 0`. Its failure message names the variable to raise. Assertions B1 to B49 are unchanged. No case is removed, skipped, loosened or re-timed (lesson:weakened-check). The check's Worker gets a higher cap because these cases compress many minutes of two-phone use into seconds. The real cap is unchanged.
+
+### Make this bug impossible
+
+FIX-PROOF: `CHECK=check:setlist-builder`, `CLASS=other`. B50 turns a busy refusal into a named failure. Before the fix it showed up as a falsy value in B29 and a timeout in B30. B50 fails at the 72e8e74 product and passes at `7893e23`. A missing data-kinds row is already caught by check:privacy, which is how CI found it.
+
+### Merge seam
+
+`git merge-tree` of this fix against origin/mls-int-20261113 (3692459) conflicts only in `src/data-kinds.ts`, because both sides append to the end of DATA_KINDS. Int's file equals ours plus the held_handles row (checked with diff), so the fix is to take int's side of `src/data-kinds.ts`. Every other file merges clean. I did not merge int. The brief says not to merge, and int would also bring in #187 (account delete) and more checks.
+
+### Notes
+
+- check:usage-limits (#189's own check) is not registered in package.json, so CI never runs it. Fixing that belongs to another PR. decide() keeps its default argument, so existing callers compile unchanged. Per the brief, I did not run that check.
+- No EDGE-CASES.md row could be written directly. EC-78 is ready to paste in `reports/eff-codes-flake/EDGE-CASES-row.md` (lesson:paperwork).
+- Principles. Fix Root Causes: I traced the failures to #189's cap and missing rows, not to this PR's code, and fixed them at the cap and in data-kinds instead of adding retries. Laziness Protocol: three rows and one variable, with no merge of int and no new route. Model the Domain: one `capsFor` rule feeds both gate() and probe(), instead of a separate test branch in each. Prove It Works: every claim above cites a log from the real check run.
 
 ## Self-check fix pass 1: the EDGE-CASES row for the corrective retry
 

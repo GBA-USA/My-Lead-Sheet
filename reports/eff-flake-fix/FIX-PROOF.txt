@@ -1,3 +1,3 @@
-CHECK=npm run check:sync-rating (3i pins the one rule triesAgain; 3g, 3h and 4i drive a dead /api/health, a silent STUN server and lost pongs)
-CLASS=state-machine
-WHY=Test now and the bandmate pings now share one exported rule, triesAgain, that stops a probe after its time once a try has failed, and 3i fails at 9cd13b4 (no such rule) while 3g, 3h and 4i fail on any src that drops the failed-try stop.
+CHECK=none
+CLASS=paperwork
+WHY=The only finding was the missing C:\Users\guard\cooks\EDGE-CASES.md rows, a shared file outside the repo, so no npm script can differ between 901c15e and this commit; the proof is the grep for EC-87 to EC-90, red before the edit (q edge-rows-red exit=1, 0 lines) and green after (q edge-rows-green exit=0, 4 lines).

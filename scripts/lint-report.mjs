@@ -53,7 +53,7 @@ const chunks = (files) => Array.from({ length: Math.ceil(files.length / CHUNK) }
 function eslint(files) {
   const found = [];
   for (const part of all ? [["."]] : chunks(files)) {
-    const r = run(process.execPath, [ESLINT, "--format", "json", "--no-warn-ignored", ...part]);
+    const r = run(process.execPath, [ESLINT, "--format", "json", "--no-warn-ignored", "--", ...part]);
     // ESLint exits 0 (clean) or 1 (lint errors); anything else is a crash or a bad config.
     if (r.status !== 0 && r.status !== 1) throw new ToolError(`eslint exited ${r.status}:\n${(r.err || r.out).trim()}`);
     try {
@@ -68,7 +68,7 @@ function eslint(files) {
 function prettier(files) {
   const differ = [];
   for (const part of all ? [["."]] : chunks(files)) {
-    const r = run(process.execPath, [PRETTIER, "--check", "--no-color", "--ignore-unknown", "--no-error-on-unmatched-pattern", ...part]);
+    const r = run(process.execPath, [PRETTIER, "--check", "--no-color", "--ignore-unknown", "--no-error-on-unmatched-pattern", "--", ...part]);
     // Prettier can color "[warn]" even into a pipe (FORCE_COLOR), so drop ANSI codes before reading the file names.
     const text = stripVTControlCharacters(`${r.out}${r.err}`);
     note(text.trim());
@@ -97,7 +97,7 @@ try {
   note("");
   note(`eslint: ${all ? "whole repo" : `${lintTargets.length} files`}`);
   for (const result of results) {
-    errors += result.errorCount + result.fatalErrorCount;
+    errors += result.errorCount; // already includes fatalErrorCount (parse errors)
     warnings += result.warningCount;
     const file = relative(root, result.filePath).replaceAll("\\", "/");
     for (const m of result.messages) {

@@ -112,6 +112,29 @@ try {
     const charset = '@charset "u/*8";\n@import "./slice.css";\n';
     const charsetGot = outcome(put("late/charset-comment.css", charset));
     check("text" in charsetGot && charsetGot.text === '@charset "u/*8";\n.slice-rule {}\n', `S8 charset: a "/*" inside a quoted @charset does not open a comment${"error" in charsetGot ? ` (threw: ${charsetGot.error})` : " (the @import stayed text)"}`);
+
+    // Strings that hold the letter n, a backslash or a quote inside a comment are still strings, and a quote in a
+    // comment never pairs with a quote outside it (deep fix: the string pattern once excluded the letter n).
+    put("late/tokens.css", ".tok-rule {}\n");
+    put("late/layout.css", ".lay-rule {}\n");
+    const quoteN = put("late/quote-n.css", '@import "./tokens.css";\n/* "layout" slices below */\n@import "./layout.css";\n');
+    const quoteNGot = outcome(quoteN);
+    check("text" in quoteNGot && quoteNGot.text === '.tok-rule {}\n/* "layout" slices below */\n.lay-rule {}\n', `S8 quote-n: a quoted word in a comment between two imports of names with an n reads both slices${"error" in quoteNGot ? ` (threw: ${quoteNGot.error})` : ""}`);
+    check(/\.tok-rule[\s\S]*\.lay-rule/.test(await bundled(quoteN)), "S8 bundler: esbuild keeps both slices around a quoted word in a comment");
+    const apostrophe = outcome(put("late/apostrophe.css", "@import './tokens.css';\n/* it's the layout */\n@import './layout.css';\n"));
+    check("text" in apostrophe && apostrophe.text === ".tok-rule {}\n/* it's the layout */\n.lay-rule {}\n", `S8 apostrophe: an apostrophe in a comment between two single-quoted imports reads both slices${"error" in apostrophe ? ` (threw: ${apostrophe.error})` : ""}`);
+    const charsetN = put("late/charset-n.css", '@charset "un/*8";\n@import "./slice.css";\n');
+    const charsetNGot = outcome(charsetN);
+    check("text" in charsetNGot && charsetNGot.text === '@charset "un/*8";\n.slice-rule {}\n', `S8 charset-n: a "/*" inside a quoted @charset that holds an n does not open a comment${"error" in charsetNGot ? ` (threw: ${charsetNGot.error})` : " (the @import stayed text)"}`);
+    check(/\.slice-rule/.test(await bundled(charsetN)), "S8 bundler: esbuild keeps the slice after a quoted @charset that holds an n and a /*");
+    const lateN = put("late/late-n.css", '.n::before { content: "n/*"; }\n@import "./slice.css";\n');
+    const lateNGot = outcome(lateN);
+    check("error" in lateNGot && /slice\.css/.test(lateNGot.error), `S8 late-n: a rule whose string holds an n and a "/*" before an @import throws${"text" in lateNGot ? " (it read as text)" : ""}`);
+    check(!/\.slice-rule/.test(await bundled(lateN)), "S8 bundler: esbuild drops the slice after a rule whose string holds an n and a /*");
+    const lateEscape = put("late/late-escape.css", '.q::before { content: "\\"/*\\""; }\n@import "./slice.css";\n');
+    const lateEscapeGot = outcome(lateEscape);
+    check("error" in lateEscapeGot && /slice\.css/.test(lateEscapeGot.error), `S8 late-escape: a rule whose string holds an escaped quote and a "/*" before an @import throws${"text" in lateEscapeGot ? " (it read as text)" : ""}`);
+    check(!/\.slice-rule/.test(await bundled(lateEscape)), "S8 bundler: esbuild drops the slice after a rule whose string holds an escaped quote and a /*");
   }
 
   // S9 ambiguous: an import the bundlers disagree on, or do not ship, is refused rather than read one way.
@@ -189,6 +212,83 @@ try {
       }
     }
     check(p2Bad === 0 && read > 100 && refused > 50, `S10 P2: 500 seeded random hubs, ${read} read, ${refused} refused, ${p2Bad} read differently from esbuild${p2First ? `; first ${p2First}` : ""}`);
+
+    // P3 judges refusals too. Each token carries its kind, and a model of what CSS allows says whether the hub must
+    // read (and in which slice order) or must be refused: head (@charset, @layer statements) -> imports -> body. An
+    // @import in body, a slice imported twice or an @IMPORT is illegal. Slice names, comments and rule strings hold
+    // the letter n, quotes, apostrophes, escaped quotes and "/*", so a string the helper misreads shows as a wrong verdict.
+    let seed3 = 1880;
+    const order3 = (css: string) => (css.match(/\.slice\d+/g) ?? []).join(",");
+    const rnd3 = () => (seed3 = (seed3 * 1103515245 + 12345) >>> 0) / 2 ** 32;
+    const pick3 = <T>(items: T[]): T => items[Math.floor(rnd3() * items.length)];
+    type Token = { text: string; kind: "neutral" | "layer" | "body" | "refuse" } | { text: string; kind: "import"; k: number };
+    const sliceName = (k: number) => `${["tokens", "n", "main-"][k % 3]}${k}.css`;
+    const tokens3 = (k: number): Token[] => {
+      const f = sliceName(k);
+      return [
+        { kind: "neutral", text: `/* "layout" c${k} */\n` },
+        { kind: "neutral", text: `/* it's ${k} */\n` },
+        { kind: "neutral", text: `/* \\"x\\" 'n' ${k} */\n` },
+        { kind: "neutral", text: `/*\n@import "./${f}";\n*/\n` },
+        { kind: "neutral", text: "\n" },
+        { kind: "layer", text: `@layer a${k}, b${k};\n` },
+        { kind: "body", text: `@layer x${k} { .lx${k} {} }\n` },
+        { kind: "body", text: `.n${k}::before { content: "n/*${k}"; }\n` },
+        { kind: "body", text: `.q${k}::before { content: "\\"/*\\""; }\n` },
+        { kind: "body", text: `.a${k}::after { content: 'it\\'s /*'; }\n` },
+        { kind: "import", k, text: `@import "./${f}";\n` },
+        { kind: "import", k, text: `@import url("./${f}");\n` },
+        { kind: "import", k, text: `@import url(./${f});\n` },
+        { kind: "import", k, text: `@import './${f}';\n` },
+        { kind: "refuse", text: `@IMPORT "./${f}";\n` },
+      ];
+    };
+    const model = (hub: Token[]): string | null => {
+      let state: "head" | "imports" | "body" = "head";
+      const order: number[] = [];
+      for (const token of hub) {
+        if (token.kind === "refuse") return null;
+        if (token.kind === "body" || (token.kind === "layer" && state === "imports")) state = "body";
+        if (token.kind !== "import") continue;
+        if (state === "body" || order.includes(token.k)) return null;
+        state = "imports";
+        order.push(token.k);
+      }
+      return order.map((k) => `.slice${k}`).join(",");
+    };
+    let read3 = 0;
+    let refused3 = 0;
+    let p3Bad = 0;
+    let p3First = "";
+    for (let i = 0; i < 500; i += 1) {
+      const hub: Token[] = rnd3() < 0.3 ? [{ kind: "neutral", text: pick3(['@charset "utf-8";\n', '@charset "un/*8";\n']) }] : [];
+      for (let t = 1 + Math.floor(rnd3() * 6); t > 0; t -= 1) {
+        const k = Math.floor(rnd3() * 20);
+        put(`p3/${i}/${sliceName(k)}`, `.slice${k} {}\n`);
+        hub.push(pick3(tokens3(k)));
+      }
+      const text = hub.map((token) => token.text).join("");
+      const path = put(`p3/${i}/hub.css`, text);
+      const want = model(hub);
+      const got = outcome(path);
+      const bad = (why: string) => {
+        p3Bad += 1;
+        p3First ||= `${JSON.stringify(text)} ${why}`;
+      };
+      if ("error" in got) {
+        refused3 += 1;
+        if (want !== null) bad(`model reads ${want || "no slice"}, helper refused: ${got.error}`);
+        continue;
+      }
+      read3 += 1;
+      if (want === null) {
+        bad(`model refuses, helper read ${order3(got.text) || "no slice"}`);
+        continue;
+      }
+      const shipped = order3((await esbuild.build({ entryPoints: [path], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text);
+      if (order3(got.text) !== want || shipped !== want) bad(`model ${want || "none"}, helper ${order3(got.text) || "none"}, esbuild ${shipped || "none"}`);
+    }
+    check(p3Bad === 0 && read3 > 100 && refused3 > 50, `S10 P3: 500 seeded hubs with strings, quotes and names holding n, ${read3} read, ${refused3} refused, ${p3Bad} disagree with the CSS model or esbuild${p3First ? `; first ${p3First}` : ""}`);
   }
 
   // S4 no imports: a hub with no @import reads as itself, byte for byte (today's src/styles.css).

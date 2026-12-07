@@ -28,7 +28,7 @@ requires a clean tree (`git status --porcelain -z --untracked-files=all` empty).
 - [x] P2 CLASS=paperwork, REPORT evidence rows UNPROVEN. **FIXED** in bc40ee6 (reviewer: FIXED). The rows are kept below, and
   cooks\reports\REPORT-mls-lint-watch.md is refreshed with this section.
 - [x] P2 CLASS=other, a local verify at the base tip with uncommitted edits reports the last merged PR's files too.
-  **FIXED** in the fix commit on bc40ee6 (`mls-lint-watch: at the base tip, report local edits, not the last merge`).
+  **FIXED** in the fix commit on bc40ee6 7244d0c (`mls-lint-watch: at the base tip, report local edits, not the last merge`).
   - Tests first. New case 13 (13a-13h) was written before the fix and run on bc40ee6's script:
     `q: [lint-watch-red-bc40] exit=1`, FAIL 13b, 13c, 13e, 13f, 13g (13a, 13d, 13h are controls and pass).
   - After the fix: `q: [lint-watch-green] exit=0`, all 46 cases ok, including 12a-12d and 13a-13h.
@@ -51,7 +51,9 @@ case 12 used to run is now asserted with the correct answer by 13b-13g. No other
 
 ## Mutants for the new cases
 - M12 no clean-tree gate (bc40ee6's script): 13b, 13c, 13e, 13f, 13g red (the run above).
-- M13 and M14 are below, run on the committed fix.
+- M13 gate ignores untracked files (`--untracked-files=no`), on 7244d0c: `q: [mut-M13-no-untracked] exit=1`, FAIL 13b, 13c.
+- M14 gate is `git diff --name-only --diff-filter=ACMRT HEAD` (no untracked files, no deletes), on 7244d0c:
+  `q: [mut-M14-no-deletes] exit=1`, FAIL 13b, 13c, 13g. Each mutant was restored with `git checkout -- scripts/lint-report.mjs`, and the tree was clean after.
 
 ## EDGE-CASES
 EC-86 was appended to cooks\EDGE-CASES.md (add-only, after EC-85): the dirty-tree-at-base-tip fallback, with check:lint-watch 13a-13h as the test.

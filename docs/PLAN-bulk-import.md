@@ -229,7 +229,7 @@ Three pure functions do the judging, and the sheet only draws their results.
 
 ### What the player sees when something is missing
 
-Each row names the required case that proves it. `npm run check:bulk-import-plan` fails on a row with no case.
+Each row names the required case that proves it. `npm run check:plan-docs` fails on a row with no case.
 
 | When | What happens | Cases |
 |---|---|---|
@@ -489,7 +489,7 @@ No case reaches the live service. The Worker under test points at a stand-in rea
 - [ ] Unit. `npm run check:song-import-photo` prints V1 to V11 as `ok`. Commit 1 holds the cases alone, and each fails on that commit.
 - [ ] Live. On the Preview Worker with the key set, import one phone photo of a printed chart from set A. Pass when the notice appears, the row arrives as **Check this**, and the saved sheet matches the page at the rate cook 3 measured.
 - [ ] Perf. The metric is the time from **Send** to the row for one photo on the Preview Worker. The cook measures three photos first and writes the numbers in the report. Fail above 30 seconds for a page, and show the row as waiting the whole time.
-- [ ] `check:song-import`, `check:song-import-pdf`, `check:privacy`, `check:api`, `check:spend-guard`, and `check:portable` pass with no edit to their scripts, apart from new entries the privacy check requires.
+- [ ] `check:song-import`, `check:song-import-pdf`, `check:privacy`, `check:api`, and `check:portable` pass with no edit to their scripts, apart from new entries the privacy check requires.
 - [ ] The owner reviews the notice on a phone before merge.
 
 ## 4. Batch behavior
@@ -669,7 +669,7 @@ The model column follows `MODEL-RULES.md` in the laptop's cooks folder. The owne
 
 ### Must handle, and the cases that prove it
 
-The table has one row for each rule in `CLAUDE.md` under "Must handle in every feature". `npm run check:bulk-import-plan` fails when a rule has no row, or a row names no case. A rule added to `CLAUDE.md` needs a row and a case here.
+The table has one row for each rule in `CLAUDE.md` under "Must handle in every feature". `npm run check:plan-docs` fails when a rule has no row, or a row names no case. A rule added to `CLAUDE.md` needs a row and a case here.
 
 | `CLAUDE.md` rule | What it means for these cooks | Cases |
 |---|---|---|
@@ -745,7 +745,7 @@ NEEDS OWNER: D2, D3, D4 and D5 must be answered. The owner sets the API key on t
 - **Tests first.** Commit 1 is `scripts/check-song-import-photo.ts` and its `package.json` line alone. Cases V1 to V11 fail on it. The check starts with `tsc -p worker`.
 - **Owned files.** `worker/import-read.ts` and `src/import-photo.ts`, new. `worker/directory.ts` to merge the route and add the count table. `worker/index.ts` and `worker/wrangler.jsonc` for the variables. One line in `READERS`. `src/song-import.ts` for the waiting state and the new reasons. `src/song-import.tsx` and `src/song-import.css` for the notice and the photo in the preview. `src/import-pdf.ts` to draw a scanned page. `src/data-kinds.ts` for the privacy entry. `package.json` for one check line and the SDK line.
 - **Do not touch.** `src/song-paste.ts`, `src/storage.ts`, `src/song-editor.tsx`, `src/App.tsx`, `worker/share-guard.ts`, `worker/room-*.ts`, and earlier check scripts apart from entries `check:privacy` requires.
-- **Checks.** `check:song-import-photo` (new), `check:song-import`, `check:song-import-pdf`, `check:privacy`, `check:api`, `check:spend-guard`, `check:one-copy`, `check:portable`.
+- **Checks.** `check:song-import-photo` (new), `check:song-import`, `check:song-import-pdf`, `check:privacy`, `check:api`, `check:one-copy`, `check:portable`.
 
 ### 6.5 Brief: `bulk-import-app-files`
 

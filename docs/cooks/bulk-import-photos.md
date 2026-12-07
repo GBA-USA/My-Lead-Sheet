@@ -64,7 +64,7 @@ Flow: My Songs, **Import files**, pick two photos and a text file, the notice, *
 
 ## Checks
 
-`npm run build`, `check:song-import-photo`, `check:song-import`, `check:song-import-pdf`, `check:privacy`, `check:api`, `check:spend-guard`, `check:one-copy`, `check:portable`.
+`npm run build`, `check:song-import-photo`, `check:song-import`, `check:song-import-pdf`, `check:privacy`, `check:api`, `check:one-copy`, `check:portable`.
 
 ## Hints
 

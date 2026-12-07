@@ -77,7 +77,7 @@ Cook 3 builds against these four.
 
 ## Checks
 
-`npm run verify`, with the auth-family checks under the lock as `CLAUDE.md` says. The closest ones: `check:chordpro-worker`, `check:chordpro`, `check:band-library`, `check:band-move`, `check:send-song`, `check:setlist-code`, `check:chat-songs`, `check:gig-songs`, `check:guest`, `check:backup`, `check:share-guard`, `check:song-notes`, `check:privacy`, `check:one-copy`, `check:portable`.
+`npm run verify`, with the auth-family checks under the lock as `CLAUDE.md` says. The closest ones: `check:chordpro-worker`, `check:chordpro`, `check:band-library`, `check:band-move`, `check:send-song`, `check:setlist-code`, `check:chat-songs`, `check:gig-songs`, `check:guest`, `check:backup`, `check:share`, `check:song-notes`, `check:privacy`, `check:one-copy`, `check:portable`.
 
 ## Hints
 

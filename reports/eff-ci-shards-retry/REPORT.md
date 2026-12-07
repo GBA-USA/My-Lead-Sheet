@@ -7,6 +7,49 @@ SOURCE: workflow-efficiency-scan-20261206.md items 3 and 4.
 NEEDS TERRY: none
 Context budget: 200K
 
+## CORRECTIVE RETRY 2 of 2 (babysitter, Terry t730u): Deep verify red at cd88b2c on check:codes. NOT FIXED, NEEDS TERRY.
+
+**Stopped on purpose.** The red is a timing race inside `scripts/check-codes.ts`. The small fix is a 9-line change to that check
+script. The brief REJECTS "changing check scripts", my owned files exclude it, and the lessons forbid re-timing a check. The only
+change inside my files that would turn it green is putting the retry back, which the brief forbids ("Do not put the retry back
+behind a flag"). So I changed no product, check or owned file in this round. Only reports/eff-ci-shards-retry/ changed.
+
+What failed: run 47905032643, shard 7, row `check:codes	1	4s	1`. Log (proof/ci-47905032643-codes.log): four `ok` lines, then
+`AssertionError: so the code still works  410 !== 302` at `check-codes.ts:124`.
+
+Root cause, proven:
+- `check-codes.ts:43` mints one in-person code. It lives 10 x `CODE_MINUTE_MS`, and the check sets that to 100 (`:12`, `:32`;
+  `worker/codes.ts:57`), so **1000 ms**. The Stop block at `:123-131` reuses that same code after about 46 other requests.
+  `liveCode` checks the end time before the stop mark (`worker/codes.ts:109` before `:112`), so once 1000 ms pass, `:124` gets 410
+  `code-ended`, and `:127-129` get "ended" instead of "stopped".
+- Reproduction without editing the check: `proof/fetch-clock.mjs` (a preload that only timestamps each fetch) plus
+  `proof/codes-window.mjs` (it measures mint to the `:124` land). On this laptop, unpatched head: **4 of 4 runs red**. Three
+  reached the Stop block 961, 967 and 969 ms into the 1000 ms life and failed `:129` "and says it was stopped". One died earlier on
+  the known Windows workerd/Node clock tie at `:54` (`10.07`). An earlier run that passed used 891 ms of the 1000
+  (proof/codes-window-runs.txt). `q: [codes-head-1] exit=1` (`410 !== 302` at `:124`, the CI line exactly) and
+  `q: [codes-head-2] exit=1`.
+- Not caused by this branch: `check:codes` reads none of the files this branch changes (`verify.sh`, `ci-shard.mjs`, the two JSON
+  tables). The untouched base 88b819c, in a temp git worktree, also fails: `q: [codes-base-1] exit=1` at `:54`.
+- How often it happens on CI: `proof/ci-codes-attempts.txt`, the `check:codes` row of every deep-summary in the last 60 Deep
+  verify runs. 53 passed on attempt 1. 1 passed **only on the old hidden second attempt** (47769297056, cook/mls-lint-watch d7aca19,
+  `0 37s 2`). 1 is this red (no retry now). 2 were cancelled. So the race hits about 2 of 55 runs, and the removed retry used to
+  hide it. This is the consequence the main REPORT predicted under "For Terry or CoS".
+
+Proposed fix for Terry to approve or hand to the check's owner (`proof/proposed-check-codes.patch`, **not applied**). Mint a fresh
+in-person code right before the Stop block and use it in `:123-131`. Every assertion and message stays the same, nothing is
+loosened or re-timed, and `CODE_MINUTE_MS` is unchanged. Tried only in the temp scratch worktree (base 88b819c), interleaved with
+the head: **patched 4 of 4 green**, window 32-64 ms, against head 4 of 4 red (proof/codes-window-runs.txt).
+
+Ruling needed (NEEDS TERRY): (a) allow this cook, or a check-owner cook, to apply `proposed-check-codes.patch` to
+`scripts/check-codes.ts`; or (b) accept a red Deep verify on this race until then. Restoring the retry is not offered, per the brief.
+
+Gates rerun in this round (owned files untouched since cd88b2c): `q: [build] exit=0`, `q: [ci-shard] exit=0` (cases 1, 2, 3, 4a,
+4b, 4c ok, shards 816/816/816/816/815/815/815), package.json has no `lint` script, `scripts/verify.sh` has one `run_check "$name"`
+call and no "retry" text.
+
+The in-cook self-check VERIFY.md (PASS at cd88b2c, written before CI ran) was left modified in the tracked repo-root VERIFY.md. I
+copied it to `VERIFY-selfcheck-cd88b2c.md` here and restored the tracked file, so this branch's diff stays inside the brief.
+
 # REPORT: eff-ci-shards-retry
 
 Branch `cook/eff-ci-shards-retry`. Code commit `15db90c`, then the commit that adds this folder. Base `origin/mls-int-20261113` at

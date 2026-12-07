@@ -11,6 +11,8 @@ import { openHeadless, type Headless } from "./headless.ts";
  * Headless-driver port of scripts/check-song-text-size.ts cases P1, P2, P3 and S1 to S4,
  * plus failure twin, at 360 px and 390 px, using the same px arithmetic and zero fixed sleeps.
  * S4 runs on the page alone via a stub `/api/me` (real Worker password sign-in stays in check:song-text-size).
+ * Those seven cases now live only here (S4's real sign-in asserts moved into check:song-text-size P5); an assert the
+ * port had no twin for came along marked with its old name ("old P1"). docs/check-trim-ledger.md maps them all.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -132,6 +134,7 @@ try {
     const opened = await p.size.fontSize();
     assert.equal(opened, PX[2], `with no stored base song A opened at ${opened}, not 18.4px`);
     assert.equal((await p.saved.size(801)).own, null, "no own size stored before any tap");
+    assert.equal((await p.saved.dump())[KEY], undefined, "no size key stored at all before any tap (old P1)");
     const tapped = await p.size.tap(2);
     assert.equal(tapped.fontSize, PX[4], `song A two steps up is ${tapped.fontSize}`);
     assert.deepEqual(await p.saved.size(801), { step: 4, own: 4, base: 2, scale: 1.5, px: PX[4] }, "stored size decoded as step 4");

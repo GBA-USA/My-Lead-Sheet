@@ -9,7 +9,9 @@ import { openHeadless, type Headless } from "./headless.ts";
 
 /**
  * Headless-driver port of scripts/check-unsaved-edit-guard.ts cases 1, 2, 4, 5, 6 and 13,
- * plus failure twin, at 360 px and 390 px, with zero fixed sleeps.
+ * plus failure twin, at 360 px and 390 px, with zero fixed sleeps. Those six cases now live only here: the asserts the
+ * port had no twin for came along, each marked with its old name ("old 1a"), and docs/check-trim-ledger.md maps
+ * every assert of the old cases to its line here.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -118,6 +120,11 @@ const songSummary = async (page: Headless, id: number) => {
 
 const storedSongCount = async (page: Headless) => (await page.songs.list()).length;
 
+/** Every unsaved-change key a song has on this phone: the signed-out player's and each account's. */
+const draftKey = (songId: number, owner: string | null) => `leadSheetsEditDraft.${songId}${owner === null ? "" : `.${owner}`}`;
+const draftKeys = (page: Headless, songId: number) =>
+  page.evaluate<string[]>(`Object.keys(localStorage).filter((key) => key === ${js(draftKey(songId, null))} || key.startsWith(${js(`${draftKey(songId, null)}.`)})).sort()`);
+
 const resetSeed = async (page: Headless) => {
   signedIn = true;
   await page.evaluate(`(() => {
@@ -154,6 +161,7 @@ try {
       assert.deepEqual(await songSummary(p, SONG_ID), before, `at ${width} px: saved song untouched before Save`);
 
       await p.reload();
+      assert.ok(!(await p.edit.status()).open || (await p.edit.values()).title === "Lantern Road at Dawn", `at ${width} px: an editor open after the reload holds the change (old 1a)`);
       assert.equal((await p.edit.note()).visible, true, `at ${width} px: song page shows unsaved note after reload`);
       assert.deepEqual(await songSummary(p, SONG_ID), before, `at ${width} px: reload itself stored nothing`);
 
@@ -228,6 +236,8 @@ try {
       await p.edit.open();
       assert.equal((await p.edit.values()).title, before.title, "Edit opens on the saved title");
       assert.equal((await p.edit.status()).status.match(/haven.t saved|another tab/i), null, "no word of an unsaved change");
+      const editorText = await p.evaluate<string | null>(`document.querySelector(".song-editor[role=dialog]")?.textContent ?? null`);
+      assert.ok(editorText !== null && editorText.match(/haven.t saved|another tab/i) === null, "with no word of an unsaved change anywhere in the editor (old 4f)");
       await p.edit.cancel();
     },
   );
@@ -300,6 +310,7 @@ try {
       await p.edit.open();
       const cancelChart = (await p.edit.values()).chart.replace("Paper boats are drifting down the river", "Cancelled words");
       await p.edit.set({ chart: cancelChart });
+      assert.ok((await p.edit.values()).chart.includes("Cancelled words"), "the Chart box holds the change to cancel (old 6d)");
       await p.edit.cancel();
       await p.reload();
       assert.equal((await p.edit.note()).visible, false, "Cancel then reload: no note");
@@ -308,6 +319,7 @@ try {
       await p.edit.open();
       const discardChart = (await p.edit.values()).chart.replace("Paper boats are drifting down the river", "Discarded words");
       await p.edit.set({ chart: discardChart });
+      assert.ok((await p.edit.values()).chart.includes("Discarded words"), "the Chart box holds the change to discard (old 6f)");
       await p.reload();
       assert.equal((await p.edit.note()).visible, true, "kept change shows note");
       await p.edit.discard();
@@ -374,6 +386,7 @@ try {
 
         assert.equal((await p.saved.draft(second, ACCOUNT.userId))?.form.title, "Ferry Bell (the account's change)", "account draft present before Delete");
         assert.equal((await p.saved.draft(second, null))?.form.title, "Ferry Bell (the signed-out change)", "signed-out draft present before Delete");
+        assert.deepEqual(await draftKeys(p, second), [draftKey(second, null), draftKey(second, ACCOUNT.userId)], "before the Delete both unsaved changes to the second song are kept, and no other (old 13b)");
 
         await p.edit.delete();
         assert.deepEqual((await p.route.current()).route, { name: "songs" }, "landed on My Songs after Delete");
@@ -385,6 +398,8 @@ try {
           "Lantern Road (kept through a Delete)",
           "another song's unsaved change stays",
         );
+        assert.deepEqual(await draftKeys(p, second), [], "Delete takes every unsaved change of the song with it, the signed-out player's and the account's (old 13d)");
+        assert.deepEqual(await draftKeys(p, SONG_ID), [draftKey(SONG_ID, ACCOUNT.userId)], "and leaves another song's unsaved change, only that one (old 13e)");
       } finally {
         signedIn = true;
         await p.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(ACCOUNT.userId)}); true`);
@@ -394,6 +409,7 @@ try {
       assert.equal((await p.edit.note()).visible, true, "the other song still offers its change");
       await p.edit.discard();
       assert.equal(await p.saved.draft(SONG_ID, ACCOUNT.userId), null, "Discard changes throws it away");
+      assert.deepEqual(await draftKeys(p, SONG_ID), [], "until Discard changes throws it away, with no key of the song left (old 13h)");
       assert.deepEqual(await p.errors(), [], "no page errors");
     },
   );

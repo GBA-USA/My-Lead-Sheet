@@ -9,7 +9,10 @@ Root cause: scripts/styles-text.ts:20 COMMENT_OR_STRING had `"(?:[^"\\n]|\.)*"` 
   literal, `\\n` inside the class is a backslash then the letter n, and `\.` is a literal dot. Now `"(?:[^"\\\n]|\\[\s\S])*"`
   (verbatim from scripts/styles-text.ts:20, and the same for '): any char but the quote, a backslash or a real newline, or a
   backslash plus any one char.
-Commits: 12c8729 tests only (red), c75a498 the fix (green), then this paperwork.
+Commits: 12c8729 tests only (red), c75a498 the fix (green), 7ad5db6 reports, 08dda99 P3 refusal judge (tests only),
+  8758f30 P3 judged counter (tests only) and reports, then the probe copy and this line.
+Limits probe: reports/refactor-styles-lock/probes/probe-limits.mts, q: [probe-limits-repo] exit=0
+  20261207-183804-182253-probe-limits-repo.log (one-line hub, escaped-quote charset, `;` path: all refused, none read silently)
 
 Red at 12c8729 (cases added, helper as at bc3e4e2):
   q: [styles-text-red] exit=1   20261207-182251-181481-styles-text-red.log

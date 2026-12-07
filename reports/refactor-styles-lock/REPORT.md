@@ -233,14 +233,19 @@ The laptop verify of bc3e4e2 failed with one P2 (data-shape, styles-text.ts:20).
 - Why P3 and not a wider P2 (lesson:weakened-check). The verifier asked to widen the S10 P2 alphabet. Changing P2's alphabet would
   shift its seeded stream, so every P2 input would change. P3 adds the wider alphabet with its own seed and folder instead, and P2
   stays byte for byte, still 265 read and 235 refused.
-- Still open (P3, not handled on purpose, contrived for a styles hub). Probe `%TEMP%\probe-limits.mts`, `q: [probe-limits] exit=0`
-  (`deep-logs/20261207-183341-182105-probe-limits.log`). All three are measured fail-closed, each a loud refusal and none a silent read:
+- Still open (P3, not handled on purpose, contrived for a styles hub). Probe `reports/refactor-styles-lock/probes/probe-limits.mts`
+  (run `node --experimental-strip-types <probe> <worktree>`), `q: [probe-limits] exit=0` from %TEMP%
+  (`deep-logs/20261207-183341-182105-probe-limits.log`) and `q: [probe-limits-repo] exit=0` from the repo copy
+  (`deep-logs/20261207-183804-182253-probe-limits-repo.log`). All three are measured fail-closed, each a loud refusal and none a silent read:
   - one line, `@import "./tokens.css"; /* "x" */ @import "./layout.css";`: refused "has an @import the helper cannot inline"
     (an import must start a line), while esbuild ships both;
   - an escaped quote in the charset name: HEAD's `@charset\s+"[^"]*"` stops early, refused "imports ./tokens.css after a rule";
   - a `;` inside a quoted path: `@import\b[^;]*;` stops at it, and the later import is refused.
-  The verifier's suggested one-line S8 case is this first probe. The helper refuses it on purpose, so S8 quote-n puts each import
-  on its own line. The earlier open P3s listed above are unchanged.
+  The finding writes its suggested S8 case on one line, but that was shorthand. The verifier's own probe
+  (`reports/mlsb-ux-refactor-styles-lock-verify/probes/string-probe.mts:39`, case A1) and its r2 repro put each import on its own
+  line, `'@import "./tokens.css";\n/* see "app.tsx" */\n@import "./layout.css";\n'`. S8 quote-n is that case. The true one-line
+  form is the first probe above. The helper refused it before this round as well (an import must start a line), and it still fails
+  closed. The earlier open P3s listed above are unchanged.
 
 ## EVIDENCE
 

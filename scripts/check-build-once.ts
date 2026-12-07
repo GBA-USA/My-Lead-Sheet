@@ -4,6 +4,7 @@
 // atomic rename of a finished folder, and every hit re-hashes the files the build read from outside those folders and
 // the output itself, so a half-written, half-deleted or stale folder is never served. MLS_BUILD_CACHE=0 builds every time.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -427,6 +428,75 @@ await run("9 seeded key fuzz", async () => {
   const names = new Set(inputs.files.map((f) => f.path));
   const wanted = ["index.html", "vite.config.ts", "package-lock.json", "scripts/build-privacy.ts", "src/main.tsx", "data/library.json"];
   check(resolve(inputs.root) === resolve(root) && wanted.every((name) => names.has(name)) && [...names].some((name) => name.startsWith("public/")), `9d the app's key covers ${wanted.join(", ")} and public/`);
+});
+
+// ------------------------------------------------------------------------------------------------ 10. edited during a build
+await run("10 a source edit during a build is served once and never published", async () => {
+  const c = cache!;
+  const { site } = fixture("romeo");
+  writeFileSync(
+    join(site, "vite.config.mjs"),
+    `import { readFileSync, writeFileSync } from "node:fs";\nimport { join } from "node:path";\nlet root = "";\n` +
+      `export default { plugins: [{ name: "edit-during-build", configResolved(config) { root = config.root; }, buildStart() {\n` +
+      `  const main = join(root, "src", "main.ts");\n  const text = readFileSync(main, "utf8");\n  if (!text.includes("// edited")) writeFileSync(main, text + "// edited\\n");\n} }] };\n`,
+  );
+  const before = c.keyFor(site);
+  const first = await built(site);
+  const after = c.keyFor(site);
+  check(before !== after && first.builds === 1 && !first.reused && first.key === null && treeHolds(first.dir, "romeo"), "10a the build that saw its source change serves its output, unkeyed");
+  check(!existsSync(join(cacheDir, before)) && !existsSync(join(cacheDir, after)), "10b no key folder exists for the key before the edit or after it");
+  await first.release();
+  check(!existsSync(first.dir) && !entries().some((name) => name.startsWith(`.partial-${before}`)), "10c release removes the private copy");
+  const second = await built(site);
+  check(second.builds === 1 && second.key === after && second.dir === join(cacheDir, after, "site"), "10d the next call rebuilds the edited source and publishes it");
+  const third = await built(site);
+  check(third.builds === 0 && third.reused && third.dir === second.dir, "10e and the call after that reuses it");
+});
+
+// ------------------------------------------------------------------------------------------------ 11. a stuck broken folder
+await run("11 a broken key folder that cannot be moved aside is never served", async () => {
+  const c = cache!;
+  const { site } = fixture("sierra");
+  const key = c.keyFor(site);
+  const entry = join(cacheDir, key);
+  mkdirSync(join(entry, "site"), { recursive: true });
+  writeFileSync(join(entry, "site", "index.html"), "HALF");
+  const fs = createRequire(import.meta.url)("node:fs") as typeof import("node:fs");
+  const rename = fs.renameSync;
+  fs.renameSync = (from, to) => {
+    if (resolve(String(from)) === resolve(entry)) throw Object.assign(new Error(`EPERM: held open, rename '${from}'`), { code: "EPERM" });
+    return rename(from, to);
+  };
+  syncBuiltinESMExports();
+  let stuck: Awaited<ReturnType<typeof built>>;
+  try {
+    stuck = await built(site);
+  } finally {
+    fs.renameSync = rename;
+    syncBuiltinESMExports();
+  }
+  check(stuck.builds === 1 && !stuck.reused && stuck.key === null && treeHolds(stuck.dir, "sierra") && !treeHolds(stuck.dir, "HALF"), "11a the caller serves its own whole build, unkeyed");
+  check(!resolve(stuck.dir).startsWith(resolve(entry) + sep) && readFileSync(join(entry, "site", "index.html"), "utf8") === "HALF", "11b the broken key folder is left as it was and not served");
+  await stuck.release();
+  check(!existsSync(stuck.dir) && !entries().some((name) => name.startsWith(`.partial-${key}`)), "11c release removes the private copy");
+  const freed = await built(site);
+  check(freed.builds === 1 && freed.key === key && freed.dir === join(entry, "site") && treeHolds(freed.dir, "sierra"), "11d once it can be moved, the next call replaces it");
+});
+
+// ------------------------------------------------------------------------------------------------ 12. a new file beside an input
+await run("12 a new file beside an outside input that changes module resolution rebuilds", async () => {
+  const { top, site } = fixture("tango");
+  writeFileSync(join(site, "src", "main.ts"), readFileSync(join(site, "src", "main.ts"), "utf8").replace(`"../../shared/word.ts"`, `"../../shared/word"`));
+  const first = await built(site);
+  check(first.builds === 1 && treeHolds(first.dir, "shared-one"), "12a an extensionless import resolves to shared/word.ts");
+  writeFileSync(join(top, "shared", "word.mjs"), `export const shared = "shared-mjs";\n`);
+  const fresh = await built(site, { MLS_BUILD_CACHE: "0" });
+  const second = await built(site);
+  check(treeHolds(fresh.dir, "shared-mjs"), "12b with shared/word.mjs added, a fresh build resolves to it");
+  await fresh.release();
+  check(second.builds === 1 && treeHolds(second.dir, "shared-mjs") && !treeHolds(second.dir, "shared-one"), "12c the cache rebuilds instead of serving the old resolution");
+  const third = await built(site);
+  check(third.builds === 0 && third.reused && third.dir === second.dir, "12d and reuses after that");
 });
 
 rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });

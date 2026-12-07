@@ -7,13 +7,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const TRIES = 1000;
 const WARM_UP = 200;
-/**
- * The tries run in batches, the cases taking turns, and each case keeps its quietest batch. Process CPU is counted for
- * the whole process, so other work on the machine (another check, a browser) only ever adds to it: one mean over all
- * the tries swung from 0.8 to 2.6 ms for the same code. A handler that really costs more pays it in every batch.
- */
-const BATCHES = 5;
-const BATCH_TRIES = TRIES / BATCHES;
 
 async function loadDirectory() {
   const result = await build({
@@ -99,19 +92,17 @@ export async function signInCpuMs(pepper: string): Promise<Record<string, number
 
 export type CpuCase = [label: string, attempt: (n: number) => Promise<{ status: number }>, status: number];
 
-/** Process CPU per try of each case over `TRIES` tries, try `n` of a case getting `n`. */
+/** Process CPU per try of each case: one mean over all `TRIES` tries, try `n` of a case getting `n`. */
 export async function cpuPerTryMs(cases: CpuCase[]): Promise<Record<string, number>> {
   const perTry: Record<string, number> = {};
-  for (let batch = 0; batch < BATCHES; batch += 1) {
-    for (const [label, attempt, status] of cases) {
-      const start = process.cpuUsage();
-      for (let n = batch * BATCH_TRIES; n < (batch + 1) * BATCH_TRIES; n += 1) {
-        const reply = await attempt(n);
-        if (reply.status !== status) throw new Error(`sign-in-cpu: ${label} answered ${reply.status}, not ${status}`);
-      }
-      const used = process.cpuUsage(start);
-      perTry[label] = Math.min(perTry[label] ?? Infinity, (used.user + used.system) / 1000 / BATCH_TRIES);
+  for (const [label, attempt, status] of cases) {
+    const start = process.cpuUsage();
+    for (let n = 0; n < TRIES; n += 1) {
+      const reply = await attempt(n);
+      if (reply.status !== status) throw new Error(`sign-in-cpu: ${label} answered ${reply.status}, not ${status}`);
     }
+    const used = process.cpuUsage(start);
+    perTry[label] = (used.user + used.system) / 1000 / TRIES;
   }
   return perTry;
 }

@@ -1,0 +1,12 @@
+# Watch-only format report (npm run lint:report). Prettier checks only files changed against the base branch.
+# Build output, logs and generated data: never hand-written.
+dist/
+.verify-logs/
+.wrangler/
+ci-logs/
+tool-logs/
+learn-songs/
+package-lock.json
+data/
+# Prose logs, reports and briefs: their tables and line breaks are hand-kept.
+*.md

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { BandLibraryTab, LIBRARY_MESSAGES, plural } from "./band-library";
-import type { BandLibrary, BandSetlist } from "./band-library-model";
+import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BandSetlistView, dropSetlists, holdSetlists } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
 import type { BandPreview, BandSummary, BandView } from "./bands-model";
@@ -11,7 +11,7 @@ import { ScanCode, ShowCode, shareLink, useCode } from "./codes";
 import { downloadPack, packsOnPhone, type GigPack } from "./gig-pack";
 import { DraftOffer, draftsIn, dropDraft, GigCard, GigPlanForm, keepDraft, newGigId, PastGigCard, planAgainHref, readDraft, type SendFailure } from "./gig-plan";
 import { fitDraft, newDraft, planBody, type GigDraft, type GigList, type GigView, type KeptDraft } from "./gig-plan-model";
-import { useCloseOnSong, useEscape, useKeyboardInset } from "./hooks";
+import { useCloseOnSong, useEscape, useGigRefresh, useKeyboardInset } from "./hooks";
 import { NextGigCard, nextGig } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, keepBandsOnPhone, type CachedBandSong } from "./phone-db";
 import { Room } from "./room";
@@ -345,10 +345,12 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const [view, setView] = useState<PageView>({ name: "band" });
   const [band, setBand] = useState<BandView | null>(null);
   const [library, setLibrary] = useState<BandLibrary | null>(null);
+  const [rawSongs, setRawSongs] = useState<WireBandSong[] | null>(null);
   const [gigs, setGigs] = useState<GigView[] | null>(null);
   const [past, setPast] = useState<GigView[]>([]);
   const [packs, setPacks] = useState<Record<string, GigPack>>({});
   const [cached, setCached] = useState<CachedBandSong[] | null>(null);
+  const [cachedAliases, setCachedAliases] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<BandSetlist | undefined>(undefined);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [inviteRound, setInviteRound] = useState(0);
@@ -390,8 +392,32 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const loaded = (caught: unknown) => {
     if (!unreachable(caught)) return failed(caught);
     const mine = heldFor(me) ? allOnPhone("bandSongs") : Promise.resolve([]);
-    mine.then((all) => setCached(all.filter((item) => item.bandId === bandId)), () => setCached([]));
-    if (heldFor(me)) allOnPhone("gigPacks").then((all) => setPacks(Object.fromEntries(all.filter((pack) => pack.gig.bandId === bandId).map((pack) => [pack.gig.gigId, pack]))), () => {});
+    mine.then(
+      (all) => {
+        const aliases: Record<string, string> = {};
+        const songs: CachedBandSong[] = [];
+        for (const item of all.filter((row) => row.bandId === bandId)) {
+          if (item.aliasOf) aliases[item.songId] = item.aliasOf;
+          else songs.push({ ...item, song: songFromSent(item.song) });
+        }
+        setCached(songs);
+        setCachedAliases(aliases);
+      },
+      () => setCached([]),
+    );
+    if (heldFor(me)) {
+      allOnPhone("gigPacks").then(
+        (all) =>
+          setPacks(
+            Object.fromEntries(
+              all
+                .filter((pack) => pack.gig.bandId === bandId)
+                .map((pack) => [pack.gig.gigId, { ...pack, songs: pack.songs.map((s) => ({ ...s, song: songFromSent(s.song) })) }]),
+            ),
+          ),
+        () => {},
+      );
+    }
   };
 
   const run = async (work: () => Promise<void>) => {
@@ -409,7 +435,9 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   };
 
   const reloadLibrary = async () => {
-    const next = await api<BandLibrary>("/api/bands/library", { bandId });
+    const raw = await api<WireBandLibrary>("/api/bands/library", { bandId });
+    const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
+    setRawSongs(raw.songs);
     setLibrary(next);
     holdSetlists(me, bandId, next);
     return next;
@@ -429,8 +457,9 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   useEffect(() => {
     reloadLibrary().catch(loaded);
-    loadGigs().catch(loaded);
   }, []);
+  /** The gigs on open and again while the page stays up, so a gig going live or ending reaches the card and Band status with no reload. */
+  useGigRefresh((alive) => void loadGigs().catch((caught) => alive() && loaded(caught)), []);
 
   /** The band as it is now, each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
   useEffect(() => {
@@ -438,10 +467,11 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   }, [view.name]);
 
   useEffect(() => {
-    if (band && library) holdBandSongs(me, bandId, band.name, library.songs).catch(() => {});
-  }, [band?.name, library]);
+    if (band && rawSongs) holdBandSongs(me, bandId, band.name, rawSongs, library?.aliases ?? {}).catch(() => {});
+  }, [band?.name, rawSongs, library?.aliases]);
 
-  /** A lineup phone fetches a pack it lacks, or one older than the plan, as soon as it sees the gig. A failure waits for Get ready. */
+  /** A lineup phone fetches a pack it lacks, or one older than the plan, as soon as it sees the gig or a new plan. A failure waits for Get ready. */
+  const planRevs = (gigs ?? []).map((item) => `${item.gig.gigId}:${item.packRev}:${item.gig.lineup.includes(me)}`).join();
   useEffect(() => {
     for (const item of gigs ?? []) {
       if (!item.gig.lineup.includes(me) || (packs[item.gig.gigId]?.packRev ?? 0) >= item.packRev) continue;
@@ -450,7 +480,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
         () => {},
       );
     }
-  }, [gigs]);
+  }, [planRevs]);
 
   const getReady = (item: GigView) =>
     run(async () => {
@@ -626,7 +656,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       ) : (
         <>
           {!band && cached ? cannotReach : null}
-          <Room me={me} roomId={bandId} entry={chatEntry} inline band={{ members: band?.members ?? [], songs: library?.songs ?? cached, reload: reloadLibrary }} onEntry={inbox.change} onGone={failed} onSignedOut={onSignedOut} />
+          <Room me={me} roomId={bandId} entry={chatEntry} inline band={{ members: band?.members ?? [], songs: library?.songs ?? cached, aliases: library?.aliases ?? cachedAliases, reload: reloadLibrary }} onEntry={inbox.change} onGone={failed} onSignedOut={onSignedOut} />
         </>
       ),
     gigs: () =>
@@ -855,7 +885,12 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
 
   useEffect(() => {
     setProblem(null);
-    Promise.all([api<BandView>("/api/bands/open", { bandId }), api<BandLibrary>("/api/bands/library", { bandId })]).then(([band, library]) => setLoaded({ band, library, opening: openingFor(band, library) }), refused);
+    Promise.all([
+      api<BandView>("/api/bands/open", { bandId }),
+      api<WireBandLibrary>("/api/bands/library", { bandId }).then(
+        (raw): BandLibrary => ({ ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) }),
+      ),
+    ]).then(([band, library]) => setLoaded({ band, library, opening: openingFor(band, library) }), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
 

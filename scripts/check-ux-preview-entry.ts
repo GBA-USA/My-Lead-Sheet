@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /** Signs phones in, so run it under `flock /tmp/mls-auth-checks.lock`. Set SHOTS to a folder to save the Bands tab at 390 and 1280. */
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const js = JSON.stringify;
 const ENTER = "/api/preview-enter";

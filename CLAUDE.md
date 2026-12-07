@@ -1,8 +1,9 @@
 # My-Lead-Sheet rules
 
-Read this first. A bass player's lead-sheet app: a React phone app in `src/`, a Cloudflare Worker with two
+Read this first. A lead-sheet app for guitar and piano players: a React phone app in `src/`, a Cloudflare Worker with two
 SQLite-backed Durable Objects (Directory and Room) in `worker/`, and executable checks in `scripts/`.
-The plan is `/workspace/mls-social-plan-2026-11-13/PLAN.md`. Where this file and the plan disagree, say so in your report.
+The Nov 13 social plan lives outside this repository (a box-only note, not a laptop or repo file).
+Do not add that plan to the repo. Where this file and that plan disagree, say so in your report.
 
 ## Verify
 
@@ -15,7 +16,7 @@ The plan is `/workspace/mls-social-plan-2026-11-13/PLAN.md`. Where this file and
   slow, timing-sensitive ones (600,000-round PBKDF2 sign-ins, password wait rules, a mock Google) and fail under
   load, so on a shared box they run one at a time under `flock /tmp/mls-auth-checks.lock`. `scripts/verify.sh`
   does this for you. Running one by hand on a shared box: `flock /tmp/mls-auth-checks.lock npm run check:password`.
-- Known flaky under load: `check:spike-links` (WebRTC "no path" timeout), `check:password`, `check:band-settings`.
+- Known flaky under load: `check:password`, `check:band-settings`.
   `check:google` hung once with an empty log while headless Chrome spawned gpu processes in a loop (repo-setup,
   Nov 15 2026). Rerun once before calling a failure real. A second failure is yours to explain.
 - `scripts/verify.sh` stops a check that runs past `VERIFY_CHECK_TIMEOUT` seconds (default 1200) with its whole
@@ -97,12 +98,13 @@ the checks that cover both sides, not only your own.
 Add a line here when a verify catches the same class of bug a second time. Oldest first.
 
 1. Sharing or privacy decided by content match instead of ids and lineage (band-library-verify P2-1).
+   PR #173 is an intentional scoped exception: a repeat share or a later identical chart from the same person can collapse to the row already in the band. It is not a general content-match rule for sharing or privacy.
 2. A signed-out visitor trapped in the sign-in sheet after opening a link (bands-verify P2-1).
 3. Merge seams left unchecked: imports, codes `target_id` and the backup-send path after merging a sibling
    branch broke `check:band-settings` (int-merge, PR #48).
 4. A helper copied into a second file instead of imported from its home: 11 copies found (cleanup-mid,
    `check:one-copy`).
 5. Calling a failure a flake, or a flake a regression, without the one rerun that tells them apart
-   (cleanup-merge `check:spike-links`, teachtempo-verify `check:bar`).
+   (teachtempo-verify `check:bar`).
 6. Auth-family checks run alongside other cooks' checks and failing under load, so every brief since
    bands-verify runs them under the flock (bands-verify, bands-verify2).

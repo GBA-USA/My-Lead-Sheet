@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DependencyList, type Dispatch, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SetStateAction, type TouchEvent as ReactTouchEvent } from "react";
 import { dragTo, initialLook, release, showBandLine, startDrag, tagText, tick, touchAction } from "./look-ahead";
 import { parseHash } from "./route";
-import { READING_LINE, atSpeed, chordCount, runScroll, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
+import { READING_LINE, atSpeed, chordCount, runScroll, type BandFollow, type LaidSection, type Motion, type Section, type TimeSource } from "./scroll-timing";
 import { onStorageChange, storageGeneration } from "./storage";
 import type { SongRef } from "./types";
 
@@ -85,12 +85,37 @@ export function useLookAhead(): LookAhead {
   return useSyncExternalStore(onLook, lookNow, lookNow);
 }
 
+/** The band's scroll for the gig this phone follows: whether this phone leads it, its steps, and the leader's way to move it. */
+export type BandScroll = BandFollow & { leading: boolean; moved(fromSec: number): void };
+
+let bandScroll: BandScroll | null = null;
+const bandListeners = new Set<() => void>();
+const onBandScroll = (listener: () => void) => {
+  bandListeners.add(listener);
+  return () => void bandListeners.delete(listener);
+};
+const bandScrollNow = () => bandScroll;
+
+/** Hands the scroll this phone's band, or null outside a gig, for as long as the caller stays mounted. */
+export function useBandScroll(next: BandScroll | null) {
+  useEffect(() => {
+    bandScroll = next;
+    bandListeners.forEach((listener) => listener());
+    return () => {
+      if (bandScroll !== next) return;
+      bandScroll = null;
+      bandListeners.forEach((listener) => listener());
+    };
+  }, [next]);
+}
+
 /**
  * Scrolls #sheet-scroll by `motion`. A timed motion moves #chord-section only: from its top at the top of the
  * view to its bottom at the bottom. A learned one brings each heading, then the chart's end, to the reading line.
- * Grabbing or a manual scroll pauses; in a gig it looks ahead instead (`lookAhead`). A new `plan` re-syncs from where
- * the sheet is. The live speed scales the motion from the next frame on. Returns the timed clock, in seconds at the
- * plan's BPM. `time` is band time in a gig; solo leaves it out.
+ * Where the player drags or scrolls the sheet, it stays and the scroll goes on from there; a Learn take pauses
+ * instead. In a gig the leader's place goes to the band, and anyone else's drag looks ahead (`lookAhead`). A new `plan`
+ * re-syncs from where the sheet is. The live speed scales the motion from the next frame on. Returns the timed clock,
+ * in seconds at the plan's BPM. `time` is band time in a gig; solo leaves it out.
  */
 export function useAutoScroll(
   active: boolean,
@@ -105,14 +130,16 @@ export function useAutoScroll(
   const onStopRef = useRef(onStop);
   onStopRef.current = onStop;
   const clock = useRef(0);
+  const band = useSyncExternalStore(onBandScroll, bandScrollNow, bandScrollNow);
+  const gig = time !== undefined ? band : null;
 
   useEffect(() => {
     if (!active) return;
     const el = document.getElementById("sheet-scroll");
     if (!el) return;
     const playhead = (at: number) => playheads.forEach((listener) => listener(at));
-    return scrollChart(el, () => document.getElementById("chord-section"), motionRef, clock, (reason) => onStopRef.current(reason), time, playhead);
-  }, [active, plan, time]);
+    return scrollChart(el, () => document.getElementById("chord-section"), motionRef, clock, (reason) => onStopRef.current(reason), time, playhead, gig ?? undefined);
+  }, [active, plan, time, gig]);
 
   return clock;
 }
@@ -132,6 +159,7 @@ export function scrollChart(
   onStop: (reason: "user" | "end") => void,
   time?: TimeSource,
   onPlayhead?: (at: number) => void,
+  band?: BandScroll,
 ): () => void {
   let last: Section | null = null;
   const section = (): Section | null => {
@@ -167,14 +195,16 @@ export function scrollChart(
   el.addEventListener("scroll", relaid, { passive: true });
   let songAt: number | null = null;
   const bandAt = () => songAt ?? scroller.scrollTop + READING_LINE - (last?.start ?? 0);
-  const { scroller, unlook } = touchAction(time !== undefined) === "look-ahead" ? lookAhead(el, bandAt) : { scroller: el, unlook: () => {} };
+  const leads = time !== undefined && band?.leading === true;
+  const { scroller, unlook } = touchAction(time !== undefined && !leads) === "look-ahead" ? lookAhead(el, bandAt) : { scroller: el, unlook: () => {} };
   const playhead = (progress: number) => {
     const found = chart();
     if (!found || !last) return;
     songAt = motion.current.kind === "learned" ? scroller.scrollTop + READING_LINE - last.start : progress * found.offsetHeight;
     onPlayhead?.(songAt);
   };
-  const stop = runScroll(scroller, motion, section, clock, onStop, time, playhead);
+  const follow = band && { step: () => band.step(), moved: leads ? (fromSec: number) => band.moved(fromSec) : undefined };
+  const stop = runScroll(scroller, motion, section, clock, onStop, time, playhead, follow);
   return () => {
     stop();
     unlook();
@@ -183,7 +213,7 @@ export function scrollChart(
 }
 
 /**
- * In a gig a touch reads ahead instead of stopping the band's scroll. `runScroll` drives the returned scroller, whose
+ * On a gig phone that does not lead, a touch reads ahead instead of moving the band. `runScroll` drives the returned scroller, whose
  * scrollTop is the band's place and which hears no touch. The sheet follows it while locked, stays where the finger
  * leaves it while looking, and glides back on release (`src/look-ahead.ts`). Only this phone moves; nothing goes to the
  * band. A look starts only when the player moves the sheet: a finger down (a pan from the beat pill, which stops its
@@ -261,6 +291,31 @@ function lookAhead(el: HTMLElement, bandAt: () => number): { scroller: Parameter
   return { scroller, unlook };
 }
 
+/** How often a screen that shows a gig asks for it again while it stays open. */
+const GIG_EVERY_MS = 15_000;
+
+/**
+ * Runs `ask` now, every `GIG_EVERY_MS` while the app shows, and each time it shows again, so a gig that goes live or
+ * ends reaches a phone that stays on the screen. `alive` turns false once `deps` change or the screen closes, so a late
+ * reply is dropped. A null `ask` asks nothing.
+ */
+export function useGigRefresh(ask: ((alive: () => boolean) => void) | null, deps: DependencyList) {
+  useEffect(() => {
+    if (!ask) return;
+    let on = true;
+    const alive = () => on;
+    const again = () => document.visibilityState === "visible" && ask(alive);
+    ask(alive);
+    const timer = setInterval(again, GIG_EVERY_MS);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      on = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", again);
+    };
+  }, deps);
+}
+
 /** Screen Wake Lock, held while the app is open. Missing support and rejected requests are silent. The OS drops the lock when the page hides, so it is requested again on return. */
 export function useWakeLock() {
   const sentinel = useRef<WakeLockSentinel | null>(null);
@@ -303,6 +358,26 @@ export function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
+export const focusable = (sheet: HTMLElement) =>
+  [...sheet.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]")].filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
+
+/** A modal sheet's onKeyDown: Tab past its last control comes back to its first, and Shift+Tab from its first, or from the sheet itself, goes to its last. */
+export function trapTab(event: ReactKeyboardEvent<HTMLElement>) {
+  if (event.key !== "Tab") return;
+  const sheet = event.currentTarget;
+  const parts = focusable(sheet);
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  const at = document.activeElement;
+  if (event.shiftKey && (at === first || at === sheet)) {
+    event.preventDefault();
+    last?.focus();
+  } else if (!event.shiftKey && at === last) {
+    event.preventDefault();
+    first?.focus();
+  }
+}
+
 /**
  * Closes a sheet when the page goes to a song, so a song link inside it, such as Open on the duplicate offer, shows the
  * song. It subscribes once: App's own hashchange listener re-renders the sheet during the same event, and a listener
@@ -336,4 +411,121 @@ export function useKeyboardInset() {
     };
   }, []);
   return inset;
+}
+
+export const HOLD_MS = 500;
+const HOLD_SLOP_PX = 10;
+/** Android fires its own long-press contextmenu near when the hold's timer does; one of the two opens. */
+const HOLD_ECHO_MS = 1000;
+/** A wait this long between frames means the page was busy, and a lift during it can reach the page late. */
+const BUSY_GAP_MS = 50;
+/**
+ * How long a hold due after a busy spell waits for a lift still on its way. Edge delivered a lift from the busy spell
+ * just after the hold's timer, and up to 110 ms after the page freed up (PR #154 fix rounds).
+ */
+const HOLD_LATE_MS = 250;
+/** The first finger's press: `at` its pointerdown's event time, `frame` the last frame seen, `gap` the longest wait between frames. */
+type Press = { x: number; y: number; id: number; at: number; frame: number; gap: number };
+
+/**
+ * A long press for a button whose tap does something else: `onHold` runs once when a press stays within 10 px for
+ * 500 ms, or on `contextmenu` (the menu key, Shift+F10, Android's long press), whose own menu it keeps shut. A press is
+ * judged by its own event times, so a page busy when the 500 ms come neither turns a tap into a hold nor a hold into a
+ * tap. The click that ends a hold, or a press that moved, never reaches the button's onClick, and a finger lifted after a
+ * hold sends no click to whatever `onHold` put under it. Only that press's own click is eaten: a click from the keyboard,
+ * a script or assistive tech always steps. The finger that pressed first owns the hold: another finger's tap on the
+ * button meanwhile steps nothing and ends nothing. Spread the handlers on the button.
+ */
+export function useHold<T extends HTMLElement>(onHold: () => void) {
+  const held = useRef(onHold);
+  held.current = onHold;
+  const timer = useRef(0);
+  const press = useRef<Press | null>(null);
+  /** The pointers whose click is eaten: a press that held or moved, or a second finger. */
+  const swallow = useRef(new Set<number>());
+  const timerFiredAt = useRef(-Infinity);
+  const fingerHeld = useRef(false);
+  useEffect(() => () => {
+    window.clearTimeout(timer.current);
+    press.current = null;
+  }, []);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    timer.current = 0;
+    press.current = null;
+  };
+  const fire = () => {
+    const id = press.current?.id;
+    if (id !== undefined) {
+      fingerHeld.current = true;
+      swallow.current.add(id);
+    }
+    cancel();
+    held.current();
+  };
+  const holdNow = () => {
+    timerFiredAt.current = performance.now();
+    fire();
+  };
+  /** The press is still down at 500 ms. If the page stalled meanwhile, a lift may still be on its way, so wait for it. */
+  const due = () => {
+    const start = press.current!;
+    if (Math.max(start.gap, performance.now() - start.frame) < BUSY_GAP_MS) holdNow();
+    else timer.current = window.setTimeout(holdNow, HOLD_LATE_MS);
+  };
+  /** Each frame while the press lasts, notes the longest wait between frames. */
+  const beat = (start: Press) => {
+    if (press.current !== start) return;
+    const now = performance.now();
+    start.gap = Math.max(start.gap, now - start.frame);
+    start.frame = now;
+    requestAnimationFrame(() => beat(start));
+  };
+  const ends = (event: ReactPointerEvent<T>) => {
+    const start = press.current;
+    if (start?.id !== event.pointerId) return;
+    if (event.timeStamp - start.at >= HOLD_MS) holdNow();
+    else cancel();
+  };
+  return {
+    onPointerDown(event: ReactPointerEvent<T>) {
+      if (event.button !== 0) return;
+      if (press.current) {
+        swallow.current.add(event.pointerId);
+        return;
+      }
+      swallow.current.clear();
+      fingerHeld.current = false;
+      const start = { x: event.clientX, y: event.clientY, id: event.pointerId, at: event.timeStamp, frame: performance.now(), gap: 0 };
+      press.current = start;
+      requestAnimationFrame(() => beat(start));
+      timer.current = window.setTimeout(due, HOLD_MS);
+    },
+    onPointerMove(event: ReactPointerEvent<T>) {
+      const start = press.current;
+      if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) <= HOLD_SLOP_PX) return;
+      if (event.timeStamp - start.at >= HOLD_MS) return holdNow();
+      swallow.current.add(start.id);
+      cancel();
+    },
+    onPointerUp: ends,
+    onPointerCancel: ends,
+    onPointerLeave: ends,
+    onTouchEnd(event: ReactTouchEvent<T>) {
+      if (!fingerHeld.current) return;
+      event.preventDefault();
+      if (event.touches.length === 0) fingerHeld.current = false;
+    },
+    onContextMenu(event: ReactMouseEvent<T>) {
+      event.preventDefault();
+      if (performance.now() - timerFiredAt.current < HOLD_ECHO_MS) return;
+      fire();
+    },
+    onClickCapture(event: ReactMouseEvent<T>) {
+      const id = (event.nativeEvent as Partial<PointerEvent>).pointerId;
+      if (id === undefined || !swallow.current.delete(id)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+  };
 }

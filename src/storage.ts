@@ -1,12 +1,17 @@
 import seedLibrary from "../data/library.json";
 import { PER_ACCOUNT, SONG_SETTING_KEYS } from "./backup-keys";
+import { chordProToSong, normalizeChordPro, songToChordPro, type SongContent } from "./chordpro";
 import { clampScrollPercent, isNotation, pitchClass, type Notation } from "./music";
 import { parsePersonal, type PersonalDefaults } from "./personal-settings-model";
 import { CHOICE_WORDS, type RouteChoice } from "./routes";
 import type { HeardCell, Learned, Mark, ScrollPlan, Span, Tempo } from "./scroll-timing";
-import type { BassNote, ChartLine, ChartSection, CopyMark, Library, LibraryFile, Song, SongData, SongRef } from "./types";
+import type { ChartLine, ChartSection, CopyMark, Library, LibraryFile, Song, SongData, SongRef } from "./types";
 
-export const LIBRARY_KEY = "leadSheetsLibrary";
+export const LIBRARY_KEY = "leadSheetsLibraryV2";
+/** Earlier library key, left untouched for open tabs on an older build until an account change. */
+export const OLD_LIBRARY_KEY = "leadSheetsLibrary";
+/** Prints of songs and setlists already taken in from the earlier library key. */
+export const LIBRARY_TAKEN_KEY = "leadSheetsLibraryTaken";
 export const TEXT_SCALE_KEY = "leadSheetsTextScale";
 /** Per-song scroll percentage, stored under `leadSheetsScrollPercent.<ref key>`. */
 export const SCROLL_PERCENT_KEY = "leadSheetsScrollPercent";
@@ -14,7 +19,9 @@ export const SCROLL_PERCENT_KEY = "leadSheetsScrollPercent";
 export const NOTATION_KEY = "leadSheetsNotation";
 export const PENDING_INVITE_KEY = "leadSheetsPendingInvite";
 /** This phone's sync state for the signed-in account (`src/backup.ts`). Present only while signed in. */
-export const BACKUP_KEY = "leadSheetsBackup";
+export const BACKUP_KEY = "leadSheetsBackupV2";
+/** Earlier backup state key, left untouched for open tabs on an older build until an account change. */
+export const OLD_BACKUP_KEY = "leadSheetsBackup";
 /** Each backed-up value an account left on this phone when it signed out, by key: that account and a print of the value. */
 export const LEFT_BY_KEY = "leadSheetsLeftBy";
 /** `leadSheetsSetAside.<account id>`: that account's values moved off this phone's keys while another account's backup used them. */
@@ -86,13 +93,15 @@ const isNote: Check = (value) => {
   }
 };
 
-/** Every field a screen reads. A stored item that fails is dropped, so the seed copy of it comes back. */
-type StoredSong = LibraryFile["songs"][number];
+/** A song stored as ChordPro text, or a legacy JSON object saved before ChordPro storage. */
+export type ChordProStoredSong = { id: number; copy?: CopyMark; chordpro: string };
+type LegacyStoredSong = LibraryFile["songs"][number];
+export type StoredSong = ChordProStoredSong | LegacyStoredSong;
 type StoredSetlist = LibraryFile["setlists"][number];
 
 const isCopy = shaped<CopyMark>({ id: isString, canSendOn: (value) => typeof value === "boolean", from: optional(shaped<{ name: string }>({ name: isString })) });
 
-const isSong = shaped<StoredSong>({
+const isLegacySong = shaped<LegacyStoredSong>({
   id: isId,
   title: isString,
   artist: isString,
@@ -109,7 +118,6 @@ const isSong = shaped<StoredSong>({
   atAGlance: isString,
   howToPlay: isString,
   practiceTip: isString,
-  bassNotes: listOf(shaped<BassNote>({ chord: isString, nashville: isString, bassNote: isString, position: isString })),
   body: listOf(
     shaped<ChartSection>({
       heading: isString,
@@ -124,13 +132,57 @@ const isSong = shaped<StoredSong>({
     }),
   ),
   copy: optional(isCopy),
+  kept: optional(listOf(isString)),
 });
+
+const isChordProSong = (value: unknown): value is ChordProStoredSong =>
+  !!value &&
+  typeof value === "object" &&
+  isId((value as ChordProStoredSong).id) &&
+  typeof (value as ChordProStoredSong).chordpro === "string" &&
+  optional(isCopy)((value as ChordProStoredSong).copy);
+
+const isStoredSong: Check = (value) => isChordProSong(value) || isLegacySong(value);
 const isSetlist = shaped<StoredSetlist>({ id: isId, name: isString, songIds: listOf(isId), copy: optional(isCopy) });
+
+const parsedByText = new Map<string, SongContent>();
+
+function freezeContent(song: SongContent): SongContent {
+  for (const section of song.body) {
+    for (const line of section.lines) Object.freeze(line);
+    Object.freeze(section.lines);
+    Object.freeze(section);
+  }
+  Object.freeze(song.body);
+  if (song.kept) Object.freeze(song.kept);
+  return Object.freeze(song);
+}
+
+/** The one reader of a stored song: parses `{ id, copy?, chordpro }` once per text, or reads a legacy JSON object. */
+export function songFromStored(stored: StoredSong): Song {
+  if ("chordpro" in stored && typeof stored.chordpro === "string") {
+    let parsed = parsedByText.get(stored.chordpro);
+    if (!parsed) {
+      parsed = freezeContent(chordProToSong(normalizeChordPro(stored.chordpro)));
+      parsedByText.set(stored.chordpro, parsed);
+    }
+    return { ...parsed, id: stored.id, ref: localRef(stored.id), ...(stored.copy !== undefined ? { copy: stored.copy } : {}) };
+  }
+  const { bassNotes: _bassNotes, ...rest } = stored as LegacyStoredSong & { bassNotes?: unknown };
+  return { ...rest, ref: localRef(stored.id) };
+}
+
+/** The one writer of a stored song: `{ id, copy?, chordpro }`. */
+export function songToStored(song: Omit<Song, "ref">): ChordProStoredSong {
+  const { id, copy, ...content } = song;
+  return { id, ...(copy !== undefined ? { copy } : {}), chordpro: songToChordPro(content) };
+}
 
 /** Fingerprint of each seed item as it was stored, by id. An item whose stored copy no longer matches was edited. */
 type SeedPrints = Record<string, string>;
 
-interface StoredLibrary extends LibraryFile {
+interface StoredLibrary extends Omit<LibraryFile, "songs"> {
+  songs: StoredSong[];
   seedPrints: { songs: SeedPrints; setlists: SeedPrints };
   /** The highest song id this library has ever held. A deleted song's id stays taken, so nothing keyed by it (a send, a band copy) passes to a new song. */
   lastSongId: number;
@@ -168,7 +220,7 @@ function parseStored(raw: string | null): Partial<StoredLibrary> | null {
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<StoredLibrary>;
     if (!Array.isArray(record.songs) || !Array.isArray(record.setlists)) return null;
-    return { songs: record.songs.filter(isSong), setlists: record.setlists.filter(isSetlist), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
+    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
   } catch {
     return null;
   }
@@ -189,21 +241,233 @@ const seedCopy = () => JSON.parse(JSON.stringify(seedLibrary)) as LibraryFile;
 
 function storedLibrary(stored: Partial<StoredLibrary> | null): StoredLibrary {
   const seed = seedCopy();
-  const songs = mergeSeed(seed.songs, stored?.songs ?? [], stored?.seedPrints?.songs);
+  const songs = mergeSeed<StoredSong>(seed.songs, stored?.songs ?? [], stored?.seedPrints?.songs);
   const setlists = mergeSeed(seed.setlists, stored?.setlists ?? [], stored?.seedPrints?.setlists);
   const lastSongId = Math.max(stored?.lastSongId ?? 0, ...songs.items.map((song) => song.id));
   return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId };
 }
 
+const takenTag = (key: string, value: string) => `${key}:${valuePrint(value)}`;
+
+function readTaken(): Set<string> {
+  try {
+    const parsed = JSON.parse(readRaw(LIBRARY_TAKEN_KEY) ?? "[]");
+    return new Set(Array.isArray(parsed) ? parsed.filter(isString) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+const writeTaken = (taken: Set<string>): boolean => writeRaw(LIBRARY_TAKEN_KEY, JSON.stringify([...taken]));
+
+/**
+ * First open: copies `leadSheetsLibrary` and `leadSheetsBackup` byte for byte to the V2 keys and notes prints under
+ * `leadSheetsLibraryTaken`. If storage has no room for two libraries, moves the keys in place in one turn of script,
+ * rolling back if writes still fail.
+ */
+function copyOldToV2(): boolean {
+  const oldLib = readRaw(OLD_LIBRARY_KEY);
+  const oldBak = readRaw(OLD_BACKUP_KEY);
+  const needLib = readRaw(LIBRARY_KEY) === null && oldLib !== null;
+  const needBak = readRaw(BACKUP_KEY) === null && oldBak !== null;
+  if (!needLib && !needBak) return false;
+
+  const taken = needLib ? new Set([...ownLibraryItems(oldLib)].map(([k, v]) => takenTag(k, v))) : null;
+
+  const libOk = !needLib || writeRaw(LIBRARY_KEY, oldLib);
+  const bakOk = libOk && (!needBak || writeRaw(BACKUP_KEY, oldBak));
+  const takenOk = bakOk && (!taken || writeTaken(taken));
+  if (takenOk) return true;
+
+  if (needLib) removeRaw(LIBRARY_KEY);
+  if (needBak) removeRaw(BACKUP_KEY);
+  if (taken) removeRaw(LIBRARY_TAKEN_KEY);
+
+  // Confirm writes are not globally refused before removing the old keys.
+  if (needLib && !writeRaw(OLD_LIBRARY_KEY, oldLib)) return false;
+  if (!needLib && needBak && !writeRaw(OLD_BACKUP_KEY, oldBak)) return false;
+
+  if (oldBak !== null) removeRaw(OLD_BACKUP_KEY);
+  if (oldLib !== null) removeRaw(OLD_LIBRARY_KEY);
+  removeRaw(LIBRARY_TAKEN_KEY);
+
+  const movedLib = !needLib || writeRaw(LIBRARY_KEY, oldLib);
+  const movedBak = movedLib && (!needBak || writeRaw(BACKUP_KEY, oldBak));
+  if (movedLib && movedBak) return true;
+
+  if (needLib) removeRaw(LIBRARY_KEY);
+  if (needBak) removeRaw(BACKUP_KEY);
+  if (oldLib !== null) writeRaw(OLD_LIBRARY_KEY, oldLib);
+  if (oldBak !== null) writeRaw(OLD_BACKUP_KEY, oldBak);
+  return false;
+}
+
+/**
+ * Takes in songs and setlists an open tab on an older build added or edited under `leadSheetsLibrary`. Never overwrites
+ * or drops anything in `leadSheetsLibraryV2`, and never touches `leadSheetsLibrary`.
+ */
+export function takeInOldLibrary(): boolean {
+  const oldRaw = readRaw(OLD_LIBRARY_KEY);
+  const newRaw = readRaw(LIBRARY_KEY);
+  if (!oldRaw || !newRaw) return false;
+  const oldOwn = ownLibraryItems(oldRaw);
+  if (oldOwn.size === 0) return false;
+
+  const taken = readTaken();
+  const pendingSongs: [string, string][] = [];
+  const pendingSetlists: [string, string][] = [];
+  for (const [key, value] of oldOwn) {
+    if (taken.has(takenTag(key, value))) continue;
+    if (key.startsWith(`${SONG_ROW}.`)) pendingSongs.push([key, value]);
+    else if (key.startsWith(`${SETLIST_ROW}.`)) pendingSetlists.push([key, value]);
+  }
+  if (pendingSongs.length === 0 && pendingSetlists.length === 0) return false;
+
+  const newOwn = ownLibraryItems(newRaw);
+  const newLib = storedLibrary(parseStored(newRaw));
+  const changes = new Map<string, string>();
+  const movedSongs = new Map<number, number>();
+  const usedSongIds: number[] = [];
+  const usedSetlistIds: number[] = [];
+  const leftBy = readLeftBy();
+  let leftByChanged = false;
+  const settingCopies: [string, string][] = [];
+
+  for (const [key, value] of pendingSongs) {
+    const oldId = Number(key.slice(SONG_ROW.length + 1));
+    if (newOwn.get(key) === value) {
+      taken.add(takenTag(key, value));
+      continue;
+    }
+    if (!newLib.songs.some((song) => song.id === oldId)) {
+      changes.set(key, value);
+    } else {
+      const newId = freeOwnId(newRaw, SONG_ROW, usedSongIds);
+      usedSongIds.push(newId);
+      const entry = parseEntry<StoredSong>(value, isStoredSong);
+      if (entry) {
+        const movedKey = `${SONG_ROW}.${newId}`;
+        const movedValue = JSON.stringify({ item: { ...entry.item, id: newId } });
+        changes.set(movedKey, movedValue);
+        movedSongs.set(oldId, newId);
+        for (const setting of SONG_SETTING_KEYS) {
+          const oldSettingKey = `${setting}.${oldId}`;
+          const settingVal = readRaw(oldSettingKey);
+          if (settingVal === null) continue;
+          const newSettingKey = `${setting}.${newId}`;
+          settingCopies.push([newSettingKey, settingVal]);
+          const settingMark = leftBy[oldSettingKey];
+          if (Array.isArray(settingMark) && typeof settingMark[0] === "string" && settingMark[1] === valuePrint(settingVal)) {
+            leftBy[newSettingKey] = [settingMark[0], valuePrint(settingVal)];
+            leftByChanged = true;
+          }
+        }
+        const oldMark = leftBy[key];
+        if (Array.isArray(oldMark) && typeof oldMark[0] === "string" && oldMark[1] === valuePrint(value)) {
+          leftBy[movedKey] = [oldMark[0], valuePrint(movedValue)];
+          leftByChanged = true;
+        }
+      }
+    }
+    taken.add(takenTag(key, value));
+  }
+
+  for (const [key, value] of pendingSetlists) {
+    const oldId = Number(key.slice(SETLIST_ROW.length + 1));
+    const entry = parseEntry<StoredSetlist>(value, isSetlist);
+    if (!entry) {
+      taken.add(takenTag(key, value));
+      continue;
+    }
+    const remappedIds = entry.item.songIds.map((id) => movedSongs.get(id) ?? id);
+    const remapped = remappedIds.some((id, i) => id !== entry.item.songIds[i]);
+    if (!remapped && newOwn.get(key) === value) {
+      taken.add(takenTag(key, value));
+      continue;
+    }
+    if (!newLib.setlists.some((setlist) => setlist.id === oldId)) {
+      const nextValue = remapped ? JSON.stringify({ ...entry, item: { ...entry.item, songIds: remappedIds } }) : value;
+      changes.set(key, nextValue);
+      if (remapped) {
+        const oldMark = leftBy[key];
+        if (Array.isArray(oldMark) && typeof oldMark[0] === "string" && oldMark[1] === valuePrint(value)) {
+          leftBy[key] = [oldMark[0], valuePrint(nextValue)];
+          leftByChanged = true;
+        }
+      }
+    } else {
+      const newId = freeOwnId(newRaw, SETLIST_ROW, usedSetlistIds);
+      usedSetlistIds.push(newId);
+      const movedKey = `${SETLIST_ROW}.${newId}`;
+      const movedValue = JSON.stringify({ item: { ...entry.item, id: newId, songIds: remappedIds } });
+      changes.set(movedKey, movedValue);
+      const oldMark = leftBy[key];
+      if (Array.isArray(oldMark) && typeof oldMark[0] === "string" && oldMark[1] === valuePrint(value)) {
+        leftBy[movedKey] = [oldMark[0], valuePrint(movedValue)];
+        leftByChanged = true;
+      }
+    }
+    taken.add(takenTag(key, value));
+  }
+
+  if (changes.size > 0) {
+    if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(newRaw, changes))) return false;
+    for (const [settingKey, settingVal] of settingCopies) writeRaw(settingKey, settingVal);
+    if (leftByChanged) writeRaw(LEFT_BY_KEY, JSON.stringify(leftBy));
+  }
+  writeTaken(taken);
+  return changes.size > 0;
+}
+
+/** Removes the three old-build keys at an account change. */
+export function clearOldKeys(): void {
+  removeRaw(OLD_LIBRARY_KEY);
+  removeRaw(OLD_BACKUP_KEY);
+  removeRaw(LIBRARY_TAKEN_KEY);
+}
+
+let openedFor: Storage | null = null;
+
+/** Copies old keys on first open and takes in any new saves from an old tab once per page open. */
+export function ensureOpened(): void {
+  if (typeof localStorage === "undefined") return;
+  const firstForStore = openedFor !== localStorage;
+  const needLibCopy = readRaw(LIBRARY_KEY) === null && readRaw(OLD_LIBRARY_KEY) !== null;
+  const needBakCopy = readRaw(BACKUP_KEY) === null && readRaw(OLD_BACKUP_KEY) !== null;
+  if (!firstForStore && !needLibCopy && !needBakCopy) return;
+  openedFor = localStorage;
+  const copied = needLibCopy || needBakCopy ? copyOldToV2() : false;
+  if (!copied && readRaw(OLD_LIBRARY_KEY) !== null && readRaw(LIBRARY_KEY) !== null) takeInOldLibrary();
+}
+
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === OLD_LIBRARY_KEY || event.key === null) {
+      if (takeInOldLibrary()) storageChanged();
+    }
+  });
+}
+
 /** The library as stored, and per account without what other accounts left here. Only the stored copy is written back. */
 export function loadLibrary(): Library {
-  const raw = readRaw(LIBRARY_KEY);
+  ensureOpened();
+  const v2 = readRaw(LIBRARY_KEY);
+  const raw = v2 ?? readRaw(OLD_LIBRARY_KEY);
   const library = storedLibrary(parseStored(raw));
   const next = JSON.stringify(library);
-  if (next !== raw) writeRaw(LIBRARY_KEY, next);
+  if (v2 !== null || raw === null) {
+    if (next !== v2) writeRaw(LIBRARY_KEY, next);
+  }
+  const activeTexts = new Set<string>();
+  for (const song of library.songs) {
+    if ("chordpro" in song && typeof song.chordpro === "string") activeTexts.add(song.chordpro);
+  }
+  for (const key of parsedByText.keys()) {
+    if (!activeTexts.has(key)) parsedByText.delete(key);
+  }
   const shown = readRaw(LIBRARY_MODE_KEY) === PER_ACCOUNT ? withoutOthers(library, next) : library;
   return {
-    songs: shown.songs.map((song) => ({ ...song, ref: localRef(song.id) })),
+    songs: shown.songs.map((song) => songFromStored(song)),
     setlists: shown.setlists.map(({ songIds, ...setlist }) => ({ ...setlist, songRefs: songIds.map(localRef) })),
   };
 }
@@ -218,6 +482,7 @@ function withoutOthers(library: StoredLibrary, raw: string): StoredLibrary {
 
 /** The account this phone backs up to, or null signed out. */
 export function backupAccount(): string | null {
+  ensureOpened();
   const account = readObject(BACKUP_KEY).account;
   return typeof account === "string" ? account : null;
 }
@@ -298,7 +563,7 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
     const id = Number(key.slice(key.indexOf(".") + 1));
     if (!Number.isInteger(id)) continue;
     if (key.startsWith(`${SONG_ROW}.`)) {
-      const entry = value === null ? null : parseEntry<StoredSong>(value, isSong);
+      const entry = value === null ? null : parseEntry<StoredSong>(value, isStoredSong);
       if (value === null || entry?.item.id === id) setOwn(library.songs, library.seedPrints.songs, seed.songs, id, entry);
     } else if (key.startsWith(`${SETLIST_ROW}.`)) {
       const entry = value === null ? null : parseEntry<StoredSetlist>(value, isSetlist);
@@ -325,21 +590,48 @@ export function takeSongIds(ids: number[]) {
 /** False when the song has no title, the browser refused the write or the song isn't one this phone can show. */
 function writeOwnSong(raw: string | null, id: number, song: Omit<Song, "ref" | "id">): boolean {
   // A song from another phone is read here first, so a title that is no text is refused the same way, not thrown on.
-  if (typeof song.title !== "string" || !song.title.trim()) return false;
-  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SONG_ROW}.${id}`, JSON.stringify({ item: { ...song, id } })]])))) return false;
+  const model = { ...song, id };
+  if (typeof song.title !== "string" || !song.title.trim() || !isLegacySong(model)) return false;
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SONG_ROW}.${id}`, JSON.stringify({ item: songToStored(model) })]])))) return false;
   storageChanged();
   return loadLibrary().songs.some((stored) => stored.id === id);
 }
 
 /** Adds a song to My Songs under a new id. Null when the song has no title, the browser refused the write or the song isn't one this phone can show. */
 export function addOwnSong(song: Omit<Song, "ref" | "id">): number | null {
+  ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
   const id = freeOwnId(raw, SONG_ROW, []);
   return writeOwnSong(raw, id, song) ? id : null;
 }
 
+/**
+ * Adds songs to My Songs in one write, each under a new id, and tells every screen once. Gives the id of each, or null
+ * in its place for a song with no title or one this phone can't show. Null when the browser refused the write, and
+ * then nothing was added.
+ */
+export function addOwnSongs(songs: Omit<Song, "ref" | "id">[]): (number | null)[] | null {
+  ensureOpened();
+  const raw = readRaw(LIBRARY_KEY);
+  const first = freeOwnId(raw, SONG_ROW, []);
+  const changes = new Map<string, string>();
+  const ids = songs.map((song) => {
+    const model = { ...song, id: first + changes.size };
+    // A song this phone could not show is never written, so it holds no id another song could take.
+    if (typeof song.title !== "string" || !song.title.trim() || !isLegacySong(model)) return null;
+    const item = songToStored(model);
+    changes.set(`${SONG_ROW}.${item.id}`, JSON.stringify({ item }));
+    return item.id;
+  });
+  if (changes.size === 0) return ids;
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return null;
+  storageChanged();
+  return ids;
+}
+
 /** Adds a setlist of own songs under a new id. Null when the browser refused the write. */
 export function addOwnSetlist(setlist: Omit<StoredSetlist, "id">): number | null {
+  ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
   const id = freeOwnId(raw, SETLIST_ROW, []);
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SETLIST_ROW}.${id}`, JSON.stringify({ item: { ...setlist, id } })]])))) return null;
@@ -347,8 +639,51 @@ export function addOwnSetlist(setlist: Omit<StoredSetlist, "id">): number | null
   return id;
 }
 
+const SEED_SETLIST_IDS = new Set(seedLibrary.setlists.map((setlist) => setlist.id));
+
+/** True for a setlist shipped with the app, whether or not the player renamed or reordered it. */
+export const isBuiltInSetlist = (id: number): boolean => SEED_SETLIST_IDS.has(id);
+
+function localSongId(ref: SongRef): number | null {
+  if (!ref.startsWith(LOCAL)) return null;
+  const id = Number(ref.slice(LOCAL.length));
+  return Number.isInteger(id) ? id : null;
+}
+
+/** Saves a setlist's name and song refs, keeping its `copy` mark. False when missing, invalid, or the browser refused the write. */
+export function saveOwnSetlist(id: number, name: string, refs: readonly SongRef[]): boolean {
+  ensureOpened();
+  const raw = readRaw(LIBRARY_KEY);
+  const current = storedLibrary(parseStored(raw));
+  const existing = current.setlists.find((item) => item.id === id);
+  if (!existing) return false;
+  const songIds = refs.map(localSongId).filter((songId): songId is number => songId !== null);
+  if (songIds.length !== refs.length) return false;
+  const item: StoredSetlist = { id, name, songIds, ...(existing.copy !== undefined ? { copy: existing.copy } : {}) };
+  const seedPrint = current.seedPrints.setlists[id];
+  const entry: OwnEntry<StoredSetlist> = seedPrint === undefined ? { item } : { item, print: seedPrint };
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SETLIST_ROW}.${id}`, JSON.stringify(entry)]])))) return false;
+  storageChanged();
+  return true;
+}
+
+/** Removes a player-made setlist without touching any song. False for a built-in setlist, a missing id, or when the browser refused the write. */
+export function removeOwnSetlist(id: number): boolean {
+  ensureOpened();
+  if (isBuiltInSetlist(id)) return false;
+  const raw = readRaw(LIBRARY_KEY);
+  const existing = storedLibrary(parseStored(raw)).setlists.find((item) => item.id === id);
+  if (!existing) return false;
+  if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SETLIST_ROW}.${id}`, null]])))) return false;
+  storageChanged();
+  return true;
+}
+
 /** Puts a new chart in an own song's place, read from what is stored now. */
-export const replaceOwnSong = (id: number, song: Omit<Song, "ref" | "id">) => writeOwnSong(readRaw(LIBRARY_KEY), id, song);
+export const replaceOwnSong = (id: number, song: Omit<Song, "ref" | "id">) => {
+  ensureOpened();
+  return writeOwnSong(readRaw(LIBRARY_KEY), id, song);
+};
 
 const SEED_SONG_IDS = new Set(seedLibrary.songs.map((song) => song.id));
 
@@ -361,6 +696,7 @@ export const madeHere = (song: Pick<Song, "id" | "copy">) => !SEED_SONG_IDS.has(
  * refused the write.
  */
 export function removeOwnSong(id: number): boolean {
+  ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
   const song = storedLibrary(parseStored(raw)).songs.find((item) => item.id === id);
   if (!song || !madeHere(song)) return false;
@@ -371,9 +707,10 @@ export function removeOwnSong(id: number): boolean {
     if (entry.item.songIds.includes(id)) changes.set(key, JSON.stringify({ ...entry, item: { ...entry.item, songIds: entry.item.songIds.filter((each) => each !== id) } }));
   }
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return false;
-  const draft = `${SONG_DRAFT_KEY}.${id}`;
-  const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => key === draft || key.startsWith(`${draft}.`))];
+  const drafts = [`${SONG_DRAFT_KEY}.${id}`, `${EDIT_DRAFT_KEY}.${id}`];
+  const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => drafts.some((draft) => key === draft || key.startsWith(`${draft}.`)))];
   for (const key of keys) removeRaw(key);
+  removeSongTextSize(String(id));
   storageChanged();
   return true;
 }
@@ -388,8 +725,12 @@ function storedKeys(): string[] {
 
 /** An own song or setlist entry copied to a new id, named "<name> · from <phone>". It is an added item, so it has no seed print. */
 export function copiedOwnItem(value: string, id: number, phone: string): string {
-  const { item } = JSON.parse(value) as OwnEntry<{ title?: string; name?: string }>;
+  const { item } = JSON.parse(value) as OwnEntry<{ title?: string; name?: string; chordpro?: string }>;
   const from = (name: string) => `${name} · from ${phone}`;
+  if (typeof item.chordpro === "string") {
+    const parsed = chordProToSong(normalizeChordPro(item.chordpro));
+    return JSON.stringify({ item: { ...item, id, chordpro: songToChordPro({ ...parsed, title: from(parsed.title) }) } });
+  }
   return JSON.stringify({ item: { ...item, id, ...(item.title === undefined ? {} : { title: from(item.title) }), ...(item.name === undefined ? {} : { name: from(item.name) }) } });
 }
 
@@ -416,13 +757,46 @@ export function saveTheme(theme: Theme): boolean {
 
 export function loadTextScaleIndex(): number {
   const raw = readRaw(TEXT_SCALE_KEY);
-  const index = raw === null ? 1 : Number(raw);
-  if (!Number.isInteger(index) || index < 0 || index >= TEXT_SCALES.length) return 1;
+  const index = raw?.trim() ? Number(raw) : 2;
+  if (!Number.isInteger(index) || index < 0 || index >= TEXT_SCALES.length) return 2;
   return index;
 }
 
 export function saveTextScaleIndex(index: number): boolean {
   return writeRaw(TEXT_SCALE_KEY, String(index));
+}
+
+/** Each song's own text size, one object per account on this phone and "" for signed out: `{ <account>: { <ref key>: <step> } }`. Never backed up. */
+export const SONG_TEXT_SIZE_KEY = "leadSheetsSongTextSize";
+
+export const songSizeKey = (ref: SongRef) => refKey(ref);
+
+/** Each account's sizes the browser refused to store, so every read in this visit still sees them. */
+const unsavedSizes: Record<string, Record<string, number>> = {};
+
+export function loadSongTextSizes(): Record<string, unknown> {
+  return { ...readObject(SONG_TEXT_SIZE_KEY), ...unsavedSizes };
+}
+
+/** One account's sizes, written over what is stored now so another tab's accounts are kept. */
+export function saveSongTextSizes(owner: string | null, sizes: Record<string, number>): boolean {
+  const who = owner ?? "";
+  const saved = writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify({ ...readObject(SONG_TEXT_SIZE_KEY), [who]: sizes }));
+  if (saved) delete unsavedSizes[who];
+  else unsavedSizes[who] = { ...sizes };
+  return saved;
+}
+
+export function clearSongTextSizes(owner: string | null): boolean {
+  return saveSongTextSizes(owner, {});
+}
+
+/** A deleted song's size leaves every account on this phone. */
+function removeSongTextSize(key: string) {
+  const all = readObject(SONG_TEXT_SIZE_KEY);
+  const holding = Object.values(all).filter((sizes): sizes is Record<string, unknown> => !!sizes && typeof sizes === "object" && Object.hasOwn(sizes, key));
+  for (const sizes of [...holding, ...Object.values(unsavedSizes)]) delete sizes[key];
+  if (holding.length) writeRaw(SONG_TEXT_SIZE_KEY, JSON.stringify(all));
 }
 
 /** The Chords and Transpose defaults from Settings, one entry per account on this phone and "" for signed out. */
@@ -527,6 +901,10 @@ export const SONG_DATA_KEY = "leadSheetsSongData";
 export const SCROLL_VERSIONS_KEY = "leadSheetsScrollVersions";
 /** Per-song changes not yet saved: the signed-out player's under `leadSheetsSongDraft.<ref key>`, an account's under `leadSheetsSongDraft.<ref key>.<account id>`. */
 export const SONG_DRAFT_KEY = "leadSheetsSongDraft";
+/** An own song's Edit form not yet saved: the signed-out player's under `leadSheetsEditDraft.<song id>`, an account's under `leadSheetsEditDraft.<song id>.<account id>`. */
+export const EDIT_DRAFT_KEY = "leadSheetsEditDraft";
+
+export const editDraftKey = (owner: string | null, ref: SongRef) => `${EDIT_DRAFT_KEY}.${refKey(ref)}${owner === null ? "" : `.${owner}`}`;
 
 function isPositive(value: unknown): boolean {
   return typeof value === "number" && Number.isFinite(value) && value > 0;
@@ -581,6 +959,7 @@ export type StoredVersion = Partial<ScrollPlan> & {
   scrollPercent?: number;
   notation?: Notation;
   data?: SongData;
+  chart?: string;
 };
 
 export interface ScrollVersions {
@@ -679,6 +1058,7 @@ const isSettings = shaped<Omit<StoredVersion, keyof ScrollPlan | "learned">>({
   scrollPercent: optional(isPositive),
   notation: optional(isNotation),
   data: optional(isSongData),
+  chart: optional(isString),
 });
 
 const isTiming: Check = (value) => {

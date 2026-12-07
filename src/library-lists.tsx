@@ -1,20 +1,26 @@
-import { useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
-import { bandSongRef } from "./band-library-model";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent } from "react";
+import { bandSongRef, songFromSent } from "./band-library-model";
+import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
+import { useEscape } from "./hooks";
+import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
+import type { SheetEdit } from "./quick-edit-model";
 import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
-import { CodeOfferButton } from "./setlist-code";
-import { codeOffer } from "./setlist-code-model";
+import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
+import { SetlistRuntimeTotal } from "./setlist-runtime-total";
+import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
-// @ts-expect-error TS5097: song-search.ts holds the same stem, so only ".tsx" names this file in tsc, Vite and esbuild.
-import { NoWordsYet, SongSearch } from "./song-search.tsx";
+import { SongSearch } from "./song-search";
+import { SongStartPanel } from "./song-start";
+import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";
-import { songByRef, tempoText } from "./storage";
+import { songByRef } from "./storage";
 import type { Library, Setlist, Song, SongRef } from "./types";
 
 const TABS: [TabName, string][] = [
@@ -59,21 +65,6 @@ function Tab({ name, selected, children }: { name: TabName; selected: boolean; c
   );
 }
 
-/** Where a copy came from, and the lock when it was shared Private, so it can't be passed on. Nothing for the player's own songs. */
-function CopyNote({ song }: { song: Song }) {
-  if (!song.copy) return null;
-  return (
-    <span className="song-copy-note">
-      {song.copy.from ? `From ${song.copy.from.name}` : "From a band"}
-      {song.copy.canSendOn ? null : (
-        <span role="img" aria-label="Private">
-          {" "}🔒
-        </span>
-      )}
-    </span>
-  );
-}
-
 export function SongBody({
   library,
   songRef,
@@ -81,6 +72,10 @@ export function SongBody({
   semitones,
   notation,
   metronome,
+  onPaste,
+  onLearn,
+  onBpm,
+  edit,
 }: {
   library: Library;
   songRef: SongRef;
@@ -88,6 +83,10 @@ export function SongBody({
   semitones: number;
   notation: Notation;
   metronome: ReturnType<typeof useMetronome>;
+  onPaste: (text: string) => void;
+  onLearn: () => void;
+  onBpm: (bpm: number) => void;
+  edit?: SheetEdit;
 }) {
   const song = songByRef(library.songs, songRef);
   if (!song) {
@@ -100,23 +99,9 @@ export function SongBody({
   }
   return (
     <>
-      <CopyNote song={song} />
-      <NoWordsYet song={song} />
-      <LeadSheet song={song} scale={scale} semitones={semitones} notation={notation} metronome={metronome} />
-    </>
-  );
-}
-
-function SongRowText({ song }: { song: Song }) {
-  return (
-    <>
-      <span className="song-title">{song.title}</span>
-      <span className="song-artist">{song.artist}</span>
-      <CopyNote song={song} />
-      <span className="song-meta">
-        <span className="song-key">{song.keyLabel}</span>
-        <span> · {song.tempo == null ? "Tempo —" : tempoText(song.tempo)}</span>
-      </span>
+      <CopyNote copy={song.copy} />
+      <SongStartPanel song={song} onPaste={onPaste} onLearn={onLearn} onBpm={onBpm} />
+      <LeadSheet song={song} scale={scale} semitones={semitones} notation={notation} metronome={metronome} edit={edit} />
     </>
   );
 }
@@ -127,7 +112,8 @@ function SongRowText({ song }: { song: Song }) {
  * account's never does. Each change to the phone's band data reads it again, so a sign-out that clears the phone
  * empties open results too.
  */
-export function SongList({ songs, userId, onAdd }: { songs: Song[]; userId: string | null; onAdd?: () => void }) {
+/** `onAdd` and `onImport` are there only while signed in. Files dragged onto the page go to `onImport`. */
+export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; userId: string | null; onAdd?: () => void; onImport?: (files: File[]) => void }) {
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState(NO_CHIPS);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
@@ -140,13 +126,33 @@ export function SongList({ songs, userId, onAdd }: { songs: Song[]; userId: stri
     if (!searching || (userId && !heldFor(userId))) return setHeld([]);
     let current = true;
     allOnPhone("bandSongs").then(
-      (rows) => current && setHeld(rows),
+      (rows) => current && setHeld(rows.map((item) => ({ ...item, song: songFromSent(item.song) }))),
       () => current && setHeld([]),
     );
     return () => {
       current = false;
     };
   }, [searching, userId, phone]);
+
+  // Signed out there is no listener, so a drag does nothing the page did not do before.
+  useEffect(() => {
+    if (!onImport) return;
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
+    };
+    const drop = (event: DragEvent) => {
+      const files = [...(event.dataTransfer?.files ?? [])];
+      if (files.length === 0) return;
+      event.preventDefault();
+      onImport(files);
+    };
+    document.addEventListener("dragover", over);
+    document.addEventListener("drop", drop);
+    return () => {
+      document.removeEventListener("dragover", over);
+      document.removeEventListener("drop", drop);
+    };
+  }, [onImport]);
 
   if (open) {
     return (
@@ -156,9 +162,10 @@ export function SongList({ songs, userId, onAdd }: { songs: Song[]; userId: stri
     );
   }
 
-  const heldByRef = new Map(held.map((item) => [bandSongRef(item.bandId, item.songId), item]));
-  const bandSongs = held.map((item): Song => ({ ...item.song, ref: bandSongRef(item.bandId, item.songId), id: 0 }));
-  const bands = new Map(held.map((item) => [item.bandId, item.bandName]));
+  const listed = held.filter((item) => !item.aliasOf);
+  const heldByRef = new Map(listed.map((item) => [bandSongRef(item.bandId, item.songId), item]));
+  const bandSongs = listed.map((item): Song => ({ ...item.song, ref: bandSongRef(item.bandId, item.songId), id: 0 }));
+  const bands = new Map(listed.map((item) => [item.bandId, item.bandName]));
   const keys = [...new Set([...songs, ...bandSongs].map(keyName))].sort();
   const row = (song: Song) => {
     const band = heldByRef.get(song.ref);
@@ -182,9 +189,16 @@ export function SongList({ songs, userId, onAdd }: { songs: Song[]; userId: stri
       <SearchBox label="Search songs" value={query} onChange={setQuery} />
       {onAdd && !searching ? (
         <>
-          <button type="button" className="song-list-add" onClick={onAdd}>
-            + Add a song
-          </button>
+          <div className="song-list-actions">
+            <button type="button" className="song-list-add" onClick={onAdd}>
+              + Add a song
+            </button>
+            {onImport ? (
+              <button type="button" className="song-list-add" onClick={() => onImport([])}>
+                Import files
+              </button>
+            ) : null}
+          </div>
           <SongSearch songs={songs} />
         </>
       ) : null}
@@ -210,26 +224,109 @@ export function SongList({ songs, userId, onAdd }: { songs: Song[]; userId: stri
   );
 }
 
+type BuilderProps = ComponentProps<typeof Builder>;
+
+/** The builder loads on the first tap, so the main script keeps its size. The service worker holds every built file, so it opens offline too. */
+const SetlistBuilder = lazySheet<BuilderProps>(
+  () => import("./setlist-builder").then((module) => module.SetlistBuilder),
+  (props) => <BuilderNote {...props} failed />,
+  (props) => <BuilderNote {...props} failed={false} />,
+);
+
+const MESSAGES = {
+  notLoaded: "The setlist builder couldn't load. Check your connection and try again.",
+  opening: "Opening the setlist builder…",
+  newSetlist: "New setlist",
+  close: "Close",
+};
+
+/** Stands where the builder will be: while its code is on its way, or `failed` once it cannot load. */
+function BuilderNote({ target, setlists, onClose, failed }: BuilderProps & { failed: boolean }) {
+  const titleId = useId();
+  useEscape(onClose);
+  const heading = target.kind === "edit" ? (setlists.find((setlist) => setlist.id === target.id)?.name ?? MESSAGES.newSetlist) : MESSAGES.newSetlist;
+  return (
+    <div className="account-backdrop" onClick={onClose}>
+      <section
+        className={failed ? "setlist-builder" : "setlist-builder-wait"}
+        role={failed ? "alertdialog" : undefined}
+        aria-modal={failed || undefined}
+        aria-labelledby={titleId}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="account-top">
+          <h2 id={titleId}>{heading}</h2>
+          <button type="button" className="account-close" aria-label={MESSAGES.close} onClick={onClose}>
+            <CloseMark />
+          </button>
+        </header>
+        <p className={failed ? "account-error" : undefined} role={failed ? "alert" : "status"}>
+          {failed ? MESSAGES.notLoaded : MESSAGES.opening}
+        </p>
+      </section>
+    </div>
+  );
+}
+
 /** `onShowCode` is there only while signed in, since a code is made on the server. */
 export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist[]; songs: Song[]; onShowCode?: (setlist: Setlist) => void }) {
   const [query, setQuery] = useState("");
+  const [builder, setBuilder] = useState<BuilderTarget | null>(null);
+  const newBtnRef = useRef<HTMLButtonElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const shown = matchingSetlists(setlists, songs, query);
+
+  const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
+    returnFocusRef.current = trigger;
+    setBuilder(target);
+  };
+
+  const closeBuilder = () => {
+    const target = returnFocusRef.current;
+    setBuilder(null);
+    requestAnimationFrame(() => {
+      if (document.querySelector("[role=dialog]")) return;
+      if (target && target.isConnected) target.focus();
+      else newBtnRef.current?.focus();
+    });
+  };
+
   return (
     <>
       <SearchBox label="Search setlists" value={query} onChange={setQuery} />
+      <div className="setlists-actions">
+        <button
+          ref={newBtnRef}
+          type="button"
+          className="setlists-new-btn"
+          onClick={(event) => openBuilder({ kind: "new" }, event.currentTarget)}
+        >
+          + New setlist
+        </button>
+      </div>
       {query && shown.length === 0 ? (
         <p className="search-empty" role="status">No setlists match.</p>
+      ) : setlists.length === 0 ? (
+        <p className="search-empty" role="status">No setlists yet.</p>
       ) : (
         <div className="setlists">
           {shown.map((setlist) => (
             <section key={setlist.id} className="setlist" aria-label={setlist.name}>
               <div className="setlist-head">
-                <h2>{setlist.name}</h2>
-                {onShowCode ? <CodeOfferButton offer={codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false)} onShow={() => onShowCode(setlist)} /> : null}
+                <h2>
+                  <button
+                    type="button"
+                    className="setlist-name-btn"
+                    onClick={(event) => openBuilder({ kind: "edit", id: setlist.id }, event.currentTarget)}
+                  >
+                    {setlist.name}
+                  </button>
+                </h2>
                 <a className="live-launch" href={`#/live/${setlist.id}/0`}>
                   Live
                 </a>
               </div>
+              <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
               {setlist.songRefs.length === 0 ? (
                 <p className="setlist-empty">This setlist is empty.</p>
               ) : (
@@ -242,8 +339,7 @@ export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist
                           <a className="song-row setlist-row" href={songHref(song.id, "setlists")}>
                             <span className="setlist-num">{index + 1}</span>
                             <span className="setlist-copy">
-                              <span className="song-title">{song.title}</span>
-                              <span className="song-artist">{song.artist}</span>
+                              <SongRowText song={song} facts />
                             </span>
                           </a>
                         ) : (
@@ -261,6 +357,16 @@ export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist
           ))}
         </div>
       )}
+      {builder ? (
+        <SetlistBuilder
+          target={builder}
+          setlists={setlists}
+          songs={songs}
+          onShowCode={onShowCode}
+          onCreated={(id) => setBuilder({ kind: "edit", id })}
+          onClose={closeBuilder}
+        />
+      ) : null}
     </>
   );
 }

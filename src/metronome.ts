@@ -60,24 +60,37 @@ export interface MetronomePrefs {
   syncMode: SyncMode;
   syncOffsetMs: number;
   speakerDelayMs: number;
+  /** Each song opens with the metronome in the mode Sound and Beat dot give, instead of off. */
+  startWithSong: boolean;
 }
 
-export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound: true, syncMode: "auto", syncOffsetMs: 0, speakerDelayMs: 0 };
+export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound: true, syncMode: "auto", syncOffsetMs: 0, speakerDelayMs: 0, startWithSong: false };
 
-/** Sound and Dot, the two switches Settings, the Metronome sheet and the beat pill share. Both may be off. */
+/** Metronome sound and Beat dot, the two switches Settings holds. Both may be off. */
 export type ClickPrefs = Pick<MetronomePrefs, "sound" | "indicator">;
 
-/** The beat pill's tap order (t162u): both on, sound only, dot only, both off, then round again. */
-const CLICK_CYCLE: readonly ClickPrefs[] = [
-  { sound: true, indicator: true },
-  { sound: true, indicator: false },
-  { sound: false, indicator: true },
-  { sound: false, indicator: false },
-];
+/** What the metronome on the sheet in view does. A tap moves it on in this order, then round again. */
+export const METRONOME_MODES = ["off", "sound", "dot", "both"] as const;
+export type MetronomeMode = (typeof METRONOME_MODES)[number];
 
-export function nextClick({ sound, indicator }: ClickPrefs): ClickPrefs {
-  const at = CLICK_CYCLE.findIndex((each) => each.sound === sound && each.indicator === indicator);
-  return CLICK_CYCLE[(at + 1) % CLICK_CYCLE.length];
+export function nextMode(mode: MetronomeMode): MetronomeMode {
+  return METRONOME_MODES[(METRONOME_MODES.indexOf(mode) + 1) % METRONOME_MODES.length];
+}
+
+export function modeOf({ sound, indicator }: ClickPrefs): MetronomeMode {
+  return sound ? (indicator ? "both" : "sound") : indicator ? "dot" : "off";
+}
+
+export function clickOf(mode: MetronomeMode): ClickPrefs {
+  return { sound: mode === "sound" || mode === "both", indicator: mode === "dot" || mode === "both" };
+}
+
+/**
+ * The mode a sheet opens at. Off unless Start with each song is on, the song has a tempo, and this metronome may start
+ * by itself: never on the gig stage, where the leader's Count in starts the click, and never in a preview.
+ */
+export function openingMode(prefs: ClickPrefs & Pick<MetronomePrefs, "startWithSong">, hasTempo: boolean, mayStart: boolean): MetronomeMode {
+  return prefs.startWithSong === true && hasTempo && mayStart ? modeOf(prefs) : "off";
 }
 
 /**
@@ -105,7 +118,7 @@ export function clampSpeakerDelayMs(ms: number): number {
 
 /** Saved prefs come back field by field, so one bad value never resets the others. */
 export function parseMetronomePrefs(stored: unknown): MetronomePrefs {
-  const { indicator, sound, syncMode, syncOffsetMs, speakerDelayMs } = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
+  const { indicator, sound, syncMode, syncOffsetMs, speakerDelayMs, startWithSong } = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>;
   const fallback = DEFAULT_METRONOME_PREFS;
   return {
     indicator: typeof indicator === "boolean" ? indicator : fallback.indicator,
@@ -113,6 +126,7 @@ export function parseMetronomePrefs(stored: unknown): MetronomePrefs {
     syncMode: syncMode === "auto" || syncMode === "on" || syncMode === "off" ? syncMode : fallback.syncMode,
     syncOffsetMs: typeof syncOffsetMs === "number" && Number.isFinite(syncOffsetMs) ? clampSyncOffsetMs(syncOffsetMs) : fallback.syncOffsetMs,
     speakerDelayMs: typeof speakerDelayMs === "number" && Number.isFinite(speakerDelayMs) ? clampSpeakerDelayMs(speakerDelayMs) : fallback.speakerDelayMs,
+    startWithSong: startWithSong === true,
   };
 }
 

@@ -1,9 +1,11 @@
 import { writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
 /** Set SHOTS to a folder to save the chooser, the teach bar and the tempo sheet at phone size. */
 const shots = process.env.SHOTS;
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 let failures = 0;
 const check = (ok: boolean, message: string) => {
   if (!ok) failures += 1;
@@ -76,25 +78,28 @@ try {
 
   check(await click("Done"), "Done");
   await settle();
-  check(await site.evaluate<boolean>(`(() => { const el = document.querySelector(".controls .metronome-pill"); el?.click(); return !!el; })()`), "the Metronome pill is back after Done");
+  check(await site.evaluate<boolean>(`!!document.querySelector(".controls .metronome-pill")`), "the Metronome pill is back after Done");
+  await openMetronomeSheet(site);
   await settle();
   const sheetBpm = await site.evaluate<string>(`document.querySelector("[role=dialog] input[aria-label='Metronome speed in bpm']")?.value ?? ""`);
   check(sheetBpm === "117", `the Metronome sheet holds the 117 typed in the take bar (${sheetBpm})`);
   await tapLabel("Close");
   await settle();
-  const save = await box(".shell-header .song-line .save-btn");
-  check(!!save && save.h >= 48 && save.w >= 48 && save.x + save.w <= 390, `Save in the header is a 48px touch target on the phone (${JSON.stringify(save)})`);
-  check(await click("Save"), "Save");
+  await site.evaluate(`location.hash = "#/songs"`);
   await settle();
-  check(await click("Save as…"), "Save as");
+  check(await site.evaluate<boolean>(`(() => { const el = [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Save" && b.closest("[role=dialog]").querySelector("h2")?.textContent === "Save this as your version?"); el?.click(); return !!el; })()`), "leaving the song asks, and Save in the question");
   await settle();
-  check(await site.evaluate<boolean>(`(() => { const el = [...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.trim() === "Save"); el?.click(); return !!el; })()`), "Save in the name sheet");
+  await site.evaluate(`location.hash = "#/song/10"`);
   await settle();
-  const versionChip = await box(".shell-header .song-line .version-chip");
-  check(!!versionChip && versionChip.h >= 48 && versionChip.x >= 0 && versionChip.x + versionChip.w <= 390, `the version chip in the header is a 48px touch target on the phone (${JSON.stringify(versionChip)})`);
-  check(await click("V1 ▾"), "the version chip's list");
+  const versionPill = await box(".shell-header .song-line .version-pill");
+  const versionMore = await box(".shell-header .song-line .version-more");
+  check(
+    !!versionPill && versionPill.h >= 48 && versionPill.x >= 0 && versionPill.x + versionPill.w <= 390 && !!versionMore && versionMore.h >= 48 && versionMore.x >= 0 && versionMore.x + versionMore.w <= 390,
+    `the version pill and More in the header are 48px touch targets on the phone (${JSON.stringify({ versionPill, versionMore })})`,
+  );
+  check(await tapLabel("More version options"), "More opens");
   await settle();
-  check(await click("Edit tempo…"), "Edit tempo opens");
+  check(await click("Edit tempo"), "Edit tempo opens");
   await settle();
   const opening = await site.evaluate<string>(`document.querySelector("[role=dialog] input[aria-label='Opening BPM']")?.value ?? ""`);
   check(opening === "117", `the sheet shows the take's opening BPM (${opening})`);

@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useScrollSpeed } from "./hooks";
+import { useHold, useScrollSpeed } from "./hooks";
 import { MetronomeSheet } from "./metronome-sheet";
-import { useSharedMetronome } from "./metronome-view";
+import { MODE_NAMES, MetronomeIcon, useSharedMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import { SPEED_MAX, SPEED_MIN, stepSpeed } from "./scroll-timing";
 
@@ -54,32 +54,75 @@ export function StepButton({
   );
 }
 
-const NOTATION_LABELS: [Notation, string][] = [
-  ["notes", "Notes"],
+export const NOTATION_LABELS: [Notation, string][] = [
+  ["notes", "Chords"],
   ["nashville", "Nashville"],
   ["chords", "Chords only"],
 ];
 
-/** On a narrow phone the switch scrolls sideways, and the mode in use is scrolled into view. */
-function NotationSwitch({ value, onChange }: { value: Notation; onChange: (next: Notation) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const pressed = useRef<HTMLButtonElement>(null);
+const PILL_STEPS: Partial<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: -1 };
 
-  useLayoutEffect(() => {
-    const [box, on] = [ref.current, pressed.current];
-    if (!box || !on) return;
-    box.scrollLeft = Math.min(Math.max(box.scrollLeft, on.offsetLeft + on.offsetWidth - box.clientWidth), on.offsetLeft);
-  }, [value]);
+/** Rounded segmented radio group with equal parts, roving tabIndex, and Left/Right arrow-key navigation. */
+export function SegmentedPill<T extends string>({
+  options,
+  value,
+  onChange,
+  label,
+  className,
+}: {
+  options: readonly [T, string][];
+  value: T;
+  onChange: (next: T) => void;
+  label: string;
+  className?: string;
+}) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const activeIndex = Math.max(
+    0,
+    options.findIndex(([option]) => option === value),
+  );
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = PILL_STEPS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const nextIndex = (activeIndex + step + options.length) % options.length;
+    onChange(options[nextIndex][0]);
+    buttons.current[nextIndex]?.focus();
+  };
 
   return (
-    <div className="notes-switch" role="group" aria-label="Notes or Nashville" ref={ref}>
-      {NOTATION_LABELS.map(([notation, label]) => (
-        <button key={notation} type="button" aria-pressed={value === notation} ref={value === notation ? pressed : undefined} onClick={() => onChange(notation)}>
-          {label}
-        </button>
-      ))}
+    <div
+      className={className ? `segmented-pill ${className}` : "segmented-pill"}
+      role="radiogroup"
+      aria-label={label}
+      style={{ "--pill-count": options.length } as CSSProperties}
+      onKeyDown={onKeyDown}
+    >
+      {options.map(([option, text], index) => {
+        const checked = option === value;
+        return (
+          <button
+            key={option}
+            ref={(el) => {
+              buttons.current[index] = el;
+            }}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            tabIndex={checked ? 0 : -1}
+            onClick={() => onChange(option)}
+          >
+            {text}
+          </button>
+        );
+      })}
     </div>
   );
+}
+
+function NotationSwitch({ value, onChange }: { value: Notation; onChange: (next: Notation) => void }) {
+  return <SegmentedPill className="notes-switch" label="Chord view" options={NOTATION_LABELS} value={value} onChange={onChange} />;
 }
 
 /** Key − and +, and the readout, which a tap puts back in the original key. */
@@ -242,28 +285,34 @@ export function OverflowMenu({
 }
 
 /**
- * Live − and + for the scroll while it runs, held in the bottom corner where a thumb reaches them, folded bar or not.
- * The middle shows the speed against the song's own pace; a tap puts it back to 100%.
+ * Live − and + for the scroll while it runs, against the song's own pace. With `readout` the middle shows the speed and a
+ * tap puts it back to 100%; without it the percent shows above the pair, and only while it is off 100%.
  */
-function ScrollSpeed() {
+export function SpeedSteps({ className, readout }: { className: string; readout?: boolean }) {
   const [speed, setSpeed] = useScrollSpeed();
   const percent = Math.round(speed * 100);
   return (
-    <div className="scroll-speed" role="group" aria-label="Scroll speed">
+    <div className={className} role="group" aria-label="Scroll speed">
+      {readout ? null : (
+        <span className="gig-corner-percent" role="status">
+          {percent === 100 ? "" : `${percent}%`}
+        </span>
+      )}
       <StepButton label="Scroll slower" onClick={() => setSpeed(stepSpeed(speed, -1))} disabled={speed <= SPEED_MIN} />
-      <button type="button" className="speed-readout" aria-label={`Speed ${percent}%. Tap for 100%.`} onClick={() => setSpeed(1)}>
-        {percent}%
-      </button>
+      {readout ? (
+        <button type="button" className="speed-readout" aria-label={`Speed ${percent}%. Tap for 100%.`} onClick={() => setSpeed(1)}>
+          {percent}%
+        </button>
+      ) : null}
       <StepButton label="Scroll faster" onClick={() => setSpeed(stepSpeed(speed, 1))} disabled={speed >= SPEED_MAX} />
     </div>
   );
 }
 
 /**
- * The song's two control rows. Row 1: the key and Notes | Nashville | Chords only. Row 2: the Scroll pill with its caret to the
- * Scroll sheet, the Metronome pill and its sheet, and Send when `onSend` is given. A take puts `take` in row 2's place.
+ * The song's control rows. Key strip and Chords | Nashville | Chords only (on its own row under 430 px), plus the Scroll pill with its caret to the
+ * Scroll sheet, the metronome icon, and Send when `onSend` is given. A take puts `take` in row 2's place.
  * While the scroll runs, outside a take, the live speed group shows too.
- * `onMetronome` is unused since the pill opens its own sheet.
  */
 export function SongControls({
   keyLabel,
@@ -287,13 +336,9 @@ export function SongControls({
   scrolling: boolean;
   onToggleScroll: () => void;
   onScrollSheet: () => void;
-  onMetronome?: () => void;
   onSend?: () => void;
   take?: ReactNode;
 }) {
-  const shared = useSharedMetronome();
-  const [metronomeSheet, setMetronomeSheet] = useState(false);
-  const bpm = shared?.metronome.playing ? shared.metronome.bpm : null;
   return (
     <div className="controls">
       <div className="control-row">
@@ -309,9 +354,7 @@ export function SongControls({
           <button type="button" className="scroll-caret" aria-label="Scroll settings" aria-haspopup="dialog" onClick={onScrollSheet}>
             <CaretIcon />
           </button>
-          <button type="button" className="metronome-pill" aria-haspopup="dialog" onClick={() => setMetronomeSheet(true)}>
-            {bpm == null ? "Metronome" : `${bpm} bpm`}
-          </button>
+          <MetronomeButton />
           {onSend ? (
             <button type="button" className="send-btn" aria-label="Send" onClick={onSend}>
               <SendIcon />
@@ -319,11 +362,50 @@ export function SongControls({
           ) : null}
         </div>
       )}
-      {scrolling && !take ? <ScrollSpeed /> : null}
-      {metronomeSheet && shared
-        ? createPortal(<MetronomeSheet songTempo={shared.songTempo} metronome={shared.metronome} onClose={() => setMetronomeSheet(false)} />, document.body)
-        : null}
+      {scrolling && !take ? <SpeedSteps className="scroll-speed" readout /> : null}
     </div>
+  );
+}
+
+/**
+ * The metronome icon. A tap steps off, sound only, beat dot only, sound and beat dot; on a song with no tempo it opens
+ * the Tempo sheet at the speed field instead. A hold, or the menu key, opens Settings at its Metronome group and steps
+ * nothing. Beside the icon, the speed opens the Tempo sheet's − bpm +.
+ */
+function MetronomeButton() {
+  const shared = useSharedMetronome();
+  const [sheet, setSheet] = useState<"closed" | "open" | "speed">("closed");
+  // Settings imports this file's controls, so it is reached once the app has loaded, not while modules load.
+  const hold = useHold<HTMLButtonElement>(() => void import("./settings").then((settings) => settings.openSettings(settings.METRONOME_GROUP)));
+  const metronome = shared?.metronome;
+  const mode = metronome?.mode ?? "off";
+  const speed = metronome?.bpm ?? null;
+  const bpm = metronome?.playing ? speed : null;
+  return (
+    <>
+      <button
+        type="button"
+        className="metronome-pill"
+        data-state={mode}
+        aria-label={bpm == null ? MODE_NAMES[mode] : `${MODE_NAMES[mode]}, ${bpm} bpm`}
+        {...hold}
+        onClick={() => {
+          if (!metronome) return;
+          if (metronome.bpm == null) setSheet("speed");
+          else metronome.step();
+        }}
+      >
+        <MetronomeIcon mode={mode} />
+      </button>
+      {speed == null ? null : (
+        <button type="button" className="metronome-bpm" aria-label={`Tempo ${speed} bpm`} aria-haspopup="dialog" onClick={() => setSheet("open")}>
+          {speed} bpm
+        </button>
+      )}
+      {sheet !== "closed" && shared
+        ? createPortal(<MetronomeSheet songTempo={shared.songTempo} metronome={shared.metronome} focusSpeed={sheet === "speed"} onClose={() => setSheet("closed")} />, document.body)
+        : null}
+    </>
   );
 }
 

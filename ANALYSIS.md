@@ -1,8 +1,10 @@
-# Lead Sheets — analysis
+# Groovist — analysis
 
-The behavior spec is `docs/handoff/lead-sheets-app-handoff.md`. The build plan is `docs/handoff/lead-sheets-build-plan.md`. Where they disagree on behavior, the spec wins. Where they disagree on data, `docs/handoff/lead-sheets-data-export.json` wins. This note covers the three things the plan asked for before Phase 1, the calls Phase 1 had to make, and what the code builds now (Phases 1 and 2 plus the sheet metronome).
+The product name is Groovist. The files below are the Phase 1 handoff: the behavior spec is `docs/handoff/lead-sheets-app-handoff.md`, the build plan is `docs/handoff/lead-sheets-build-plan.md`, and the export is `docs/handoff/lead-sheets-data-export.json`. Those filenames and their contents are the seed record; they were not renamed in this refresh. Where the handoff files disagree on behavior, the spec wins. Where they disagree on data, the export wins.
 
-## (a) The export is one shape
+This note keeps the Phase 1 seed-shape facts, then records what the app has added since. Sections (a) and the original component map and Brian questions are that seed record. They are history, not a claim that later work was never built.
+
+## (a) The export is one shape (Phase 1 seed record)
 
 Top level: `exportedFrom`, `exportedFor`, `exportedAt` (`2026-11-11`), `songCount` 16, `songs` (16), `setlists` (2).
 
@@ -38,9 +40,11 @@ These are flags, not things the sheet text was rewritten to "fix."
 
 ## (b) Component map
 
+This table began as the Phase 1–2 inventory. Later work added accounts, friends, bands, messages, gigs, Settings, versions, lyric and chord edit, add-a-song, paste, and file import. Those live in `src/` and are not fully inventoried here. Rows below keep the seed descriptions except where a fact is no longer true (the shell title, and edit / add / import, which later phases built).
+
 | Spec surface | State | Where it lives |
 | --- | --- | --- |
-| Shell: back, "Lead Sheets", ••• | Built | `App` header. Back returns to the list the song was opened from, and from Live Mode to Setlists. There is no second "← Songs" control. |
+| Shell: back, "Groovist", ••• | Built | `App` header (`APP_NAME` is Groovist). Back returns to the list the song was opened from, and from Live Mode to Setlists. There is no second "← Songs" control. |
 | My Songs / Setlists tabs | Built | 36px tabs in `App`. Hidden in Live Mode. |
 | My Songs list | Built | `SongList`. Title, artist, key, tempo. Tap opens the sheet. |
 | Setlists list | Built | `SetlistList`. Name, songs in performance order, and a Live link per setlist. Tap a song to open it. |
@@ -49,18 +53,18 @@ These are flags, not things the sheet text was rewritten to "fix."
 | Phone header, three rows | Built | Text size, Screen on, ••• · Notes \| Nashville and scroll on one line · compact transpose strip. |
 | Tablet header (768px and up) | Built | Those controls step up; the transpose strip joins the notation/scroll row. Steppers and Original Key stay 32px. |
 | A− / A+ | Built | Scales the sheet. Preference key `leadSheetsTextScale`. |
-| ••• Edit / Delete | Menu only | `OverflowMenu` on the song header, and the shell ••• while a song is open. Both items close the menu and do not change the library. |
+| ••• Edit / Delete | Built | `OverflowMenu` on the song header, and the shell ••• while a song is open. Edit opens the song editor. Delete can change the library. |
 | Screen on | Built | `useWakeLock`. While the pill is On it asks for the screen wake lock, and asks again when the page becomes visible. Missing support and refusals are silent. Preference key `leadSheetsKeepAwake`, default on. |
 | Notes \| Nashville | Built | Saved per song in `leadSheetsNotation`. Nashville mode prints key-degree numbers on the chart, at a glance, and the table. |
 | Transpose | Built | Per open song, not saved, back to 0 on a song change. Original Key resets it. It moves the key line, chart, at a glance, and the table's chord and bass-note columns. How to play, the practice tip, and the "easiest place" column stay in the original key and say so. |
 | Auto-scroll | Built | `useAutoScroll` scrolls `#sheet-scroll` at the stored tempo (90 BPM when it is null) × 0.25 px/s × the scroll percentage (20–200%, steps of 5, saved per song in `leadSheetsScrollPercent`). Grabbing, the wheel, or a manual scroll pauses it. It stops at the bottom. |
-| Metronome | Built | `MetronomeControl` on the sheet, under the key/time/tempo line. Opens on the song's stored BPM, or unset when that is null. Tap the number to change speed, double-tap Metronome to start or stop. The speed is not saved and does not feed auto-scroll. While it plays, a small red dot at the sheet's top right lights on each click. If the browser refuses to start audio, the pad goes back to Stopped. |
+| Metronome | Built | The Phase 1 control lived on the sheet under the key/time/tempo line (`MetronomeControl`). The current UI is an icon and Settings (sound, beat dot, and related options). Tempo is adjusted beside the icon or one tap from it. A performance speed is still not written back onto the song and does not feed auto-scroll. |
 | Live Mode | Built | `#/live/<setlist>/<index>`. Plays a setlist as full sheets with Prev / Next and `name · n/total`. |
-| Add a Song, paste, edit, delete, import/export | Not built | Phases 3 and 4. |
+| Add a Song, paste, edit, delete, import/export | Built | Later phases. Signed-in players get `+ Add a song` and `Import files` on My Songs (`SongList`, `SongEditor`, `song-import`). Lyric and chord edit and versions are on the song sheet. |
 
-## (c) Calls that need Brian before later phases
+## (c) Calls that needed Brian before later phases (Phase 1 seed record)
 
-None of these blocked Phase 1. What the build does is stated so it can be changed.
+These were the open Phase 1 questions. They did not block Phase 1. Later cooks have since built edit, delete, add, paste, and import; treat the "still later phases" sentences below as history, not current status.
 
 1. **Shell ••• on My Songs and Setlists.** The spec lists Edit and Delete for a song, and the screenshots also show a shell •••. While a song is open, both ••• buttons open Edit and Delete. On the two lists, the shell button is there for the header and has no items, because the spec never says what that menu holds.
 
@@ -78,4 +82,4 @@ None of these blocked Phase 1. What the build does is stated so it can be change
 
 8. **Chart type at phone width.** Chord and lyric columns stay monospace and the stored spaces are untouched, including leading spaces. The chart font shrinks so a line the length of Chain Breaker's longest line fits in the sheet at 100% (about 9px on a 390px-wide screen). A+ grows it, and only then does that chart area scroll sideways inside the paper. The page and the header do not. Prose notes wrap; they are not forced onto one mono line.
 
-Edit and Delete are visible and do not change the library. The editor, delete, and the duplicate guard around new songs are Phase 3.
+Phase 1 left Edit and Delete visible without changing the library; the editor, delete, and the duplicate guard around new songs were Phase 3. Those later phases have since landed.

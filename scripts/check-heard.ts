@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { BPM, FORM, HEAD, blues, truthOf, type Take } from "./blues.ts";
 import { openSite } from "./chrome.ts";
@@ -9,7 +10,7 @@ import type { Heard, HeardChange } from "../src/learn-result.ts";
 /** Set SHOTS to a folder to save Review with heard bars and the learned version playing with its kept row. */
 const shots = process.env.SHOTS;
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const bundled = await build({
   stdin: {
     contents:
@@ -346,9 +347,12 @@ try {
 
   await click(".learn-chords input[aria-label^='Keep HOOK']");
   await click(".learn-actions button", "Save");
-  await click(".shell-header .song-line button", "Save");
-  await click("[role=menu] button", "Save as…");
-  await click(".teach-sheet button", "Save");
+  const song = await evaluate<string>("location.hash");
+  await evaluate(`location.hash = "#/songs"`);
+  await until(`[...document.querySelectorAll("[role=dialog] h2")].some((h) => h.textContent === "Save this as your version?")`, "the question after leaving the song");
+  await click("[role=dialog] button", "Save");
+  await evaluate(`location.hash = ${JSON.stringify(song)}`);
+  await until(`location.hash === ${JSON.stringify(song)} && !!document.querySelector(".chart-heading")`, "the song again");
   const saved = await evaluate<{ versions: { learned: { sections: { heading: string; heard?: (string | null)[] }[] } }[] }>(`JSON.parse(localStorage.getItem("leadSheetsScrollVersions.${NO_HALF_STEPPIN}"))`);
   const sections = saved.versions[0].learned.sections;
   const hook = [...FORM.slice(0, 9), null, ...FORM.slice(10)];

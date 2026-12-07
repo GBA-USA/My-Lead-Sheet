@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
 import type { ScrollVersions } from "../src/storage.ts";
@@ -19,7 +19,7 @@ const entry = `
   export { createRoot } from "react-dom/client";
 `;
 const bundled = await build({
-  stdin: { contents: entry, resolveDir: new URL("..", import.meta.url).pathname, loader: "tsx" },
+  stdin: { contents: entry, resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "tsx" },
   bundle: true,
   write: false,
   format: "esm",
@@ -63,13 +63,14 @@ Object.assign(dom.document, {
 });
 
 const location = { hash: `#/song/${CHAIN_BREAKER}` };
+const windowListeners = new Map<string, Set<() => void>>();
 Object.assign(globalThis, {
   window: {
     document: dom.document,
     location,
     HTMLIFrameElement: class {},
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener: (type: string, run: () => void) => void (windowListeners.get(type) ?? windowListeners.set(type, new Set()).get(type)!).add(run),
+    removeEventListener: (type: string, run: () => void) => void windowListeners.get(type)?.delete(run),
     setTimeout: () => nextId++,
     clearTimeout() {},
     setInterval: () => nextId++,
@@ -121,14 +122,12 @@ const barText = () => bar()?.textContent ?? "";
 const button = (name: string, within: () => FakeElement | undefined = () => dom.container) =>
   within()?.elements.find((el) => el.nodeName === "BUTTON" && (el.getAttribute("aria-label") ?? el.textContent) === name);
 const dialog = () => elements().find((el) => el.getAttribute("role") === "dialog");
-const nameField = () => dialog()?.elements.find((el) => el.nodeName === "INPUT");
-const menuButton = (name: string) => elements().find((el) => el.getAttribute("aria-haspopup") === "menu" && el.textContent.startsWith(name));
 const menuItems = () => elements().filter((el) => el.getAttribute("role")?.startsWith("menuitem"));
-const chipButton = () => elements().find((el) => el.getAttribute("class") === "version-chip");
-const chip = () => chipButton()?.textContent;
+const moreButton = () => elements().find((el) => el.getAttribute("class") === "version-more");
+const chip = () => line()?.elements.find((el) => el.getAttribute("role") === "radio" && el.getAttribute("aria-checked") === "true")?.textContent;
 const line = () => elements().find((el) => el.getAttribute("class") === "song-line");
 const lineText = () => line()?.textContent ?? "";
-const saveButton = () => button("Save", line);
+const drafted = () => store.has(`leadSheetsSongDraft.${CHAIN_BREAKER}`);
 const scrollOn = () => sheet.listeners.has("pointerdown");
 
 async function tap(target: FakeElement | undefined, name: string) {
@@ -136,13 +135,20 @@ async function tap(target: FakeElement | undefined, name: string) {
   dom.click(target);
   await settle();
 }
-async function choose(menu: string, item: string) {
-  await tap(menuButton(menu), menu);
+async function chooseVersion(item: string) {
+  await tap(moreButton(), "More");
   await tap(menuItems().find((el) => el.textContent === item), item);
 }
-async function chooseVersion(item: string) {
-  await tap(chipButton(), "the version chip");
-  await tap(menuItems().find((el) => el.textContent === item), item);
+const question = () => elements().find((el) => el.getAttribute("role") === "dialog" && el.elements.some((child) => child.nodeName === "H2" && child.textContent === "Save this as your version?"));
+async function route(hash: string) {
+  location.hash = hash;
+  for (const run of [...(windowListeners.get("hashchange") ?? [])]) run();
+  await settle();
+}
+async function leaveAndAnswer(answer: "Save" | "Don't save") {
+  await route("#/songs");
+  await tap(button(answer, question), answer);
+  await route(`#/song/${CHAIN_BREAKER}`);
 }
 const teach = async () => {
   await tap(button("Scroll settings"), "Scroll settings");
@@ -176,9 +182,11 @@ async function enter(field: FakeElement | undefined, text: string) {
 const field = (label: string) => elements().find((el) => el.nodeName === "INPUT" && el.getAttribute("aria-label") === label);
 const pageElements = () => dom.document.body.elements;
 const metronomeSheet = () => pageElements().find((el) => el.getAttribute("role") === "dialog" && (el.getAttribute("class") ?? "").includes("metronome-sheet"));
-/** The metronome's bpm in the Metronome sheet, which the pill opens over the page and ✕ closes. */
+/** The metronome's bpm in the Tempo sheet, which the speed beside the icon opens over the page and ✕ closes. */
 async function metronomeBpm() {
-  await tap(elements().find((el) => el.getAttribute("class") === "metronome-pill"), "the Metronome pill");
+  const speed = elements().find((el) => el.getAttribute("class") === "metronome-bpm");
+  if (!speed) throw new Error(`no "the metronome's speed" button in: ${dom.container.textContent.slice(0, 300)}`);
+  await tap(speed, "the metronome's speed");
   const bpm = Number(metronomeSheet()?.elements.find((el) => el.getAttribute("class") === "metronome")?.getAttribute("data-bpm"));
   await tap(button("Close", metronomeSheet), "Close");
   return bpm;
@@ -232,26 +240,25 @@ await scenario("Discard while teaching", async () => {
   await tap(button("Discard", bar), "Discard");
   await tap(button("Discard", bar), "Discard (confirm)");
   check(!barText().startsWith("Teaching") && !scrollOn(), "confirming stops the take and the scroll");
-  check(!dialog() && !saveButton(), "a discarded take opens no sheet and leaves no draft");
+  check(!dialog() && !drafted(), "a discarded take opens no sheet and leaves no draft");
   check(same(saved(), before), `Discard leaves the saved versions untouched (${JSON.stringify(saved().versions.map((v) => v.name))}, selected ${saved().selected})`);
 });
 
 await scenario("Delete a saved version", async () => {
   await open({ versions: [V1, LEARNED], selected: 1 });
-  await chooseVersion("Delete Slow intro…");
+  await chooseVersion("Delete");
   check(lineText().includes("Delete Slow intro?"), `Delete names the version and asks once (${lineText()})`);
   await tap(button("Cancel", line), "Cancel");
   check(saved().versions.length === 2 && saved().selected === 1, "Cancel keeps it");
-  await chooseVersion("Delete Slow intro…");
+  await chooseVersion("Delete");
   await tap(button("Delete", line), "Delete (confirm)");
   const after = saved();
   check(after.versions.length === 1 && after.versions[0].name === "V1", `only the learned "Slow intro" is deleted (${JSON.stringify(after.versions.map((v) => v.name))})`);
-  check(after.selected === null && chip() === "Default ▾", `the selection falls back to the default even scroll (selected ${after.selected}, ${chip()})`);
-  await tap(chipButton(), "the version chip");
-  check(!menuItems().some((el) => el.textContent.startsWith("Delete")), "with Default chosen there is nothing to delete");
+  check(after.selected === null && chip() === "Original", `the selection falls back to the default even scroll (selected ${after.selected}, ${chip()})`);
+  check(!moreButton() && !button("Delete", line), "with Original chosen and one version there is no More button and nothing to delete");
 
   await open({ versions: [V1, LEARNED], selected: 0 });
-  await chooseVersion("Delete V1…");
+  await chooseVersion("Delete");
   await tap(button("Delete", line), "Delete (confirm)");
   check(JSON.stringify(saved().versions.map((v) => v.name)) === '["Slow intro"]' && saved().selected === null, "deleting V1 keeps the other version and resets the selection");
 });
@@ -261,22 +268,26 @@ await scenario("The take reaches the end", async () => {
   await open(before);
   await teach();
   await play(RUNTIME + 2);
-  check(!scrollOn() && !dialog() && !!saveButton(), "at the end of the song the take lands in the draft and Save shows");
-  await choose("Save", "Save as…");
-  check(nameField()?.value === "V2", `Save as offers the next V# (${nameField()?.value})`);
-  check(!!button("Save", dialog) && !!button("Cancel", dialog), "it offers Save and Cancel");
+  check(!scrollOn() && !dialog() && drafted(), "at the end of the song the take lands in the draft");
+  await route("#/songs");
+  check(!!button("Save", question) && !!button("Don't save", question), "leaving asks, with Save and Don't save");
   check(same(saved(), before), "nothing is saved before Save");
-  await type(nameField(), "Sunday");
-  await tap(button("Save", dialog), "Save");
+  await tap(button("Save", question), "Save");
+  await route(`#/song/${CHAIN_BREAKER}`);
   const after = saved();
-  check(after.versions.length === 2 && after.versions[1].name === "Sunday" && after.selected === 1, `Save stores the take under the typed name and selects it (${JSON.stringify(after.versions.map((v) => v.name))}, selected ${after.selected})`);
+  check(after.versions.length === 2 && after.versions[1].name === "My version" && after.selected === 1, `Save stores the take as My version and selects it (${JSON.stringify(after.versions.map((v) => v.name))}, selected ${after.selected})`);
   const last = after.versions[1].marks.at(-1)!;
   check(after.versions[1].bpm === 78 && last.progress === 1 && Math.abs(last.at - RUNTIME) < 0.1, `the saved take ends where the song did (${last.at.toFixed(2)} s)`);
-  check(!dialog() && !saveButton() && chip() === "Sunday ▾", `the sheet closes, Save goes and the chip shows Sunday (${chip()})`);
+  check(!dialog() && !drafted() && chip() === "My version", `the question closes, the draft goes and the pill shows My version (${chip()})`);
+  await tap(moreButton(), "More");
+  const ticked = menuItems().filter((el) => el.getAttribute("aria-checked") === "true").map((el) => el.textContent);
+  const listed = menuItems().filter((el) => el.getAttribute("role") === "menuitemradio").map((el) => el.textContent);
+  check(JSON.stringify(ticked) === JSON.stringify([listed[1]]) && listed[1]?.endsWith("My version") === true, `More ticks the saved take, the second version (ticked ${JSON.stringify(ticked)} of ${JSON.stringify(listed)})`);
+  await tap(moreButton(), "More");
   check(!("tempo" in after.versions[1]), `a take with no BPM entered saves one BPM, as before (${JSON.stringify(after.versions[1])})`);
 });
 
-await scenario("Done, then Cancel and Revert", async () => {
+await scenario("Done, then Don't save", async () => {
   const before = { versions: [V1], selected: 0 };
   await open(before);
   await teach();
@@ -284,12 +295,9 @@ await scenario("Done, then Cancel and Revert", async () => {
   await tap(button("Hold"), "Hold");
   await play(5);
   await tap(button("Done", bar), "Done");
-  check(!scrollOn() && !dialog() && !!saveButton(), "Done stops the scroll and puts the take in the draft");
-  await choose("Save", "Save as…");
-  check(nameField()?.value === "V2", `Save as offers V2 (${nameField()?.value})`);
-  await tap(button("Cancel", dialog), "Cancel");
-  await tap(button("Revert", line), "Revert");
-  check(!dialog() && !saveButton() && same(saved(), before), "Cancel and Revert store nothing");
+  check(!scrollOn() && !dialog() && drafted(), "Done stops the scroll and puts the take in the draft");
+  await leaveAndAnswer("Don't save");
+  check(!dialog() && !drafted() && same(saved(), before), "Don't save stores nothing");
 });
 
 await scenario("Done mid-song, then Save", async () => {
@@ -301,12 +309,10 @@ await scenario("Done mid-song, then Save", async () => {
   await tap(button("Continue"), "Continue");
   await play(10);
   await tap(button("Done", bar), "Done");
-  await choose("Save", "Save as…");
-  check(nameField()?.value === "V1", `the first take is named V1 (${nameField()?.value})`);
-  await tap(button("Save", dialog), "Save");
+  await leaveAndAnswer("Save");
   const version = saved().versions[0];
   const [, hold, resume, end] = version?.marks ?? [];
-  check(version?.name === "V1" && version.marks.length === 4, `Save keeps the default name and the Hold and Continue marks (${JSON.stringify(version?.marks)})`);
+  check(version?.name === "My version" && version.marks.length === 4, `Save keeps the default name and the Hold and Continue marks (${JSON.stringify(version?.marks)})`);
   check(Math.abs(resume.at - hold.at - 5) < 0.1 && resume.progress === hold.progress, "the 5 s hold is kept");
   check(Math.abs(end.at - (RUNTIME + 5)) < 0.1 && end.progress === 1, `the rest of the song plays at the take's pace, not in a rush (ends at ${end.at.toFixed(2)} s, want ${RUNTIME + 5} s)`);
 });
@@ -322,11 +328,10 @@ await scenario("Stopping the scroll mid-take", async () => {
   await play(3);
   sheet.listeners.get("pointerdown")?.();
   await settle();
-  check(!scrollOn() && !!saveButton(), "grabbing the sheet mid-take puts the take in the draft");
+  check(!scrollOn() && drafted(), "grabbing the sheet mid-take puts the take in the draft");
   check(same(saved(), before), "and saves nothing yet");
-  await choose("Save", "Save as…");
-  await tap(button("Save", dialog), "Save");
-  check(saved().versions.length === 2 && saved().versions[1].name === "V2", "Save from a stopped take stores it");
+  await leaveAndAnswer("Save");
+  check(saved().versions.length === 1 && saved().versions[0].name === "V1" && saved().selected === 0 && JSON.stringify(saved().versions[0].marks) !== JSON.stringify(V1.marks), "Save from a stopped take stores it in V1, the version in use");
 
   await open(before);
   await teach();
@@ -334,16 +339,16 @@ await scenario("Stopping the scroll mid-take", async () => {
   await tap(button("Hold"), "Hold");
   sheet.listeners.get("wheel")?.();
   await settle();
-  check(!scrollOn() && !!saveButton(), "a wheel scroll mid-take puts the take in the draft too");
-  await tap(button("Revert", line), "Revert");
-  check(same(saved(), before) && !saveButton(), "Revert from it stores nothing");
+  check(!scrollOn() && drafted(), "a wheel scroll mid-take puts the take in the draft too");
+  await leaveAndAnswer("Don't save");
+  check(same(saved(), before) && !drafted(), "Don't save from it stores nothing");
 
   await open(before);
   await teach();
   await play(10);
   sheet.listeners.get("pointerdown")?.();
   await settle();
-  check(!scrollOn() && !dialog() && !saveButton() && !barText().startsWith("Teaching"), "a take with no marks yet just stops, with nothing in the draft");
+  check(!scrollOn() && !dialog() && !drafted() && !barText().startsWith("Teaching"), "a take with no marks yet just stops, with nothing in the draft");
   check(same(saved(), before), "and stores nothing");
 });
 
@@ -365,11 +370,10 @@ await scenario("BPM changes while teaching", async () => {
   await enter(field("BPM"), "78");
   check(field("BPM")?.value === "78", `entering 78 brings the metronome back (${field("BPM")?.value})`);
   await play(WALL_END - 60 - 1);
-  check(scrollOn() && !saveButton(), "the take is still going a second before the faster section's end time");
+  check(scrollOn() && !JSON.parse(store.get(`leadSheetsSongDraft.${CHAIN_BREAKER}`) ?? "null")?.plan, "the take is still going a second before the faster section's end time");
   await play(2);
-  check(!scrollOn() && !!saveButton(), "the 117 section scrolled faster, so the take ends early");
-  await choose("Save", "Save as…");
-  await tap(button("Save", dialog), "Save");
+  check(!scrollOn() && drafted(), "the 117 section scrolled faster, so the take ends early");
+  await leaveAndAnswer("Save");
   const taught = saved();
   const tempo = taught.versions[1]?.tempo ?? [];
   check(
@@ -386,8 +390,7 @@ await scenario("BPM changes while teaching", async () => {
   for (const bpm of ["79", "80", "81"]) await enter(field("BPM"), bpm);
   await play(10);
   await tap(button("Done", bar), "Done");
-  await choose("Save", "Save as…");
-  await tap(button("Save", dialog), "Save");
+  await leaveAndAnswer("Save");
   const nudged = saved().versions[1]?.tempo ?? [];
   check(nudged.length === 2 && nudged[1].bpm === 81 && near(nudged[1].at, 20), `three quick BPM entries in the take bar are one change, to 81 (${JSON.stringify(nudged)})`);
 });
@@ -414,7 +417,7 @@ await scenario("A saved tempo map plays back", async () => {
 
 await scenario("Editing the tempo map later", async () => {
   await open(MAPPED);
-  await chooseVersion("Edit tempo…");
+  await chooseVersion("Edit tempo");
   check(!!dialog() && field("BPM of change 1")?.value === "117", `Edit tempo lists the changes (${dialog()?.textContent})`);
   check(field("Start of change 1")?.value === "0:30" && field("Start of change 2")?.value === "1:00", "each start shows as heard: 0:30, and 1:00 after 30 s at 117");
   await type(field("BPM of change 1"), "135");
@@ -443,13 +446,13 @@ await scenario("Editing the tempo map later", async () => {
   check(edited90 === 90, `and 90 from 2:00 heard (${edited90})`);
   await tap(button("Scroll: On"), "Scroll: On");
 
-  await chooseVersion("Edit tempo…");
+  await chooseVersion("Edit tempo");
   await tap(button("Remove change 1", dialog), "Remove change 1");
   await tap(button("Save", dialog), "Save");
   const removed = saved().versions[1].tempo ?? [];
   check(removed.length === 2 && removed[1].bpm === 90 && near(removed[1].at, want[3].at), `removing the 135 change merges the two 78 stretches (${JSON.stringify(removed)})`);
 
-  await chooseVersion("Edit tempo…");
+  await chooseVersion("Edit tempo");
   await tap(button("Remove change 1", dialog), "Remove change 1");
   await tap(button("Save", dialog), "Save");
   check(!("tempo" in saved().versions[1]), "removing every change leaves one BPM, with no map");
@@ -460,4 +463,4 @@ if (failures) {
   console.error(`${failures} teach check(s) failed`);
   process.exit(1);
 }
-console.log("teach ok: Discard with a confirm, Delete with a confirm, the take in the draft at the end, on Done and on a mid-take stop, Save as names it, BPM changes saved, played and edited");
+console.log("teach ok: Discard with a confirm, Delete with a confirm, the take in the draft at the end, on Done and on a mid-take stop, Save in the question keeps it, BPM changes saved, played and edited");

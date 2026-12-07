@@ -8,12 +8,13 @@ import { build } from "esbuild";
 import { startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { settle, SETTLE_CAP_MS } from "./settle.ts";
 
 /**
  * Song search: start a new sheet from a public song catalog, and Find chords on the web. One case per pass condition,
  * numbered by it. The cases fix this contract:
  *
- * `src/song-search.ts` is pure (no DOM), so other screens can import it:
+ * `src/song-search-model.ts` is pure (no DOM), so other screens can import it:
  * - `chartSearchUrl(title, artist)` is `https://www.google.com/search?q=` plus encodeURIComponent of
  *   `"<title>" "<artist>" chords`, leaving out a field that is blank.
  * - `catalogSearcher(deps)` gives `{ search(query, report), stop() }`. `deps` is `{ fetch, now, setTimeout,
@@ -101,7 +102,7 @@ const busy = (status: 503 | 429, retryAfter?: string) =>
 let mod: SongSearch | null = null;
 try {
   const bundle = await build({
-    entryPoints: [join(root, "src", "song-search.ts")],
+    entryPoints: [join(root, "src", "song-search-model.ts")],
     bundle: true,
     write: false,
     format: "esm",
@@ -110,11 +111,11 @@ try {
   });
   mod = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 } catch (error) {
-  console.log(`FAIL src/song-search.ts loads as a pure module: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  console.log(`FAIL src/song-search-model.ts loads as a pure module: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
   failed += 1;
 }
 const need = (): SongSearch => {
-  assert.ok(mod, "src/song-search.ts loaded");
+  assert.ok(mod, "src/song-search-model.ts loaded");
   return mod;
 };
 
@@ -123,7 +124,7 @@ function fakeTime() {
   let now = 0;
   let next = 1;
   const timers = new Map<number, { at: number; run: () => void }>();
-  const settle = async () => {
+  const flush = async () => {
     for (let i = 0; i < 20; i += 1) await new Promise((done) => setImmediate(done));
   };
   return {
@@ -134,7 +135,7 @@ function fakeTime() {
       return id;
     },
     clearTimeout: (handle: unknown) => void timers.delete(handle as number),
-    settle,
+    settle: flush,
     async advance(ms: number) {
       const end = now + ms;
       for (;;) {
@@ -143,10 +144,10 @@ function fakeTime() {
         timers.delete(due[0]);
         now = due[1].at;
         due[1].run();
-        await settle();
+        await flush();
       }
       now = end;
-      await settle();
+      await flush();
     },
   };
 }
@@ -207,7 +208,7 @@ await check("2a. building the chords search asks no network at all", () => {
   assert.equal(asked, 0, "fetch was never called");
 });
 
-const OWNED = ["src/song-search.ts", "src/song-search.tsx", "src/song-search.css", "src/library-lists.tsx", "src/song-editor.tsx"];
+const OWNED = ["src/song-search-model.ts", "src/song-search.tsx", "src/song-search.css", "src/library-lists.tsx", "src/song-editor.tsx"];
 await check("2b. this feature's files hold no lyrics site, no lyrics API and no network step but the catalog search", () => {
   const LYRICS_HOSTS = /genius\.com|azlyrics|musixmatch|lyrics\.ovh|lyricfind|songlyrics|lyricsfreak|metrolyrics|lyrics\.com|chartlyrics|letras\.|lyricstranslate|happi\.dev|apiseeds|lololyrics/i;
   for (const file of OWNED) {
@@ -670,7 +671,7 @@ function lookupRun(reply: (url: string) => Reply, { online = () => true, known =
   const run = harness(reply, online);
   const heard: Lookup[] = [];
   const { pasteLookup } = need() as SongSearch & LookupModule;
-  assert.equal(typeof pasteLookup, "function", "src/song-search.ts exports pasteLookup");
+  assert.equal(typeof pasteLookup, "function", "src/song-search-model.ts exports pasteLookup");
   pasteLookup(run.searcher, known, sections, (lookup) => heard.push(lookup));
   return { ...run, heard, final: () => heard[heard.length - 1] };
 }
@@ -881,8 +882,8 @@ const SCREEN_CASES = [
   "3e. clearing the box clears the list",
   "9a. at 360 px and 390 px the search box and result rows fit and are glove-sized",
   "8a. tapping a result on My Songs opens a new own song with title, artist and length",
-  "1c. the new sheet offers Find chords on the web for its title and artist, and Learn this song",
-  "9b. at 360 px and 390 px Find chords on the web on the new sheet fits and is glove-sized",
+  "1c. the new sheet offers Find chord / lead sheet for its title and artist, and Learn this song",
+  "9b. at 360 px and 390 px Find chord / lead sheet on the new sheet fits and is glove-sized",
   "8b. in Add a song, the same search starts the new song from a pick",
   "1d. in Add a song, Find chords on the web follows the typed title and artist, and fits at 360 px and 390 px",
   "7e. My Songs' box under the open Add a song still waits 1 s after the dialog's box asked, so the phone asks once a second",
@@ -917,6 +918,7 @@ if (site) {
   const s = site;
   try {
     const app = await appPage(s);
+    const steady = (selector: string, capMs: number) => settle(s.evaluate, selector, { capMs });
     await s.send("Page.addScriptToEvaluateOnNewDocument", { source: STUB });
     const phone = async (width: number) => {
       await s.send("Emulation.setDeviceMetricsOverride", { width, height: 780, deviceScaleFactor: 2, mobile: true });
@@ -927,6 +929,7 @@ if (site) {
     const ROWS = (box: string) => `[...(${box}?.closest(".song-search")?.querySelectorAll("li button") ?? [])]`;
     const NOTE = (box: string) => `(${box}?.closest(".song-search")?.textContent ?? "")`;
     const chordsLink = (scope: string) => `[...(${scope}?.querySelectorAll("a, button") ?? [])].find((el) => el.textContent.trim() === "Find chords on the web")`;
+    const sheetLink = (scope: string) => `[...(${scope}?.querySelectorAll("a, button") ?? [])].find((el) => el.textContent.trim() === "Find chord / lead sheet")`;
     const typeInto = async (box: string, text: string) => {
       await s.evaluate(`(() => { const field = ${box}; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${js(text)}); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     };
@@ -938,7 +941,25 @@ if (site) {
     const catalog = (recordings: object[] | null) =>
       s.evaluate(`window.__mb.payload = ${recordings ? js({ ...EMPTY, count: recordings.length, recordings }) : "null"}`);
     const recording = (id: string, title: string, artist: string, length: number) => ({ id, score: 100, title, length, "artist-credit": [{ name: artist, joinphrase: "" }], "first-release-date": "2014" });
-    const stored = () => s.evaluate<Record<string, unknown>[]>(`JSON.parse(localStorage.getItem("leadSheetsLibrary") ?? "{}").songs ?? []`);
+    const codecBundle = await build({
+      entryPoints: [join(root, "src/chordpro.ts")],
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "neutral",
+      logLevel: "silent",
+    });
+    const { chordProToSong } = (await import(
+      `data:text/javascript;base64,${Buffer.from(codecBundle.outputFiles[0].text).toString("base64")}`
+    )) as { chordProToSong(text: string): Record<string, unknown> };
+    const stored = async (): Promise<Record<string, unknown>[]> => {
+      const raw = await s.evaluate<Record<string, unknown>[]>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").songs ?? []`);
+      return raw.map((entry) =>
+        typeof entry.chordpro === "string"
+          ? ({ ...chordProToSong(entry.chordpro), id: entry.id, ...(entry.copy ? { copy: entry.copy } : {}) } as Record<string, unknown>)
+          : entry,
+      );
+    };
     const hashId = () => s.evaluate<number | null>(`(() => { const m = location.hash.match(/^#\\/song\\/(\\d+)/); return m ? Number(m[1]) : null; })()`);
     type Box = { left: number; right: number; top: number; bottom: number; h: number; w: number; clipped: boolean; inner: number; page: number };
     const measure = (expression: string) =>
@@ -1074,8 +1095,8 @@ if (site) {
         "title, artist and length from the pick",
       );
       assert.deepEqual(
-        [song.keyRoot, song.keyMode, song.tempo, song.timeSignature, song.body, song.bassNotes, song.copy],
-        ["C", "major", null, "4/4", [], [], undefined],
+        [song.keyRoot, song.keyMode, song.tempo, song.timeSignature, song.body, song.copy],
+        ["C", "major", null, "4/4", [], undefined],
         "every other field at the New song defaults, and no copy mark",
       );
       for (const field of ["keyNote", "tempoNote", "feel", "sourceNote", "atAGlance", "howToPlay", "practiceTip"]) assert.equal(song[field], "", `${field} is empty`);
@@ -1085,33 +1106,35 @@ if (site) {
     await check(SCREEN_CASES[8], async () => {
       assert.ok(pickedId !== null, "a song was picked");
       const link = await s.evaluate<{ tag: string; href: string; target: string } | null>(
-        `(() => { const el = ${chordsLink("document.querySelector('#sheet-scroll')")}; return el ? { tag: el.tagName, href: el.href ?? "", target: el.target ?? "" } : null; })()`,
+        `(() => { const el = ${sheetLink("document.querySelector('#sheet-scroll')")}; return el ? { tag: el.tagName, href: el.href ?? "", target: el.target ?? "" } : null; })()`,
       );
-      assert.ok(link, "Find chords on the web is on the new sheet");
-      const expected = chartUrl('"Fire Away" "Pat Bass & The Low End" chords');
+      assert.ok(link, "Find chord / lead sheet is on the new sheet");
+      const expected = chartUrl('"Fire Away" "Pat Bass & The Low End" chords lyrics');
       if (link.tag === "A") {
         assert.equal(link.href, expected, "it links to the general search");
         assert.equal(link.target, "_blank", "in the player's browser, not over the app");
       } else {
-        await s.evaluate(`${chordsLink("document.querySelector('#sheet-scroll')")}.click()`);
+        await s.evaluate(`${sheetLink("document.querySelector('#sheet-scroll')")}.click()`);
         assert.deepEqual(await s.evaluate<string[]>(`window.__mb.opened`), [expected], "it opens the general search");
       }
       await s.evaluate(`document.querySelector('[aria-label="Scroll settings"]').click()`);
       await app.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Learn this song")`, "Learn this song in the Scroll sheet");
       await s.evaluate(`document.querySelector('[role=dialog] [aria-label="Close"]').click()`);
-      await sleep(200);
+      await steady("#sheet-scroll", 200);
     });
 
     await check(SCREEN_CASES[9], async () => {
       await s.evaluate(`location.hash = "#/songs"`);
       await app.until(`!!${addButton}`, "My Songs");
+      await steady(".song-list-add", SETTLE_CAP_MS);
       const add = await measure(addButton);
       assert.ok(add, "+ Add a song is there to compare with");
       await s.evaluate(`location.hash = "#/song/${pickedId}"`);
-      await app.until(`!!${chordsLink("document.querySelector('#sheet-scroll')")}`, "the new sheet");
+      await app.until(`!!${sheetLink("document.querySelector('#sheet-scroll')")}`, "the new sheet");
+      await steady("#sheet-scroll", SETTLE_CAP_MS);
       for (const width of [360, 390]) {
         await phone(width);
-        await glove(chordsLink("document.querySelector('#sheet-scroll')"), "Find chords on the web", width, Math.max(44, add.h - 0.5));
+        await glove(sheetLink("document.querySelector('#sheet-scroll')"), "Find chord / lead sheet", width, Math.max(44, add.h - 0.5));
       }
       await phone(390);
     });
@@ -1157,6 +1180,7 @@ if (site) {
       await sleep(150);
       const titleOnly = await read();
       if (titleOnly.tag === "A") assert.equal(titleOnly.href, chartUrl('"Kitchen Floor" chords'), "with no artist, the title alone");
+      await steady("[role=dialog]", SETTLE_CAP_MS);
       for (const width of [360, 390]) {
         await phone(width);
         await glove(chordsLink(`document.querySelector("[role=dialog]")`), "Find chords on the web in Add a song", width);
@@ -1270,10 +1294,12 @@ if (site) {
         assert.match(await s.evaluate<string>(`${OFFER}.textContent`), /You already have Fire Away/, "it says the phone has it");
         assert.equal(await s.evaluate<string>(`${inOffer("Open")}?.getAttribute("href") ?? ""`), heldHref[0], "Open goes to the Fire Away this phone has");
         await phone(360);
+        await steady(".you-have-it", SETTLE_CAP_MS);
         for (const label of ["Open", "Add anyway"]) await glove(inOffer(label), label, 360);
         await phone(390);
         await s.evaluate(`${inOffer("Open")}.click()`);
         await app.until(`location.hash === ${js(heldHref[0])}`, "the Fire Away this phone has", 4000);
+        await sleep(150);
         assert.equal((await stored()).length, before, "Open adds nothing");
         await s.evaluate(`location.hash = "#/songs"`);
         await app.until(`!!${BOX} && !${OFFER}`, "My Songs, with no offer left over");
@@ -1300,7 +1326,7 @@ if (site) {
         const real = Storage.prototype.setItem;
         window.__realSetItem = real;
         Storage.prototype.setItem = function (key, value) {
-          if (key === "leadSheetsLibrary") throw new DOMException("full", "QuotaExceededError");
+          if (key === "leadSheetsLibraryV2") throw new DOMException("full", "QuotaExceededError");
           return real.call(this, key, value);
         };
       })()`);

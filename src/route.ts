@@ -17,12 +17,37 @@ export type Route =
   | { name: "band-song"; bandId: string; songId: string }
   | { name: "band-plan"; bandId: string; gigId: string; setlistId: string | null }
   | { name: "band-live"; bandId: string; setlistId: string; index: number }
-  | { name: "gig"; bandId: string; gigId: string; index: number | null };
+  | { name: "gig"; bandId: string; gigId: string; index: number | null }
+  /** An address the app never writes. `from` is the tab Back returns to; `link` is a mistyped code link (`#/c/...`). */
+  | { name: "missing"; from: TabName; link: boolean };
 
 const ID = "([\\w-]+)";
 
+const LAYER = "/settings";
+const layered = (raw: string) => raw.startsWith(`${LAYER}/`) && !/^\/?(\?|$)/.test(raw.slice(LAYER.length));
+
+/**
+ * The address of the screen under the Settings panel when `hash` opens it, else null. `#/settings/<address>` opens it
+ * over any screen; `#/settings` and `#/settings?from=<tab>` over that tab.
+ */
+export function underSettings(hash: string): string | null {
+  const raw = hash.replace(/^#/, "");
+  if (layered(raw)) return screenHash(`#${raw.slice(LAYER.length)}`);
+  const route = parseHash(hash);
+  return route.name === "settings" ? `#/${route.from}` : null;
+}
+
+export const screenHash = (hash: string): string => underSettings(hash) ?? hash;
+
+/** The address that opens Settings over the screen `hash` shows. */
+export function settingsOver(hash: string): string {
+  const screen = screenHash(hash).replace(/^#/, "");
+  return `#${LAYER}${layered(LAYER + screen) ? screen : "/songs"}`;
+}
+
 export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, "");
+  if (layered(raw)) return parseHash(`#${raw.slice(LAYER.length)}`);
   const path = (raw.split("?")[0] || "/songs").replace(/\/$/, "") || "/songs";
   const query = new URLSearchParams(raw.includes("?") ? raw.slice(raw.indexOf("?") + 1) : "");
   const gig = path.match(new RegExp(`^/gig/${ID}/${ID}(?:/(\\d+))?$`));
@@ -45,7 +70,8 @@ export function parseHash(hash: string): Route {
   if (path === "/settings") return { name: "settings", from: TABS.find((tab) => tab === query.get("from")) ?? "songs" };
   if (path === "/setlists") return { name: "setlists" };
   if (path === "/bands") return { name: "bands" };
-  return { name: "songs" };
+  if (path === "/songs") return { name: "songs" };
+  return { name: "missing", from: TABS.find((tab) => path.startsWith(`/${tab}/`)) ?? "songs", link: path.startsWith("/c/") };
 }
 
 export function settingsHref(from: TabName): string {
@@ -79,7 +105,7 @@ export function backHref(route: Route): string | null {
   if (route.name === "song") return route.from === "setlists" ? "#/setlists" : "#/songs";
   if (route.name === "live") return "#/setlists";
   if (route.name === "gig") return route.index === null ? bandHref(route.bandId) : gigHref(route.bandId, route.gigId);
-  if (route.name === "settings") return `#/${route.from}`;
+  if (route.name === "settings" || route.name === "missing") return `#/${route.from}`;
   if (route.name === "band") return "#/bands";
   if (route.name === "messages") return "#/settings";
   if (route.name === "room") return messagesHref;

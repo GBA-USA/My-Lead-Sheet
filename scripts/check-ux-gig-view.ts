@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import type { GigPack, GigPlan } from "../src/gig-pack.ts";
 import { Phone, startApi } from "./api-session.ts";
-import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
 
@@ -36,7 +37,7 @@ import { openSite } from "./chrome.ts";
 type Reply = { status: number; body: Record<string, any> };
 type GigView = { gig: GigPlan; packRev: number; receipts: { userId: string; packRev: number; at: number }[] };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const js = (value: unknown) => JSON.stringify(value);
@@ -478,6 +479,108 @@ try {
     assert.match(await text(".live-nav .live-count"), /Friday set · 2\/3$/, "the bar counts the band setlist");
     await app.click("Next", `document.querySelector(".live-nav")`);
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[2])}`, "Next past the missing song reaches the third song");
+  });
+
+  // t951u: the leader ends a live gig and the gold "You're leading" strip goes the same moment, on Bands and My Songs,
+  // at phone, tablet and computer widths, and a reload with no live gig never brings it back. Sam leads a one-member
+  // band of Sam's own, so the band card can say "No gig planned." once the gig is over.
+  const WIDTHS = [360, 768, 1280];
+  const atWidth = (width: number) => site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: width < 1000 });
+  /** A real tap: the mouse goes down and up at the middle of the button, `holdMs` apart, so a hold button holds. */
+  const tapButton = async (label: string, scope = "document", holdMs = 0) => {
+    const at = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+      const el = [...(${scope}?.querySelectorAll("button") ?? [])].find((b) => (b.textContent.trim() === ${js(label)} || b.getAttribute("aria-label") === ${js(label)}) && !b.disabled);
+      if (!el) return null;
+      el.scrollIntoView({ block: "nearest" });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    assert.ok(at, `a ${label} button to tap`);
+    await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "left", buttons: 1, clickCount: 1 });
+    if (holdMs) await sleep(holdMs);
+    await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "left", buttons: 0, clickCount: 1 });
+    await settle();
+  };
+  const stripKey = () => site.evaluate<string | null>(`document.querySelector(".gig-strip")?.dataset.strip ?? null`);
+  const leadingShown = () => site.evaluate<boolean>(`document.querySelector(".gig-strip")?.dataset.strip === "leading" || [...document.querySelectorAll(".gig-strip")].some((s) => s.textContent.includes("You're leading"))`);
+  /** Fails if "You're leading" shows at any moment in `ms`. */
+  const neverLeading = async (ms: number, where: string) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(100)) assert.ok(!(await leadingShown()), `${where}: the strip does not say You're leading (strip ${js(await stripKey())})`);
+  };
+  const mojo = (await appCalls("/api/bands/create", { name: "Mojo Testers" })).body.bandId as string;
+  const mojoSongs: string[] = [];
+  for (const song of SET_SONGS.slice(0, 2)) {
+    const reply = await appCalls("/api/bands/library/share-song", { bandId: mojo, song: content(song), choice: "public", localId: null });
+    assert.equal(reply.status, 200, `Sam shares ${song.title} into Mojo Testers`);
+    mojoSongs.push(reply.body.songId);
+  }
+  const mojoSet = (await appCalls("/api/bands/library/share-setlist", { bandId: mojo, name: "Mojo set", songIds: mojoSongs, tags: [], choice: "public", localId: null })).body.setlistId as string;
+  const mojoCard = `${bandPage(mojo)}?.querySelector(".next-gig")`;
+  const openMojo = async () => {
+    await go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
+    await openBand(mojo);
+  };
+
+  await check("t951u failure: with no live gig the strip never says You're leading, before or after a reload, on Bands and My Songs at 360, 768 and 1280 px", async () => {
+    try {
+      for (const width of WIDTHS) {
+        await atWidth(width);
+        await openMojo();
+        await app.until(`/No gig planned/.test(${mojoCard}?.textContent ?? "")`, `${width} px: the card says No gig planned`);
+        await neverLeading(1500, `${width} px, Bands, none planned`);
+        await reload();
+        await openBand(mojo);
+        await neverLeading(1500, `${width} px, Bands after a reload`);
+        await go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
+        await neverLeading(1000, `${width} px, My Songs after a reload`);
+      }
+    } finally {
+      await atWidth(WIDTH);
+    }
+  });
+
+  await check("t951u happy: the leader ends a live gig and within a few seconds the strip no longer says You're leading on Bands and My Songs, the card says No gig planned, and a reload keeps it gone, at 360, 768 and 1280 px", async () => {
+    try {
+      for (const width of WIDTHS) {
+        await atWidth(width);
+        const live = viewOf(await appCalls("/api/bands/gig/plan", { bandId: mojo, setlistId: mojoSet, gigId: gigId(), name: `Mojo at ${width}`, date: dayFromNow(0), lineup: [sam.userId], leader: sam.userId }), `Sam plans Mojo at ${width}`).gig.gigId;
+        await openMojo();
+        await app.until(`${mojoCard}?.dataset.nextGig === ${js(live)} && /Pack 2 of 2 downloaded/.test(${mojoCard}.textContent)`, `${width} px: the gig's pack on this phone`, 20000);
+        await tapButton("Start gig", mojoCard);
+        await onGigView(live);
+        await app.until(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Hold to start the gig")`, `${width} px: Hold to start the gig`, 15000);
+        await tapButton("Hold to start the gig", `document.querySelector(".gig-strip")`, 800);
+        for (const end = Date.now() + 15000; Date.now() < end && (await stripKey()) !== "leading"; await sleep(100)) {
+          if (await has(".gig-question")) await tapButton("Dot only", `document.querySelector(".gig-question")`);
+        }
+        await app
+          .until(`document.querySelector(".gig-strip")?.dataset.strip === "leading" && document.querySelector(".gig-strip").textContent.includes("You're leading")`, `${width} px: the strip says You're leading`, 15000)
+          .catch(async (error) => assert.fail(`${error.message} (strip ${js(await stripKey())}: ${js(await text(".gig-strip"))}, hash ${await hash()})`));
+        await eventually(() => appCalls("/api/bands/gig/open", { bandId: mojo, gigId: live }), (reply) => reply.body.gig?.status === "live", `${width} px: the gig is live in the room`, 15000);
+        await go(`#/gig/${mojo}/${live}`, `!!${gigViewOf(live)}`, "the gig view");
+        await onGigView(live);
+        assert.ok(await leadingShown(), `${width} px: still leading on the gig view before End`);
+        await tapButton("End", gigViewOf(live));
+        await app.until(`document.body.textContent.includes("End the gig for everyone?")`, `${width} px: the question`);
+        await tapButton("Yes, end");
+        await app.until(`location.hash.startsWith(${js(`#/band/${mojo}`)})`, `${width} px: landing on the band page`, 15000);
+        await app.until(`/No gig planned/.test(${mojoCard}?.textContent ?? "")`, `${width} px: the card says No gig planned`, 15000);
+        await app.until(`document.querySelector(".gig-strip")?.dataset.strip !== "leading" && ![...document.querySelectorAll(".gig-strip")].some((s) => s.textContent.includes("You're leading"))`, `${width} px: the strip leaves You're leading within 4 s of End (strip ${js(await stripKey())})`, 4000);
+        await neverLeading(1000, `${width} px, Bands after End`);
+        await app.shot(shots && `${shots}/ended-band-${width}.png`);
+        await go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
+        await neverLeading(1000, `${width} px, My Songs after End`);
+        await reload();
+        await openBand(mojo);
+        await app.until(`/No gig planned/.test(${mojoCard}?.textContent ?? "")`, `${width} px: still No gig planned after a reload`, 15000);
+        await neverLeading(2000, `${width} px, Bands after a reload`);
+        await go("#/songs", `!!document.querySelector(".shell-header")`, "My Songs");
+        await neverLeading(1000, `${width} px, My Songs after a reload`);
+      }
+    } finally {
+      await atWidth(WIDTH);
+    }
   });
 
   await check("no page errors", async () =>assert.deepEqual(await app.errors(), [], "the page logged no errors"));

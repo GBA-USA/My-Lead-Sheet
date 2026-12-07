@@ -1,12 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { plural, titleOf } from "./band-library";
-import { bandSongRef, type BandLibrary, type BandSetlist, type BandSong } from "./band-library-model";
+import { bandSongRef, songFromSent, type BandLibrary, type BandSetlist, type BandSong } from "./band-library-model";
 import type { GigPack } from "./gig-pack";
 import type { GigView } from "./gig-plan-model";
 import { getFromPhone, heldFor, onPhoneChange, phoneGeneration } from "./phone-db";
 import { bandLiveHref, type Route } from "./route";
+import { setlistRuntimeLabel } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
+import { SongRowText } from "./song-row";
 import type { Song } from "./types";
 
 type HeldSetlist = { name: string; songIds: string[] };
@@ -45,7 +47,7 @@ export function useBandPlay(route: Route, userId: string | null): BandPlay {
     if (!heldFor(userId)) return setFound({ key });
     let live = true;
     getFromPhone("bandSongs", key).then(
-      (cached) => live && setFound({ key, song: cached && bandSong(bandId, songId, cached.song) }),
+      (cached) => live && setFound({ key, song: cached && bandSong(bandId, songId, songFromSent(cached.song)) }),
       () => live && setFound({ key }),
     );
     return () => {
@@ -109,6 +111,7 @@ export function BandSetlistView({
   const byId = new Map(songs.map((item) => [item.songId, item]));
   const onPhone = new Set(Object.values(packs).flatMap((pack) => (pack.gig.bandId === bandId ? pack.songs.map((item) => item.songId) : [])));
   const count = setlist.songIds.length;
+  const runtimeLabel = setlistRuntimeLabel(setlist.songIds, (songId) => byId.get(songId)?.song.officialRuntimeSec);
   return (
     <div className="band-setlist-view">
       <div className="band-setlist-top">
@@ -121,22 +124,36 @@ export function BandSetlistView({
       <p className="account-note band-setlist-lock">
         <span aria-hidden="true">🔒 </span>Band songs stay in {bandName}. They don't go into My Songs.
       </p>
+      {runtimeLabel ? (
+        <p className="setlist-runtime-total" role="status">
+          {runtimeLabel}
+        </p>
+      ) : null}
       {count === 0 ? (
         <p className="account-note">No songs in this setlist yet.</p>
       ) : (
         <ol className="band-setlist-songs">
-          {setlist.songIds.map((songId) => (
-            <li key={songId}>
-              <span className="band-library-name">{titleOf(byId.get(songId))}</span>
-              {onPhone.has(songId) ? (
-                <small>Downloaded ✓</small>
-              ) : gig ? (
-                <button type="button" className="account-secondary" disabled={busy} onClick={() => onDownload(gig)}>
-                  Download
-                </button>
-              ) : null}
-            </li>
-          ))}
+          {setlist.songIds.map((songId) => {
+            const song = byId.get(songId);
+            return (
+              <li key={songId}>
+                {song ? (
+                  <span className="song-row-lines">
+                    <SongRowText song={song.song} facts titleClass="band-library-name" />
+                  </span>
+                ) : (
+                  <span className="band-library-name">{titleOf(undefined)}</span>
+                )}
+                {onPhone.has(songId) ? (
+                  <small>Downloaded ✓</small>
+                ) : gig ? (
+                  <button type="button" className="account-secondary" disabled={busy} onClick={() => onDownload(gig)}>
+                    Download
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
         </ol>
       )}
       <div className="account-row">

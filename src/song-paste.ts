@@ -11,7 +11,8 @@ import type { ChartSection, KeyMode, Song } from "./types";
 /** Every kind of line a paste leaves out and counts, in the order the status line names them. */
 export const LEFT_OUT = ["tab lines", "lines above the first section", "directives", "site lines"] as const;
 export type LeftOut = { count: number; what: (typeof LEFT_OUT)[number] };
-export type Pasted = { facts: SongFacts; chart: string; leftOut: LeftOut[] };
+/** `asPasted`, when there, is the paste's own lines with a copy's line breaks undone: what "Use it as pasted" shows. */
+export type Pasted = { facts: SongFacts; chart: string; leftOut: LeftOut[]; asPasted?: string };
 /** A capo chart's chords as they sound, or as the guitar shapes the page wrote. */
 export type CapoView = "sounding" | "shapes";
 
@@ -46,7 +47,7 @@ const SUFFIXES = SPELLINGS.map(([pasted, stored]) => [pasted.slice(1), stored.sl
 const EXTENSIONS = /^(?:(?:sus|add|b|#)\d+)*$/;
 
 /** The chart's spelling of a pasted chord token, or null when the token is no chord. */
-function storedChord(token: string): string | null {
+export function storedChord(token: string): string | null {
   if (/^(?:N\.?C\.?|N\/C)$/i.test(token)) return "N.C.";
   const parts = token
     .replace(/\*+$/, "")
@@ -70,7 +71,7 @@ const REPEAT = /^\(?(?:x\s*(\d+)|(\d+)\s*x)\)?$/i;
 type ChordRow = { chords: PlacedChord[]; notes: string[] };
 
 /** A line where every token is a chord or a row mark, with at least one chord. A mark such as (x2) becomes a note. */
-function chordRowOf(line: string): ChordRow | null {
+export function chordRowOf(line: string): ChordRow | null {
   const chords: PlacedChord[] = [];
   const notes: string[] = [];
   for (const match of line.matchAll(TOKEN)) {
@@ -351,11 +352,34 @@ function write(lines: string[], reads: Read[], raise: number, key: Key): { out: 
 /** The first line that starts the chart: a heading, a chord row, a bar line or a line with chords in brackets. */
 const firstSection = (reads: Read[]) => reads.findIndex((read) => ["heading", "chords", "bars", "bracket"].includes(read.kind));
 
-/** The title and artist a chord page prints above its chart. A ChordPro title or artist wins. */
+/** A title written out above a chart: "Title: Harbor Lights". */
+const NAMED_TITLE = /^title\s*:\s*(.+)$/i;
+/**
+ * Words written as a title: each long word starts with a capital or a digit, with no colon and no comma or full stop
+ * at the end. A sung line runs in lower case or on into the next line, so it is none.
+ */
+const titleCased = (text: string) => !/[:]/.test(text) && !/[,;.]$/.test(text) && /^[\p{Lu}\d]/u.test(text) && text.split(/\s+/).every((word) => word.length <= 3 || /^[\p{Lu}\d("'“‘]/u.test(word));
+/** A title on a line of its own: a few words written as a title. */
+const titleShaped = (text: string) => text.split(/\s+/).length <= 8 && titleCased(text);
+/** A line `headerFacts` can take the title from: a chord page's "X Chords by Y", a "Title:" line, or a title's shape. */
+const titleLine = (text: string) => TITLE_LINE.test(text) || NAMED_TITLE.test(text) || titleShaped(text);
+
+/**
+ * The title and artist printed above a chart, in the lines the chart leaves out. A chord page's "X Chords by Y" comes
+ * first; else a "Title:" line; else the first line of words, when it is written as a title, of any length, whatever is
+ * under it: a blank line, more words, or the chart itself (DataMuse C7). A chord row or a section label starts the
+ * chart, so it is never that line. A ChordPro title or artist wins.
+ */
 function headerFacts(lines: string[], reads: Read[], found: Found) {
   const texts = lines.flatMap((line, i) => (reads[i].kind === "text" ? [line.trim()] : []));
   const at = texts.findIndex((text) => TITLE_LINE.test(text));
-  if (at < 0) return;
+  if (at < 0) {
+    const named = texts.map((text) => text.match(NAMED_TITLE)?.[1].trim()).find(Boolean);
+    const own = texts[0] ?? "";
+    const title = named ?? (titleCased(own) ? own : undefined);
+    if (title) found.facts.title ??= title;
+    return;
+  }
   const [, title, by] = texts[at].match(TITLE_LINE)!;
   const next = texts[at + 1]?.match(ARTIST_LINE)?.[1].trim();
   const artist = by ?? (next && next.split(/\s+/).length <= 6 && !/[.!?,;]$/.test(next) ? next : undefined);
@@ -412,6 +436,24 @@ function pieceRow(pieces: Piece[]): string[] {
   return lyric ? [line.chords, line.lyrics] : [line.chords];
 }
 
+/** A section's number that a copy put on the line under its word: VERSE, then 2:. */
+const LABEL_NUMBER = /^\d{1,2}\s*:?$/;
+
+/** A section word and its number that a copy split over two lines, maybe with blank lines between, as one heading: VERSE 2:. */
+function labels(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const word = lines[i].trim();
+    let next = i + 1;
+    while (next < lines.length && lines[next].trim() === "") next += 1;
+    if (isSectionWord(word) && !/\d/.test(word) && next < lines.length && LABEL_NUMBER.test(lines[next].trim())) {
+      out.push(`${word.replace(/:$/, "")} ${lines[next].trim()}`);
+      i = next;
+    } else out.push(lines[i]);
+  }
+  return out;
+}
+
 /**
  * The lines of a page copy put back together as the page showed them: each run of pieces becomes a chord row over its
  * lyric line, and the blank lines inside a run go. A run takes a block that goes on in lower case into the line
@@ -448,12 +490,65 @@ function rejoin(lines: string[]): string[] {
     for (let i = run[0].from; i <= run[run.length - 1].to; i += 1) skip.add(i);
     put.set(run[0].from, rows.flatMap(pieceRow));
   };
+  /** The pieces of a run one lyric line each: a line of words that opens with a capital starts a new one, with the chords just before it. */
+  const sparseOf = (run: Block[]) => {
+    const rows: Piece[][] = [[]];
+    for (const block of run) {
+      for (let i = block.from; i <= block.to; i += 1) {
+        const read = reads[i];
+        const row = rows[rows.length - 1];
+        if (read.kind === "chords") {
+          row.push({ chord: read.row.chords[0].name });
+          continue;
+        }
+        const words = lines[i].trim().replace(/\s+/g, " ");
+        let last = -1;
+        for (let k = row.length - 1; k >= 0 && last < 0; k -= 1) if ("words" in row[k]) last = k;
+        if (last >= 0 && opensLine(words)) rows.push([...row.splice(last + 1), { words }]);
+        else row.push({ words });
+      }
+    }
+    // The blank lines under a heading go too, so the heading keeps its lines.
+    const top = run[0].from - run[0].gap;
+    const from = cells[top - 1] === "heading" ? top : run[0].from;
+    for (let i = from; i <= run[run.length - 1].to; i += 1) skip.add(i);
+    // A lyric line with no chord of its own goes alone: an empty chord row over it would read as a blank and end the stanza.
+    const rowLines = (row: Piece[]) => (row.length === 0 ? [] : row.some((piece) => "chord" in piece) ? pieceRow(row) : pieceRow(row).slice(-1));
+    put.set(from, rows.flatMap(rowLines));
+  };
+  /** The part a line is in: the name of the last heading above it. */
+  const partAt = (at: number) => {
+    for (let i = at; i >= 0; i -= 1) {
+      const read = reads[i];
+      if (read.kind === "heading") return read.heading.name;
+      if (read.kind === "end") return "";
+    }
+    return "";
+  };
+  /** The paste's first line, when it is a title line with a blank under it: `headerFacts` reads it, so it is no piece. */
+  const top = lines.findIndex((line) => line.trim() !== "");
+  const titled = (block: Block) => block.from === top && block.to === top && block.kind === "line" && titleLine(lines[top].trim());
   const mend = (blocks: Block[]) => {
     const solid = blocks.filter((block) => block.kind !== "site");
+    // An app's copy gives every chord, and every word or two under it, a line of its own with a blank line after
+    // each, and two blank lines where a stanza ends. A run of such lines with a chord over words is one stanza.
+    const loose = (block: Block) => block.kind === "chord" || (block.kind === "line" && fragment(lines[block.from]) && !titled(block));
+    const joined = new Set<Block>();
+    for (let k = 0; k < blocks.length; ) {
+      let end = k;
+      while (loose(blocks[k]) && end + 1 < blocks.length && loose(blocks[end + 1]) && blocks[end + 1].gap === 1) end += 1;
+      const run = blocks.slice(k, end + 1);
+      const sung = run.some((block, j) => block.kind === "chord" && run[j + 1]?.kind === "line");
+      if (run.length >= 3 && sung && !PLAYED.test(partAt(run[0].from))) {
+        sparseOf(run);
+        for (const block of run) joined.add(block);
+      }
+      k = end + 1;
+    }
     if (solid.length >= 3 && solid.every((block) => block.kind === "line")) {
       for (const [k, block] of blocks.entries()) if (k > 0 && block.gap === 1 && block.kind === "line" && blocks[k - 1].kind === "line") skip.add(block.from - 1);
     }
-    const pieces = (block: Block) => block.kind === "copy" || block.kind === "pair" || block.kind === "chord";
+    const pieces = (block: Block) => !joined.has(block) && (block.kind === "copy" || block.kind === "pair" || block.kind === "chord");
     for (let k = 0; k < blocks.length; ) {
       let end = k;
       while (pieces(blocks[k]) && end + 1 < blocks.length && pieces(blocks[end + 1]) && blocks[end + 1].gap === 1) end += 1;
@@ -646,7 +741,8 @@ export function readPaste(text: string, view: CapoView = CAPO_VIEW): Pasted {
     .replace(/♭/g, "b")
     .split("\n")
     .map(untab);
-  const lines = pageCopy(cleaned) ?? rejoin(cleaned);
+  const page = pageCopy(cleaned);
+  const lines = page ?? rejoin(labels(cleaned));
   const found: Found = { facts: {} };
   const state = { tab: false };
   const reads = lines.map((line) => readLine(line, found, state));
@@ -664,7 +760,9 @@ export function readPaste(text: string, view: CapoView = CAPO_VIEW): Pasted {
   const facts: SongFacts = { ...found.facts, ...(key ?? {}) };
   const leftOut = LEFT_OUT.flatMap((what) => (written.leftOut.has(what) ? [{ count: written.leftOut.get(what)!, what }] : []));
   const rejoined = lines.length !== cleaned.length || lines.some((line, i) => line !== cleaned[i]);
-  return { facts, chart: written.changed || rejoined ? tidy(written.out) : cleaned.join("\n"), leftOut };
+  const chart = written.changed || rejoined ? tidy(written.out) : cleaned.join("\n");
+  // Rejoined, the paste's own lines hold every word it held and nothing more, with the copy's line breaks undone.
+  return rejoined && !page ? { facts, chart, leftOut, asPasted: lines.join("\n") } : { facts, chart, leftOut };
 }
 
 /** The words `Song.keyNote` takes for a capo chart. */

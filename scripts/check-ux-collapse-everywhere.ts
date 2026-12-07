@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
 /**
  * U4c: the top that folds on a My Songs lead sheet folds on every other scrolling screen with a big top. One case per
@@ -15,7 +17,7 @@ import { openSite } from "./chrome.ts";
 type Box = { l: number; t: number; r: number; b: number; w: number; h: number };
 type Size = { name: string; width: number; height: number; top: number; bottom: number; mobile: boolean };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const PHONE: Size = { name: "390", width: 390, height: 844, top: 47, bottom: 34, mobile: true };
 const DESK: Size = { name: "1280", width: 1280, height: 800, top: 0, bottom: 0, mobile: false };
 const PLAIN_390: Size = { name: "390 plain", width: 390, height: 844, top: 0, bottom: 0, mobile: true };
@@ -192,7 +194,7 @@ try {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await app.library();
   const extra = seed.setlists.flatMap((set, n) => [0, 1, 2].map((copy) => ({ id: 900 + n * 3 + copy, name: `${set.name} take ${copy + 2}` })));
-  await site.evaluate(`(() => { const stored = JSON.parse(localStorage.getItem("leadSheetsLibrary")); const first = stored.setlists[0]; stored.setlists = stored.setlists.filter((set) => set.id < 900).concat(${js(extra)}.map((set) => ({ ...first, ...set }))); localStorage.setItem("leadSheetsLibrary", JSON.stringify(stored)); })()`);
+  await site.evaluate(`(() => { const stored = JSON.parse(localStorage.getItem("leadSheetsLibraryV2")); const first = stored.setlists[0]; stored.setlists = stored.setlists.filter((set) => set.id < 900).concat(${js(extra)}.map((set) => ({ ...first, ...set }))); localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(stored)); })()`);
   await site.evaluate(`window.__beforeReload = true; location.reload()`);
   await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header")`, "the reload");
   await app.library();
@@ -309,8 +311,8 @@ try {
         await toTop();
         const rest = await reach();
         if (screen.song) {
-          await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-          await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
+          await setMetronome(site, "both");
+          await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, `the metronome on with its beat dot, ${where}`);
         }
         await scrollBy(600, 20);
         if ((await reach()) > rest - FOLD_BY) wrong.push(`${where}: the top did not fold`);
@@ -324,8 +326,8 @@ try {
             return { underTop: !hit || !!hit.closest(".shell-header, .tabs, .controls, .song-chrome"), box: __look.box(dot), scroller: __look.box(document.getElementById("sheet-scroll")) };
           })()`);
           if (dot.underTop || dot.box.r > at.width || dot.box.t < dot.scroller.t - 0.5) wrong.push(`${where}: the four-state dot is not clear of the folded bar (${js(dot)})`);
-          await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-          await app.until(`document.querySelector(".controls .metronome-pill")?.textContent.trim() === "Metronome"`, "the metronome off");
+          await setMetronome(site, "off");
+          await app.until(`document.querySelector(".controls .metronome-pill")?.dataset.state === "off"`, "the metronome off");
         }
         const last = await lowest();
         await painted(4);
@@ -401,7 +403,7 @@ try {
       const down = await reach();
       assert.ok(!(await shown(".tabs")), `scrolling down hides the library tabs at ${at.name}`);
       assert.ok(down <= at.top + 116 + 0.5, `the folded bar ends ${Math.round(down)} px down, within the safe area plus 116 px at ${at.name}`);
-      assert.deepEqual(await missing({ ...KEEP_SONG, Scroll: `[...document.querySelectorAll(".controls button")].find((b) => /^Scroll: (On|Off)$/.test(b.textContent.trim()))`, Metronome: `[...document.querySelectorAll(".controls button")].find((b) => b.textContent.trim() === "Metronome")` }), [], `the folded bar keeps every playing control at ${at.name}`);
+      assert.deepEqual(await missing({ ...KEEP_SONG, Scroll: `[...document.querySelectorAll(".controls button")].find((b) => /^Scroll: (On|Off)$/.test(b.textContent.trim()))`, Metronome: `[...document.querySelectorAll(".controls button")].find((b) => (b.getAttribute("aria-label") ?? "").startsWith("Metronome: "))` }), [], `the folded bar keeps every playing control at ${at.name}`);
       await scrollBy(-10, 10);
       assert.ok(!(await shown(".tabs")), `10 px back up keeps it folded at ${at.name}`);
       await scrollBy(-20, 10);

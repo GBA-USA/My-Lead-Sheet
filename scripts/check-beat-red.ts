@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 /** Red the way a player names it: a strong red channel, with green and blue well under it. Gold (225, 160, 30) is not red. */
 function isRed(css: string): boolean {
@@ -23,17 +25,13 @@ try {
   await until(`!!document.querySelector('a[href^="#/song/"]')`, "the song list");
   await site.evaluate(`location.hash = document.querySelector('a[href^="#/song/"]').getAttribute("href")`);
   await until(`!!document.querySelector(".controls .metronome-pill")`, "the Metronome pill");
-  await site.evaluate(`document.querySelector(".controls .metronome-pill").click()`);
-  await until(`!!document.querySelector("[role=dialog] .metro-pad")`, "the metronome in the Metronome sheet");
-  await site.evaluate(`document.querySelector("[role=dialog] .metro-pad").click()`);
-  await until(`!!document.querySelector(".metro-pad.is-on")`, "the metronome to turn on");
+  await setMetronome(site, "both");
+  await until(`!!document.querySelector(".controls .metronome-pill[data-state=both]")`, "the metronome to turn on");
 
-  const lamp = await site.evaluate<string>(`getComputedStyle(document.querySelector(".metro-pad.is-on .metro-lamp")).backgroundColor`);
+  const lamp = await site.evaluate<string>(`getComputedStyle(document.querySelector(".controls .metronome-pill .metronome-lamp")).fill`);
   assert.ok(isRed(lamp), `the metronome's blinking lamp is red while it plays (got ${lamp})`);
   console.log(`ok   the blinking lamp on the metronome is red (${lamp})`);
 
-  await site.evaluate(`document.querySelector("[role=dialog] [aria-label=Close]").click()`);
-  await until(`!document.querySelector("[role=dialog]")`, "the Metronome sheet to close");
   await until(`document.querySelector(".sheet .beat-dot")?.dataset.beat === "on"`, "the beat dot to light");
   const dot = await site.evaluate<string>(`getComputedStyle(document.querySelector(".sheet .beat-dot")).backgroundColor`);
   assert.ok(isRed(dot), `the beat dot on the sheet is red when it lights (got ${dot})`);

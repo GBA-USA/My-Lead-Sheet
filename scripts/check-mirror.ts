@@ -2,7 +2,7 @@
  * check:mirror (C21): following the gig live. Three parts, in this order because the later ones replace globals.
  *
  * 1. Real tabs: a leader, a backup on the Wi-Fi link, a member on the server route and a player off the lineup, each a
- *    headless browser tab running `src/gig-live.ts` against the Worker under Miniflare. The leader's band clock runs
+ *    headless browser tab running `src/gig-live-model.ts` against the Worker under Miniflare. The leader's band clock runs
  *    an offset from the machine clock, so every other tab has to measure it. There is no TURN server and no paid relay
  *    anywhere (Terry t28u): the server route is our own Worker's room socket.
  * 2. Fake clock: one phone's `liveGig` in Node against a stand-in room that plays the leader, on a clock the check
@@ -103,7 +103,7 @@ deaf(RTCDataChannel.prototype); deaf(WebSocket.prototype);
 function harnessEntry(dir: string) {
   const from = (file: string) => relative(dir, join(root, file)).replaceAll("\\", "/");
   return `
-import { liveGig, stripOf } from ${js(from("src/gig-live.ts"))};
+import { liveGig, stripOf } from ${js(from("src/gig-live-model.ts"))};
 import { roomLine } from ${js(from("src/links/server-link.ts"))};
 import { position } from ${js(from("src/gig-state.ts"))};
 import { beatAt, beatTime } from ${js(from("src/band-time.ts"))};
@@ -235,7 +235,7 @@ async function realTabs() {
     }
     const setlist = await terry.call("/api/bands/library/share-setlist", { bandId, name: "Elks set", songIds, tags: [], choice: "public", localId: null });
     const lineup = [terry, mike, sam].map((p) => p.userId);
-    const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at the Elks", date: "2026-11-27", lineup, leader: terry.userId, backup: mike.userId });
+    const planned = await terry.call("/api/bands/gig/plan", { bandId, setlistId: setlist.body.setlistId, name: "Friday at the Elks", date: new Date().toISOString().slice(0, 10), lineup, leader: terry.userId, backup: mike.userId });
     assert.equal(planned.status, 200, `Terry plans the gig (${js(planned.body)})`);
     const gigId = planned.body.gig.gigId as string;
     const names = { [terry.userId]: "Terry", [mike.userId]: "Mike", [sam.userId]: "Sam", [ben.userId]: "Ben" };
@@ -399,12 +399,61 @@ async function realTabs() {
       assert.ok(terryNow.strip.takeOver, "Terry, the admin, has the take-over button");
     });
 
+    await check("t951u. a refused End (Ben off the lineup, Sam on it but not leading) answers 403 not-allowed and leaves the gig live: no ended copy stored or sent", async () => {
+      const ws = new WebSocket(sam.socketUrl(bandId), { headers: { origin, cookie: sam.cookie } } as unknown as string[]);
+      sockets.push(ws);
+      const received: { kind: string; state?: { status: string } | null }[] = [];
+      ws.addEventListener("message", (event) => received.push(JSON.parse(String(event.data))));
+      await until("a fresh socket's hello", async () => received.length, (n) => n > 0, 5000);
+      ws.send(js({ kind: "gig-state", gigId }));
+      const copies = () => received.filter((m) => m.kind === "gig-state");
+      await until("the room's live copy", async () => copies().length, (n) => n > 0, 5000);
+      assert.equal(copies()[0].state?.status, "live", "the gig is live before the refused End");
+      for (const player of [ben, sam]) {
+        const refused = await player.call("/api/bands/gig/end", { bandId, gigId });
+        assert.deepEqual([refused.status, refused.body.error], [403, "not-allowed"], `${player.name} may not end the gig (${js(refused.body)})`);
+      }
+      await sleep(1500);
+      assert.deepEqual(copies().map((m) => m.state?.status), ["live"], "no copy reached a gig socket after the refused End");
+      ws.close();
+      const fresh = new WebSocket(sam.socketUrl(bandId), { headers: { origin, cookie: sam.cookie } } as unknown as string[]);
+      sockets.push(fresh);
+      const after: { kind: string; state?: { status: string } | null }[] = [];
+      fresh.addEventListener("message", (event) => after.push(JSON.parse(String(event.data))));
+      await until("a second fresh socket's hello", async () => after.length, (n) => n > 0, 5000);
+      fresh.send(js({ kind: "gig-state", gigId }));
+      const asked = await until("the room's copy on a fresh socket", async () => after.find((m) => m.kind === "gig-state") ?? null, (m) => m !== null, 5000);
+      assert.equal(asked?.state?.status, "live", "a gig-state ask on a fresh socket after the refused End still returns the live state");
+      fresh.close();
+      const listed = await sam.call("/api/bands/gig/live", {});
+      assert.deepEqual(listed.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "live"]], "/gig/live still lists it live");
+      assert.equal((await view(samSite)).state?.status, "live", "Sam's tab still holds the live gig");
+    });
+
     await check("ended: /gig/live lists a gig ended today for its lineup, so a joined phone hears it is over", async () => {
       const ended = await terry.call("/api/bands/gig/end", { bandId, gigId });
       assert.equal(ended.status, 200, js(ended.body));
       const samLive = await sam.call("/api/bands/gig/live", {});
       assert.deepEqual(samLive.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "ended"]]);
       assert.deepEqual((await ben.call("/api/bands/gig/live", {})).body.gigs, [], "and still not to Ben, off the lineup");
+    });
+
+    await check("t951u. after End the room's copy names no live leader, and every tab still in the gig hears it ended within 5 s, with no poll", async () => {
+      const listed = await sam.call("/api/bands/gig/live", {});
+      assert.deepEqual(listed.body.gigs.map((g: { gigId: string; status: string }) => [g.gigId, g.status]), [[gigId, "ended"]], "the listing is ended");
+      const ws = new WebSocket(sam.socketUrl(bandId), { headers: { origin, cookie: sam.cookie } } as unknown as string[]);
+      sockets.push(ws);
+      const received: { kind: string; state?: { status: string; leader: string } | null }[] = [];
+      ws.addEventListener("message", (event) => received.push(JSON.parse(String(event.data))));
+      await until("a fresh socket's hello", async () => received.length, (n) => n > 0, 5000);
+      ws.send(js({ kind: "gig-state", gigId }));
+      const copy = (await until("the room's copy", async () => received.find((m) => m.kind === "gig-state") ?? null, (m) => m !== null, 5000))!;
+      assert.ok(copy.state?.status !== "live", `a gig-state ask after End returns no live leader (got ${js(copy.state && { status: copy.state.status, leader: copy.state.leader })})`);
+      ws.close();
+      for (const [who, site] of [["Terry, who ended it", terrySite], ["Sam, a second phone", samSite]] as const) {
+        const seen = await until(`${who} hears the gig ended`, () => view(site), (v) => v.state?.status === "ended", 5000);
+        assert.equal(seen.strip.key, "ended", `${who}: the strip says the gig is over (${js(seen.strip)})`);
+      }
     });
   } catch (error) {
     failures += 1;
@@ -427,7 +476,7 @@ async function fakeClock() {
   const ORIGIN = 1_763_000_000_000;
   const L: L = await bundle(
     "live",
-    `export * from "./src/gig-live.ts";
+    `export * from "./src/gig-live-model.ts";
      export { startGig, reduce, receive, position } from "./src/gig-state.ts";
      export * as bandTime from "./src/band-time.ts";
      export { isMuted } from "./src/chat-model.ts";`,
@@ -1047,6 +1096,29 @@ async function fakeScreens() {
     gigs = [liveRow("ended")];
     await until("the ended words", async () => text(), (t) => t.includes("That's the gig. Nice playing."), 40_000);
     await until("the gig's screen lock let go", async () => released, (n) => n > held, 2_000);
+  });
+
+  await check("t951u. (screen) leaving the gig's screen for the band page, as End does, asks again at once: an ended listing ends the gig in 2 s, not at the 30 s poll", async () => {
+    const win = (globalThis as unknown as { window: { addEventListener: unknown; removeEventListener: unknown; location: { hash: string } } }).window;
+    const was = { add: win.addEventListener, remove: win.removeEventListener, hash: win.location.hash };
+    const heard = new Map<string, Set<() => void>>();
+    win.addEventListener = (type: string, cb: () => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type)!).add(cb);
+    win.removeEventListener = (type: string, cb: () => void) => void heard.get(type)?.delete(cb);
+    try {
+      gigs = [liveRow()];
+      win.location.hash = "#/gig/band_1/gig_1";
+      await open("sam");
+      await tap("Join gig");
+      await settle(30);
+      assert.ok(!text().includes("That's the gig"), `joined and still live (${text()})`);
+      gigs = [liveRow("ended")];
+      win.location.hash = "#/band/band_1";
+      for (const cb of [...(heard.get("hashchange") ?? [])]) cb();
+      await until("the ended words after the move", async () => text(), (t) => t.includes("That's the gig. Nice playing."), 2_000);
+    } finally {
+      Object.assign(win, { addEventListener: was.add, removeEventListener: was.remove });
+      win.location.hash = was.hash;
+    }
   });
 
   await check("5. (screen) the take-over button only for the backup after a drop and for the admin", async () => {

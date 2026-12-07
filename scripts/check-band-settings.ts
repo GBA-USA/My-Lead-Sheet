@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save Band settings at phone size. */
 const shots = process.env.SHOTS;
 const pass = (message: string) => console.log(`ok   ${message}`);
@@ -102,7 +103,7 @@ async function appChecks() {
     await site.send("Page.reload");
     await app.library();
     await site.evaluate(`location.hash = "#/song/${firstSong}"`);
-    await app.until(`document.body.textContent.includes(${JSON.stringify(PRIVATE_NAME)})`, "the private version on Sam's sheet");
+    await app.until(`document.querySelector(".song-line .version-pill [role=radio][aria-checked=true]")?.textContent.trim() === "My version"`, "the private version on Sam's sheet");
     await site.evaluate(`location.hash = "#/songs"`);
     await app.library();
     pass("Sam's phone holds a private timing version the app loads");

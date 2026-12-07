@@ -1,9 +1,11 @@
 import seedLibrary from "../data/library.json" with { type: "json" };
-import type { BandLibrary, BandSetlist, BandSong, SongContent } from "../src/band-library-model";
+import type { BandSetlist, BandSong } from "../src/band-library-model";
+import { chartStamp } from "../src/chart-key";
+import { chordProToSong, normalizeChordPro, songToChordPro, type SentSong, type SongContent } from "../src/chordpro";
 import type { ChartLine, ChartSection } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
 import { liveCode } from "./codes";
-import { signedIn, type Context, type Route, type User } from "./directory-http";
+import { signedIn, wantsChordPro, type Context, type Route, type User } from "./directory-http";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { selfRoomId } from "./room-backup";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
@@ -103,7 +105,11 @@ const memberNames = (sql: SqlStorage, guest = false) =>
       .map((row) => [row.user_id, guest ? firstName(row.display_name) : row.display_name]),
   );
 
-const songOf = (sql: SqlStorage, row: SongRow, userId: string, names = memberNames(sql)): BandSong => ({ songId: row.song_id, song: JSON.parse(row.song), ...sharedFields(sql, row, userId, names) });
+const songOf = (sql: SqlStorage, row: SongRow, userId: string, names = memberNames(sql)): StoredBandSong => ({
+  songId: row.song_id,
+  song: row.song,
+  ...sharedFields(sql, row, userId, names),
+});
 
 const setlistOf = (sql: SqlStorage, row: SetlistRow, userId: string, names = memberNames(sql)): BandSetlist => ({
   setlistId: row.setlist_id,
@@ -116,6 +122,60 @@ const setlistOf = (sql: SqlStorage, row: SetlistRow, userId: string, names = mem
 const songRow = (sql: SqlStorage, songId: string) => sql.exec<SongRow>(`SELECT * FROM band_songs WHERE song_id = ?`, songId).toArray()[0];
 const setlistRow = (sql: SqlStorage, setlistId: string) => sql.exec<SetlistRow>(`SELECT * FROM band_setlists WHERE setlist_id = ?`, setlistId).toArray()[0];
 
+/**
+ * The oldest row for each sharer and chart. edit-song can make two rows identical, so this collapse has to stay in
+ * the view: the rows are still stored, and a unique index on (shared_by, print) cannot be created while they are.
+ * The print leaves the title out, so two songs that show the same chords under different names stay two rows.
+ * A chart with nothing shown prints the same for every song, so it is not a duplicate either.
+ * Nothing here deletes a row.
+ */
+function shownSongs(rows: SongRow[]): { rows: SongRow[]; survivorOf: Map<string, string> } {
+  const ordered = [...rows].sort((a, b) => a.shared_at - b.shared_at || (a.song_id < b.song_id ? -1 : a.song_id > b.song_id ? 1 : 0));
+  const firstId = new Map<string, string>();
+  const survivorOf = new Map<string, string>();
+  const kept: SongRow[] = [];
+  for (const row of ordered) {
+    const song = storedSong(row.song);
+    const key = chartStamp(song) === "[]" ? `\0${row.song_id}` : `${row.shared_by}\0${row.print}\0${song.title}`;
+    const prior = firstId.get(key);
+    if (prior) {
+      survivorOf.set(row.song_id, prior);
+      continue;
+    }
+    firstId.set(key, row.song_id);
+    survivorOf.set(row.song_id, row.song_id);
+    kept.push(row);
+  }
+  return { rows: kept, survivorOf };
+}
+
+/** Ids through the library's collapse: the survivor once, in the order given. Reads band songs and writes nothing. */
+export function collapsedSongIds(sql: SqlStorage, songIds: string[]): string[] {
+  return shownSongIds(songIds, shownSongs(sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray()).survivorOf);
+}
+
+/** The survivor and every stored row that collapses onto it. Empty when `songId` is not a band song. Read-only. */
+export function chartSongIds(sql: SqlStorage, songId: string): string[] {
+  const rows = sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray();
+  const survivorOf = shownSongs(rows).survivorOf;
+  const survivor = survivorOf.get(songId);
+  if (!survivor) return [];
+  return rows.map((row) => row.song_id).filter((id) => survivorOf.get(id) === survivor);
+}
+
+/** Setlist ids follow the same collapse: the survivor once, in the order the setlist named the charts. */
+function shownSongIds(songIds: string[], survivorOf: Map<string, string>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const id of songIds) {
+    const survivor = survivorOf.get(id) ?? id;
+    if (seen.has(survivor)) continue;
+    seen.add(survivor);
+    out.push(survivor);
+  }
+  return out;
+}
+
 function editable<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T {
   const { me } = inRoom(band.sql, userId);
   if (!row) throw refused("not-found");
@@ -127,6 +187,10 @@ export function bandSongsOnly(sql: SqlStorage, songIds: string[]) {
   for (const id of songIds) if (!songRow(sql, id)) throw refused("not-a-band-song");
 }
 
+/** A band song as the room returns it: `song` is the stored column (ChordPro text or legacy JSON), shaped on the way out. */
+export type StoredBandSong = Omit<BandSong, "song"> & { song: string };
+export type StoredBandLibrary = { songs: StoredBandSong[]; setlists: BandSetlist[]; aliases: Record<string, string> };
+
 /** `sentId` is the phone's own id for this share, so a retry after a lost reply gets the band song it already made. */
 export type SongShare = { song: SongContent; print: string; localId: number | null; choice: ShareChoice; sentId: string | null };
 export type SongChange = { song: SongContent; print: string };
@@ -135,18 +199,22 @@ export type SetlistShare = SetlistFields & { localId: number | null; choice: Sha
 
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session and the share rule. */
 export const bandLibrary = {
-  view(band: RoomStore, userId: string): BandLibrary {
+  view(band: RoomStore, userId: string): StoredBandLibrary {
     const { me } = inRoom(band.sql, userId, "setlists");
     const names = memberNames(band.sql, me.role === "guest");
+    const shown = shownSongs(band.sql.exec<SongRow>(`SELECT * FROM band_songs`).toArray());
+    const aliases: Record<string, string> = {};
+    for (const [id, survivor] of shown.survivorOf) if (id !== survivor) aliases[id] = survivor;
     return {
-      songs: band.sql
-        .exec<SongRow>(`SELECT * FROM band_songs ORDER BY shared_at, song_id`)
-        .toArray()
-        .map((row) => songOf(band.sql, row, userId, names)),
+      songs: shown.rows.map((row) => songOf(band.sql, row, userId, names)),
+      aliases,
       setlists: band.sql
         .exec<SetlistRow>(`SELECT * FROM band_setlists ORDER BY shared_at, setlist_id`)
         .toArray()
-        .map((row) => setlistOf(band.sql, row, userId, names)),
+        .map((row) => {
+          const setlist = setlistOf(band.sql, row, userId, names);
+          return { ...setlist, songIds: shownSongIds(setlist.songIds, shown.survivorOf) };
+        }),
     };
   },
 
@@ -154,17 +222,26 @@ export const bandLibrary = {
     inRoom(band.sql, userId);
   },
 
-  shareSong(band: RoomStore, userId: string, share: SongShare, from: Chain | null, now: number): BandSong {
+  shareSong(band: RoomStore, userId: string, share: SongShare, from: Chain | null, now: number, matchPrint = false): StoredBandSong & { alreadyInBand?: true } {
     inRoom(band.sql, userId);
     const sent = band.sql.exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ? AND sent_id = ?`, userId, share.sentId).toArray()[0];
     if (sent) return songOf(band.sql, sent, userId);
+    // Only the share-song route sets matchPrint. Import leaves it off and inserts each file song by sent id.
+    // The title is part of the match: the print leaves it out, so a different name is a different song.
+    if (matchPrint) {
+      const held = band.sql
+        .exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ? AND print = ? ORDER BY shared_at, song_id`, userId, share.print)
+        .toArray()
+        .find((row) => storedSong(row.song).title === share.song.title);
+      if (held) return { ...songOf(band.sql, held, userId), alreadyInBand: true };
+    }
     const songId = newId("song");
     const shareId = adopt(band.sql, `${band.bandId}/${songId}`, userId, from, share.choice);
     band.sql.exec(
       `INSERT INTO band_songs (song_id, share_id, song, print, shared_by, local_id, shared_at, updated_by, updated_at, rev, sent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
       songId,
       shareId,
-      JSON.stringify(share.song),
+      songText(share.song),
       share.print,
       userId,
       share.localId,
@@ -198,10 +275,10 @@ export const bandLibrary = {
   },
 
   /** `change` is null when the share rule refused the new chart. The base rev is still checked, so a stale edit always hears `changed`. */
-  editSong(band: RoomStore, userId: string, songId: string, base: number, change: SongChange | null, now: number): Saved<BandSong> {
+  editSong(band: RoomStore, userId: string, songId: string, base: number, change: SongChange | null, now: number): Saved<StoredBandSong> {
     const row = editable(band, userId, songRow(band.sql, songId));
     if (row.rev !== base || !change) return { item: songOf(band.sql, row, userId), changed: row.rev !== base };
-    band.sql.exec(`UPDATE band_songs SET song = ?, print = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE song_id = ?`, JSON.stringify(change.song), change.print, userId, now, songId);
+    band.sql.exec(`UPDATE band_songs SET song = ?, print = ?, updated_by = ?, updated_at = ?, rev = rev + 1 WHERE song_id = ?`, songText(change.song), change.print, userId, now, songId);
     return { item: songOf(band.sql, songRow(band.sql, songId), userId), changed: false };
   },
 
@@ -290,7 +367,11 @@ export const selfCopies = {
   /** Keeps a copy code's charts with a share row for the setlist and each song, and returns the setlist's share id. */
   sendSetlist(sql: SqlStorage, ownerId: string, send: SetlistSend, now: number): string {
     const id = adopt(sql, `sent_${toBase64Url(randomBytes(12))}`, ownerId, send.from, send.choice);
-    const songs = send.songs.map((item, index) => ({ song: item.song, print: item.print, shareId: adopt(sql, `${id}/${index}`, ownerId, item.from, send.choice) }));
+    const songs = send.songs.map((item, index) => ({
+      chordpro: songText(item.song),
+      print: item.print,
+      shareId: adopt(sql, `${id}/${index}`, ownerId, item.from, send.choice),
+    }));
     sql.exec(`INSERT INTO setlist_sends (share_id, name, songs, created_at) VALUES (?, ?, ?, ?)`, id, send.name, JSON.stringify(songs), now);
     return id;
   },
@@ -298,8 +379,16 @@ export const selfCopies = {
   setlistSend(sql: SqlStorage, shareId: string): SentSetlist | null {
     const row = sql.exec<{ name: string; songs: string }>(`SELECT name, songs FROM setlist_sends WHERE share_id = ?`, shareId).toArray()[0];
     if (!row) return null;
-    const songs = JSON.parse(row.songs) as { song: SongContent; print: string; shareId: string }[];
-    return { name: row.name, chain: selfCopies.held(sql, shareId), songs: songs.map((item) => ({ song: item.song, print: item.print, chain: selfCopies.held(sql, item.shareId) })) };
+    const songs = JSON.parse(row.songs) as { chordpro?: string; song?: unknown; print: string; shareId: string }[];
+    return {
+      name: row.name,
+      chain: selfCopies.held(sql, shareId),
+      songs: songs.map((item) => ({
+        song: typeof item.chordpro === "string" ? storedSong(item.chordpro) : storedSong(JSON.stringify(item.song)),
+        print: item.print,
+        chain: selfCopies.held(sql, item.shareId),
+      })),
+    };
   },
 
   receiveSetlist(sql: SqlStorage, setlist: Chain, songs: { chain: Chain; print: string }[]) {
@@ -358,12 +447,100 @@ function sectionIn(value: unknown): ChartSection {
   return { heading: section.heading, lines: section.lines.map(lineIn) };
 }
 
-/** The chart keeps only the parts a sheet shows. The other fields ride along as stored, and the phone checks them again when it adds the song. */
+const KEY_ROOT = /^[A-G][#b]?$/;
+const textOr = (value: unknown) => (typeof value === "string" ? value : "");
+const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : null);
+
+function songFromObject(raw: Record<string, unknown>, body: ChartSection[]): SongContent {
+  const keyRoot = typeof raw.keyRoot === "string" && KEY_ROOT.test(raw.keyRoot) ? raw.keyRoot : "C";
+  const keyMode = raw.keyMode === "minor" ? "minor" : "major";
+  const kept = Array.isArray(raw.kept) ? raw.kept.filter((line): line is string => typeof line === "string") : [];
+  return {
+    title: textOr(raw.title),
+    artist: textOr(raw.artist),
+    keyLabel: typeof raw.keyLabel === "string" ? raw.keyLabel : `${keyRoot} ${keyMode}`,
+    keyRoot,
+    keyMode,
+    keyNote: textOr(raw.keyNote),
+    tempo: numberOrNull(raw.tempo),
+    tempoNote: textOr(raw.tempoNote),
+    timeSignature: textOr(raw.timeSignature),
+    officialRuntimeSec: numberOrNull(raw.officialRuntimeSec),
+    feel: textOr(raw.feel),
+    sourceNote: textOr(raw.sourceNote),
+    atAGlance: textOr(raw.atAGlance),
+    howToPlay: textOr(raw.howToPlay),
+    practiceTip: textOr(raw.practiceTip),
+    body,
+    ...(kept.length > 0 ? { kept } : {}),
+  };
+}
+
+function safeLine(value: unknown): ChartLine {
+  const line = record(value);
+  if (!line) return {};
+  return Object.fromEntries(LINE_FIELDS.filter((field) => typeof line[field] === "string").map((field) => [field, line[field]]));
+}
+
+function safeBody(value: unknown): ChartSection[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const section = record(item);
+    return section ? [{ heading: textOr(section.heading), lines: Array.isArray(section.lines) ? section.lines.map(safeLine) : [] }] : [];
+  });
+}
+
+/** The one writer of a stored song: deterministic ChordPro text. */
+export const songText = (song: SongContent): string => songToChordPro(song);
+
+/** The one reader of a stored song column: legacy JSON starts with `{"`, ChordPro text starts with `{title`. Never throws. */
+export function storedSong(text: string): SongContent {
+  if (typeof text !== "string") return chordProToSong("");
+  if (text.startsWith('{"')) {
+    try {
+      const parsed = record(JSON.parse(text));
+      if (parsed) return songFromObject(parsed, safeBody(parsed.body));
+    } catch {
+      return chordProToSong("");
+    }
+    return chordProToSong("");
+  }
+  return chordProToSong(text);
+}
+
+/** A legacy song object answered to callers that do not ask for ChordPro, with an empty `bassNotes` list for old builds. */
+export type OldSong = SongContent & { bassNotes: [] };
+export const oldSong = (song: SongContent): OldSong => ({ ...song, bassNotes: [] });
+
+/** Shapes a stored song column or parsed song into `{ chordpro }` or the legacy object for a reply. */
+export function songForCaller(stored: string | SongContent, chordpro: boolean): SentSong | OldSong {
+  if (typeof stored === "string") {
+    if (chordpro && !stored.startsWith('{"')) return { chordpro: stored };
+    const parsed = storedSong(stored);
+    return chordpro ? { chordpro: songText(parsed) } : oldSong(parsed);
+  }
+  return chordpro ? { chordpro: songText(stored) } : oldSong(stored);
+}
+
+/** A stored song column as `{ chordpro }`, avoiding a parse when the row is already ChordPro text. */
+export const storedChordPro = (stored: string): SentSong => (stored.startsWith('{"') ? { chordpro: songText(storedSong(stored)) } : { chordpro: stored });
+
+/** Reads a song sent in either `{ chordpro }` or the legacy object shape, keeping only the plan's fields. */
 export function songIn(value: unknown): SongContent {
   const song = record(value);
-  if (!song || !isText(song.title, 200) || typeof song.artist !== "string" || !Array.isArray(song.body) || JSON.stringify(song).length > MAX_SONG_CHARS) throw new Refused("bad-request");
-  const { ref: _ref, id: _id, copy: _copy, ...content } = song;
-  return { ...content, body: song.body.map(sectionIn) } as SongContent;
+  if (!song) throw new Refused("bad-request");
+  if ("chordpro" in song) {
+    if (typeof song.chordpro !== "string") throw new Refused("bad-request");
+    const normalized = normalizeChordPro(song.chordpro);
+    if (normalized.length > MAX_SONG_CHARS) throw new Refused("bad-request");
+    const parsed = chordProToSong(normalized);
+    if (!isText(parsed.title, 200) || songText(parsed).length > MAX_SONG_CHARS) throw new Refused("bad-request");
+    return parsed;
+  }
+  if (!isText(song.title, 200) || typeof song.artist !== "string" || !Array.isArray(song.body)) throw new Refused("bad-request");
+  const parsed = songFromObject(song, song.body.map(sectionIn));
+  if (songText(parsed).length > MAX_SONG_CHARS && JSON.stringify(song).length > MAX_SONG_CHARS) throw new Refused("bad-request");
+  return parsed;
 }
 
 const localIdIn = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
@@ -385,10 +562,7 @@ export function setlistIn(body: Record<string, unknown>): SetlistFields {
 
 /** A one-way code of the chart as a sheet shows it, so changes that never show (spacing at line ends, empty lines) give the same code. */
 export async function printOf(song: SongContent): Promise<string> {
-  const shown = song.body
-    .map((section) => [section.heading.trim(), section.lines.map((line) => LINE_FIELDS.map((field) => line[field]?.trimEnd() ?? "")).filter((fields) => fields.some(Boolean))] as const)
-    .filter(([heading, lines]) => heading || lines.length > 0);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(shown)));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chartStamp(song)));
   return toBase64Url(new Uint8Array(digest));
 }
 
@@ -475,10 +649,14 @@ function saved<T>({ item, changed }: Saved<T>): { body: T } {
   return { body: item };
 }
 
+const shapeBandSong = (item: StoredBandSong, chordpro: boolean) => ({ ...item, song: songForCaller(item.song, chordpro) });
+
 export const LIBRARY_ROUTES: Record<string, Route> = {
   async "POST /api/bands/library"(c) {
     const bandId = bandIdIn(c.body);
-    return { body: await fromRoom(roomOf(c, bandId).bandLibrary(signedIn(c).user_id)) };
+    const chordpro = wantsChordPro(c.request);
+    const lib = await fromRoom(roomOf(c, bandId).bandLibrary(signedIn(c).user_id));
+    return { body: { ...lib, songs: lib.songs.map((item) => shapeBandSong(item, chordpro)) } };
   },
 
   async "POST /api/bands/library/share-song"(c) {
@@ -490,7 +668,10 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const print = await printOf(song);
     const sentId = c.body.shareId === undefined ? null : idIn(c.body.shareId);
     const from = await guardContent(c, userId, print, choice, c.body.copyId === undefined ? null : idIn(c.body.copyId), null);
-    return { body: await fromRoom(roomOf(c, bandId).shareSong(userId, { song, print, localId: localIdIn(c.body.localId), choice, sentId }, from, c.now)) };
+    const item = await fromRoom(roomOf(c, bandId).shareSong(userId, { song, print, localId: localIdIn(c.body.localId), choice, sentId }, from, c.now, chartStamp(song) !== "[]"));
+    const { alreadyInBand, ...stored } = item;
+    const body = shapeBandSong(stored, wantsChordPro(c.request));
+    return { body: alreadyInBand ? { ...body, alreadyInBand } : body };
   },
 
   async "POST /api/bands/library/share-setlist"(c) {
@@ -512,7 +693,7 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const refusal = await refusalOf(guardContent(c, userId, print, "public", null, songId));
     const result = await fromRoom(roomOf(c, bandId).editBandSong(userId, songId, base, refusal ? null : { song, print }, c.now));
     if (refusal && !result.changed) throw refusal;
-    return saved(result);
+    return saved({ item: shapeBandSong(result.item, wantsChordPro(c.request)), changed: result.changed });
   },
 
   async "POST /api/bands/library/edit-setlist"(c) {

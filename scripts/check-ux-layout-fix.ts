@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
+import { setMetronome } from "./metronome-page.ts";
 
 /**
  * Phone layout follow-up after U4: the library tabs, the bottom of each page, the band filter pill, and the song chrome
@@ -20,7 +22,7 @@ import { openSite } from "./chrome.ts";
 type Box = { l: number; t: number; r: number; b: number; w: number; h: number };
 type Frame = { y: number; top: number; st: number; sh: number; folded: boolean };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const WIDTHS = [360, 390, 412, 430];
 const HEIGHTS: Record<number, number> = { 360: 780, 390: 844, 412: 915, 430: 932 };
 const INSET = { top: 47, bottom: 34 };
@@ -67,7 +69,7 @@ const LOOK = `window.__look = {
     probe.remove();
     return out;
   },
-  chrome() { return [...document.querySelectorAll(".shell-header button, .shell-header .shell-title, .tabs .tab, .controls button, .controls [role=group]")].filter((el) => __look.shown(el)); },
+  chrome() { return [...document.querySelectorAll(".shell-header button, .shell-header .shell-title, .tabs .tab, .controls button, .controls [role=group], .controls [role=radiogroup]")].filter((el) => __look.shown(el)); },
   rows(els) { return new Set(els.map((el) => { const r = el.getBoundingClientRect(); return Math.round((r.top + r.height / 2) / 6); })).size; },
   chromeBottom() { return Math.max(0, ...__look.chrome().map((el) => el.getBoundingClientRect().bottom)); },
   lowest(scope) {
@@ -356,7 +358,7 @@ try {
       "Key −": `document.querySelector("[aria-label='Transpose down']")`,
       "Key readout": `document.querySelector(".key-readout")`,
       "Key +": `document.querySelector("[aria-label='Transpose up']")`,
-      Notes: `[...document.querySelectorAll(".controls button")].find((b) => b.textContent.trim() === "Notes")`,
+      Chords: `[...document.querySelectorAll(".controls button")].find((b) => b.textContent.trim() === "Chords")`,
       Nashville: `[...document.querySelectorAll(".controls button")].find((b) => b.textContent.trim() === "Nashville")`,
       Scroll: `[...document.querySelectorAll(".controls button")].find((b) => /^Scroll: (On|Off)$/.test(b.textContent.trim()))`,
       Metronome: `document.querySelector(".controls .metronome-pill")`,
@@ -365,8 +367,8 @@ try {
       await phone(width);
       await openSong(`#/song/${TIMED}`);
       await toTop();
-      await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-      await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.textContent.trim() ?? "") && !!document.querySelector(".beat-dot")`, "the metronome on with its beat dot");
+      await setMetronome(site, "both");
+      await app.until(`/ bpm$/.test(document.querySelector(".controls .metronome-pill")?.getAttribute("aria-label") ?? "") && !!document.querySelector(".beat-dot")`, "the metronome on with its beat dot");
       assert.ok(await foldSong(), `the chrome folds at ${width} px`);
       const missing = await site.evaluate<string[]>(`Object.entries({ ${Object.entries(KEEP).map(([name, el]) => `${js(name)}: ${el}`).join(", ")} }).filter(([, el]) => !__look.shown(el)).map(([name]) => name)`);
       assert.deepEqual(missing, [], `the folded chrome shows every playing control at ${width} px`);
@@ -381,8 +383,8 @@ try {
       assert.ok(dot.inSheet, "the beat dot still lives in the sheet");
       assert.ok(!dot.underChrome, `the folded chrome does not cover the beat dot at ${width} px (${js(dot)})`);
       assert.ok(dot.box.t >= dot.scroller.t - 0.5 && dot.box.t <= dot.scroller.t + 40 && dot.box.r <= width && dot.box.l >= width * 0.75, `the beat dot sits in the top-right corner of the sheet at ${width} px (${js(dot)})`);
-      await site.evaluate(`(async () => { const wait = () => new Promise((done) => setTimeout(done, 150)); document.querySelector(".controls .metronome-pill").click(); await wait(); document.querySelector("[role=dialog] .metro-pad").click(); await wait(); document.querySelector("[role=dialog] [aria-label=Close]").click(); await wait(); })()`);
-      await app.until(`document.querySelector(".controls .metronome-pill")?.textContent.trim() === "Metronome"`, "the metronome off");
+      await setMetronome(site, "off");
+      await app.until(`document.querySelector(".controls .metronome-pill")?.dataset.state === "off"`, "the metronome off");
     }
   });
 
@@ -452,7 +454,7 @@ try {
 
   await check("the collapse works on the player's own songs, locked songs, and band songs", async () => {
     await phone(412);
-    await site.evaluate(`(() => { const stored = JSON.parse(localStorage.getItem("leadSheetsLibrary")); stored.songs = stored.songs.filter((song) => song.id !== 901); stored.songs.push(${js({ ...seed.songs.find((song) => song.id === TIMED), id: 901, title: "Mike's Fire Away", copy: { id: "copy-dm", canSendOn: false, from: { name: "Mike" } } })}); localStorage.setItem("leadSheetsLibrary", JSON.stringify(stored)); })()`);
+    await site.evaluate(`(() => { const stored = JSON.parse(localStorage.getItem("leadSheetsLibraryV2")); stored.songs = stored.songs.filter((song) => song.id !== 901); stored.songs.push(${js({ ...seed.songs.find((song) => song.id === TIMED), id: 901, title: "Mike's Fire Away", copy: { id: "copy-dm", canSendOn: false, from: { name: "Mike" } } })}); localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(stored)); })()`);
     await site.evaluate(`window.__beforeReload = true; location.reload()`);
     await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header")`, "the reload");
     await openBand();

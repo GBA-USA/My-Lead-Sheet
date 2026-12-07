@@ -11,7 +11,7 @@ import { build } from "esbuild";
  * only line a chart with no title sings, or as a typed title with no artist. A lookup passes when the artist a player
  * expects is one of the guesses and that guess spells the title as the line does, apostrophes included.
  *
- * Run it by hand after any change to the query `src/song-search.ts` sends, and record the output in VERIFY.md:
+ * Run it by hand after any change to the query `src/song-search-model.ts` sends, and record the output in VERIFY.md:
  *   node --experimental-strip-types scripts/song-search-live.ts            every line, about three minutes
  *   node --experimental-strip-types scripts/song-search-live.ts "wagon wheel" "lookup: Sweet Caroline"
  *
@@ -82,7 +82,7 @@ for (const [line, artist] of SUNG) {
 for (const [line, artist] of TYPED) LOOKUPS[`typed title: ${line}`] = { known: { title: line, artist: "" }, sections: [], line, artist };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const bundle = await build({ entryPoints: [join(root, "src", "song-search.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+const bundle = await build({ entryPoints: [join(root, "src", "song-search-model.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
 const { catalogSearcher, pasteLookup }: { catalogSearcher: (deps: object) => Searcher; pasteLookup: PasteLookup } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

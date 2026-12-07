@@ -1,284 +1,56 @@
-VERDICT: PASS
+VERDICT: PENDING (the Opus judge has not run yet)
 
-# song-paste-autofill self-check at ad7c26e
+# VERIFY: p5-cleanup, writer self-pass 2 (Opus S2 retry after the 90 min cap, head after merging 73855d6)
 
-Goal: after a smart paste, the editor fills title, artist, key, tempo, time signature and capo from the paste, or
-offers a lookup's guesses when title or artist is still missing. The details section is folded by default. No song
-saves without a title.
+Result: no open P0, P1 or P2, and no src change in this pass. origin/mls-int-20261113 moved to 73855d6 (PR #162), which changed only DECISIONS.md, FIX-PROOF.txt, REPORT.md and five other cooks' check scripts. The merge had no conflict, and `git diff --stat origin/mls-int-20261113 HEAD -- scripts/` lists only the two new files. Rerun after the merge, all exit 0: build, check:p5-cleanup three times, check:portable, check:one-copy, and the compare against 73855d6 (66 G1 stops and G3, no difference). Also rerun because their inputs moved: check:metronome-icon and check:metronome-start (both call git against origin) and check:settle (it scans every check-*.ts). The base side of G2 is closed: check:metronome-icon and check:metronome-start pass in a base git worktree at 3b7b6d7, whose src, worker and package.json match 73855d6. The earlier exit=1 runs on the base came from a git archive with no .git: R1 and two `git show`/`git merge-base` calls failed. Logs are in the run folder named in the report.
 
-No P0, P1 or P2 is open. Seven P3s are listed below. Two of them are decisions for the owner.
+# VERIFY: p5-cleanup, writer self-pass 1 (Opus S0 takeover after the agy Neon writer stopped)
 
-Diff checked: `b2b248a..ad7c26e`. It touches `src/song-editor.tsx`, `src/song-editor.css`, `src/song-search.ts`,
-`src/storage.ts`, one word in `src/song-search.tsx`, the three check scripts and two fixtures. Every run used headless
-Edge on Windows. The box verify uses Chrome on Linux. No run reached the live catalog: each screen check installs a
-catalog stub in the page before any app script. The tools and logs are in `.verify-logs/cook/`, which git ignores.
+Result: no open P0, P1 or P2 after this pass. Two P1s were found in the compare tool the Neon writer left uncommitted, and both were fixed inside commit 1 before any proof was recorded:
+- (fixed) P1 | CLASS=weak-test | scripts/compare-builds.ts:capture | G1 could not see the brief's own mutation. With `.settings-row` padding `0 16px` changed to `0 17px`, the old tool printed "no difference" on all 66 stops (log ...170428...compare-c1-1px.log). The rows sit below the 844 px fold inside the panel's scroll box, only the viewport was pictured, and text runs had no boxes. Now every text run's boxes are compared and each scroll box inside a dialog is pictured one screen at a time. The same mutation fails 30 Settings stops (log ...172211...compare-c1-1px-c.log).
+- (fixed) P1 | CLASS=flaky | scripts/compare-builds.ts:capture | Same-source runs differed: the no-tempo Metronome sheet (caret blink in the focused input, log ...170752...compare-c1b.log) and the signed-in panel (a late request answer after the wait, log ...171355...). Now the caret is hidden only while pictures are taken, and each stop waits for no fetch in flight and two equal pictures in a row. No sleeps, no tolerance.
+- (fixed) P2 | CLASS=portability | scripts/compare-builds.ts:archiveTree | `tar -x -C C:\...` failed under Git Bash (GNU tar reads `C:` as a host). Now it runs `tar -x -f -` with cwd.
 
-## Pass conditions from the brief
+Checked and clean:
+- Files: `git diff --stat origin/mls-int-20261113...HEAD` lists package.json (+1), scripts/check-p5-cleanup.ts (new), scripts/compare-builds.ts (new), src/connection-setting.tsx, src/settings-rows.tsx, src/settings.css, src/settings.tsx. No existing file under scripts/ changed. App.tsx, sheet.tsx, storage.ts, metronome-audio.ts, data-kinds.ts and worker/ are untouched.
+- C1 to C5: on commit 1, C2, C3 and C4 FAIL and C1 and C5 are ok (already clean). On head all five are ok, three runs in a row. Each rule's mutation turns its own line red (logs mut3-C1 to mut3-C5).
+- G1: head against origin/mls-int-20261113 shows no difference on 66 stops (11 stops x stage/day/contrast x 360/390). G3: 600 seeded inputs equal, and `METRONOME_MAX + 1` inside clampMetronomeBpm fails it at input 10 (300.5).
+- Names a check selects: no class, role or accessible name was renamed or removed. New classes: connection-rating, connection-rating-word, connection-greyed. The not-saved words are byte-identical and still asserted by check:settings-panel P-cases and check:routes.
+- Hint items already gone at base 3b7b6d7: .sheet-gear, the second .metro-segments button block, the two Choice components and ON_OFF tables, CLICK_CYCLE/nextClick, the onMetronome prop (grep finds none in src/).
 
-| Condition | Result | Evidence |
-|---|---|---|
-| A paste with title and artist lines, Key, Capo, BPM and Time fills those facts | met | `check:song-paste` 14b and 31 |
-| A bare paste, lookup mocked, offers guesses and writes none until tapped | met | `check:song-paste` 32, 32b, 35, 36 |
-| The lookup saves nothing by itself | met | 32 and 32b compare the stored library before and after |
-| An offline or failed lookup leaves the form usable, fills no guess, throws nothing | met | `check:song-paste` 33, `check:song-search` 11d |
-| Details folded by default on New song and Edit song, with a one-line summary | met, with one reading | `check:new-song` 7 (two cases), `check:song-paste` 31. See P3-1 |
-| Details open and the Title field pointed to when the title is missing | met | 31, 32, 33 and `check:new-song` 7 |
-| Save blocked with a clear message when the title is blank | met | 33 and `check:new-song` 7. Save says "Add a title" and puts the caret in the Title field |
-| `addOwnSong` and `replaceOwnSong` refuse a title of spaces | met | `check:new-song` 7 and 7b |
-| A song stored earlier with no title still loads | met | `check:new-song` 7, last assertion |
-| Existing `check:song-paste`, `check:song-search`, `check:new-song` cases pass | met | 60, 59 and 36 ok at ad7c26e, 0 FAIL. The cases of b2b248a are unchanged |
-| `npm run build` green | met | `final-build.log` |
-| `check:one-copy`, `check:portable` | met | 18 ok. `check:portable` exit 0 |
-| `check:chords` | flaky on this laptop, same on the base | P3-5 |
+Nits:
+P3 | CLASS=coverage | src/connection-setting.tsx:145 | The greyed Connection list shows only during a gig, which no G1 stop reaches. Held by check:routes case 7 (computed opacity below 1 on every row) and by CSS reading: `.connection-greyed { opacity: 0.5 }` matches the old inline `{ opacity: 0.5 }`, and no rule in src/*.css sets opacity on a fieldset.
+P3 | CLASS=size | src/settings.css | Product lines are 23 removed and 29 added. C4 moves three inline constants into three CSS rules, which costs 6 lines net.
 
-## What was run
+# VERIFY: p5-metronome-start, writer self-pass 3 (escalated retry session 1, head after A11)
 
-| Run | Result |
-|---|---|
-| Tests-only snapshot of 95244a8 | The 17 new cases fail. The 52, 52 and 31 cases that were there before pass |
-| ad7c26e | `check:song-search` 60 ok, `check:song-paste` 59 ok, `check:new-song` 36 ok, build green |
-| Neighbour checks at ad7c26e | `one-copy`, `portable`, `screens`, `privacy`, `ux-theme-tokens`, `search`, `storage` pass |
-| Mutation proof, `mutate.mjs` | 29 one-line source mutations, 29 killed. The first run killed 24 of 28. Cases 35, 36 and 7b were added for the four that lived |
-| Probe, `probe.ts` | 22 of 22. Screenshots at 360 px and 390 px, a keyboard paste, Cancel during a lookup, Edit song with a title and no artist, a long title in the fold |
+P2 | CLASS=state-machine | scripts/check-metronome-start.ts:A11 | Untested transition: band songs and gig songs both reach useMetronome with id 0, so band song to gig sheet with no stop between could carry a running sheet onto the gig stage and send the leader's count-in (gig-live.tsx:553). Checked with new case A11 (leader leading, real Worker, address set straight from a running band song to `#/gig/…/0`, then straight back to a band song). Green with no product change; mutation M13 (no reset through no song) turns it red with "into: ... sends no count-in". Traced: the gig pack loads after the route changes (gig-live.tsx:74-77) and a band song's phone read answers after it (band-setlist-view.tsx:61), so the hook sees no song in between and resets. No product code changed.
+Checked and clean: src/settings.css is needed. With the line reverted to the base, check:settings-panel prints `FAIL P9 shared phone: Metronome sound is covered where a finger would tap it at #/settings/songs` (log ...-settings-panel-no-css.log); restored, it is ok.
 
-## P3-1. A blank New song starts with the details open
+# VERIFY: p5-metronome-start, writer self-pass 2 (escalated retry, head 08ca02f)
 
-The brief says the details are closed by default and also open when the title is missing. A New song has no title
-when it opens, so the fold starts open with the Title field marked. It folds once a paste gives a title, and on a
-tap. Edit song starts folded. If the owner wants a blank New song folded too, the summary line needs words for a
-song with no title, and `check:new-song` 7 pins the current reading.
+P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A3 | Mutation M5 (drop `!onGigStage()` from mayStart) left A3 green, so pass 1's "gig stage never reaches the start (A3, M5)" was unproven. A traced M5 run showed the mutant does start the leader's sheet at `#/gig/…/0` and a count-in goes out once the leader is leading (gig-live.tsx:553), but A3 takes its count-in baseline after the leader is already on the gig sheet; and every band song has id 0 (band-setlist-view.tsx:30), so Next on the gig never re-fires the start. FIXED: a baseline before the hold on Start gig and a new named line `A3 a gig never starts by itself, from Start gig`; red under M5, ok unmutated (QUESTIONS.md, top entry). No A3 assertion changed.
+P2 | CLASS=test-gap | scripts/check-metronome-start.ts:A10 | Band songs all reach useMetronome with id 0, which could hide a missing start or a carried tap between band songs in Live. Checked with a new case A10 (real Worker, band setlist in Live, tap to off, Next, Previous): green on the product code (the band song passes through no song while the next loads, so the hook resets); red under M12.
 
-## P3-2. The lookup sends one or two sung lines to the public catalog without a tap
+# VERIFY: p5-metronome-start, writer self-pass 1
 
-The handoff decided this. After a paste with no title, the editor waits 600 ms and asks the catalog for the line the
-chart sings most, then one more line at most. Each request holds one line. The editor shows "Looking up the title
-and artist…" while it runs. The app's privacy copy does not mention the catalog at all, before or after this change.
-A tap-first lookup is a small change in `look` in `src/song-editor.tsx` if the owner prefers one.
+P2 | CLASS=state-machine | src/metronome-audio.ts:unlockAudioOnTap | The tap listeners removed themselves for good once the audio clock first ran, so a phone that later suspended audio (back from the background, an iPhone interruption) had no tap to resume it and every later song opened at off until an icon tap. Seen by reading the quit path against the brief's "After a tap, the next start works". FIXED: the listeners stay while the switch is on, and a tap resumes the clock only when it is not running.
+P2 | CLASS=ui-regression | src/settings.css:.settings-panel | check:settings-panel P9 red: the taller Metronome group lets scrollIntoView (and Shift+Tab focus) put Metronome sound under the sticky panel header. Probe at 360 and 390 px hit BUTTON.icon-btn in HEADER.settings-panel-head. FIXED: scroll-padding-top on the panel's scroller (QUESTIONS.md, top entry).
+P2 | CLASS=check-drift | scripts/check-settings-panel.ts:536 | P5 deep-compares the stored metronome object, which now carries startWithSong false. FIXED by pinning the new byte in the three literals (QUESTIONS.md).
 
-## P3-3. How often the lookup finds a real song is not measured
+Checked and clean: the gig stage never reaches the start (mayStart needs !onGigStage(); A3, mutation M5). A metronome with no song id never starts (A8, M11). The icon never reads a running state over a stopped clock: the start applies only when audioRuns() reads running (A4, M6). With the switch off, which is every phone after the update, openingMode short-circuits to off before audioRuns() runs, so no AudioContext is made at song open, no listener is added, and every other parsed field equals the base parser's (A6, check:metronome-icon P): behavior equals the base. ClickPrefs is unchanged, so the gig click question cannot write startWithSong, and setPrefs spreads the current prefs so it keeps the field. The privacy sentence has no apostrophe or quote (A7).
 
-The brief forbids a live catalog run. The lookup reuses the query shape that `scripts/song-search-live.ts` measured for
-a typed title. That shape lists a recording only when its title holds the asked words, and the lookup keeps a guess
-only when the title is the asked words and no more. So it finds a song whose title is sung as a whole line, and no
-song whose title is part of a longer line. Every case here stubs the catalog. One run of
-`scripts/song-search-live.ts` with a sung line would give the real rate.
+Nits:
+P3 | CLASS=ux | src/metronome-view.tsx:101 | Loading `#/settings/song/<id>` directly, with the switch on and audio already allowed, starts that song under the Settings panel, as opening the song does. A fresh launch has audio locked, so a tap cannot reach this; left as is.
 
-## P3-4. A song stored with no title before this change cannot be kept by a friend's phone
-
-`writeOwnSong` now refuses a blank title for every caller, as the brief asks. A song saved before this change with a
-title of spaces still loads and still sends. The phone that receives it says "This phone couldn't add ." The sender
-fixes it by giving the song a title in Edit, which now requires one.
-
-## P3-5. `check:chords` fails on this laptop at the same rate with and without the change
-
-Its three FAIL lines are "a row paints past the chart: Fire Away @320px x1", the first view of the run. In one folder,
-base and head source in turn, six runs each, the base failed 4 and the head failed 5, with identical lines
-(`chords-compare.tsv`). Earlier separate runs read 1 of 3 on the base and 3 of 3 on the head. The change touches no
-sheet code or sheet style. This is the Windows Edge flake earlier cooks recorded. The Linux box is the judge.
-
-## P3-6. One word changed in a file the brief does not own
-
-`src/song-search.tsx` gains `export` on `browserSearcher`. The editor's lookup must share the phone's one request a
-second floor with the two search boxes, and that floor lives in that file.
-
-## P3-7. "Looking up…" shows for one to three seconds and then goes when nothing is found
-
-A lookup with no guess ends silently, so the line appears and leaves. It sits under the Preview heading, above the
-chart, so nothing the player is reading above it moves.
-
-## Fix round after the deep verify at 4f108e1
-
-The deep verify ran the lookup against the live catalog and opened three P2s. This section replaces P3-3 above. Each
-finding has a `check:song-search` case that fails at 4f108e1.
-
-| Finding | Change | Case |
-|---|---|---|
-| P2-1. A guess names the wrong artist for most songs | `titleQuery` in `src/song-search.ts` asks for a title so that the catalog scores a recording higher when it was released as a single and in more countries. `songsOf` lists recordings with the same score most released first | 11i fails at 4f108e1. The lookup lines of `scripts/song-search-live.ts` hold the live rate |
-| P2-2. A sung line with a contraction is asked without its apostrophe | `titleLines` returns the line as the chart sings it. `askedWords` is the one place that cleans a line for the catalog. It keeps apostrophes and asks a curly one as a straight one | 11j fails at 4f108e1 |
-| P2-3. The 2 to 8 word rule has no test | Test only | 11k passes at 4f108e1 and fails there with `TITLE_WORDS = { min: 1, max: 80 }` |
-
-### The live rate
-
-One full run of `node --experimental-strip-types scripts/song-search-live.ts` on Nov 25, 2026. The log is
-`.verify-logs/fix-pr116/after-live.log`.
-
-| Lookup | Lookups | The expected artist is a guess | The expected artist is the first guess |
-|---|---|---|---|
-| The verify's 14 songs, the title as the only sung line | 14 | 14 | 12 |
-| Six songs that were not used to shape the query | 6 | 6 | 6 |
-| A typed title with no artist | 3 | 3 | 2 |
-
-The deep verify measured 3 of 11 and 0 of 3 for the first and third rows at 4f108e1. The 10 search box lines of the
-script still pass. Every guess for a line with a contraction spells the title with its apostrophe.
-
-What bounds the rate. The catalog lists a title's recordings in score order, and the old query's score did not tell a
-well-known recording from a cover, so the 15 rows that came back were 15 of several hundred in no useful order. The
-catalog holds 2,828 recordings with "Stand by Me" in the title. The new query makes the catalog's score count how
-widely a recording was released, so the 15 rows are the most widely released ones.
-
-What else the number could be measuring.
-
-- Catalog errors. Every lookup ended `found`. A busy reply is retried by the searcher.
-- Run to run noise. Four lookups were run a second time and gave the same guesses.
-- A query shaped to the test songs. The query was written once and first tried on five of the 14 songs. The most
-  released rule for equal scores was chosen after seeing all 14. The six songs of the second row were chosen after
-  both were fixed.
-- An easy chart. Each chart sings the title as its only line, which is the best case. See the first open item below.
-
-The cost is the size of the reply. The catalog sends every release of each recording, and the best-known recordings
-have the most releases. The largest reply of the run was "Stand by Me" at 2,073 kB, which is 323 kB compressed and
-took about 1 second here. The old query's reply for that title was 23 kB. On a slow phone network a lookup for a very
-well-known song can pass the 8 second limit. The lookup then says it failed and shows Try again, as `check:song-paste`
-33 covers.
-
-### Still open after this round
-
-- A chart whose most-sung line is not its title can still be offered a different song that has that line as its
-  title. The deep verify saw this for 2 of 3 such charts. This round does not change it. The guess shows its title and
-  artist, and nothing is written until the player taps it.
-- "Sweet Caroline" and "Wagon Wheel" list the expected artist as the third guess, after two other well-known
-  recordings.
-- With an artist known and no title, the lookup still compares that artist with the 15 rows that come back. A
-  little-known artist's recording of a common title is not among them.
-- The search box query is unchanged. Its rows now list most released first when the catalog scores them the same.
-
-### What was run at the fix
-
-| Run | Result |
-|---|---|
-| `npm run build` | green |
-| `check:song-search` | 63 ok, 0 FAIL. At 4f108e1 with the three new cases, 61 ok and 2 FAIL (11i, 11j) |
-| `check:song-paste` | 59 ok, 0 FAIL |
-| `check:new-song` | 36 ok, 0 FAIL |
-| Six mutations of the fix, `.verify-logs/fix-pr116/mutate.mjs` | each fails 11i, 11j or 11k |
-
-## Deep fix after the deep verify at e48e5e6
-
-The verify found one P2. The last clause of `titleQuery`, `OR recording:"…"^=0`, makes every recording of the title
-match. Without it, only a recording that was released as a single or in a place of `WIDE` is listed. No check and no
-live line noticed when the clause was deleted. The query was already right, so this round changes tests only.
-
-| Change | Proof |
-|---|---|
-| Case 11i reads the asked query the way the catalog reads it, `A AND (B OR C …)`. It asserts that an album track released only in Finland is listed, and so is a US single. A clause the check cannot read fails the case | With the clause deleted (mutation N1 of `.verify-logs/fix-deep/mutate.mjs`), 11i fails. At this head it passes |
-| `SUNG` in `scripts/song-search-live.ts` adds "Hän tanssi kanssa enkeleiden" by Yö, a Finland-only album track | Live on Nov 25, 2026, Yö is guess 2 of 3 with the clause. With the clause deleted the lookup says none and the line FAILs |
-
-| Run | Result |
-|---|---|
-| `check:song-search` | 63 ok, 0 FAIL |
-| `mutate.mjs N0 N1 N5 N6` | N0 passes. N1 fails 11i. N5 and N6 (the weights 2 and 1) still pass. The live script is what holds the weights, as before |
-
----
-
-Merged from origin/mls-int-20261113: the self-check of the chord-grab plan docs, kept whole. Its own first line read
-"VERDICT: FAIL" at 828a005, before its Fix pass 1 below. The verdict of this PR is the first line of this file.
-
-# Self-check: chord-grab-plan-fable at 828a005, tier deep
-
-Goal of the cook: one build-ready plan at `docs/PLAN-chord-grab.md` and four copy-ready build briefs under `docs/cooks/`, for search-and-grab from chord sites. Docs only, nothing queued.
-
-The diff adds five files and nothing else (`git diff --name-status b2b248a 828a005`). The base `b2b248a` is the tip of `origin/mls-int-20261113`. Build and `check:portable` already ran at this commit, and the diff changes no check or fixture, so no check was rerun.
-
-One P2 fails the verdict. A Grab can reach two stop values that the plan gives no words. The rest of the plan holds up against the tree, and the hands-on run backs its central claim.
-
-## Pass conditions from the brief
-
-| Condition | Result | Evidence |
-|---|---|---|
-| Plan at `docs/PLAN-chord-grab.md`, briefs under `docs/cooks/` | Met | 5 files added |
-| No app code, Worker, `package.json`, queue or dependency change | Met | diff file list; `queue.json` names only `chord-grab-plan-fable` |
-| Build cooks not queued, no build branch | Met | `git branch -a --list "*chord-grab*"` shows only the plan branch |
-| Written in sections | Met | Cook transcript: a 68-line skeleton Write, then 21 Edits of 1 to 103 lines, then one Write per brief |
-| Few test fetches, no scraping code in the repo | Met | 17 requests to 7 sites, at most 3 for each. The probe and prototype lived in `/tmp`. `/tmp/chord-grab-probe-*` is deleted. `/tmp/chord-grab-proto/proto.mjs` remains and holds no page text. |
-| Outside addresses in a data file, not `src/` | Met | `data/chord-sites.json` is designed. `worker/README.md` confirms `check:portable` skips `data/` |
-| Offline after save | Met | Case A10 reloads with the network cut |
-| Terms risk stated, DMCA agent not a license | Met | Section 5 |
-| Shape of `PLAN-song-search-layers.md` | Met | Summary, measurements, changes, decisions, design sections, briefs with the six-line HANDOFF |
-| Seven required sections | Met | Sections 1 to 7, plus section 8 "What stays unproven" |
-| Each brief: HANDOFF, tests first, owned files and do-not-touch, checks, model | Met | The six HANDOFF lines of each standalone file equal the plan's block, compared line by line. All 14 existing `check:*` names in the brief lists exist in `package.json`. |
-| Model picks per `MODEL-RULES.md` | Met | The Nov 18 t441u pick (Fable plans, Opus builds) and the Nov 23 escalation scope are quoted correctly |
-| Inherited "the app never fetches chord pages" rule not copied | Met | It appears only as the rule the owner lifted |
-| No secrets, no names or emails | Met | Grep for emails, 32-hex ids, `workers.dev`, `pages.dev`, owner names: none |
-
-Repo facts the briefs rely on, each read in the tree: `readSession`, `readJsonObject`, `Refused`, `startApi`, `catalogSearcher`, `takePaste`, `NoWordsYet`, `addOwnSong`, `replaceOwnSong`, `Song.sourceNote` (drawn at `src/sheet.tsx:50`), `officialRuntimeSec`, `RP_NAME`, `APP_ORIGIN`, `PRIVACY_CONTACT`, `GOOGLE_ISSUER`, Worker type imports from `src/chat-model.ts`, `resolveJsonModule` in `worker/tsconfig.json`, `src/App.tsx` at 490 lines, one SVG icon in the manifest, `public/sw.js` passing non-GET through, 225.64 KB gzipped in the cook's own build log, and PR 116 as the open `cook/song-paste-autofill`.
-
-## Hands-on run: the riskiest claim
-
-The whole design rests on this claim: text the Worker sends goes through `readPaste` and `parseSheet` unchanged and keeps each chord over its syllable. The prototype counted chords but did not check positions (plan section 8 says so). I checked positions on made-up words.
-
-Probe: `.verify-logs/self-check-deep/grab-shapes.mjs` (bundles the app's own `src/song-paste.ts` and `src/song-text.ts` with esbuild). Output: `.verify-logs/self-check-deep/grab-shapes.out`.
-
-- Bracket text, which is the Chordie recipe's output (`[G]Paper boats on [C]Tuesday`): every chord lands on its word. Sections come out as "Verse 1" and "Chorus".
-- Bracketed section names (`[Verse]`, `[Chorus]`) are read as headings, not as chords. Chords stay aligned. The headings come back uppercased as "VERSE 1" and "CHORUS". That is the reader's own normalizing, not a defect. It is the probe's one FAIL line, and the FAIL comes from my case-sensitive expectation.
-- Column text, which is the `<pre>` recipes' output: every chord stays in its column over its word.
-- `Intro G C G D` with no colon is dropped, as the plan says for E-Chords. `readPaste` reports it as `{"count":1,"what":"lines above the first section"}`, so the player is told.
-
-So the claim "a grab needs no second parser" holds for the three shapes the recipes will send.
-
-## Findings
-
-### P2-1. Two stop values have no words, and one of them is reachable from the designed off switch
-
-CLASS=stale-ui
-
-`GrabStop` (plan section 1) has `"off"` and `"failed"`. The failure table ("What the player sees when something fails") covers `off` only at load time: "Grab is off on this server: Nothing. The Grab buttons are not drawn." `failed` has no row. Cases A3, A4 and A12 test only the table's rows, so `check:chord-grab` would pass with a blank status line.
-
-`off` is reached after the buttons are drawn in two designed ways:
-- The server passes its daily cap of 2,000 calls (section 2: "then refuses with `grab-off` until the next UTC day").
-- The owner removes a site, or empties `GRAB_SITES`, and deploys. This is section 5 rule 5, and rule 7 says the owner does it the same day a site writes. The open app read `grab: true` from `/api/auth/config` before the deploy and keeps drawing **Grab**.
-
-Smallest repro, on paper against the spec. Load the app with `/api/auth/config` answering `grab: true`. Make `/api/grab/find` answer 503 `{ "error": "grab-off" }`. Tap **Grab**. The editor opens with **Looking for chords…**. The state goes to `{ kind: "stopped", why: "off" }`, and the table gives it no words. A 500, or a reply the phone cannot read, gives `failed` with no words either.
-
-Fix in the plan: add two rows. `off` mid-session: "Grab is resting for now. Find the chart on the web and paste it." Also hide the **Grab** buttons for the rest of the session. `failed`: "Something went wrong while grabbing. Try again.", with **Try again**. Then extend A4 with "a 503 `grab-off` gives `off`, a 500 gives `failed`", and A12 with both words.
-
-### P3-1. D8's server cap is in a different unit from the one section 2 builds
-
-CLASS=data-shape. D8 asks the owner to approve "2,000 requests to chord sites a day for the server". Section 2 builds "2,000 `find` and `page` calls a day". One `find` can send up to three site requests, so the cap the owner approves is not the cap that ships. Section 7's cost line ("a few thousand requests a day") matches section 2, not D8. Fix: state D8 in calls, or count site requests in `grab_use`.
-
-### P3-2. Cook 2's copy-ready brief leaves out gate G1
-
-CLASS=state-machine. Section 7's phase table says cook 2 waits for G1, and G1's last row can stop the feature. The summary table and the HANDOFF `DECIDED` and `NEEDS OWNER` lines of `docs/cooks/chord-grab-app.md` name only cook 1, PR 116 and D5 to D7. Someone who queues from the brief alone builds the screen before G1. Fix: add "and gate G1 passed" to the brief's `NEEDS OWNER` and to the "Waits for" cell of row 2.
-
-### P3-3. A hint in the app brief rests on a false premise
-
-CLASS=other. `docs/cooks/chord-grab-app.md` hint 2 (rated High) says the search box must not fetch `/api/auth/config` because of `check:song-search` case 2d, and says to "read whether Grab is on from the config the app already loads". Both parts are wrong:
-- Case 2d logs only cross-origin calls. `scripts/check-song-search.ts:638` passes every same-origin fetch through. `openSite` serves `/api/*` on the page origin (`scripts/chrome.ts:54`).
-- A caught 404 adds no page error, since `app.errors()` collects only `error` and `unhandledrejection`.
-- A signed-in player's app never loads `/api/auth/config` today. The only reads are `usePreviewEntry` when signed out and the account sheet (`src/account.tsx:99`, `:214`).
-
-A cook that follows the hint finds no config to pass down. Case A7 would catch it, at the cost of a round. Fix: "read `/api/auth/config` once after sign-in, which case 2d does not see, or add `grab` to the `/api/me` reply."
-
-### P3-4. The probe's User-Agent was not the honest client the plan specifies
-
-CLASS=other. The cook's curl probe sent `Mozilla/5.0 (compatible; lead-sheet-research/0.1)`. The plan calls this "a generic research client". Case W18 requires that the Worker's User-Agent "does not hold the word Mozilla". The site answers in the measurement table came from a browser-shaped User-Agent the build will never send, and "What was not measured" does not say so. G1 and cook 1's laptop live script re-measure with the real client, so the risk is contained. Fix: give the exact User-Agent in "The test fetches", and add "the honest User-Agent of D3 was not tried" under "What was not measured".
-
-### P3-5. "The landed Origin rule already keeps other sites out" is not true for `/api/grab/`
-
-CLASS=origin-host. In `worker/index.ts:63-64` the Origin check sits inside the `DIRECTORY_PATH` branch. The plan routes `/api/grab/` before that branch. Step 1 of `find` ("Check the Origin") and case W15 still require the check, so the build is safe. The sentence in section 2 "Routes" should say the new branch calls `fromApp` itself.
-
-## Where the plan and CLAUDE.md differ
-
-`CLAUDE.md` names `BAND_ROUTES`, merged into the Directory's `ROUTES`, as the Worker route pattern. The plan answers `/api/grab/*` in the Worker's entry with one Directory call for the session and the counts. Its change 5 gives the reason: a page fetch inside the single Directory object would make every account's request wait. I agree with the change. The owner should know it departs from the named pattern.
-
-## Not findings, checked
-
-- Signed-out, second account, offline and empty states each have a row or a case. Exception: P2-1.
-- 360 px and 390 px are covered by case A16. Section 8 says nobody has seen the row at 360 px.
-- A share wipes an unsaved draft, and an app unload during review loses edits. Both are stated as accepted limits.
-- `check:privacy` and apostrophes: the two privacy sentences have none.
-- The bulk-import seam on `SongStart` is real (`docs/PLAN-bulk-import.md:671` on `cook/bulk-import-plan-fable` also adds a start draft). The plan names it.
-
-Nothing was committed, pushed or deployed by this self-check.
-
-# Fix pass 1
-
-Probe: `.verify-logs/fix1/plan-findings.mjs`, one case per finding, read from the plan and the four briefs. It printed 26 FAIL at 828a005 (`.verify-logs/fix1/before-828a005.out`) and 30 ok after the fix (`.verify-logs/fix1/after.out`). The four HANDOFF-equality cases passed both times. They guard the copy that P3-2 edits.
-
-- P2-1. The failure table gains a `GrabStop` column, so each stop names its row. New rows: `off` mid-session ("Grab is resting for now. Find the chart on the web and paste it.", which hides every Grab button for the rest of the session) and `failed` ("Something went wrong while grabbing. Try again.", with **Try again**). A4 and A12 test both. The share table sends any other stop of a link Grab to these words.
-- P3-1. D8 and decision 13 count `find` and `page` calls. D8 and section 7 give the site bound, at most 6,000 requests a day.
-- P3-2. Row 2 of the summary and the app brief's `DECIDED` and `NEEDS OWNER` wait for gate G1, in the plan's copy and the standalone file.
-- P3-3. Hint 2 of the app brief now says to read `/api/auth/config` once after sign-in, and that case 2d sees only cross-origin calls. The risk row in section 7 says the same.
-- P3-4. "The test fetches" gives the exact User-Agent. "What was not measured" says the honest User-Agent of D3 was not tried.
-- P3-5. The routes section, the `wrong-origin` row and the worker brief's hint say the `/api/grab/` branch calls `fromApp` itself.
-
-`npm run check:portable` passed after the fix. Docs only, so no other check was rerun.
+VERDICT: FAIL
+P0 | CLASS=other | scripts/check-lyric-edit.ts:492 | 9179c97 raised the sign-in wait from the 8000 ms default (scripts/app-page.ts:25) to 15000 ms in `signInPassword`, used by L12. The last pass had flagged a sign-in flake there (judge4-mut-heard). No cause is recorded: grep "15000|flake|flick" across FIX-PROOF.txt, QUESTIONS.md, DECISIONS.md and REPORT-p3-lyric-edit.md finds nothing for it. REVIEW.md lists "wider timeout used to turn a red check green" as Always P0. Repro: `git diff 24ec7f0 HEAD -- scripts/check-lyric-edit.ts`, hunk @@ -489. Fix: restore the default, or record the measured cause (600,000-round PBKDF2 under load) and get the brief or CoS to name the wider wait.
+P2 | CLASS=paperwork | C:\Users\guard\cooks\reports\REPORT-p3-lyric-edit.md | Still open. The brief's Laptop notes "Report:" line puts the report outside the worktree. Repro: `ls cooks/reports | grep -i lyric` prints nothing.
+P2 | CLASS=paperwork | C:\Users\guard\cooks\EDGE-CASES.md | Still open. EC-78 to EC-80 sit only in EDGE-CASES-rows-p3-lyric-edit.md, and the PATTERN-BUFFER line is missing. Repro: `grep -c p3-lyric-edit EDGE-CASES.md state/PATTERN-BUFFER.md` prints 0 and 0.
+P2 | CLASS=paperwork | EDGE-CASES-rows-p3-lyric-edit.md:22 | This fix round (L21, Heard-row offset at sheet.tsx:150) added no EC row. Repro: `grep -ci heard EDGE-CASES-rows-p3-lyric-edit.md` prints 0.
+P2 | CLASS=paperwork | git log -1 HEAD (9179c97) | Still open. The brief says "Put the HANDOFF block in the last commit's message body too." The body holds only the Writer line. Repro: `git log -1 --format=%B HEAD | grep -c "^GOAL:"` prints 0.
+P2 | CLASS=paperwork | REPORT-p3-lyric-edit.md:10 | DONE MEANS still says "L1 to L20". L21 and its mutant proof are missing from the report and FIX-PROOF.txt. Repro: `grep -c L21 REPORT-p3-lyric-edit.md FIX-PROOF.txt` prints 0 and 0.
+Fixed since last pass: src/sheet.tsx:150 Heard-row offset. With line 150 mutated to `const lineIndex = rowIndex;`, a rebuild and `check:lyric-edit` gave `q: [judge5-mut-heard] exit=1`. Log line 122 reads "FAIL L21 learned version with Heard bar row: after line 0 edit got ... want ... old silver tide". Every other case stayed ok. The file was restored, the tree is clean, and dist was rebuilt from HEAD (`q: [judge5-restore-build] exit=0`).
+Weakened-check scan: check-lyric-edit.ts is new in this PR (absent on origin/mls-int-20261113), so no base check was loosened. :1182 now also fails on a null draft, which tightens the old P3. The take case at :1921 swaps assertNoOpen for elementCenter plus a teach-bar presence check, because charCenter's scrollIntoView ended the take before tap 1. That is stricter, not looser. Only the :492 wait is flagged above.
+SQL and auth: PASS. No code outside the check changed since b0eb488.
+Nits: P3 | scripts/check-lyric-edit.ts:1240-1300 | L21 runs at 360 px only, and its charCenter targets sit near scrollTop 0, so scrollIntoView never moves the learned scroll. A Heard row further down the sheet is untested. P3 | src/quick-edit.tsx:293 | The touch effect depends on `edit`, which App rebuilds on every render, so an App render between two taps resets lastTap. P3 | src/quick-edit.ts:55 | An emptied chord line drops its `lyrics` field, so sheet.tsx:162 never makes it a target again. P3 | src/quick-edit.tsx:15 | aria-label "Edit lyrics" is a fourth string beyond the brief's exact list. P3 | src/song-version.ts:373 | Revert-to-Original compares bodies with JSON.stringify, which is key-order sensitive. P3 | src/song-version.ts:379-382 | The `seen.current` literal duplicates the `unsaved` literal at :359. P3 | scripts/check-lyric-edit.ts:695-698 | The L9 model reuses the product's shift formula, and an intraWordCollision run skips the alignment check. P3 | src/storage.ts:1061 | A chart of the wrong type makes isVersion drop the whole version, timing included. P3 | src/data-kinds.ts:44,49 | Two strings drop the "and" before the old last item. P3 | src/quick-edit.tsx:413 | Resize ends typing, and older Android fires resize for the keyboard. P3 | src/quick-edit.tsx:152,163,208,382,401 | These comments restate the code. P3 | src/quick-edit.tsx:484 | GROOVIST rule 1 against the "Done" word has no QUESTIONS.md entry. P3 | src/sheet.tsx:9 | The @ts-expect-error TS5097 is there only because two files share a stem. P3 | REPORT-p3-lyric-edit.md:27 | It still says "awaiting harness commit".

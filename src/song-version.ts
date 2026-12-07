@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Owner } from "./account";
+import { chordProToSong } from "./chordpro";
 import { initialMetronomeBpm } from "./metronome";
 import { clampScrollPercent, isNotation, type Notation } from "./music";
 import type { PersonalDefaults } from "./personal-settings-model";
-import { nextVersionName, withTempo, type Learned, type ScrollPlan, type ScrollVersion, type Tempo } from "./scroll-timing";
+import { withTempo, type Learned, type ScrollPlan, type ScrollVersion, type Tempo } from "./scroll-timing";
 import { useStored } from "./hooks";
 import {
+  loadLibrary,
   loadNotation,
   loadScrollPercent,
   loadScrollVersions,
@@ -13,12 +15,14 @@ import {
   loadSongDraft,
   saveSongData,
   saveSongDraft,
+  songByRef,
   storedLearned,
   updateScrollVersions,
+  withSongData,
   type ScrollVersions,
   type StoredVersion,
 } from "./storage";
-import type { Song, SongData, SongRef } from "./types";
+import type { ChartSection, Song, SongData, SongRef } from "./types";
 
 /** A named saved set of a song's attributes. A null attribute was saved before versions held it, and the song's default applies. */
 export interface SongVersion {
@@ -32,17 +36,18 @@ export interface SongVersion {
   plan: ScrollPlan | null;
   learned?: Learned;
   data?: SongData;
+  chart?: string;
 }
 
 /** What the sheet plays with now: every attribute set. It is a draft while it differs from the version in use. */
-export type Draft = { semitones: number; bpm: number | null; scrollPercent: number; notation: Notation; plan: ScrollPlan | null; learned?: Learned; data?: SongData };
+export type Draft = { semitones: number; bpm: number | null; scrollPercent: number; notation: Notation; plan: ScrollPlan | null; learned?: Learned; data?: SongData; chart?: string };
 
 export const SAVE_REFUSED = "Couldn't save. Free some space and try again.";
 
-/** A copy from a friend or a band, or a song held in a band's room. Locked songs show no Save, Revert or Send, and nothing they change is kept. */
+/** A copy from a friend or a band, or a song held in a band's room. Locked songs never ask to save, show no Send, and nothing they change is kept. */
 export const locked = (song: Song): boolean => song.copy !== undefined || !song.ref.startsWith("local/");
 
-function fromStored({ name, bpm, marks, tempo, learned, semitones, metronomeBpm, scrollPercent, notation, data }: StoredVersion): SongVersion {
+function fromStored({ name, bpm, marks, tempo, learned, semitones, metronomeBpm, scrollPercent, notation, data, chart }: StoredVersion): SongVersion {
   return {
     name,
     semitones: semitones ?? null,
@@ -52,6 +57,7 @@ function fromStored({ name, bpm, marks, tempo, learned, semitones, metronomeBpm,
     plan: bpm !== undefined && marks !== undefined ? { bpm, marks, ...(tempo ? { tempo } : {}) } : null,
     ...(learned ? { learned } : {}),
     ...(data ? { data } : {}),
+    ...(chart !== undefined ? { chart } : {}),
   };
 }
 
@@ -65,6 +71,7 @@ function toStored(name: string, draft: Draft): StoredVersion {
     scrollPercent: draft.scrollPercent,
     notation: draft.notation,
     ...(draft.data ? { data: draft.data } : {}),
+    ...(draft.chart !== undefined ? { chart: draft.chart } : {}),
   };
 }
 
@@ -83,6 +90,23 @@ export function timingVersions(ref: SongRef): ScrollVersion[] {
 
 /** Whether any of the song's versions holds taught or learned timing. A version can hold only settings, such as a key. */
 export const hasTiming = (ref: SongRef): boolean => loadSongVersions(ref).versions.some((version) => version.plan !== null);
+
+/** Reads only the body sections from a version's ChordPro chart, or null when missing or invalid. */
+function chartBody(chart: unknown): ChartSection[] | null {
+  if (typeof chart !== "string" || !chart.trim()) return null;
+  const body = chordProToSong(chart).body;
+  return body.some((section) => section.lines.length > 0) ? body : null;
+}
+
+/** The song as shown for `draft`: metadata comes from the Original (with draft data), body from `draft.chart` when valid. */
+export function withDraft(song: Song, draft: Draft | null): Song {
+  const withData = draft?.data ? withSongData(song, draft.data) : song;
+  const body = draft?.chart !== undefined ? chartBody(draft.chart) : null;
+  return body ? { ...withData, body } : withData;
+}
+
+/** Whether any saved version of `ref` holds its own chart body. */
+export const hasChart = (ref: SongRef): boolean => loadSongVersions(ref).versions.some((version) => chartBody(version.chart) !== null);
 
 /** The song as it opens with no version picked: the player's defaults and the song's own tempo and even pace. */
 export function songDefaults(song: Song, personal: PersonalDefaults): Draft {
@@ -105,11 +129,12 @@ export function baseline(version: SongVersion | null, defaults: Draft): Draft {
     plan: version.plan,
     ...(version.learned ? { learned: version.learned } : {}),
     ...(version.data ? { data: version.data } : {}),
+    ...(version.chart !== undefined ? { chart: version.chart } : {}),
   };
 }
 
 const print = (draft: Draft) =>
-  JSON.stringify([draft.semitones, draft.bpm, draft.scrollPercent, draft.notation, draft.plan, draft.learned ?? null, draft.data ?? null]);
+  JSON.stringify([draft.semitones, draft.bpm, draft.scrollPercent, draft.notation, draft.plan, draft.learned ?? null, draft.data ?? null, draft.chart ?? null]);
 
 export const differs = (draft: Draft, version: Draft): boolean => print(draft) !== print(version);
 
@@ -118,7 +143,8 @@ function parseDraft(value: unknown): Draft | null {
   const draft = value as Draft;
   const notation = isNotation(draft.notation);
   const numbers = Number.isInteger(draft.semitones) && (draft.bpm === null || Number.isFinite(draft.bpm)) && Number.isFinite(draft.scrollPercent);
-  if (!notation || !numbers) return null;
+  const chart = draft.chart === undefined || typeof draft.chart === "string";
+  if (!notation || !numbers || !chart) return null;
   const timing = draft.plan === null || (Array.isArray(draft.plan?.marks) && draft.plan.marks.length >= 2 && Number.isFinite(draft.plan.bpm));
   return timing ? { ...draft, scrollPercent: clampScrollPercent(draft.scrollPercent) } : null;
 }
@@ -126,96 +152,234 @@ function parseDraft(value: unknown): Draft | null {
 export const loadDraft = (owner: string | null, ref: SongRef): Draft | null => parseDraft(loadSongDraft(owner, ref));
 export const saveDraft = (owner: string | null, ref: SongRef, draft: Draft | null): boolean => saveSongDraft(owner, ref, draft);
 
+/**
+ * Changes held in memory, by keeper and song: those made while the phone cannot name its account (an undefined
+ * keeper), which go to the account or the signed-out player once it answers, and those the phone refused to store as
+ * a draft, which stay their own keeper's and are written once there is room. A reload loses them.
+ */
+const memory = new Map<Owner, Map<SongRef, Draft>>();
+
+function remember(keeper: Owner, ref: SongRef, draft: Draft | null) {
+  const songs = memory.get(keeper) ?? new Map<SongRef, Draft>();
+  if (draft) songs.set(ref, draft);
+  else songs.delete(ref);
+  if (songs.size > 0) memory.set(keeper, songs);
+  else memory.delete(keeper);
+}
+
+const heldDraft = (keeper: Owner, ref: SongRef): Draft | null => memory.get(keeper)?.get(ref) ?? (keeper === undefined ? null : loadDraft(keeper, ref));
+
+/** Stores the keeper's draft, or holds it in memory while the keeper is not named or the phone refuses the write, so no change is dropped. */
+function holdDraft(keeper: Owner, ref: SongRef, draft: Draft | null) {
+  if (keeper === undefined) return remember(undefined, ref, draft);
+  const stored = saveDraft(keeper, ref, draft);
+  remember(keeper, ref, stored || !draft ? null : draft);
+}
+
+const deleted = (ref: SongRef) => !songByRef(loadLibrary().songs, ref);
+
+/** A song deleted while a change to it was held in memory takes the change with it, as the delete takes its stored drafts. */
+function forgetIfDeleted(keeper: Owner, ref: SongRef) {
+  if (memory.get(keeper)?.has(ref) && deleted(ref)) remember(keeper, ref, null);
+}
+
+/**
+ * Once the owner is named: each refused change is tried again for its own keeper, never another, then the owner takes
+ * the changes made before it was named. A write that goes through for a song deleted meanwhile is taken back. The
+ * library is read only then, not on every render while the phone is full.
+ */
+function flushMemory(owner: string | null) {
+  const held = [...memory].flatMap(([keeper, songs]) => [...songs].map(([ref, draft]) => [keeper, ref, draft] as const));
+  // Refused changes first, so the change made before the owner was named is the one the owner keeps.
+  for (const named of [true, false]) {
+    for (const [keeper, ref, draft] of held) {
+      if ((keeper !== undefined) !== named) continue;
+      const target = keeper === undefined ? owner : keeper;
+      if (!named) remember(undefined, ref, null);
+      holdDraft(target, ref, draft);
+      if (!memory.get(target)?.has(ref) && deleted(ref)) saveDraft(target, ref, null);
+    }
+  }
+}
+
+/** One song's unsaved change, whose it is, and the version in use when it was asked about, by index and as stored then: what Save and Don't save act on. */
+export interface Change {
+  keeper: Owner;
+  ref: SongRef;
+  draft: Draft;
+  selected: number | null;
+  over: StoredVersion | null;
+}
+
+/** The name of a new version: My version, then My version 2, 3 and on past any name the song already has. */
+function versionName(versions: readonly { name: string }[]): string {
+  const taken = new Set(versions.map((version) => version.name));
+  let count = 1;
+  while (taken.has(count === 1 ? "My version" : `My version ${count}`)) count += 1;
+  return count === 1 ? "My version" : `My version ${count}`;
+}
+
+/**
+ * Save: the change goes over the version in use, or becomes a new version in use when none was, so a saved version the
+ * player was not looking at is never overwritten. When the versions changed under the question, as a backup restore
+ * from a second phone can, and that index no longer holds the version the change was made over, the change becomes a
+ * new version instead. The song's runtime, tempo and time signature go to its data as well.
+ * Null when the phone refused the write; the change is kept.
+ */
+export function saveChange({ keeper, ref, draft, selected, over }: Change): ScrollVersions | null {
+  const next = updateScrollVersions(ref, (current) => {
+    const unmoved = selected !== null && selected < current.versions.length && JSON.stringify(current.versions[selected]) === JSON.stringify(over);
+    const at = unmoved ? selected : null;
+    if (at === null) return { versions: [...current.versions, toStored(versionName(current.versions), draft)], selected: current.versions.length };
+    return { versions: current.versions.map((each, i) => (i === at ? toStored(each.name, draft) : each)), selected: at };
+  });
+  if (!next) return null;
+  if (draft.data) saveSongData(ref, { ...loadSongData(ref), ...draft.data });
+  holdDraft(keeper, ref, null);
+  return next;
+}
+
+/** Don't save: the change goes and the song keeps what it had. */
+const dropChange = ({ keeper, ref }: Pick<Change, "keeper" | "ref">) => holdDraft(keeper, ref, null);
+
+/**
+ * Where a version the visit used is in the list now: by its bytes, the way the backup merge finds it, or by its bytes
+ * under the name the merge gives it when another phone's version took its name ("<name> · <phone>" or "<name> · <phone> 2",
+ * a phone label holding no " · "). The merge puts that renamed copy after every version already on the server, so of
+ * several such copies it is the last. -1 when it is gone.
+ */
+export function findVersion(versions: readonly StoredVersion[], wanted: StoredVersion | null): number {
+  if (wanted == null) return -1;
+  const print = JSON.stringify(wanted);
+  const same = versions.findIndex((each) => JSON.stringify(each) === print);
+  if (same >= 0) return same;
+  const prefix = `${wanted.name} · `;
+  const body = JSON.stringify({ ...wanted, name: "" });
+  const renamed = (each: StoredVersion) => each.name.startsWith(prefix) && !each.name.slice(prefix.length).includes(" · ") && JSON.stringify({ ...each, name: "" }) === body;
+  return versions.map(renamed).lastIndexOf(true);
+}
+
 const NONE: ScrollVersions = { versions: [], selected: null };
 
 type Patch = Partial<Draft> | ((draft: Draft) => Partial<Draft>);
 
-/** The player's unsaved change, whether the phone refused its last Save, and whether Save as stands over it. The three end with the draft, and Save as also ends when the keeper changes. */
-interface Held {
-  draft: Draft;
-  refused: boolean;
-  savingAs: boolean;
-}
-
 /**
  * One visit to a song: the draft held over the version in use, and a locked song's pick. The keeper is the owner whose
- * stored draft this is, or undefined on a locked song or while the phone cannot name its account, when the draft lives
- * here only.
+ * draft this is: undefined on a locked song, and while the phone cannot name its account, when the draft lives in
+ * memory until it can.
  */
 interface Visit {
   ref: SongRef | null;
   keeper: Owner;
-  held: Held | null;
+  draft: Draft | null;
   selected: number | null;
+  /** The version last in use, as stored. A sync can move it in the list, so it is found again the way the merge finds it. */
+  lastVersion: StoredVersion | null;
 }
 
-const fresh = (draft: Draft | null): Held | null => (draft ? { draft, refused: false, savingAs: false } : null);
+/** A version to pick: an index, null for Original, or "mine", the version My version means once any question is answered. */
+export type Target = number | null | "mine";
 
-const opened = (ref: SongRef | null, keeper: Owner, selected: number | null): Visit => ({
+/** The question on screen: the change it is about, the song's title, the owner it was asked under, the page it was asked over, a pick waiting on the answer, and whether the phone refused the last Save. */
+export interface Asked extends Change {
+  title: string;
+  owner: Owner;
+  at: string | null;
+  pick?: { to: Target };
+  refused: boolean;
+}
+
+const opened = (ref: SongRef | null, keeper: Owner, kept: boolean, { versions, selected }: ScrollVersions): Visit => ({
   ref,
   keeper,
-  held: ref != null && keeper !== undefined ? fresh(loadDraft(keeper, ref)) : null,
+  draft: ref != null && kept ? heldDraft(keeper, ref) : null,
   selected,
+  lastVersion: selected == null ? null : (versions[selected] ?? null),
 });
 
 /**
- * The owner changed on the same song. A change made before the phone could name its account becomes the new owner's
- * draft, whether that is the account that answered or the signed-out player, and its refusal comes along. Otherwise
- * the new owner's own draft shows, and the old draft's refusal goes with it. Save as ends either way: it was opened
- * under the old owner.
+ * The owner changed on the same song: a sign-in or a sign-out, not a leave. A change made before the phone could name
+ * its account becomes the new owner's draft, whether that is the account that answered or the signed-out player.
+ * Otherwise the new owner's own draft shows.
  */
 function renamed(visit: Visit, keeper: Owner): Visit {
-  if (visit.ref == null || keeper === undefined) return { ...visit, keeper, held: null };
-  const carried = visit.keeper === undefined ? visit.held : null;
-  if (carried) saveDraft(keeper, visit.ref, carried.draft);
-  return { ...visit, keeper, held: carried ? { ...carried, savingAs: false } : fresh(loadDraft(keeper, visit.ref)) };
+  if (visit.ref == null) return { ...visit, keeper, draft: null };
+  const carried = visit.keeper === undefined ? visit.draft : null;
+  if (carried && keeper !== undefined) holdDraft(keeper, visit.ref, carried);
+  return { ...visit, keeper, draft: carried ?? heldDraft(keeper, visit.ref) };
 }
 
 /**
  * The song's versions and the draft over the version in use. An own song keeps the draft on this phone for this
- * account until Save, Revert or a pick, so a choice the player made holds even when it matches today's default. Save
- * shows while the draft differs from the version in use. A locked song keeps the draft, and any version picked, only
- * until the player leaves it. A phone signed in to an account it cannot name yet keeps the draft in memory until the
- * account answers, then hands it to that account. A refused Save shows until the draft goes. Save as stands only while
- * the draft it was opened for is held by the owner it was opened under and differs from the version in use, so a
- * sign-out ends it in every draft state. Every change the controls make goes through `set`.
+ * account until a Save or a Don't save, so a choice the player made holds even when it matches today's default, and
+ * leaving a song whose draft differs asks the question over the page it went to. A move to a Live sheet never asks;
+ * the change stays and asks when the song is next left. A pick of another version asks first. Tapping outside the
+ * question, or a move off the page it was asked over, keeps the change for later; an account change closes it. A locked song keeps the draft, and any version
+ * picked, only until the player leaves it, and never asks. Every change the controls make goes through `set`.
+ * The page is the screen's address, so a song that loads after the page shows keeps the question; it defaults to the song.
+ * The question is tied to the screen alone: a page that rewrites only its query, as a band page adds ?s=members, keeps it.
  */
-export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults) {
+export function useSongVersion(song: Song | null, owner: Owner, personal: PersonalDefaults, live = false, page: string | null = song?.ref ?? null) {
+  const screen = page?.split("?")[0].replace(/\/$/, "") ?? null;
   const ref = song?.ref ?? null;
   const isLocked = song != null && locked(song);
   const keeper = isLocked ? undefined : owner;
+  if (owner !== undefined && memory.size > 0) flushMemory(owner);
   const [stored, setStored] = useStored(() => (ref == null ? NONE : loadScrollVersions(ref)), ref);
-  const [slot, setVisit] = useState(() => opened(ref, keeper, stored.selected));
-  const moved = slot.ref !== ref ? opened(ref, keeper, stored.selected) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
+  const [slot, setVisit] = useState(() => opened(ref, keeper, !isLocked, stored));
+  const [question, setQuestion] = useState<Asked | null>(null);
+  const seen = useRef<Asked | null>(null);
+
+  const leaving = slot.ref !== ref ? seen.current : null;
+  // A change made before the phone could name its account, left in the render that names it: the flush above handed it to the owner.
+  const holder = leaving && leaving.keeper === undefined && owner !== undefined ? owner : leaving?.keeper;
+  if (leaving) forgetIfDeleted(holder, leaving.ref);
+  const left = leaving && leaving.ref === slot.ref && !live && heldDraft(holder, leaving.ref) !== null ? leaving : null;
+  const visit = slot.ref !== ref ? opened(ref, keeper, !isLocked, stored) : slot.keeper !== keeper ? renamed(slot, keeper) : slot;
+  if (visit !== slot) setVisit(visit);
+  const pending = left ? { ...left, at: screen } : question;
+  // Asked before the phone could name its account: once it can, the change is the new owner's (see `renamed`), and so is the question.
+  const asking = pending && pending.owner === undefined && pending.keeper === undefined && owner !== undefined ? { ...pending, owner, keeper: owner } : pending;
+  const shown = asking && asking.owner === owner && asking.at === screen && (asking.pick || asking.ref !== ref) ? asking : null;
+  if (shown !== question) setQuestion(shown);
 
   const versions = stored.versions.map(fromStored);
-  const selected = isLocked ? moved.selected : stored.selected;
+  const selected = isLocked ? visit.selected : stored.selected;
   const version = selected == null ? null : (versions[selected] ?? null);
+  const inUse = selected == null ? null : (stored.versions[selected] ?? null);
+  const last = inUse != null ? -1 : findVersion(stored.versions, visit.lastVersion);
+  const mine = inUse != null ? selected : last >= 0 ? last : versions.length > 0 ? versions.length - 1 : null;
   const defaults = song ? songDefaults(song, personal) : null;
   const base = defaults ? baseline(version, defaults) : null;
-  const changed = !isLocked && moved.held != null && base != null && differs(moved.held.draft, base);
-  const visit = moved.held?.savingAs && !changed ? { ...moved, held: { ...moved.held, savingAs: false } } : moved;
-  if (visit !== slot) setVisit(visit);
-
-  const held = visit.held;
-  const draft = held?.draft ?? base;
+  const changed = !isLocked && visit.draft != null && base != null && differs(visit.draft, base);
+  const draft = visit.draft ?? base;
   const latest = useRef(draft);
   latest.current = draft;
 
+  const unsaved: Asked | null = song && ref && changed && visit.draft ? { keeper, ref, draft: visit.draft, selected, over: selected == null ? null : (stored.versions[selected] ?? null), title: song.title, owner, at: screen, refused: false } : null;
+  useEffect(() => {
+    seen.current = unsaved;
+  });
+
   const keepDraft = (next: Draft | null) => {
     if (ref == null) return;
-    if (keeper !== undefined) saveDraft(keeper, ref, next);
-    setVisit((current) => ({
-      ...current,
-      held: next ? { draft: next, refused: current.held?.refused ?? false, savingAs: current.held?.savingAs ?? false } : null,
-    }));
+    if (!isLocked) holdDraft(keeper, ref, next);
+    setVisit((current) => ({ ...current, draft: next }));
   };
 
   const set = (patch: Patch) => {
     if (!latest.current || !base) return;
     const next = { ...latest.current, ...(patch instanceof Function ? patch(latest.current) : patch) };
+    if (next.chart !== undefined && song && JSON.stringify(chartBody(next.chart)) === JSON.stringify(song.body)) {
+      delete next.chart;
+    }
     latest.current = next;
     keepDraft(next);
+    const nextChanged = !isLocked && differs(next, base);
+    seen.current =
+      song && ref && nextChanged
+        ? { keeper, ref, draft: next, selected, over: selected == null ? null : (stored.versions[selected] ?? null), title: song.title, owner, at: screen, refused: false }
+        : null;
   };
 
   const write = (change: (current: ScrollVersions) => ScrollVersions): boolean => {
@@ -225,16 +389,25 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     return next !== null;
   };
 
-  /** Saves the held draft. With no draft there is nothing to save, so nothing is written and nothing is refused. */
-  const commit = (change: (draft: Draft, current: ScrollVersions) => ScrollVersions): boolean => {
-    if (!held || ref == null) return false;
-    if (!write((current) => change(held.draft, current))) {
-      setVisit((current) => (current.held ? { ...current, held: { ...current.held, refused: true } } : current));
-      return false;
+  const resolve = (to: Target) => (to === "mine" ? mine : to);
+
+  const pick = (index: number | null, before = inUse, list = stored.versions) => {
+    const remember = (current: Visit): Visit => ({ ...current, draft: null, lastVersion: (index == null ? before : list[index]) ?? current.lastVersion });
+    if (isLocked) return setVisit((current) => ({ ...remember(current), selected: index }));
+    if (write((current) => ({ ...current, selected: index }))) {
+      if (ref != null) holdDraft(keeper, ref, null);
+      setVisit(remember);
     }
-    if (held.draft.data) saveSongData(ref, { ...loadSongData(ref), ...held.draft.data });
-    keepDraft(null);
-    return true;
+  };
+
+  /** After an answer about the song on screen, the hook shows what is stored now, then makes the pick that waited. */
+  const answered = (asked: Asked, saved: ScrollVersions | null) => {
+    setQuestion(null);
+    if (asked.ref !== ref) return;
+    if (saved) setStored(saved);
+    const kept = saved ? (saved.selected == null ? null : (saved.versions[saved.selected] ?? null)) : asked.over;
+    setVisit((current) => ({ ...current, draft: null, lastVersion: kept ?? current.lastVersion }));
+    if (asked.pick) pick(asked.pick.to === "mine" && saved ? saved.selected : resolve(asked.pick.to), saved ? kept : undefined, saved?.versions);
   };
 
   const edit = (index: number, change: (version: StoredVersion) => StoredVersion) =>
@@ -244,28 +417,32 @@ export function useSongVersion(song: Song | null, owner: Owner, personal: Person
     versions,
     selected,
     version,
+    mine,
     draft,
     locked: isLocked,
-    changed,
-    refused: held?.refused ?? false,
-    savingAs: held?.savingAs ?? false,
-    nextName: nextVersionName(versions),
+    question: shown,
     set,
-    setSavingAs: (open: boolean) => setVisit((current) => (current.held ? { ...current, held: { ...current.held, savingAs: open } } : current)),
-    revert: () => keepDraft(null),
-    saveAs: (name: string) => commit((draft, current) => ({ versions: [...current.versions, toStored(name, draft)], selected: current.versions.length })),
-    saveToVersion: () => selected != null && commit((draft, current) => ({ ...current, versions: current.versions.map((each, i) => (i === selected ? toStored(each.name, draft) : each)) })),
-    select: (index: number | null) => {
-      if (isLocked) return setVisit((current) => ({ ...current, selected: index, held: null }));
-      if (write((current) => ({ ...current, selected: index }))) keepDraft(null);
+    select: (to: Target) => (unsaved ? setQuestion({ ...unsaved, pick: { to } }) : pick(resolve(to))),
+    save: () => {
+      if (!shown) return;
+      const saved = saveChange(shown);
+      if (saved) answered(shown, saved);
+      else setQuestion({ ...shown, refused: true });
     },
+    drop: () => {
+      if (!shown) return;
+      dropChange(shown);
+      answered(shown, null);
+    },
+    later: () => setQuestion(null),
     rename: (index: number, name: string) => edit(index, (each) => ({ ...each, name })),
     retime: (index: number, tempo: Tempo[]) => edit(index, (each) => (each.bpm !== undefined && each.marks !== undefined ? withTempo({ ...each, bpm: each.bpm, marks: each.marks }, tempo) : each)),
-    remove: (index: number) =>
-      write((current) => ({
+    remove: (index: number) => {
+      return write((current) => ({
         versions: current.versions.filter((_, i) => i !== index),
         selected: current.selected === index || current.selected == null ? null : current.selected > index ? current.selected - 1 : current.selected,
-      })),
+      }));
+    },
   };
 }
 

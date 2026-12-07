@@ -3,14 +3,16 @@ import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet } from "./metronome-page.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", "worker"], { cwd: root, stdio: "inherit" });
 
 const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
@@ -18,7 +20,13 @@ const CHAIN_BREAKER = 10;
 const TAKE_ME_OUT = 5;
 const WIDTHS = [390, 1280];
 /** U3b took the metronome block (158.38 px at 390, 142.19 px at 1280 with its margin) off the card, above the chart. */
-const FIRST_CHORD_IN_CARD: Record<number, { x: number; y: number }> = { 390: { x: 109.59, y: 1312.64 }, 1280: { x: 121.59, y: 727.86 } };
+/** Re-measured in Chrome on Linux (the CI runner) after chordpro-codec removed the bass table above the chart. */
+/**
+ * p2-song-info moved the source line, Feel and How to play into the closed Song info row, so the chart starts higher.
+ * The y values are the Linux CI reading of Deep verify run 46043279728, which check:ux-metronome-sheet works out from
+ * the stylesheet too (199.30 at 390, 179.56 at 1280). x is unchanged.
+ */
+const FIRST_CHORD_IN_CARD: Record<number, { x: number; y: number }> = { 390: { x: 109.59, y: 199.3 }, 1280: { x: 121.59, y: 179.56 } };
 const js = (value: unknown) => JSON.stringify(value);
 const settle = (ms = 250) => new Promise((done) => setTimeout(done, ms));
 
@@ -135,16 +143,6 @@ const stored = (key: string) => evaluate<string | null>(`localStorage.getItem(${
 const VERSIONS = `leadSheetsScrollVersions.${CHAIN_BREAKER}`;
 const DRAFT = `leadSheetsSongDraft.${CHAIN_BREAKER}`;
 const REF = `local/${CHAIN_BREAKER}` as const;
-const REFUSAL = "Couldn't save. Free some space and try again.";
-const FULL_PHONE = `Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); }`;
-const FULL_FOR_VERSIONS = `(() => {
-  const real = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key, value) {
-    if (String(key).startsWith("leadSheetsScrollVersions")) throw new DOMException("full", "QuotaExceededError");
-    return real.call(this, key, value);
-  };
-})()`;
-const alerts = () => evaluate<string>(`[...document.querySelectorAll("[role=alert]")].filter((el) => el.getClientRects().length > 0).map((el) => el.textContent.trim()).join(" | ")`);
 /** Copies the phone's stored drafts into the node store, so `loadDraft` reads what the phone holds whatever the key shape. Returns their keys. */
 async function phoneDrafts() {
   const entries = await evaluate<[string, string][]>(`Object.entries(localStorage).filter(([key]) => key.startsWith("leadSheetsSongDraft"))`);
@@ -158,7 +156,7 @@ async function putDrafts() {
   const theirs = await evaluate<string[]>(`Object.keys(localStorage).filter((key) => key.startsWith("leadSheetsSongDraft"))`);
   await evaluate(`${theirs.map((key) => `localStorage.removeItem(${js(key)})`).join("; ")}; ${mine.map(([key, value]) => `localStorage.setItem(${js(key)}, ${js(value)})`).join("; ")}; 0`);
 }
-const chip = () => evaluate<string>(`document.querySelector(".shell-header button.version-chip")?.textContent?.trim() ?? ""`);
+const chip = () => evaluate<string>(`document.querySelector(".shell-header .version-pill [role=radio][aria-checked=true]")?.textContent?.trim() ?? ""`);
 const saveShown = () => has("Save", HEADER);
 const revertShown = () => has("Revert", HEADER);
 const scrollOn = () => evaluate<boolean>(`!!document.querySelector(".scroll-pill")?.textContent.includes("On")`);
@@ -175,6 +173,7 @@ async function freshPhone(hash = `#/song/${CHAIN_BREAKER}`, setup = "") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`localStorage.clear(); ${setup}`);
+  await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }
 async function go(hash: string) {
@@ -182,16 +181,12 @@ async function go(hash: string) {
   await settle(400);
 }
 const width = async (pixels: number) => site.send("Emulation.setDeviceMetricsOverride", { width: pixels, height: pixels < 600 ? 844 : 800, deviceScaleFactor: 2, mobile: pixels < 600 });
-async function saveAs(name: string) {
-  await tap("Save", HEADER);
-  await tap("Save as…");
-  await until(`!!${DIALOG}?.querySelector("input[aria-label='Version name']")`, "the Save as name field");
-  await evaluate(`(() => {
-    const input = ${DIALOG}.querySelector("input[aria-label='Version name']");
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${js(name)});
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  })()`);
-  await tap("Save", DIALOG);
+const QUESTION = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Save this as your version?")`;
+const asked = () => evaluate<boolean>(`!!${QUESTION}`);
+async function leaveAndAnswer(answer: "Save" | "Don't save", to = "#/songs") {
+  await go(to);
+  await until(`!!${QUESTION}`, "the question after leaving the song");
+  await tap(answer, QUESTION);
 }
 async function openChooser() {
   await tap("Scroll settings", CONTROLS);
@@ -203,8 +198,8 @@ const chooserRows = () =>
   evaluate<{ text: string; disabled: boolean }[]>(`[...(${DIALOG}?.querySelectorAll(".learn-row") ?? [])].map((row) => ({ text: row.innerText.replace(/\\s+/g, " ").trim(), disabled: !!row.querySelector("button")?.disabled }))`);
 const boxes = (selector: string) =>
   evaluate<{ name: string; group: number; x: number; y: number; w: number; h: number }[]>(`(() => {
-    const groups = [...document.querySelectorAll("[role=group]")];
-    return [...document.querySelectorAll(${js(selector)})].filter((el) => el.getClientRects().length > 0).map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute("aria-label") || el.textContent.trim(), group: groups.indexOf(el.closest("[role=group]")), x: r.x, y: r.y, w: r.width, h: r.height }; });
+    const groups = [...document.querySelectorAll("[role=group], [role=radiogroup]")];
+    return [...document.querySelectorAll(${js(selector)})].filter((el) => el.getClientRects().length > 0).map((el) => { const r = el.getBoundingClientRect(); return { name: el.getAttribute("aria-label") || el.textContent.trim(), group: groups.indexOf(el.closest("[role=group], [role=radiogroup]")), x: r.x, y: r.y, w: r.width, h: r.height }; });
   })()`);
 const SONG_CONTROLS = ".controls button, .controls input, .shell-header .text-size button, .shell-header .song-line button";
 
@@ -221,87 +216,16 @@ try {
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: STAND_INS });
 
-  await test("a song with no changes shows no Save and no Revert", async () => {
-    const { loadDraft } = needModel();
-    await freshPhone();
-    expect(!(await saveShown()) && !(await revertShown()), "Save or Revert shows on an untouched song");
-    expect(loadDraft(null, `local/${CHAIN_BREAKER}`) === null && (await stored(DRAFT)) === null, "an untouched song has a stored draft");
-    await tap("Notes", `document.querySelector("[role=group][aria-label='Notes or Nashville']")`);
-    expect(!(await saveShown()), "tapping the notation already chosen shows Save");
-  });
-
-  await test("transposing shows Save and Revert, Revert returns the key and hides both", async () => {
-    await freshPhone();
-    const original = await keyName();
-    await tap("Transpose up", CONTROLS);
-    expect((await keyName()) !== original, `the key still reads ${original} after Transpose up`);
-    expect((await saveShown()) && (await revertShown()), "Save and Revert do not both show after transposing");
-    await tap("Revert", HEADER);
-    expect((await keyName()) === original, `Revert left the key at ${await keyName()}, not ${original}`);
-    expect(!(await saveShown()) && !(await revertShown()), "Save or Revert still shows after Revert");
-    expect((await stored(DRAFT)) === null, "Revert left a draft stored");
-  });
-
-  await test("Save as with a name makes a version, selects it, shows the chip, and hides Save", async () => {
-    await freshPhone();
-    expect((await chip()) === "", "a chip shows before any version exists");
-    await tap("Transpose up", CONTROLS);
-    await tap("Save", HEADER);
-    expect(await has("Save to this version"), "the Save menu has no Save to this version row");
-    expect(await evaluate<boolean>(`!!${buttonIn("document", "Save to this version")}?.disabled`), "Save to this version is on with no version yet");
-    await tap("Save as…");
-    const offered = await evaluate<string>(`${DIALOG}?.querySelector("input[aria-label='Version name']")?.value ?? ""`);
-    expect(offered === "V1", `the name field offers ${offered}, not V1`);
-    await tap("Cancel", DIALOG);
-    await saveAs("Low set");
-    const { loadSongVersions } = needModel();
-    store.clear();
-    store.set(VERSIONS, (await stored(VERSIONS)) ?? "");
-    const saved = loadSongVersions(`local/${CHAIN_BREAKER}`);
-    expect(saved.versions.length === 1 && saved.versions[0].name === "Low set" && saved.versions[0].semitones === 1 && saved.selected === 0, `stored ${js(saved)}`);
-    expect((await chip()) === "Low set ▾", `the chip reads ${await chip()}`);
-    expect(!(await saveShown()) && !(await revertShown()), "Save or Revert still shows after Save as");
-  });
-
-  await test("a second change then Save to this version writes it and the chip name is unchanged", async () => {
-    await tap("Transpose up", CONTROLS);
-    expect(await saveShown(), "a second change does not show Save");
-    await tap("Save", HEADER);
-    await tap("Save to this version");
-    const { loadSongVersions } = needModel();
-    store.set(VERSIONS, (await stored(VERSIONS)) ?? "");
-    const saved = loadSongVersions(`local/${CHAIN_BREAKER}`);
-    expect(saved.versions.length === 1 && saved.versions[0].semitones === 2, `stored ${js(saved.versions)}`);
-    expect((await chip()) === "Low set ▾", `the chip reads ${await chip()}`);
-    expect(!(await saveShown()), "Save still shows after Save to this version");
-  });
-
-  await test("the draft persists across leaving the song and reload, and Save shows again", async () => {
+  await test("Delete on the only version hides the pill", async () => {
     await freshPhone();
     await tap("Transpose up", CONTROLS);
-    await tap("Transpose up", CONTROLS);
-    const moved = await keyName();
-    await go("#/songs");
+    await leaveAndAnswer("Save");
     await go(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === moved && (await saveShown()), `after leaving, the key reads ${await keyName()} (want ${moved}) and Save shows: ${await saveShown()}`);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === moved && (await saveShown()) && (await revertShown()), `after a reload, the key reads ${await keyName()} and Save shows: ${await saveShown()}`);
-  });
-
-  await test("Delete on the only version hides the chip and Revert goes to the defaults", async () => {
-    await freshPhone();
-    const original = await keyName();
-    await tap("Transpose up", CONTROLS);
-    await saveAs("Only");
-    await tap("Only ▾", HEADER);
-    await tap("Delete Only…");
     await tap("Delete", HEADER);
-    expect((await chip()) === "", `the chip still reads ${await chip()}`);
+    await tap("Delete", HEADER);
+    expect((await chip()) === "", `the pill still reads ${await chip()}`);
     const left = JSON.parse((await stored(VERSIONS)) ?? "{}");
     expect((left.versions ?? []).length === 0, `versions are still stored: ${js(left)}`);
-    await tap("Transpose down", CONTROLS);
-    await tap("Revert", HEADER);
-    expect((await keyName()) === original && !(await saveShown()), `Revert went to ${await keyName()}, not the song's ${original}`);
   });
 
   await test("old `leadSheetsScrollVersions` rows load as versions and still scroll", async () => {
@@ -316,7 +240,7 @@ try {
     expect(js(old.versions[1].plan) === js({ bpm: 78, marks: TAUGHT.marks, tempo: TEMPO_MAPPED.tempo }) && js(old.versions[2].learned) === js(learnedV2), `an old row's timing or learned part changed: ${js(old.versions[2].learned)}`);
     expect(store.get("leadSheetsScrollVersions.13") === js({ versions: [TAUGHT, TEMPO_MAPPED, LEARNED_V2], selected: 2 }), "reading rewrote the old rows");
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [LEARNED], selected: 0 }))})`);
-    expect((await chip()) === "V1 · learned ▾", `the chip reads ${await chip()}`);
+    expect((await chip()) === "My version", `the pill reads ${await chip()}`);
     await evaluate(`document.querySelector(".scroll-pill").click()`);
     await settle(1500);
     const top = await evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
@@ -335,10 +259,12 @@ try {
     expect(await heardRow(), "an old version's heard bars, a not-sure bar included, draw no Heard row");
     const draft = { semitones: 0, bpm: null, scrollPercent: 100, notation: "chords", plan: { bpm: LEARNED.bpm, marks: LEARNED.marks }, learned: oldHeard };
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
-    const opened = { save: await saveShown(), heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`) };
-    expect(opened.save && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open with Save and play its Heard row: ${js(opened)}`);
+    const opened = { heard: await heardRow(), broken: await evaluate<string>(`document.querySelector(".missing")?.textContent ?? ""`), asks: false };
+    await go("#/songs");
+    opened.asks = await asked();
+    expect(opened.asks && opened.heard && opened.broken === "", `an old build's unsaved learned draft does not open as a change that asks on leaving and play its Heard row: ${js(opened)}`);
     await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(DRAFT)}, ${js(js(draft))})`);
-    await saveAs("Old draft");
+    await leaveAndAnswer("Save");
     const kept = JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[0]?.learned?.sections?.[0]?.heard;
     expect(js(kept) === js(["C", null]), `Save of the old draft stored heard bars ${js(kept)}, not the names a build from before colors reads`);
   });
@@ -348,9 +274,11 @@ try {
     store.clear();
     const ref = `local/${CHAIN_BREAKER}` as const;
     await freshPhone();
+    const original = await keyName();
     await tap("Transpose up", CONTROLS);
     await tap("Transpose up", CONTROLS);
     await tap("Transpose up", CONTROLS);
+    const moved = await keyName();
     const mine = await stored(DRAFT);
     store.set(DRAFT, mine ?? "");
     const draft = loadDraft(null, ref);
@@ -361,25 +289,13 @@ try {
     saveDraft("user-b", ref, draft);
     await putDrafts();
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect(!(await saveShown()), "a signed-out phone shows another account's draft");
+    expect((await keyName()) === original, `a signed-out phone shows another account's draft (${await keyName()}, not ${original})`);
     await evaluate(`localStorage.setItem(${js(DRAFT)}, ${js(mine)})`);
     await load(`#/song/${CHAIN_BREAKER}`);
-    expect(await saveShown(), "the signed-out draft is gone");
+    expect((await keyName()) === moved && (await stored(DRAFT)) !== null, `the signed-out draft is gone (${await keyName()}, not ${moved})`);
   });
 
-  await test("a full storage on Save shows Couldn't save. Free some space and try again. and the draft stays", async () => {
-    await freshPhone();
-    await tap("Transpose up", CONTROLS);
-    await evaluate(FULL_FOR_VERSIONS);
-    await saveAs("Full");
-    const shown = await alerts();
-    expect(shown.includes(REFUSAL), `the alert reads ${js(shown)}`);
-    await evaluate(`${buttonIn(DIALOG, "Cancel")}?.click()`);
-    await settle();
-    expect((await saveShown()) && (await stored(DRAFT)) !== null && (await stored(VERSIONS)) === null, "the draft did not stay after a refused Save");
-  });
-
-  await test("a take's Done and a learn review's Save land in the draft, not in storage, until the header Save", async () => {
+  await test("a take's Done and a learn review's Save land in the draft, not in storage, until Save in the question", async () => {
     await freshPhone();
     await openChooser();
     await tap("Learn by user", DIALOG);
@@ -387,10 +303,10 @@ try {
     await settle(1200);
     await tap("Done", `document.querySelector(".teach-bar")`);
     expect((await stored(VERSIONS)) === null, "Done stored a version");
-    expect((await saveShown()) && !(await evaluate<boolean>(`!!${DIALOG}`)), "Done opened a sheet or did not show Save");
-    await saveAs("Taught");
+    expect((await stored(DRAFT)) !== null && !(await evaluate<boolean>(`!!${DIALOG}`)), "Done opened a sheet or left no draft");
+    await leaveAndAnswer("Save");
     const taught = JSON.parse((await stored(VERSIONS)) ?? "{}");
-    expect(taught.versions?.[0]?.name === "Taught" && (taught.versions?.[0]?.marks?.length ?? 0) >= 2, `the header Save stored ${js(taught)}`);
+    expect(taught.versions?.[0]?.name === "My version" && (taught.versions?.[0]?.marks?.length ?? 0) >= 2, `Save in the question stored ${js(taught)}`);
 
     await freshPhone(`#/song/${CHAIN_BREAKER}`);
     await openChooser();
@@ -407,17 +323,16 @@ try {
     await until(`!!document.querySelector(".learn-sections")`, "the Review");
     await tap("Save", `document.querySelector(".learn")`);
     expect((await stored(VERSIONS)) === null && (await stored(`leadSheetsSongData.${CHAIN_BREAKER}`)) === null, "the review's Save stored something");
-    expect((await saveShown()) && !(await evaluate<boolean>(`!!document.querySelector(".learn")`)), "the review's Save left the sheet open or did not show Save");
-    await saveAs("Heard");
+    expect((await stored(DRAFT)) !== null && !(await evaluate<boolean>(`!!document.querySelector(".learn")`)), "the review's Save left the sheet open or left no draft");
+    await leaveAndAnswer("Save");
     const heard = JSON.parse((await stored(VERSIONS)) ?? "{}");
-    expect(heard.versions?.[0]?.name === "Heard" && !!heard.versions?.[0]?.learned, `the header Save stored ${js(heard)}`);
+    expect(heard.versions?.[0]?.name === "My version" && !!heard.versions?.[0]?.learned, `Save in the question stored ${js(heard)}`);
   });
 
-  await test("changing the metronome bpm, the scroll speed or Notes | Nashville shows Save, and Save as keeps all three in the new version", async () => {
+  await test("changing the metronome bpm, the scroll speed or Notes | Nashville is applied and lands in the draft, and Save in the question keeps all three in the new version", async () => {
     await freshPhone();
     const inMetronome = async <T>(run: () => Promise<T>) => {
-      await evaluate(`document.querySelector(".controls .metronome-pill").click()`);
-      await until(`!!${DIALOG}?.querySelector(".metro-pad")`, "the Metronome sheet");
+      await openMetronomeSheet(site);
       const out = await run();
       await tap("Close", DIALOG);
       return out;
@@ -430,19 +345,21 @@ try {
       await settle();
       return shown;
     };
-    const notation = () => evaluate<string>(`document.querySelector("[role=group][aria-label='Notes or Nashville'] [aria-pressed=true]")?.textContent ?? ""`);
+    const notation = () => evaluate<string>(`document.querySelector("[role=radiogroup][aria-label='Chord view'] [aria-checked=true]")?.textContent ?? ""`);
     const start = { bpm: await bpm(), percent: await percent(), notation: await notation() };
+    const draftNow = async () => JSON.parse((await stored(DRAFT)) ?? "null") as { bpm: number | null; scrollPercent: number; notation: string } | null;
     await inMetronome(() => tap("Faster metronome", DIALOG));
-    expect(await saveShown(), "a metronome change does not show Save");
-    await tap("Revert", HEADER);
+    const metronome = await draftNow();
+    expect(metronome !== null && String(metronome.bpm) !== start.bpm && (await bpm()) === String(metronome.bpm), `a metronome change is not applied or not in the draft: ${js(metronome)}`);
     await tap("Scroll settings", CONTROLS);
     await tap("Scroll faster", DIALOG);
     await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
     await settle();
-    expect(await saveShown(), "a scroll speed change does not show Save");
-    await tap("Revert", HEADER);
+    const scroll = await draftNow();
+    expect(scroll !== null && scroll.scrollPercent !== metronome?.scrollPercent && (await percent()) !== start.percent, `a scroll speed change is not applied or not in the draft: ${js(scroll)}`);
     await tap("Nashville", CONTROLS);
-    expect(await saveShown(), "Notes | Nashville does not show Save");
+    const nashville = await draftNow();
+    expect(nashville?.notation === "nashville" && (await notation()) !== start.notation, `Notes | Nashville is not applied or not in the draft: ${js(nashville)}`);
     await inMetronome(() => tap("Faster metronome", DIALOG));
     await tap("Scroll settings", CONTROLS);
     await tap("Scroll faster", DIALOG);
@@ -450,15 +367,14 @@ try {
     await settle();
     const changed = { bpm: await bpm(), percent: await percent(), notation: await notation() };
     expect(changed.bpm !== start.bpm && changed.percent !== start.percent && changed.notation !== start.notation, `not all three changed: ${js({ start, changed })}`);
-    await saveAs("Gig set");
-    await tap("Gig set ▾", HEADER);
-    await tap("Default (even pace)");
+    await leaveAndAnswer("Save");
+    await go(`#/song/${CHAIN_BREAKER}`);
+    await tap("Original", HEADER);
     const back = { bpm: await bpm(), percent: await percent(), notation: await notation() };
-    expect(js(back) === js(start), `Default shows ${js(back)}, not ${js(start)}`);
-    await tap("Default ▾", HEADER);
-    await tap("Gig set");
+    expect(js(back) === js(start), `Original shows ${js(back)}, not ${js(start)}`);
+    await tap("My version", HEADER);
     const again = { bpm: await bpm(), percent: await percent(), notation: await notation() };
-    expect(js(again) === js(changed) && !(await saveShown()), `picking Gig set shows ${js(again)}, not ${js(changed)}`);
+    expect(js(again) === js(changed) && (await stored(DRAFT)) === null, `picking My version shows ${js(again)}, not ${js(changed)}`);
   });
 
   for (const pixels of WIDTHS) {
@@ -468,7 +384,8 @@ try {
     await test(`the song screen has two control rows and the header holds A− A+${at}`, async () => {
       await freshPhone();
       const rows = await evaluate<number>(`new Set([...document.querySelectorAll(".controls button, .controls input, .controls [role=group]")].filter((el) => el.getClientRects().length).map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })).size`);
-      expect(rows === 2, `the controls sit on ${rows} rows`);
+      const wantRows = pixels < 430 ? 3 : 2;
+      expect(rows === wantRows, `the controls sit on ${rows} rows (want ${wantRows})`);
       expect((await has("Smaller text", HEADER)) && (await has("Larger text", HEADER)), "A− A+ are not in the header");
       expect(!(await has("Smaller text", CONTROLS)) && !(await has("Original Key")), "A− or an Original Key button is still in the rows");
     });
@@ -505,29 +422,40 @@ try {
       expect(!(await scrollOn()), "the pill did not stop the scroll");
     });
 
-    await test(`no Timing picker exists on a song without versions, and the chip's list selects, renames, retimes and deletes a version${at}`, async () => {
+    await test(`no Timing picker exists on a song without versions, and the pill and More select, rename, retime and delete a version${at}`, async () => {
       await freshPhone();
       const timing = await evaluate<number>(`[...document.querySelectorAll("button")].filter((b) => /^Timing/.test(b.textContent.trim())).length`);
-      expect(timing === 0 && (await chip()) === "", `a song with no versions shows a Timing control or a chip (${await chip()})`);
+      expect(timing === 0 && (await chip()) === "", `a song with no versions shows a Timing control or a pill (${await chip()})`);
       await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [LEARNED, SUNDAY], selected: 0 }))})`);
-      await tap("V1 · learned ▾", HEADER);
+      await tap("More version options", HEADER);
       const items = await evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role^=menuitem]")].map((el) => el.textContent.trim())`);
-      expect(js(items) === js(["✓ V1 · learned", "Sunday", "Default (even pace)", "Rename V1…", "Edit tempo…", "Delete V1…"]), `the list reads ${js(items)}`);
+      expect(js(items) === js(["✓ V1 · learned", "Sunday", "Rename", "Edit tempo", "Delete"]), `the list reads ${js(items)}`);
       const inside = await evaluate<boolean>(`(() => { const r = document.querySelector("[role=menu]").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; })()`);
       expect(inside, "the list runs off the screen");
+      const ticked = async () => {
+        await tap("More version options", HEADER);
+        const on = await evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role=menuitemradio][aria-checked=true]")].map((el) => el.textContent.trim())`);
+        await evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+        await settle();
+        return js(on);
+      };
       await tap("Sunday");
-      expect((await chip()) === "Sunday ▾" && JSON.parse((await stored(VERSIONS)) ?? "{}").selected === 1, `picking Sunday left the chip at ${await chip()}`);
-      await tap("Sunday ▾", HEADER);
-      await tap("Rename Sunday…");
+      expect((await chip()) === "My version" && JSON.parse((await stored(VERSIONS)) ?? "{}").selected === 1, `picking Sunday left the pill at ${await chip()}`);
+      const sunday = await ticked();
+      expect(sunday === js(["✓ Sunday"]), `picking Sunday ticks ${sunday} in More`);
+      await tap("More version options", HEADER);
+      await tap("Rename");
       await until(`document.activeElement?.getAttribute("aria-label") === "Version name"`, "the rename field");
       await evaluate(`document.execCommand("selectAll")`);
       await site.send("Input.insertText", { text: "Gig" });
       await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await settle();
-      expect((await chip()) === "Gig ▾" && JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1]?.name === "Gig", `Rename left the chip at ${await chip()}`);
-      await tap("Gig ▾", HEADER);
-      await tap("Edit tempo…");
+      expect((await chip()) === "My version" && JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1]?.name === "Gig", `Rename left the pill at ${await chip()}`);
+      const gig = await ticked();
+      expect(gig === js(["✓ Gig"]), `Rename ticks ${gig} in More`);
+      await tap("More version options", HEADER);
+      await tap("Edit tempo");
       const opening = await evaluate<string>(`${DIALOG}?.querySelector("input[aria-label='Opening BPM']")?.value ?? ""`);
       expect(opening === "78", `the tempo sheet shows ${opening}, not the version's 78`);
       const fits = await evaluate<boolean>(`(() => { const d = ${DIALOG}.getBoundingClientRect(); return d.x >= 0 && d.right <= innerWidth && d.y >= 0; })()`);
@@ -540,12 +468,12 @@ try {
       await tap("Save", DIALOG);
       const retimed = JSON.parse((await stored(VERSIONS)) ?? "{}").versions?.[1];
       expect(js(retimed?.tempo) === js([{ at: 0, bpm: 90 }]), `Edit tempo stored ${js(retimed)}`);
-      await tap("Gig ▾", HEADER);
-      await tap("Delete Gig…");
+      await tap("More version options", HEADER);
+      await tap("Delete");
       expect(await has("Cancel", HEADER), "Delete does not ask first");
       await tap("Delete", HEADER);
       const after = JSON.parse((await stored(VERSIONS)) ?? "{}");
-      expect(js(after.versions?.map((version: { name: string }) => version.name)) === js(["V1"]) && after.selected === null && (await chip()) === "Default ▾", `Delete left ${js(after)} and the chip at ${await chip()}`);
+      expect(js(after.versions?.map((version: { name: string }) => version.name)) === js(["V1"]) && after.selected === null && (await chip()) === "Original", `Delete left ${js(after)} and the pill at ${await chip()}`);
     });
 
     await test(`Learn this song shows three rows, Learn by user greyed without length and BPM${at}`, async () => {
@@ -586,7 +514,8 @@ try {
     await test(`the chart's first chord stays at the same x and y as before the regroup${at}`, async () => {
       await freshPhone();
       const rows = await evaluate<number>(`new Set([...document.querySelectorAll(".controls button, .controls [role=group]")].filter((el) => el.getClientRects().length).map((el) => Math.round(el.getBoundingClientRect().top))).size`);
-      expect(rows === 2, `the rows are not regrouped (${rows} rows)`);
+      const wantRows = pixels < 430 ? 3 : 2;
+      expect(rows === wantRows, `the rows are not regrouped (${rows} rows, want ${wantRows})`);
       const first = await evaluate<{ x: number; y: number; row: Row }>(`(() => {
         const sheet = document.querySelector("article.sheet").getBoundingClientRect();
         const pair = document.querySelector(".chart .pair");
@@ -608,12 +537,12 @@ try {
       expect(chordAnchors([first.row])[0] === chordAnchors([{ chords: line.chords!, lyrics: line.lyrics }])[0], `the first chord moved off its syllable: ${chordAnchors([first.row])[0]}`);
     });
 
-    await test(`Save, Revert and the chip are 48 px and never cover the title${at}`, async () => {
+    await test(`the pill and More are 48 px and never cover the title${at}`, async () => {
       await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [{ ...SUNDAY, name: "Sunday morning gig take with the whole band" }], selected: 0 }))})`);
       await tap("Transpose up", CONTROLS);
       const found = await boxes(".shell-header .song-line button");
       const named = found.map((box) => box.name).join(" | ");
-      expect(found.length === 3 && found.every((box) => box.h >= 47.5 && box.w >= 47.5), `Save, Revert and the chip measure ${js(found.map((box) => `${box.name.slice(0, 12)} ${Math.round(box.w)}x${Math.round(box.h)}`))}`);
+      expect(found.length === 3 && found.every((box) => box.h >= 47.5 && box.w >= 47.5), `the version controls measure ${js(found.map((box) => `${box.name.slice(0, 12)} ${Math.round(box.w)}x${Math.round(box.h)}`))}`);
       expect(found.every((box) => box.x >= 0 && box.x + box.w <= pixels), `a header button runs off the screen: ${named}`);
       const titles = await evaluate<string[]>(`[".shell-header .shell-title", ".sheet .sheet-name"].filter((selector) => {
         const el = document.querySelector(selector);
@@ -630,11 +559,11 @@ try {
   await mike.call("/api/friends/accept", { userId: sam.userId });
   const signedIn = `localStorage.setItem("leadSheetsSignedIn", "1");`;
   const withCopies = (library: string) =>
-    `${signedIn} const stored = ${library}; stored.songs.push(${js({ ...seed.songs.find((song) => song.id === CHAIN_BREAKER), id: 901, title: "Mike's Chain", copy: { id: "copy-dm", canSendOn: false, from: { name: "Mike" } } })}, ${js({ ...seed.songs.find((song) => song.id === CHAIN_BREAKER), id: 902, title: "Band Chain", copy: { id: "copy-band", canSendOn: true } })}); localStorage.setItem("leadSheetsLibrary", JSON.stringify(stored));`;
+    `${signedIn} const stored = ${library}; stored.songs.push(${js({ ...seed.songs.find((song) => song.id === CHAIN_BREAKER), id: 901, title: "Mike's Chain", copy: { id: "copy-dm", canSendOn: false, from: { name: "Mike" } } })}, ${js({ ...seed.songs.find((song) => song.id === CHAIN_BREAKER), id: 902, title: "Band Chain", copy: { id: "copy-band", canSendOn: true } })}); localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(stored));`;
 
   await test("a locked song (a DM copy and a band song) shows no Save, no Revert, no Send, and its transposition is gone after leaving", async () => {
     await freshPhone("#/songs", signedIn);
-    const library = await stored("leadSheetsLibrary");
+    const library = await stored("leadSheetsLibraryV2");
     await freshPhone("#/songs", withCopies(library ?? "{}"));
     for (const id of [901, 902]) {
       await go(`#/song/${id}`);
@@ -664,7 +593,7 @@ try {
     await noSignal(true);
     try {
       await load(`#/song/${CHAIN_BREAKER}`);
-      expect((await keyName()) === moved && (await saveShown()), `with no signal the song opens in ${await keyName()}, not the account's draft ${moved}, and Save shows: ${await saveShown()}`);
+      expect((await keyName()) === moved && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `with no signal the song opens in ${await keyName()}, not the account's draft ${moved}, and the account's draft is stored: ${(await stored(`${DRAFT}.${sam.userId}`)) !== null}`);
       await tap("Transpose down", CONTROLS);
       const keys = await phoneDrafts();
       const { loadDraft } = needModel();
@@ -680,8 +609,10 @@ try {
       await freshPhone(`#/song/${CHAIN_BREAKER}`, signedIn);
       const original = await keyName();
       await tap("Transpose up", CONTROLS);
-      expect((await keyName()) !== original && (await saveShown()), `with no signal Transpose up left ${await keyName()} and Save shows: ${await saveShown()}`);
+      expect((await keyName()) !== original, `with no signal Transpose up left ${await keyName()}`);
       expect((await stored(DRAFT)) === null, `with no account to name, the change was stored as ${await stored(DRAFT)}`);
+      await go("#/songs");
+      expect(await asked(), "with no account to name, leaving the changed song does not ask, so the change was not kept");
     } finally {
       await noSignal(false);
     }
@@ -689,227 +620,6 @@ try {
     await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
     await phoneDrafts();
     expect(needModel().loadDraft(null, REF) === null, `the signed-out entry holds ${js(needModel().loadDraft(null, REF))} once the account answered`);
-  });
-
-  await test("a Revert on a full phone stays reverted after reload when another account has a draft for the song", async () => {
-    await freshPhone(`#/song/${CHAIN_BREAKER}`, signedIn);
-    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
-    const original = await keyName();
-    await tap("Transpose up", CONTROLS);
-    await tap("Transpose up", CONTROLS);
-    const theirs = await keyName();
-    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    if (await saveShown()) throw new Failed("signed out, the phone shows the account's draft");
-    await tap("Transpose down", CONTROLS);
-    await evaluate(FULL_PHONE);
-    await tap("Revert", HEADER);
-    expect((await keyName()) === original && !(await saveShown()), `on the full phone Revert left ${await keyName()} and Save shows: ${await saveShown()}`);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === original && !(await saveShown()) && !(await revertShown()), `after a reload the key reads ${await keyName()} (want ${original}) and Save shows: ${await saveShown()}`);
-    await evaluate(signedIn);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer again", 10000);
-    expect((await keyName()) === theirs && (await saveShown()), `back in the account the key reads ${await keyName()}, not its draft ${theirs}, and Save shows: ${await saveShown()}`);
-  });
-
-  await test("a pick on a full phone drops the stored draft when another account has one for the song", async () => {
-    await freshPhone(`#/song/${CHAIN_BREAKER}`, `${signedIn} localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [SUNDAY], selected: null }))})`);
-    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
-    await tap("Transpose up", CONTROLS);
-    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    const original = await keyName();
-    await tap("Transpose down", CONTROLS);
-    await evaluate(`(() => {
-      const real = Storage.prototype.setItem;
-      Storage.prototype.setItem = function (key, value) {
-        if (String(key).startsWith("leadSheetsSongDraft")) throw new DOMException("full", "QuotaExceededError");
-        return real.call(this, key, value);
-      };
-    })()`);
-    await tap("Default ▾", HEADER);
-    await tap("Sunday");
-    expect((await chip()) === "Sunday ▾" && (await keyName()) === original && !(await saveShown()), `after the pick the chip reads ${await chip()}, the key ${await keyName()} and Save shows: ${await saveShown()}`);
-    await load(`#/song/${CHAIN_BREAKER}`);
-    expect((await keyName()) === original && !(await saveShown()), `after a reload the key reads ${await keyName()} (want ${original}) and Save shows: ${await saveShown()}`);
-  });
-
-  await test("after a refused Save, Revert clears Couldn't save", async () => {
-    await freshPhone();
-    await tap("Transpose up", CONTROLS);
-    await evaluate(FULL_FOR_VERSIONS);
-    await saveAs("Full");
-    if (!(await alerts()).includes(REFUSAL)) throw new Failed(`the refused Save shows ${js(await alerts())}`);
-    await tap("Cancel", DIALOG);
-    await tap("Revert", HEADER);
-    expect(!(await alerts()).includes(REFUSAL) && !(await saveShown()), `after Revert the line reads ${js(await alerts())} and Save shows: ${await saveShown()}`);
-  });
-
-  /** An API that holds every request until `release`, then answers each the same way. It stands in for the Worker through `apiBase` until `close`. */
-  async function gatedApi(status: number, body: unknown) {
-    let release = () => {};
-    const gate = new Promise<void>((open) => (release = open));
-    const api = createServer((_request, response) => {
-      gate.then(() => {
-        response.writeHead(status, { "content-type": "application/json" });
-        response.end(js(body));
-      });
-    });
-    await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
-    apiBase = `http://127.0.0.1:${(api.address() as AddressInfo).port}`;
-    return {
-      release,
-      close: () => {
-        apiBase = base;
-        api.close();
-        api.closeAllConnections();
-      },
-    };
-  }
-
-  await test("after a refused Save, a 401 that signs the phone out on the same song takes Couldn't save away with the draft", async () => {
-    const api = await gatedApi(401, { error: "signed-out" });
-    try {
-      await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem("leadSheetsSignedIn", ${js(sam.userId)})`);
-      await tap("Transpose up", CONTROLS);
-      await evaluate(FULL_FOR_VERSIONS);
-      await saveAs("Full");
-      await tap("Cancel", DIALOG);
-      if (!(await alerts()).includes(REFUSAL) || !(await saveShown()) || (await stored("leadSheetsSignedIn")) !== sam.userId) {
-        throw new Failed(`before the answer the line reads ${js(await alerts())}, Save shows: ${await saveShown()}, mark ${await stored("leadSheetsSignedIn")}`);
-      }
-      api.release();
-      await until(`localStorage.getItem("leadSheetsSignedIn") === null`, "the 401 to sign the phone out", 10000);
-      await settle(400);
-      expect(!(await saveShown()) && !(await revertShown()), `signed out, Save shows: ${await saveShown()} and Revert shows: ${await revertShown()}`);
-      expect(!(await alerts()).includes(REFUSAL), `signed out with no draft, the line still reads ${js(await alerts())}`);
-    } finally {
-      api.close();
-    }
-  });
-
-  /**
-   * Signed in under `mark` with one saved version and `seed` already on the phone, transpose up, open Save as, then let
-   * the 401 sign the phone out while the dialog stands. If it still stands, press its Save, and Cancel whatever remains.
-   * Returns what the player ends with.
-   */
-  async function signOutWithSaveAsOpen({ fullPhone = false, mark = sam.userId, seed = "" } = {}) {
-    const dialogOpen = () => evaluate<boolean>(`!!${DIALOG}`);
-    const versions = async () => (JSON.parse((await stored(VERSIONS)) ?? "null") as { versions: { name: string; semitones?: number }[]; selected: number | null } | null)?.versions ?? [];
-    const api = await gatedApi(401, { error: "signed-out" });
-    try {
-      await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem("leadSheetsSignedIn", ${js(mark)}); ${seed}`);
-      await evaluate(`localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [TAUGHT], selected: null }))})`);
-      await load(`#/song/${CHAIN_BREAKER}`);
-      const original = await keyName();
-      await tap("Transpose up", CONTROLS);
-      const raised = await keyName();
-      await tap("Save", HEADER);
-      await tap("Save as…");
-      await until(`!!${DIALOG}?.querySelector("input[aria-label='Version name']")`, "the Save as name field");
-      if ((await stored("leadSheetsSignedIn")) !== mark) throw new Failed(`the account answered before Save as opened (mark ${await stored("leadSheetsSignedIn")})`);
-      api.release();
-      await until(`localStorage.getItem("leadSheetsSignedIn") === null`, "the 401 to sign the phone out", 10000);
-      await settle(400);
-      if (fullPhone) await evaluate(FULL_FOR_VERSIONS);
-      const standing = await dialogOpen();
-      const before = await versions();
-      if (standing) await tap("Save", DIALOG);
-      if (await dialogOpen()) await tap("Cancel", DIALOG);
-      const added = (await versions()).slice(before.length).map((each) => [each.name, each.semitones ?? null]);
-      return { original, raised, standing, before, added, after: await versions(), alerts: await alerts(), save: await saveShown(), revert: await revertShown(), key: await keyName(), draft: await stored(DRAFT) };
-    } finally {
-      api.close();
-    }
-  }
-
-  await test("a 401 that signs the phone out while Save as is open leaves no Couldn't save without Save or Revert when the phone is full", async () => {
-    const end = await signOutWithSaveAsOpen({ fullPhone: true });
-    expect(!(end.alerts.includes(REFUSAL) && !end.save && !end.revert), `signed out with no draft, Save shows: ${end.save}, Revert shows: ${end.revert}, the line reads ${js(end.alerts)}`);
-  });
-
-  await test("a 401 that signs the phone out while Save as is open saves no version other than the one the player opened Save as for", async () => {
-    const end = await signOutWithSaveAsOpen();
-    expect(end.added.length === 0, `the dialog saved ${js(end.added)} after the draft (key ${end.raised}) left with the 401, and the sheet reads ${end.key}`);
-  });
-
-  /** Signed out, makes the given key changes and returns the draft the phone stores for them, and whether Save shows over it. */
-  async function signedOutDraft(...taps: string[]) {
-    await freshPhone();
-    for (const label of taps) await tap(label, CONTROLS);
-    const draft = await stored(DRAFT);
-    if (!draft) throw new Failed("a signed-out change stores no draft");
-    return { draft, key: await keyName(), save: await saveShown(), seed: `localStorage.setItem(${js(DRAFT)}, ${js(draft)})` };
-  }
-  const ended = (end: Awaited<ReturnType<typeof signOutWithSaveAsOpen>>) =>
-    `the dialog stood: ${end.standing}, it wrote ${js(end.added)}, the key reads ${end.key}, Save shows: ${end.save}, the line reads ${js(end.alerts)}`;
-
-  await test("a 401 sign-out with Save as open and no signed-out draft closes the dialog, writes nothing and shows the song's own key", async () => {
-    const end = await signOutWithSaveAsOpen();
-    expect(!end.standing && end.added.length === 0, ended(end));
-    expect(end.key === end.original && !end.save && end.draft === null, `signed out with no draft, ${ended(end)}, stored draft ${js(end.draft)}`);
-  });
-
-  await test("a 401 sign-out with Save as open and a signed-out draft that differs closes the dialog, writes nothing and shows that draft with its Save", async () => {
-    const theirs = await signedOutDraft("Transpose up", "Transpose up");
-    const end = await signOutWithSaveAsOpen({ seed: theirs.seed });
-    expect(!end.standing && end.added.length === 0, ended(end));
-    expect(end.key === theirs.key && end.save && end.draft === theirs.draft, `signed out over the +2 draft, ${ended(end)} (want ${theirs.key})`);
-  });
-
-  await test("a 401 sign-out with Save as open and a signed-out draft equal to the defaults closes the dialog, writes nothing and shows no Save", async () => {
-    const theirs = await signedOutDraft("Transpose up", "Transpose down");
-    if (theirs.save) throw new Failed(`an up-and-down draft shows Save at ${theirs.key}`);
-    const end = await signOutWithSaveAsOpen({ seed: theirs.seed });
-    expect(!end.standing && end.added.length === 0, ended(end));
-    expect(end.key === theirs.key && !end.save && end.draft === theirs.draft, `signed out over the unchanged draft, ${ended(end)} (want ${theirs.key})`);
-  });
-
-  await test("a 401 sign-out with Save as open on a change made before the phone could name its account closes the dialog, writes nothing and keeps the change as the signed-out draft", async () => {
-    const end = await signOutWithSaveAsOpen({ mark: "1" });
-    expect(!end.standing && end.added.length === 0, ended(end));
-    const kept = (JSON.parse(end.draft ?? "null") as { semitones?: number } | null)?.semitones ?? null;
-    expect(end.key === end.raised && end.save && kept === 1, `signed out, the change made before the account answered reads ${end.key} (want ${end.raised}), Save shows: ${end.save}, stored signed-out draft semitones ${kept}`);
-  });
-
-  await test("with a signed-out draft on the same song, a 401 while Save as is open closes the dialog and shows that draft with its own Save", async () => {
-    const dialogOpen = () => evaluate<boolean>(`!!${DIALOG}`);
-    const versions = async () => (JSON.parse((await stored(VERSIONS)) ?? "null") as { versions: { name: string; semitones?: number }[] } | null)?.versions ?? [];
-    await freshPhone();
-    await tap("Transpose up", CONTROLS);
-    await tap("Transpose up", CONTROLS);
-    const signedOutDraft = await stored(DRAFT);
-    const signedOutKey = await keyName();
-    if (!signedOutDraft) throw new Failed("no signed-out draft to seed");
-    const api = await gatedApi(401, { error: "signed-out" });
-    try {
-      await freshPhone(`#/song/${CHAIN_BREAKER}`, `localStorage.setItem("leadSheetsSignedIn", ${js(sam.userId)}); localStorage.setItem(${js(DRAFT)}, ${js(signedOutDraft)})`);
-      await evaluate(`localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [TAUGHT], selected: null }))})`);
-      await load(`#/song/${CHAIN_BREAKER}`);
-      await tap("Transpose up", CONTROLS);
-      const raised = await keyName();
-      const accountDraft = (JSON.parse((await stored(`${DRAFT}.${sam.userId}`)) ?? "null") as { semitones?: number } | null)?.semitones ?? null;
-      if (raised === signedOutKey || accountDraft === null) throw new Failed(`the account's change reads ${raised} with draft semitones ${accountDraft}`);
-      await tap("Save", HEADER);
-      await tap("Save as…");
-      await until(`!!${DIALOG}?.querySelector("input[aria-label='Version name']")`, "the Save as name field");
-      if ((await stored("leadSheetsSignedIn")) !== sam.userId) throw new Failed(`the account answered before Save as opened (mark ${await stored("leadSheetsSignedIn")})`);
-      api.release();
-      await until(`localStorage.getItem("leadSheetsSignedIn") === null`, "the 401 to sign the phone out", 10000);
-      await settle(400);
-      const standing = await dialogOpen();
-      const behind = await keyName();
-      const before = await versions();
-      if (standing) await tap("Save", DIALOG);
-      if (await dialogOpen()) await tap("Cancel", DIALOG);
-      const added = (await versions()).slice(before.length).map((each) => [each.name, each.semitones ?? null]);
-      expect(!standing, `Save as still stands after the 401, opened on ${raised} (account draft semitones ${accountDraft}), and the sheet behind it reads ${behind}`);
-      expect(added.every(([, semitones]) => semitones === accountDraft), `the dialog's Save wrote ${js(added)}, but Save as was opened on ${raised} (semitones ${accountDraft})`);
-      expect((await keyName()) === signedOutKey && (await saveShown()), `signed out, the key reads ${await keyName()} (want the signed-out draft's ${signedOutKey}) and Save shows: ${await saveShown()}`);
-    } finally {
-      api.close();
-    }
   });
 
   await test("a phone signed in by an older build keeps a change made before /api/me answers", async () => {
@@ -934,17 +644,64 @@ try {
       if (moved === original || (await stored("leadSheetsSignedIn")) !== "1") throw new Failed(`the account answered before the change (mark ${await stored("leadSheetsSignedIn")}, key ${moved})`);
       await until(`localStorage.getItem("leadSheetsSignedIn") === ${js(sam.userId)}`, "the account to answer", 10000);
       await settle(400);
-      expect((await keyName()) === moved && (await saveShown()), `once the account answered the key reads ${await keyName()}, not the change ${moved}, and Save shows: ${await saveShown()}`);
+      expect((await keyName()) === moved && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `once the account answered the key reads ${await keyName()}, not the change ${moved}, and the account's draft is stored: ${(await stored(`${DRAFT}.${sam.userId}`)) !== null}`);
       await phoneDrafts();
       const { loadDraft } = needModel();
       expect(loadDraft(sam.userId, REF)?.semitones === 1 && loadDraft(null, REF) === null, `the change is stored as ${js(loadDraft(sam.userId, REF))} for the account and ${js(loadDraft(null, REF))} signed out`);
       await load(`#/song/${CHAIN_BREAKER}`);
       await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer after a reload", 10000);
-      expect((await keyName()) === moved && (await saveShown()), `after a reload the key reads ${await keyName()}, not the change ${moved}`);
+      expect((await keyName()) === moved && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `after a reload the key reads ${await keyName()}, not the change ${moved}`);
     } finally {
       apiBase = base;
       slow.close();
     }
+  });
+
+  await test("a Don't save on a full phone stays dropped after reload when another account has a draft for the song", async () => {
+    await freshPhone(`#/song/${CHAIN_BREAKER}`, signedIn);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
+    const original = await keyName();
+    await tap("Transpose up", CONTROLS);
+    await tap("Transpose up", CONTROLS);
+    const theirs = await keyName();
+    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    if ((await keyName()) !== original || (await stored(DRAFT)) !== null) throw new Failed("signed out, the phone shows the account's draft");
+    await tap("Transpose down", CONTROLS);
+    await evaluate(`Storage.prototype.setItem = function () { throw new DOMException("full", "QuotaExceededError"); }`);
+    await leaveAndAnswer("Don't save");
+    expect(!(await asked()) && (await stored(DRAFT)) === null, `on the full phone Don't save left the question open: ${await asked()}, the draft ${await stored(DRAFT)}`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
+    await go("#/songs");
+    expect(!(await asked()), "after a reload leaving the song asks");
+    await evaluate(signedIn);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer again", 10000);
+    expect((await keyName()) === theirs && (await stored(`${DRAFT}.${sam.userId}`)) !== null, `back in the account the key reads ${await keyName()}, not its draft ${theirs}, and its draft is stored: ${(await stored(`${DRAFT}.${sam.userId}`)) !== null}`);
+  });
+
+  await test("a pick on a full phone asks first, and Don't save drops the stored draft when another account has one for the song", async () => {
+    await freshPhone(`#/song/${CHAIN_BREAKER}`, `${signedIn} localStorage.setItem(${js(VERSIONS)}, ${js(js({ versions: [SUNDAY], selected: null }))})`);
+    await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
+    await tap("Transpose up", CONTROLS);
+    await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    const original = await keyName();
+    await tap("Transpose down", CONTROLS);
+    await evaluate(`(() => {
+      const real = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (String(key).startsWith("leadSheetsSongDraft")) throw new DOMException("full", "QuotaExceededError");
+        return real.call(this, key, value);
+      };
+    })()`);
+    await tap("My version", HEADER);
+    expect((await asked()) && (await chip()) === "Original", `the pick did not ask first: the question is open ${await asked()}, the pill reads ${await chip()}`);
+    await tap("Don't save", QUESTION);
+    expect(!(await asked()) && (await chip()) === "My version" && (await keyName()) === original && (await stored(DRAFT)) === null, `after the pick the pill reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(DRAFT)}`);
+    await load(`#/song/${CHAIN_BREAKER}`);
+    expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
   });
 
   for (const pixels of WIDTHS) {

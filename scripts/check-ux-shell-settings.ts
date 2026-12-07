@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { startApi } from "./api-session.ts";
 import { PASSWORD_PEPPER } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const WIDTH = 390;
 let failures = 0;
 
@@ -49,7 +51,7 @@ async function tap(text: string, scope = "document") {
   await settle();
 }
 const pressed = (group: string, scope = "document") =>
-  evaluate<string[]>(`[...(${scope}?.querySelector(${js(`[role=group][aria-label="${group}"]`)})?.querySelectorAll("button[aria-pressed=true]") ?? [])].map((b) => b.textContent.trim())`);
+  evaluate<string[]>(`[...(${scope}?.querySelector(${js(`:is([role=group],[role=radiogroup])[aria-label="${group}"]`)})?.querySelectorAll("button:is([aria-pressed=true],[aria-checked=true])") ?? [])].map((b) => b.textContent.trim())`);
 const stored = (key: string) => evaluate<string | null>(`localStorage.getItem(${js(key)})`);
 const text = (selector: string) => evaluate<string>(`document.querySelector(${js(selector)})?.textContent?.trim() ?? ""`);
 
@@ -64,6 +66,7 @@ async function freshPhone(hash = "#/songs") {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`localStorage.clear()`);
+  await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
   await load(hash);
 }
 const gear = `document.querySelector(".shell-header [aria-label=Settings]")`;
@@ -167,7 +170,7 @@ try {
     await tap("Stage", `document.querySelector(".settings [role=group][aria-label=Theme]")`);
   });
 
-  await test("Text size in Settings and A− A+ on a song move the same value", async () => {
+  await test("Text size in Settings sets the base the song opens at, and A− A+ on a song leave the base alone", async () => {
     await freshPhone("#/songs");
     await openSettings();
     await tap("Larger text", SETTINGS);
@@ -179,31 +182,32 @@ try {
     expect(songLarger === settingsLarger && songLarger !== "16px", `the song shows ${songLarger} after Settings showed ${settingsLarger}`);
     await tap("Smaller text", `document.querySelector(".shell-header")`);
     await tap("Smaller text", `document.querySelector(".shell-header")`);
-    expect((await stored("leadSheetsTextScale")) === "0", `the song's A− stored ${await stored("leadSheetsTextScale")}`);
+    expect((await stored("leadSheetsTextScale")) === "2", `after the song's A− the base is ${await stored("leadSheetsTextScale")}, not still 2`);
     const songSmaller = await sheetFont();
+    expect(songSmaller === "13.6px", `two A− on the song show ${songSmaller}, not two steps below ${songLarger}`);
     await evaluate(`history.back()`);
     await openSettingsIfNeeded();
-    const settingsSmaller = await evaluate<string>(`getComputedStyle(document.querySelector(".settings [aria-label='Text size sample']")).fontSize`);
-    expect(settingsSmaller === songSmaller, `Settings shows ${settingsSmaller} after the song went to ${songSmaller}`);
-    expect(await evaluate<boolean>(`!!document.querySelector(".settings [aria-label='Smaller text']")?.disabled`), "Settings A− is not off at the smallest size");
+    const settingsAfter = await evaluate<string>(`getComputedStyle(document.querySelector(".settings [aria-label='Text size sample']")).fontSize`);
+    expect(settingsAfter === settingsLarger, `Settings shows ${settingsAfter} after the song went to ${songSmaller}, not the base ${settingsLarger}`);
+    expect(await evaluate<boolean>(`document.querySelector(".settings [aria-label='Smaller text']")?.disabled === false`), "Settings A− is off though the base is not the smallest size");
   });
 
   await test("Chords default applies to a song never switched and not to one that was", async () => {
     await freshPhone("#/song/2");
-    await tap("Notes", `document.querySelector("[role=group][aria-label='Notes or Nashville']")`);
+    await tap("Chords", `document.querySelector("[role=radiogroup][aria-label='Chord view']")`);
     await evaluate(`location.hash = "#/songs"`);
     await openSettings();
     await tap("Nashville", `document.querySelector(".settings [role=group][aria-label=Chords]")`);
     expect((await pressed("Chords", SETTINGS)).join() === "Nashville", `the Chords default shows ${await pressed("Chords", SETTINGS)}`);
     await evaluate(`location.hash = "#/song/10"`);
     await until(`!!document.querySelector("article.sheet")`, "song 10");
-    expect((await pressed("Notes or Nashville")).join() === "Nashville", `a song never switched opens in ${await pressed("Notes or Nashville")}`);
+    expect((await pressed("Chord view")).join() === "Nashville", `a song never switched opens in ${await pressed("Chord view")}`);
     expect((await stored("leadSheetsNotation.10")) === null, "opening a song wrote its notation");
     await evaluate(`location.hash = "#/song/2"`);
     await settle(400);
-    expect((await pressed("Notes or Nashville")).join() === "Notes", `a song switched to Notes opens in ${await pressed("Notes or Nashville")}`);
+    expect((await pressed("Chord view")).join() === "Chords", `a song switched to Chords opens in ${await pressed("Chord view")}`);
     await load("#/song/10");
-    expect((await pressed("Notes or Nashville")).join() === "Nashville", "the Chords default did not survive a reload");
+    expect((await pressed("Chord view")).join() === "Nashville", "the Chords default did not survive a reload");
   });
 
   await test("Transpose default −1 opens a song one semitone down, and the readout tap returns to the default", async () => {
@@ -379,8 +383,21 @@ async function openSettingsIfNeeded() {
   if (!(await evaluate<boolean>(`!!${SETTINGS}`))) await openSettings();
 }
 
+const codecBundle = await build({
+  entryPoints: [join(fileURLToPath(new URL("..", import.meta.url)), "src/chordpro.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "neutral",
+  logLevel: "silent",
+});
+const { chordProToSong } = (await import(
+  `data:text/javascript;base64,${Buffer.from(codecBundle.outputFiles[0].text).toString("base64")}`
+)) as { chordProToSong(text: string): { keyLabel: string } };
+
 async function liveKeyWritten() {
-  return evaluate<string>(`(() => { const l = JSON.parse(localStorage.getItem("leadSheetsLibrary")); const set = l.setlists.find((s) => s.id === 1); return l.songs.find((s) => s.id === set.songIds[0]).keyLabel; })()`);
+  const song = await evaluate<Record<string, unknown>>(`(() => { const l = JSON.parse(localStorage.getItem("leadSheetsLibraryV2")); const set = l.setlists.find((s) => s.id === 1); return l.songs.find((s) => s.id === set.songIds[0]); })()`);
+  return typeof song?.chordpro === "string" ? chordProToSong(song.chordpro).keyLabel : String(song?.keyLabel ?? "");
 }
 
 if (failures) {

@@ -4,39 +4,37 @@ import { useBattery } from "./battery";
 import { usePlayingLearned } from "./cues";
 import { onPlayhead, useLookAhead } from "./hooks";
 import { BeatDot, type MetronomeState } from "./metronome-view";
-import {
-  displayBassNote,
-  displayChordCell,
-  displayChordLine,
-  displayKeyLabel,
-  displayPlace,
-  namesChords,
-  nashvilleNumber,
-  originalKey,
-  type Notation,
-} from "./music";
+import { displayChordLine, displayKeyLabel, namesChords, type Notation } from "./music";
+import type { SheetEdit } from "./quick-edit-model";
+import { ChordEditOverlays, ChordHits, LyricEditor, QuickEditHint, useQuickEdit, type ChordEditController } from "./quick-edit";
+import { isChord } from "./song-text";
+import { useReadingRow } from "./reading-row";
 import { evenPlan } from "./scroll-timing";
+import { OriginalKeyHint, SongInfo } from "./song-info";
 import { hasTiming } from "./song-version";
 import { tempoText } from "./storage";
 import type { ChartLine, Song } from "./types";
 
+/** A song's sheet: title, the Key / Time / Tempo line, the Song info row (with the band's `notes` inside it), the chart. */
 export function LeadSheet({
   song,
   scale,
   semitones,
   notation,
   metronome,
+  notes,
+  edit,
 }: {
   song: Song;
   scale: number;
   semitones: number;
   notation: Notation;
   metronome: MetronomeState;
+  notes?: ReactNode;
+  edit?: SheetEdit;
 }) {
-  const notes = [song.keyNote, song.tempoNote].filter((note) => note.trim().length > 0);
-  const atAGlance = song.atAGlance ? displayChordLine(song.atAGlance, song, semitones, notation) : "";
-  const inOriginalKey = <OriginalKeyHint song={song} semitones={semitones} />;
   const battery = useBattery();
+  useReadingRow(scale);
 
   return (
     <article className="sheet" style={{ fontSize: `calc(16px * ${scale})` }}>
@@ -47,47 +45,13 @@ export function LeadSheet({
         <span className="sheet-artist"> — {song.artist}</span>
       </h1>
 
-      {song.sourceNote ? <p className="source">{song.sourceNote}</p> : null}
-
       <p className="meta">
         Key: {displayKeyLabel(song, semitones)} • Time: {song.timeSignature} • Tempo: {tempoText(song.tempo)}
       </p>
 
-      {song.feel ? <p className="feel">Feel: {song.feel}</p> : null}
+      <SongInfo key={`info/${song.ref}`} song={song} semitones={semitones} notation={notation} notes={notes} />
 
-      <h2 className="sheet-label">Your bass notes</h2>
-      <BassTable song={song} semitones={semitones} notation={notation} />
-
-      {song.howToPlay ? (
-        <>
-          <h2 className="sheet-label">How to play{inOriginalKey}</h2>
-          <p className="prose">{song.howToPlay}</p>
-        </>
-      ) : null}
-
-      <Chart key={song.ref} song={song} scale={scale} semitones={semitones} notation={notation} />
-
-      {song.atAGlance ? (
-        <>
-          <h2 className="sheet-label">At a glance</h2>
-          <p className="prose">{atAGlance}</p>
-        </>
-      ) : null}
-
-      {song.practiceTip ? (
-        <>
-          <h2 className="sheet-label">Practice tip{inOriginalKey}</h2>
-          <p className="prose">{song.practiceTip}</p>
-        </>
-      ) : null}
-
-      {notes.length > 0 ? (
-        <>
-          <h2 className="sheet-label">Key &amp; tempo notes</h2>
-          {song.keyNote.trim() ? <p className="prose note-line">{song.keyNote}</p> : null}
-          {song.tempoNote.trim() ? <p className="prose note-line">{song.tempoNote}</p> : null}
-        </>
-      ) : null}
+      <Chart key={song.ref} song={song} scale={scale} semitones={semitones} notation={notation} edit={edit} />
     </article>
   );
 }
@@ -108,67 +72,22 @@ function BandLine() {
   return look ? <div className="band-line" style={{ top: look.bandAt }} aria-hidden="true" /> : null;
 }
 
-function OriginalKeyHint({ song, semitones }: { song: Song; semitones: number }) {
-  const original = originalKey(song, semitones);
-  return original ? <span className="hint"> · original key ({original})</span> : null;
-}
-
-function BassTable({
-  song,
-  semitones,
-  notation,
-}: {
-  song: Song;
-  semitones: number;
-  notation: Notation;
-}) {
-  return (
-    <table className="bass">
-      <thead>
-        <tr>
-          <th scope="col">Chord</th>
-          <th scope="col">Nashville</th>
-          <th scope="col">
-            Bass
-            <br />
-            note
-          </th>
-          <th scope="col">Easiest place to play it</th>
-        </tr>
-      </thead>
-      <tbody>
-        {song.bassNotes.map((note, index) => {
-          const number = nashvilleNumber(note, song);
-          return (
-            <tr key={`${note.chord}-${index}`}>
-              <td className="strong">{displayChordCell(note, song, semitones, notation)}</td>
-              <td>
-                {number}
-                {number === note.nashville ? null : <span className="hint"> ({note.nashville})</span>}
-              </td>
-              <td className="strong">{displayBassNote(note.bassNote, song, semitones, notation)}</td>
-              <td>{displayPlace(note, song, semitones)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
 function Chart({
   song,
   scale,
   semitones,
   notation,
+  edit,
 }: {
   song: Song;
   scale: number;
   semitones: number;
   notation: Notation;
+  edit?: SheetEdit;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
+  const quick = useQuickEdit(ref, song, semitones, notation, edit);
 
   useLayoutEffect(() => {
     const element = ref.current;
@@ -179,6 +98,21 @@ function Chart({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  const [, refit] = useState(0);
+
+  useLayoutEffect(() => {
+    const size = chartFont(scale);
+    const used = charAdvance(size);
+    let left = FONT_SETTLE_FRAMES;
+    let frame = 0;
+    const look = () => {
+      if (charAdvance(size) !== used) refit((count) => count + 1);
+      else if ((left -= 1) > 0) frame = requestAnimationFrame(look);
+    };
+    frame = requestAnimationFrame(look);
+    return () => cancelAnimationFrame(frame);
+  }, [scale]);
 
   const playing = usePlayingLearned();
   const columns = chartColumns(width, chartFont(scale), charAdvance);
@@ -200,7 +134,7 @@ function Chart({
   }, [notation]);
 
   return (
-    <div className="chart" id="chord-section" ref={ref}>
+    <div className={edit ? "chart is-editable" : "chart"} id="chord-section" ref={ref} onDoubleClick={quick.onDoubleClick}>
       <BandLine />
       {notation === "chords" && !evenPlan(song) && !hasTiming(song.ref) ? (
         <p className="chart-note">This song has no tempo and length yet, so the chords don't fill as it plays.</p>
@@ -212,20 +146,48 @@ function Chart({
         return (
           <section key={`${section.heading}-${index}`} className="chart-section">
             <h3 className="chart-heading">{section.heading}</h3>
-            {rows.map((line, lineIndex) => (
-              <ChartRow
-                key={lineIndex}
-                line={line}
-                columns={columns}
-                fontFor={fontFor}
-                song={song}
-                semitones={semitones}
-                notation={notation}
-              />
-            ))}
+            {rows.map((line, rowIndex) => {
+              const lineIndex = heard ? rowIndex - 1 : rowIndex;
+              const isEditing = quick.active?.section === index && quick.active?.line === lineIndex && lineIndex >= 0;
+              return (
+                <ChartRow
+                  key={rowIndex}
+                  line={line}
+                  columns={columns}
+                  fontFor={fontFor}
+                  song={song}
+                  scale={scale}
+                  semitones={semitones}
+                  notation={notation}
+                  editTarget={edit && lineIndex >= 0 && line.lyrics !== undefined ? { section: index, line: lineIndex } : undefined}
+                  chordTarget={edit && lineIndex >= 0 ? { section: index, line: lineIndex } : undefined}
+                  chordEdit={quick.chordEdit}
+                  editing={
+                    isEditing && quick.active
+                      ? {
+                          caret: quick.active.caret,
+                          inset: quick.inset,
+                          onCommit: (nextLyrics) => quick.commit(index, lineIndex, nextLyrics),
+                          onCancel: quick.cancel,
+                        }
+                      : undefined
+                  }
+                />
+              );
+            })}
           </section>
         );
       })}
+      {quick.active ? <div style={{ height: `${quick.inset + 120}px` }} aria-hidden="true" /> : null}
+      {quick.hint ? <QuickEditHint /> : null}
+      <ChordEditOverlays
+        song={song}
+        semitones={semitones}
+        lifted={quick.lifted}
+        picker={quick.picker}
+        onPick={quick.pickChord}
+        onClose={quick.closePicker}
+      />
     </div>
   );
 }
@@ -285,31 +247,105 @@ function ChartRow({
   columns,
   fontFor,
   song,
+  scale,
   semitones,
   notation,
+  editTarget,
+  chordTarget,
+  chordEdit,
+  editing,
 }: {
   line: ChartLine;
   columns: number;
   fontFor: (piece: ChartPiece) => string;
   song: Song;
+  scale: number;
   semitones: number;
   notation: Notation;
+  editTarget?: { section: number; line: number };
+  chordTarget?: { section: number; line: number };
+  chordEdit?: ChordEditController;
+  editing?: { caret: number; inset: number; onCommit: (nextLyrics: string) => void; onCancel: () => void };
 }) {
   const chordsOnly = notation === "chords";
+  const chordEditable = Boolean(chordTarget && chordEdit && notation === "notes");
+  const chordHint = Boolean(chordTarget && chordEdit && notation !== "notes");
   const chordText = (text: string, width: number) => (chordsOnly ? <TimedChords text={text} width={width} /> : text);
+  const targetAttrs = (from = 0) =>
+    editTarget ? { "data-edit-section": editTarget.section, "data-edit-line": editTarget.line, "data-edit-from": from } : {};
+
+  const pieceTokens = (pieces: ChartPiece[], origRow: string, pattern: RegExp) => {
+    const orig = [...origRow.matchAll(pattern)].map((m) => m[0]);
+    let cursor = 0;
+    return pieces.map((piece) => {
+      const list: { token: number; shown: string; localAt: number }[] = [];
+      for (const m of piece.chords.matchAll(pattern)) {
+        const token = cursor;
+        cursor += 1;
+        if (isChord(orig[token] ?? "")) list.push({ token, shown: m[0], localAt: m.index });
+      }
+      return list;
+    });
+  };
+
+  const chordPieces =
+    !editing && line.chords !== undefined
+      ? wrapAligned(displayChordLine(line.chords, song, semitones, notation), line.lyrics, columns)
+      : null;
+  const chordPieceHits =
+    chordEditable && chordPieces && line.chords !== undefined ? pieceTokens(chordPieces, line.chords, /\S+/g) : null;
+
+  const barPieces =
+    line.bars !== undefined ? wrapAligned(displayChordLine(line.bars, song, semitones, notation), undefined, columns) : null;
+  const barPieceHits =
+    chordEditable && barPieces && line.bars !== undefined ? pieceTokens(barPieces, line.bars, /[^\s|]+/g) : null;
+
   return (
     <>
-      {line.chords !== undefined ? (
-        wrapAligned(displayChordLine(line.chords, song, semitones, notation), line.lyrics, columns).map((piece, index) => {
+      {editing ? (
+        <LyricEditor
+          line={line}
+          caret={editing.caret}
+          song={song}
+          scale={scale}
+          semitones={semitones}
+          notation={notation}
+          inset={editing.inset}
+          onCommit={editing.onCommit}
+          onCancel={editing.onCancel}
+        />
+      ) : chordPieces ? (
+        chordPieces.map((piece, index) => {
           if (chordsOnly && !piece.chords.trim()) return null;
           const mono = { fontSize: fontFor(piece) };
+          const hits = chordPieceHits?.[index];
           return (
-            <div className="pair" key={index}>
-              <div className="chords" style={mono}>
+            <div
+              className="pair"
+              key={index}
+              data-chord-row={chordEditable && chordTarget ? `${chordTarget.section}:${chordTarget.line}` : undefined}
+              data-edit-from={chordEditable ? piece.from : undefined}
+              {...(chordsOnly ? targetAttrs(piece.from) : {})}
+            >
+              <div
+                className={chordEditable ? "chords is-chord-editable" : "chords"}
+                style={mono}
+                data-chord-hint={chordHint ? "true" : undefined}
+              >
                 {chordText(piece.chords, Math.max(piece.chords.length, piece.lyrics?.length ?? 0))}
+                {hits && chordTarget && chordEdit ? (
+                  <ChordHits
+                    section={chordTarget.section}
+                    line={chordTarget.line}
+                    kind="chords"
+                    tokens={hits}
+                    pieceFrom={piece.from}
+                    chordEdit={chordEdit}
+                  />
+                ) : null}
               </div>
               {piece.lyrics !== undefined && !chordsOnly ? (
-                <div className="lyrics" style={mono}>
+                <div className="lyrics" style={mono} {...targetAttrs(piece.from)}>
                   {piece.lyrics}
                 </div>
               ) : null}
@@ -317,14 +353,34 @@ function ChartRow({
           );
         })
       ) : line.lyrics !== undefined && !chordsOnly ? (
-        <p className="lyric-only">{line.lyrics}</p>
+        <p className="lyric-only" {...targetAttrs(0)}>
+          {line.lyrics}
+        </p>
       ) : null}
-      {line.bars !== undefined
-        ? wrapAligned(displayChordLine(line.bars, song, semitones, notation), undefined, columns).map((piece, index) => (
-            <div className="bars" style={{ fontSize: fontFor(piece) }} key={index}>
-              {chordText(piece.chords, piece.chords.length)}
-            </div>
-          ))
+      {barPieces
+        ? barPieces.map((piece, index) => {
+            const hits = barPieceHits?.[index];
+            return (
+              <div
+                className={chordEditable ? "bars is-chord-editable" : "bars"}
+                style={{ fontSize: fontFor(piece) }}
+                key={index}
+                data-chord-hint={chordHint ? "true" : undefined}
+              >
+                {chordText(piece.chords, piece.chords.length)}
+                {hits && chordTarget && chordEdit ? (
+                  <ChordHits
+                    section={chordTarget.section}
+                    line={chordTarget.line}
+                    kind="bars"
+                    tokens={hits}
+                    pieceFrom={piece.from}
+                    chordEdit={chordEdit}
+                  />
+                ) : null}
+              </div>
+            );
+          })
         : null}
       {line.note !== undefined ? (
         <p className="chart-note">
@@ -335,6 +391,13 @@ function ChartRow({
     </>
   );
 }
+
+/**
+ * A canvas can measure the chart font with a stand-in for a moment after the page loads, before the system font is
+ * ready to it, while the rows already draw in the real font. For this many frames after mount the chart re-reads the
+ * advance and fits again once if it changed, since its width, and so its fit, would otherwise never be redone.
+ */
+const FONT_SETTLE_FRAMES = 60;
 
 let measureCanvas: CanvasRenderingContext2D | null | undefined;
 

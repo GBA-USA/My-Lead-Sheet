@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
 
@@ -28,7 +28,7 @@ const entry = `
     renderToStaticMarkup(createElement(OverflowMenu, { label: "More", open: true, onToggle: noop, onClose: noop }));
 `;
 const result = await build({
-  stdin: { contents: entry, resolveDir: new URL("..", import.meta.url).pathname, loader: "tsx" },
+  stdin: { contents: entry, resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "tsx" },
   bundle: true,
   write: false,
   format: "esm",
@@ -59,9 +59,9 @@ function render(hash: string): string {
 }
 
 render("#/songs");
-const stored = JSON.parse(store.get("leadSheetsLibrary")!);
+const stored = JSON.parse(store.get("leadSheetsLibraryV2")!);
 stored.setlists.push({ id: 77, name: "Empty night", songIds: [] });
-store.set("leadSheetsLibrary", JSON.stringify(stored));
+store.set("leadSheetsLibraryV2", JSON.stringify(stored));
 const count = (html: string, pattern: RegExp) => html.match(new RegExp(pattern, "g"))?.length ?? 0;
 const attrs = (html: string, tag: RegExp) => [...html.matchAll(tag)].map((match) => match[0]);
 const attr = (element: string, name: string) => element.match(new RegExp(`${name}="([^"]*)"`))?.[1];
@@ -73,7 +73,7 @@ for (const hash of routes) {
   const html = render(hash);
   check(count(html, /<h1[ >]/) === 1, `${hash} has exactly one h1 (found ${count(html, /<h1[ >]/)})`);
   const tabs = attrs(html, /<a [^>]*role="tab"[^>]*>/g);
-  if (hash.startsWith("#/live") || hash.startsWith("#/gig") || hash.startsWith("#/settings") || hash.startsWith("#/messages")) {
+  if (hash.startsWith("#/live") || hash.startsWith("#/gig") || hash.startsWith("#/messages")) {
     check(tabs.length === 0, `${hash} shows no tabs`);
     continue;
   }

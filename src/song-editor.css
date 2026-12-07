@@ -169,6 +169,17 @@
   min-width: 0;
 }
 
+/* The song page's kept-edit note (song-editor.tsx `KeptNote`) sits on the bottom edge. While Scroll is on it sits
+   above Scroll speed (styles.css `.scroll-speed`: a 64 px pill, 12 px off the bottom), so a tap meant for Scroll
+   slower, the readout or Scroll faster never lands on Discard changes. */
+.kept-note {
+  bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+.app:has(.scroll-speed) .kept-note {
+  bottom: calc(12px + 64px + 8px + env(safe-area-inset-bottom));
+}
+
 .song-editor-paste-actions {
   display: flex;
   flex-wrap: wrap;
@@ -182,13 +193,14 @@
 .song-editor-paste-actions button {
   min-height: 44px;
   max-width: 100%;
-  padding: 0 16px;
+  padding: 6px 16px;
   border: var(--control-border);
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
   font-weight: 700;
   font-size: 15px;
+  font-variant-numeric: tabular-nums;
   white-space: normal;
 }
 
@@ -248,6 +260,22 @@
 
 .song-data-actions .is-danger {
   color: var(--danger);
+}
+
+.song-editor .song-data-actions {
+  flex-wrap: wrap;
+}
+
+.song-editor .song-data-actions button {
+  min-height: 44px;
+  height: auto;
+  max-width: 100%;
+  padding: 8px 16px;
+  white-space: normal;
+}
+
+.song-editor.is-short .song-editor-preview {
+  margin-top: 0;
 }
 
 .song-list-add {

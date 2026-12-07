@@ -95,7 +95,8 @@ function valueAt<T>(steps: Timeline<T>, t: BandMs): T {
   for (const step of steps) if (step.at <= t) value = step.value;
   return value;
 }
-const latest = <T>(steps: Timeline<T>): T => steps[steps.length - 1].value;
+/** A timeline's last step: the value a change already on its way will land on. */
+export const latest = <T>(steps: Timeline<T>): T => steps[steps.length - 1].value;
 const still = <T>(value: T, at: BandMs): Timeline<T> => [{ at, value }];
 
 /** Keeps the step shown at `now` and everything after it; older steps are history. */
@@ -336,9 +337,14 @@ export function reduce(state: GigState, op: Op, ctx: { by: UserId; now: BandMs; 
 
 export type Received = "applied" | "duplicate" | "old" | "old-epoch" | "lost-tie" | "other-gig";
 
-const LOSES: Received[] = ["old-epoch", "lost-tie", "lost-tie", "old"];
+const LOSES: Received[] = ["old-epoch", "lost-tie", "lost-tie", "old", "old"];
 
-/** Ordered by (higher epoch, earlier claim, lower leader id, higher rev), so a take-over wins even when the cut-off old leader counted more revs. */
+const endedRank = (s: GigState) => (s.status === "ended" ? 1 : 0);
+
+/**
+ * Ordered by (higher epoch, earlier claim, lower leader id, ended, higher rev), so a take-over wins even when the cut-off
+ * old leader counted more revs, and the room's ended copy ends a phone that holds a tap the room never took.
+ */
 export function receive(local: GigState | null, incoming: GigState): { state: GigState; result: Received } {
   if (!local) return { state: incoming, result: "applied" };
   if (incoming.gigId !== local.gigId) return { state: local, result: "other-gig" };
@@ -346,6 +352,7 @@ export function receive(local: GigState | null, incoming: GigState): { state: Gi
     incoming.epoch - local.epoch,
     CLAIM_ORDER[local.claim] - CLAIM_ORDER[incoming.claim],
     incoming.leader < local.leader ? 1 : incoming.leader > local.leader ? -1 : 0,
+    endedRank(incoming) - endedRank(local),
     incoming.rev - local.rev,
   ];
   const first = gaps.findIndex((gap) => gap !== 0);

@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const WORKFLOW = ".github/workflows/deep-verify.yml";
 const SPLITTER = "scripts/ci-shard.mjs";
-const PAGES_SHA256 = "96f37f60ba6105fddd3513bc0443e296fb00db8dcd5022810e1fc8c9b2f8be99";
-const SHARDS = 4;
+const PAGES_SHA256 = "1bb8e78763891e1bee7d148ba3d6209f6b45527db64383e9cbe851e21f63f186"; // 2026-12-03: pages.yml checkout fetch-depth 0 (check:storage needs history)
+const SHARDS = 7; // 2026-12-03 audit: 4 -> 7 shards (cap hits)
 
 type Yaml = string | number | boolean | null | Yaml[] | { [key: string]: Yaml };
 type Map = { [key: string]: Yaml };
@@ -168,7 +168,7 @@ function merge(summaries: Record<number, string[][]>): { status: number; rows: s
   }
 }
 
-check("1 deep workflow shards the check suite 4 ways", () => {
+check("1 deep workflow shards the check suite 7 ways", () => {
   const p: string[] = [];
   const all = jobs();
   for (const name of ["guard", "build", "shard", "report"]) if (!all[name]) p.push(`no ${name} job`);
@@ -190,7 +190,7 @@ check("1 deep workflow shards the check suite 4 ways", () => {
   if (!steps(report).some((s) => new RegExp(`${SPLITTER.replace(".", "\\.")} merge\\b`).test(text(s.run)))) p.push(`report does not run ${SPLITTER} merge`);
   for (const [name, j] of Object.entries(all)) {
     const t = asMap(j)["timeout-minutes"];
-    const cap = name === "shard" ? 25 : 10;
+    const cap = name === "shard" ? 35 : 10;
     if (typeof t !== "number" || t <= 0 || t > cap) p.push(`job ${name} timeout-minutes is ${text(t) || "missing"} (want 1-${cap})`);
     const st = steps(asMap(j));
     if (st.some((s) => /\bnpm (ci|install|run)\b/.test(text(s.run)))) {
@@ -225,9 +225,9 @@ check("1 deep workflow shards the check suite 4 ways", () => {
   const rowsFor = (s: { names: string }, code = "0") => [["build", "0", "5s", "1"], ...s.names.split(/\s+/).filter(Boolean).map((n) => [n, code, "1s", "1"])];
   const green = merge(Object.fromEntries(a.shards.map((s) => [s.shard, rowsFor(s)])));
   const expected = names.filter((n) => !(n in a.boxOnly));
-  if (green.status !== 0) p.push(`merge of four green shards exited ${green.status}: ${green.out.trim().slice(0, 200)}`);
+  if (green.status !== 0) p.push(`merge of all-green shards exited ${green.status}: ${green.out.trim().slice(0, 200)}`);
   const greenChecks = green.rows.filter((r) => r[0].startsWith("check:"));
-  if (greenChecks.length !== expected.length || !greenChecks.every((r) => r[1] === "0" && /^[1-4]$/.test(r[4] ?? ""))) p.push("merged summary does not hold every check once with code 0 and its shard number");
+  if (greenChecks.length !== expected.length || !greenChecks.every((r) => r[1] === "0" && new RegExp(`^[1-${SHARDS}]$`).test(r[4] ?? ""))) p.push("merged summary does not hold every check once with code 0 and its shard number");
   const victim = a.shards[1].names.split(/\s+/)[0];
   const red = merge(Object.fromEntries(a.shards.map((s) => [s.shard, rowsFor(s).map((r) => (r[0] === victim ? [victim, "1", "9s", "2"] : r))])));
   if (red.status === 0) p.push(`merge passed with ${victim} failing`);
@@ -334,6 +334,57 @@ check("5 pages.yml is unchanged", () => {
   if (!name || name === text(asMap(parseYaml(pages)).name)) p.push("deep-verify.yml has no name of its own");
   if (/pages:\s*write|deploy-pages|upload-pages-artifact|wrangler\s+deploy|--remote/.test(workflowText)) p.push("deep-verify.yml deploys or writes Pages");
   return p;
+});
+
+check("6 the build job runs the watch-only lint report once and it can never fail the run", () => {
+  const p: string[] = [];
+  const all = jobs(), build = job("build");
+  const lintSteps = Object.entries(all).flatMap(([name, j]) => steps(asMap(j)).filter((s) => /\blint:report\b/.test(text(s.run))).map((s) => ({ name, s })));
+  if (lintSteps.length !== 1 || lintSteps[0].name !== "build") return [`lint:report runs in ${lintSteps.map((l) => l.name).join(", ") || "no job"}, want exactly once, in build`];
+  const step = lintSteps[0].s;
+  if (step["continue-on-error"] !== true) p.push("the lint step is not continue-on-error: true");
+  if (!/^vars\.LINT_WATCH\s*!=\s*'off'$/.test(text(step.if).trim())) p.push(`the lint step's if is "${text(step.if)}", want vars.LINT_WATCH != 'off' (the off switch)`);
+  const t = step["timeout-minutes"];
+  if (typeof t !== "number" || t <= 0 || t > 5) p.push(`the lint step timeout-minutes is ${text(t) || "missing"} (want 1-5)`);
+  if (!/\$GITHUB_STEP_SUMMARY/.test(text(step.run))) p.push("the lint step does not append to $GITHUB_STEP_SUMMARY");
+  const order = steps(build).map((s) => text(s.run));
+  const at = (re: RegExp) => order.findIndex((r) => re.test(r));
+  if (!(at(/npm ci/) < at(/npm run build/) && at(/npm run build/) < at(/lint:report/))) p.push("the lint step does not come after npm ci and npm run build");
+  const checkout = steps(build).find((s) => text(s.uses).startsWith("actions/checkout@"));
+  if (asMap(checkout?.with)["fetch-depth"] !== 0) p.push("the build checkout is not fetch-depth: 0, so the lint report has no merge base");
+  const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
+  if (!/^node scripts\/lint-report\.mjs$/.test(scripts["lint:report"] ?? "")) p.push(`package.json lint:report is "${scripts["lint:report"] ?? ""}", want node scripts/lint-report.mjs`);
+  if (checkNames().some((n) => /lint-report|lint:report/.test(scripts[n]))) p.push("a check:* script runs the lint report, so a shard would run it again");
+
+  // Run the step's script with a stand-in npm: the summary line must land in the step summary.
+  const dir = mkdtempSync(join(tmpdir(), "check-ci-deep-lint-"));
+  try {
+    const line = "lint: 3 errors, 1 warnings; format: 2 files differ";
+    writeFileSync(join(dir, "npm"), `#!/bin/sh\nmkdir -p "$VERIFY_LOG_DIR" && echo full > "$VERIFY_LOG_DIR/lint.log"\necho "${line}"\n`, { mode: 0o755 });
+    const summary = join(dir, "summary.md");
+    writeFileSync(summary, "");
+    const env = asMap(step.env);
+    execFileSync("bash", ["-e", "-o", "pipefail", "-c", text(step.run)], {
+      cwd: dir,
+      env: { ...process.env, PATH: `${dir}${process.platform === "win32" ? ";" : ":"}${process.env.PATH}`, GITHUB_STEP_SUMMARY: summary, VERIFY_LOG_DIR: text(env.VERIFY_LOG_DIR) || "lint-logs" },
+      stdio: "pipe",
+    });
+    const got = readFileSync(summary, "utf8");
+    if (!got.split(/\r?\n/).includes(line)) p.push(`the step summary holds "${got.trim().slice(0, 120)}", want the lint line`);
+  } catch (error) {
+    p.push(`the lint step's script failed with a stand-in npm: ${(error as Error).message.split("\n")[0]}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  return p;
+});
+
+check("7 on push the lint step diffs against the pushed range (github.event.before), not the branch it is already on", () => {
+  const step = steps(job("build")).find((s) => /\blint:report\b/.test(text(s.run)));
+  if (!step) return ["no lint:report step in build"];
+  const lintBase = text(asMap(step.env).LINT_BASE).replace(/\s+/g, " ").trim();
+  const want = "${{ github.event_name == 'push' && github.event.before || '' }}";
+  return lintBase === want ? [] : [`the lint step's env LINT_BASE is "${lintBase}", want ${want}`];
 });
 
 if (failures > 0) {

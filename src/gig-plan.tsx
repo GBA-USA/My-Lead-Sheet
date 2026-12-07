@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type FormEvent } from "react";
 import { plural, titleOf } from "./band-library";
-import type { BandLibrary } from "./band-library-model";
+import { bandSongRef, type BandLibrary } from "./band-library-model";
 import { bandSong } from "./band-setlist-view";
 import type { BandView } from "./bands-model";
 import type { GigPack, GigPackSong } from "./gig-pack";
@@ -31,7 +31,8 @@ import { toBase64Url } from "./password";
 import { bandPlanHref } from "./route";
 import { CHOICE_WORDS, type RouteChoice } from "./routes";
 import { LeadSheet } from "./sheet";
-import { TEXT_SCALES, loadTextScaleIndex, readRaw, removeRaw, writeRaw } from "./storage";
+import { useSongScale } from "./song-text-size";
+import { readRaw, removeRaw, writeRaw } from "./storage";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -405,7 +406,7 @@ export function PastGigCard({ view, band, onPlanAgain }: { view: GigView; band: 
 /** A band song read from this phone, opened from a search result, so it shows with no signal. The gig routes render through `src/App.tsx` instead. */
 export function GigSong({ bandId, item, onBack }: { bandId: string; item: GigPackSong; onBack: () => void }) {
   const metronome = useMetronome(null, item.song.tempo);
-  const [scale] = useState(() => TEXT_SCALES[loadTextScaleIndex()]);
+  const scale = useSongScale(bandSongRef(bandId, item.songId));
   return (
     <>
       <button type="button" className="account-link" onClick={onBack}>

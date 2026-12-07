@@ -2,34 +2,38 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER } from "./app-page.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { iconState, openMetronomeSheet, setMetronome } from "./metronome-page.ts";
 
 /**
  * U3b, the Metronome sheet and the battery dot (UX-PLAN U3b, SCREEN-MAP 3 and 5, Terry t161u to t163u). One case per
  * pass condition, named by it. The cases fix this contract.
  *
- * The Metronome pill `.controls .metronome-pill` reads "Metronome" while the metronome is off and "<bpm> bpm" while it
- * plays, and opens a bottom sheet `[role=dialog]` titled "Metronome" (✕ `[aria-label=Close]`, Escape, or a tap on the
- * backdrop closes it). The sheet holds the On/Off pad `.metro-pad` (`aria-pressed`), "Slower metronome" and "Faster
- * metronome", the bpm field "Metronome speed in bpm", and the groups `[role=group][aria-label=Sound]` and
- * `[aria-label=Dot]` with On and Off. Settings has the same two groups under `.settings`. The paper card has no
- * metronome block.
+ * The metronome icon `.controls .metronome-pill` holds no word while the metronome is off and "<bpm> bpm" while it
+ * plays. A tap steps it off, sound only, beat dot only, sound and beat dot (`data-state` off, sound, dot, both). A hold
+ * opens a bottom sheet `[role=dialog]` titled "Metronome" (✕ `[aria-label=Close]`, Escape, or a tap on the backdrop
+ * closes it). The sheet holds "Slower metronome" and "Faster metronome" and the bpm field "Metronome speed in bpm".
+ * Sound and Dot are the Metronome sound and Beat dot switches under `.settings`, and the sheet repeats neither. The
+ * paper card has no metronome block.
  *
  * While the metronome plays, the card `article.sheet` holds the tappable pill `.beat-pill` around the beat dot. Its
- * `aria-label` starts with the state: "Sound and dot", "Sound only", "Dot only" or "No sound or dot". With Dot on the
+ * `aria-label` starts with the state: "Metronome: sound and beat dot", "Metronome: sound only" or "Metronome: beat dot
+ * only". A tap on it steps as the icon does, and off takes it away. With Dot on the
  * pill holds `.beat-dot` (`data-beat` on/off with the beat); with Dot off there is no `.beat-dot`. The dot is the
  * `--battery-ok` color at 21 to 100%, `--battery-low` at 20% or less, and its normal red where `navigator.getBattery`
  * is missing. At low battery in cb-rg, cb-by and contrast a glyph shows beside the dot inside the pill.
  *
- * Sound and Dot are `sound` and `indicator` in `leadSheetsMetronome`, this phone's own settings.
+ * Sound and Dot are `sound` and `indicator` in `leadSheetsMetronome`, this phone's own settings. A tap on the icon or
+ * the pill on a song stores neither.
  */
 
-const root = new URL("..", import.meta.url).pathname;
-execFileSync(join(root, "node_modules/.bin/tsc"), ["-p", "worker"], { cwd: root, stdio: "inherit" });
+const root = fileURLToPath(new URL("..", import.meta.url));
+execFileSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", "worker"], { cwd: root, stdio: "inherit" });
 
 const SONG = 10;
 const SONG_BPM = 78;
@@ -39,12 +43,34 @@ const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 
 /**
- * Measured on the base (addc5a2) at `#/song/10`, relative to `article.sheet`: the first chord glyph, the tops of the
- * card's children, and the metronome block's height with its 12 px top margin (the shift when the block is removed).
+ * At `#/song/10` with Song info closed, relative to `article.sheet`: the first chord glyph, the left edge, and the
+ * tops of the card's children, which read title, meta, Song info row, chart. The source line, Feel and the labelled
+ * notes sit in the closed panel and are not laid out.
+ * x is Chrome on Linux (the CI runner), measured on the base (addc5a2). No y here is a measurement on another system.
+ * Each is the stylesheet's arithmetic from the card's top padding and the title's line count. The base's Linux pins
+ * give that count: .source at 87.88 and 68.14 is 2 and 1 title lines (27.744 px each) under the 20 and 28 px padding,
+ * plus .source's 12.416 px margin. Below the title every line height is unitless and the row is 44 px. The first chord
+ * row sits under the section margin and the heading's one line (Inter's normal line at 13.12 px, 16 px), and the
+ * glyph's top is its row's top. The chart reads the Linux pins to 0.01 px on the base at 1280 px. The case measures
+ * the card again in serif. Every top holds there, so only the title's line count and the glyph's place in its row
+ * depend on how a system draws text.
  */
-const BASE: Record<number, { chord: { x: number; y: number }; block: number; left: number; above: Record<string, number>; below: Record<string, number> }> = {
-  390: { chord: { x: 109.59, y: 1471.02 }, block: 158.38, left: 16, above: { ".sheet-title": 20, ".source": 87.88, ".meta": 166.19 }, below: { ".feel": 354.81, ".sheet-label": 507.81, ".bass": 528.42 } },
-  1280: { chord: { x: 121.59, y: 870.05 }, block: 142.19, left: 28, above: { ".sheet-title": 28, ".source": 68.14, ".meta": 101.48 }, below: { ".feel": 273.92, ".sheet-label": 336.98, ".bass": 357.59 } },
+const IN_SONG_INFO = [".source", ".feel", ".sheet-label"];
+/** The Song info row is a 44 px tap target (the brief's number, not a measurement). Its one text line is shorter. */
+const ROW_TAP = 44;
+const EM = 16;
+const LINE = { title: 1.7 * 1.02 * EM, meta: 0.84 * 1.4 * EM, heading: 16 };
+const GAP = { meta: 0.7 * 0.84 * EM, info: 0.55 * EM, chart: 0.2 * EM, section: 1.15 * EM, heading: 0.4 * 0.82 * EM };
+/** The closed card's tops below a title at `top` that wraps to `lines`, and the first chord's y. */
+function stack(top: number, lines: number) {
+  const meta = top + lines * LINE.title + GAP.meta;
+  const info = meta + LINE.meta + GAP.info;
+  const chart = info + ROW_TAP + GAP.chart;
+  return { tops: { ".sheet-title": top, ".meta": meta, ".song-info": info, ".chart": chart }, chord: chart + GAP.section + LINE.heading + GAP.heading };
+}
+const CARD: Record<number, { x: number; left: number; top: number; titleLines: number }> = {
+  390: { x: 109.59, left: 16, top: 20, titleLines: 2 },
+  1280: { x: 121.59, left: 28, top: 28, titleLines: 1 },
 };
 
 /** Counts every click the page starts, records every body it sends, and stands in for the battery named in sessionStorage. */
@@ -76,7 +102,7 @@ const PAGE_SETUP = `(() => {
   };
 })()`;
 
-const STATES = { both: "Sound and dot", sound: "Sound only", dot: "Dot only", off: "No sound or dot" } as const;
+const STATES = { both: "Metronome: sound and beat dot", sound: "Metronome: sound only", dot: "Metronome: beat dot only", off: "Metronome: off" } as const;
 type State = keyof typeof STATES;
 const PREFS: Record<State, { sound: boolean; indicator: boolean }> = {
   both: { sound: true, indicator: true },
@@ -85,8 +111,9 @@ const PREFS: Record<State, { sound: boolean; indicator: boolean }> = {
   off: { sound: false, indicator: false },
 };
 
-const METRO = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent.trim() === "Metronome")`;
+const METRO = `document.querySelector(".metronome-sheet[role=dialog]")`;
 const SETTINGS = `document.querySelector(".settings")`;
+const SWITCH_NAMES: Record<string, string> = { Sound: "Metronome sound", Dot: "Beat dot" };
 const HEADER = `document.querySelector(".shell-header")`;
 const PILL = ".controls .metronome-pill";
 const BEAT_PILL = "article.sheet .beat-pill";
@@ -123,6 +150,7 @@ async function phoneOn(site: Site, origin: string) {
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await until(`document.readyState === "complete"`, "the page");
     await evaluate(`localStorage.clear(); sessionStorage.clear(); ${setup}; 0`);
+    await evaluate(`localStorage.setItem("leadSheetsTextScale", "1")`);
     await site.send("Page.navigate", { url: `${origin}/${hash}` });
     await until(`location.hash === ${js(hash)}`, `the address ${hash}`);
     await site.send("Page.reload");
@@ -140,28 +168,33 @@ async function phoneOn(site: Site, origin: string) {
     await sleep(300);
   };
   const toSong = () => go(`#/song/${SONG}`, "the song", `!!document.querySelector("article.sheet") && !!document.querySelector(${js(PILL)})`);
-  const toSettings = () => go("#/settings", "Settings", `!!${SETTINGS}?.querySelector("[role=group][aria-label=Sound]")`);
+  const toSettings = () => go("#/settings", "Settings", `!!${SETTINGS}?.querySelector("[role=switch]")`);
   const sheetOpen = () => evaluate<boolean>(`!!${METRO}`);
-  const openSheet = async () => {
-    await tapOn(PILL);
-    await until(`!!${METRO}`, "the Metronome sheet");
-  };
+  const openSheet = () => openMetronomeSheet(site);
   const closeSheet = async () => {
     await tap("Close", METRO);
     await until(`!${METRO}`, "the Metronome sheet to close");
   };
-  const playing = () => evaluate<boolean>(`${METRO}?.querySelector(".metro-pad")?.getAttribute("aria-pressed") === "true"`);
+  const playing = async () => (await iconState(site)) !== "off";
+  /** On is sound and beat dot, reached by taps on the icon. */
   const setPlaying = async (on: boolean) => {
-    const opened = await sheetOpen();
-    if (!opened) await openSheet();
-    if ((await playing()) !== on) await tap(await evaluate<string>(`${METRO}.querySelector(".metro-pad").textContent.trim()`), METRO);
-    await until(`(${METRO}?.querySelector(".metro-pad")?.getAttribute("aria-pressed") === "true") === ${on}`, `the metronome ${on ? "on" : "off"}`);
-    if (!opened) await closeSheet();
+    assert.ok(await setMetronome(site, on ? "both" : "off"), `the metronome ${on ? "on" : "off"} by taps on the icon at ${await evaluate<string>("location.hash")}`);
   };
-  const pillText = () => evaluate<string>(`document.querySelector(${js(PILL)})?.textContent.trim() ?? ""`);
+  const pillText = () => evaluate<string>(`(() => { const icon = document.querySelector(${js(PILL)}); const name = icon?.getAttribute("aria-label") ?? ""; return (icon?.textContent.trim() ?? "") + (/ bpm$/.test(name) ? document.querySelector(".controls .metronome-bpm")?.textContent.trim() ?? "" : ""); })()`);
   const bpmField = () => evaluate<string>(`${METRO}?.querySelector("input[aria-label='Metronome speed in bpm']")?.value ?? ""`);
-  const pressed = (scope: string, group: string) => evaluate<string>(`${scope}?.querySelector('[role=group][aria-label=${js(group)}] [aria-pressed=true]')?.textContent.trim() ?? ""`);
-  const choose = (scope: string, group: string, option: "On" | "Off") => tap(option, `${scope}?.querySelector('[role=group][aria-label=${js(group)}]')`);
+  /** In Settings, Sound and Dot are the switches named Metronome sound and Beat dot. */
+  const settingsSwitch = (group: string) =>
+    `[...(${SETTINGS}?.querySelectorAll("[role=switch]") ?? [])].find((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() === ${js(SWITCH_NAMES[group])})`;
+  const pressed = (scope: string, group: string) =>
+    scope === SETTINGS
+      ? evaluate<string>(`(() => { const el = ${settingsSwitch(group)}; return el ? (el.getAttribute("aria-checked") === "true" ? "On" : "Off") : ""; })()`)
+      : evaluate<string>(`${scope}?.querySelector('[role=group][aria-label=${js(group)}] [aria-pressed=true]')?.textContent.trim() ?? ""`);
+  const choose = async (scope: string, group: string, option: "On" | "Off") => {
+    if (scope !== SETTINGS) return tap(option, `${scope}?.querySelector('[role=group][aria-label=${js(group)}]')`);
+    const flipped = await evaluate<boolean>(`(() => { const el = ${settingsSwitch(group)}; if (!el) return false; if ((el.getAttribute("aria-checked") === "true") !== ${option === "On"}) el.click(); return true; })()`);
+    assert.ok(flipped, `the ${SWITCH_NAMES[group]} switch in Settings to flip at ${await evaluate<string>("location.hash")}`);
+    await sleep(250);
+  };
   const stored = () => evaluate<{ sound?: boolean; indicator?: boolean } | null>(`JSON.parse(localStorage.getItem(${js(PREFS_KEY)}) ?? "null")`);
   const storedPair = async () => {
     const prefs = await stored();
@@ -281,18 +314,18 @@ try {
     await phone.until(`!${METRO}`, "a tap on the backdrop to close the sheet");
   });
 
-  await check("the pill reads Metronome when off and the bpm when on", async () => {
+  await check("the icon holds no word when off and reads the bpm when on", async () => {
     await phone.fresh();
-    assert.equal(await phone.pillText(), "Metronome", "the pill before the metronome plays");
-    await phone.openSheet();
+    assert.equal(await phone.pillText(), "", "the icon before the metronome plays");
     await phone.setPlaying(true);
+    await phone.openSheet();
     assert.equal(await phone.pillText(), `${SONG_BPM} bpm`, "the pill while it plays, sheet open");
     await phone.tap("Faster metronome", METRO);
     assert.equal(await phone.pillText(), `${SONG_BPM + 1} bpm`, "the pill follows a bpm change");
     await phone.closeSheet();
     assert.equal(await phone.pillText(), `${SONG_BPM + 1} bpm`, "the pill while it plays, sheet closed");
     await phone.setPlaying(false);
-    assert.equal(await phone.pillText(), "Metronome", "the pill once it stops");
+    assert.equal(await phone.pillText(), "", "the icon once it stops");
   });
 
   await check("the dot keeps beating on the card with the sheet closed", async () => {
@@ -311,21 +344,22 @@ try {
     await phone.choose(SETTINGS, "Sound", "Off");
     await phone.toSong();
     await phone.openSheet();
-    assert.equal(await phone.pressed(METRO, "Sound"), "Off", "Sound off in Settings shows Off in the sheet");
-    assert.equal(await phone.pressed(METRO, "Dot"), "On", "Dot on in Settings shows On in the sheet");
-    await phone.setPlaying(true);
+    assert.equal(
+      await phone.evaluate<number>(`${METRO}.querySelectorAll("[role=switch], [role=radiogroup], [role=group][aria-label=Sound], [role=group][aria-label=Dot]").length`),
+      0,
+      "the sheet repeats neither Sound nor Dot; Settings holds them",
+    );
     await phone.closeSheet();
-    assert.equal(await phone.beatState(), "dot", `the pill shows Dot only (${await phone.beatLabel()})`);
+    assert.ok(await setMetronome(phone.site, "dot"), "the icon taps to beat dot only");
+    assert.equal(await phone.beatState(), "dot", `the pill shows beat dot only (${await phone.beatLabel()})`);
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "off", `a tap on the pill moves on to No sound or dot (${await phone.beatLabel()})`);
-    await phone.openSheet();
-    assert.equal(await phone.pressed(METRO, "Dot"), "Off", "the pill's tap turned Dot off in the sheet");
-    await phone.choose(METRO, "Sound", "On");
-    await phone.closeSheet();
-    assert.equal(await phone.beatState(), "sound", `Sound on in the sheet shows Sound only on the pill (${await phone.beatLabel()})`);
+    assert.equal(await phone.beatState(), "both", `a tap on the pill moves on to sound and beat dot (${await phone.beatLabel()})`);
+    assert.deepEqual(await phone.storedPair(), PREFS.dot, "the pill's tap on a song stores nothing: Settings' Sound off is all that is stored");
     await phone.toSettings();
-    assert.equal(await phone.pressed(SETTINGS, "Sound"), "On", "Settings shows the sheet's Sound on");
-    assert.equal(await phone.pressed(SETTINGS, "Dot"), "Off", "Settings shows the pill's Dot off");
+    await phone.choose(SETTINGS, "Sound", "On");
+    await phone.choose(SETTINGS, "Dot", "Off");
+    assert.equal(await phone.pressed(SETTINGS, "Sound"), "On", "Settings shows its Sound on");
+    assert.equal(await phone.pressed(SETTINGS, "Dot"), "Off", "Settings shows its Dot off");
     assert.deepEqual(await phone.storedPair(), PREFS.sound, "one pair of settings is stored");
   });
 
@@ -450,30 +484,31 @@ try {
   });
 
   await check("the bpm the sheet sets is part of the song's draft", async () => {
+    const draftBpm = () => phone.evaluate<number | null>(`JSON.parse(localStorage.getItem("leadSheetsSongDraft.${SONG}") ?? "null")?.bpm ?? null`);
     await phone.fresh();
-    assert.ok(!(await phone.has("Save", HEADER)), "no Save before a change");
+    assert.equal(await draftBpm(), null, "no draft before a change");
     await phone.openSheet();
     await phone.tap("Faster metronome", METRO);
     await phone.closeSheet();
-    assert.ok((await phone.has("Save", HEADER)) && (await phone.has("Revert", HEADER)), "Save and Revert appear after the sheet's +");
+    assert.equal(await draftBpm(), SONG_BPM + 1, "the new bpm is in the song's draft after the sheet's +");
     await phone.reload();
     await phone.openSheet();
     assert.equal(await phone.bpmField(), String(SONG_BPM + 1), "the draft bpm is back after a reload");
     await phone.closeSheet();
-    assert.ok(await phone.has("Save", HEADER), "Save still shows after the reload");
-    await phone.tap("Revert", HEADER);
+    assert.equal(await draftBpm(), SONG_BPM + 1, "the draft still holds the new bpm after the reload");
+    const question = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent === "Save this as your version?")`;
+    await phone.go("#/songs", "the question after leaving the song", `!!${question}`);
+    await phone.tap("Don't save", question);
+    await phone.toSong();
     await phone.openSheet();
-    assert.equal(await phone.bpmField(), String(SONG_BPM), "Revert puts the song's bpm back");
+    assert.equal(await phone.bpmField(), String(SONG_BPM), "leaving, Don't save and reopening puts the song's bpm back");
     await phone.closeSheet();
-    assert.ok(!(await phone.has("Save", HEADER)), "Save goes away after Revert");
   });
 
-  await check("the chart's first chord moves up by exactly the block's height and nothing else moves", async () => {
-    for (const pixels of [390, 1280]) {
-      await phone.width(pixels);
-      await phone.fresh();
-      const base = BASE[pixels];
-      const card = await phone.evaluate<{ x: number; y: number; row: Row; tops: Record<string, number>; lefts: Record<string, number> }>(`(() => {
+  await check("with Song info closed, the chart's first chord and the card's blocks sit exactly at their pinned places", async () => {
+    type Card = { x: number; y: number; row: Row; lines: number; tops: Record<string, number>; lefts: Record<string, number>; folded: Record<string, boolean>; closed: { info: number; row: number } };
+    const measure = () =>
+      phone.evaluate<Card>(`(() => {
         const sheet = document.querySelector("article.sheet").getBoundingClientRect();
         const chords = document.querySelector(".chart .pair .chords");
         const lyrics = document.querySelector(".chart .pair .lyrics");
@@ -484,31 +519,76 @@ try {
         const advance = range(lyrics.firstChild, 0, lyric.length).width / lyric.length;
         const at = [...text.matchAll(/\\S+/g)].map((chord) => Math.round((range(chords.firstChild, chord.index, chord.index + 1).left - left) / advance));
         const glyph = range(chords.firstChild, text.search(/\\S/), text.search(/\\S/) + 1);
-        const tops = {}, lefts = {};
-        for (const selector of ${js([...Object.keys(base.above), ...Object.keys(base.below)])}) {
-          const box = document.querySelector("article.sheet > " + selector).getBoundingClientRect();
+        const title = document.createRange();
+        title.selectNodeContents(document.querySelector("article.sheet > .sheet-title"));
+        const lines = new Set([...title.getClientRects()].map((r) => Math.round(r.bottom))).size;
+        const tops = {}, lefts = {}, folded = {};
+        for (const selector of ${js([...Object.keys(stack(0, 1).tops), ...IN_SONG_INFO])}) {
+          const el = document.querySelector("article.sheet > " + selector) ?? document.querySelector("article.sheet > .song-info > .song-info-panel > " + selector);
+          folded[selector] = !!el.closest(".song-info-panel") && el.getClientRects().length === 0;
+          if (folded[selector]) continue;
+          const box = el.getBoundingClientRect();
           tops[selector] = box.top - sheet.top;
           lefts[selector] = box.left - sheet.left;
         }
-        return { x: glyph.left - sheet.left, y: glyph.top - sheet.top, row: { chords: text, lyrics: lyric, at }, tops, lefts };
+        const info = document.querySelector("article.sheet > .song-info");
+        const closed = { info: info.getBoundingClientRect().height, row: info.querySelector(".song-info-row").getBoundingClientRect().height };
+        return { x: glyph.left - sheet.left, y: glyph.top - sheet.top, row: { chords: text, lyrics: lyric, at }, lines, tops, lefts, folded, closed };
       })()`);
-      const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
-      assert.ok(near(card.x, base.chord.x), `at ${pixels} px the first chord keeps its x (${card.x.toFixed(2)}, base ${base.chord.x})`);
-      assert.ok(near(card.y, base.chord.y - base.block), `at ${pixels} px the first chord moved up ${(base.chord.y - card.y).toFixed(2)} px, the block was ${base.block} px`);
-      for (const [selector, top] of Object.entries(base.above)) assert.ok(near(card.tops[selector], top), `at ${pixels} px ${selector} above the block stays at ${top} (now ${card.tops[selector].toFixed(2)})`);
-      for (const [selector, top] of Object.entries(base.below)) assert.ok(near(card.tops[selector], top - base.block), `at ${pixels} px ${selector} moves up by the block (${top} to ${card.tops[selector].toFixed(2)})`);
-      for (const [selector, left] of Object.entries(card.lefts)) assert.ok(near(left, base.left), `at ${pixels} px ${selector} keeps its left edge (${left.toFixed(2)})`);
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+    const xs: [number, number][] = [];
+    for (const pixels of [390, 1280]) {
+      await phone.width(pixels);
+      await phone.fresh();
+      const pin = CARD[pixels];
+      const want = stack(pin.top, pin.titleLines);
+      const card = await measure();
+      console.log(`note at ${pixels} px: first chord x ${card.x.toFixed(2)} y ${card.y.toFixed(2)}, title lines ${card.lines}, tops ${js(card.tops)}`);
+      xs.push([pixels, card.x]);
+      assert.equal(card.lines, pin.titleLines, `at ${pixels} px the title wraps to ${pin.titleLines} lines, as on the base's Linux run`);
+      assert.ok(near(card.y, want.chord), `at ${pixels} px the first chord sits at y ${want.chord.toFixed(2)} (now ${card.y.toFixed(2)})`);
+      for (const [selector, top] of Object.entries(want.tops)) assert.ok(near(card.tops[selector], top), `at ${pixels} px ${selector} sits at ${top.toFixed(2)} (now ${card.tops[selector]?.toFixed(2)})`);
+      assert.ok(near(card.closed.info, card.closed.row) && near(card.closed.row, ROW_TAP), `at ${pixels} px the closed Song info is exactly its row, and the row is the brief's ${ROW_TAP} px tap height (block ${card.closed.info.toFixed(2)}, row ${card.closed.row.toFixed(2)})`);
+      for (const selector of IN_SONG_INFO) assert.ok(card.folded[selector], `at ${pixels} px ${selector} is inside the closed Song info panel and not laid out`);
+      for (const [selector, left] of Object.entries(card.lefts)) assert.ok(near(left, pin.left), `at ${pixels} px ${selector} keeps its left edge (${left.toFixed(2)})`);
       const line = seed.songs.find((song) => song.id === SONG)!.body.flatMap((section) => section.lines).find((each) => each.chords !== undefined && each.lyrics !== undefined)!;
       assert.equal(chordAnchors([card.row])[0], chordAnchors([{ chords: line.chords!, lyrics: line.lyrics }])[0], `at ${pixels} px the first chord stays on its syllable`);
+      const chordAndInfo = `(() => {
+        const sheet = document.querySelector("article.sheet").getBoundingClientRect();
+        const chords = document.querySelector(".chart .pair .chords");
+        const r = document.createRange();
+        r.setStart(chords.firstChild, chords.textContent.search(/\\S/));
+        r.setEnd(chords.firstChild, chords.textContent.search(/\\S/) + 1);
+        return { y: r.getBoundingClientRect().top - sheet.top, info: document.querySelector("article.sheet > .song-info").getBoundingClientRect().height };
+      })()`;
+      const toggle = async () => {
+        await phone.evaluate(`document.querySelector("article.sheet > .song-info > .song-info-row").click()`);
+        await sleep(150);
+      };
+      const shut = await phone.evaluate<{ y: number; info: number }>(chordAndInfo);
+      await toggle();
+      const open = await phone.evaluate<{ y: number; info: number }>(chordAndInfo);
+      await toggle();
+      const again = await phone.evaluate<{ y: number; info: number }>(chordAndInfo);
+      assert.ok(open.info > shut.info + 0.5 && near(open.y - shut.y, open.info - shut.info), `at ${pixels} px opening Song info moves the first chord down by exactly what the panel adds (chord ${(open.y - shut.y).toFixed(2)}, panel ${(open.info - shut.info).toFixed(2)})`);
+      assert.ok(near(again.y, shut.y) && near(again.y, card.y), `at ${pixels} px closing Song info puts the first chord back (${again.y.toFixed(2)}, closed ${shut.y.toFixed(2)})`);
+
+      await phone.evaluate(`(() => { const style = document.createElement("style"); style.textContent = ".sheet, .sheet * { font-family: serif !important; }"; document.head.append(style); return document.fonts.ready.then(() => true); })()`);
+      await sleep(300);
+      const serif = await measure();
+      const drawn = stack(pin.top, serif.lines);
+      console.log(`note at ${pixels} px in serif: title lines ${serif.lines}, tops ${js(serif.tops)}`);
+      for (const [selector, top] of Object.entries(drawn.tops)) assert.ok(near(serif.tops[selector], top), `at ${pixels} px in serif ${selector} still sits at ${top.toFixed(2)} for ${serif.lines} title lines (now ${serif.tops[selector]?.toFixed(2)})`);
     }
     await phone.width(390);
+    for (const [pixels, x] of xs) assert.ok(near(x, CARD[pixels].x), `at ${pixels} px the first chord keeps its x (${x.toFixed(2)}, base ${CARD[pixels].x})`);
   });
 
   await check("Settings has separate Sound and Dot toggles, and both can be off", async () => {
     await phone.fresh("#/settings");
     for (const group of ["Sound", "Dot"]) {
-      const options = await phone.evaluate<string[]>(`[...${SETTINGS}.querySelectorAll('[role=group][aria-label=${group}] button')].map((b) => b.textContent.trim())`);
-      assert.deepEqual(options, ["On", "Off"], `Settings has a ${group} toggle with On and Off`);
+      const options = await phone.evaluate<string[]>(`[...${SETTINGS}.querySelectorAll("[role=switch]")].filter((el) => document.getElementById(el.getAttribute("aria-labelledby"))?.textContent.trim() === ${js(SWITCH_NAMES[group])}).map((el) => el.getAttribute("aria-checked"))`);
+      assert.deepEqual(options, ["true"], `Settings has a ${group} toggle with On and Off`);
       assert.equal(await phone.pressed(SETTINGS, group), "On", `${group} starts on`);
     }
     assert.ok(!/Out loud|Dot only/.test(await phone.evaluate<string>(`${SETTINGS}.textContent`)), "the old Click row is gone");
@@ -525,7 +605,8 @@ try {
   await check("Sound off and Dot on shows the beat dot with no click; Sound on and Dot off plays the click with no beat dot; both off leaves no click and no beat dot", async () => {
     const run = async (state: State) => {
       await phone.fresh(`#/song/${SONG}`, `localStorage.setItem(${js(PREFS_KEY)}, ${js(js(PREFS[state]))})`);
-      await phone.setPlaying(true);
+      if (state === "off") await phone.setPlaying(true);
+      assert.ok(await setMetronome(phone.site, state), `${state} by taps on the icon`);
       await sleep(300);
       return { ...(await phone.watch(2000)), pill: await phone.beatState() };
     };
@@ -537,26 +618,27 @@ try {
     assert.ok(sound.clicks >= 2 && sound.present === 0, `Sound on, Dot off: the click plays with no beat dot (${js(sound)})`);
     const off = await run("off");
     assert.ok(off.clicks === 0 && off.present === 0, `both off: no click and no beat dot (${js(off)})`);
-    assert.equal(off.pill, "off", "with both off the pill is still there to tap");
+    assert.equal(off.pill, "none", "at off the clock stops, so the pill is gone");
   });
 
-  await check("tapping the pill around the metronome dot advances from the current state through both on, then sound only, then dot only, then both off, then back to both on", async () => {
+  await check("tapping the pill around the metronome dot advances from the current state through sound only, then beat dot only, then sound and beat dot, then off, which takes the pill away", async () => {
     await phone.fresh();
-    await phone.setPlaying(true);
-    const order: State[] = ["both", "sound", "dot", "off", "both"];
+    assert.ok(await setMetronome(phone.site, "sound"), "the icon taps to sound only");
+    const order: State[] = ["sound", "dot", "both", "off"];
     for (const [index, state] of order.entries()) {
       if (index > 0) await phone.tapOn(BEAT_PILL);
-      assert.equal(await phone.beatState(), state, `tap ${index}: the pill shows ${STATES[state]} (${await phone.beatLabel()})`);
-      assert.deepEqual(await phone.storedPair(), PREFS[state], `tap ${index}: the stored settings are ${STATES[state]}`);
+      assert.equal(await phone.beatState(), state === "off" ? "none" : state, `tap ${index}: the pill shows ${STATES[state]} (${await phone.beatLabel()})`);
+      assert.equal(await iconState(phone.site), state, `tap ${index}: the icon shows ${STATES[state]}`);
+      assert.deepEqual(await phone.storedPair(), PREFS.both, `tap ${index}: a tap leaves the stored settings as they were`);
       assert.equal(await phone.evaluate<boolean>(`!!document.querySelector("article.sheet .beat-dot")`), PREFS[state].indicator, `tap ${index}: the beat dot shows only with Dot on`);
     }
     await phone.fresh("#/settings");
     await phone.choose(SETTINGS, "Dot", "Off");
     await phone.toSong();
-    await phone.setPlaying(true);
-    assert.equal(await phone.beatState(), "sound", "Settings' Sound only is the pill's state");
+    assert.ok(await setMetronome(phone.site, "sound"), "the icon taps to sound only");
+    assert.equal(await phone.beatState(), "sound", "the pill shows sound only");
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "dot", "a tap moves on from the saved Sound only to Dot only, not from both on");
+    assert.equal(await phone.beatState(), "dot", "a tap moves on from sound only to beat dot only: Settings' Dot off takes no step away");
   });
 
   await check("in Band mode, a member turning Sound off while the leader has Sound on changes nothing on the leader's phone or on any other member's phone", async () => {
@@ -594,7 +676,7 @@ try {
     for (const who of [leader, phone]) {
       await onBandSong(who);
       await who.setPlaying(true);
-      assert.equal(await who.beatState(), "both", "each phone starts with sound and dot");
+      assert.equal(await who.beatState(), "both", "each phone taps to sound and dot");
     }
 
     const memberSentBefore = (await phone.sent()).length;
@@ -602,13 +684,14 @@ try {
     await phone.toSettings();
     await phone.choose(SETTINGS, "Sound", "Off");
     await onBandSong(phone);
-    await phone.setPlaying(true);
-    assert.equal(await phone.beatState(), "dot", "the member's Settings Sound off shows on the member's pill in Band mode");
+    assert.ok(await setMetronome(phone.site, "dot"), "the member's icon taps to beat dot only in Band mode");
+    assert.equal(await phone.beatState(), "dot", "the member's pill shows beat dot only in Band mode");
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "off", "the member's pill cycles in Band mode as it does alone");
-    await phone.openSheet();
-    await phone.choose(METRO, "Dot", "On");
-    await phone.closeSheet();
+    assert.equal(await phone.beatState(), "both", "the member's pill cycles in Band mode as it does alone");
+    await phone.toSettings();
+    await phone.choose(SETTINGS, "Dot", "On");
+    await onBandSong(phone);
+    assert.ok(await setMetronome(phone.site, "both"), "the member's icon taps to sound and beat dot");
     assert.deepEqual(await phone.storedPair(), PREFS.dot, "the member's phone keeps the member's own settings");
 
     const leaderNow = await leader.watch(2000);
@@ -623,13 +706,14 @@ try {
     const leaderSentBefore = (await leader.sent()).length;
     await leader.openSheet();
     await leader.tap("Faster metronome", METRO);
-    await leader.choose(METRO, "Dot", "Off");
     await leader.closeSheet();
     await leader.tapOn(BEAT_PILL);
-    assert.equal(await leader.beatState(), "dot", "the leader's own pill cycles");
+    assert.equal(await iconState(leader.site), "off", "the leader's own pill cycles");
+    await leader.toSettings();
+    await leader.choose(SETTINGS, "Dot", "Off");
     await sleep(1000);
     assert.deepEqual(await phone.storedPair(), memberBefore, "the leader's tempo, Dot and pill taps leave the member's settings alone");
-    assert.equal(await phone.beatState(), "dot", "the member's pill still shows the member's Dot only");
+    assert.equal(await phone.beatState(), "both", "the member's pill still shows the member's sound and beat dot");
     const leaderCarried = (await leader.sent()).slice(leaderSentBefore).filter((each) => /sound|indicator|leadSheetsMetronome/i.test(each.body));
     assert.deepEqual(leaderCarried, [], "no request from the leader's phone carries Sound or Dot");
   });

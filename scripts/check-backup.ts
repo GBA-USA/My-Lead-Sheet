@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { ScrollVersion } from "../src/scroll-timing.ts";
 import { Phone, TEST_ORIGIN, startApi } from "./api-session.ts";
@@ -13,7 +14,7 @@ function check(ok: boolean, message: string) {
   }
 }
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const bundle = await build({
   stdin: { contents: `export * from "./src/backup.ts"; export * from "./src/storage.ts";`, resolveDir: root, loader: "ts" },
   bundle: true,
@@ -93,7 +94,7 @@ class Device {
   }
 }
 
-const BACKED_UP = /^leadSheets(Library|ScrollVersions|SongData|ScrollPercent|Notation|TextScale|KeepAwake)(\.|$)/;
+const BACKED_UP = /^leadSheets(LibraryV2?|ScrollVersions|SongData|ScrollPercent|Notation|TextScale|KeepAwake)(\.|$)/;
 const iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
 const android = "Mozilla/5.0 (Linux; Android 15; Pixel 9)";
 
@@ -118,7 +119,7 @@ function addOwnSong(device: Device, id: number, title: string, setlist?: { id: n
   return device.boot();
 }
 
-async function post(cookie: string, body: object, headers: Record<string, string> = { origin: TEST_ORIGIN }) {
+async function post(cookie: string, body: object, headers: Record<string, string> = { origin: TEST_ORIGIN, "x-song-shape": "chordpro" }) {
   const response = await realFetch(new URL("/api/backup", base), {
     method: "POST",
     headers: { "content-type": "application/json", ...headers, ...(cookie ? { cookie } : {}) },
@@ -481,14 +482,15 @@ try {
     for (const end = Date.now() + ms; Date.now() < end; await settle(100)) if (await site.evaluate<boolean>(expression)) return true;
     return false;
   };
-  const TIMING = `document.querySelector(".shell-header button.version-chip")`;
+  const PILL = `document.querySelector(".shell-header .version-pill")`;
+  const MORE = `document.querySelector(".shell-header .song-line .version-more")`;
   const timingMenu = async () => {
-    await until(`!!${TIMING}`);
-    await site.evaluate(`${TIMING}.click()`);
+    await until(`!!${MORE}`);
+    await site.evaluate(`${MORE}.click()`);
     await until(`!!document.querySelector("[role=menuitemradio]")`);
     return site.evaluate<string[]>(`[...document.querySelectorAll("[role=menuitemradio]")].map((b) => b.textContent.replace("✓", "").trim())`);
   };
-  const backedUpOnB = () => until(`(() => { const state = JSON.parse(localStorage.getItem("leadSheetsBackup") ?? "{}"); return state.at != null && !Object.values(state.synced).some(([, print]) => print === "?"); })()`);
+  const backedUpOnB = () => until(`(() => { const state = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "{}"); return state.at != null && !Object.values(state.synced).some(([, print]) => print === "?"); })()`);
   const versionsOnB = async () => (JSON.parse((await site.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SONG_ONE)})`)) ?? "{}").versions ?? []).map((item: ScrollVersion) => item.name);
 
   const phoneA = new Device(new Phone(sheetBase), iphone, sheetOrigin);
@@ -503,14 +505,14 @@ try {
   await until(`!!document.querySelector(".shell-header")`);
   await site.evaluate(`(() => {
     localStorage.setItem(${JSON.stringify(SONG_ONE)}, ${JSON.stringify(JSON.stringify({ versions: [version("Mine", 150)], selected: null }))});
-    localStorage.setItem("leadSheetsBackup", JSON.stringify({ account: ${JSON.stringify(sheetUser)}, pulled: 0, synced: {}, at: null }));
+    localStorage.setItem("leadSheetsBackupV2", JSON.stringify({ account: ${JSON.stringify(sheetUser)}, pulled: 0, synced: {}, at: null }));
   })()`);
   await site.send("Page.reload");
   await until(`!!document.querySelector(".shell-header")`);
   await backedUpOnB();
   await site.evaluate(`location.hash = "#/song/1"`);
-  const before = await timingMenu();
-  await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+  const hasPillBefore = await until(`!!${PILL}`);
+  const before = await versionsOnB();
 
   phoneA.use();
   app.backupOn(sheetUser);
@@ -524,7 +526,7 @@ try {
   const pulled = await until(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes("Learned on iPad")`);
   await settle(300);
   const shown = await timingMenu();
-  check(pulled && before.includes("Mine") && shown.includes("Learned on iPad"), `an open sheet's version list shows a version pulled from the other phone (${JSON.stringify(before)} then ${JSON.stringify(shown)})`);
+  check(hasPillBefore && pulled && before.includes("Mine") && shown.includes("Learned on iPad"), `an open sheet's version list shows a version pulled from the other phone (${JSON.stringify(before)} then ${JSON.stringify(shown)})`);
   const tapped = await site.evaluate<boolean>(`(() => {
     const mine = [...document.querySelectorAll("[role=menuitemradio]")].find((b) => b.textContent.includes("Mine"));
     mine?.click();
@@ -542,6 +544,55 @@ try {
     tapped && onA.includes("Learned on iPad") && onB.includes("Learned on iPad") && onA.includes("Mine") && onB.includes("Mine"),
     `tapping a version on the open sheet keeps the pulled version on both phones (A ${JSON.stringify(onA)}, B ${JSON.stringify(onB)})`,
   );
+
+  // Phone B adds a version while offline and plays it, taps Original, then syncs behind phone A, whose new version the merge puts first.
+  const pillPart = (label: string) => `[...(${PILL}?.querySelectorAll("[role=radio]") ?? [])].find((r) => r.textContent.trim() === ${JSON.stringify(label)})`;
+  const inUseOnB = async () => {
+    const stored = JSON.parse((await site.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SONG_ONE)})`)) ?? "{}");
+    return { names: (stored.versions ?? []).map((item: ScrollVersion) => item.name) as string[], name: stored.selected == null ? null : (stored.versions?.[stored.selected]?.name ?? "?") };
+  };
+  const myVersionAfterSync = async (fromA: ScrollVersion, onlyB: ScrollVersion, laterB: ScrollVersion[] = []) => {
+    phoneA.use();
+    const held = app.loadScrollVersions(app.localRef(1)).versions;
+    app.saveScrollVersions(app.localRef(1), { versions: [...held, fromA], selected: held.length });
+    await phoneA.sync();
+    await site.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
+    const own = JSON.parse((await site.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SONG_ONE)})`)) ?? "{}").versions ?? [];
+    await site.evaluate(`localStorage.setItem(${JSON.stringify(SONG_ONE)}, ${JSON.stringify(JSON.stringify({ versions: [...own, onlyB, ...laterB], selected: own.length }))})`);
+    await site.send("Page.reload");
+    await until(`${pillPart("My version")}?.getAttribute("aria-checked") === "true"`);
+    const before = await inUseOnB();
+    await site.evaluate(`${pillPart("Original")}?.click()`);
+    await until(`${pillPart("Original")}?.getAttribute("aria-checked") === "true"`);
+    await site.send("Network.setBlockedURLs", { urls: [] });
+    await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    const pulled = await until(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes(${JSON.stringify(fromA.name)})`);
+    await settle(300);
+    const merged = await inUseOnB();
+    await site.evaluate(`${pillPart("My version")}?.click()`);
+    await until(`${pillPart("My version")}?.getAttribute("aria-checked") === "true"`, 3000);
+    await settle(200);
+    return { before, pulled, merged, after: await inUseOnB() };
+  };
+
+  const reordered = await myVersionAfterSync(version("Learned on iPad later", 230), version("Mine on phone B", 250));
+  check(
+    reordered.before.name === "Mine on phone B" && reordered.pulled && reordered.merged.name === null && reordered.merged.names.indexOf("Mine on phone B") > reordered.merged.names.indexOf("Learned on iPad later"),
+    `phone B played its offline version, tapped Original, then synced behind phone A (${JSON.stringify(reordered.before)}, then ${JSON.stringify(reordered.merged)})`,
+  );
+  check(reordered.after.name === "Mine on phone B", `My version on the open sheet after the sync is the version phone B last used, not phone A's (got ${JSON.stringify(reordered.after.name)} from ${JSON.stringify(reordered.merged.names)})`);
+
+  // The same, but phone A's new version took phone B's name, so the merge renames B's and the remembered version no longer matches: My version falls back to the newest, B's renamed one.
+  const renamed = await myVersionAfterSync(version("Take on phone B", 260), version("Take on phone B", 270));
+  const renamedB = renamed.merged.names.at(-1) ?? "";
+  check(renamed.pulled && renamed.merged.name === null && renamedB.startsWith("Take on phone B ·"), `phone A took phone B's version name and the merge renamed B's (${JSON.stringify(renamed.merged)})`);
+  check(renamed.after.name === renamedB, `My version after a merge that renamed phone B's version is that renamed version, not phone A's (got ${JSON.stringify(renamed.after.name)}, want ${JSON.stringify(renamedB)})`);
+
+  // The same rename, but phone B holds a newer version after the one it used, so the renamed one is not the newest: My version still finds it.
+  const notNewest = await myVersionAfterSync(version("Scratch on phone B", 280), version("Scratch on phone B", 290), [version("Spare on phone B", 300)]);
+  const renamedScratch = notNewest.merged.names.find((name) => name.startsWith("Scratch on phone B ·")) ?? "";
+  check(notNewest.pulled && notNewest.merged.name === null && renamedScratch !== "" && notNewest.merged.names.at(-1) === "Spare on phone B", `the merge renamed phone B's Scratch and kept B's Spare after it (${JSON.stringify(notNewest.merged)})`);
+  check(notNewest.after.name === renamedScratch, `My version after a merge that renamed phone B's version, with a newer B version after it, is the renamed version B used, not the newest (got ${JSON.stringify(notNewest.after.name)}, want ${JSON.stringify(renamedScratch)})`);
 } finally {
   globalThis.fetch = realFetch;
   await site.close();

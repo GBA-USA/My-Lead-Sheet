@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect } from "node:net";
 import type { Duplex } from "node:stream";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
-import { build } from "vite";
+import { builtSite, removeDir } from "./build-cache.ts";
 
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml" };
@@ -42,13 +42,13 @@ function bridge(request: IncomingMessage, socket: Duplex, head: Buffer, apiBase:
 }
 
 /**
- * Builds the app, serves it on a free port, and opens one tab of headless Chrome on DevTools.
+ * Builds the app (once per distinct build, see scripts/build-cache.ts; MLS_BUILD_CACHE=0 builds every time), serves it on a free port, and opens one tab of headless Chrome on DevTools.
  * With `apiBase`, requests and socket upgrades under /api/ and code links under /c/ go on to the API it returns, so the page talks to a real Worker.
  * `flags` go on Chrome's command line, for example a fake camera.
  */
 export async function openSite(root: string, name: string, apiBase?: () => string, flags: string[] = []): Promise<Site> {
-  const out = mkdtempSync(join(tmpdir(), `${name}-`));
-  await build({ root, logLevel: "silent", build: { outDir: out, emptyOutDir: true } });
+  const built = await builtSite(root, name);
+  const out = built.dir;
   const server = createServer((request, response) => {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
     if (apiBase && (path.startsWith("/api/") || path.startsWith("/c/"))) {
@@ -124,9 +124,14 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
     socket.close();
     chrome.kill();
     server.close();
-    await new Promise((resolve) => (chrome.exitCode === null ? chrome.once("exit", resolve) : resolve(null)));
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10 });
-    rmSync(out, { recursive: true, force: true });
+    // Wait (at most 10 s) for the browser to exit, so it lets go of its profile before the profile is removed.
+    await new Promise((resolve) => {
+      if (chrome.exitCode !== null || chrome.signalCode !== null) return resolve(null);
+      const timer = setTimeout(resolve, 10_000);
+      chrome.once("exit", () => resolve(clearTimeout(timer)));
+    });
+    await removeDir(profile);
+    await built.release();
   };
   return { origin, send, evaluate, close };
 }

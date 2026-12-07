@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   SETLIST_SORTS,
   SONG_SORTS,
@@ -9,16 +9,23 @@ import {
   type BandLibrary,
   type BandSetlist,
   type BandSong,
+  type SentSong,
   type SetlistSort,
   type SongContent,
   type SongSort,
+  songFromSent,
+  type WireBandSong,
 } from "./band-library-model";
 import type { BandView } from "./bands-model";
+import { chartAlreadyShared } from "./chart-key";
+import { newMsgId } from "./chat-model";
+import { songToChordPro } from "./chordpro";
 import { matchingSongs } from "./search";
 import type { ShareChoice } from "./share-rule";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { api } from "./sign-in-methods";
+import { SongRowText } from "./song-row";
 import { loadLibrary, songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
 import "./band-library.css";
@@ -58,6 +65,8 @@ export const CHOICES: Record<ShareChoice, { label: string; line: string }> = {
 };
 
 export const content = ({ ref: _ref, id: _id, copy: _copy, ...song }: Song): SongContent => song;
+/** What the phone sends to the Worker for a song: deterministic ChordPro text. */
+export const sent = (song: Song): SentSong => ({ chordpro: songToChordPro(content(song)) });
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const titleOf = (song: BandSong | undefined) => song?.song.title ?? "A song no longer in the band";
 const lockFor = (item: { sharedAs: ShareChoice }) =>
@@ -93,6 +102,12 @@ function SortPicker<T extends string>({ label, className, sorts, value, onChange
 
 function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string; band: string; busy: boolean; onShare: (choice: ShareChoice) => void; onCancel: () => void }) {
   const [choice, setChoice] = useState<ShareChoice | null>(null);
+  const sharing = useRef(false);
+  const share = () => {
+    if (!choice || sharing.current) return;
+    sharing.current = true;
+    onShare(choice);
+  };
   return (
     <div className="band-library-share">
       <p className="codes-words">
@@ -110,7 +125,7 @@ function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string; 
       </div>
       <p className="account-note">The band gets a copy. Your later changes won't change it.</p>
       <div className="account-row">
-        <button type="button" className="account-primary" disabled={busy || choice === null} onClick={() => choice && onShare(choice)}>
+        <button type="button" className="account-primary" disabled={busy || choice === null} onClick={share}>
           Share
         </button>
         <button type="button" className="account-link" onClick={onCancel}>
@@ -227,12 +242,13 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
     });
 
   const shareSong = async (song: Song, choice: ShareChoice) =>
-    api<BandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: content(song), choice, localId: song.id, copyId: song.copy?.id });
+    api<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId: newMsgId() });
 
   const share = (picked: Picked, choice: ShareChoice) =>
     act(async () => {
       if (picked.kind === "song") {
-        await shareSong(picked.song, choice);
+        const reply = await shareSong(picked.song, choice);
+        if (reply.alreadyInBand) return notify(`${picked.song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`);
         return notify(`Shared ${picked.song.title} as ${CHOICES[choice].label}.`);
       }
       if (picked.kind === "new") {
@@ -296,6 +312,7 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
       </li>
     );
     const unsendable = (song: Song | undefined) => song?.copy?.canSendOn === false;
+    const sharedByMe = library.songs.filter((item) => item.sharedBy === me).map((item) => ({ sharedBy: item.sharedBy, song: songFromSent(item.song) }));
     const found = matchingSongs(myLibrary.songs, query);
     return (
       <div className="account-form band-library-pick">
@@ -309,6 +326,7 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
                   <>
                     {song.title}
                     <small>{unsendable(song) ? "Shared with you privately" : song.artist}</small>
+                    {chartAlreadyShared(song, sharedByMe, me) ? <small>Already in the band</small> : null}
                   </>,
                   unsendable(song),
                   { kind: "song", song },
@@ -366,8 +384,8 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
               {shown.map((item) => (
                 <li key={item.songId}>
                   <button type="button" className="band-library-row" onClick={() => onOpenSong(item)}>
-                    <span className="band-library-name">{item.song.title}</span>
-                    {byline(item, `${item.song.artist} · `)}
+                    <SongRowText song={item.song} facts titleClass="band-library-name" />
+                    {byline(item)}
                   </button>
                   <span className="friends-actions">{lockFor(item)}</span>
                 </li>

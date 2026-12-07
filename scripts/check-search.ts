@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { connect, type AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
 import * as search from "../src/search.ts";
 import { matchingSetlists, matchingSongs } from "../src/search.ts";
 import type { LibraryFile, Setlist, Song, SongRef } from "../src/types.ts";
@@ -115,7 +116,7 @@ const pure = failures;
 console.log(pure ? `${pure} pure search case(s) failed` : "ok   pure search cases: case, accents, apostrophes, setlists, groups, chips, duplicate guard, other bands");
 
 const js = (value: unknown) => JSON.stringify(value);
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 async function check(name: string, run: () => Promise<void>) {
   try {
@@ -293,7 +294,7 @@ try {
     assert.deepEqual(await app.texts(".setlist h2"), ["Worship Set", "Biker church"], "setlists holding Chain Breaker");
   });
 
-  const myCount = () => site.evaluate<number>(`JSON.parse(localStorage.getItem("leadSheetsLibrary")).songs.length`);
+  const myCount = () => site.evaluate<number>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.length`);
   const bandRow = (artist: string) => `[...document.querySelectorAll(".band-library-songs li")].find((li) => li.textContent.includes(${js(artist)}))`;
   const dmCard = (artist: string) => `[...document.querySelectorAll(".room li")].find((li) => li.textContent.includes(${js(artist)}))`;
   const openBlueSongs = async () => {
@@ -333,7 +334,7 @@ try {
     await app.until(`!!${dmCard("The Other Chain Gang")}?.querySelector("button")`, "The Other Chain Gang's card", 15000);
     const before = await myCount();
     await app.click("Add to My Songs", dmCard("The Other Chain Gang"));
-    await app.until(`JSON.parse(localStorage.getItem("leadSheetsLibrary")).songs.length === ${before + 1}`, "the song by a different artist added", 15000);
+    await app.until(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.length === ${before + 1}`, "the song by a different artist added", 15000);
     assert.ok(!(await site.evaluate<string>(`document.querySelector(".room").textContent`)).includes("You already have"), "with no duplicate prompt");
   });
 

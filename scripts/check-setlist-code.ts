@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import type { SongContent } from "../src/band-library-model.ts";
 import type { ChatMessage } from "../src/chat-model.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
@@ -35,7 +38,7 @@ type Reply = { status: number; body: Record<string, any> };
 type Player = Phone & { name: string; userId: string };
 type Card = { name: string; titles: string[]; copyId: string; sharedAs: string; reshareable: boolean };
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 /** Set SHOTS to a folder to save the setlist code screens at phone size. */
 const shots = process.env.SHOTS;
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -147,7 +150,28 @@ try {
   const setlistRow = (setlistId: string) => `document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"]`)})`;
   const buttonsIn = (scope: string) => site.evaluate<string[]>(`[...(${scope}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
   const sheetText = (selector: string) => site.evaluate<string>(`document.querySelector(${js(selector)})?.textContent ?? ""`);
-  const stored = () => site.evaluate<{ songs: any[]; setlists: any[] }>(`JSON.parse(localStorage.getItem("leadSheetsLibrary"))`);
+  const codecBundle = await build({
+    entryPoints: [join(fileURLToPath(new URL("..", import.meta.url)), "src/chordpro.ts")],
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "neutral",
+    logLevel: "silent",
+  });
+  const { chordProToSong } = (await import(
+    `data:text/javascript;base64,${Buffer.from(codecBundle.outputFiles[0].text).toString("base64")}`
+  )) as { chordProToSong(text: string): SongContent };
+  const stored = async () => {
+    const raw = await site.evaluate<{ songs: any[]; setlists: any[] }>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2"))`);
+    return {
+      ...raw,
+      songs: raw.songs.map((entry) =>
+        typeof entry?.chordpro === "string"
+          ? { ...chordProToSong(entry.chordpro), id: entry.id, ...(entry.copy ? { copy: entry.copy } : {}) }
+          : entry,
+      ),
+    };
+  };
   const shownCode = async () => {
     await app.until(`!!document.querySelector(".codes-qr svg")`, "the QR code", 15000);
     const link = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));
@@ -308,7 +332,9 @@ try {
 
     await topTab("setlists");
     await app.until(`!!document.querySelector("section.setlist[aria-label='Worship Set']")`, "the Worship Set");
-    await app.click("Show code", `document.querySelector("section.setlist[aria-label='Worship Set']")`);
+    await app.click("Worship Set", `document.querySelector("section.setlist[aria-label='Worship Set']")`);
+    await app.until(`!!document.querySelector(".setlist-builder")`, "the Worship Set builder");
+    await app.click("Show code", `document.querySelector(".setlist-builder")`);
     await app.until(`document.querySelectorAll(".setlist-code-sheet input[type=checkbox]").length === 4`, "one box per song");
     assert.ok(await site.evaluate<boolean>(`[...document.querySelectorAll(".setlist-code-sheet input[type=checkbox]")].every((box) => box.checked)`), "every song starts ticked");
     await site.evaluate(`[...document.querySelectorAll(".setlist-code-sheet label")].find((l) => l.textContent.includes("Truth")).click()`);
@@ -371,7 +397,10 @@ try {
     await closeSheets();
     await topTab("setlists");
     await app.until(`!!document.querySelector("section.setlist[aria-label='Secret set']")`, "Sam's Secret set");
-    assert.ok(!(await buttonsIn(`document.querySelector("section.setlist[aria-label='Secret set']")`)).includes("Show code"), "Sam's Private copy has no Show code");
+    await app.click("Secret set", `document.querySelector("section.setlist[aria-label='Secret set']")`);
+    await app.until(`!!document.querySelector(".setlist-builder[role=dialog]")`, "the Secret set builder");
+    assert.ok(!(await buttonsIn(`document.querySelector(".setlist-builder[role=dialog]")`)).includes("Show code"), "Sam's Private copy has no Show code");
+    await closeSheets();
     const library = await stored();
     const held = library.setlists.find((setlist) => setlist.name === "Secret set");
     const heldSongs = held.songIds.map((id: number) => library.songs.find((song) => song.id === id));

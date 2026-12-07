@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
 import type { Song } from "../src/types.ts";
@@ -17,6 +17,7 @@ const entry = `
   export { METRONOME_PREFS_KEY } from "./src/storage.ts";
   export { LeadSheet } from "./src/sheet.tsx";
   export { MetronomeSheet } from "./src/metronome-sheet.tsx";
+  export { SongControls } from "./src/controls.tsx";
   export { useMetronome } from "./src/metronome-view.tsx";
   export * as band from "./src/band-time.ts";
   export * as gig from "./src/gig-state.ts";
@@ -24,7 +25,7 @@ const entry = `
   export { createRoot } from "react-dom/client";
 `;
 const bundled = await build({
-  stdin: { contents: entry, resolveDir: new URL("..", import.meta.url).pathname, loader: "tsx" },
+  stdin: { contents: entry, resolveDir: fileURLToPath(new URL("..", import.meta.url)), loader: "tsx" },
   bundle: true,
   write: false,
   format: "esm",
@@ -127,6 +128,9 @@ const fakeWindow: Record<string, unknown> = {
   setInterval: (run: () => void, ms: number) => addTimer(run, ms, true),
   clearTimeout: (id: number) => timers.delete(id),
   clearInterval: (id: number) => timers.delete(id),
+  location: { hash: "#/songs" },
+  addEventListener() {},
+  removeEventListener() {},
 };
 const store = new Map<string, string>();
 let outputs: { kind: string; deviceId: string; label: string }[] = [];
@@ -179,13 +183,22 @@ const byClass = (name: string) => elements().find((el) => hasClass(el, name));
 const byLabel = (label: string) => elements().find((el) => el.getAttribute("aria-label") === label);
 const buttonIn = (within: FakeElement | undefined, text: string) =>
   within?.elements.find((el) => el.nodeName === "BUTTON" && el.textContent === text) ?? fail(`no ${text} button`);
-const choice = (group: string, option: string) =>
-  buttonIn(elements().find((el) => el.getAttribute("role") === "group" && el.getAttribute("aria-label") === group), option);
 const tap = async (el: FakeElement | undefined) => {
   dom.click(el ?? fail("nothing to tap"));
   await settle();
 };
-const pad = () => byClass("metro-pad") ?? fail("no metronome pad");
+const icon = () => byClass("metronome-pill") ?? fail("no metronome icon");
+const iconState = () => icon().getAttribute("data-state");
+/** Taps the metronome icon until it reads sound and beat dot, the state the old pad's On was. */
+const tapToBoth = async () => {
+  for (let taps = 0; taps < 4 && iconState() !== "both"; taps++) await tap(icon());
+};
+/** What a Settings row does: Metronome sound, Beat dot and Dot sync call the metronome's setPrefs. */
+let current: ReturnType<typeof ui.useMetronome> | null = null;
+const setting = async (patch: Record<string, unknown>) => {
+  (current ?? fail("no metronome")).setPrefs(patch);
+  await settle();
+};
 const sheetDot = () => byClass("beat-dot")?.getAttribute("data-beat") ?? "none";
 const syncShown = () => !!byClass("metro-sync");
 const savedPrefs = () => JSON.parse(store.get(ui.METRONOME_PREFS_KEY) ?? "null");
@@ -305,9 +318,12 @@ const song = library.songs.find((each) => each.tempo === 90) ?? fail("no 90 bpm 
 const beat = model.metronomeBeatSeconds(90);
 function Sheet() {
   const metronome = ui.useMetronome(song.id, song.tempo);
+  current = metronome;
+  const none = () => {};
   return ui.createElement(
     "div",
     null,
+    ui.createElement(ui.SongControls, { keyLabel: "D", onTransposeDown: none, onTransposeUp: none, onOriginalKey: none, notation: "notes", onNotation: none, scrolling: false, onToggleScroll: none, onScrollSheet: none }),
     ui.createElement(ui.LeadSheet, { song, scale: 1, semitones: 0, notation: "notes", metronome }),
     ui.createElement(ui.MetronomeSheet, { songTempo: song.tempo, metronome, onClose() {} }),
   );
@@ -316,13 +332,13 @@ let root = ui.createRoot(dom.container);
 root.render(ui.createElement(Sheet));
 await settle();
 
-if (sheetDot() !== "none" || pad().getAttribute("aria-pressed") !== "false" || !pad().textContent.endsWith("Off")) fail("the sheet must open with the metronome off and no dot");
-if (/double/i.test(dom.container.textContent + (pad().getAttribute("aria-label") ?? ""))) fail("the sheet still mentions a double tap");
+if (sheetDot() !== "none" || iconState() !== "off" || !(icon().getAttribute("aria-label") ?? "").startsWith("Metronome: off")) fail("the sheet must open with the metronome off and no dot");
+if (/double/i.test(dom.container.textContent + (icon().getAttribute("aria-label") ?? ""))) fail("the sheet still mentions a double tap");
 
 const heardFrom = (shift: number) => started.map((time) => time + shift);
 const sinceTap = started.length;
-await tap(pad());
-if (pad().getAttribute("aria-pressed") !== "true" || !pad().textContent.endsWith("On")) fail("one tap on Metronome must turn it on");
+await tapToBoth();
+if (iconState() !== "both" || !(icon().getAttribute("aria-label") ?? "").startsWith("Metronome: sound and beat dot")) fail("taps on the metronome icon must turn it on with sound and beat dot");
 const playing = run(3, sheetDot);
 if (started.length <= sinceTap) fail("one tap on Metronome scheduled no clicks");
 inSync("one tap on: sheet dot", playing, heardFrom(0.01));
@@ -336,22 +352,22 @@ const flashFrames = Math.round(model.BEAT_FLASH_SECONDS / FRAME);
 if (runs.slice(1).some((length) => Math.abs(length - flashFrames) > 1)) fail(`a flash should stay lit ${flashFrames} frames, got ${runs}`);
 console.log(`hard flash: only on and off in ${playing.length} frames, each flash lit ${Math.min(...runs.slice(1))}-${Math.max(...runs.slice(1))} frames, off in between`);
 
-await tap(pad());
+await tap(icon());
 const offClicks = started.length;
 const afterOff = run(2, sheetDot);
-if (pad().getAttribute("aria-pressed") !== "false" || afterOff.some((frame) => frame.state !== "none") || started.length !== offClicks) {
+if (iconState() !== "off" || afterOff.some((frame) => frame.state !== "none") || started.length !== offClicks) {
   fail("a second single tap must turn the metronome off: no clicks, no dot");
 }
 console.log("on/off: one tap starts, the next single tap stops; no double tap involved");
 
-const offWithNoDot = () => pad().getAttribute("aria-pressed") === "false" && pad().textContent.endsWith("Off") && run(2, sheetDot).every((frame) => frame.state === "none");
+const offWithNoDot = () => iconState() === "off" && run(2, sheetDot).every((frame) => frame.state === "none");
 FakeAudioContext.last.state = "suspended";
 resumeRejects = true;
-await tap(pad());
+await tap(icon());
 if (!offWithNoDot()) fail("a refused resume on tap must leave the pad Off with no dot");
 resumeRejects = false;
-await tap(pad());
-if (pad().getAttribute("aria-pressed") !== "true" || run(1, sheetDot).every((frame) => frame.state !== "on")) fail("once audio starts, the pad says On and the dot lights");
+await tapToBoth();
+if (iconState() !== "both" || run(1, sheetDot).every((frame) => frame.state !== "on")) fail("once audio starts, the pad says On and the dot lights");
 FakeAudioContext.last.state = "suspended";
 resumeRejects = true;
 dom.document.listeners.filter((listener) => listener.type === "visibilitychange").forEach((listener) => listener.run({}));
@@ -360,17 +376,17 @@ if (!offWithNoDot()) fail("a refused resume on return to the page must turn the 
 resumeRejects = false;
 console.log("sheet: a refused resume, on tap or on return to the page, leaves the pad Off and no dot; a working start shows On and lights the dot");
 
-await tap(pad());
+await tapToBoth();
 
-await tap(choice("Dot", "Off"));
+await setting({ indicator: false });
 const quietDot = started.length;
 if (run(2, sheetDot).some((frame) => frame.state !== "none")) fail("beat dot off must remove the dot");
 if (started.length <= quietDot) fail("beat dot off must not stop the click");
 if (savedPrefs()?.indicator !== false) fail("beat dot off was not saved");
 console.log(`beat dot off: no dot for 2 s while ${started.length - quietDot} clicks still sounded; saved`);
-await tap(choice("Dot", "On"));
+await setting({ indicator: true });
 
-await tap(choice("Sound", "Off"));
+await setting({ sound: false });
 run(0.2, sheetDot);
 const lastAudible = started[started.length - 1];
 const audible = started.length;
@@ -379,7 +395,7 @@ if (started.length !== audible) fail(`sound off still scheduled ${started.length
 const grid = Array.from({ length: 12 }, (_, index) => lastAudible + (index + 1) * beat + 0.01);
 inSync("sound off: no click scheduled, dot still on the beat", silent, grid);
 if (savedPrefs()?.sound !== false) fail("sound off was not saved");
-await tap(choice("Sound", "On"));
+await setting({ sound: true });
 run(0.5, sheetDot);
 if (started.length === audible) fail("sound on did not bring the click back");
 
@@ -417,17 +433,17 @@ if (await detected([output("", ""), output("", "")])) fail("Auto must hide dot s
 if (permissionAsks) fail("detection asked for a permission");
 console.log("auto: shown for a Bluetooth label on the current output, hidden for speakers or hidden labels, never asked for a permission");
 
-await tap(choice("Dot sync", "On"));
+await setting({ syncMode: "on" });
 if (!syncShown()) fail("On must show dot sync with no detection");
 context.outputLatency = 0.2;
-await tap(choice("Dot sync", "Off"));
+await setting({ syncMode: "off" });
 run(1.1, sheetDot);
 await settle();
 if (syncShown()) fail("Off must hide dot sync even at 200 ms");
-await tap(choice("Dot sync", "On"));
-await tap(choice("Dot", "Off"));
+await setting({ syncMode: "on" });
+await setting({ indicator: false });
 if (syncShown()) fail("dot sync must hide while the beat dot is off");
-await tap(choice("Dot", "On"));
+await setting({ indicator: true });
 console.log("on and off: On shows dot sync without detection, Off hides it at 200 ms");
 
 root.unmount();
@@ -435,8 +451,8 @@ root = ui.createRoot(dom.container);
 root.render(ui.createElement(Sheet));
 await settle();
 if (byLabel("Dot sync offset")?.textContent !== "+50 ms") fail("dot sync offset did not persist across a reload");
-const pressed = (group: string) => elements().find((el) => el.getAttribute("aria-label") === group)?.elements.find((el) => el.getAttribute("aria-pressed") === "true")?.textContent;
-if (pressed("Dot") !== "On" || pressed("Sound") !== "On" || pressed("Dot sync") !== "On") fail("settings did not reload as saved");
+const reloaded = current ? (current as { prefs: { indicator: boolean; sound: boolean; syncMode: string } }).prefs : null;
+if (reloaded?.indicator !== true || reloaded?.sound !== true || reloaded?.syncMode !== "on") fail("settings did not reload as saved");
 store.set(ui.METRONOME_PREFS_KEY, JSON.stringify({ indicator: false, sound: "loud", syncMode: "maybe", syncOffsetMs: 9999 }));
 const parsed = model.parseMetronomePrefs(JSON.parse(store.get(ui.METRONOME_PREFS_KEY)!));
 if (parsed.indicator !== false || parsed.sound !== true || parsed.syncMode !== "auto" || parsed.syncOffsetMs !== model.SYNC_OFFSET_MAX_MS) fail("bad saved fields must fall back one by one");

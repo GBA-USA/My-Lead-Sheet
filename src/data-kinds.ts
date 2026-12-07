@@ -11,9 +11,20 @@ export const PRIVACY_HREF = "privacy.html";
 export const APP_NAME = "Groovist";
 
 export const DATA_KINDS: readonly DataKind[] = [
-  { key: "leadSheetsLibrary", place: "phone", what: "Your songs and setlists, including any changes you make to them." },
+  { key: "leadSheetsLibraryV2", place: "phone", what: "Your songs and setlists, including any changes you make to them." },
+  {
+    key: "leadSheetsLibrary",
+    place: "phone",
+    what: "The earlier place your songs and setlists were stored, kept as it was for a page opened before the update and removed when the account on this phone changes.",
+  },
+  {
+    key: "leadSheetsLibraryTaken",
+    place: "phone",
+    what: "Short fingerprints of songs and setlists already taken in from the earlier library key, so changes made in a still-open older tab are not added twice. Removed when the account on this phone changes.",
+  },
   { key: "leadSheetsTheme", place: "phone", what: "The look you picked: stage, day, one of the two colorblind-safe looks, or high contrast." },
   { key: "leadSheetsTextScale", place: "phone", what: "The text size you picked for sheets." },
+  { key: "leadSheetsSongTextSize", place: "phone", what: "For each account on this phone, the text size you picked for each song. Never backed up." },
   {
     key: "leadSheetsPersonal",
     place: "phone",
@@ -24,18 +35,23 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsMetronome",
     place: "phone",
-    what: "Your metronome settings: sound, the beat dot, the delay nudge for Bluetooth speakers, and the speaker delay set for this phone in Line up with the band. They belong to this phone, not to an account.",
+    what: "Your metronome settings: sound, the beat dot, whether the metronome starts with each song, the delay nudge for Bluetooth speakers, and the speaker delay set for this phone in Line up with the band. They belong to this phone, not to an account.",
   },
   { key: "leadSheetsSongData", place: "phone", what: "The runtime, tempo and time signature you entered for each song." },
   {
     key: "leadSheetsScrollVersions",
     place: "phone",
-    what: "The versions you saved of each song, and which one is in use: for each, its name, key, metronome speed, scroll speed, Notes or Nashville, and the scroll timing you taught or learned (tap times, beat times, section times and chord names heard). No sound is kept.",
+    what: "The versions you saved of each song, and which one is in use: for each, its name, key, metronome speed, scroll speed, Notes or Nashville, the scroll timing you taught or learned (tap times, beat times, section times and chord names heard), and the words and chords of the chart if you changed them on the sheet. No sound is kept.",
   },
   {
     key: "leadSheetsSongDraft",
     place: "phone",
-    what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, and a timing you taught or learned. Removed when you save or revert. Never backed up.",
+    what: "For each account on this phone, the changes you made to a song and have not saved yet: key, metronome speed, scroll speed, Notes or Nashville, a timing you taught or learned, and words and chords you changed on the sheet. Removed when you save them as your version or choose not to save them. Never backed up.",
+  },
+  {
+    key: "leadSheetsEditDraft",
+    place: "phone",
+    what: "For each account on this phone, a change you made in Edit to one of your songs and have not saved yet: its title, artist, key, speed, time signature, chart text and key note, so a reload or leaving the song does not lose it. Removed when you save, cancel or discard it, or delete the song. Never backed up.",
   },
   {
     key: "leadSheetsGigDraft",
@@ -53,9 +69,14 @@ export const DATA_KINDS: readonly DataKind[] = [
     what: "A link you opened while signed out, such as a friend or band invite, with the time it arrived, kept so it can finish once you sign in or create an account. Removed when it is used or refused, when you close the sign-in screen, or after a day.",
   },
   {
-    key: "leadSheetsBackup",
+    key: "leadSheetsBackupV2",
     place: "phone",
     what: "While you are signed in: which account this phone backs up to, and what it last sent and received, so it only sends changes. Removed when you sign out.",
+  },
+  {
+    key: "leadSheetsBackup",
+    place: "phone",
+    what: "The earlier place your backup state was stored, kept as it was for a page opened before the update and removed when the account on this phone changes.",
   },
   {
     key: "leadSheetsLeftBy",
@@ -107,7 +128,12 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "backup_items",
     place: "server",
-    what: "Your backup, in a room only your account can open: the songs and setlists you added or changed, your timing versions, the runtime, tempo and time signature you entered, the scroll speed and Notes or Nashville choice for each song, and your text size, plus the Screen on choice an older version of the app kept. Your phones sync it when you are signed in.",
+    what: "Your backup, in a room only your account can open: the songs and setlists you added or changed, your saved versions, with their timing and any words and chords you changed on the sheet, the runtime, tempo and time signature you entered, the scroll speed and Notes or Nashville choice for each song, and your text size, plus the Screen on choice an older version of the app kept. Your phones sync it when you are signed in.",
+  },
+  {
+    key: "backup_shape",
+    place: "server",
+    what: "In your backup room, a single mark set once a newer build of the app has synced your backup, so an older build cannot overwrite or remove songs it cannot read.",
   },
   { key: "session_floors", place: "server", what: "In each band or chat room, the oldest sign-in it still lets in for each person, after they signed out everywhere." },
   { key: "meta", place: "server", what: "For each band: its name, who made it and when, and whether Scroll with the leader is on." },
@@ -192,14 +218,4 @@ export const DATA_KINDS: readonly DataKind[] = [
     what: "Your Messages list: for each band thread and DM, its name, the number and a one-line preview of the newest message, the last message you read, and until when you muted it.",
   },
   { key: "dm_index", place: "server", what: "For each pair of people who message each other, which room holds their one DM thread." },
-  {
-    key: "sync_runs",
-    place: "server",
-    what: "For each band: each Sync check run an admin started, with who started it and when it starts and ends. Kept so the report for the run can be read later.",
-  },
-  {
-    key: "sync_log",
-    place: "server",
-    what: "For each band: during a Sync check run only, one row per beat per phone, with who it was, the route (Wi-Fi link, Over the internet or the server), the carrier you picked, when the beat was due, flashed and was heard, and how steady the clock was. Feeds the sync report. Nothing is written outside a run.",
-  },
 ];

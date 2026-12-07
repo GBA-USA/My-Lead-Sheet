@@ -5,6 +5,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { openMetronomeSheet, setMetronome } from "./metronome-page.ts";
 
 /**
  * U8, the theme sweep (UX-PLAN U8). One case per pass condition, named by its text. The walk visits every route in the
@@ -270,12 +271,13 @@ const dayFromNow = (days: number) => {
 const newGigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 
 /** A place the walk stops: a hash, what shows when it is ready, and an optional `tap`, the element a tap opens a sheet from; the walk waits for it to exist and be enabled before it taps. `lag` is ms each request waits while the stop loads, so a tap that needs the server's answer is not ready when the screen first shows. */
-type Stop = { name: string; hash: string; ready: string; tap?: string; lag?: number; opened?: string; kind?: "band" | "gig" | "stage" | "song" | "settings" };
+type Stop = { name: string; hash: string; ready: string; tap?: string; hold?: boolean; lag?: number; opened?: string; kind?: "band" | "gig" | "stage" | "song" | "settings" };
 const button = (text: string, scope = "document") => `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled)`;
 
 /** The `check:screens` route list as that check writes it. */
 const SCREEN_ROUTES = ["#/songs", "#/setlists", "#/bands", `#/song/${seed.songs[0].id}`, "#/song/999", `#/live/${firstSetlist.id}/0`, `#/live/${firstSetlist.id}/99`, "#/live/77/0", "#/live/404/0", "#/settings", "#/band/band_x", "#/band/band_x/plan/gig_x?setlist=set_x", "#/gig/band_x/gig_x", "#/gig/band_x/gig_x/0", "#/messages", "#/messages/dm_x"];
 const SONG = `#/song/${seed.songs[0].id}`;
+const QUESTION = `[...document.querySelectorAll("[role=dialog]")].find((d) => d.querySelector("h2")?.textContent === "Save this as your version?")`;
 
 let apiBase = "";
 const site = await openSite(root, "check-ux-theme-sweep", () => apiBase, ["--autoplay-policy=no-user-gesture-required"]);
@@ -304,6 +306,10 @@ try {
     if (stop.tap) {
       await app.until(`!!(${stop.tap})`, `${stop.name} to be tappable`, 10000);
       await site.evaluate(`(${stop.tap}).click()`);
+      await app.until(stop.opened ?? "true", `${stop.name} to open`, 10000);
+    }
+    if (stop.hold) {
+      await openMetronomeSheet(site);
       await app.until(stop.opened ?? "true", `${stop.name} to open`, 10000);
     }
     await settle(300);
@@ -386,7 +392,8 @@ try {
     await setWidth(390);
     if (save) {
       await site.evaluate(`document.querySelector("[aria-label='Transpose up']").click()`);
-      await app.until(`!!document.querySelector(".save-btn") && !!document.querySelector(".revert-btn")`, "Save and Revert after a change", 10000);
+      await site.evaluate(`location.hash = "#/songs"`);
+      await app.until(`!!${QUESTION}`, "the question after leaving a changed song", 10000);
     }
     await site.evaluate(`(() => {
       const style = document.createElement("style");
@@ -413,7 +420,7 @@ try {
       document.body.append(probe);
     })()`);
     const groups = save
-      ? [{ name: "Save", pairs: `(() => { const save = document.querySelector(".save-btn"); const others = [...save.closest(".song-line, .song-save, header").querySelectorAll("button, .version-chip")].filter((el) => el !== save && !save.contains(el) && el.checkVisibility()); return others.map((other) => [save, other]); })()`, bg: `document.querySelector(".save-btn").parentElement` }]
+      ? [{ name: "Save", pairs: `(() => { const save = ${button("Save", QUESTION)}; const others = [...${QUESTION}.querySelectorAll("button")].filter((el) => el !== save && el.checkVisibility()); return others.map((other) => [save, other]); })()`, bg: `(${button("Save", QUESTION)}).parentElement` }]
       : [
           { name: "chord bands", pairs: `(() => { const cells = [...document.querySelectorAll("#u8-probe .u8-bands span")]; const out = []; for (let a = 0; a < cells.length; a++) for (let b = a + 1; b < cells.length; b++) out.push([cells[a], cells[b]]); return out; })()`, bg: `document.querySelector("#u8-probe .u8-bands")` },
           { name: "amber face", pairs: `[[...document.querySelectorAll("#u8-probe .u8-faces button")]]`, bg: `document.querySelector("#u8-probe .u8-faces")` },
@@ -485,9 +492,9 @@ try {
       const { identifier } = await site.send("Page.addScriptToEvaluateOnNewDocument", { source: batteryAt(level) });
       try {
         await visit(sheet);
-        await site.evaluate(`document.querySelector(".metronome-sheet .metro-pad").click()`);
-        await app.until(`document.querySelector(".metronome-sheet .metro-pad")?.getAttribute("aria-pressed") === "true"`, "the metronome to play", 10000);
         await site.evaluate(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+        await app.until(`!document.querySelector(".metronome-sheet")`, "the Metronome sheet to close", 10000);
+        await setMetronome(site, "both");
         await app.until(`!document.querySelector(".metronome-sheet") && !!${pill}?.querySelector(".beat-dot")`, "the beat pill on the card", 10000);
         await site.evaluate(`(() => { const style = document.createElement("style"); style.textContent = ".beat-dot { visibility: visible !important; }"; document.head.append(style); })()`);
         for (const theme of THEMES) {
@@ -529,7 +536,7 @@ try {
       kind: hash === SONG ? "song" : hash === "#/settings" ? "settings" : hash.startsWith("#/gig/") ? "stage" : undefined,
     })),
     { name: "signed out Settings, Sign in sheet", hash: "#/settings", ready: `!!document.querySelector(".settings")`, tap: button("Sign in", `document.querySelector(".settings [role=group][aria-label=Account]")`), opened: `!!document.querySelector(".account-sheet[data-step]")` },
-    { name: "Metronome sheet", hash: SONG, ready: `!!document.querySelector(".metronome-pill")`, tap: `document.querySelector(".metronome-pill")`, opened: `!!document.querySelector(".metronome-sheet")` },
+    { name: "Metronome sheet", hash: SONG, ready: `!!document.querySelector(".metronome-pill")`, hold: true, opened: `!!document.querySelector(".metronome-sheet")` },
     { name: "Scroll sheet", hash: SONG, ready: `!!document.querySelector(".scroll-caret")`, tap: `document.querySelector(".scroll-caret")`, opened: `!!document.querySelector(".bottom-sheet")` },
     { name: "song More menu", hash: SONG, ready: `!!document.querySelector(".shell-header [aria-label=More]")`, tap: `document.querySelector(".shell-header [aria-label=More]")`, opened: `!!document.querySelector("[role=menu]")` },
   ];
@@ -579,7 +586,7 @@ try {
     { name: "New band sheet", hash: "#/bands", ready: `!!${button("+ New band")}`, tap: button("+ New band"), opened: `!!document.querySelector(".bands-sheet")` },
     { name: "signed in song", hash: SONG, ready: `!!document.querySelector(".sheet")`, kind: "song" },
     { name: "Send sheet", hash: SONG, ready: `!!document.querySelector(".send-btn")`, tap: `document.querySelector(".send-btn")`, opened: `!!document.querySelector(".send-song-sheet")` },
-    { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `!!document.querySelector(".save-btn")` },
+    { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `location.hash === ${js(SONG)} ? ((location.hash = "#/songs"), false) : !!${QUESTION}` },
     ...["Songs", "Setlists", "Chat", "Gigs", "Members"].map(sectionStop),
     { name: "band status panel", hash: `#/band/${bandId}`, ready: `${bandReady} && !!document.querySelector(".band-status-face")`, tap: `document.querySelector(".band-status-face")`, opened: `!!document.querySelector(".band-status-sheet")` },
     { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: button("Show as QR", bandPage), opened: `${bandPage}?.dataset.view === "invite"` },

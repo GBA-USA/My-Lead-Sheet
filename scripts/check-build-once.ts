@@ -273,6 +273,23 @@ await run("6 a half-written cache folder is never served", async () => {
   const finals = entries().filter((name) => name === c.keyFor(g.site));
   check(sameTree(readTree(left.dir), readTree(right.dir)) && treeHolds(left.dir, "kilo"), "6j two callers racing on one key both get a whole build");
   check(finals.length === 1 && !entries().some((name) => name.startsWith(`.partial-${c.keyFor(g.site)}`)), "6k one key folder is left and no .partial folder");
+
+  // Another process reads the cache while this one builds: the key folder must never exist without its done mark.
+  const h = fixture("papa");
+  const watchKey = join(cacheDir, c.keyFor(h.site));
+  let finished = false;
+  let looks = 0;
+  let sawHalf = false;
+  const pending = built(h.site).finally(() => {
+    finished = true;
+  });
+  while (!finished) {
+    looks += 1;
+    if (existsSync(watchKey) && !existsSync(join(watchKey, "done.json"))) sawHalf = true;
+    await new Promise((done) => setImmediate(done));
+  }
+  const watched = await pending;
+  check(!sawHalf && looks > 10 && watched.builds === 1, `6l while a build runs, the key folder never exists without its done mark (${looks} looks)`);
 });
 
 // ------------------------------------------------------------------------------------------------ 7. clean-up of dead entries

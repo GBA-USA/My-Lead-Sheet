@@ -573,6 +573,17 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     await site.evaluate(`location.hash = ${js(`#/song/${id}`)}`);
     await page.until(`!!document.querySelector(".sheet .sheet-name") && location.hash === ${js(`#/song/${id}`)}`, `song ${id} on screen`);
   };
+  /** A song page after a reload, once the phone has heard from /api/me that Pat is signed in: only then has the page
+   * its Send button and More its Send to a friend… (useSendSong needs the account). */
+  const openSignedInSong = async (id: number) => {
+    await openSong(id);
+    await page.until(`!!document.querySelector(".controls .send-btn")`, "the song's Send button, shown once the phone hears it is signed in");
+  };
+  /** Picks Mike in Send to a friend…; Private and Public show only once /api/chat/dm has named his DM room. */
+  const pickMike = async () => {
+    await site.evaluate(`document.querySelector("[role=dialog] [aria-label='Mike Keys']").click()`);
+    await page.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Public" && !b.disabled)`, "the Public choice for Mike");
+  };
   const openMore = async () => {
     await site.evaluate(`document.querySelector('.shell-header [aria-label="More"]').click()`);
     await page.until(`!!document.querySelector("[role=menu]")`, "the More menu");
@@ -723,13 +734,13 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     assert.equal((await appCalls("/api/friends/request", { handle: mike.handle })).status, 200, "Pat asks Mike");
     assert.equal((await mike.call("/api/friends/accept", { userId: pat.userId })).status, 200, "Mike accepts");
     await reload("#/songs");
-    await openSong(id);
+    await openSignedInSong(id);
     assert.ok(await site.evaluate<boolean>(`!!document.querySelector(".controls .send-btn")`), "the song page has Send");
     const items = await openMore();
     assert.ok(items.some((item) => item.text === "Send to a friend…" && !item.disabled), "and Send to a friend… in More");
     await tapIn(`document.querySelector("[role=menu]")`, "Send to a friend…");
     await page.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim().startsWith("Mike Keys"))`, "Mike in the friend list");
-    await site.evaluate(`document.querySelector("[role=dialog] [aria-label='Mike Keys']").click()`); await settle();
+    await pickMike();
     await tapIn(`document.querySelector("[role=dialog]")`, "Public");
     const send = await site.evaluate<boolean>(`(() => { const b = [...document.querySelector("[role=dialog]").querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Send to ") && !b.disabled); b?.click(); return !!b; })()`);
     assert.ok(send, "a Send button once Public is picked");
@@ -845,12 +856,11 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     const roomId = (await friend.call("/api/chat/dm", { userId: pat.userId })).body.roomId as string;
     const sendToMike = async (title: string, songId: number) => {
       await reload("#/songs");
-      await openSong(songId);
+      await openSignedInSong(songId);
       await openMore();
       await tapIn(`document.querySelector("[role=menu]")`, "Send to a friend…");
       await page.until(`!!document.querySelector("[role=dialog] [aria-label='Mike Keys']")`, "Mike in the friend list");
-      await site.evaluate(`document.querySelector("[role=dialog] [aria-label='Mike Keys']").click()`);
-      await settle();
+      await pickMike();
       await tapIn(`document.querySelector("[role=dialog]")`, "Public");
       const sent = await site.evaluate<boolean>(`(() => { const b = [...document.querySelector("[role=dialog]").querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Send to ") && !b.disabled); b?.click(); return !!b; })()`);
       assert.ok(sent, `a Send button for ${title}`);

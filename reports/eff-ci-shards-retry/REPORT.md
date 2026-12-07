@@ -67,6 +67,10 @@ user invocation"), so this cook ran without it.
 | **Before (old table)** | **refreshed medians, expected wall** | 824 / 729 / 830 / 737 / **906** / 802 / 881 | **906** | 729 | **177** | 815.6 |
 | **After (new table)** | **refreshed medians, expected wall** | 816 / 816 / 816 / 816 / 815 / 815 / 815 | **816** | 815 | **1** | 815.6 |
 
+**Measured before:** the 11 green runs ran the old plan, and their heaviest shard took 900 / 907 / 917 / 937 / 944 / **960** /
+968 / 972 / 974 / 996 / 1083 s (median **960 s**; each shard's summary rows, including its build row of about 10 s). A measured
+"after" needs a Deep verify run of this branch, which needs a push, and this cook may not push. The PR's first Deep verify run gives it.
+
 Expected max shard: **906 s -> 816 s** (-90 s, about 10%, on the shard that sets the Deep verify wall time). Spread: **177 s -> 1 s**.
 These numbers are check time only. Each shard also runs build (about 10 s) and setup, and those are the same for every shard.
 

@@ -13,15 +13,15 @@ Context budget: 200K
 # Deep fix round: PR #185 laptop check (FAIL at 901c15e)
 
 Goal: add the EDGE-CASES.md rows EC-87 to EC-90 for PR #185. That was the only P0-P2 finding at 901c15e, and it was paperwork.
-Worktree `wt-fix-deep-pr185`, detached at 901c15e. Fix commit: the commit on top of 901c15e that adds this section. Nothing pushed, merged or deployed.
+Worktree `wt-fix-deep-pr185`, detached at 901c15e. Rows and first report commit: `71f7aa0`. A second reports-only commit on top of it tightens this section. Nothing pushed, merged or deployed.
 Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-eff-flake-fix-fix-deep_20261207-133248\tool-logs\`.
 
 ## Exact failing items
 - [x] P0-P2 finding visible in this pass (P2 CLASS=paperwork, EDGE-CASES.md has no row for this PR). FIXED. The rows are written in
-  `C:\Users\guard\cooks\EDGE-CASES.md` (lines 86-89), and the report commit is the one on top of 901c15e. The proof is the reviewer's own repro grep:
+  `C:\Users\guard\cooks\EDGE-CASES.md` (lines 86-89), and the report commit is `71f7aa0`. The proof is the reviewer's own repro grep:
   - Red before the edit: `q: [edge-rows-red] exit=1 lines=0 bytes=0` (`20261207-133630-175892-edge-rows-red.log`), command
     `grep -n -E "^\| EC-(8[7-9]|90) \|" /c/Users/guard/cooks/EDGE-CASES.md`.
-  - Green after the edit: `q: [edge-rows-green] exit=0 lines=4 bytes=3668`, the same command, lines 86-89.
+  - Green after the edit: `q: [edge-rows-green] exit=0 lines=4 bytes=3668` (`20261207-133908-175969-edge-rows-green.log`), the same command, lines 86-89.
   - The runner's row counter (`^\|\s*EC-\d+`, testsfirst-lib.ps1:216) goes from 79 to 83.
   - EC-86 was still the last id just before the edit, so no other round had taken EC-87. Ids are EC-87 to EC-90, as proposed.
   - The edit is an append only. Before the append I took a backup in the temp folder. Afterwards the file's first 85 rows are byte for byte the
@@ -29,10 +29,12 @@ Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-eff-flake-fix-fix-deep_20
     My first try used the Edit tool, and it changed bytes in rows 46-84. I restored the backup and appended the four rows as raw bytes instead.
 
 ## Root cause (for CoS, outside this jail)
-Earlier rounds said the write jail kept EDGE-CASES.md out of reach. They were wrong. `New-PJPolicy` allows `cooks\EDGE-CASES.md` when
-`-AddDirs` is the cooks root (pathjail-lib.ps1:129), and laptop-correct.ps1:305 passes it. But `Get-PJBriefRule` (pathjail-lib.ps1:172-177)
-prints a fixed rule that names only the worktree, temp, npm caches, the run folder and cooks\reports. The cook and fix round 1 read
-that rule, never tried the write, and wrote the rows into REPORT.md instead. state\pathjail-blocks.log has no eff-flake-fix block.
+Earlier rounds said the write jail kept EDGE-CASES.md out of reach. That was true for the original cook and wrong for fix round 1.
+`New-PJPolicy` allows `cooks\EDGE-CASES.md` only when `-AddDirs` is the cooks root (pathjail-lib.ps1:129). run-cook.ps1:10 defaults
+`-AddDirs` to empty, so the cook could not write the file. laptop-correct.ps1:305 passes `-AddDirs $CooksRoot`, so every fix round can.
+But `Get-PJBriefRule` (pathjail-lib.ps1:172-177) prints a fixed rule that names only the worktree, temp, npm caches, the run folder and
+cooks\reports. Fix round 1 read that rule, never tried the write, and wrote the rows into REPORT.md instead.
+state\pathjail-blocks.log has no eff-flake-fix block.
 Fix, in the runner: build the printed rule from the policy's allow list, so it names EDGE-CASES.md whenever the policy allows it.
 I did not edit pathjail-lib.ps1 from this session. It is outside the jail and on its protect list.
 
@@ -104,7 +106,7 @@ failed try (stop), count reached (stop). 3i covers each transition as a pure cas
 end to end: a dead server, a STUN server that never answers, a link that stays open while its pongs are lost.
 
 ## EDGE-CASES
-(Corrected in the deep fix round: the policy did allow this file. Only the printed rule left it out. The rows are now written as
+(Corrected in the deep fix round: for fix rounds the policy did allow this file. Only the printed rule left it out. The rows are now written as
 EC-87 to EC-90, see "Deep fix round" above.) Rows proposed in fix round 1, after EC-86 (EC-87 to EC-89 are the cook's, restated under "Proposed EDGE-CASES rows" below):
 - **EC-90**: a loop that runs past its time while it is short of a count must also stop on a failed try, and a test must reach that
   stop (a dead server, a silent STUN server, a lost pong). Otherwise the guard can be deleted with every check still green.
@@ -249,7 +251,7 @@ In this fix pass the user typed `/pstack:poteto-mode`, but the skill is not in t
 Principles still applied: fix root causes (the statement cache, not a best-of-N; a count floor, not a longer share), test behavior (the cases assert what the player sees), and explain the number (quiet, loaded and no-cache CPU figures above).
 
 ## Proposed EDGE-CASES rows (for the runner to add)
-(Corrected in the deep fix round: the file was writable, and these rows are now in it as EC-87 to EC-89.) Proposed rows (last id seen EC-86):
+(Corrected in the deep fix round: the cook could not write this file, but fix rounds can. These rows are now in it as EC-87 to EC-89.) Proposed rows (last id seen EC-86):
 - **EC-87**: a probe or ping that runs for wall time but is judged on a count must not lose a working route on a slow phone or link.
   Trigger: src/sync-bandmate.tsx `pingFor`, src/sync-history.ts `probeServer`/`probeInternet`. Cases: check:sync-rating 3e, 3f, 4h.
 - **EC-88**: a check's timing window (a password wait, a CPU budget) must not contain the check's own slow work (PBKDF2) or a cost the

@@ -103,7 +103,7 @@ async function u14() {
   try {
     model = (await import(pathToFileURL(MODEL).href)) as Partial<VersionModel>;
   } catch (error) {
-    throw new Error(`src/gig-check-in-model.ts did not load: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`src/gig-check-in-model.ts did not load: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
   if (typeof model.versionOf !== "function" || typeof model.asBuildId !== "function") throw new Error("the version rule is not there yet");
   const { versionOf, asBuildId, rosterRows } = model as VersionModel;
@@ -116,7 +116,11 @@ async function u14() {
       const got = versionOf(published, builds);
       const want = oracle(published, phones);
       if (got !== want) throw new Error(`seed ${seed}: versionOf(${js(published)}, ${js(builds)}) is ${got} but the rule says ${want} for the phones ${js(phones)}`);
-      for (const id of builds) if (typeof id === "string" && id !== published) id > published ? (sawHigher += 1) : (sawLower += 1);
+      for (const id of builds) {
+        if (typeof id !== "string" || id === published) continue;
+        if (id > published) sawHigher += 1;
+        else sawLower += 1;
+      }
     }
   }
   assert.ok(sawHigher > 50 && sawLower > 50, `the rosters hold other ids that sort both above and below the published one (${sawHigher} above, ${sawLower} below)`);

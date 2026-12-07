@@ -173,11 +173,22 @@ export function testOverrides(search: string): Overrides {
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
+/** Round trips a route needs before its numbers count. */
+const ENOUGH = 3;
+
+/**
+ * Both probes run for `ms` of wall time but are judged on a count (`ENOUGH`), so a probe that has answered every try
+ * goes on to that count. A slow first request (the first `/api/health` on a cold connection) or a busy phone whose
+ * timers run late used to run out of time first: a working server read Can't test now, a working internet path was
+ * kept as a failed try. A failed try still ends the probe when its time is up.
+ */
+const short = (rtts: readonly number[], failed: number) => rtts.length < ENOUGH && failed === 0;
+
 /** Round trips to this site's own Worker, one after another, for `ms`. A failed request counts as a failure, not as a slow one. */
 async function probeServer(ms: number, signal: AbortSignal): Promise<{ rtts: number[]; failed: number }> {
   const rtts: number[] = [];
   let failed = 0;
-  for (const end = performance.now() + ms; performance.now() < end && !signal.aborted; await pause(100)) {
+  for (const end = performance.now() + ms; (performance.now() < end || short(rtts, failed)) && !signal.aborted; await pause(100)) {
     const start = performance.now();
     const asked = new AbortController();
     const giveUp = setTimeout(() => asked.abort(), 3000);
@@ -223,15 +234,13 @@ function stunRoundTrip(urls: readonly string[], timeoutMs: number): Promise<numb
 async function probeInternet(urls: readonly string[], ms: number, signal: AbortSignal): Promise<{ rtts: number[]; failed: number }> {
   const rtts: number[] = [];
   let failed = 0;
-  for (const end = performance.now() + ms; performance.now() < end && !signal.aborted; await pause(150)) {
+  for (const end = performance.now() + ms; (performance.now() < end || short(rtts, failed)) && !signal.aborted; await pause(150)) {
     const rtt = await stunRoundTrip(urls, 2000);
     if (rtt === null) failed += 1;
     else rtts.push(rtt);
   }
   return { rtts, failed };
 }
-
-const ENOUGH = 3;
 
 export type TestNowResult = { outcome: "offline" } | { outcome: "done"; saved: LinkRoute[] };
 

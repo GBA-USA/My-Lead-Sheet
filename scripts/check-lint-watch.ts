@@ -285,9 +285,10 @@ try {
   }
 
   // 12 the commit under test is already the base tip (Deep verify on a push to mls-int, or a dispatch with no sha):
-  // the report covers what that commit added, never a vacuous clean zero.
+  // the report covers what that commit added, never a vacuous clean zero. A CI checkout is clean, so the whole failing
+  // change (the untracked file and the delete too) is committed; case 13 covers a dirty tree at the base tip.
   {
-    const pushed = fixture(failing);
+    const pushed = fixture((dir) => [...failing(dir), "src/ugly new.ts", "src/gone.ts"]);
     const before = git(pushed, "rev-parse", "HEAD~1").trim();
     git(pushed, "update-ref", "refs/remotes/origin/mls-int-20261113", "HEAD");
     const want = "lint: 2 errors, 1 warnings; format: 1 files differ";
@@ -298,6 +299,50 @@ try {
     check(/HEAD\^1/.test(noBefore.log), "12c lint.log says the base fell back to HEAD^1", show(noBefore));
     const createdBranch = report(pushed, { LINT_BASE: "0000000000000000000000000000000000000000" });
     check(createdBranch.lines.join("\n") === want, "12d an all-zero LINT_BASE (push that created the branch) uses the default base, not a tool error", show(createdBranch));
+  }
+
+  // 13 a local checkout at the base tip (a new cook worktree before its first commit). A clean tree falls back to
+  // HEAD^1 like case 12; any local edit (new, changed or deleted file) is the change under test, so the report covers
+  // only those edits and never blames the commit HEAD already is.
+  {
+    const tip = fixture((dir) => {
+      failing(dir);
+      git(dir, "checkout", "-q", "--", "src/gone.ts");
+      rmSync(join(dir, "src/ugly new.ts"));
+      return ["src/planted.ts", "src/mixed.tsx"];
+    });
+    git(tip, "update-ref", "refs/remotes/origin/mls-int-20261113", "HEAD");
+    const reset = () => {
+      git(tip, "checkout", "-q", "--", ".");
+      git(tip, "clean", "-q", "-f", "--", "src");
+    };
+    const changedList = (log: string) => /changed files \(\d+\):\n((?: {2}.*\n)*)/.exec(log)?.[1].trim().split(/\n\s*/).filter(Boolean) ?? null;
+    const ugly = "export const   uglyLocal =  [1,2,\n3] ;\n";
+
+    const clean = report(tip);
+    check(clean.lines.join("\n") === "lint: 2 errors, 1 warnings; format: 0 files differ", "13a a clean tree at the base tip reports what HEAD added", show(clean));
+
+    write(tip, "src/ugly local.ts", ugly);
+    const untracked = report(tip);
+    check(untracked.lines.join("\n") === "lint: 0 errors, 0 warnings; format: 1 files differ", "13b one new untracked file at the base tip: only that file, not HEAD's commit", show(untracked));
+    check(JSON.stringify(changedList(untracked.log)) === JSON.stringify(["src/ugly local.ts"]) && !/HEAD\^1/.test(untracked.log), "13c lint.log lists only the new file and no HEAD^1 fallback", show(untracked));
+    const explicit = report(tip, { LINT_BASE: git(tip, "rev-parse", "HEAD~1").trim() });
+    check(explicit.lines.join("\n") === "lint: 2 errors, 1 warnings; format: 1 files differ", "13d an explicit LINT_BASE on a dirty tree still covers the given range plus the local edit", show(explicit));
+    reset();
+
+    write(tip, "src/clean-old.ts", ugly);
+    const edited = report(tip);
+    check(edited.lines.join("\n") === "lint: 0 errors, 0 warnings; format: 1 files differ", "13e one uncommitted edit to a tracked file at the base tip: only that file", show(edited));
+    check(JSON.stringify(changedList(edited.log)) === JSON.stringify(["src/clean-old.ts"]), "13f lint.log lists only the edited file", show(edited));
+    reset();
+
+    rmSync(join(tip, "src/gone.ts"));
+    const deleted = report(tip);
+    check(deleted.lines.join("\n") === "lint: 0 errors, 0 warnings; format: 0 files differ", "13g a local delete only at the base tip: nothing to lint, not HEAD's commit", show(deleted));
+    reset();
+
+    const again = report(tip);
+    check(again.lines.join("\n") === "lint: 2 errors, 1 warnings; format: 0 files differ", "13h back to a clean tree, the HEAD^1 fallback returns", show(again));
   }
 } catch (error) {
   check(false, `fixture setup: ${(error as Error).message}`);

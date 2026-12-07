@@ -1,6 +1,16 @@
 CHECK=check:lint-watch
 CLASS=other
-WHY=scripts/lint-report.mjs now owns the base choice and never diffs HEAD against itself: HEAD already in the base falls back to HEAD^1, an all-zero push before is ignored, and the push step passes github.event.before; check:lint-watch 12b-12d and check:ci-deep 7 were red at 5971aae and are green here.
+WHY=PR #178 deep fix: scripts/lint-report.mjs took the HEAD^1 fallback whenever merge base == HEAD, so a dirty local tree at the int tip (every new cook worktree before its first commit) was blamed for the last merged PR; the fallback now also needs a clean tree (git status --porcelain --untracked-files=all empty). check:lint-watch 13b, 13c, 13e, 13f, 13g were red on bc40ee6 and are green here.
+BEFORE (bc40ee6 script, case 13 added first): q: [lint-watch-red-bc40] exit=1, FAIL 13b 13c 13e 13f 13g (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-012948-164874-lint-watch-red-bc40.log)
+MIDDLE (fix, case 12 fixture still dirty): q: [lint-watch-fix-case12-old-setup] exit=1, FAIL 12b 12c 12d, since the old fixture asserted the dirty-tree fallback (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-013231-165247-lint-watch-fix-case12-old-setup.log)
+AFTER: q: [lint-watch-green] exit=0, 46 ok, all passed (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-013426-165620-lint-watch-green.log); q: [ci-deep] exit=1, FAIL 5 only (PRE-EXISTING Windows CRLF; committed blob sha256 = PAGES_SHA256) (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-013626-165992-ci-deep.log); q: [build] exit=0 (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-012852-164841-build.log)
+REPRO (reviewer's, scratch worktree at 97fd374 + src/handle.ts edit): bc40ee6 "format: 5 files differ", 9 files incl. PR #179's 4; fixed "format: 1 files differ", 5 files, no HEAD^1 line.
+
+# Earlier FIX-PROOF content (PR #178 fix round bc40ee6, kept for the record)
+  | CHECK=check:lint-watch
+  | CLASS=other
+  | WHY=scripts/lint-report.mjs now owns the base choice and never diffs HEAD against itself: HEAD already in the base falls back to HEAD^1, an all-zero push before is ignored, and the push step passes github.event.before; check:lint-watch 12b-12d and check:ci-deep 7 were red at 5971aae and are green here.
+
 
 # Earlier FIX-PROOF content (PR #165 rounds and older, kept for the record)
 CHECK=none

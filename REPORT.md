@@ -1,3 +1,76 @@
+# REPORT: PR #178 deep fix (mls-lint-watch), on top of bc40ee6
+
+Goal: a local verify reports lint and format only for the change under test. At the base tip with local edits, that
+change is the edits. The last merged PR is not part of it. Deep verify keeps its HEAD^1 report on a clean checkout.
+
+## HANDOFF
+Worktree wt-fix-deep-pr178, detached. The base is bc40ee6 (the quick fix round's commit, which never reached
+`origin/cook/mls-lint-watch`; origin is still 5971aae). This round adds one fix commit on bc40ee6 and one paperwork commit. **Push
+both bc40ee6 and these commits to `cook/mls-lint-watch` before the merge gate.** Not pushed here (the brief says do not push).
+
+## Root cause
+`changedFiles()` in scripts/lint-report.mjs inferred "this is a CI checkout of the base tip" from one fact, merge base
+== HEAD. A new cook worktree made at the int tip has the same topology until its first commit. The two states differ only in the
+working tree: CI's is clean after `npm ci` and `npm run build` (measured here: `git status --porcelain` is empty after
+`q: [build] exit=0`; node_modules and dist are gitignored). A local cook's tree holds its edits. The fallback now also
+requires a clean tree (`git status --porcelain -z --untracked-files=all` empty). The base choice has four states:
+
+| State | Base | Case |
+|---|---|---|
+| HEAD ahead of the base | merge base | 1-11 |
+| HEAD == base tip, clean tree (CI push without `before`, dispatch of the head) | HEAD^1 | 12b-12d, 13a, 13h |
+| HEAD == base tip, any local edit (new, changed or deleted file) | merge base (= HEAD), so only the edits | 13b, 13c, 13e, 13f, 13g |
+| explicit LINT_BASE (CI push) | that sha, plus local edits | 12a, 13d |
+
+## Exact failing items
+- [x] P2 CLASS=other, Deep verify on push reports a clean zero. **FIXED** in bc40ee6 (reviewer: FIXED). This round keeps it
+  fixed: 12a-12d and ci-deep 7 are green after this round's change (`q: [lint-watch-green] exit=0`, `q: [ci-deep] exit=1` on case 5 only, see below).
+- [x] P2 CLASS=paperwork, REPORT evidence rows UNPROVEN. **FIXED** in bc40ee6 (reviewer: FIXED). The rows are kept below, and
+  cooks\reports\REPORT-mls-lint-watch.md is refreshed with this section.
+- [x] P2 CLASS=other, a local verify at the base tip with uncommitted edits reports the last merged PR's files too.
+  **FIXED** in the fix commit on bc40ee6 (`mls-lint-watch: at the base tip, report local edits, not the last merge`).
+  - Tests first. New case 13 (13a-13h) was written before the fix and run on bc40ee6's script:
+    `q: [lint-watch-red-bc40] exit=1`, FAIL 13b, 13c, 13e, 13f, 13g (13a, 13d, 13h are controls and pass).
+  - After the fix: `q: [lint-watch-green] exit=0`, all 46 cases ok, including 12a-12d and 13a-13h.
+  - The reviewer's own repro, rerun on a scratch worktree at `origin/mls-int-20261113` = 97fd374 with this PR's lint
+    configs copied in and one badly formatted line added to src/handle.ts:
+    bc40ee6 script `lint: 0 errors, 0 warnings; format: 5 files differ`, changed files (9) including PR #179's
+    package.json, scripts/check-e2e-walks.ts, scripts/headless.ts, src/test-driver.ts, and the `HEAD^1 (31bd92f...)` line.
+    Fixed script `lint: 0 errors, 0 warnings; format: 1 files differ`, changed files (5): the 4 copied tooling files and
+    src/handle.ts, no HEAD^1 line. The junction was removed first, then the worktree. The real node_modules is still present.
+  - check:ci-deep: `q: [ci-deep] exit=1`, FAIL 5 only (pages.yml hash). This is PRE-EXISTING and Windows-only (CRLF checkout):
+    `git show HEAD:.github/workflows/pages.yml | sha256sum` = 1bb8e787..., equal to `PAGES_SHA256`. Not touched.
+
+## Case 12 fixture change (weakened-check lesson, disclosed)
+Adding the clean-tree gate turned 12b, 12c, 12d red (`q: [lint-watch-fix-case12-old-setup] exit=1`). Case 12's fixture was
+`fixture(failing)`, which leaves an untracked `src/ugly new.ts` and a deleted `src/gone.ts` in the working tree. A CI checkout
+never has either, so case 12 was asserting the dirty-tree fallback this finding calls the bug. The only change is the fixture
+call: it now commits those two paths too (`fixture((dir) => [...failing(dir), "src/ugly new.ts", "src/gone.ts"])`). `want` and
+the four `check(...)` lines of 12a-12d are byte-identical (`git diff bc40ee6 -- scripts/check-lint-watch.ts`). The dirty shape
+case 12 used to run is now asserted with the correct answer by 13b-13g. No other case changed. check-ci-deep.ts is untouched.
+
+## Mutants for the new cases
+- M12 no clean-tree gate (bc40ee6's script): 13b, 13c, 13e, 13f, 13g red (the run above).
+- M13 and M14 are below, run on the committed fix.
+
+## EDGE-CASES
+EC-86 was appended to cooks\EDGE-CASES.md (add-only, after EC-85): the dirty-tree-at-base-tip fallback, with check:lint-watch 13a-13h as the test.
+
+## Cook lessons
+- weakened-check: one fixture setup in case 12 changed and was disclosed above. Every assertion is byte-identical. Case 13 is add-only.
+- paperwork: EC-86 is written, REPORT has every failing item answered, FIX-PROOF.txt has the red and green lines, and the reports copy is refreshed.
+- cap-after-build: the fix, case 13, REPORT and FIX-PROOF are in one commit before the mutant runs.
+- state-machine: the base choice is a four-state table above, with a case per state and the dirty-to-clean transition (13g then 13h).
+
+## Not done, and why
+- Only `npm run build`, `check:lint-watch` and `check:ci-deep` were run, as the brief says. No full verify.
+- The quick round's "Not done" line ("a local run on a clean checkout at the int tip now reports HEAD's own change") still
+  holds for a clean tree only. With any local edit it no longer does (13b-13g).
+- A cook that has staged nothing new and only has gitignored files (for example .verify-logs) counts as clean and gets the
+  HEAD^1 report. That is intended, because gitignored files are not the change under test.
+
+---
+
 # REPORT: PR #178 fix round (mls-lint-watch), fix at the commit holding this section, on top of 5971aae
 
 Goal: Deep verify's lint step reports real ESLint and Prettier drift on every trigger, not a false clean zero on a push,

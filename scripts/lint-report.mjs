@@ -43,9 +43,10 @@ function changedFiles() {
   if (r.status !== 0) throw new ToolError(`no merge base between HEAD and ${base} (fetch it; CI needs fetch-depth: 0): ${r.err.trim()}`);
   let mergeBase = r.out.trim();
   note(`base: ${base} (merge base ${mergeBase})`);
-  // HEAD already in the base (Deep verify on a push to it, or a dispatch of its head) would diff to nothing, so report
-  // what HEAD itself added.
-  if (mergeBase === run("git", ["rev-parse", "HEAD"]).out.trim()) {
+  // HEAD already in the base with a clean tree (Deep verify on a push to it, or a dispatch of its head) would diff to
+  // nothing, so report what HEAD itself added. With any local edit (a cook worktree at the base tip before its first
+  // commit) those edits are the change under test, so keep the merge base and never blame the commit HEAD already is.
+  if (mergeBase === run("git", ["rev-parse", "HEAD"]).out.trim() && gitList(["status", "--porcelain", "-z", "--untracked-files=all"]).length === 0) {
     const parent = run("git", ["rev-parse", "--verify", "-q", "HEAD^1"]);
     if (parent.status !== 0) throw new ToolError(`HEAD is ${base} and has no parent to diff against`);
     mergeBase = parent.out.trim();

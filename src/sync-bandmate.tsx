@@ -151,9 +151,18 @@ const openWithin = (link: WiredLink, ms: number) =>
     });
   });
 
+/**
+ * Pings for the route's share of the test, and a route that has answered every ping goes on to the `ENOUGH_PINGS` a
+ * spread needs. The share is wall time but the route is judged on a count, so a phone whose timers run late (a slow or
+ * busy phone) used to run out of time first: a route that answered every ping was kept as a failed try and read
+ * Not tried yet after Done. A missed pong, a closed link or a stopped test still ends the share when its time is up.
+ */
 async function pingFor(link: WiredLink, ms: number, signal: AbortSignal): Promise<Ping[]> {
   const pings: Ping[] = [];
-  for (const end = performance.now() + ms; performance.now() < end && !signal.aborted && link.state === "open"; await pause(100)) {
+  let sent = 0;
+  const short = () => sent < ENOUGH_PINGS && pings.length === sent;
+  for (const end = performance.now() + ms; (performance.now() < end || short()) && !signal.aborted && link.state === "open"; await pause(100)) {
+    sent += 1;
     await link.ping().then((ping) => pings.push(ping), () => {});
   }
   return pings;

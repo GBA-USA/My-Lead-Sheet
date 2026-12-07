@@ -33,17 +33,25 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      # Pull requests only install and build: Deep verify already runs these six checks (and every
+      # other check:*) on each merge into mls-int-20261113. Pushes to main still run them before the deploy.
       - name: Check the seed library
+        if: github.event_name != 'pull_request'
         run: npm run check:data
       - name: Check the music rules
+        if: github.event_name != 'pull_request'
         run: npm run check:music
       - name: Check stored-library repair
+        if: github.event_name != 'pull_request'
         run: npm run check:storage
       - name: Check screens
+        if: github.event_name != 'pull_request'
         run: npm run check:screens
       - name: Check the metronome
+        if: github.event_name != 'pull_request'
         run: npm run check:metronome
       - name: Check for hard-coded accounts and hosts
+        if: github.event_name != 'pull_request'
         run: npm run check:portable
       - name: Build
         run: npm run build

@@ -1,55 +1,87 @@
 CHECK=check:styles-text
 CLASS=data-shape
-WHY=One HEAD grammar in scripts/styles-text.ts now decides what may come before every @import, and check:styles-text S8 plus a 500-input seeded loop judged by esbuild (S10 P2) fail whenever the helper reads a slice the bundler drops.
+WHY=The helper's string pattern excluded the letter n and read `\.` as a dot, so a quoted string with an n or a backslash mis-paired quotes; check:styles-text S8 (quote-n, apostrophe, charset-n, late-n, late-escape) and S10 P3 (500 seeded hubs judged by a CSS head model and esbuild, refusals included) now fail on any such misread.
 
-FIX-PROOF refactor-styles-lock, laptop-verify fix round (PR #188 at c5db040), 2026-12-07
-Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-fix_20261207-175030\tool-logs
+FIX-PROOF refactor-styles-lock, deep fix round (PR #188 at bc3e4e2), 2026-12-07
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-fix-deep_20261207-181442\tool-logs
 
-Structure: the old rule stripped @charset and every @layer statement anywhere before an import. It is now one regex, HEAD:
-  an optional @charset, then @layer statements, then @imports, nothing else. Comments are stripped string-aware.
-Check: check:styles-text S8 layer between, S8 charset, S9 twice, S9 upper, S10 P1 (500 seeded splits), S10 P2 (500 seeded
-  hubs, esbuild as the oracle).
+Root cause: scripts/styles-text.ts:20 COMMENT_OR_STRING had `"(?:[^"\n]|\.)*"`. In a regex literal `\n` is a backslash
+  then the letter n, and `\.` is a literal dot. Now `"(?:[^"\\n]|\[\s\S])*"` (and the same for '): any char but the quote,
+  a backslash or a real newline, or a backslash plus any one char.
+Commits: 12c8729 tests only (red), c75a498 the fix (green), then this paperwork.
 
-Red at c5db040 (cases added, helper unchanged):
-  q: [styles-text-red] exit=1   20261207-175255-180839-styles-text-red.log
-    FAIL S8 layer between, S8 charset, S9 twice, S9 upper, S10 P2 (365 read, 135 refused, 73 differ from esbuild)
-    ok   S8 bundler: esbuild drops the slice imported after an @layer statement that follows an @import
-Green at 4b70d36:
-  q: [styles-text-green] exit=0   20261207-175340-180872-styles-text-green.log   (S10 P2: 265 read, 235 refused, 0 differ)
-Mutation (HEAD lets @layer sit anywhere among imports, restored from a copy and compared with cmp):
-  q: [mutant-layer-anywhere] exit=1   20261207-175423-180909-mutant-layer-anywhere.log   (S8 layer between and S10 P2 FAIL)
-The verifier's own probe, prop.mts, against this tree:
-  q: [probe-fixed] exit=0   20261207-175451-180944-probe-fixed.log   (P1 0 mismatches; P2 384 read, 116 refused, 0 differences)
-Named checks after the fix:
-  q: [build] exit=0             20261207-175511-180965-build.log
-  q: [check-metronome] exit=0   20261207-175531-180994-check-metronome.log
-  q: [check-fit] exit=0         20261207-175535-181023-check-fit.log
-  q: [eslint] exit=0            20261207-175539-181052-eslint.log   (both touched files)
+Red at 12c8729 (cases added, helper as at bc3e4e2):
+  q: [styles-text-red] exit=1   20261207-182251-181481-styles-text-red.log
+    FAIL S8 quote-n, S8 apostrophe, S8 charset-n, S8 late-n, S8 late-escape
+    FAIL S10 P3 (343 read, 157 refused, 97 disagree with the CSS model or esbuild)
+    ok   every S8 bundler line (esbuild keeps both slices, keeps the charset-n slice, drops the late-n and late-escape slices)
+Green at c75a498:
+  q: [styles-text-green] exit=0   20261207-182341-181524-styles-text-green.log   (S10 P3: 285 read, 215 refused, 0 disagree)
+Mutants (each alone, restored from a copy and compared with cmp, tree clean after):
+  a, letter-n exclusion back:  q: [mutant-a] exit=1   20261207-182432-181564-mutant-a.log   (S8 quote-n, apostrophe, charset-n, late-n, S10 P3 red)
+  b, `\.` escape branch back:  q: [mutant-b] exit=1   20261207-182509-181600-mutant-b.log   (S8 late-escape, S10 P3 red)
+End to end (the verifier's r2: the real src/styles.css split at line 914 into tokens.css and layout.css behind
+  `@import "./tokens.css";` `/* "layout" slices below */` `@import "./layout.css";`, restored after):
+  fixed helper:      q: [e2e-split-fixed-metronome] exit=0        20261207-182658-181819-e2e-split-fixed-metronome.log
+  helper at 12c8729: q: [e2e-split-head-helper-metronome] exit=1  20261207-182701-181851-e2e-split-head-helper-metronome.log
+    ("imports ./layout.css after a rule, so CSS ignores it", the false refusal the verifier found)
 
-Earlier record, fix round 1 (kept; each line prefixed so only the CHECK= block above parses):
-  | FIX-PROOF refactor-styles-lock, self-check fix round 1, 2026-12-07
-  | Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-self-fix1_20261207-171227\tool-logs
+Runner note: Test-FixProof overlays every scripts/ file changed since the failed head onto that head before it runs the
+  check. The fixed product file, scripts/styles-text.ts, is under scripts/ too, so the overlay carries the fix and the
+  failed-head run comes out green. That is why the last round logged holds=False. The red above comes from a tests-only commit.
+
+  | CHECK=check:styles-text
+  | CLASS=data-shape
+  | WHY=One HEAD grammar in scripts/styles-text.ts now decides what may come before every @import, and check:styles-text S8 plus a 500-input seeded loop judged by esbuild (S10 P2) fail whenever the helper reads a slice the bundler drops.
   | 
-  | Finding: VERIFY.md P2 data-shape, scripts/styles-text.ts:33. A late @import (one after a rule) was inlined, but CSS and esbuild drop it.
+  | FIX-PROOF refactor-styles-lock, laptop-verify fix round (PR #188 at c5db040), 2026-12-07
+  | Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-fix_20261207-175030\tool-logs
   | 
-  | Why it cannot come back:
-  |   check:styles-text S8 fails whenever the helper inlines an @import that follows a rule, in a hub or in a nested slice.
-  |   The same S8 asks esbuild itself whether it drops the late slice and keeps the head one. If a bundler upgrade changed that
-  |   rule, the check would go red and the helper would no longer match the build.
+  | Structure: the old rule stripped @charset and every @layer statement anywhere before an import. It is now one regex, HEAD:
+  |   an optional @charset, then @layer statements, then @imports, nothing else. Comments are stripped string-aware.
+  | Check: check:styles-text S8 layer between, S8 charset, S9 twice, S9 upper, S10 P1 (500 seeded splits), S10 P2 (500 seeded
+  |   hubs, esbuild as the oracle).
   | 
-  | Repro, red first (head aaa01e2, before the fix):
-  |   q: [red-styles-text] exit=1   20261207-171325-179765-red-styles-text.log
-  |     FAIL S8 late: a hub with a rule before its @import throws and names the slice (it read as text)
-  |     FAIL S8 late: a slice with a rule before its own @import throws (it read as text)
-  |     FAIL S8 comment: an @import line inside a multi-line comment is left as text (threw: ... gone.css, which cannot be read)
-  |     ok   S8 bundler: esbuild drops the slice a late @import names
-  | Fixed (16dbd99):
-  |   q: [green-styles-text] exit=0   20261207-171340-179797-green-styles-text.log
-  | Mutation (throw disabled with `if (false && rule)`, restored with git checkout):
-  |   q: [mut-no-late-throw] exit=1   20261207-171351-179833-mut-no-late-throw.log   (S8 late x2 FAIL)
-  | Readers and build, after the fix:
-  |   q: [readers] exit=0   20261207-171404-179896-readers.log   build + 7 checks passed
-  |   q: [lint] exit=0      20261207-171359-179867-lint.log
+  | Red at c5db040 (cases added, helper unchanged):
+  |   q: [styles-text-red] exit=1   20261207-175255-180839-styles-text-red.log
+  |     FAIL S8 layer between, S8 charset, S9 twice, S9 upper, S10 P2 (365 read, 135 refused, 73 differ from esbuild)
+  |     ok   S8 bundler: esbuild drops the slice imported after an @layer statement that follows an @import
+  | Green at 4b70d36:
+  |   q: [styles-text-green] exit=0   20261207-175340-180872-styles-text-green.log   (S10 P2: 265 read, 235 refused, 0 differ)
+  | Mutation (HEAD lets @layer sit anywhere among imports, restored from a copy and compared with cmp):
+  |   q: [mutant-layer-anywhere] exit=1   20261207-175423-180909-mutant-layer-anywhere.log   (S8 layer between and S10 P2 FAIL)
+  | The verifier's own probe, prop.mts, against this tree:
+  |   q: [probe-fixed] exit=0   20261207-175451-180944-probe-fixed.log   (P1 0 mismatches; P2 384 read, 116 refused, 0 differences)
+  | Named checks after the fix:
+  |   q: [build] exit=0             20261207-175511-180965-build.log
+  |   q: [check-metronome] exit=0   20261207-175531-180994-check-metronome.log
+  |   q: [check-fit] exit=0         20261207-175535-181023-check-fit.log
+  |   q: [eslint] exit=0            20261207-175539-181052-eslint.log   (both touched files)
   | 
-  | Not applied here: the pasted p3-lyric-edit P0 (15000 ms wait at check-lyric-edit.ts:492). It is not in this tree
-  | (grep for 15000 prints nothing), and this branch does not touch that file.
+  | Earlier record, fix round 1 (kept; each line prefixed so only the CHECK= block above parses):
+  |   | FIX-PROOF refactor-styles-lock, self-check fix round 1, 2026-12-07
+  |   | Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-refactor-styles-lock-self-fix1_20261207-171227\tool-logs
+  |   | 
+  |   | Finding: VERIFY.md P2 data-shape, scripts/styles-text.ts:33. A late @import (one after a rule) was inlined, but CSS and esbuild drop it.
+  |   | 
+  |   | Why it cannot come back:
+  |   |   check:styles-text S8 fails whenever the helper inlines an @import that follows a rule, in a hub or in a nested slice.
+  |   |   The same S8 asks esbuild itself whether it drops the late slice and keeps the head one. If a bundler upgrade changed that
+  |   |   rule, the check would go red and the helper would no longer match the build.
+  |   | 
+  |   | Repro, red first (head aaa01e2, before the fix):
+  |   |   q: [red-styles-text] exit=1   20261207-171325-179765-red-styles-text.log
+  |   |     FAIL S8 late: a hub with a rule before its @import throws and names the slice (it read as text)
+  |   |     FAIL S8 late: a slice with a rule before its own @import throws (it read as text)
+  |   |     FAIL S8 comment: an @import line inside a multi-line comment is left as text (threw: ... gone.css, which cannot be read)
+  |   |     ok   S8 bundler: esbuild drops the slice a late @import names
+  |   | Fixed (16dbd99):
+  |   |   q: [green-styles-text] exit=0   20261207-171340-179797-green-styles-text.log
+  |   | Mutation (throw disabled with `if (false && rule)`, restored with git checkout):
+  |   |   q: [mut-no-late-throw] exit=1   20261207-171351-179833-mut-no-late-throw.log   (S8 late x2 FAIL)
+  |   | Readers and build, after the fix:
+  |   |   q: [readers] exit=0   20261207-171404-179896-readers.log   build + 7 checks passed
+  |   |   q: [lint] exit=0      20261207-171359-179867-lint.log
+  |   | 
+  |   | Not applied here: the pasted p3-lyric-edit P0 (15000 ms wait at check-lyric-edit.ts:492). It is not in this tree
+  |   | (grep for 15000 prints nothing), and this branch does not touch that file.

@@ -147,7 +147,7 @@ The laptop verify of c5db040 failed with 3 P2s. Logs are in that run's `tool-log
     quoted `@charset` hid the import. That is the round's P3 nit at :37.
   - Fix (4b70d36): one regex, `HEAD`, is the whole rule for what may come before an import: an optional `@charset`, then `@layer`
     statements, then `@import`s. `withoutComments` now skips quoted strings, so the open-comment test and the HEAD test agree on what
-    a comment is.
+    a comment is. (Correction, deep fix round: that held only for strings with no letter n and no backslash. See below.)
 - (fixed) Finding 2, P2 other. check:styles-text now has S10. P1 makes 500 seeded random line splits of the real resolved styles into
   2-9 slices, as a flat hub with 4 import spellings or a chained hub, and each must read back byte for byte. P2 builds 500 seeded random
   hubs from comments, `@charset`, `@layer` statements and blocks, rules, three import spellings, imports inside comments and `@IMPORT`.
@@ -178,6 +178,53 @@ The laptop verify of c5db040 failed with 3 P2s. Logs are in that run's `tool-log
   check-metronome 76 -> 75 static count from the dead `buttonIn`; R5's win32 spawn; edit-cleanup R2's pre-existing `existsSync`
   guard (:516); the escaped `@im\port` spelling.
 
+## Deep fix round (2026-12-07, run `My-Lead-Sheet_mlsb-ux-refactor-styles-lock-fix-deep_20261207-181442`)
+
+The laptop verify of bc3e4e2 failed with one P2 (data-shape, styles-text.ts:20). Logs are in that run's `tool-logs\` (called
+`deep-logs/` here). Only `scripts/styles-text.ts` (2 lines) and `scripts/check-styles-text.ts` (lines added only) changed.
+
+- Root cause. In `COMMENT_OR_STRING`, `"(?:[^"\\n]|\.)*"` sits in a regex literal, so `\\n` is a backslash then the letter n, and
+  `\.` is a literal dot. A quoted string with an n or a backslash was not a string. Its quotes then paired with quotes elsewhere:
+  - fail closed: `@import "./tokens.css";` `/* "layout" slices below */` `@import "./layout.css";` read as a late import, while Vite
+    ships both slices;
+  - fail open: `@charset "un/*8";` or `.n::before { content: "n/*"; }` let the `/*` open a fake comment that hid a later `@import`.
+  The round-2 tests missed it because every string in S8 and S10 P2 avoided n and backslashes, and P2 counted every refusal as fine.
+- Fix (c75a498): `"(?:[^"\\\n]|\\[\s\S])*"`, and the same for `'`. A string is any char but its quote, a backslash or a real
+  newline, or a backslash plus any one char (CSS escapes, including an escaped newline). The late-import message now says "after a
+  rule or a later @layer" (the P3 nit at :47).
+- Tests first (12c8729, tests only). S8 adds quote-n, apostrophe, charset-n, late-n and late-escape, each with an esbuild line.
+  S10 P3 (lesson:state-machine) builds 500 seeded hubs from typed tokens (neutral, layer, body, import(k), refuse) and a model of
+  what CSS allows: head (`@charset`, `@layer` statements) -> imports -> body, with an import in body, a slice imported twice or an
+  `@IMPORT` illegal. A refusal of a legal hub fails, a read of an illegal hub fails, and on a read the helper, the model and esbuild
+  must agree on slice order. Slice names (`tokens<k>`, `n<k>`, `main-<k>`), comments (`"layout"`, `it's`, `\"x\"`, `'n'`) and rule
+  strings (`"n/*k"`, `"\"/*\""`, `'it\'s /*'`) hold the characters the old pattern got wrong. P3 has its own seed (1880) and folder,
+  so P2 runs byte for byte as before.
+- Red at 12c8729: `q: [styles-text-red] exit=1`. All 5 new S8 cases FAIL, and S10 P3 FAILs with 97 disagreements. Every new S8
+  bundler line was ok, so esbuild confirms each expected read or drop. (`deep-logs/20261207-182251-181481-styles-text-red.log`)
+- Green at c75a498: `q: [styles-text-green] exit=0`. S10 P3 read 285, refused 215, and has 0 disagreements. P1 and P2 are unchanged
+  (0 differ; P2 265 read, 235 refused).
+- Mutants, each alone, restored from a copy and compared with `cmp`: (a) the letter-n exclusion back, `q: [mutant-a] exit=1` (S8
+  quote-n, apostrophe, charset-n, late-n, S10 P3 red); (b) `\.` back, `q: [mutant-b] exit=1` (S8 late-escape, S10 P3 red).
+- End to end, the verifier's r2 in this worktree: the real src/styles.css split at line 914 into tokens.css and layout.css (their
+  concatenation is byte-equal to the original), with the hub above. check:metronome gives `q: [e2e-split-fixed-metronome] exit=0`
+  with the fix and `q: [e2e-split-head-helper-metronome] exit=1` with 12c8729's helper ("imports ./layout.css after a rule").
+  Everything was restored and compared with `cmp`, and the tree was clean after.
+- Named readers at c75a498: `q: [reader-metronome] exit=0`, `q: [reader-fit] exit=0`, `q: [reader-one-copy] exit=0`,
+  `q: [reader-scroll-sync] exit=0`. `q: [reader-edit-cleanup] exit=1`, and its rerun was also exit=1, both with only "R3 App.tsx
+  room: longest line 373 (want at most 372)". R2, the styles reader, is ok. src/App.tsx is not in this PR. The blob is LF with its
+  longest line 372, but `core.autocrlf=true` puts it on disk as CRLF, so R3 counts the `\r`. With an LF copy of App.tsx in place,
+  `q: [reader-edit-cleanup-lf-app] exit=0`. The copy was restored and compared with `cmp`. This is the Windows CRLF effect, not this change.
+- Runner proof. Test-FixProof overlays every `scripts/` file changed since the failed head onto that head. The product file here,
+  scripts/styles-text.ts, lives in `scripts/`, so the overlay carries the fix and the failed-head run is green. That is why
+  the last round logged `holds=False` while its own red was real. The red here comes from the tests-only commit 12c8729.
+- Weakened-check scan (lesson:weakened-check): `git diff --numstat bc3e4e2 HEAD -- scripts/` gives check-styles-text.ts 100+ 0-, styles-text.ts 2+ 2-. `npx eslint` on both gives `q: [eslint] exit=0`.
+  No reader check changed.
+- Lesson:paperwork: FIX-PROOF.txt has exactly one unprefixed `CHECK=` line, with the earlier record under `  | `. EDGE-CASES-rows.md
+  has a new row, copied to `C:\Users\guard\cooks\reports\EDGE-CASES-rows-refactor-styles-lock.md`. VERIFY.md marks the finding fixed.
+- Still open (P3, not handled on purpose, contrived for a styles hub): HEAD's `@charset\s+"[^"]*"` does not allow an escaped quote
+  in the charset name, and HEAD's `@import\b[^;]*;` stops at a `;` inside a quoted path, so a later import would be refused (fail
+  closed, never a silent read). The earlier open P3s listed above are unchanged.
+
 ## EVIDENCE
 
 | Objective | One proof | Result |
@@ -188,3 +235,4 @@ The laptop verify of c5db040 failed with 3 P2s. Logs are in that run's `tool-log
 | late `@import` is refused, not inlined (fix round 1) | check:styles-text S8 -> fix-logs/...171325...red-styles-text.log | red at aaa01e2 (exit=1, S8 late x2 + S8 comment FAIL); green at 16dbd99 (exit=0); throw disabled -> exit=1, S8 late x2 red; 7 reader checks + build exit=0 |
 | readers unchanged in strength | check:edit-cleanup, check:fit, check:one-copy, check:metronome, check:scroll-sync, check:p5-cleanup green, assert counts equal -> tool-logs/readers.log | at eaeda73, this worktree: edit-cleanup, fit, one-copy, metronome, scroll-sync, p5-cleanup all exit=0; build exit=0; check:styles-text exit=0; outputs identical to base except edit-cleanup R3/R5 FAIL -> ok; assert-call counts equal in 5, metronome 76 -> 75 only by the dead `buttonIn` helper's never-run `fail(` (eaeda73, lint), executed asserts unchanged |
 | `@layer` between imports refused, and the helper matches esbuild on random hubs (laptop-verify fix round) | check:styles-text S8 layer between, S9, S10 -> fix2-logs/...175255...styles-text-red.log | red at c5db040 (exit=1, 5 FAIL, P2 73 differences); green at 4b70d36 (exit=0, P1 0 and P2 0 differences); layer-anywhere mutant exit=1; build, check:metronome, check:fit, eslint exit=0 |
+| a quoted string with an n, a backslash or a quote in a comment is read as a string (deep fix round) | check:styles-text S8 quote-n, apostrophe, charset-n, late-n, late-escape, S10 P3 -> deep-logs/...182251...styles-text-red.log | red at 12c8729 (exit=1, 5 S8 FAIL, P3 97 disagree); green at c75a498 (exit=0, P3 285 read, 215 refused, 0 disagree); mutants a and b exit=1; split-styles check:metronome exit=0 fixed, exit=1 at 12c8729's helper; metronome, fit, one-copy, scroll-sync exit=0; edit-cleanup R2 ok, R3 red only from the CRLF App.tsx (LF copy exit=0) |

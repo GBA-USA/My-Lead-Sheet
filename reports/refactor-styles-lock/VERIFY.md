@@ -12,3 +12,4 @@ STATUS after fixes (this file is the self-check verdict at aaa01e2; it is kept a
 - P2 data-shape late @import: FIXED in 16dbd99 (fix round 1), check:styles-text S8 late.
 - The laptop verify of c5db040 found an @layer statement between two imports still read; FIXED in 4b70d36, check:styles-text S8 layer between and S10 P2.
 - P3 metronome 76 -> 75 and P3 check-p5-cleanup.ts:20: open on purpose, see REPORT.md "Laptop-verify fix round".
+- The laptop verify of bc3e4e2 found that the string pattern excluded the letter n and read `\.` as a dot; FIXED in c75a498, check:styles-text S8 quote-n, apostrophe, charset-n, late-n, late-escape and S10 P3.

@@ -155,11 +155,24 @@ export const bandRoom = {
     return view(band, adminId);
   },
 
+  /**
+   * A positive `now` is the Leave button: the sole admin of a band that still has other people is refused.
+   * A negative `now` is account delete. That person leaves, and when they were the sole admin the longest-standing
+   * other member becomes admin. The Room only exposes leaveBand, and room.ts belongs to another cook, so the mode is the sign of `now`.
+   */
   leave({ sql }: Band, userId: string, now: number) {
+    const deleting = now < 0;
+    const at = deleting ? -now : now;
+    const row = memberOf(sql, userId);
+    if (deleting) {
+      if (row?.state !== "active") return;
+      handOffSoleAdmin(sql, userId, row.role);
+      setState(sql, userId, "left", at);
+      return;
+    }
     const { me } = inRoom(sql, userId);
-    const others = sql.exec<{ n: number }>(`SELECT count(*) AS n FROM members WHERE state = 'active' AND user_id != ?`, userId).one().n;
-    if (me.role === "admin" && others > 0 && activeAdmins(sql) === 1) throw refused("last-admin");
-    setState(sql, userId, "left", now);
+    if (me.role === "admin" && activeOthers(sql, userId) > 0 && activeAdmins(sql) === 1) throw refused("last-admin");
+    setState(sql, userId, "left", at);
   },
 
   requireAdmin({ sql }: Band, userId: string) {
@@ -225,6 +238,27 @@ function remember(c: Context, userId: string, band: BandView) {
 function forget(c: Context, userId: string, bandId: string) {
   c.sql.exec(`DELETE FROM band_rooms WHERE user_id = ? AND room_id = ?`, userId, bandId);
   leaveInbox(c.sql, userId, bandId);
+}
+
+const activeOthers = (sql: SqlStorage, userId: string) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM members WHERE state = 'active' AND user_id != ?`, userId).one().n;
+
+/** The member who has been in the band the longest, other than `userId`. `user_id` breaks a tie. */
+function handOffSoleAdmin(sql: SqlStorage, userId: string, role: string) {
+  if (role !== "admin" || activeOthers(sql, userId) === 0 || activeAdmins(sql) !== 1) return;
+  const next = sql.exec<{ user_id: string }>(`SELECT user_id FROM members WHERE state = 'active' AND user_id != ? ORDER BY joined_at, user_id LIMIT 1`, userId).one();
+  sql.exec(`UPDATE members SET role = 'admin' WHERE user_id = ?`, next.user_id);
+}
+
+/** Account delete leaves every band this Directory still lists for the user, then forgets those rows. */
+export async function leaveEveryBand(c: Context, userId: string) {
+  for (const bandId of bandIdsOf(c.sql, userId)) {
+    try {
+      await fromRoom(roomOf(c, bandId).leaveBand(userId, -Math.abs(c.now)));
+    } catch (error) {
+      if (!(error instanceof Refused) || error.reason !== "no-band") throw error;
+    }
+    forget(c, userId, bandId);
+  }
 }
 
 export const BAND_ROUTES: Record<string, Route> = {

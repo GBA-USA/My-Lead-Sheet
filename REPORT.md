@@ -5,14 +5,16 @@ change is the edits. The last merged PR is not part of it. Deep verify keeps its
 
 ## HANDOFF
 Worktree wt-fix-deep-pr178, detached. The base is bc40ee6 (the quick fix round's commit, which never reached
-`origin/cook/mls-lint-watch`; origin is still 5971aae). This round adds one fix commit on bc40ee6 and one paperwork commit. **Push
-both bc40ee6 and these commits to `cook/mls-lint-watch` before the merge gate.** Not pushed here (the brief says do not push).
+`origin/cook/mls-lint-watch`; origin is still 5971aae). This round's commits are bc40ee6..HEAD: the fix 7244d0c, then
+paperwork only (f1e21d4, 813706a and the proof commit holding this line). **Push bc40ee6 and every commit after it to
+`cook/mls-lint-watch` before the merge gate.** Not pushed here (the brief says do not push).
 
 ## Root cause
 `changedFiles()` in scripts/lint-report.mjs inferred "this is a CI checkout of the base tip" from one fact, merge base
 == HEAD. A new cook worktree made at the int tip has the same topology until its first commit. The two states differ only in the
-working tree: CI's is clean after `npm ci` and `npm run build` (measured here: `git status --porcelain` is empty after
-`q: [build] exit=0`; node_modules and dist are gitignored). A local cook's tree holds its edits. The fallback now also
+working tree: CI's is clean after `npm ci` and `npm run build` (measured on Windows here: `git status --porcelain` is empty after
+`q: [build] exit=0`; node_modules and dist are gitignored. Inferred, not measured, for the Linux runner. It matters only for a
+dispatch of the int head or a push with no usable `before`, since every other trigger passes a base and skips the fallback). A local cook's tree holds its edits. The fallback now also
 requires a clean tree (`git status --porcelain -z --untracked-files=all` empty). The base choice has four states:
 
 | State | Base | Case |
@@ -32,6 +34,8 @@ requires a clean tree (`git status --porcelain -z --untracked-files=all` empty).
   - Tests first. New case 13 (13a-13h) was written before the fix and run on bc40ee6's script:
     `q: [lint-watch-red-bc40] exit=1`, FAIL 13b, 13c, 13e, 13f, 13g (13a, 13d, 13h are controls and pass).
   - After the fix: `q: [lint-watch-green] exit=0`, all 46 cases ok, including 12a-12d and 13a-13h.
+    Rerun with the committed code (scripts/, .github, package.json and eslint.config.js equal to 813706a):
+    `q: [lint-watch-head] exit=0`, all passed; `q: [ci-deep-head] exit=1`, FAIL 5 only (the CRLF case below).
   - The reviewer's own repro, rerun on a scratch worktree at `origin/mls-int-20261113` = 97fd374 with this PR's lint
     configs copied in and one badly formatted line added to src/handle.ts:
     bc40ee6 script `lint: 0 errors, 0 warnings; format: 5 files differ`, changed files (9) including PR #179's
@@ -48,6 +52,19 @@ never has either, so case 12 was asserting the dirty-tree fallback this finding 
 call: it now commits those two paths too (`fixture((dir) => [...failing(dir), "src/ugly new.ts", "src/gone.ts"])`). `want` and
 the four `check(...)` lines of 12a-12d are byte-identical (`git diff bc40ee6 -- scripts/check-lint-watch.ts`). The dirty shape
 case 12 used to run is now asserted with the correct answer by 13b-13g. No other case changed. check-ci-deep.ts is untouched.
+Case 12 still has teeth after the fixture change: 5971aae's lint-report.mjs (no fallback at all) under the current check gives
+`q: [mut-5971aae-case12] exit=1`, FAIL 12b, 12c, 12d, 13a, 13h (tool-logs 20261207-014457-166927-mut-5971aae-case12.log).
+Restored with `git checkout -- scripts/lint-report.mjs`.
+
+## Narrowed claim from bc40ee6
+bc40ee6's FIX-PROOF said the script "never diffs HEAD against itself". That is now narrower by design. At the base tip with
+local edits, the base is HEAD and the report covers only the edits. A tree whose only edit is a delete has nothing to lint, so
+it reports zero (13g). A clean tree at the base tip still diffs HEAD^1 (12b, 13a, 13h).
+
+## FIX-PROOF parse
+The runner's `Read-FixProof` (cooks\laptop-cycle.ps1:1059) keeps the last `CHECK=`/`CLASS=`/`WHY=` line in the file. The
+carried PR #165 block had three unprefixed lines (16-18), so the runner would have read `CHECK=none`, `CLASS=paperwork`.
+They now carry the `  | ` prefix like the other old blocks, so only lines 1-3 (`check:lint-watch`, `other`) match.
 
 ## Mutants for the new cases
 - M12 no clean-tree gate (bc40ee6's script): 13b, 13c, 13e, 13f, 13g red (the run above).

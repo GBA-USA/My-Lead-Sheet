@@ -4,6 +4,8 @@ WHY=PR #178 deep fix: scripts/lint-report.mjs took the HEAD^1 fallback whenever 
 BEFORE (bc40ee6 script, case 13 added first): q: [lint-watch-red-bc40] exit=1, FAIL 13b 13c 13e 13f 13g (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-012948-164874-lint-watch-red-bc40.log)
 MIDDLE (fix, case 12 fixture still dirty): q: [lint-watch-fix-case12-old-setup] exit=1, FAIL 12b 12c 12d, since the old fixture asserted the dirty-tree fallback (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-013231-165247-lint-watch-fix-case12-old-setup.log)
 AFTER: q: [lint-watch-green] exit=0, 46 ok, all passed (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-013426-165620-lint-watch-green.log); q: [ci-deep] exit=1, FAIL 5 only (PRE-EXISTING Windows CRLF; committed blob sha256 = PAGES_SHA256) (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-013626-165992-ci-deep.log); q: [build] exit=0 (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-012852-164841-build.log)
+AFTER (committed code, 813706a): q: [lint-watch-head] exit=0, all passed (C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-mls-lint-watch-fix-deep_20261207-012607/tool-logs/20261207-014640-167301-lint-watch-head.log); q: [ci-deep-head] exit=1, FAIL 5 only, PRE-EXISTING CRLF (20261207-014823-167672-ci-deep-head.log)
+MUTANT (5971aae script, no fallback, under the current check): q: [mut-5971aae-case12] exit=1, FAIL 12b 12c 12d 13a 13h (20261207-014457-166927-mut-5971aae-case12.log)
 REPRO (reviewer's, scratch worktree at 97fd374 + src/handle.ts edit): bc40ee6 "format: 5 files differ", 9 files incl. PR #179's 4; fixed "format: 1 files differ", 5 files, no HEAD^1 line.
 
 # Earlier FIX-PROOF content (PR #178 fix round bc40ee6, kept for the record)
@@ -13,9 +15,9 @@ REPRO (reviewer's, scratch worktree at 97fd374 + src/handle.ts edit): bc40ee6 "f
 
 
 # Earlier FIX-PROOF content (PR #165 rounds and older, kept for the record)
-CHECK=none
-CLASS=paperwork
-WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md as bullets for the CoS because two rounds called cooks\EDGE-CASES.md out of reach, but a tests-first fix round may write it (cooks\pathjail-lib.ps1:129). This round appended EC-65 to EC-68 to cooks\EDGE-CASES.md itself. The file is outside the repo, so no in-repo check can see it. Proof is cooks\reports\pr165-edge-rows.sh: exit 1 before the rows (tool-logs 20261203-091701-843242-edge-rows-before.log, all 4 rows missing) and exit 0 after (20261203-091746-843298-edge-rows-after.log). No src or scripts file changed.
+  | CHECK=none
+  | CLASS=paperwork
+  | WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md as bullets for the CoS because two rounds called cooks\EDGE-CASES.md out of reach, but a tests-first fix round may write it (cooks\pathjail-lib.ps1:129). This round appended EC-65 to EC-68 to cooks\EDGE-CASES.md itself. The file is outside the repo, so no in-repo check can see it. Proof is cooks\reports\pr165-edge-rows.sh: exit 1 before the rows (tool-logs 20261203-091701-843242-edge-rows-before.log, all 4 rows missing) and exit 0 after (20261203-091746-843298-edge-rows-after.log). No src or scripts file changed.
 
 # Earlier FIX-PROOF content (PR #165 paperwork round 702e06c, kept for the record)
   | CHECK=none

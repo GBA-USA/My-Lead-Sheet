@@ -278,6 +278,12 @@ try {
       if ("error" in got) {
         refused3 += 1;
         if (want !== null) bad(`model reads ${want || "no slice"}, helper refused: ${got.error}`);
+        // esbuild judges the refusal too: with no @IMPORT and no slice twice, a hub whose every slice ships in order was legal.
+        const imports = hub.flatMap((token) => (token.kind === "import" ? [`.slice${token.k}`] : []));
+        if (want === null && !hub.some((token) => token.kind === "refuse") && new Set(imports).size === imports.length) {
+          const kept = order3((await esbuild.build({ entryPoints: [path], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text);
+          if (kept === imports.join(",")) bad(`helper and model refuse, but esbuild ships every slice in order: ${kept}`);
+        }
         continue;
       }
       read3 += 1;

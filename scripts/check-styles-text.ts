@@ -73,11 +73,35 @@ try {
   // S3 nested: a slice that itself imports a slice is resolved depth-first, so cascade order is kept.
   {
     put("nested/inner.css", ".inner {}\n");
-    put("nested/outer.css", '.outer-head {}\n@import "./inner.css";\n.outer-tail {}\n');
+    put("nested/outer.css", '/* outer */\n@import "./inner.css";\n.outer-tail {}\n');
     put("nested/last.css", ".last {}\n");
     const hub = put("nested/hub.css", '@import "./outer.css";\n@import "./last.css";\n');
     const got = outcome(hub);
-    check("text" in got && got.text === ".outer-head {}\n.inner {}\n.outer-tail {}\n.last {}\n", "S3 nested: a slice's own @import is resolved in place, depth-first");
+    check("text" in got && got.text === "/* outer */\n.inner {}\n.outer-tail {}\n.last {}\n", `S3 nested: a slice's own @import is resolved in place, depth-first${"error" in got ? ` (threw: ${got.error})` : ""}`);
+  }
+
+  // S8 late import: CSS ignores an @import after any rule other than @charset or @layer, and the bundler drops it,
+  // so the helper must refuse it rather than read a slice that never ships. An @import inside a comment is not one.
+  {
+    put("late/slice.css", ".slice-rule {}\n");
+    const late = put("late/hub.css", ':root { --probe: 1; }\n@import "./slice.css";\n');
+    const lateGot = outcome(late);
+    check("error" in lateGot && /slice\.css/.test(lateGot.error), `S8 late: a hub with a rule before its @import throws and names the slice${"text" in lateGot ? " (it read as text)" : ""}`);
+    put("late/outer.css", '.outer-head {}\n@import "./slice.css";\n');
+    const nested = outcome(put("late/nested-hub.css", '@import "./outer.css";\n'));
+    check("error" in nested && /slice\.css/.test(nested.error), `S8 late: a slice with a rule before its own @import throws${"text" in nested ? " (it read as text)" : ""}`);
+    const head = '@charset "utf-8";\n/* head */\n@layer base, top;\n@import "./slice.css";\n.after {}\n';
+    const headGot = outcome(put("late/head.css", head));
+    check("text" in headGot && headGot.text === '@charset "utf-8";\n/* head */\n@layer base, top;\n.slice-rule {}\n.after {}\n', `S8 head: @charset, a comment and an @layer statement before an @import are allowed${"error" in headGot ? ` (threw: ${headGot.error})` : ""}`);
+    const commented = '.a {}\n/*\n@import "./gone.css";\n*/\n.b {}\n';
+    const commentGot = outcome(put("late/commented.css", commented));
+    check("text" in commentGot && commentGot.text === commented, `S8 comment: an @import line inside a multi-line comment is left as text${"error" in commentGot ? ` (threw: ${commentGot.error})` : ""}`);
+
+    // The bundler is the judge: esbuild keeps the head-import slice and drops the late one.
+    const esbuild = await import("esbuild");
+    const bundled = async (entry: string) => (await esbuild.build({ entryPoints: [entry], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text;
+    check(!/\.slice-rule/.test(await bundled(late)), "S8 bundler: esbuild drops the slice a late @import names (why the helper refuses it)");
+    check(/\.slice-rule/.test(await bundled(join(scratch, "late/head.css"))), "S8 bundler: esbuild keeps the slice an @import after @charset, a comment and @layer names");
   }
 
   // S4 no imports: a hub with no @import reads as itself, byte for byte (today's src/styles.css).

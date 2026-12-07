@@ -3,7 +3,7 @@
 // the Vite config, index.html and the bytes under src/, public/ and data/. A build's output only becomes visible by an
 // atomic rename of a finished folder, and every hit re-hashes the files the build read from outside those folders and
 // the output itself, so a half-written, half-deleted or stale folder is never served. MLS_BUILD_CACHE=0 builds every time.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire, syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
@@ -497,6 +497,86 @@ await run("12 a new file beside an outside input that changes module resolution 
   check(second.builds === 1 && treeHolds(second.dir, "shared-mjs") && !treeHolds(second.dir, "shared-one"), "12c the cache rebuilds instead of serving the old resolution");
   const third = await built(site);
   check(third.builds === 0 && third.reused && third.dir === second.dir, "12d and reuses after that");
+});
+
+// ------------------------------------------------------------------------------------------------ 13. prune ages
+await run("13 a prune clears only what aged out, never what another process may still use", async () => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const backdate = (path: string, ms: number) => {
+    const then = new Date(Date.now() - ms);
+    utimesSync(path, then, then);
+  };
+  const used = { recent: fixture("uniform"), stale: fixture("victor"), revived: fixture("whiskey") };
+  const entry = {
+    recent: (await built(used.recent.site)).dir,
+    stale: (await built(used.stale.site)).dir,
+    revived: (await built(used.revived.site)).dir,
+  };
+  const doneOf = (site: string) => join(site, "..", "done.json");
+  backdate(doneOf(entry.recent), 47 * HOUR);
+  backdate(doneOf(entry.stale), 49 * HOUR);
+  backdate(doneOf(entry.revived), 72 * HOUR);
+  const revived = await built(used.revived.site);
+  check(revived.reused && revived.builds === 0, "13a an entry unused for 3 days is still served when asked before a prune");
+
+  // Planted after every build above, since each publish prunes.
+  const plant = (name: string, ms: number) => {
+    const dir = join(cacheDir, name);
+    mkdirSync(join(dir, "site"), { recursive: true });
+    writeFileSync(join(dir, "site", "index.html"), "PLANTED");
+    backdate(join(dir, "site"), ms);
+    backdate(dir, ms);
+    return name;
+  };
+  const kept = [
+    plant(".partial-other-process-now", 0),
+    plant(".partial-other-process-50m", 50 * MIN),
+    plant(".trash-other-process-50m", 50 * MIN),
+    plant("a".repeat(64), 0),
+    plant("b".repeat(64), 50 * MIN),
+  ];
+  const cleared = [plant(".partial-other-process-70m", 70 * MIN), plant(".trash-other-process-70m", 70 * MIN), plant("c".repeat(64), 70 * MIN)];
+  const trigger = await built(fixture("yankee").site);
+  check(trigger.builds === 1 && trigger.key !== null, "13b a new key builds and publishes, which runs a prune");
+  const left = new Set(entries());
+  check(kept.slice(0, 2).every((name) => left.has(name)), "13c a .partial folder up to 50 min old survives (another process may still be building it)");
+  check(left.has(kept[2]), "13d a .trash folder 50 min old survives");
+  check(kept.slice(3).every((name) => left.has(name)), "13e a key folder with no done mark up to 50 min old survives");
+  check(!left.has(cleared[0]) && !left.has(cleared[1]), "13f .partial and .trash folders 70 min old are removed");
+  check(!left.has(cleared[2]), "13g a key folder with no done mark 70 min old is removed");
+  check(existsSync(entry.recent), "13h an entry last used 47 h ago is kept");
+  check(!existsSync(entry.stale), "13i an entry last used 49 h ago is removed");
+  check(existsSync(entry.revived), "13j serving an entry resets its clock, so one revived after 3 days is kept");
+  const recentAgain = await built(used.recent.site);
+  check(recentAgain.reused && recentAgain.builds === 0 && recentAgain.dir === entry.recent, "13k the kept entry is still served without a build");
+  const staleAgain = await built(used.stale.site);
+  check(staleAgain.builds === 1 && treeHolds(staleAgain.dir, "victor"), "13l the removed entry builds again");
+});
+
+// ------------------------------------------------------------------------------------------------ 14. an unreadable key
+await run("14 a root whose key cannot be read builds uncached", async () => {
+  const { site } = fixture("zulu");
+  symlinkSync(join(scratch, "no-such-folder"), join(site, "src", "dangling"), "junction");
+  let reason = "";
+  try {
+    cache!.keyFor(site);
+  } catch (error) {
+    reason = (error as NodeJS.ErrnoException).code ?? "threw";
+  }
+  check(reason !== "", `14a a dangling link in src/ makes the key unreadable (${reason || "keyFor returned"})`);
+  const before = JSON.stringify(entries().sort());
+  const first = await built(site);
+  const second = await built(site);
+  check(
+    first.builds === 1 && !first.reused && first.key === null && treeHolds(first.dir, "zulu") && !resolve(first.dir).startsWith(resolve(cacheDir) + sep),
+    "14b the call builds once and serves its own whole build outside the cache, unkeyed",
+  );
+  check(second.builds === 1 && second.dir !== first.dir, "14c a second call builds again, since nothing was keyed");
+  check(JSON.stringify(entries().sort()) === before, "14d nothing is written into the cache");
+  await first.release();
+  await second.release();
+  check(!existsSync(first.dir) && !existsSync(second.dir), "14e release removes both private builds");
 });
 
 rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });

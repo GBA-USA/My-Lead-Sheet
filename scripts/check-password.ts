@@ -149,7 +149,9 @@ async function apiChecks() {
     const burst = await Promise.all(Array.from({ length: 30 }, (_, n) => crowd.call("/api/auth/password/sign-in", { handle: `crowd${n}`, key: randomKey() })));
     assert.ok(burst.every((reply) => reply.status === 401), "30 wrong tries from one address on 30 names are each refused");
     assertWait(burst.map((reply) => reply.body.waitMs ?? 0).sort((a, b) => b - a)[0], 15, "the 30th wrong try from one address in 10 minutes");
-    const blocked = await signInWithPassword(crowd, "patbass", "violet tram 42 lantern");
+    // The right key is worked out before the burst (as for the 1-minute wait above): 600,000 PBKDF2 rounds on a busy
+    // runner can outlast the 15-minute wait, which is 1,500 ms here, and the sign-in then lands after it.
+    const blocked = await crowd.call("/api/auth/password/sign-in", { handle: "patbass", key: patKey });
     assert.deepEqual([blocked.status, blocked.body.error], [429, "wait"], "that address then waits, even with a right password");
     assert.equal((await signInWithPassword(phoneOnNewAddress(base), "patbass", "violet tram 42 lantern")).status, 200, "another address is not held up");
     await sleep(blocked.body.waitMs + 20);

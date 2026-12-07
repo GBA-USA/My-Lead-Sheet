@@ -407,6 +407,33 @@ const writesMarker = (s: Sim) => s.ran.some((name) => name.includes("verified-tr
     upload?.text ?? "no marker upload",
   );
   check(/^ {2}actions: read\b/m.test(workflow), "9 the workflow may read past runs, jobs and artifacts (actions: read)");
+
+  const stepEnv = Object.fromEntries(
+    [...(/^ {8}env:\n((?: {10}.*\n)*)/m.exec(compare?.text ?? "")?.[1] ?? "").matchAll(/^ {10}([\w-]+): (.*)$/gm)].map((m) => [m[1], m[2].trim()]),
+  );
+  const helperMain =
+    /^async function main\(\) \{\n([\s\S]*?)\n\}/m.exec(
+      readFileSync(join(root, "scripts/deep-verify-reuse.mjs"), "utf8").replace(/\r\n/g, "\n"),
+    )?.[1] ?? "";
+  const read = [...new Set([...helperMain.matchAll(/\benv\.([A-Z][A-Z0-9_]*)/g)].map((m) => m[1]))];
+  const unwired = read.filter((name) => !name.startsWith("GITHUB_") && !(name in stepEnv));
+  check(
+    read.includes("REUSE_POST_MERGE") && read.includes("TESTED_SHA") && unwired.length === 0,
+    "9 the compare step sets every env var the helper reads that GitHub does not",
+    `helper reads ${read.join(" ")}; step env ${JSON.stringify(stepEnv)}; unwired ${unwired.join(" ") || "none"}`,
+  );
+  check(
+    stepEnv.REUSE_POST_MERGE === "${{ vars.REUSE_POST_MERGE }}",
+    "9 the off switch reaches the helper: REUSE_POST_MERGE is the repo var of that name",
+    `REUSE_POST_MERGE: ${stepEnv.REUSE_POST_MERGE ?? "unset"}`,
+  );
+  const buildRef = key(stepsOf("build").find((s) => s.uses?.startsWith("actions/checkout@"))?.text ?? "", "ref", 10);
+  const reuseRef = key(stepsOf("reuse").find((s) => s.uses?.startsWith("actions/checkout@"))?.text ?? "", "ref", 10);
+  check(
+    !!buildRef && stepEnv.TESTED_SHA === buildRef && reuseRef === buildRef,
+    "9 the helper compares the commit build tests: TESTED_SHA and the reuse checkout ref match the build checkout ref",
+    `TESTED_SHA: ${stepEnv.TESTED_SHA ?? "unset"}; reuse ref: ${reuseRef ?? "unset"}; build ref: ${buildRef ?? "unset"}`,
+  );
 }
 
 if (failures) {

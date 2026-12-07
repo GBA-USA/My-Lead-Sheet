@@ -7,6 +7,34 @@ SOURCE: workflow-efficiency-scan-20261206.md items 3 and 4.
 NEEDS TERRY: none
 Context budget: 200K
 
+## ESCALATED RETRY (claude-opus-5-5, Dec 7 3:21 PM ET): brief done; check:codes race still NEEDS TERRY
+
+Why the last attempt stopped (cook exit 7, G1-goal-impossible): it treated a green Deep verify as part of the goal. Deep verify is
+red on the `check:codes` 1000 ms code-life race. That race is older than this branch (base 88b819c is red too, see the next section).
+The old hidden retry used to hide it. Both fixes are off-limits here. One is a `scripts/check-codes.ts` edit, which the brief
+REJECTS. The other is restoring the retry, which the brief forbids. No owned file can widen the code life, because
+`check-codes.ts:32` passes `CODE_MINUTE_MS` to the Worker itself. Changed approach: hold the brief's own DONE MEANS, prove each
+line again, and leave the codes ruling with Terry. No product, check or owned file changed in this round. Only this report did.
+
+pstack:poteto-mode: the Skill tool refused it again (disable-model-invocation). I worked the brief directly.
+
+Re-proved in this round (owned files byte-identical to cd88b2c):
+- Base precondition: origin/mls-int-20261113 holds `5d05e62` Merge #182 cook/groovist-check-name-guard and `88b819c` Merge #185
+  cook/eff-flake-fix. The branch starts from 88b819c.
+- `q: [build] exit=0`
+- `q: [ci-shard] exit=0`: cases 1, 2, 3, 4a, 4b, 4c ok; shards 816/816/816/816/815/815/815.
+- Lint: package.json has no `lint` script (only `lint:report`).
+- A one-check failure fails on attempt 1: `VERIFY_SHARD_SECONDS=old VERIFY_LOG_DIR=<temp> bash scripts/verify.sh check:ci-shard`
+  -> `q: [verify-fail-attempt1] exit=1`, summary row `check:ci-shard	1	1s	1`. The log dir holds only build.log, ci-shard.log and
+  summary.tsv, so no `.retry` file was written. `scripts/verify.sh` has 1 `run_check "$name"` call and 0 "retry" matches.
+- Expected max shard 906 s -> 816 s, spread 177 s -> 1 s (section "Before and after" below).
+- Diff vs base: scripts/verify.sh, scripts/ci-shard.mjs, scripts/ci-check-seconds.json, plus the sidecar
+  scripts/ci-check-seconds.old.json (allowed by the HANDOFF off switch), plus reports/eff-ci-shards-retry/. package.json is unchanged.
+
+Still open for Terry: (a) the `check:codes` ruling (apply `proof/proposed-check-codes.patch`, or accept a red Deep verify on that
+race until a check-owner cook fixes it). (b) CLAUDE.md line 11 still says "A failed check is retried once". It is not an owned file.
+Wording is suggested under "For Terry or CoS".
+
 ## CORRECTIVE RETRY 2 of 2 (babysitter, Terry t730u): Deep verify red at cd88b2c on check:codes. NOT FIXED, NEEDS TERRY.
 
 **Stopped on purpose.** The red is a timing race inside `scripts/check-codes.ts`. The small fix is a 9-line change to that check

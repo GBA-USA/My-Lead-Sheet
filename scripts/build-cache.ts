@@ -1,16 +1,17 @@
 // One vite build per distinct app build. openSite (scripts/chrome.ts) asks builtSite for a folder to serve. The first
 // caller for a key builds into a private .partial folder, writes done.json last, then renames the folder to the key, so a
 // key folder only ever appears whole. Later callers re-check done.json (key, the bytes of every file the build read from
-// outside the keyed folders, and the bytes of every output file) and serve it with no build. MLS_BUILD_CACHE=0 turns
-// the cache off: every call builds into its own temp folder, as before. check:build-once proves each rule.
+// outside the keyed folders, the names in each folder holding one, and the bytes of every output file) and serve it with
+// no build. MLS_BUILD_CACHE=0 turns the cache off: every call builds into its own temp folder, as before.
+// check:build-once proves each rule.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { build, type Plugin } from "vite";
 
 export const CACHE_SWITCH = "MLS_BUILD_CACHE";
-const FORMAT = "mls-build-cache/1";
+const FORMAT = "mls-build-cache/2";
 /** Folders under the root whose every byte goes into the key. */
 const KEY_TREES = ["src", "public", "data"];
 /** Single files under the root that go into the key; a missing one counts too, so adding it changes the key. */
@@ -102,6 +103,8 @@ function treeSums(dir: string): Record<string, string> {
   return Object.fromEntries(treeFiles(dir).map((name) => [name, sha(readFileSync(join(dir, name)))]));
 }
 
+const listing = (dir: string) => sha(readdirSync(dir).sort().join("/"));
+
 const sameSums = (a: Record<string, string>, b: Record<string, string>) => {
   const names = Object.keys(a);
   return names.length === Object.keys(b).length && names.every((name) => b[name] === a[name]);
@@ -113,6 +116,8 @@ interface Done {
   root: string;
   /** Files the build read that the key does not cover (modules outside the root, node_modules), by absolute path. */
   inputs: Record<string, string>;
+  /** The sorted names in each folder that holds an input above, so a new file that resolves first (word.mjs beside word.ts) misses. */
+  dirs: Record<string, string>;
   output: Record<string, string>;
 }
 
@@ -120,8 +125,9 @@ interface Done {
 function readDone(entry: string, key: string): Done | null {
   try {
     const done = JSON.parse(readFileSync(join(entry, "done.json"), "utf8")) as Done;
-    if (done.format !== FORMAT || done.key !== key || typeof done.inputs !== "object" || typeof done.output !== "object") return null;
+    if (done.format !== FORMAT || done.key !== key || typeof done.inputs !== "object" || typeof done.dirs !== "object" || typeof done.output !== "object") return null;
     for (const [path, sum] of Object.entries(done.inputs)) if (sha(readFileSync(path)) !== sum) return null;
+    for (const [dir, sum] of Object.entries(done.dirs)) if (listing(dir) !== sum) return null;
     return sameSums(treeSums(join(entry, "site")), done.output) ? done : null;
   } catch {
     return null;
@@ -266,11 +272,13 @@ export async function builtSite(root: string, name: string, options: { cacheDir?
   }
   // A source edit during the build: the output belongs to neither key, so serve it once and never publish it.
   if (after !== key) return own(join(partial, "site"), partial, null, false);
+  const outside = inputs.filter((file) => !keyed(file, at, cwd));
   const done: Done = {
     format: FORMAT,
     key,
     root: at,
-    inputs: Object.fromEntries(inputs.filter((file) => !keyed(file, at, cwd)).map((file) => [file, sha(readFileSync(file))])),
+    inputs: Object.fromEntries(outside.map((file) => [file, sha(readFileSync(file))])),
+    dirs: Object.fromEntries([...new Set(outside.map((file) => dirname(file)))].map((dir) => [dir, listing(dir)])),
     output: treeSums(join(partial, "site")),
   };
   writeFileSync(join(partial, "done.json"), JSON.stringify(done));

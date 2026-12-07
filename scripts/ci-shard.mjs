@@ -6,61 +6,56 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const SHARDS = 7;
 export const DEFAULT_SECONDS = 60;
 
-// Median seconds per check from the deep-summary artifacts of five green Deep verify runs (Nov 28 2026), the same
-// numbers as scripts/ci-check-seconds.json (check:ci-shard keeps the two equal). Largest first. A check with no
-// entry is planned at DEFAULT_SECONDS; the merge step summary lists those with their measured time.
+// Median seconds per check, first-try green rows only, from the deep-summary artifacts of the 11 green Deep verify runs
+// of Dec 7 2026 (47844724511, 47847074586, 47850451390, 47854645533, 47855341908, 47858860565, 47860134775, 47864043275,
+// 47873787078, 47885603297, 47899351720; cook/eff-ci-shards-retry). The same numbers as scripts/ci-check-seconds.json
+// (check:ci-shard keeps the two equal). Largest first. A check with no entry is planned at DEFAULT_SECONDS; the merge
+// step summary lists those with their measured time.
 export const SECONDS = {
-  "check:learn": 319, "check:guest": 219, "check:learn-songs": 204, "check:gig-check-in": 177, "check:update-now": 177,
-  "check:ux-collapse-everywhere": 172, "check:links": 167, "check:ux-theme-sweep": 150,
-  "check:ux-sheet-controls-save": 135, "check:mirror": 115, "check:stage": 114,
-  "check:ux-band-status": 94, "check:ux-layout-fix": 94, "check:heard": 92, "check:setlist-builder": 91, "check:ux-metronome-sheet": 88,
-  "check:song-info": 67, "check:ux-invite-links": 66, "check:bands": 66, "check:join-links": 61,
-  "check:ux-gig-view": 56, "check:new-song": 54, "check:ux-chords-only": 52, "check:song-paste": 52,
-  "check:ux-band-page": 50, "check:gig-plan-record": 49, "check:song-import": 43, "check:learn-words": 43,
-  "check:offline": 41, "check:song-search": 41, "check:sync-rating": 40, "check:ux-shell-settings": 40,
-  "check:chat": 35, "check:setlist-code": 34, "check:password": 32, "check:look-ahead": 31, "check:song-notes": 27,
-  "check:ux-plan-gig-route": 25, "check:fanout": 25, "check:library-consistency": 25, "check:search": 25,
-  "check:ux-chat-rooms": 23, "check:chordpro-phone": 22, "check:phone-layout": 22, "check:view-pill": 22,
-  "check:gig-songs": 21, "check:friends": 20, "check:chat-songs": 20, "check:gig-plan": 20,
-  "check:ux-theme-tokens": 19, "check:learned": 18, "check:band-library": 17, "check:band-song-dupes": 17, "check:auth": 16, "check:headers": 14,
-  "check:band-status": 14, "check:song-start": 14, "check:list-rows": 14, "check:send-song": 14,
-  "check:ux-preview-entry": 13, "check:band-move": 13, "check:band-settings": 13, "check:ux-passkey-msg-fix": 12,
-  "check:chords": 12, "check:time": 12, "check:chordpro-worker": 11, "check:codes": 11, "check:bar": 11,
-  "check:backup": 11, "check:routes": 10, "check:teach-screen": 9, "check:google": 9, "check:account": 8,
-  "check:learn-file": 8, "check:privacy": 6,
-  "check:ux-datamuse-fix": 5, "check:sql-audit": 5, "check:beat-red": 4,
-  "check:api": 3, "check:bpm": 1, "check:fit": 1, "check:metronome": 1, "check:teach": 1,
-  "check:scroll-sync": 4, "check:screens": 1, "check:chordpro": 1, "check:learn-local": 1, "check:music": 1,
-  "check:portable": 1, "check:one-copy": 1, "check:personal-settings": 0,
-  "check:ci-deep": 0, "check:gig": 0,
-  "check:legal-audit": 0, "check:ux-settings-only-old-build": 0,
-  "check:data": 0, "check:storage": 0,
-  // Added Nov 30 2026 (FIX K7, cook/p5-metronome-icon): checks the table missed, at their largest first-try time in
-  // the deep-summary artifacts of Deep verify runs 46404548708, 46374783645, 46454251734, 46447855713, 46433281311.
-  // At the 60 s default the plan put gig-corners and song-text-size in one shard and ran it past the 25-minute limit.
-  "check:gig-corners": 311, "check:song-text-size": 133, "check:metronome-icon": 98, "check:settings-panel": 77,
-  "check:text-default": 57, "check:unsaved-edit-guard": 52, "check:save-model": 28, "check:band-chart-room": 13,
-  "check:ci-shard": 1, "check:file-urls": 1, "check:stage-selectors": 1,
-  // Added Dec 7 2026 (cook/check-trim-1): the checks the table missed, at their first-try time in the deep-summary
-  // artifact of Deep verify run 47780906870 (push, 7e2d055). check:scroll-sync now also runs what were check:scroll and
-  // what was check:ux-scroll-sync, and plan-docs, share and update-now-model replace the checks they merged: each has the
-  // sum of its parts in that run (was check:chordpro-plan 6 s, the other two plan checks 0 s; the share checks 0 s; update-now
-  // rule 0 s and wait 1 s; scroll 1 s, scroll-sync 1 s and ux-scroll-sync 2 s).
-  "check:save-on-exit": 213, "check:metronome-start": 154, "check:p4-pins": 135, "check:headless-driver": 132,
-  "check:lyric-edit": 75, "check:leader-drawer": 64, "check:chord-edit": 60, "check:version-pill": 38,
-  "check:lint-watch": 24, "check:headless-edit": 19, "check:e2e-walks": 17, "check:headless-text-size": 14,
-  "check:build-once": 11, "check:sheet-double-tap": 8, "check:sheet-keyboard-resize": 8, "check:edit-cleanup": 7,
-  "check:settle": 6, "check:p5-cleanup": 2, "check:plan-docs": 6, "check:update-now-model": 1, "check:share": 0,
-  // Added Dec 7 2026 (cook/groovist-check-name-guard): measured on the laptop, 1.1 s a run over three runs with npm.
-  "check:check-names": 1,
+  "check:learn": 323, "check:gig-corners": 294, "check:guest": 223, "check:save-on-exit": 223,
+  "check:gig-check-in": 200, "check:update-now": 175, "check:learn-songs": 167, "check:links": 166,
+  "check:metronome-start": 165, "check:ux-collapse-everywhere": 156, "check:p4-pins": 148,
+  "check:ux-theme-sweep": 146, "check:headless-driver": 135, "check:song-paste": 122, "check:metronome-icon": 116,
+  "check:mirror": 116, "check:setlist-builder": 115, "check:stage": 111, "check:save-model": 107,
+  "check:song-text-size": 102, "check:ux-band-status": 93, "check:ux-sheet-controls-save": 92, "check:heard": 90,
+  "check:ux-gig-view": 89, "check:ux-layout-fix": 87, "check:lyric-edit": 73, "check:settings-panel": 72,
+  "check:ux-metronome-sheet": 72, "check:leader-drawer": 65, "check:song-info": 65, "check:ux-invite-links": 63,
+  "check:chord-edit": 61, "check:join-links": 59, "check:bands": 54, "check:text-default": 54, "check:new-song": 52,
+  "check:look-ahead": 47, "check:ux-band-page": 47, "check:gig-plan-record": 46, "check:ux-chords-only": 42,
+  "check:learn-words": 39, "check:song-search": 39, "check:version-pill": 39, "check:offline": 38,
+  "check:song-import": 38, "check:ux-shell-settings": 37, "check:sync-rating": 35, "check:chat": 32,
+  "check:setlist-code": 31, "check:password": 30, "check:unsaved-edit-guard": 29, "check:fanout": 25,
+  "check:song-notes": 24, "check:library-consistency": 23, "check:search": 22, "check:ux-plan-gig-route": 22,
+  "check:ux-chat-rooms": 21, "check:lint-watch": 20, "check:phone-layout": 19, "check:routes": 19,
+  "check:chordpro-phone": 18, "check:friends": 18, "check:gig-plan": 18, "check:gig-songs": 18, "check:view-pill": 18,
+  "check:chat-songs": 17, "check:headless-edit": 17, "check:auth": 16, "check:ux-theme-tokens": 15,
+  "check:band-library": 14, "check:band-song-dupes": 14, "check:headless-text-size": 14, "check:e2e-walks": 13,
+  "check:headers": 13, "check:learned": 13, "check:chords": 12, "check:time": 12, "check:backup": 11,
+  "check:band-status": 11, "check:build-once": 11, "check:chordpro-worker": 11, "check:list-rows": 11,
+  "check:send-song": 11, "check:song-start": 11, "check:ux-preview-entry": 11, "check:band-chart-room": 10,
+  "check:band-move": 10, "check:bar": 10, "check:band-settings": 9, "check:codes": 9, "check:ux-passkey-msg-fix": 9,
+  "check:sheet-keyboard-resize": 8, "check:edit-cleanup": 7, "check:google": 7, "check:sheet-double-tap": 7,
+  "check:teach-screen": 7, "check:settle": 6, "check:account": 5, "check:learn-file": 5, "check:plan-docs": 5,
+  "check:privacy": 5, "check:sql-audit": 5, "check:api": 3, "check:beat-red": 3, "check:scroll-sync": 3,
+  "check:p5-cleanup": 2, "check:ux-datamuse-fix": 2, "check:bpm": 1, "check:check-names": 1, "check:fit": 1,
+  "check:legal-audit": 1, "check:music": 1, "check:portable": 1, "check:screens": 1, "check:storage": 1,
+  "check:teach": 1, "check:chordpro": 0, "check:ci-deep": 0, "check:ci-shard": 0, "check:data": 0,
+  "check:deep-verify-reuse": 0, "check:file-urls": 0, "check:gig": 0, "check:learn-local": 0, "check:metronome": 0,
+  "check:one-copy": 0, "check:personal-settings": 0, "check:share": 0, "check:stage-selectors": 0,
+  "check:update-now-model": 0, "check:ux-settings-only-old-build": 0,
 };
+
+// Off switch: VERIFY_SHARD_SECONDS=old plans with the table this one replaced, kept as scripts/ci-check-seconds.old.json.
+export const OLD_SECONDS_FILE = join(root, "scripts", "ci-check-seconds.old.json");
+export const activeSeconds = () =>
+  process.env.VERIFY_SHARD_SECONDS === "old" ? JSON.parse(readFileSync(OLD_SECONDS_FILE, "utf8")) : SECONDS;
 
 const BOX_ONLY = {};
 
 export const checkNames = () =>
   Object.keys(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts).filter((k) => k.startsWith("check:") && !(k in BOX_ONLY));
 
-export function plan(n, table = SECONDS) {
+export function plan(n, table = activeSeconds()) {
   const seconds = (name) => table[name] ?? DEFAULT_SECONDS;
   const shards = Array.from({ length: n }, (_, i) => ({ shard: i + 1, names: [], seconds: 0 }));
   const order = checkNames().sort((a, b) => seconds(b) - seconds(a) || (a < b ? -1 : 1));
@@ -73,7 +68,8 @@ export function plan(n, table = SECONDS) {
 }
 
 function unrecordedLine(rows) {
-  const unrecorded = rows.filter((r) => r[0].startsWith("check:") && !(r[0] in SECONDS));
+  const table = activeSeconds();
+  const unrecorded = rows.filter((r) => r[0].startsWith("check:") && !(r[0] in table));
   if (!unrecorded.length) return "Checks with no recorded time: none.";
   return `**Checks with no recorded time** (planned at ${DEFAULT_SECONDS} s; add them to SECONDS in scripts/ci-shard.mjs and scripts/ci-check-seconds.json): ${unrecorded.map((r) => `${r[0]} ${r[2]}`).join(", ")}`;
 }
@@ -119,6 +115,7 @@ if (isMain()) {
   const [cmd, a, b, c] = process.argv.slice(2);
   if (cmd === "plan" && Number(a) > 0) {
     const shards = plan(Number(a));
+    if (process.env.VERIFY_SHARD_SECONDS === "old") console.error(`VERIFY_SHARD_SECONDS=old: planning with ${OLD_SECONDS_FILE}`);
     for (const [name, why] of Object.entries(BOX_ONLY)) console.error(`box-only ${name}: ${why}`);
     for (const s of shards) console.error(`shard ${s.shard}: ${s.names.length} checks, about ${s.seconds} s: ${s.names.join(" ")}`);
     console.log(JSON.stringify(shards.map((s) => ({ shard: s.shard, names: s.names.join(" ") }))));

@@ -7,8 +7,8 @@
  * server can also cut that phone's network, and counts the requests it gets for build.json.
  *
  * Cases U1 to U23 print `ok   <name>` or `FAIL <name>: <reason>`; the check exits 1 on any FAIL. Two moved to faster
- * checks: U14, the version rule, is check:update-now-model U14, and the 120 s limit of the wait behind every Update now is
- * check:update-now-model W8. U11 went: check:chordpro-worker W10 proves the old phone's 409 update-app.
+ * checks: U14, the version rule, is check:update-now-rule, and the 120 s limit of the wait behind every Update now is
+ * check:update-now-wait W8. U11 went: check:chordpro-worker W10 proves the old phone's 409 update-app.
  * `UPDATE_NOW_SHOTS=<dir>` writes the 360 px screenshots, light and dark.
  */
 import assert from "node:assert/strict";
@@ -1064,7 +1064,7 @@ try {
       busy = await boxOf(lee, ".update-self");
       await insideAt360And390(lee, ".update-self");
       // The held file now answers 404, so the new worker never installs and the wait ends here. The wait's own
-      // 120 s limit, reached while a worker still installs, is check:update-now-model W8: the same outcome, on a fake clock.
+      // 120 s limit, reached while a worker still installs, is check:update-now-wait W8: the same outcome, on a fake clock.
       lee.front.setMissing(spare);
       lee.front.setHeld(null);
       await lee.until(`(document.querySelector(".update-self")?.textContent ?? "").includes(${js(OFFLINE)})`, "the line on Lee's strip once the wait gives up", 30_000);

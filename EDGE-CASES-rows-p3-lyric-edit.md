@@ -7,7 +7,7 @@
 | EDGE-CASES ID | Requirement in `p3-lyric-edit` brief | Covered by |
 |---|---|---|
 | `EC-01` | A version edit makes no song record and allocates no song id; `leadSheetsLibraryV2` and server `song.<id>` are byte-equal before and after save/sync. | `check:lyric-edit` `L5`, `L12` |
-| `EC-02` | An edit changes no section or line count, so pacing and repeat-section timing stay untouched. | `check:lyric-edit` `L3`, `L9` (500 runs); `check:scroll`, `check:scroll-sync` |
+| `EC-02` | An edit changes no section or line count, so pacing and repeat-section timing stay untouched. | `check:lyric-edit` `L3`, `L9` (500 runs); `check:scroll-sync` |
 | `EC-03` | Emptying every word on a line keeps the empty line in place; sections are never removed. | `check:lyric-edit` `L3`, `L9` (clear-all mode every 50th iteration) |
 | `EC-04` | Offline edits survive reload and sync once online with no duplicate song and no lost words. | `check:lyric-edit` `L12` (offline edit -> save -> reload -> online -> sync); `check:offline` |
 | `EC-05` | Drafts are stored per account (`leadSheetsSongDraft.<id>.<owner>`); signing out / switching accounts does not leak drafts. | `check:save-on-exit` (cook 1 account-switch cases; draft shape extended only with optional `chart`) |

@@ -46,7 +46,7 @@ async function mustFail(tag: string, label: string, file: string, from: RegExp, 
   printer(tag)(hit.length > 0, `with ${label}, the section says FAIL: "${(hit[0] ?? said[0] ?? "nothing failed").slice(0, 90)}" (${said.length} FAIL lines)`);
 }
 
-// ---- check:bulk-import-plan
+// ---- was check:bulk-import-plan
 
 const BULK_PLAN = "docs/PLAN-bulk-import.md";
 const bulkBriefs = readdirSync(join(root, "docs/cooks"))
@@ -141,7 +141,7 @@ function bulkImportPlan(read: Read, check: Check) {
   check((mustHandle?.rows.length ?? 0) === rules.length, `"${MUST_HANDLE_TABLE}" has one row for each CLAUDE.md rule (${mustHandle?.rows.length ?? 0} of ${rules.length})`);
 }
 
-// ---- check:chord-grab-plan
+// ---- was check:chord-grab-plan
 
 function chordGrabPlan(read: Read, check: Check) {
   const PLAN = "docs/PLAN-chord-grab.md";
@@ -282,7 +282,7 @@ function chordGrabPlan(read: Read, check: Check) {
   );
 }
 
-// ---- check:chordpro-plan
+// ---- was check:chordpro-plan
 
 const CHORDPRO_PLAN = "docs/PLAN-chordpro-backbone.md";
 const PHONE_BRIEF = "docs/cooks/chordpro-phone.md";

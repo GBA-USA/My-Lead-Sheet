@@ -62,7 +62,7 @@ Do not touch: anything under `worker/`, the writer and the reader in `src/chordp
 
 - **Reading rewrites nothing.** Opening the app, opening a song, a sync that pulls, and an account switch each leave every stored song's bytes as they were. Backup, `leadSheetsLeftBy` and `leadSheetsSetAside` compare bytes. A song rewritten on read would upload itself from every phone, make false second copies, and show one account's songs to the next (plan risk R5).
 - **One song a save.** A save writes the song that was saved as `{ id, copy?, chordpro }`. `id` and `copy` stay outside the text.
-- **At the door.** A song from a reply, a phone store or a card is read through `songFromSent` in the file that makes the call or reads the store. The plan's table "Where a song enters and leaves the phone" lists each place, and `check:chordpro-plan` fails if the build at `61f18be` has one the table lacks. Past the door a screen holds `SongContent`, as today.
+- **At the door.** A song from a reply, a phone store or a card is read through `songFromSent` in the file that makes the call or reads the store. The plan's table "Where a song enters and leaves the phone" lists each place, and `check:plan-docs` fails if the build at `61f18be` has one the table lacks. Past the door a screen holds `SongContent`, as today.
 - **The old build's keys.** Never write `leadSheetsLibrary` or `leadSheetsBackup`, and remove them only at an account change or on a phone with no room for two libraries. An old tab that finds its library gone sends every song to the backup as removed (plan measured item 7). First open: copy each old value to its new key as the same string, without parsing it, before the app asks who is signed in. After that, take in what an old tab saved as plan section 3 says: by the notes in `leadSheetsLibraryTaken`, add and never overwrite.
 - **Built-in songs.** An unedited built-in song stays the build's own copy inside the library value, as today. It never syncs. An edited one is the player's song and is saved as text.
 - **Both shapes in.** A pulled backup row, a band song, a gig pack, a kept band song, a song card and a copy code's charts may each arrive in either shape for as long as old rows rest on the server.
@@ -80,7 +80,7 @@ Do not touch: anything under `worker/`, the writer and the reader in `src/chordp
 
 ## Checks
 
-`npm run verify`, with the auth-family checks under the lock as `CLAUDE.md` says. The closest ones: `check:chordpro-phone`, `check:chordpro-plan`, `check:chordpro`, `check:chordpro-worker`, `check:storage`, `check:backup`, `check:band-library`, `check:send-song`, `check:setlist-code`, `check:chat-songs`, `check:gig-songs`, `check:guest`, `check:offline`, `check:song-import`, `check:new-song`, `check:chords`, `check:privacy`, `check:one-copy`, `check:portable`.
+`npm run verify`, with the auth-family checks under the lock as `CLAUDE.md` says. The closest ones: `check:chordpro-phone`, `check:plan-docs`, `check:chordpro`, `check:chordpro-worker`, `check:storage`, `check:backup`, `check:band-library`, `check:send-song`, `check:setlist-code`, `check:chat-songs`, `check:gig-songs`, `check:guest`, `check:offline`, `check:song-import`, `check:new-song`, `check:chords`, `check:privacy`, `check:one-copy`, `check:portable`.
 
 ## Hints
 

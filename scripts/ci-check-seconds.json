@@ -127,5 +127,6 @@
 "check:p5-cleanup": 2,
 "check:plan-docs": 6,
 "check:update-now-model": 1,
-"check:share": 0
+"check:share": 0,
+"check:check-names": 1
 }

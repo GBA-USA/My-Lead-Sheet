@@ -28,6 +28,23 @@ function changed(code: string, index: number) {
   return code.slice(0, at) + (code[at] === "A" ? "B" : "A") + code.slice(at + 1);
 }
 
+/**
+ * The Worker's own clock, read from a fresh passkey sign-in. The session cookie is `userId.version.issuedAt.mac`
+ * (worker/session.ts), and `issuedAt` is the same per-request `Date.now()` a code's end time is set from
+ * (worker/directory-http.ts). workerd's clock is not Node's: a few ms apart, a code timed across the two read 10.07 minutes.
+ * The sign-in is asked for ahead and the returned call only finishes it, so the stamp is one request from what it times.
+ */
+async function serverClock(phone: Phone) {
+  const { body } = await phone.call("/api/auth/passkey/sign-in/options", {});
+  const answer = await phone.authenticator.get(body.options);
+  return async () => {
+    assert.equal((await phone.call("/api/auth/passkey/sign-in/finish", answer)).status, 200, "a phone signs in again");
+    const issuedAt = Number(phone.cookie.split(".").at(-2));
+    assert.ok(Number.isSafeInteger(issuedAt), `the session cookie carries the server's time (${phone.cookie})`);
+    return issuedAt;
+  };
+}
+
 async function apiChecks() {
   const { worker, base } = await startApi({ CODE_MINUTE_MS: String(MINUTE_MS) });
   try {
@@ -39,9 +56,10 @@ async function apiChecks() {
 
     const lasts = (minutes: number, made: { before: number; after: number; expiresAt: number }) =>
       made.expiresAt - made.before >= minutes * MINUTE_MS && made.expiresAt - made.after <= minutes * MINUTE_MS;
-    const before = Date.now();
+    const [stampBefore, stampAfter] = [await serverClock(terry), await serverClock(mike)];
+    const before = await stampBefore();
     const inPerson = await terry.call("/api/codes", { kind: "friend-now" });
-    const after = Date.now();
+    const after = await stampAfter();
     assert.equal(inPerson.status, 200, `Show my code makes a friend code (${JSON.stringify(inPerson.body)})`);
     const { code, link, expiresAt } = inPerson.body;
     assert.equal(link, `${TEST_ORIGIN}/c/${code}`, "the code is a normal link on the app's own origin");
@@ -64,9 +82,10 @@ async function apiChecks() {
     assert.equal(viaPages.headers.get("location"), landed.location, "the Pages site forwards /c/ links to the Worker");
     pass("a link opened in a plain browser lands on the screen for its kind");
 
-    const sharedBefore = Date.now();
+    const [sharedStampBefore, sharedStampAfter] = [await serverClock(terry), await serverClock(mike)];
+    const sharedBefore = await sharedStampBefore();
     const shared = await terry.call("/api/codes", { kind: "friend-link" });
-    const sharedAfter = Date.now();
+    const sharedAfter = await sharedStampAfter();
     assert.equal(shared.status, 200, "Share link makes a link code");
     assert.equal(shared.body.code.split(".")[0], "friend-link", "a shared link is its own kind");
     assert.ok(lasts(7 * 24 * 60, { before: sharedBefore, after: sharedAfter, expiresAt: shared.body.expiresAt }), "a shared link lasts 7 days");
@@ -120,15 +139,7 @@ async function apiChecks() {
     }
     pass("a tampered code is refused at the link and in the app");
 
-    assert.equal((await mike.call("/api/codes/stop", { code })).status, 404, "Mike can't stop Terry's code");
-    assert.equal((await land(base, code)).status, 302, "so the code still works");
-    assert.equal((await terry.call("/api/codes/stop", { code })).status, 200, "Terry stops his code");
-    assert.equal((await terry.call("/api/codes/stop", { code })).status, 200, "stopping it again is fine");
-    const stoppedPage = await land(base, code);
-    assert.equal(stoppedPage.status, 410, "a stopped code is refused at the link");
-    assert.match(stoppedPage.text, /This code was stopped/, "and says it was stopped");
-    assert.deepEqual((await mike.call("/api/friends/code", { code })).body.error, "code-stopped", "a stopped code is refused when scanned");
-    assert.deepEqual((await mike.call("/api/friends/add-by-code", { code })).body.error, "code-stopped", "a stopped code adds nobody");
+    await stopChecks();
     assert.equal((await terry.call("/api/codes/stop", { code: shared.body.code })).status, 200, "Terry stops his shared link");
     const fresh = await terry.call("/api/codes", { kind: "friend-link" });
     assert.notEqual(fresh.body.code, shared.body.code, "Share link after Stop this code makes a new link");
@@ -145,6 +156,41 @@ async function apiChecks() {
     assert.deepEqual((await mike.call("/api/friends/add-by-code", { code: short })).body.error, "code-ended", "an expired code adds nobody");
     assert.deepEqual((await terry.call("/api/friends")).body.requests, [], "none of the refused codes left Terry a request");
     pass("an expired code is refused");
+  } finally {
+    await worker.dispose();
+  }
+}
+
+/**
+ * Stop this code on an in-person code, on a Worker that keeps the real minute. Stopping is not a test of time, but at
+ * MINUTE_MS an in-person code lives 1 s, and an ended code is refused as ended before it is read as stopped
+ * (worker/codes.ts liveCode), so a slow machine saw 410 at "so the code still works" and "code-ended" for a stopped code.
+ * Here the code lives 10 real minutes and cannot end before the last line. Terry and Mike are friends, as in apiChecks.
+ */
+async function stopChecks() {
+  const { worker, base } = await startApi();
+  try {
+    const terry = new Phone(base);
+    const mike = new Phone(base);
+    assert.equal((await terry.createAccount("Terry Bass")).status, 200, "Terry signs up on the real-minute Worker");
+    assert.equal((await mike.createAccount("Mike Keys")).status, 200, "Mike signs up on the real-minute Worker");
+    const link = (await terry.call("/api/codes", { kind: "friend-link" })).body.code;
+    assert.equal((await mike.call("/api/friends/add-by-code", { code: link })).status, 200, "Mike adds Terry by his link there too");
+    const made = await terry.call("/api/codes", { kind: "friend-now" });
+    assert.equal(made.status, 200, "Show my code makes the in-person code to stop");
+    const { code } = made.body;
+    assert.equal(code.split(".")[0], "friend-now", "the code to stop is an in-person code");
+
+    assert.equal((await mike.call("/api/codes/stop", { code })).status, 404, "Mike can't stop Terry's code");
+    assert.equal((await land(base, code)).status, 302, "so the code still works");
+    assert.equal((await terry.call("/api/codes/stop", { code })).status, 200, "Terry stops his code");
+    assert.equal((await terry.call("/api/codes/stop", { code })).status, 200, "stopping it again is fine");
+    const stoppedPage = await land(base, code);
+    assert.equal(stoppedPage.status, 410, "a stopped code is refused at the link");
+    assert.match(stoppedPage.text, /This code was stopped/, "and says it was stopped");
+    assert.deepEqual((await mike.call("/api/friends/code", { code })).body.error, "code-stopped", "a stopped code is refused when scanned");
+    assert.deepEqual((await mike.call("/api/friends/add-by-code", { code })).body.error, "code-stopped", "a stopped code adds nobody");
+    assert.deepEqual((await terry.call("/api/friends")).body.requests, [], "the stopped code left Terry no request");
   } finally {
     await worker.dispose();
   }

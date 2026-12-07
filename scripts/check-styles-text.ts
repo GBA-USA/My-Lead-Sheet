@@ -102,6 +102,93 @@ try {
     const bundled = async (entry: string) => (await esbuild.build({ entryPoints: [entry], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text;
     check(!/\.slice-rule/.test(await bundled(late)), "S8 bundler: esbuild drops the slice a late @import names (why the helper refuses it)");
     check(/\.slice-rule/.test(await bundled(join(scratch, "late/head.css"))), "S8 bundler: esbuild keeps the slice an @import after @charset, a comment and @layer names");
+
+    // An @layer statement is allowed only before the first @import; one between two imports drops every later import.
+    put("late/b.css", ".late-b {}\n");
+    const between = put("late/layer-between.css", '@import "./slice.css";\n@layer x, y;\n@import "./b.css";\n');
+    const betweenGot = outcome(between);
+    check("error" in betweenGot && /b\.css/.test(betweenGot.error), `S8 layer between: an @layer statement between two @imports throws and names the later slice${"text" in betweenGot ? " (it read as text)" : ""}`);
+    check(!/\.late-b/.test(await bundled(between)), "S8 bundler: esbuild drops the slice imported after an @layer statement that follows an @import");
+    const charset = '@charset "u/*8";\n@import "./slice.css";\n';
+    const charsetGot = outcome(put("late/charset-comment.css", charset));
+    check("text" in charsetGot && charsetGot.text === '@charset "u/*8";\n.slice-rule {}\n', `S8 charset: a "/*" inside a quoted @charset does not open a comment${"error" in charsetGot ? ` (threw: ${charsetGot.error})` : " (the @import stayed text)"}`);
+  }
+
+  // S9 ambiguous: an import the bundlers disagree on, or do not ship, is refused rather than read one way.
+  {
+    put("ambiguous/a.css", ".amb-a {}\n");
+    put("ambiguous/b.css", ".amb-b {}\n");
+    const twice = outcome(put("ambiguous/twice.css", '@import "./a.css";\n@import "./b.css";\n@import url(./a.css);\n'));
+    check("error" in twice && /a\.css/.test(twice.error), `S9 twice: a slice imported twice throws (esbuild keeps the last, postcss-import the first)${"text" in twice ? " (it read as text)" : ""}`);
+    const upper = outcome(put("ambiguous/upper.css", '@IMPORT "./a.css";\n'));
+    check("error" in upper && /a\.css/.test(upper.error), `S9 upper: an uppercase @IMPORT throws (esbuild inlines it, Vite does not)${"text" in upper ? " (it read as text)" : ""}`);
+  }
+
+  // S10 property: seeded random inputs, 500 each. P1 splits the real resolved styles at random line boundaries
+  // into 2-9 slices behind a flat or chained hub and must read back byte for byte. P2 builds random hubs and,
+  // whenever the helper reads one, its slice order must equal what esbuild bundles.
+  {
+    let seed = 188;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32;
+    const pick = <T>(items: T[]): T => items[Math.floor(rnd() * items.length)];
+    const source = stylesText(join(root, "src/styles.css"));
+    const lines = source.split(/(?<=\n)/);
+    let p1Bad = 0;
+    let p1First = "";
+    for (let i = 0; i < 500; i += 1) {
+      const count = 2 + Math.floor(rnd() * 8);
+      const cuts = [...new Set(Array.from({ length: count - 1 }, () => 1 + Math.floor(rnd() * (lines.length - 1))))].sort((a, b) => a - b);
+      const bounds = [0, ...cuts, lines.length];
+      const parts = bounds.slice(0, -1).map((start, j) => lines.slice(start, bounds[j + 1]).join(""));
+      let hub: string;
+      if (rnd() < 0.5) {
+        parts.forEach((part, j) => put(`p1/${i}/s/p${j}.css`, (j > 0 ? `@import "./p${j - 1}.css";\n` : "") + part));
+        hub = put(`p1/${i}/hub.css`, `@import "./s/p${parts.length - 1}.css";\n`);
+      } else {
+        parts.forEach((part, j) => put(`p1/${i}/s/p${j}.css`, part));
+        const spell = (j: number) => pick([`@import "./s/p${j}.css";`, `@import url("./s/p${j}.css");`, `@import url(./s/p${j}.css);`, `@import './s/p${j}.css';`]);
+        hub = put(`p1/${i}/hub.css`, `${parts.map((_, j) => spell(j)).join("\n")}\n`);
+      }
+      const got = outcome(hub);
+      if (!("text" in got && got.text === source)) {
+        p1Bad += 1;
+        p1First ||= `input ${i}: ${"error" in got ? got.error : "text differs"}`;
+      }
+    }
+    check(p1Bad === 0, `S10 P1: 500 seeded random splits of the styles read back byte for byte (${p1Bad} differ${p1First ? `; first ${p1First}` : ""})`);
+
+    const esbuild = await import("esbuild");
+    const sliceOrder = (css: string) => (css.replace(/\/\*[\s\S]*?\*\//g, "").match(/\.slice\d+/g) ?? []).join(",");
+    const tokens = (k: number) => [
+      `/* c${k} */\n`, "/* see src/*.css */\n", `@layer a${k}, b${k};\n`, `@layer x${k} { .lx${k} {} }\n`, `.r${k} {}\n`,
+      `@import "./k${k}.css";\n`, `@import url("./k${k}.css");\n`, `@import url(./k${k}.css);\n`, `/*\n@import "./k${k}.css";\n*/\n`,
+      `@IMPORT "./k${k}.css";\n`, "\n",
+    ];
+    let read = 0;
+    let refused = 0;
+    let p2Bad = 0;
+    let p2First = "";
+    for (let i = 0; i < 500; i += 1) {
+      let text = rnd() < 0.2 ? '@charset "utf-8";\n' : "";
+      for (let t = 1 + Math.floor(rnd() * 6); t > 0; t -= 1) {
+        const k = Math.floor(rnd() * 20);
+        put(`p2/${i}/k${k}.css`, `.slice${k} {}\n`);
+        text += pick(tokens(k));
+      }
+      const hub = put(`p2/${i}/hub.css`, text);
+      const got = outcome(hub);
+      if ("error" in got) {
+        refused += 1;
+        continue;
+      }
+      read += 1;
+      const shipped = (await esbuild.build({ entryPoints: [hub], bundle: true, write: false, logLevel: "silent" })).outputFiles[0].text;
+      if (sliceOrder(got.text) !== sliceOrder(shipped)) {
+        p2Bad += 1;
+        p2First ||= `${JSON.stringify(text)} helper ${sliceOrder(got.text) || "none"}, esbuild ${sliceOrder(shipped) || "none"}`;
+      }
+    }
+    check(p2Bad === 0 && read > 100 && refused > 50, `S10 P2: 500 seeded random hubs, ${read} read, ${refused} refused, ${p2Bad} read differently from esbuild${p2First ? `; first ${p2First}` : ""}`);
   }
 
   // S4 no imports: a hub with no @import reads as itself, byte for byte (today's src/styles.css).

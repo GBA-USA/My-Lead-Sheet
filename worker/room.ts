@@ -579,6 +579,19 @@ export class Room extends DurableObject<Env> {
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
     const rx = Date.now();
     if (message === BEAT) return;
+    const bytes = typeof message === "string" ? new TextEncoder().encode(message).byteLength : message.byteLength;
+    try {
+      this.takeMessage(ws, message, rx);
+    } finally {
+      try {
+        await this.env.DIRECTORY.getByName("directory").recordUsage(1, bytes);
+      } catch {
+        // The message was already handled. A counter miss must not change that.
+      }
+    }
+  }
+
+  private takeMessage(ws: WebSocket, message: string | ArrayBuffer, rx: number) {
     const inbound = parseInbound(message);
     if (!inbound) return send(ws, { kind: "error", error: "bad-message" });
     if (inbound.kind === "join-gig") return this.joinGig(ws, inbound);

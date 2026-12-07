@@ -8,16 +8,19 @@ export const WAITING_FOR_LEADER = "Waiting for the leader";
 export const NO_SIGNAL = "No signal";
 
 const SIGNED_OUT_CLOSE = 4401;
+const BUSY_CLOSE = 4429;
+/** A busy room asks the phone to wait. The line does not try again sooner than this. */
+const BUSY_RETRY_MS = 30_000;
 
 /**
- * The room's own close codes (4000 and up) mean it refused this phone, so the line stops trying. Off the lineup is the
- * exception: it ends the phone's place in the gig, not in the band room, so the line comes straight back, and the room's
- * `hello` says whether the player is on the lineup by then.
+ * The room's own close codes (4000 and up) mean it refused this phone, so the line stops trying. Off the lineup ends
+ * the phone's place in the gig, not in the band room, so the line comes straight back. Busy (4429) waits 30 seconds.
  */
 const REFUSED_WORDS: Record<number, string> = {
   [SIGNED_OUT_CLOSE]: "Sign in to join the gig",
   [NOT_A_MEMBER_CLOSE]: "You're not in this band",
   [NOT_ON_LINEUP_CLOSE]: "You're not on tonight's lineup",
+  [BUSY_CLOSE]: "Server is busy, try again later",
 };
 export const refusedWords = (code: number) => REFUSED_WORDS[code] ?? NO_SIGNAL;
 
@@ -26,7 +29,7 @@ const ROOM_RETRY_MS = 3000;
 const BEATS_UNANSWERED = 3;
 
 /** The refusals the room answers an upgrade with before any socket exists, as the close code it uses for an open socket. */
-const REFUSED_AT_CONNECT: Record<string, number> = { "signed-out": SIGNED_OUT_CLOSE, "not-a-member": NOT_A_MEMBER_CLOSE };
+const REFUSED_AT_CONNECT: Record<string, number> = { "signed-out": SIGNED_OUT_CLOSE, "not-a-member": NOT_A_MEMBER_CLOSE, busy: BUSY_CLOSE };
 
 /**
  * A browser reports a refused upgrade (HTTP 401 or 403) only as close 1006, the same as no network. The room's
@@ -99,6 +102,12 @@ export function roomLine(url: string, { build = null }: { build?: string | null 
     if (code === NOT_ON_LINEUP_CLOSE) {
       tell({ kind: "room-refused", code });
       connect();
+      return;
+    }
+    if (code === BUSY_CLOSE) {
+      state = "down";
+      retry = setTimeout(connect, BUSY_RETRY_MS);
+      tell({ kind: "room-refused", code });
       return;
     }
     if (code >= 4000) {

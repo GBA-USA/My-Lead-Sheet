@@ -5,6 +5,8 @@ import {
   editDraftKey,
   LIBRARY_KEY,
   localRef,
+  ownLibraryItems,
+  SETLIST_ROW,
   SONG_TEXT_SIZE_KEY,
   songFromStored,
   songSizeKey,
@@ -76,8 +78,35 @@ export interface SongListItem {
   title: string;
 }
 
+export interface SavedSetlist {
+  id: number;
+  name: string;
+  songIds: number[];
+  titles: string[];
+}
+
+export type PressRole = "button" | "link" | "menuitem" | "checkbox";
+
+export interface UiOptions {
+  /** A CSS selector for the part of the screen the control is in, such as a sheet or the header. */
+  within?: string;
+  /** Only this role; otherwise a button, link or menu item. */
+  role?: PressRole;
+  /** "start" matches a control whose accessible name starts with the name, for a row that adds facts after a title. */
+  match?: "exact" | "start";
+}
+
 export interface GroovistTestDriver {
   idle(): Promise<IdleResult>;
+  /** Walk actions: each finds the real control by its accessible name, uses it the way a player does, then settles through idle(). */
+  ui: {
+    press(name: string, options?: UiOptions): Promise<{ hash: string }>;
+    fill(label: string, value: string, options?: UiOptions): Promise<void>;
+    key(name: string, key: string, options?: UiOptions): Promise<void>;
+    until(selector: string, text?: string): Promise<IdleResult>;
+    text(selector: string): string;
+    alerts(): string[];
+  };
   route: {
     current(): { hash: string; route: Route };
     go(hash: string): Promise<{ hash: string; route: Route; idle: IdleResult }>;
@@ -108,6 +137,8 @@ export interface GroovistTestDriver {
     draft(ref: string | number, owner?: string | null): KeptEdit | null;
     size(ref: string | number, owner?: string | null): SavedSize;
     dump(): Record<string, string>;
+    /** The setlists this phone's player made or changed, read from storage, with each song's title in stored order. */
+    setlists(): SavedSetlist[];
   };
 }
 
@@ -314,7 +345,7 @@ function accessibleName(el: Element): string {
   return el.textContent?.trim() ?? "";
 }
 
-type Role = "button" | "menuitem" | "link" | "textbox" | "combobox";
+type Role = "button" | "menuitem" | "link" | "textbox" | "combobox" | "checkbox";
 
 const ROLE_SELECTORS: Record<Role, string> = {
   button: 'button, [role="button"]',
@@ -322,6 +353,7 @@ const ROLE_SELECTORS: Record<Role, string> = {
   link: 'a[href], [role="link"]',
   textbox: 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]), textarea, [role="textbox"]',
   combobox: 'select, [role="combobox"]',
+  checkbox: 'input[type="checkbox"], [role="checkbox"]',
 };
 
 function findByRole<T extends HTMLElement = HTMLElement>(
@@ -466,8 +498,145 @@ function readRawJsonObject(key: string): Record<string, unknown> {
   }
 }
 
+function nextFrame(fn: () => void) {
+  if (document.hidden) setTimeout(fn, 16);
+  else requestAnimationFrame(fn);
+}
+
+/** The visible parts of the screen `within` names, or the whole page. Throws when that part is not on screen. */
+function scopesOf(within: string | undefined): ParentNode[] {
+  if (!within) return [document];
+  const found = [...document.querySelectorAll(within)].filter(isVisible);
+  if (found.length === 0) throw new Error(`no ${within} on this screen`);
+  return found;
+}
+
+/** The visible control named `name`, by role, in the part of the screen `within` names. Throws when none is there. */
+function findControl<T extends HTMLElement>(kind: string, name: string, roles: readonly Role[], options: UiOptions): T {
+  const matches = (label: string) => (options.match === "start" ? label.startsWith(name) : label === name);
+  for (const scope of scopesOf(options.within)) {
+    for (const role of roles) {
+      for (const el of scope.querySelectorAll<T>(ROLE_SELECTORS[role])) {
+        if (isVisible(el) && matches(accessibleName(el))) return el;
+      }
+    }
+  }
+  throw new Error(`no ${kind} named ${JSON.stringify(name)}${options.within ? ` in ${options.within}` : ""} on this screen`);
+}
+
+/** Resolves once a `hashchange` has followed a hash that already moved, so idle() starts after the app has seen it. */
+function hashSettled(before: string, seen: () => boolean): Promise<void> {
+  if (window.location.hash === before || seen()) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const cap = setTimeout(() => {
+      window.removeEventListener("hashchange", done);
+      reject(new Error(`not idle: no hashchange to ${window.location.hash} within ${IDLE_CAP_MS} ms`));
+    }, IDLE_CAP_MS);
+    const done = () => {
+      clearTimeout(cap);
+      resolve();
+    };
+    window.addEventListener("hashchange", done, { once: true });
+  });
+}
+
+async function press(name: string, options: UiOptions = {}): Promise<{ hash: string }> {
+  const roles: readonly Role[] = options.role ? [options.role] : ["button", "link", "menuitem"];
+  const el = findControl<HTMLElement>(options.role ?? "control", name, roles, options);
+  if ((el as HTMLButtonElement | HTMLInputElement).disabled || el.getAttribute("aria-disabled") === "true") throw new Error(`${name} is disabled`);
+  const before = window.location.hash;
+  let seen = false;
+  const onHash = () => {
+    seen = true;
+  };
+  window.addEventListener("hashchange", onHash);
+  try {
+    el.click();
+    await hashSettled(before, () => seen);
+  } finally {
+    window.removeEventListener("hashchange", onHash);
+  }
+  await idle();
+  return { hash: window.location.hash };
+}
+
+async function fill(label: string, value: string, options: UiOptions = {}): Promise<void> {
+  const el = findControl<HTMLInputElement | HTMLTextAreaElement>("textbox", label, ["textbox"], options);
+  if (el.disabled) throw new Error(`${label} is disabled`);
+  el.focus();
+  setControlValue(el, value);
+  await idle();
+}
+
+async function key(name: string, keyName: string, options: UiOptions = {}): Promise<void> {
+  const roles: readonly Role[] = options.role ? [options.role] : ["button", "link", "menuitem"];
+  const el = findControl<HTMLElement>(options.role ?? "control", name, roles, options);
+  el.focus();
+  const init = { key: keyName, bubbles: true, cancelable: true };
+  el.dispatchEvent(new KeyboardEvent("keydown", init));
+  el.dispatchEvent(new KeyboardEvent("keyup", init));
+  await idle();
+}
+
+/** Waits, a frame at a time and capped like idle(), for a visible `selector` (holding `text`, when given), then settles. */
+function until(selector: string, text?: string): Promise<IdleResult> {
+  return new Promise((resolve, reject) => {
+    const start = performance.now();
+    const shown = () => [...document.querySelectorAll(selector)].some((el) => isVisible(el) && (text === undefined || (el.textContent ?? "").includes(text)));
+    const tick = () => {
+      if (shown()) {
+        idle().then(resolve, reject);
+        return;
+      }
+      if (performance.now() - start >= IDLE_CAP_MS) {
+        reject(new Error(`not idle: no ${selector}${text === undefined ? "" : ` holding ${JSON.stringify(text)}`} within ${IDLE_CAP_MS} ms`));
+        return;
+      }
+      nextFrame(tick);
+    };
+    tick();
+  });
+}
+
+/** The words of the first visible `selector`, as written: CSS case changes such as an uppercase title do not apply. */
+function shownText(selector: string): string {
+  const el = [...document.querySelectorAll<HTMLElement>(selector)].find(isVisible);
+  return el ? (el.textContent ?? "").trim() : "";
+}
+
+function shownAlerts(): string[] {
+  return [...document.querySelectorAll<HTMLElement>('[role="alert"]')]
+    .filter(isVisible)
+    .map((el) => el.innerText.trim())
+    .filter(Boolean);
+}
+
+function readOwnSetlists(): SavedSetlist[] {
+  const songs = readStoredSongs();
+  const out: SavedSetlist[] = [];
+  for (const [rowKey, value] of ownLibraryItems(localStorage.getItem(LIBRARY_KEY))) {
+    if (!rowKey.startsWith(`${SETLIST_ROW}.`)) continue;
+    try {
+      const { item } = JSON.parse(value) as { item: { id: number; name: string; songIds: number[] } };
+      out.push({ id: item.id, name: item.name, songIds: [...item.songIds], titles: item.songIds.map((id) => songs.find((song) => song.id === id)?.title ?? "") });
+    } catch {
+      // A row that does not parse is not a setlist the player can see.
+    }
+  }
+  return out.sort((a, b) => a.id - b.id);
+}
+
 const driver: GroovistTestDriver = {
   idle,
+
+  ui: {
+    press,
+    fill,
+    key,
+    until,
+    text: shownText,
+    alerts: shownAlerts,
+  },
 
   route: {
     current: () => ({ hash: window.location.hash, route: parseHash(window.location.hash) }),
@@ -716,6 +885,8 @@ const driver: GroovistTestDriver = {
       }
       return out;
     },
+
+    setlists: readOwnSetlists,
   },
 };
 

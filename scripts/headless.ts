@@ -6,9 +6,11 @@ import type {
   EditSetResult,
   EditValues,
   IdleResult,
+  SavedSetlist,
   SavedSize,
   SizeTapResult,
   SongListItem,
+  UiOptions,
 } from "../src/test-driver.ts";
 import type { Song } from "../src/types.ts";
 import { appPage } from "./app-page.ts";
@@ -80,6 +82,14 @@ export interface HeadlessOptions {
 
 export interface HeadlessPage {
   idle(): Promise<IdleResult>;
+  ui: {
+    press(name: string, options?: UiOptions): Promise<{ hash: string }>;
+    fill(label: string, value: string, options?: UiOptions): Promise<void>;
+    key(name: string, key: string, options?: UiOptions): Promise<void>;
+    until(selector: string, text?: string): Promise<IdleResult>;
+    text(selector: string): Promise<string>;
+    alerts(): Promise<string[]>;
+  };
   route: {
     current(): Promise<{ hash: string; route: Route }>;
     go(hash: string): Promise<{ hash: string; route: Route; idle: IdleResult }>;
@@ -110,6 +120,7 @@ export interface HeadlessPage {
     draft(ref: string | number, owner?: string | null): Promise<KeptEdit | null>;
     size(ref: string | number, owner?: string | null): Promise<SavedSize>;
     dump(): Promise<Record<string, string>>;
+    setlists(): Promise<SavedSetlist[]>;
   };
   reload(options?: { hash?: string; waitForIdle?: boolean }): Promise<void>;
   evaluate<T>(expression: string): Promise<T>;
@@ -124,6 +135,8 @@ export interface Headless extends HeadlessPage {
   setReducedMotion(reduce: boolean): Promise<void>;
   setAnimations(mode: "off" | "on"): Promise<void>;
   openPage(hash?: string): Promise<HeadlessPage>;
+  /** Loads `url` in the main tab, as a player opening a link, and waits for the driver and idle(). */
+  goto(url: string): Promise<void>;
 }
 
 /**
@@ -234,6 +247,14 @@ export async function openHeadless(root: string, options: HeadlessOptions = {}):
       const driverExpr = `(${winExpr})?.__groovistTest`;
       return {
         idle: () => callOn<IdleResult>(driverExpr, "idle"),
+        ui: {
+          press: (name: string, options?: UiOptions) => callOn<{ hash: string }>(driverExpr, "ui.press", [name, options ?? {}]),
+          fill: (label: string, value: string, options?: UiOptions) => callOn<void>(driverExpr, "ui.fill", [label, value, options ?? {}]),
+          key: (name: string, key: string, options?: UiOptions) => callOn<void>(driverExpr, "ui.key", [name, key, options ?? {}]),
+          until: (selector: string, text?: string) => (text === undefined ? callOn<IdleResult>(driverExpr, "ui.until", [selector]) : callOn<IdleResult>(driverExpr, "ui.until", [selector, text])),
+          text: (selector: string) => callOn<string>(driverExpr, "ui.text", [selector]),
+          alerts: () => callOn<string[]>(driverExpr, "ui.alerts"),
+        },
         route: {
           current: () => callOn<{ hash: string; route: Route }>(driverExpr, "route.current"),
           go: (hash: string) => callOn<{ hash: string; route: Route; idle: IdleResult }>(driverExpr, "route.go", [hash]),
@@ -266,6 +287,7 @@ export async function openHeadless(root: string, options: HeadlessOptions = {}):
           size: (ref: string | number, owner?: string | null) =>
             owner === undefined ? callOn<SavedSize>(driverExpr, "saved.size", [ref]) : callOn<SavedSize>(driverExpr, "saved.size", [ref, owner]),
           dump: () => callOn<Record<string, string>>(driverExpr, "saved.dump"),
+          setlists: () => callOn<SavedSetlist[]>(driverExpr, "saved.setlists"),
         },
         reload: reloadFn,
         evaluate: evalFn,
@@ -418,6 +440,7 @@ export async function openHeadless(root: string, options: HeadlessOptions = {}):
       setReducedMotion,
       setAnimations,
       openPage,
+      goto: (url: string) => navigateAndBoot(url),
     };
   } catch (error) {
     await site.close();

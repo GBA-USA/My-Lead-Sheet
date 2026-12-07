@@ -69,7 +69,7 @@ function fixture(change: (dir: string) => string[]): string {
     ) + "\n",
   );
   write(dir, "scripts/ok.mjs", "");
-  write(dir, "scripts/plant.mjs", 'if (process.env.PLANT_FAIL) process.exit(1);\n');
+  write(dir, "scripts/plant.mjs", "if (process.env.PLANT_FAIL) process.exit(1);\n");
   write(dir, "scripts/die.mjs", "process.exit(3);\n");
   write(dir, "src/clean-old.ts", 'export const cleanOld = "kept";\n');
   write(dir, "src/gone.ts", "export const gone = 1;\n");
@@ -107,10 +107,16 @@ const report = (dir: string, extra: Record<string, string> = {}) => {
 const verify = (dir: string, logs: string, args: string[] = [], extra: Record<string, string> = {}) => {
   const r = run(dir, "bash", ["scripts/verify.sh", ...args], { VERIFY_LOG_DIR: logs, ...extra });
   const tsv = join(dir, logs, "summary.tsv");
-  const rows = existsSync(tsv) ? readFileSync(tsv, "utf8").split(/\r?\n/).filter(Boolean).map((l) => l.split("\t")) : [];
+  const rows = existsSync(tsv)
+    ? readFileSync(tsv, "utf8")
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((l) => l.split("\t"))
+    : [];
   return { ...r, rows, lintRows: rows.filter((row) => row[0] === "lint") };
 };
-const show = (r: Run & { log?: string }) => `exit ${r.status}\nstdout: ${r.out}\nstderr: ${r.err.slice(0, 600)}${r.log ? `\nlint.log: ${r.log.slice(0, 600)}` : ""}`;
+const show = (r: Run & { log?: string }) =>
+  `exit ${r.status}\nstdout: ${r.out}\nstderr: ${r.err.slice(0, 600)}${r.log ? `\nlint.log: ${r.log.slice(0, 600)}` : ""}`;
 
 try {
   const bad = fixture(failing);
@@ -139,8 +145,16 @@ try {
   // 3 happy: a clean change reports zero everywhere.
   {
     const r = report(good);
-    check(r.status === 0 && r.lines.join("\n") === "lint: 0 errors, 0 warnings; format: 0 files differ", "3a a clean change reports 0 errors, 0 warnings, 0 files", show(r));
-    check(/src\/clean-new\.ts/.test(r.log) && !/ugly old/.test(r.log), "3b lint.log lists the changed file it checked and not the unchanged one", show(r));
+    check(
+      r.status === 0 && r.lines.join("\n") === "lint: 0 errors, 0 warnings; format: 0 files differ",
+      "3a a clean change reports 0 errors, 0 warnings, 0 files",
+      show(r),
+    );
+    check(
+      /src\/clean-new\.ts/.test(r.log) && !/ugly old/.test(r.log),
+      "3b lint.log lists the changed file it checked and not the unchanged one",
+      show(r),
+    );
   }
 
   // 4 verify.sh: a full run adds one lint row and never changes the exit code.
@@ -153,7 +167,11 @@ try {
     const red = verify(bad, "logs-red", [], { PLANT_FAIL: "1" });
     check(red.status === 1 && red.lintRows.length === 1, "4e a failing check still fails verify (exit 1) with the lint row present", show(red));
     const named = verify(bad, "logs-named", ["check:noop"]);
-    check(named.status === 0 && named.rows.length > 0 && named.lintRows.length === 0, "4f a named-check run (CI shards) has no lint row", JSON.stringify(named.rows));
+    check(
+      named.status === 0 && named.rows.length > 0 && named.lintRows.length === 0,
+      "4f a named-check run (CI shards) has no lint row",
+      JSON.stringify(named.rows),
+    );
   }
 
   // 5 off switch: VERIFY_LINT=0 skips the row (paired with 4b, where the row is there).
@@ -177,7 +195,11 @@ try {
     const p = report(prettierDown);
     check(p.status === 0 && p.lines.join("\n") === "lint: tool error", "6c a Prettier crash prints `lint: tool error` and exits 0", show(p));
     const noBase = report(bad, { LINT_BASE: "refs/heads/no-such-base" });
-    check(noBase.status === 0 && noBase.lines.join("\n") === "lint: tool error", "6d a missing base ref prints `lint: tool error` and exits 0", show(noBase));
+    check(
+      noBase.status === 0 && noBase.lines.join("\n") === "lint: tool error",
+      "6d a missing base ref prints `lint: tool error` and exits 0",
+      show(noBase),
+    );
     check(/no-such-base/.test(noBase.log), "6e lint.log names the missing base", show(noBase));
   }
 
@@ -188,7 +210,11 @@ try {
     pkg.scripts["lint:report"] = "node scripts/die.mjs";
     write(dies, "package.json", JSON.stringify(pkg, null, 2) + "\n");
     const v = verify(dies, "logs-dies");
-    check(v.status === 0 && v.lintRows.length === 1 && v.lintRows[0][1] === "3", "7a verify exits 0 when lint:report itself exits 3, and the row records the 3", show(v) + "\n" + JSON.stringify(v.rows));
+    check(
+      v.status === 0 && v.lintRows.length === 1 && v.lintRows[0][1] === "3",
+      "7a verify exits 0 when lint:report itself exits 3, and the row records the 3",
+      show(v) + "\n" + JSON.stringify(v.rows),
+    );
     check(/^lint: tool error/m.test(v.out), "7b verify prints `lint: tool error` when lint:report printed nothing", show(v));
   }
 } catch (error) {

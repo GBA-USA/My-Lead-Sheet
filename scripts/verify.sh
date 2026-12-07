@@ -24,6 +24,15 @@ if [ "$code" -ne 0 ]; then
   exit 1
 fi
 
+# Watch-only lint and format report on a full run: one summary row, never a failure (VERIFY_LINT=0 turns it off).
+if [ $# -eq 0 ] && [ "${VERIFY_LINT:-1}" != 0 ]; then
+  start=$(date +%s)
+  lint_out=$(timeout -k 10 300 npm run --silent lint:report 2>&1 < /dev/null)
+  code=$?
+  row lint "$code" "$(( $(date +%s) - start ))" 1
+  grep -m1 '^lint: ' <<< "$lint_out" || echo "lint: tool error (lint:report exited $code, see $OUT/lint.log)"
+fi
+
 run_check() {
   local name=$1 log=$2 lock=()
   [[ "$AUTH_FAMILY" == *" $name "* ]] && lock=(flock "$AUTH_LOCK")

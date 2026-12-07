@@ -1,6 +1,13 @@
-CHECK=none
-CLASS=paperwork
-WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md as bullets for the CoS because two rounds called cooks\EDGE-CASES.md out of reach, but a tests-first fix round may write it (cooks\pathjail-lib.ps1:129). This round appended EC-65 to EC-68 to cooks\EDGE-CASES.md itself. The file is outside the repo, so no in-repo check can see it. Proof is cooks\reports\pr165-edge-rows.sh: exit 1 before the rows (tool-logs 20261203-091701-843242-edge-rows-before.log, all 4 rows missing) and exit 0 after (20261203-091746-843298-edge-rows-after.log). No src or scripts file changed.
+CHECK=check:build-once
+CLASS=other
+WHY=check-build-once self-check fix pass 1 (head 0f5c653). P2: the post-build re-key (scripts/build-cache.ts, "if (after !== key) return own(...)") had no case. Case 10 adds a fixture vite.config.mjs whose plugin edits src/main.ts in buildStart. Deleting the re-key (M18) turns 10a 10b 10c red. Nit 304: case 11 injects a renameSync failure for the broken key folder through syncBuiltinESMExports. M19 (report published) and M20 (throw) turn it red. Nit 120: case 12 adds shared/word.mjs beside shared/word.ts for an extensionless import. It was red at d917dbb on the 0f5c653 cache (12c served the old resolution). The root fix in c5eb1d2 records a hash of the sorted names of each folder holding an outside input in done.json and re-reads them on a hit. M21 and M22 turn 12c red. Nit 207 (prune of an entry whose root is gone) is left as is: the only safe change would re-time case 7a, and no caller deletes its root before close().
+  BEFORE: tool-logs/20261207-011411-1612481-red-cases.log, q: [red-cases] exit=1, FAIL 12c. Mutations on 0f5c653 src: reports/check-build-once/mutate-fix1-red.log, M18/M19/M20 KILLED.
+  AFTER: tool-logs/20261207-012451-1613285-fix-build-once.log, q: [fix-build-once] exit=0. reports/check-build-once/mutate-fix1-green.log (M18-M22 and M9b KILLED) and the original mutate.mjs: 16 of 17 KILLED, M9 SKIP because its pattern moved (M9b is the same mutation on the new code). Run folder: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-check-build-once-self-fix1_20261207-011218.
+
+# Earlier FIX-PROOF content (PR #165 paperwork deep fix, kept for the record)
+  | CHECK=none
+  | CLASS=paperwork
+  | WHY=PR #165 paperwork deep fix (702e06c): the EDGE-CASES rows sat in REPORT.md as bullets for the CoS because two rounds called cooks\EDGE-CASES.md out of reach, but a tests-first fix round may write it (cooks\pathjail-lib.ps1:129). This round appended EC-65 to EC-68 to cooks\EDGE-CASES.md itself. The file is outside the repo, so no in-repo check can see it. Proof is cooks\reports\pr165-edge-rows.sh: exit 1 before the rows (tool-logs 20261203-091701-843242-edge-rows-before.log, all 4 rows missing) and exit 0 after (20261203-091746-843298-edge-rows-after.log). No src or scripts file changed.
 
 # Earlier FIX-PROOF content (PR #165 paperwork round 702e06c, kept for the record)
   | CHECK=none

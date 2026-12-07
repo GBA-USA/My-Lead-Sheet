@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { Phone, startApi } from "./api-session.ts";
 import { openSite } from "./chrome.ts";
-import { signInCpuMs } from "./sign-in-cpu.ts";
+import { cpuPerTryMs, signInCpuMs } from "./sign-in-cpu.ts";
 import { newSalt, parseCommonPasswords, passwordKey, passwordProblem } from "../src/password.ts";
 
 const MINUTE_MS = 100;
@@ -265,9 +265,59 @@ async function screenChecks() {
     assert.ok(await click("Sign out"), "Sign out");
     await atStep("start");
   };
+  const openSignIn = async () => {
+    await site.send("Page.navigate", { url: `${origin}/#/songs` });
+    await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
+    await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
+    await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Sign in")`, "Settings");
+    await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Sign in").click()`);
+  };
+  /** Holds every /api/auth/config request in the page until `__releaseConfig()`, as a slow link or a cold Worker would. */
+  const holdConfig = async () =>
+    (
+      await site.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+          const real = window.fetch.bind(window);
+          let release;
+          const held = new Promise((go) => (release = go));
+          window.__releaseConfig = () => release();
+          window.fetch = async (input, init) => {
+            if (String(input instanceof Request ? input.url : input).includes("/api/auth/config")) await held;
+            return real(input, init);
+          };
+        })()`,
+      })
+    ).identifier as string;
   try {
     await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await site.send("Page.enable");
+
+    const held = await holdConfig();
+    try {
+      // /api/me answers 401 at once while /api/auth/config is still on its way: the start screen must not show without
+      // the ways this server offers, or a player sees it, and taps it, with no Sign in with a password.
+      await openSignIn();
+      for (const end = Date.now() + 1200; Date.now() < end; await sleep(50)) {
+        if ((await step()) === "start") assert.ok((await sheetText()).includes("Sign in with a password"), "the start screen never shows before /api/auth/config without Sign in with a password");
+      }
+      await site.evaluate(`window.__releaseConfig()`);
+      await atStep("start");
+      assert.ok((await sheetText()).includes("Sign in with a password"), "a late /api/auth/config: the start screen offers a password");
+
+      // /api/auth/config never answers (a stalled link, a cold Worker): the sheet still reaches its start screen, so a
+      // signed-out visitor can make an account or close it, and Sign in with a password joins it when the answer comes.
+      await openSignIn();
+      await atStep("start");
+      assert.ok(await click("New here? Create an account"), "a stalled /api/auth/config: the start screen still offers New here? Create an account");
+      await atStep("create");
+      assert.ok(await click("I already have an account"), "and back with I already have an account");
+      await atStep("start");
+      await site.evaluate(`window.__releaseConfig()`);
+      await until(`document.querySelector(".account-sheet").innerText.includes("Sign in with a password")`, "Sign in with a password after the late answer");
+    } finally {
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: held });
+    }
+
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
     await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
@@ -331,7 +381,18 @@ async function screenChecks() {
   }
 }
 
+/** Spins this thread for `ms` of its own CPU time. */
+function burnCpu(ms: number) {
+  const start = process.cpuUsage();
+  for (let used = 0; used < ms * 1000; used = process.cpuUsage(start).user) Math.sqrt(used);
+}
+
 async function cpuChecks() {
+  // A handler that slows as its tables fill (a dropped index, a scan of password_misses) costs least in its first tries,
+  // so the figure must count every try: here the first 200 tries are free and the other 800 cost 1 ms each.
+  const growing = await cpuPerTryMs([["costs more as rows grow", async (n) => (n >= 200 && burnCpu(1), { status: 200 }), 200]]);
+  assert.ok(growing["costs more as rows grow"] >= 0.6, `the CPU figure counts every try, not the cheapest ones (${growing["costs more as rows grow"].toFixed(3)} ms for 0.8 ms per try)`);
+
   const perTry = await signInCpuMs(PEPPER);
   const report = Object.entries(perTry).map(([label, ms]) => `${label} ${ms.toFixed(3)} ms`).join(", ");
   console.log(`sign-in handler CPU per try: ${report}`);

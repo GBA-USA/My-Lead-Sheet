@@ -90,11 +90,17 @@ export async function signInCpuMs(pepper: string): Promise<Record<string, number
   if ((await post("/api/auth/password/create", { name: "Cpu", handle: "cpucheck", salt, key })).status !== 200) throw new Error("sign-in-cpu: making the account failed");
   for (let n = 0; n < WARM_UP; n += 1) await post("/api/auth/password/sign-in", { handle: "cpucheck", key });
 
-  const cases: [string, (n: number) => Promise<Response>, number][] = [
+  return cpuPerTryMs([
     ["right password", () => post("/api/auth/password/sign-in", { handle: "cpucheck", key }), 200],
     ["right password with an address", () => post("/api/auth/password/sign-in", { handle: "cpucheck", key }, { "cf-connecting-ip": "198.51.100.7" }), 200],
     ["unknown @name, records misses", (n) => post("/api/auth/password/sign-in", { handle: `nobody${n}`, key }, { "cf-connecting-ip": `203.0.113.${n % 250}` }), 401],
-  ];
+  ]);
+}
+
+export type CpuCase = [label: string, attempt: (n: number) => Promise<{ status: number }>, status: number];
+
+/** Process CPU per try of each case over `TRIES` tries, try `n` of a case getting `n`. */
+export async function cpuPerTryMs(cases: CpuCase[]): Promise<Record<string, number>> {
   const perTry: Record<string, number> = {};
   for (let batch = 0; batch < BATCHES; batch += 1) {
     for (const [label, attempt, status] of cases) {

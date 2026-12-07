@@ -362,6 +362,12 @@ const lanAddress = Object.values(networkInterfaces())
   .flat()
   .find((net) => net?.family === "IPv4" && !net.internal)?.address;
 
+/**
+ * How late this check's own STUN server and phone B's proxy answer, as on a slow link or a busy phone. A case that sets
+ * one puts it back to 0. A probe or a ping judged on a count must still reach that count when every answer comes late.
+ */
+const slow = { stunMs: 0, healthMs: 0, socketMs: 0 };
+
 /** A STUN binding responder (RFC 5389): answers each request with the sender's address, as a free public STUN server does. */
 async function startStun() {
   const socket = createSocket("udp4");
@@ -378,8 +384,12 @@ async function startStun() {
     head.writeUInt16BE(0x0101, 0);
     head.writeUInt16BE(attribute.length, 2);
     message.copy(head, 4, 4, 20);
-    socket.send(Buffer.concat([head, attribute]), from.port, from.address);
-    stats.answered += 1;
+    const answer = () => {
+      socket.send(Buffer.concat([head, attribute]), from.port, from.address);
+      stats.answered += 1;
+    };
+    if (slow.stunMs) setTimeout(answer, slow.stunMs);
+    else answer();
   });
   await new Promise<void>((done) => socket.bind(0, "0.0.0.0", done));
   return { url: `stun:${lanAddress}:${socket.address().port}`, stats, close: () => socket.close() };
@@ -393,6 +403,7 @@ function originProxy(target: string, appOrigin: string) {
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const headers = Object.fromEntries(Object.entries(request.headers).filter((entry): entry is [string, string] => typeof entry[1] === "string" && entry[0] !== "host"));
     if (headers.origin) headers.origin = appOrigin;
+    if (slow.healthMs && new URL(request.url ?? "/", target).pathname === "/api/health") await sleep(slow.healthMs);
     const reply = await fetch(new URL(request.url ?? "/", target), { method: request.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined, redirect: "manual" });
     const location = reply.headers.get("location");
     response.writeHead(reply.status, { "content-type": reply.headers.get("content-type") ?? "application/json", "set-cookie": reply.headers.getSetCookie(), ...(location ? { location } : {}) });
@@ -407,7 +418,17 @@ function originProxy(target: string, appOrigin: string) {
       }
       upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
       if (head.length) upstream.write(head);
-      socket.pipe(upstream).pipe(socket);
+      // Each chunk goes on `slow.socketMs` after it came, in order, so a case can make phone B's room socket late mid-test.
+      const relay = (from: typeof upstream, onto: typeof upstream) => {
+        let tail = Promise.resolve();
+        from.on("data", (chunk: Buffer) => {
+          const at = Date.now() + slow.socketMs;
+          tail = tail.then(() => (at > Date.now() ? sleep(at - Date.now()) : undefined)).then(() => void onto.write(chunk));
+        });
+        from.on("end", () => (tail = tail.then(() => void onto.end())));
+      };
+      relay(socket as typeof upstream, upstream);
+      relay(upstream, socket as typeof upstream);
     });
     upstream.on("error", () => socket.destroy());
     socket.on("error", () => upstream.destroy());
@@ -641,6 +662,34 @@ try {
     is.deepEqual(await store(phoneA), before.saved, "nothing saved");
   });
 
+  // Test now runs for a length of wall time but is judged on a count (3 round trips). Each answer below comes after the
+  // whole length has passed, so only the count, never the clock or the machine's speed, decides whether a row is rated.
+  const testNowWhileSlow = async (set: () => void) => {
+    await goSettings(phoneB, { syncTestMs: "500" });
+    await openConnection(phoneB);
+    set();
+    try {
+      await phoneB.app.click("Test now");
+      await phoneB.app.until(`/^(Tested|Can't test now)/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 30_000);
+      return { status: await status(phoneB, "test-status"), server: await rowOf(phoneB, "Server"), internet: await rowOf(phoneB, "Over the internet") };
+    } finally {
+      slow.healthMs = slow.stunMs = 0;
+      await clearHistory(phoneB);
+    }
+  };
+
+  await check("3e. Test now rates the server when every /api/health answers after the test's length", async () => {
+    const after = await testNowWhileSlow(() => (slow.healthMs = 700));
+    is.match(after.status, /^Tested/, "a server that answers every try late is not Can't test now");
+    is.ok(RATED.includes(after.server.word), `Server is rated (${after.server.word})`);
+  });
+
+  await check("3f. Test now rates the internet when every STUN answer comes after the test's length", async () => {
+    const after = await testNowWhileSlow(() => (slow.stunMs = 700));
+    is.match(after.status, /^Tested/);
+    is.ok(RATED.includes(after.internet.word), `Over the internet is rated (${after.internet.word})`);
+  });
+
   // ---------------------------------------------------------------------------------------- 4. two phones
   const bandmateDialog = `document.querySelector("[role=dialog][aria-label='Test with a bandmate']")`;
   const openBandmate = async (phone: Phone) => {
@@ -735,6 +784,32 @@ try {
     for (const phone of [phoneA, phoneB]) await phone.app.until(`/^Done/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, `${phone.name} to finish the rescan`, 60_000);
     const saved = (await store(phoneA))!;
     is.ok(saved.length > 0 && saved.every(([, value]) => value.source === "bandmate"), "the showing phone saved the rescan's numbers");
+  });
+
+  await check("4h. the server route is rated when phone B's room socket turns late once the server test starts", async () => {
+    // A route's share is 1.5 s of wall time but it is judged on 8 pings. With phone B's socket 250 ms late each way, every
+    // server ping takes over 0.5 s, so the share alone holds at most 4: the route is rated only if it goes on to 8.
+    await clearHistory(phoneA);
+    await clearHistory(phoneB);
+    await goSettings(phoneA);
+    await openConnection(phoneA);
+    const link = await showCode(phoneA);
+    await goSettings(phoneB);
+    await openConnection(phoneB);
+    await scanLink(phoneB, link);
+    try {
+      await phoneB.app.until(`/Testing the server/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, "phone B to test the server", 30_000);
+      slow.socketMs = 250;
+      for (const phone of [phoneA, phoneB]) await phone.app.until(`/^(Done|Your bandmate)/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, `${phone.name} to finish`, 60_000);
+    } finally {
+      slow.socketMs = 0;
+    }
+    for (const phone of [phoneA, phoneB]) {
+      is.match(await bandmateStatus(phone), /^Done/, `${phone.name} reaches Done`);
+      await closeBandmate(phone);
+      const row = await rowOf(phone, "Server");
+      is.ok(RATED.includes(row.word), `${phone.name}: Server is rated when each of its pings takes over 0.5 s (${row.word})`);
+    }
   });
 } catch (error) {
   failures += 1;

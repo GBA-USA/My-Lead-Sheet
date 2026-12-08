@@ -27,14 +27,21 @@ import { openSite } from "./chrome.ts";
  * A4 theme-river-shapes (PLAN 4.2 and 4.3, Terry's cards 1 and 4):
  * R9  gradient labels: in stage and day the four active fills (`.tab.is-selected`, the checked segmented-pill radio,
  *     `.step`, `.scroll-pill.is-on`) carry `--accent-fill` and the page carries `--bg-wash`, each in `background-image`
- *     over an opaque `background-color`; every element that paints a gradient backdrop is one of those five, and its
+ *     over an opaque `background-color`; every element that paints a gradient backdrop is one of those five, or the
+ *     opaque song chrome bar carrying the page's own wash image (R14 proves its pixels continue the page's), and its
  *     label (text and dim text for the wash) reaches 4.5:1 against every point of the gradient.
- * R10 steppers: every real `.step` on the song page is at least 44 px wide and tall at 360 and 390 px in stage and day.
+ * R10 steppers: every real `.step` on the song page is at least 44 px wide and tall in stage and day.
  * R11 the accessibility themes take no gradient: in cb-rg, cb-by and contrast no element paints a gradient backdrop
  *     (a chord's playhead ink, clipped to its text, is ink, not a backdrop).
- * R12 River's shapes in all five themes: the 24 px panel with its `--panel-border` edge, song rows as 18 px tiles on
- *     `--surface` with no rule line, the pill search field, and the page wash only where `--bg-wash` is set.
+ * R12 River's shapes in all five themes: the 24 px panel with its `--panel-border` edge, song rows on My Songs and
+ *     Setlists as 18 px tiles on `--surface` inset 12 px from each side of their list with no rule line, the pill
+ *     search field, and the page wash only where `--bg-wash` is set. Where a tile's fill equals the ground (contrast:
+ *     `--surface` and `--bg` are both black) a full edge at 3:1 or more draws the tile instead.
  * R13 transitions: the gradient follows each fill's state (on, off, double toggle, moved and moved back, hover).
+ * R14 what reaches the screen: down a pixel column at x = 3 (outside every control and the panel), the song page and
+ *     My Songs show the same pixels as the page's backdrop alone, so no bar paints a hard step over the wash.
+ * R9 to R12 and R14 run at the REVIEW.md layout widths: 360 and 390 (phones), 768 and 1024 (tablets), 1280 and 1440
+ * (desktops).
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -42,7 +49,9 @@ const js = (value: unknown) => JSON.stringify(value);
 const THEMES = ["stage", "day", "cb-rg", "cb-by", "contrast"] as const;
 type Theme = (typeof THEMES)[number];
 const KEPT: Theme[] = ["cb-rg", "cb-by", "contrast"];
-const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
+/** REVIEW.md layout widths, each with a usual height: two phones, two tablets, two desktops. */
+const VIEWPORTS = [[360, 800], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]] as const;
+const NEW_TOKENS = ["--bg-wash","--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
 
 let failures = 0;
 const check = (ok: boolean, message: string) => {
@@ -149,6 +158,7 @@ try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await site.send("Page.enable");
   const settle = (ms = 100) => new Promise((done) => setTimeout(done, ms));
+  const viewport = (width: number, height: number) => site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
   const until = async (expression: string, what: string) => {
     for (const end = Date.now() + 15000; Date.now() < end; await settle(50)) if (await site.evaluate<boolean>(expression)) return;
     throw new Error(`timed out waiting for ${what}`);
@@ -326,7 +336,7 @@ try {
   })()`);
   const FILLS = { tab: ".tab.is-selected", radio: ".segmented-pill [role='radio'][aria-checked='true']", step: ".step", scroll: ".scroll-pill.is-on" };
   type Painted = { name: string; image: string; bg: string; color: string; dim: string; wash: boolean; fill: boolean; probe: boolean };
-  type Scan = { painted: Painted[]; probes: Record<string, { image: string; bg: string; color: string }>; accentFill: string; bgWash: string };
+  type Scan = { painted: Painted[]; probes: Record<string, { image: string; bg: string; color: string }>; accentFill: string; bgWash: string; appImage: string };
   const scan = async (theme: Theme) => {
     await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
     await settle();
@@ -337,14 +347,14 @@ try {
       const painted = [...document.querySelectorAll("body *")].flatMap((el) => {
         const s = getComputedStyle(el);
         if (!/gradient\\(/.test(s.backgroundImage) || s.backgroundClip === "text" || s.webkitBackgroundClip === "text") return [];
-        return [{ name: name(el), image: s.backgroundImage, bg: s.backgroundColor, color: s.color, dim: h.getPropertyValue("--text-dim").trim(), wash: el.matches(".app"), fill: fills.some((f) => el.matches(f)), probe: !!el.closest("#river-controls") }];
+        return [{ name: name(el), image: s.backgroundImage, bg: s.backgroundColor, color: s.color, dim: h.getPropertyValue("--text-dim").trim(), wash: el.matches(".app, .song-chrome-bar"), fill: fills.some((f) => el.matches(f)), probe: !!el.closest("#river-controls") }];
       });
       const probe = document.getElementById("river-controls");
       const probes = Object.fromEntries(Object.entries(${js(FILLS)}).map(([key, sel]) => {
         const s = getComputedStyle(probe.querySelector(sel));
         return [key, { image: s.backgroundImage, bg: s.backgroundColor, color: s.color }];
       }));
-      return { painted, probes, accentFill: h.getPropertyValue("--accent-fill").trim(), bgWash: h.getPropertyValue("--bg-wash").trim() };
+      return { painted, probes, accentFill: h.getPropertyValue("--accent-fill").trim(), bgWash: h.getPropertyValue("--bg-wash").trim(), appImage: getComputedStyle(document.querySelector(".app")).backgroundImage };
     })()`);
   };
   /** Every colour the eye meets across a computed gradient: each stop composited on the opaque fallback, 101 points between neighbours. */
@@ -353,40 +363,46 @@ try {
     if (colours.length < 2) return colours;
     return colours.slice(1).flatMap((to, n) => Array.from({ length: 101 }, (_, i) => [0, 1, 2].map((k) => colours[n][k] + ((to[k] - colours[n][k]) * i) / 100).concat(1)));
   };
-  const scans = {} as Record<Theme, Scan>;
-  for (const theme of THEMES) scans[theme] = await scan(theme);
+  for (const [width, height] of VIEWPORTS) {
+    await viewport(width, height);
+    const scans = {} as Record<Theme, Scan>;
+    for (const theme of THEMES) scans[theme] = await scan(theme);
 
-  // R9
-  for (const theme of ["stage", "day"] as const) {
-    const s = scans[theme];
-    const missing = Object.entries(s.probes).filter(([, p]) => !/gradient\(/.test(p.image) || rgbOf(p.bg)[3] !== 1 || p.bg !== asRgb(first(theme).tokens["--accent"] || "#000")).map(([key, p]) => `${key} image ${p.image}, colour ${p.bg}`);
-    const washed = s.painted.some((p) => p.wash);
-    const stray = s.painted.filter((p) => !p.fill && !p.wash).map((p) => p.name);
-    const transparent = s.painted.filter((p) => rgbOf(p.bg)[3] !== 1).map((p) => `${p.name} ${p.bg}`);
-    const labels = s.painted.map((p) => {
-      const points = across(p.image, rgbOf(p.bg));
-      const inks = p.wash ? [p.color, p.dim] : [p.color];
-      const worst = points.length ? Math.min(...inks.flatMap((ink) => points.map((point) => ratio(rgbOf(ink), point)))) : 0;
-      return { name: p.name, worst };
-    });
-    const low = labels.filter((l) => l.worst < 4.5);
-    const realFills = [...new Set(s.painted.filter((p) => p.fill && !p.probe).map((p) => p.name))];
-    const worstOf = (match: (n: string) => boolean) => { const some = labels.filter((l) => match(l.name)); return some.length ? Math.min(...some.map((l) => l.worst)).toFixed(2) : "none"; };
-    check(
-      missing.length === 0 && washed && stray.length === 0 && transparent.length === 0 && low.length === 0 && realFills.length > 0,
-      `R9 ${theme}: the four active fills take the accent gradient and the page the wash, in background-image over an opaque colour, and no other element paints a gradient; every label reaches 4.5:1 at each point (fills worst ${worstOf((n) => !n.startsWith("div.app"))}, wash worst ${worstOf((n) => n.startsWith("div.app"))}; real song-page fills: ${realFills.join(", ") || "none"}${missing.length ? `; no gradient fill: ${missing.join("; ")}` : ""}${washed ? "" : "; no page wash"}${stray.length ? `; stray gradients: ${stray.join(", ")}` : ""}${transparent.length ? `; see-through fallback: ${transparent.join(", ")}` : ""}${low.length ? `; under 4.5: ${low.map((l) => `${l.name} ${l.worst.toFixed(2)}`).join(", ")}` : ""})`,
-    );
-  }
+    // R9
+    for (const theme of ["stage", "day"] as const) {
+      const s = scans[theme];
+      const missing = Object.entries(s.probes).filter(([, p]) => !/gradient\(/.test(p.image) || rgbOf(p.bg)[3] !== 1 || p.bg !== asRgb(first(theme).tokens["--accent"] || "#000")).map(([key, p]) => `${key} image ${p.image}, colour ${p.bg}`);
+      const washed = s.painted.some((p) => p.wash && p.name.startsWith("div.app"));
+      const offWash = s.painted.filter((p) => p.wash && p.image !== s.appImage).map((p) => p.name);
+      const stray = s.painted.filter((p) => !p.fill && !p.wash).map((p) => p.name);
+      const transparent = s.painted.filter((p) => rgbOf(p.bg)[3] !== 1).map((p) => `${p.name} ${p.bg}`);
+      const labels = s.painted.map((p) => {
+        const points = across(p.image, rgbOf(p.bg));
+        const inks = p.wash ? [p.color, p.dim] : [p.color];
+        const worst = points.length ? Math.min(...inks.flatMap((ink) => points.map((point) => ratio(rgbOf(ink), point)))) : 0;
+        return { name: p.name, wash: p.wash, worst };
+      });
+      const low = labels.filter((l) => l.worst < 4.5);
+      const realFills = [...new Set(s.painted.filter((p) => p.fill && !p.probe).map((p) => p.name))];
+      const worstOf = (wash: boolean) => { const some = labels.filter((l) => l.wash === wash); return some.length ? Math.min(...some.map((l) => l.worst)).toFixed(2) : "none"; };
+      const washers = [...new Set(s.painted.filter((p) => p.wash).map((p) => p.name))];
+      check(
+        missing.length === 0 && washed && offWash.length === 0 && stray.length === 0 && transparent.length === 0 && low.length === 0 && realFills.length > 0,
+        `R9 ${theme} @${width}px: the four active fills take the accent gradient and the page the wash, in background-image over an opaque colour, and no other element paints a gradient; every label reaches 4.5:1 at each point (fills worst ${worstOf(false)}, wash worst ${worstOf(true)} on ${washers.join(", ") || "nothing"}; real song-page fills: ${realFills.join(", ") || "none"}${missing.length ? `; no gradient fill: ${missing.join("; ")}` : ""}${washed ? "" : "; no page wash"}${offWash.length ? `; a wash that is not the page's: ${offWash.join(", ")}` : ""}${stray.length ? `; stray gradients: ${stray.join(", ")}` : ""}${transparent.length ? `; see-through fallback: ${transparent.join(", ")}` : ""}${low.length ? `; under 4.5: ${low.map((l) => `${l.name} ${l.worst.toFixed(2)}`).join(", ")}` : ""})`,
+      );
+    }
 
-  // R11
-  for (const theme of KEPT) {
-    const s = scans[theme];
-    const solid = Object.values(s.probes).every((p) => p.image === "none" && p.bg === asRgb(BASE[theme]["--accent"]));
-    check(
-      s.painted.length === 0 && solid,
-      `R11 ${theme}: no element paints a gradient and the four active fills are the theme's solid --accent ${BASE[theme]["--accent"]} (${s.painted.length ? `gradients on ${s.painted.map((p) => p.name).join(", ")}` : "no gradients"}; fills ${Object.entries(s.probes).map(([key, p]) => `${key} ${p.bg}${p.image === "none" ? "" : " + " + p.image}`).join(", ")})`,
-    );
+    // R11
+    for (const theme of KEPT) {
+      const s = scans[theme];
+      const solid = Object.values(s.probes).every((p) => p.image === "none" && p.bg === asRgb(BASE[theme]["--accent"]));
+      check(
+        s.painted.length === 0 && solid,
+        `R11 ${theme} @${width}px: no element paints a gradient and the four active fills are the theme's solid --accent ${BASE[theme]["--accent"]} (${s.painted.length ? `gradients on ${s.painted.map((p) => p.name).join(", ")}` : "no gradients"}; fills ${Object.entries(s.probes).map(([key, p]) => `${key} ${p.bg}${p.image === "none" ? "" : " + " + p.image}`).join(", ")})`,
+      );
+    }
   }
+  await viewport(390, 844);
 
   // R13 transitions (lesson: state-machine): the gradient follows the state, never sticks. Auto-scroll on → off → on,
   // a double toggle, the checked radio moving and moving back, the selected tab moving, and a hover on the checked
@@ -426,8 +442,8 @@ try {
   // R10
   const steps: string[] = [];
   let stepsOk = true;
-  for (const width of [360, 390]) {
-    await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+  for (const [width, height] of VIEWPORTS) {
+    await viewport(width, height);
     for (const theme of ["stage", "day"] as const) {
       await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
       await settle();
@@ -437,43 +453,137 @@ try {
       steps.push(`${width} ${theme}: ${boxes.length ? boxes.map((b) => `${b.label} ${b.w}x${b.h}`).join(", ") : "no steps"}`);
     }
   }
-  await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-  check(stepsOk, `R10 every song-page stepper is at least 44 px wide and tall at 360 and 390 px in stage and day (${steps.join("; ")})`);
+  await viewport(390, 844);
+  check(stepsOk, `R10 every song-page stepper is at least 44 px wide and tall at ${VIEWPORTS.map(([w]) => w).join(", ")} px in stage and day (${steps.join("; ")})`);
 
-  // R12, on My Songs: the list's tiles and pill search sit there, the panel on the song page read above.
-  const sheetShape = {} as Record<Theme, { radius: string; edge: string; border: string }>;
-  for (const theme of THEMES) {
-    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
-    await settle();
-    sheetShape[theme] = await site.evaluate(`(() => { const s = getComputedStyle(document.querySelector(".sheet")); return { radius: s.borderTopLeftRadius + " " + s.borderTopRightRadius, edge: s.boxShadow, border: getComputedStyle(document.documentElement).getPropertyValue("--panel-border").trim() }; })()`);
+  // R12. The probe controls served R9, R11 and R13; R12 and R14 read the app as it ships.
+  await site.evaluate(`document.getElementById("river-controls").remove()`);
+  const sheetShape: Record<string, { radius: string; edge: string; border: string }> = {};
+  for (const [width, height] of VIEWPORTS) {
+    await viewport(width, height);
+    for (const theme of THEMES) {
+      await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+      await settle();
+      sheetShape[`${width} ${theme}`] = await site.evaluate(`(() => { const s = getComputedStyle(document.querySelector(".sheet")); return { radius: s.borderTopLeftRadius + " " + s.borderTopRightRadius, edge: s.boxShadow, border: getComputedStyle(document.documentElement).getPropertyValue("--panel-border").trim() }; })()`);
+    }
   }
+  type Tile = { radius: string; borders: number[]; edge: string; bg: string; ground: string; surface: string; left: number; right: number; overrun: number };
+  const tileOf = (selector: string) => site.evaluate<Tile>(`(() => {
+    const h = getComputedStyle(document.documentElement);
+    const el = document.querySelector(${js(selector)});
+    const s = getComputedStyle(el);
+    const list = el.parentElement.closest("ul, ol").getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return {
+      radius: s.borderTopLeftRadius,
+      borders: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat),
+      edge: s.borderTopColor,
+      bg: s.backgroundColor,
+      ground: h.getPropertyValue("--bg").trim(),
+      surface: h.getPropertyValue("--surface").trim(),
+      left: box.left - list.left,
+      right: list.right - box.right,
+      overrun: Math.max(0, box.right - document.documentElement.clientWidth),
+    };
+  })()`);
+  /** A tile reads as a tile: its fill stands off the ground with no rule line, or, where the fill blends into the ground, a full edge at 3:1 draws it. */
+  const tileVerdict = (t: Tile) => {
+    const ground = rgbOf(t.ground || "#000");
+    const fill = over(rgbOf(t.bg), ground);
+    const blends = [0, 1, 2].every((i) => Math.abs(fill[i] - ground[i]) <= 2);
+    const edgeRatio = ratio(over(rgbOf(t.edge), ground), ground);
+    const edgeOk = blends ? Math.min(...t.borders) >= 1 && edgeRatio >= 3 : t.borders.every((b) => b === 0);
+    const ok = t.radius === "18px" && t.bg === asRgb(t.surface || "#000") && edgeOk && Math.abs(t.left - 12) <= 0.5 && Math.abs(t.right - 12) <= 0.5 && t.overrun === 0;
+    const text = `tile radius ${t.radius}, fill ${t.bg} vs --surface ${t.surface} on --bg ${t.ground}${blends ? " (fill blends into the ground)" : ""}, border ${t.borders.join("/")} px ${t.edge} at ${edgeRatio.toFixed(2)}:1, inset ${t.left.toFixed(1)}/${t.right.toFixed(1)} px${t.overrun ? `, ${t.overrun} px past the screen` : ""}`;
+    return { ok, text };
+  };
+
   await site.evaluate(`location.hash = "#/songs"`);
-  await until(`!!document.querySelector(".song-list .song-row") && !!document.querySelector(".search-box")`, "My Songs rows and search");
-  for (const theme of THEMES) {
-    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
-    await settle();
-    const got = await site.evaluate<{ row: { radius: string; rule: string; bg: string }; surface: string; search: { radius: number; height: number }; app: string; wash: string }>(`(() => {
-      const h = getComputedStyle(document.documentElement);
-      const row = getComputedStyle(document.querySelector(".song-list .song-row"));
-      const search = document.querySelector(".search-box");
-      return {
-        row: { radius: row.borderTopLeftRadius, rule: row.borderBottomWidth, bg: row.backgroundColor },
-        surface: h.getPropertyValue("--surface").trim(),
-        search: { radius: parseFloat(getComputedStyle(search).borderTopLeftRadius), height: search.getBoundingClientRect().height },
-        app: getComputedStyle(document.querySelector(".app")).backgroundImage,
-        wash: h.getPropertyValue("--bg-wash").trim(),
-      };
+  await until(`!!document.querySelector(".song-list a.song-row") && !!document.querySelector(".search-box")`, "My Songs rows and search");
+  for (const [width, height] of VIEWPORTS) {
+    await viewport(width, height);
+    for (const theme of THEMES) {
+      await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+      await settle();
+      const tile = tileVerdict(await tileOf(".song-list a.song-row"));
+      const got = await site.evaluate<{ search: { radius: number; height: number }; app: string; wash: string }>(`(() => {
+        const search = document.querySelector(".search-box");
+        return {
+          search: { radius: parseFloat(getComputedStyle(search).borderTopLeftRadius), height: search.getBoundingClientRect().height },
+          app: getComputedStyle(document.querySelector(".app")).backgroundImage,
+          wash: getComputedStyle(document.documentElement).getPropertyValue("--bg-wash").trim(),
+        };
+      })()`);
+      const panel = sheetShape[`${width} ${theme}`];
+      const edgeColour = asRgb(panel.border || "#000");
+      const panelOk = panel.radius === "24px 24px" && panel.edge.includes(edgeColour);
+      const pillOk = got.search.radius >= got.search.height / 2 && got.search.height >= 44;
+      const washOk = got.wash === "none" ? got.app === "none" : /gradient\(/.test(got.app);
+      check(
+        panelOk && tile.ok && pillOk && washOk,
+        `R12 ${theme} @${width}px: River shapes (panel ${panel.radius}, edge ${panel.edge.includes(edgeColour) ? edgeColour : `missing ${edgeColour} in ${panel.edge}`}; My Songs ${tile.text}; search radius ${got.search.radius} at ${got.search.height} px tall; page ${got.app === "none" ? "solid" : "washed"}, --bg-wash ${got.wash})`,
+      );
+    }
+  }
+  await site.evaluate(`location.hash = "#/setlists"`);
+  await until(`!!document.querySelector(".setlists a.song-row")`, "Setlists rows");
+  for (const [width, height] of VIEWPORTS) {
+    await viewport(width, height);
+    for (const theme of THEMES) {
+      await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+      await settle();
+      const tile = tileVerdict(await tileOf(".setlists a.song-row"));
+      check(tile.ok, `R12 ${theme} @${width}px: a Setlists song row is a River tile (${tile.text})`);
+    }
+  }
+
+  // R14: a column of screen pixels at x = 3 against the same column with everything inside .app hidden, so only the
+  // page's own backdrop paints. Chrome writes the shot; the page's canvas decodes it.
+  const column = async (height: number) => {
+    const shot = await site.send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: 8, height, scale: 1 } });
+    return site.evaluate<number[][]>(`(async () => {
+      const img = new Image();
+      img.src = "data:image/png;base64,${shot.data}";
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const d = g.getImageData(3, 0, 1, img.height).data;
+      return Array.from({ length: img.height }, (_, y) => [d[y * 4], d[y * 4 + 1], d[y * 4 + 2]]);
     })()`);
-    const panel = sheetShape[theme];
-    const edgeColour = asRgb(panel.border || "#000");
-    const panelOk = panel.radius === "24px 24px" && panel.edge.includes(edgeColour);
-    const tileOk = got.row.radius === "18px" && got.row.rule === "0px" && got.row.bg === asRgb(got.surface || "#000");
-    const pillOk = got.search.radius >= got.search.height / 2 && got.search.height >= 44;
-    const washOk = got.wash === "none" ? got.app === "none" : /gradient\(/.test(got.app);
-    check(
-      panelOk && tileOk && pillOk && washOk,
-      `R12 ${theme}: River shapes (panel ${panel.radius}, edge ${panel.edge.includes(edgeColour) ? edgeColour : `missing ${edgeColour} in ${panel.edge}`}; song tile radius ${got.row.radius}, rule ${got.row.rule}, fill ${got.row.bg} vs --surface ${got.surface}; search radius ${got.search.radius} at ${got.search.height} px tall; page ${got.app === "none" ? "solid" : "washed"}, --bg-wash ${got.wash})`,
-    );
+  };
+  const seam = async (height: number) => {
+    await site.evaluate(`(() => { const s = document.createElement("style"); s.id = "river-bare"; s.textContent = ".app * { visibility: hidden !important; }"; document.head.append(s); })()`);
+    await settle(50);
+    const bare = await column(height);
+    await site.evaluate(`document.getElementById("river-bare").remove()`);
+    await settle(50);
+    const shown = await column(height);
+    let worst = { y: -1, gap: 0, bare: [0, 0, 0], shown: [0, 0, 0] };
+    shown.forEach((px, y) => {
+      const gap = Math.max(...px.map((c, i) => Math.abs(c - bare[y][i])));
+      if (gap > worst.gap) worst = { y, gap, bare: bare[y], shown: px };
+    });
+    return worst;
+  };
+  for (const [page, hash, ready] of [["My Songs", "#/songs", ".song-list a.song-row"], ["the song page", `#/song/${songId}`, ".sheet"]] as const) {
+    await site.evaluate(`location.hash = ${js(hash)}`);
+    await until(`!!document.querySelector(${js(ready)})`, page);
+    for (const [width, height] of VIEWPORTS) {
+      await viewport(width, height);
+      for (const theme of THEMES) {
+        await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        await settle();
+        const bar = await site.evaluate<number>(`Math.round(document.querySelector(".song-chrome-bar")?.getBoundingClientRect().bottom ?? -1)`);
+        const w = await seam(height);
+        check(
+          w.gap <= 2,
+          `R14 ${theme} @${width}px, ${page}: the screen at x = 3 shows the page's backdrop top to bottom (chrome bar ends at y=${bar}; ${w.gap ? `largest step from the bare backdrop ${w.gap} at y=${w.y}: rgb(${w.shown.join(", ")}) over rgb(${w.bare.join(", ")})` : "every pixel equal"})`,
+        );
+      }
+    }
   }
 } finally {
   await site.close();
@@ -483,4 +593,4 @@ if (failures) {
   console.error(`${failures} River theme check(s) failed`);
   process.exit(1);
 }
-console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold, gradient labels readable, steppers 44 px or more, no gradient in the accessibility themes, River shapes in all five");
+console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold, gradient labels readable, steppers 44 px or more, no gradient in the accessibility themes, River shapes in all five at six widths, no seam over the wash");

@@ -10,5 +10,14 @@ What makes it impossible here:
 2. setlist-builder.tsx imports BackIcon from ./controls; controls.tsx is unedited.
 3. The rendered markup of today's BackIcon equals the base BackMark byte for byte (icon-markup probe, exit=0, SAME markup).
 
-Not fixed: the frozen-song helper. The brief allows one `export` in src/storage.ts; that change breaks
-`tsc -p worker` (exit 2), so the half was dropped by the brief's own fallback. See REPORT.md "Open for Terry".
+Fix pass 1: the frozen-song helper.
+What could go wrong: the freeze that keeps a cached parse read-only lives in two files (freezeSent and freezeContent),
+so one can change and the other not, and a phone-stored song and a band song then differ in whether a screen can edit them.
+What makes it impossible here:
+4. check:one-copy row "freezing a parsed song so no screen edits the shared parse" matches Object.freeze(song.body),
+   the body of the helper, not its name, so a renamed copy is still caught. Home src/band-library-model.ts.
+   Red at 90e7a5b (q: [one-copy-repro-head] exit=1, found in band-library-model.ts and storage.ts), green at 6710447
+   (q: [one-copy-fixed] exit=0).
+5. storage.ts imports freezeSent; the home cannot be storage.ts because worker/ type-checks band-library-model.ts with
+   no DOM lib, which tsc -p worker enforces (exit 0 at 6710447). check:setlist-builder runs that type-check first.
+6. The back-icon row now also matches spaced, comma or multi-line copies of the path data.

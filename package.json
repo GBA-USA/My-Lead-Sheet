@@ -75,6 +75,7 @@
                     "check:new-song":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-new-song.ts",
                     "check:offline":  "node --experimental-strip-types scripts/check-offline.ts",
                     "check:one-copy":  "node --experimental-strip-types scripts/check-one-copy.ts",
+                    "check:original-key-button":  "node --experimental-strip-types scripts/check-original-key-button.ts",
                     "check:p4-pins":  "node --experimental-strip-types scripts/check-p4-pins.ts",
                     "check:p5-cleanup":  "node --experimental-strip-types scripts/check-p5-cleanup.ts",
                     "check:password":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-password.ts",

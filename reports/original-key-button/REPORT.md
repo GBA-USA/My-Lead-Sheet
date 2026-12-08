@@ -54,7 +54,7 @@ Red re-run in the resume session: a scratch `git worktree` at 07f94c1, under tem
 
 Red then green. Run at 07f94c1 (tests only), the check printed 20 FAIL lines. Examples: "FAIL hold then choose shows
 the written key: a 700 ms hold opened no ...", "FAIL menu key opens the choice", "FAIL Shift+F10 and a right-click open
-it too" (log `runs/..._20261208-153552/tool-logs/20261208-154206-1724-red-original-key-2.log`). At 5216679 all 24 cases
+it too" (log `runs/..._20261208-153552/tool-logs/20261208-154206-1724-red-original-key-2.log`). At 5216679 all 23 cases
 pass.
 
 All 23 cases at 5216679 (24 with the rows case, all ok at b19bd8d: `q: [original-key-button-final] exit=0`): happy path (default −2, +3, hold, choose = written key; the chart's chords follow), Settings default left

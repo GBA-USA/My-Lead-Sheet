@@ -44,7 +44,13 @@ Other runs at HEAD 5216679:
 - `npm run build`: `q: [build] exit=0`.
 - `check:one-copy`: `q: [one-copy] exit=0`.
 - `check:setlist-builder` (cook lesson): `q: [setlist-builder] exit=0`.
-- There is no lint script in package.json.
+- Lint: `npm run lint` exits 1 with `npm error Missing script: "lint"`. There is no lint script to run.
+
+Red re-run in the resume session: a scratch `git worktree` at 07f94c1, under temp and now removed. Result:
+`q: [red-07f94c1] exit=1`, 20 FAIL lines (log `runs/..._20261208-161123/tool-logs/20261208-161718-376-red-07f94c1.log`).
+- "hold then choose shows the written key", "menu key opens the choice" and "Settings note names open, tap and
+  tap-and-hold" are among the FAILs.
+- "no new button" is also red there, only because the readout's name did not yet mention hold.
 
 Red then green. Run at 07f94c1 (tests only), the check printed 20 FAIL lines. Examples: "FAIL hold then choose shows
 the written key: a 700 ms hold opened no ...", "FAIL menu key opens the choice", "FAIL Shift+F10 and a right-click open

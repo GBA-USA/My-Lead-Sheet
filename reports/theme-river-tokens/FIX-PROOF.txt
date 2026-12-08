@@ -41,3 +41,28 @@ What could go wrong, and what makes each one impossible in this branch.
      one equals the token it comes from (surface #142542 = rgb(20, 37, 66), accent
      #2F7BFF = rgb(47, 123, 255), navy #06142C = rgb(6, 20, 44), corner = surface at 0.72).
    - ux-gig-view:70 and song-paste:2464: same shape, same tolerance, new colour.
+
+Self-fix pass 1 (2026-12-07, reports/theme-river-tokens/VERIFY.md)
+
+6. A playing chord whose played part can't be told from its unplayed part (VERIFY P2-1).
+   Every colour check paired one ink with the ground, so none of them could see two inks
+   that are each readable but too close to each other (Stage 1.57:1, Day 2.62:1).
+   Made impossible: check:theme-river R7 renders a half-played chord in Stage and Day and
+   needs played vs unplayed at 3:1 or more, with both parts at 4.5:1 on the panel. A theme
+   whose glyph colours cannot meet both must show a mark under the played part: 3:1 on the
+   panel, as wide as the played part to 1 px, at least 2 px tall, and 0 px before the chord
+   starts. So a fix cannot buy the gap with unreadable text, and a static underline does
+   not count as a state. Red at 9dec77d (log 225103-188277-r7-red2). Green at b9c7126
+   (logs 225223-188358-r7-green and 225407-188564-fix1-theme-river). Two mutants are red:
+   the mark gone plus the old Day navy (r7-mut-tokens), and a full-width mark
+   (r7-mut-width). R2 pins the new token as `transparent` in cb-rg, cb-by and contrast, so
+   the line cannot spread into the accessibility themes unnoticed.
+   R7 reads a chord's width, which moves when the web font lands. Its first run made R5
+   (switching stability) drift on Stage. The probe now waits for document.fonts, and R5
+   still compares the whole read, R7's fields included. R5 was not loosened.
+
+7. An evidence row that reads as passed when only a proxy ran (VERIFY P2-2).
+   Made impossible in this report: a row whose pass condition names CI now says UNPROVEN
+   ON CI in its Result column, and the local run is a separate row with its own log.
+   Repro of the old state: `git show 9dec77d:reports/theme-river-tokens/REPORT.md | grep
+   "Contrast 4.5:1"` prints a row whose Result starts "exit=0".

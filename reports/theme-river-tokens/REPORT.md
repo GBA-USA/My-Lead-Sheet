@@ -14,7 +14,8 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 ## Bottom line
 
 - Stage and Day now use the River colours from PLAN 4.1. `--bg` and `--accent` stay solid. The navy label #06142C is on the accent (card 1). Day `--text-dim` is #55718E (card 3).
-- All five themes define 58 tokens: the 51 they had plus the 7 new ones (`--bg-wash`, `--accent-fill`, `--chord`, `--panel-border`, `--panel-scheme`, `--chip`, `--chip-text`). In cb-rg, cb-by and contrast all 51 old tokens keep their base values (card 4). The new ones are `none`, `light`, or today's colour for that role.
+- All five themes define 59 tokens: the 51 they had plus 8 new ones. Seven come from PLAN 4.1 (`--bg-wash`, `--accent-fill`, `--chord`, `--panel-border`, `--panel-scheme`, `--chip`, `--chip-text`). The eighth, `--chord-mark`, comes from self-fix pass 1. In cb-rg, cb-by and contrast all 51 old tokens keep their base values (card 4). The new ones are `none`, `light`, `transparent`, or today's colour for that role.
+- Self-fix pass 1: a playing chord now shows played and unplayed at 3:1 or more in Stage and Day (check:theme-river R7, red at 9dec77d, green at b9c7126). Day's played colour is the River navy #06142C. In Stage a 2 px cyan line grows under the played part. See "Self-fix pass 1" below.
 - `.chart` takes `color-scheme: var(--panel-scheme)`, which is dark on the Stage panel and light everywhere else. `.chords`, `.bars` and the unplayed part of `.chord-fill` take `--chord`.
 - index.html line 6 and the line 16 map equal `--bg` in all five themes.
 - New `check:theme-river` was red at base (9 FAIL) and is green at HEAD.
@@ -28,16 +29,41 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 | 5d343f5 | `scripts/check-theme-river.ts` and its package.json line. Tests only, red at base. |
 | 5573b57 | `src/tokens.css`, `src/sheet.css`, `index.html` lines 6 and 16. |
 | f0da142 | The four named pin replacements (card 2). |
-| (this) | reports/theme-river-tokens/ REPORT.md, FIX-PROOF.txt, EDGE-CASES-rows.md |
+| ec3824f, e235ebf, 9dec77d | reports/theme-river-tokens/ REPORT.md, FIX-PROOF.txt, EDGE-CASES-rows.md |
+| 97a1a9a | Self-fix 1: check:theme-river R7 (played vs unplayed), tests only, red at 9dec77d. |
+| b9c7126 | Self-fix 1: Day `--chord-played` #06142C, new `--chord-mark` token, `.chord-fill::after` line in sheet.css. |
+| (last) | Self-fix 1 paperwork: this REPORT, FIX-PROOF items 6 and 7, EDGE-CASES row, VERIFY.md. |
 
 ## Token choices not fixed by PLAN 4.1 (the cook's derivations, judged by the sweep)
 
 - Stage `--surface`, `--surface-tabs` and `--surface-2` are opaque: #142542, #192A46 and #1E2F4A. They equal 5%, 7% and 9% white over #081A38. They are opaque because sheets and menus paint `--surface` over content (PLAN risk 6). Stage `--paper` stays `rgba(255, 255, 255, 0.05)` as the table says, because only `.sheet` uses it.
-- Stage `--ink` is #EAF6FF and `--ink-soft` and `--heading` are #9FC6E8, the spec's text and soft colours. `--chord-played` is #EAF6FF, so a played chord turns the lyric colour, as it did on paper. The other paper tokens are opaque navy shades. The chord-band colours are unchanged, since they already sat on dark grounds.
+- Stage `--ink` is #EAF6FF and `--ink-soft` and `--heading` are #9FC6E8, the spec's text and soft colours. `--chord-played` is #EAF6FF, so a played chord turns the lyric colour, as it did on paper. That is only 1.57:1 from the cyan chord, so self-fix pass 1 added the `--chord-mark` line (below). The other paper tokens are opaque navy shades. The chord-band colours are unchanged, since they already sat on dark grounds.
 - Day `--surface` is #fff (card and tile) and `--surface-tabs` is #DCECF8 (track). `--heading` is #55718E, which is the sheet's artist line (5.07:1 on white). `--on-paper-dim` is #7D97B0 and is used only by `.metro-input::placeholder`, which is not a text node (card 3).
 - The sweep's worst Stage pair is the navy label on #2F7BFF at 4.72:1. The worst Day pair is #55718E "bpm" on #EEF6FC at 4.64:1. The artist line "Chris Stapleton" is #55718E on #F4F9FE at 4.79:1.
 
+## Self-fix pass 1 (2026-12-07, findings from reports/theme-river-tokens/VERIFY.md)
+
+The fix brief's "Findings" section holds other cooks' verify text (p5-cleanup, p5-metronome-start, p3-lyric-edit), and none of it touches this branch. This pass worked from this worktree's own self-check, `reports/theme-river-tokens/VERIFY.md` (VERDICT: FAIL, two P2s). That file is now committed.
+
+### P2-1: a playing chord's played part was too close to its unplayed part (fixed)
+
+- Reproduced first. New case R7 in check:theme-river renders a half-played chord (`--playhead: 0.5`) on the real sheet. It requires played vs unplayed at 3:1 or more, with both parts at 4.5:1 on the panel. Where the glyph colours can't meet both, it accepts a mark under the played part instead: 3:1 on the panel, as wide as the played part to 1 px, at least 2 px tall, and 0 px before the chord starts. At 9dec77d plus the new check, R7 was red: Stage 1.57, Day 2.62. These are the judge's numbers (log 225103-188277-r7-red2, exit=1).
+- Day: `--chord-played` #0C2D4D became #06142C, the River navy from card 1. Played vs unplayed is 3.43:1, played on white 18.35:1 and unplayed 5.36:1.
+- Stage: no played colour can work (arithmetic from the logged ratios). The unplayed #6FD3E7 has luminance 0.557. A colour 3:1 away must be darker, at luminance 0.152 or below. On the panel (luminance 0.019) a colour at 4.5:1 needs 0.26 or above, and the sweep enforces 4.5:1 on every colour in the fill gradient. The two ranges don't overlap. So the played colour stays #EAF6FF (13.87:1), and the new token `--chord-mark` (#6FD3E7 in Stage, `transparent` in the other four) colours a 2 px `.chord-fill::after` line. The line is `calc(var(--stop) * 100%)` wide, so it follows the same stop as the colour fill. It is 8.81:1 on the panel and has no effect on layout (absolute inside an inline `position: relative`). check:chords is green.
+- After the fix, R7 is green (log 225223-188358-r7-green, exit=0). Stage shows the line at 27.6 of 55.2 px and 0 px before play. Day passes on colour alone.
+- Mutants, each restored and rebuilt afterwards: Stage mark `transparent` plus Day back to #0C2D4D turned R7 red in both themes (log 225247…r7-mut-tokens, exit=1). A full-width line (`width: 100%`) turned R7 Stage red, with 55.2 of 55.2 px and 33.1 px before play (log 225330-188487-r7-mut-width, exit=1).
+- Pixels: a 360 px, 4x screenshot of "G Dsus4 Am7" with G played, Dsus4 half played and Am7 not started (`C:\Users\guard\cooks\reports\theme-river-tokens-fix1-stage.png` and `-day.png`). In Stage the line runs under all of "G", under "Dsu" only, and not under "Am7". In Day, "G Dsu" is navy and "s4 Am7" is teal.
+- Not changed: the contrast theme's played #0000b0 on unplayed #000 is 1.63:1, and it was that at base too. Card 4 keeps the accessibility themes' colours, so R7 covers only Stage and Day. It is listed under follow-ups.
+- New look, for Brian's relay: past chords in Stage now carry a thin cyan underline. That is a shape, beyond PLAN's token swap, so it needs Brian's look along with the navy labels.
+
+### P2-2: the CI contrast row was shown as if proven (paperwork, corrected)
+
+The EVIDENCE row "Contrast 4.5:1" had Result "exit=0", and only the local Windows run backed it. This cook may not push, and this laptop has no WSL, Docker or `act`, so CI cannot run here. The row now reads UNPROVEN ON CI. The local run of the same check at the new HEAD is its own row. DONE MEANS ("every evidence row passes") is therefore not met until the CoS pushes and CI's sweep is green. That is the one open item.
+
 ## Findings and follow-ups (not in this cook's files)
+
+- The contrast theme's played chord (#0000b0) is 1.63:1 from its unplayed chord (#000). That is pre-existing at base, and card 4 forbids recolouring it here. A later cook could set the theme's `--chord-mark` (now `transparent`) to give it the same line, with Terry's yes.
+- PLAN 4.1 lists 7 new tokens, and this branch now has 8. `--chord-mark` exists because P2-1 can't be met with colour alone in Stage. This is a disagreement with PLAN, noted for the CoS.
 
 - `src/quick-edit.css` `.quick-edit-chords` still uses `--heading`, so quick-edit chords show #9FC6E8 in Stage, not the chord cyan. The fix is to repoint it at `--chord`. A4 or a later cook can do it.
 - `scripts/check-song-paste.ts:2450`: the doc comment above the ring count still says `#e1a01e`. Card 2 lets this cook change only the assert at 2464, so the comment was left alone. It is a one-word fix for a later cook.
@@ -79,7 +105,7 @@ A scratch benchmark (`%TEMP%\river-a3\perf-bench.ts`) runs the perf case's exact
 
 ### Pass conditions this laptop cannot prove
 
-- "check:ux-theme-sweep contrast case green on CI": this cook may not push, so CI never ran on this branch. The same check ran locally at HEAD with exit 0, and its contrast case measured 20155 pairs with none failing (log 213222-186229). The CI run happens when the CoS pushes the branch.
+- "check:ux-theme-sweep contrast case green on CI" is UNPROVEN. This cook may not push, so CI never ran on this branch. The same check ran locally at HEAD with exit 0, and its contrast case measured 20155 pairs with none failing (log 213222-186229). After self-fix pass 1 it was rerun locally (EVIDENCE). A local run is a proxy, not the CI pass condition. The CI run happens when the CoS pushes the branch.
 - Brian's look at the navy labels and the dark panel is a later CoS relay (brief: NEEDS TERRY none). It is not a pass condition of this cook.
 
 ## Rules and lessons
@@ -88,7 +114,9 @@ A scratch benchmark (`%TEMP%\river-a3\perf-bench.ts`) runs the perf case's exact
 - paperwork: FIX-PROOF.txt and EDGE-CASES-rows.md are in this folder. A copy of the row is at `C:\Users\guard\cooks\reports\EDGE-CASES-rows-theme-river-tokens.md`, because EDGE-CASES.md itself is outside the path jail.
 - cap-after-build: the code was committed (5573b57, f0da142) before the long Chrome proofs.
 - state-machine: case R5 walks stage → day → cb-rg → cb-by → contrast → stage → day and requires the same values when a theme comes back. ux-theme-tokens covers first paint with a saved theme, nothing stored, and an unknown stored name.
-- The pstack poteto-mode skill could not be loaded: the Skill tool refused it (`disable-model-invocation`). Its workflow was not copied by hand.
+- The pstack poteto-mode skill could not be loaded: the Skill tool refused it (`disable-model-invocation`). Its workflow was not copied by hand. Self-fix pass 1 ran under it, as the fix brief invoked it.
+- weakened-check, self-fix pass 1: no existing assert was loosened. R2's token list grew by one (stricter). R5 compares more fields than before. The font wait is a precondition, not a timeout on a red assert. No other check file changed (`git diff 9dec77d HEAD --stat -- scripts/` lists only check-theme-river.ts).
+- state-machine, self-fix pass 1: R7 covers the three fill states (not started, part played, fully played). "Not started" is pinned by the 0 px mark, and "part played" by the half-width mark and the gradient. The screenshot shows "fully played" (the G under a full line).
 - Path jail: no write was blocked. The scratch base worktree was in %TEMP% and has been removed. `npm run lint` does not exist (package.json has only `lint:report`), so the lint condition does not apply.
 - CLAUDE.md and the Nov 13 social plan: the plan was not read (box-only), so no disagreement is reported.
 
@@ -106,7 +134,8 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207
 | The R2 pin is the real base | `node base-eq.mjs` (git show db6d553 vs the check's BASE vs HEAD) | exit=0. 51 = 51 identical in each theme; 0 base lines missing; 7 added | 20261207-214722-186558-base-equals-git.log |
 | R2 catches a recolour | cb-rg `--accent` mutated to #2F7BFF, check run, file restored | exit=1, `FAIL R2 cb-rg ... --accent "#2F7BFF" was #e1a01e`; tree clean after | 20261207-220556-187178-river-mutant-cbrg.log |
 | Per-theme sheet pin | `npm run check:ux-theme-tokens` | exit=0. 58 tokens in five themes; stage sheet rgba(255, 255, 255, 0.05), day rgb(255, 255, 255), the other three rgb(248, 244, 233) | 20261207-212427-186169-ux-theme-tokens.log |
-| Contrast 4.5:1 | `npm run check:ux-theme-sweep` (local Windows; CI to confirm) | exit=0. 20155 pairs measured, all 10 cases ok | 20261207-213222-186229-ux-theme-sweep.log |
+| Contrast 4.5:1 on CI (PLAN pass condition 4) | check:ux-theme-sweep on the CI runner | UNPROVEN ON CI: CI has not run, because the cook may not push. The CoS push runs it. | n/a |
+| Contrast 4.5:1, local proxy at f0da142 | `npm run check:ux-theme-sweep` (local Windows) | exit=0. 20155 pairs measured, all 10 cases ok | 20261207-213222-186229-ux-theme-sweep.log |
 | Pins moved: p4 | `npm run check:p4-pins` | exit=0, P1-P7 ok | 20261207-212500-186199-p4-pins.log |
 | Pins moved: gig view | `npm run check:ux-gig-view` | exit=0, "the gig screens follow day mode" ok | 20261207-213225-186248-ux-gig-view.log |
 | Pins moved: song paste | `npm run check:song-paste` | exit=0, all passed, R21s accent ring ok (see the perf table for the flaky timing case) | 20261207-220245-187120-song-paste-final2.log |

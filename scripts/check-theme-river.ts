@@ -40,7 +40,11 @@ import { openSite } from "./chrome.ts";
  * R13 transitions: the gradient follows each fill's state (on, off, double toggle, moved and moved back, hover).
  * R14 what reaches the screen: down a pixel column at x = 3 (outside every control and the panel), the song page and
  *     My Songs show the same pixels as the page's backdrop alone, so no bar paints a hard step over the wash.
- * R9 to R12 and R14 run at the REVIEW.md layout widths: 360 and 390 (phones), 768 and 1024 (tablets), 1280 and 1440
+ * R15 every song row, wherever it sits (My Songs, search groups, Setlists and a missing-song row, the song-search
+ *     results box, the bands tab), reads apart from the backdrop it really sits on in all five themes: a tile's fill
+ *     stands off it or a full four-sided edge at 3:1 draws it; a row with no fill sits in a box that reads apart, with a
+ *     showing rule under every row but the last.
+ * R9 to R12, R14 and R15 run at the REVIEW.md layout widths: 360 and 390 (phones), 768 and 1024 (tablets), 1280 and 1440
  * (desktops).
  */
 
@@ -51,7 +55,7 @@ type Theme = (typeof THEMES)[number];
 const KEPT: Theme[] = ["cb-rg", "cb-by", "contrast"];
 /** REVIEW.md layout widths, each with a usual height: two phones, two tablets, two desktops. */
 const VIEWPORTS = [[360, 800], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]] as const;
-const NEW_TOKENS = ["--bg-wash","--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
+const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
 
 let failures = 0;
 const check = (ok: boolean, message: string) => {
@@ -537,6 +541,110 @@ try {
     }
   }
 
+  // R15 (judge round 3): the tile rule reaches every `.song-row`, not only the first My Songs and Setlists row, and a
+  // row can sit on a painted box rather than the page. Every visible row is read against the backdrop it really sits
+  // on: the opaque `.app` ground with each painted ancestor composited over it. A row with a fill is a tile: its fill
+  // stands off that backdrop, or a full edge on all four sides at 3:1 draws it. A row with no fill is a divided row:
+  // it sits in a box that reads apart from what is under it, and every row but the last carries a bottom rule that
+  // shows on the box. Contexts the page holds without an account (My Songs, search groups, Setlists) are the app's own
+  // rows; the song-search results box, the bands tab and a setlist's missing-song row need an account or a broken
+  // setlist, so they are probes copied from the markup in src/song-search.tsx, src/bands.tsx and src/library-lists.tsx.
+  type Edge = { borders: number[]; edges: string[] };
+  type Row = Edge & { where: string; tag: string; probe: boolean; last: boolean; bg: string; layers: string[]; box: (Edge & { name: string }) | null };
+  const rowsOnPage = () => site.evaluate<Row[]>(`(() => {
+    const alpha = (c) => { const m = /rgba?\\(([^)]+)\\)/.exec(c); if (!m) return 0; const p = m[1].split(/[\\s,/]+/).filter(Boolean); return p.length > 3 ? Number(p[3]) : 1; };
+    const edgeOf = (s) => ({ borders: [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].map(parseFloat), edges: [s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor] });
+    const name = (el) => el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).join(".") : "");
+    return [...document.querySelectorAll(".app .song-row")].filter((el) => el.getClientRects().length).map((el) => {
+      const app = el.closest(".app");
+      const layers = [];
+      let box = null;
+      for (let p = el.parentElement; p && p !== app; p = p.parentElement) {
+        const ps = getComputedStyle(p);
+        if (alpha(ps.backgroundColor) === 0) continue;
+        layers.unshift(ps.backgroundColor);
+        if (!box) box = { name: name(p), ...edgeOf(ps) };
+      }
+      layers.unshift(getComputedStyle(app).backgroundColor);
+      const li = el.closest("li");
+      const items = li ? [...li.parentElement.children] : [];
+      const where = el.closest(".song-search-results") ? "search results" : el.closest(".bands-tab") ? "bands tab" : el.closest(".search-group") ? "search group" : el.closest(".setlist") ? (el.tagName === "DIV" ? "setlist missing" : "setlist") : el.closest(".song-list") ? "My Songs" : "other";
+      return { where, tag: el.tagName.toLowerCase(), probe: !!el.closest("[data-river-probe]"), last: !li || li === items[items.length - 1], bg: getComputedStyle(el).backgroundColor, layers, box, ...edgeOf(getComputedStyle(el)) };
+    });
+  })()`);
+  const fold = (layers: string[]) => layers.reduce((under, layer) => over(rgbOf(layer), under), [0, 0, 0, 1]);
+  const standsOff = (a: number[], b: number[]) => [0, 1, 2].some((i) => Math.abs(a[i] - b[i]) > 2);
+  const fullEdge = (e: Edge, ground: number[]) => e.borders.every((b) => b >= 1) && e.edges.every((c) => ratio(over(rgbOf(c), ground), ground) >= 3);
+  const rowVerdict = (r: Row) => {
+    const backdrop = fold(r.layers);
+    if (rgbOf(r.bg)[3] > 0) {
+      const fill = over(rgbOf(r.bg), backdrop);
+      const ok = standsOff(fill, backdrop) || fullEdge(r, backdrop);
+      return { ok, text: `${r.where} ${r.tag}${r.last ? " (last)" : ""}: tile ${asRgb(r.bg)} on ${asRgb(`rgb(${backdrop.slice(0, 3).map(Math.round).join(", ")})`)}${r.box ? ` (${r.box.name})` : " (page)"}, border ${r.borders.join("/")}` };
+    }
+    if (!r.box) return { ok: false, text: `${r.where} ${r.tag}: a bare row with no fill on the page ground` };
+    const boxGround = fold(r.layers.slice(0, -1));
+    const boxApart = standsOff(backdrop, boxGround) || fullEdge(r.box, boxGround);
+    const rule = r.borders[2] >= 1 && standsOff(over(rgbOf(r.edges[2]), backdrop), backdrop);
+    return { ok: boxApart && (r.last || rule), text: `${r.where} ${r.tag}${r.last ? " (last)" : ""}: divided row in ${r.box.name} ${boxApart ? "that reads apart" : "that blends into the page"}, bottom rule ${r.borders[2]} px ${r.edges[2]}${r.last || rule ? "" : " that does not show"}` };
+  };
+  const probeRow = (title: string, artist: string, tag = "button") => `<li><${tag} ${tag === "a" ? 'href="#/songs"' : 'type="button"'} class="song-row"><span class="song-title">${title}</span><span class="song-artist">${artist}</span></${tag}></li>`;
+  const sweep = async (page: string, want: string[]) => {
+    for (const [width, height] of VIEWPORTS) {
+      await viewport(width, height);
+      for (const theme of THEMES) {
+        await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        await settle();
+        const verdicts = (await rowsOnPage()).map((r) => ({ ...rowVerdict(r), where: r.where }));
+        const bad = verdicts.filter((v) => !v.ok);
+        const counts = want.map((where) => `${where} ${verdicts.filter((v) => v.where === where).length}`);
+        const missing = want.filter((where) => !verdicts.some((v) => v.where === where));
+        check(
+          bad.length === 0 && missing.length === 0,
+          `R15 ${theme} @${width}px, ${page}: every song row reads apart from its backdrop (${counts.join(", ")} rows${missing.length ? `; no rows for ${missing.join(", ")}` : ""}${bad.length ? `; ${bad.length} run together: ${bad.slice(0, 4).map((v) => v.text).join("; ")}` : `; e.g. ${[...new Set(want)].map((where) => verdicts.find((v) => v.where === where)?.text).filter(Boolean).join("; ")}`})`,
+        );
+      }
+    }
+  };
+  await site.evaluate(`(() => {
+    const setlists = document.querySelector(".setlists");
+    const probe = document.createElement("section");
+    probe.className = "setlist";
+    probe.dataset.riverProbe = "";
+    probe.innerHTML = '<ol><li><div class="song-row setlist-row"><span class="setlist-num">1</span><span class="song-artist">Missing from this library</span></div></li></ol>';
+    setlists.append(probe);
+  })()`);
+  await sweep("Setlists with a missing song", ["setlist", "setlist missing"]);
+  await site.evaluate(`document.querySelectorAll("[data-river-probe]").forEach((el) => el.remove())`);
+
+  await site.evaluate(`location.hash = "#/songs"`);
+  await until(`!!document.querySelector(".song-list a.song-row")`, "My Songs rows");
+  await site.evaluate(`(() => {
+    const list = document.querySelector(".song-list");
+    const results = document.createElement("section");
+    results.className = "song-search";
+    results.dataset.riverProbe = "";
+    results.innerHTML = '<ul class="song-search-results" aria-label="Songs found">' + ${js(["Blue Water", "Night Train", "Open Road"].map((title, i) => `<li><button type="button" class="song-row song-search-row"><span class="song-title">${title}</span><span class="song-artist">Artist ${i + 1}</span><span class="song-meta">199${i} · 3:3${i}</span></button></li>`).join(""))} + '</ul>';
+    const bands = document.createElement("div");
+    bands.className = "bands-tab";
+    bands.dataset.riverProbe = "";
+    bands.innerHTML = '<ul class="song-list">' + ${js(probeRow("The Tuesday Band", "Admin · 3 members") + probeRow("Church Team", "5 members"))} + '</ul>';
+    list.parentElement.append(results, bands);
+  })()`);
+  await sweep("My Songs, song-search results and the bands tab", ["My Songs", "search results", "bands tab"]);
+  await site.evaluate(`document.querySelectorAll("[data-river-probe]").forEach((el) => el.remove())`);
+
+  const typeSearch = (text: string) => site.evaluate(`(() => {
+    const input = document.querySelector('input.search-box[aria-label="Search songs"]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${js(text)});
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  })()`);
+  await typeSearch("a");
+  await until(`document.querySelectorAll(".search-group .song-row").length > 1`, "search groups with rows");
+  await sweep("My Songs searching", ["search group"]);
+  await typeSearch("");
+  await until(`!!document.querySelector(".song-list a.song-row") && !document.querySelector(".search-group")`, "My Songs back from search");
+
   // R14: a column of screen pixels at x = 3 against the same column with everything inside .app hidden, so only the
   // page's own backdrop paints. Chrome writes the shot; the page's canvas decodes it.
   const column = async (height: number) => {
@@ -593,4 +701,4 @@ if (failures) {
   console.error(`${failures} River theme check(s) failed`);
   process.exit(1);
 }
-console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold, gradient labels readable, steppers 44 px or more, no gradient in the accessibility themes, River shapes in all five at six widths, no seam over the wash");
+console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold, gradient labels readable, steppers 44 px or more, no gradient in the accessibility themes, River shapes in all five at six widths, every song row reads apart from its backdrop, no seam over the wash");

@@ -2,11 +2,14 @@ import type { Site } from "./chrome.ts";
 
 /**
  * The song controls' metronome icon, driven the way a player's finger does it. A tap is a touch pressed and lifted
- * inside 150 ms and steps the icon through off, sound only, beat dot only, sound and beat dot. A hold is a press kept
- * still for 600 ms and opens Settings at its Metronome group. The speed beside the icon opens the Tempo sheet, the
- * song's − bpm +. The icon names its state in `data-state`.
+ * inside 150 ms and turns the metronome on or off (COS-112): from off it starts at Settings' Metronome sound and Beat
+ * dot pair, and from any running state it goes to off. The beat pill in the card's top-right corner, shown while it
+ * runs, steps sound only, beat dot only, sound and beat dot, off. A hold is a press kept still for 600 ms and opens
+ * Settings at its Metronome group. The speed beside the icon opens the Tempo sheet, the song's − bpm +. The icon
+ * names its state in `data-state`.
  */
 export const METRONOME_ICON = ".controls .metronome-pill";
+export const METRONOME_PILL = "article.sheet .beat-pill";
 export const METRONOME_SPEED = ".controls .metronome-bpm";
 export const METRONOME_SHEET = `document.querySelector(".metronome-sheet[role=dialog]")`;
 /** The Settings panel when it is open with focus inside its Metronome group, else null. */
@@ -61,11 +64,25 @@ export async function holdIcon(site: Site, { ms = HOLD_MS, moveBy = 0, selector 
   await sleep(120);
 }
 
-/** Taps the icon until it reads `state`, at most four taps. False when it never gets there. */
+/**
+ * One step of the four the way a player takes it: from off a tap on the icon, which starts at Settings' pair; while it
+ * runs a tap on the beat pill, the next of sound only, beat dot only, sound and beat dot, off. Returns the icon's state.
+ */
+export async function stepMetronome(site: Site): Promise<string> {
+  return tapIcon(site, (await iconState(site)) === "off" ? METRONOME_ICON : METRONOME_PILL);
+}
+
+/**
+ * Reaches `state` by real taps: off by one tap on the icon; any other state by the icon on, then beat-pill taps. From
+ * Settings' pair the pill reaches only the states after it (from sound and beat dot it can only go to off), so at most
+ * six taps; false when `state` never shows.
+ */
 export async function setMetronome(site: Site, state: IconState): Promise<boolean> {
-  for (let taps = 0; taps <= 4; taps += 1) {
-    if ((await iconState(site)) === state) return true;
-    if (taps < 4) await tapIcon(site);
+  for (let taps = 0; taps <= 6; taps += 1) {
+    const now = await iconState(site);
+    if (now === state) return true;
+    if (taps === 6) break;
+    await tapIcon(site, now === "off" || state === "off" ? METRONOME_ICON : METRONOME_PILL);
   }
   return false;
 }

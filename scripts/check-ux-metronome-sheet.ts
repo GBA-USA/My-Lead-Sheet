@@ -622,14 +622,16 @@ try {
   });
 
   await check("tapping the pill around the metronome dot advances from the current state through sound only, then beat dot only, then sound and beat dot, then off, which takes the pill away", async () => {
-    await phone.fresh();
+    // COS-112: the icon turns on at Settings' pair, and from sound and beat dot the pill only reaches off, so the
+    // stored pair is sound only for a walk that starts at sound only.
+    await phone.fresh(`#/song/${SONG}`, `localStorage.setItem(${js(PREFS_KEY)}, ${js(js(PREFS.sound))})`);
     assert.ok(await setMetronome(phone.site, "sound"), "the icon taps to sound only");
     const order: State[] = ["sound", "dot", "both", "off"];
     for (const [index, state] of order.entries()) {
       if (index > 0) await phone.tapOn(BEAT_PILL);
       assert.equal(await phone.beatState(), state === "off" ? "none" : state, `tap ${index}: the pill shows ${STATES[state]} (${await phone.beatLabel()})`);
       assert.equal(await iconState(phone.site), state, `tap ${index}: the icon shows ${STATES[state]}`);
-      assert.deepEqual(await phone.storedPair(), PREFS.both, `tap ${index}: a tap leaves the stored settings as they were`);
+      assert.deepEqual(await phone.storedPair(), PREFS.sound, `tap ${index}: a tap leaves the stored settings as they were`);
       assert.equal(await phone.evaluate<boolean>(`!!document.querySelector("article.sheet .beat-dot")`), PREFS[state].indicator, `tap ${index}: the beat dot shows only with Dot on`);
     }
     await phone.fresh("#/settings");

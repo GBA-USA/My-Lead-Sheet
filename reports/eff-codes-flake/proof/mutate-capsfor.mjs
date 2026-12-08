@@ -1,4 +1,4 @@
-// Mutation table for the capsFor fallback. Run from the worktree root: node .verify-logs/deep/mutate.mjs
+// Mutation table for the capsFor fallback. Run from the worktree root: node reports/eff-codes-flake/proof/mutate-capsfor.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { execSync, spawnSync } from "node:child_process";
 const caps = "worker/usage-limits.ts";

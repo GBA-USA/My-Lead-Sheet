@@ -42,9 +42,11 @@ M4 shows the real-Worker line catches the reviewer's mutation by itself, as find
 ### Why the cases run first (027987e): a laptop-only red in an untouched check:api line
 
 On this laptop, check:api's existing ping-stamp assert (`room stamps rx <= tx inside the round trip`, the stamp loop after the ping relay) fails most runs. The cause is the workerd and Node clocks. A sample of 5 runs each (tool-logs/20261207-194612-1749096-stamp-sample.log):
-- the untouched a7d19d9 copy fails 5 of 5 on that line
-- the head fails 4 of 5 on that line, and passes once
-CI ran check:api green at a7d19d9 (Deep verify 47951553378, 131 of 131). In the first mutation run the cap cases sat after the ping block, and all four mutations went red on the stamp line instead (tool-logs/20261207-194502-1749000-mutate.log). That run proved nothing, so `027987e` moves the cap cases ahead of the room steps. They need no room. No existing assert changed: `git diff a7d19d9 -- scripts/check-api.ts` is +36 -1, and the -1 is the summary `console.log` line. In every red head run the cap cases had already passed, because they run first. Green head runs: tool-logs/20261207-194437-1748937-after-api-rerun.log (`exit=0`) and run 2 of the sample.
+- the untouched a7d19d9 copy fails 5 of 5 on that line in the sample. Counting the separate bare-node run (tool-logs/20261207-194442-1748967-base-api.log, `exit=0`), base is 5 red of 6.
+- the head (final ordering, 027987e) fails 4 of 5 on that line in the sample and passes once (run 2)
+- 8 more head runs this session, `npm run check:api` (tool-logs/20261207-195003-* through -195035-*, after-final-1..8), all `exit=1` on that same line 139 assert, `room stamps rx N <= tx N inside the round trip`. In those runs rx equals tx, so the bound that fails is Node's `before`/`after` against workerd's clock.
+- head total on the final ordering: 1 green of 13. Lines 55-87 (the cap cases) run before line 139 and throw on failure, so all 13 runs passed the cap cases.
+CI ran check:api green at a7d19d9 (Deep verify 47951553378, 131 of 131). In the first mutation run the cap cases sat after the ping block, and all four mutations went red on the stamp line instead (tool-logs/20261207-194502-1749000-mutate.log). That run proved nothing, so `027987e` moves the cap cases ahead of the room steps. They need no room. No existing assert changed: `git diff a7d19d9 -- scripts/check-api.ts` is +36 -1, and the -1 is the summary `console.log` line. In every red head run the cap cases had already passed, because they run first. The final ordering's one green head run is run 2 of the sample. tool-logs/20261207-194437-*-after-api-rerun.log (`exit=0`) ran on the tree before the reorder, so it does not count as a final-head green.
 
 The stamp red predates this PR and does not appear on CI. I did not chase or retime it (lesson: weakened-check).
 
@@ -56,11 +58,11 @@ The stamp red predates this PR and does not appear on CI. I did not chase or ret
 
 ### WHY NOT fix (b) (delete capsFor and the variable) in this round
 
-a7d19d9 still has ACCOUNT_BACKUPS = 30. Deleting the knob re-reds check:setlist-builder unless int's b13ad85 (cap 60/600) is merged, and the brief forbids a merge-only fix. Post-merge follow-up, the reviewer's P3 at scripts/check-setlist-builder.ts:385: once int at cf290bd or later is merged, the knob and `ACCOUNT_BACKUPS_PER_MINUTE: "1000"` may be redundant. The new check:api cases import ACCOUNT_BACKUPS, so they follow a cap of 60 with no edit (61 syncs, well inside a minute locally). If the knob is deleted later, delete the capsFor asserts with it and keep the Worker 429 case.
+a7d19d9 still has ACCOUNT_BACKUPS = 30. Deleting the knob re-reds check:setlist-builder unless int's b13ad85 (cap 60/600) is merged, and the brief forbids a merge-only fix. Post-merge follow-up, the reviewer's P3 at scripts/check-setlist-builder.ts:385: once int at cf290bd or later is merged, the knob and `ACCOUNT_BACKUPS_PER_MINUTE: "1000"` may be redundant. The new check:api cases import ACCOUNT_BACKUPS, so they follow a cap of 60 with no edit. Measured: with ACCOUNT_BACKUPS = 60 and GLOBAL_BACKUPS = 600 set by hand (int b13ad85's values, restored with `git checkout` afterwards), the 61-sync burst passed in 3 of 3 runs. Each whole run, tsc and Worker start included, took 4-5 s, and each stopped only at the old line-139 stamp assert (tool-logs/20261207-195111-*-seam60-1.log, -195116-*-seam60-2, -195121-*-seam60-3). If the knob is deleted later, delete the capsFor asserts with it and keep the Worker 429 case.
 
 ### Checks rerun this round
 
-Only check:api, the one check covering the file I changed. No product file changed. Per the brief, no full suite and no `npm run verify`.
+Only check:api, the one check covering the file I changed, plus check:one-copy once (`q: [one-copy] exit=0`, tool-logs/20261207-195131-1749647-one-copy.log). No product file changed. Per the brief, no full suite and no `npm run verify`.
 
 ## Fix round: PR #186 CI Deep verify 47940723840 at 72e8e74 (check:privacy, check:setlist-builder, check:song-text-size)
 

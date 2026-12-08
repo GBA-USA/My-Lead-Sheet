@@ -1,0 +1,43 @@
+FIX-PROOF, theme-river-tokens (A3), 2026-12-07
+
+What could go wrong, and what makes each one impossible in this branch.
+
+1. A colour check that passes for the wrong reason (lesson: weakened-check; PLAN 7.1 risk 3).
+   At base, check:theme-river's first draft had one case that passed with nothing there:
+   "the accent gradient is identical in stage and day" read --accent-fill as unset in both
+   themes, and "" equals "". Log river-tokens-base (21:18:52), line "ok R1 ... (unset)".
+   Made impossible: the case now also needs the stage value to start with linear-gradient(,
+   so an unset or `none` token is red. Every other case at base is red for the right
+   reason: 9 FAIL lines in log 20261207-211852-185960-river-tokens-base.log.
+
+2. A token-equality check that is red on an unchanged token, so the next cook "fixes" it by
+   comparing fewer tokens. Chrome keeps a custom property's text but drops a leading zero
+   (0.1 reads .1). The first base run showed R2 red on cb-rg, cb-by and contrast for
+   --accent-wash, --border, --row-rule and the other rgba tokens (log 211803-185920).
+   Made impossible: norm() drops the leading zero on both sides and still compares all
+   tokens; R2 also requires exactly 51 base tokens per kept theme, so a shorter BASE list
+   cannot pass. Proof the pinned list is the base: base-equals-git.log (exit 0): for each of
+   cb-rg, cb-by, contrast, `git show db6d553:src/tokens.css` gives 51 tokens identical to
+   the check's BASE, no base line is missing at HEAD, and exactly the 7 new lines are added.
+
+3. The accessibility themes re-coloured by accident (card 4). Made impossible by R2 above,
+   which reads computed values in Chrome, so a later rule that overrides a token in those
+   themes is caught too, not only an edit to tokens.css.
+
+4. A stale pin that stays green after the colour moves (PLAN risk 3).
+   check-ux-gig-view.ts:390 `notEqual(day, STAGE_BG)` would stay green with the old brown
+   for any day colour. STAGE_BG is now the River stage --bg rgb(8, 26, 56), so the assert
+   again means "day is not stage". check-song-paste.ts:2464 counted gold pixels that no
+   longer exist; it now counts #2F7BFF pixels with the same 30/30/40 tolerance, and R21s
+   is green (song-paste logs), so the ring is really found in the new colour.
+
+5. The replaced asserts are looser than before (card 2, "at least as tight").
+   - ux-theme-tokens 166-169: the old assert pinned one relation (4 themes' sheet equal to
+     stage's). The new one pins five exact values, stage included, and keeps "every
+     other theme's .app differs from stage's".
+   - p4-pins 755-766: a script refused to write the rows unless the 12 keys, the property
+     list of each row, and every non-colour field (radius, opacity, off, readout radius,
+     group radius) were identical to the old rows. Only colour strings changed, and each
+     one equals the token it comes from (surface #142542 = rgb(20, 37, 66), accent
+     #2F7BFF = rgb(47, 123, 255), navy #06142C = rgb(6, 20, 44), corner = surface at 0.72).
+   - ux-gig-view:70 and song-paste:2464: same shape, same tolerance, new colour.

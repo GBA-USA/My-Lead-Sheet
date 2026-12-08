@@ -24,6 +24,7 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 - After self-fix pass 1, at b9c7126 code, these were rerun one at a time and all passed: build, theme-river, ux-theme-tokens, chords, p4-pins, ux-gig-view, portable, one-copy, ux-theme-sweep, song-paste and scroll-sync (EVIDENCE, "Self-fix pass 1" rows).
 - Corrective retry (attempt 2, Deep verify red at 0544927 on three checks): **check:ux-chords-only is fixed**. My self-fix 1 line was drawn in the unplayed colour. New case R8 was red first, and the line now uses the played colour. **check:ux-metronome-sheet and check:edit-cleanup N2 are not fixed. They need Terry.** Both fixes sit in check files this brief does not own, and Terry's card 2 limits which pins may move. The reasons and the exact changes are under "Corrective retry" below. check:edit-cleanup R3 fails on Windows only (CRLF), and App.tsx is not touched on this branch.
 - Self-fix pass 2 (judge self-check: two P1s, one P2): **the P2 is fixed.** CI already ran the sweep green (Deep verify run 47985567479, exit 0), and the rows now cite that run. **The two P1s are still red at HEAD and still need Terry.** Both reproduce at head (exit=1). This pass made and proved the exact change for each, but did not commit either into `scripts/`. `patch-ux-metronome-sheet-backdrop.patch` makes check:ux-metronome-sheet green (exit=0), and a 90%-white panel mutant turns it red (contrast 1.12). `repin-edit-cleanup-n2.mjs` re-pins only the Stage and Day colours in N2 and makes N2 green. It refuses to run if any contrast colour, structure, step or digest differs. No product code changed in this pass.
+- Escalated retry s2 (2026-12-08): the build and the five named checks exit 0 at HEAD, and so does check:theme-river. **check:ux-metronome-sheet and check:edit-cleanup N2 are still red and still need Terry.** No new authority and no base fix exist, and no product-only change can turn N2 green. See "Escalated retry, session s2" below. No src or scripts change.
 
 ## Commits
 
@@ -40,6 +41,7 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 | 4b1c6cc | Corrective retry: Stage `--chord-mark` #6FD3E7 → #EAF6FF. |
 | 27407f2 and before | Corrective retry paperwork: this REPORT, FIX-PROOF items 8 and 9, two EDGE-CASES rows, VERIFY.md (the runner's self-check, committed as written). |
 | (last) | Self-fix pass 2: VERIFY.md (the judge's self-check, as written), this REPORT, FIX-PROOF items 10 and 11, EDGE-CASES row EC-next+4, `patch-ux-metronome-sheet-backdrop.patch`, `repin-edit-cleanup-n2.mjs`. No src or scripts change. |
+| 7987fd6..(s2 last) | Escalated retry s2: VERIFY.md (judge self-check as written), this REPORT (s2 section and rows, two garbled log paths repaired). No src or scripts change. |
 
 ## Token choices not fixed by PLAN 4.1 (the cook's derivations, judged by the sweep)
 
@@ -120,6 +122,22 @@ The fix brief's "Findings" section again holds other cooks' verify text (p5-clea
 - R3 (App.tsx longest line 373 > 372) is Windows only. The HEAD blob's longest line is 372, and App.tsx equals origin/mls-int-20261113.
 - Terry, on the Linux box: `npm run build && EDIT_CLEANUP_CAPTURE=1 node --experimental-strip-types scripts/check-edit-cleanup.ts && node reports/theme-river-tokens/repin-edit-cleanup-n2.mjs scripts/check-edit-cleanup.ts /tmp/edit-cleanup-pins.json && npm run check:edit-cleanup`. Then add this pin to card 2.
 
+## Escalated retry, session s2 (2026-12-08, runner step-up after T5 CI_FAIL)
+
+The runner stopped attempt 1 with "Deep verify failed: check:ux-metronome-sheet, check:edit-cleanup". This pass looked for a new way out and found none inside the brief:
+
+- **No new authority.** `river-inputs\PLAN.md`, `river-decisions.md` and `trim-audit.md` still list exactly four card-2 pins. Nothing names check:edit-cleanup or a backdrop change in check:ux-metronome-sheet.
+- **The base has no fix.** `git fetch origin mls-int-20261113` moved it db6d553 → 44e7720. The only base commit touching either check is f86f18f (metronome-icon-onoff, #195). It changes the pill's starting pair in check-ux-metronome-sheet.ts and leaves `backdrop()` (line 461) as it was. `git merge-tree --write-tree HEAD origin/mls-int-20261113` exits 0 with no conflicts. I did not merge the base: the brief doesn't ask for it, and the three-dot diff below already measures against the merge base.
+- **check:edit-cleanup N2 has no product-side fix.** N2 pins the literal computed colours of the song header and the "Save this as your version?" sheet in Stage, Day and contrast. The River swap exists to change the Stage and Day ones, so only a re-pin of check-edit-cleanup.ts:466 turns it green. That file is not owned and the pin is not on card 2.
+- **check:ux-metronome-sheet: product-side workarounds rejected.** Two were considered and not made.
+  - An opaque Stage `--paper` departs from PLAN 4.1, breaks card 2's `.sheet` pin and breaks theme-river R3.
+  - A solid background on `.beat-rail`, `.beat-pill` or the icon, added from sheet.css, would satisfy only the alpha-blind `backdrop()` helper. The icon already reads at about 14:1 on screen.
+  - Neither would make the merge green while N2 is red.
+- **Result.** The product code is unchanged since 4b1c6cc. At HEAD the build, the five named checks and check:theme-river exit 0 (EVIDENCE, "Escalated retry s2" rows). Both blockers reproduce, with the same lines as attempt 1. Deep verify stays red on these two until Terry decides. That blocks the merge, not this brief's pass conditions.
+- **Terry, two asks.**
+  - (1) Add check-ux-metronome-sheet.ts:461 to card 2 and apply `reports/theme-river-tokens/patch-ux-metronome-sheet-backdrop.patch`. Recommended over an opaque panel: byte-identical on opaque grounds, and proven against a 90%-white mutant.
+  - (2) Add check-edit-cleanup.ts:466 N2 (Stage and Day entries only) to card 2 and run `repin-edit-cleanup-n2.mjs` on the Linux box.
+
 ## Findings and follow-ups (not in this cook's files)
 
 - The contrast theme's played chord (#0000b0) is 1.63:1 from its unplayed chord (#000). That is pre-existing at base, and card 4 forbids recolouring it here. A later cook could set the theme's `--chord-mark` (now `transparent`) to give it the same line, with Terry's yes.
@@ -190,8 +208,15 @@ A scratch benchmark (`%TEMP%\river-a3\perf-bench.ts`) runs the perf case's exact
 - paperwork, self-fix pass 2: FIX-PROOF items 10 and 11, EDGE-CASES row EC-next+4, the same row in the cooks/reports copy, and the HANDOFF NEEDS TERRY line, which had said none while two checks need Terry.
 - state-machine, self-fix pass 2: no product state changed. The patched backdrop covers both states of a layer, opaque (equal to today) and translucent (blended), and the 90% mutant shows the translucent state is read.
 - cap-after-build: pass 2 has no product code. The paperwork commit is the last step, after the proofs.
-- Path jail, pass 2: no write was blocked. The capture copy (scripts/zz-capture-edit-cleanup.ts) was made inside the worktree and deleted. Its output and the repin scratch files are in %TEMP%iver-fix2.
+- Path jail, pass 2: no write was blocked. The capture copy (scripts/zz-capture-edit-cleanup.ts) was made inside the worktree and deleted. Its output and the repin scratch files are in %TEMP%\river-fix2.
 - poteto-mode, pass 2: the fix brief invoked it as a slash command, so its rules applied.
+- poteto-mode, escalated retry s2: the Skill tool refused `pstack:poteto-mode` (`disable-model-invocation`, "reserved for explicit user invocation"). Its workflow was not copied by hand.
+- weakened-check, s2: `git diff 7987fd6 HEAD --stat -- scripts/ src/` is empty. No check was edited, not even to prove a change.
+- paperwork, s2: this pass changes no product code, so it adds no FIX-PROOF item or EDGE-CASES row. The two blockers already have FIX-PROOF items 10 and 11 and row EC-next+4.
+- state-machine, s2: no feature state changed. R5 (the theme walk and return) and R7/R8 (fill not started, part played, fully played) are green at HEAD.
+- cap-after-build, s2: the code was finished and committed before this pass. This pass ran the checks, then committed the paperwork.
+- Path jail, s2: no write was blocked. The REPORT repair scripts ran from %TEMP%.
+- Lint: package.json has no `lint` script (only `lint:report`), so the lint condition does not apply.
 
 ## EVIDENCE
 
@@ -245,7 +270,7 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207
 | Chords over syllables (top rule 1) | `npm run check:chords` at 0e19b30 code | exit=0 | 20261207-235915-190208-named-chords.log |
 | Not fixed, needs Terry: metronome-sheet | `npm run check:ux-metronome-sheet` at 0e19b30 | exit=1, same 1 FAIL (stage icon 1.10, from the alpha-blind backdrop helper; about 14:1 on screen) | 20261208-000323-190316-head-metronome-sheet.log |
 | Not fixed, needs Terry: edit-cleanup N2 | `npm run check:edit-cleanup` at 0e19b30 | exit=1, N2 (stage and day colour literals, not in card 2) and R3 (Windows CRLF only) | 20261208-000506-190346-head-edit-cleanup.log |
-| Self-fix pass 2 rows below: logs are in `C:UsersguardcooksunsMy-Lead-Sheet_mlsb-ux-theme-river-tokens-self-fix1_20261208-002553	ool-logs` | | | |
+| Self-fix pass 2 rows below: logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-theme-river-tokens-self-fix1_20261208-002553\tool-logs\` | | | |
 | Build at HEAD 27407f2 | `npm run build` | exit=0 | 20261208-002656-190665-fix2-build.log |
 | P1-1 reproduced at HEAD | `npm run check:ux-metronome-sheet` | exit=1, stage speaker icon contrast 1.10 | 20261208-002710-190705-fix2-red-metronome-sheet.log |
 | P1-2 reproduced at HEAD | `npm run check:edit-cleanup` | exit=1, N2 ("Original" rgb(234, 246, 255) want rgb(243, 236, 223)) and R3 (Windows CRLF) | 20261208-002849-190771-fix2-red-edit-cleanup.log |
@@ -254,3 +279,15 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207
 | P1-2 capture at HEAD | EDIT_CLEANUP_CAPTURE=1 on a scratch copy writing to %TEMP% | exit=0 | 20261208-003340-190941-fix2-capture-edit-cleanup.log |
 | P1-2 re-pin proven (not committed into scripts/) | repin-edit-cleanup-n2.mjs, check run, reverted | N2 ok, N1, N3, N4, R1, R2, R4, R5 ok; exit=1 only from R3 (Windows CRLF: blob 372, App.tsx equals base) | 20261208-003428-191002-fix2-repinned-edit-cleanup.log |
 | P2 fixed: CI contrast row | `gh run view 47985567479 --log`, line `check:ux-theme-sweep` | `check:ux-theme-sweep 0 148s 1` in shard 4 at 0544927 | CI run 47985567479 |
+| Escalated retry s2 rows below: logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens-s2_20261208-010422\tool-logs\`, all at HEAD 7987fd6 code (product unchanged since 4b1c6cc) | | | |
+| Build | `npm run build` | exit=0, built | 20261208-010841-416-1276-72289-build.log |
+| Per-theme sheet pin | `npm run check:ux-theme-tokens` | exit=0, 59 tokens in five themes; stage sheet rgba(255, 255, 255, 0.05), day rgb(255, 255, 255), others rgb(248, 244, 233) | 20261208-010857-034-22088-43482-ux-theme-tokens.log |
+| Pins moved: p4 | `npm run check:p4-pins` | exit=0, P1-P7 ok | 20261208-010914-054-19256-24402-p4-pins.log |
+| Pins moved: gig view | `npm run check:ux-gig-view` | exit=0, "the gig screens follow day mode when this phone picked it" ok | 20261208-011313-637-17224-45520-ux-gig-view.log |
+| Pins moved: song paste | `npm run check:song-paste` | exit=0, "check:song-paste: all passed", first run | 20261208-011501-015-25176-62972-song-paste.log |
+| Contrast 4.5:1, local proxy (CI pass in run 47985567479 above) | `npm run check:ux-theme-sweep` | exit=0, 20155 measured, all 10 cases ok | 20261208-011740-908-4088-31807-ux-theme-sweep.log |
+| River colours and accessibility themes unchanged | `npm run check:theme-river` | exit=0, R1-R8 ok ("check:theme-river passed") | 20261208-012107-832-30140-48513-theme-river.log |
+| Blocker 1 still red, needs Terry | `npm run check:ux-metronome-sheet` | exit=1, 1 FAIL: "stage: the speaker icon reads against what is behind it (contrast 1.10)" (alpha-blind `backdrop()`, check-ux-metronome-sheet.ts:461) | 20261208-012133-541-26432-25813-s2-red-metronome-sheet.log |
+| Blocker 2 still red, needs Terry | `npm run check:edit-cleanup` | exit=1, N2 ("Original" rgb(234, 246, 255) want rgb(243, 236, 223)) and R3 (Windows CRLF only, App.tsx untouched) | 20261208-012309-363-7552-11042-s2-red-edit-cleanup.log |
+| No new authority, no base fix | grep river-inputs for edit-cleanup/metronome-sheet/N2/card 2; `git log HEAD..origin/mls-int-20261113 -- <both checks>` | card 2 still lists four pins; only f86f18f (pill start pair, `backdrop()` unchanged); `git merge-tree` with the base exit 0, no conflicts | this transcript |
+| Lint | `npm run lint` | not applicable: package.json has no `lint` script | package.json |

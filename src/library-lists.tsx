@@ -173,11 +173,11 @@ export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; us
       <li key={song.ref}>
         {band ? (
           <button type="button" className="song-row" onClick={() => setOpen(band)}>
-            <SongRowText song={song} />
+            <SongRowText song={song} chip />
           </button>
         ) : (
           <a className="song-row" href={songHref(song.id, "songs")}>
-            <SongRowText song={song} />
+            <SongRowText song={song} chip />
           </a>
         )}
       </li>

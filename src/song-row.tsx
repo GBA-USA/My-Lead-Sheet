@@ -1,3 +1,4 @@
+import { keyName } from "./search";
 import { tempoText } from "./storage";
 import type { CopyMark, Song } from "./types";
 import "./song-row.css";
@@ -25,20 +26,26 @@ export function CopyNote({ copy }: { copy?: CopyMark }) {
 }
 
 /**
+ * The short key and tempo on a My Songs row's chip (PLAN 4.4): `keyName` from search.ts, ` · `, the tempo number, so
+ * `A · 116`. No tempo gives the key alone, no key root the tempo alone, and neither gives null (no chip).
+ */
+export function chipText(song: Song): string | null {
+  const parts = [song.keyRoot?.trim() ? keyName(song) : null, song.tempo == null ? null : String(song.tempo)].filter((part) => part !== null);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+type SongRowTextProps = { facts?: boolean; titleClass?: string } & ({ song: SongRowSong; chip?: false } | { song: Song; chip: true });
+
+/**
  * Shared text block for a song list row across My Songs, search results, personal setlists, band Songs, and band setlists.
  * `facts` controls whether the key and tempo line renders (`A major · ~96 bpm`, or key alone when tempo is missing).
+ * `chip` (My Songs rows only) adds the right-side key and tempo chip; with no key and no tempo the row stays plain.
  */
-export function SongRowText({
-  song,
-  facts = false,
-  titleClass = "song-title",
-}: {
-  song: SongRowSong;
-  facts?: boolean;
-  titleClass?: string;
-}) {
+export function SongRowText(props: SongRowTextProps) {
+  const { song, facts = false, titleClass = "song-title" } = props;
+  const chip = props.chip ? chipText(props.song) : null;
   const tempo = facts ? rowTempoText(song.tempo) : null;
-  return (
+  const text = (
     <>
       <span className={titleClass}>{song.title}</span>
       {song.artist ? <span className="song-artist">{song.artist}</span> : null}
@@ -49,6 +56,13 @@ export function SongRowText({
           {tempo ? <span>{song.keyLabel ? ` · ${tempo}` : tempo}</span> : null}
         </span>
       ) : null}
+    </>
+  );
+  if (chip === null) return text;
+  return (
+    <>
+      <span className="song-row-text">{text}</span>
+      <span className="song-chip">{chip}</span>
     </>
   );
 }

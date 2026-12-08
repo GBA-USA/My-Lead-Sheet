@@ -495,9 +495,38 @@ const CATALOG_STUB = `(() => {
   };
 })();`;
 
+/**
+ * A slow network for this page's own API: each path named in sessionStorage "checkSlowApi" answers that many ms late,
+ * the way a loaded CI runner did (Deep verify 47919876474: Send to a friend… missing before /api/me answered, Public
+ * missing before /api/chat/dm answered). It slows the app, never the check; sessionStorage keeps it across a reload.
+ */
+const SLOW_API = `(() => {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = new URL(href, location.href);
+    const late = url.origin === location.origin ? Number(JSON.parse(sessionStorage.getItem("checkSlowApi") ?? "{}")[url.pathname] ?? 0) : 0;
+    const reply = await realFetch(input, init);
+    if (late > 0) await new Promise((done) => setTimeout(done, late));
+    return reply;
+  };
+})();`;
+/** The replies cases 5 and 6 wait on, each held past every fixed pause in this check. */
+const SLOW_REPLIES = { "/api/me": 1500, "/api/chat/dm": 1000 };
+
 async function phoneChecks(site: Site, base: string, origin: string) {
   const page = await appPage(site);
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: CATALOG_STUB });
+  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_API });
+  /** Runs `body` with SLOW_REPLIES answering late, then puts the network back. */
+  const onSlowNetwork = async (body: () => Promise<void>) => {
+    await site.evaluate(`sessionStorage.setItem("checkSlowApi", ${js(js(SLOW_REPLIES))})`);
+    try {
+      await body();
+    } finally {
+      await site.evaluate(`sessionStorage.removeItem("checkSlowApi")`);
+    }
+  };
   type Reply = { status: number; body: Record<string, any> };
   const appCalls = (path: string, body: object) =>
     site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
@@ -543,6 +572,17 @@ async function phoneChecks(site: Site, base: string, origin: string) {
   const openSong = async (id: number) => {
     await site.evaluate(`location.hash = ${js(`#/song/${id}`)}`);
     await page.until(`!!document.querySelector(".sheet .sheet-name") && location.hash === ${js(`#/song/${id}`)}`, `song ${id} on screen`);
+  };
+  /** A song page after a reload, once the phone has heard from /api/me that Pat is signed in: only then has the page
+   * its Send button and More its Send to a friend… (useSendSong needs the account). */
+  const openSignedInSong = async (id: number) => {
+    await openSong(id);
+    await page.until(`!!document.querySelector(".controls .send-btn")`, "the song's Send button, shown once the phone hears it is signed in");
+  };
+  /** Picks Mike in Send to a friend…; Private and Public show only once /api/chat/dm has named his DM room. */
+  const pickMike = async () => {
+    await site.evaluate(`document.querySelector("[role=dialog] [aria-label='Mike Keys']").click()`);
+    await page.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim() === "Public" && !b.disabled)`, "the Public choice for Mike");
   };
   const openMore = async () => {
     await site.evaluate(`document.querySelector('.shell-header [aria-label="More"]').click()`);
@@ -689,18 +729,18 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     assert.equal(await metronomeBpm(), "160", "and keeps it after a reload");
   });
 
-  await check("5. an own song can be shared to a band and sent to a friend with the existing flows", async () => {
+  await check("5. an own song can be shared to a band and sent to a friend with the existing flows", () => onSlowNetwork(async () => {
     mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
     assert.equal((await appCalls("/api/friends/request", { handle: mike.handle })).status, 200, "Pat asks Mike");
     assert.equal((await mike.call("/api/friends/accept", { userId: pat.userId })).status, 200, "Mike accepts");
     await reload("#/songs");
-    await openSong(id);
+    await openSignedInSong(id);
     assert.ok(await site.evaluate<boolean>(`!!document.querySelector(".controls .send-btn")`), "the song page has Send");
     const items = await openMore();
     assert.ok(items.some((item) => item.text === "Send to a friend…" && !item.disabled), "and Send to a friend… in More");
     await tapIn(`document.querySelector("[role=menu]")`, "Send to a friend…");
     await page.until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.trim().startsWith("Mike Keys"))`, "Mike in the friend list");
-    await site.evaluate(`document.querySelector("[role=dialog] [aria-label='Mike Keys']").click()`); await settle();
+    await pickMike();
     await tapIn(`document.querySelector("[role=dialog]")`, "Public");
     const send = await site.evaluate<boolean>(`(() => { const b = [...document.querySelector("[role=dialog]").querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Send to ") && !b.disabled); b?.click(); return !!b; })()`);
     assert.ok(send, "a Send button once Public is picked");
@@ -722,7 +762,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     assert.equal(shared.status, 200, `the band library takes the own song as Pat's original (${js(shared.body)})`);
     const library = (await appCalls("/api/bands/library", { bandId })).body as { songs: { song: Song }[] };
     assert.deepEqual(library.songs.map((item) => [item.song.title, item.song.body]), [[own.title, own.body]], "the band now has it");
-  });
+  }));
 
   await check("2b. the paste form shows the preview and the warning line", async () => {
     await site.evaluate(`location.hash = "#/songs"`);
@@ -797,7 +837,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     assert.ok(!friday.includes("Kitchen Floor") && friday.includes(builtIn.title) && !friday.includes("Missing from this library"), "the setlist drops it and keeps its other song");
   });
 
-  await check("6. a song written after the newest own song is deleted gets a new id, and its first send to a friend is not an update", async () => {
+  await check("6. a song written after the newest own song is deleted gets a new id, and its first send to a friend is not an update", () => onSlowNetwork(async () => {
     assert.ok(mike, "Mike is Pat's friend from case 5");
     const friend = mike;
     const write = async (title: string) => {
@@ -816,12 +856,11 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     const roomId = (await friend.call("/api/chat/dm", { userId: pat.userId })).body.roomId as string;
     const sendToMike = async (title: string, songId: number) => {
       await reload("#/songs");
-      await openSong(songId);
+      await openSignedInSong(songId);
       await openMore();
       await tapIn(`document.querySelector("[role=menu]")`, "Send to a friend…");
       await page.until(`!!document.querySelector("[role=dialog] [aria-label='Mike Keys']")`, "Mike in the friend list");
-      await site.evaluate(`document.querySelector("[role=dialog] [aria-label='Mike Keys']").click()`);
-      await settle();
+      await pickMike();
       await tapIn(`document.querySelector("[role=dialog]")`, "Public");
       const sent = await site.evaluate<boolean>(`(() => { const b = [...document.querySelector("[role=dialog]").querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("Send to ") && !b.disabled); b?.click(); return !!b; })()`);
       assert.ok(sent, `a Send button for ${title}`);
@@ -848,7 +887,7 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     const next = await write("A Different Song");
     assert.equal((await sendToMike("A Different Song", next)).updateOf, null, "its first send to Mike is a new song, not an update of the deleted one");
     assert.notEqual(next, gone, `the new song gets its own id (deleted ${gone}, new ${next})`);
-  });
+  }));
 
   const openNewSong = async () => {
     await site.evaluate(`location.hash = "#/songs"`);

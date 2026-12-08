@@ -28,6 +28,8 @@ export interface Env {
   MY_SONGS_PER_ACCOUNT?: string;
   /** "1" pauses new room sockets and backup syncs. Empty leaves the relay open. */
   RELAY_PAUSED?: string;
+  /** Replaces one account's backup syncs per minute. Unset keeps the default cap. */
+  ACCOUNT_BACKUPS_PER_MINUTE?: string;
   /** Bearer token for GET and POST /api/admin/usage. Unset hides the route. */
   ADMIN_TOKEN?: string;
 }

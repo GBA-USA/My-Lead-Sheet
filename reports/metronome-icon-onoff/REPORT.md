@@ -81,7 +81,10 @@ Bad transitions (PLAN 5):
    a7f614c, with byte-identical ok/FAIL lines (16 ok, 1 FAIL): `at 390 px the first chord keeps its x (112.00, base
    109.59)`. The 109.59 is a Linux-Chrome pin hard-coded at scripts/check-ux-metronome-sheet.ts:72 (known Windows font
    difference). I did not touch it, under the "no UI pixel pins on Windows" rule and the never-loosen rule. Every
-   metronome case in that check is ok at head, the edited one included. Linux CI is the judge of that line.
+   metronome case in that check is ok at head, the edited one included. Linux CI is the judge of that line. One rerun
+   at the final head aea4fcd (CLAUDE.md rule 5) gave the same: exit=1, the same single FAIL line
+   (tool-logs/20261207-230538-1770314-ux-metronome-sheet-rerun.log). This laptop has no WSL, Docker or Chrome, so a
+   Linux run is not possible here, and pushing for CI is out of this cook's rules.
 
 ## Check changes, assert by assert (lesson: weakened-check)
 

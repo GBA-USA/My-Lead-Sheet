@@ -10,13 +10,18 @@ import { openSite } from "./chrome.ts";
  * R1 the River colours: computed `--bg`, `--text`, `--chord`, `--accent` (and the rest of the PLAN 4.1 table) on html
  *    equal the spec in stage and day.
  * R2 the accessibility themes: every token that existed at the base (db6d553) computes to its base value in cb-rg,
- *    cb-by and contrast, and the seven new tokens take the solid or `none` values PLAN 4.1 gives them.
+ *    cb-by and contrast, and the seven new tokens take the solid or `none` values PLAN 4.1 gives them; the eighth,
+ *    `--chord-mark` (R7, Stage only), is `transparent` there.
  * R3 the dark Stage panel: `.chart` takes `color-scheme` from `--panel-scheme` (dark in stage, light elsewhere), and
  *    chord and bar lines take `--chord`.
  * R4 theme-color: index.html's first-paint map and meta equal each theme's `--bg`.
  * R5 switching: stage → day → cb-rg → cb-by → contrast → stage → day gives the same values each time a theme comes back.
  * R6 the colour floors PLAN 4.3 measured: the navy label on every stop of the accent gradient, accent text on the
  *    ground, chords on the panel, all at 4.5:1 or more.
+ * R7 the playhead fill: a half-played chord shows its played part at 3:1 or more against the unplayed part (the
+ *    non-text state floor), while both parts stay readable at 4.5:1 on the panel. Where the glyph colours alone cannot
+ *    meet both, a mark under the played part carries the state: 3:1 on the panel, as wide as the played part, absent
+ *    before the chord starts.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -24,7 +29,7 @@ const js = (value: unknown) => JSON.stringify(value);
 const THEMES = ["stage", "day", "cb-rg", "cb-by", "contrast"] as const;
 type Theme = (typeof THEMES)[number];
 const KEPT: Theme[] = ["cb-rg", "cb-by", "contrast"];
-const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text"];
+const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
 
 let failures = 0;
 const check = (ok: boolean, message: string) => {
@@ -87,6 +92,7 @@ const keptNew = (theme: Theme): Record<string, string> => ({
   "--panel-scheme": "light",
   "--chip": BASE[theme]["--surface-2"],
   "--chip-text": BASE[theme]["--text"],
+  "--chord-mark": "transparent",
 });
 
 // ---------------------------------------------------------------- colour math (WCAG 2)
@@ -137,17 +143,21 @@ try {
   const songId = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")).songs[0].id;
   await site.send("Page.navigate", { url: `${site.origin}/#/song/${songId}` });
   await until(`document.readyState === "complete" && !!document.querySelector(".sheet")`, "the sheet to render");
+  // R7 measures a chord's width, which moves when a web font lands, so the probe waits for fonts first.
+  await until(`document.fonts.status === "loaded"`, "the fonts to load");
   // A probe of the sheet's own classes, so `.bars` and a chord fill are there whatever the first song holds.
   await site.evaluate(`(() => {
     const probe = document.createElement("div");
     probe.className = "chart";
     probe.id = "river-probe";
-    probe.innerHTML = '<div class="pair"><div class="chords"><span class="chord-fill">Am7</span></div><div class="lyrics">la</div></div><div class="bars">| C | G |</div>';
+    probe.innerHTML = '<div class="pair"><div class="chords"><span class="chord-fill">Am7</span> <span class="chord-fill" id="river-half" style="--playhead: 0.5; --from: 0; --per: 1">Dsus4</span></div><div class="lyrics">la</div></div><div class="bars">| C | G |</div>';
     document.querySelector(".sheet").append(probe);
   })()`);
 
   const allKeys = [...new Set([...Object.keys(BASE["cb-rg"]), ...NEW_TOKENS, ...Object.keys(RIVER.stage), ...Object.keys(RIVER.day)])];
-  type Read = { tokens: Record<string, string>; scheme: string; chords: string; bars: string; fill: string; sheet: string; app: string };
+  type Mark = { width: number; height: number; color: string };
+  type Half = { fill: string; width: number; mark: Mark; idle: Mark };
+  type Read = { tokens: Record<string, string>; scheme: string; chords: string; bars: string; fill: string; sheet: string; app: string; half: Half };
   const read = async (theme: Theme): Promise<Read> => {
     await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
     await settle();
@@ -163,6 +173,15 @@ try {
         fill: style(".chord-fill").backgroundImage,
         sheet: getComputedStyle(document.querySelector(".sheet")).backgroundColor,
         app: getComputedStyle(document.querySelector(".app")).backgroundColor,
+        half: (() => {
+          const half = document.getElementById("river-half");
+          const mark = (el) => {
+            const after = getComputedStyle(el, "::after");
+            const live = after.content !== "none" && after.position === "absolute";
+            return { width: live ? parseFloat(after.width) || 0 : 0, height: live ? parseFloat(after.height) || 0 : 0, color: after.backgroundColor };
+          };
+          return { fill: getComputedStyle(half).backgroundImage, width: half.getBoundingClientRect().width, mark: mark(half), idle: mark(probe.querySelector(".chord-fill")) };
+        })(),
       };
     })()`);
   };
@@ -198,7 +217,7 @@ try {
     );
     const want = keptNew(theme);
     const wrong = NEW_TOKENS.filter((key) => norm(got[key]) !== norm(want[key]));
-    check(wrong.length === 0, `R2 ${theme}: the seven new tokens are solid or none (${NEW_TOKENS.map((key) => `${key} ${got[key] || "unset"}`).join(", ")}${wrong.length ? `; wanted ${wrong.map((key) => `${key} ${want[key]}`).join(", ")}` : ""})`);
+    check(wrong.length === 0, `R2 ${theme}: the ${NEW_TOKENS.length} new tokens are solid, none or transparent (${NEW_TOKENS.map((key) => `${key} ${got[key] || "unset"}`).join(", ")}${wrong.length ? `; wanted ${wrong.map((key) => `${key} ${want[key]}`).join(", ")}` : ""})`);
   }
 
   // R3
@@ -248,6 +267,24 @@ try {
     floors.push(`${theme}: navy label worst stop ${labelWorst.toFixed(2)} (solid --accent ${solid.toFixed(2)}), accent text ${accentText.toFixed(2)}, chord on panel ${chord.toFixed(2)}, dim text ${dim.toFixed(2)}`);
   }
   check(floorsOk, `R6 the navy label reaches 4.5:1 on every stop of the accent gradient, and the solid --accent is that floor; accent text, chords and dim text reach 4.5:1 (${floors.join("; ")})`);
+
+  // R7
+  for (const theme of ["stage", "day"] as const) {
+    const r = first(theme);
+    const panel = over(rgbOf(r.sheet), rgbOf(r.app));
+    const [played, unplayed] = [...r.half.fill.matchAll(/rgba?\([^)]+\)/g)].map((m) => over(rgbOf(m[0]), panel));
+    const read = (c: number[] | undefined) => (c ? ratio(c, panel) : 0);
+    const gap = played && unplayed ? ratio(played, unplayed) : 0;
+    const markColor = over(rgbOf(r.half.mark.color), panel);
+    const markRatio = ratio(markColor, panel);
+    const halfWay = Math.abs(r.half.mark.width - r.half.width / 2) <= 1;
+    const markShows = markRatio >= 3 && r.half.mark.height >= 2 && halfWay && r.half.idle.width === 0;
+    const readable = read(played) >= 4.5 && read(unplayed) >= 4.5;
+    check(
+      readable && (gap >= 3 || markShows),
+      `R7 ${theme}: a half-played chord tells played from unplayed at 3:1 or more, with both parts readable at 4.5:1 on the panel (played ${read(played).toFixed(2)}, unplayed ${read(unplayed).toFixed(2)} on the panel; played vs unplayed ${gap.toFixed(2)}; mark under the played part ${r.half.mark.width.toFixed(1)} of ${r.half.width.toFixed(1)} px, ${r.half.mark.height} px tall, ${markRatio.toFixed(2)} on the panel, before play ${r.half.idle.width} px)`,
+    );
+  }
 } finally {
   await site.close();
 }

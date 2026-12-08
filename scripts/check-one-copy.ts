@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stylesText } from "./styles-text.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sources = ["src", "worker"].flatMap((dir) =>
@@ -77,7 +78,7 @@ check(
 
 // N9: Removed bass table names appear in none of music.ts, sheet.tsx, types.ts, styles.css
 {
-  const css = readFileSync(join(root, "src/styles.css"), "utf8");
+  const css = stylesText();
   const musicGone = [
     "splitAliases",
     "aliasMap",

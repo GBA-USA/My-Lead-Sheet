@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
+import { stylesText } from "./styles-text.ts";
 
 // ==== Part 1, was check:ux-scroll-sync ==============================================================================
 
@@ -778,7 +779,7 @@ async function scrollSyncModel(): Promise<number> {
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(ROOT, "data", "library.json"), "utf8")) as LibraryFile;
-const css = readFileSync(join(ROOT, "src", "styles.css"), "utf8");
+const css = stylesText();
 
 type Timing = typeof import("../src/scroll-timing.ts");
 type App = Timing & {

@@ -1,8 +1,10 @@
 /** Per-account and global caps for one minute. The Directory is the only writer. This file only decides. */
 export const ACCOUNT_CONNECTS = 60;
 export const GLOBAL_CONNECTS = 600;
-export const ACCOUNT_BACKUPS = 30;
-export const GLOBAL_BACKUPS = 300;
+/** One account's backup syncs in a minute. Two phones editing one library send about 50 (check:setlist-builder). */
+export const ACCOUNT_BACKUPS = 60;
+/** Ten accounts at the account cap, which is what check:usage-limits fills before the next sync is refused. */
+export const GLOBAL_BACKUPS = 600;
 export const MINUTE_MS = 60_000;
 export const BUSY_CLOSE = 4429;
 export const BUSY_RETRY_SECONDS = 30;

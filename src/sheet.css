@@ -150,6 +150,19 @@ html[data-sheet-select="off"] .sheet :is(input, textarea) {
   background-clip: text;
   color: transparent;
   print-color-adjust: exact;
+  position: relative;
+}
+
+/* On the dark Stage panel no played colour can sit 3:1 from the cyan chord and still read at 4.5:1, so a line under the played part carries the state there. */
+.chord-fill::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(var(--stop) * 100%);
+  height: 2px;
+  background: var(--chord-mark);
+  pointer-events: none;
 }
 
 .bars {

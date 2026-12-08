@@ -57,6 +57,7 @@
   --panel-scheme: dark;
   --chip: rgba(255, 255, 255, 0.09);
   --chip-text: #6FD3E7;
+  --chord-mark: #6FD3E7;
   color-scheme: dark;
 }
 
@@ -97,7 +98,7 @@ html[data-theme="day"] {
   --ink-soft: #4A6B8A;
   --on-paper-dim: #7D97B0;
   --heading: #55718E;
-  --chord-played: #0C2D4D;
+  --chord-played: #06142C;
   --chord-sure: #18794e;
   --chord-sure-bg: #e6f4ec;
   --chord-check: #8a5a00;
@@ -119,6 +120,7 @@ html[data-theme="day"] {
   --panel-scheme: light;
   --chip: #E3F2F1;
   --chip-text: #0B7A6E;
+  --chord-mark: transparent;
   color-scheme: light;
 }
 
@@ -181,6 +183,7 @@ html[data-theme="cb-rg"] {
   --panel-scheme: light;
   --chip: #2b323a;
   --chip-text: #f3f4f6;
+  --chord-mark: transparent;
   color-scheme: dark;
 }
 
@@ -243,6 +246,7 @@ html[data-theme="cb-by"] {
   --panel-scheme: light;
   --chip: #332c28;
   --chip-text: #f7f2e8;
+  --chord-mark: transparent;
   color-scheme: dark;
 }
 
@@ -305,6 +309,7 @@ html[data-theme="contrast"] {
   --panel-scheme: light;
   --chip: #000;
   --chip-text: #fff;
+  --chord-mark: transparent;
   color-scheme: dark;
 }
 

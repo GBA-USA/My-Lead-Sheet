@@ -113,6 +113,7 @@
                     "check:teach":  "node --experimental-strip-types scripts/check-teach.ts",
                     "check:teach-screen":  "node --experimental-strip-types scripts/check-teach-screen.ts",
                     "check:text-default": "node --experimental-strip-types scripts/check-text-default.ts",
+                    "check:theme-river":  "node --experimental-strip-types scripts/check-theme-river.ts",
                     "check:time":  "node --experimental-strip-types scripts/check-time.ts",
                     "check:unsaved-edit-guard":  "node --experimental-strip-types scripts/check-unsaved-edit-guard.ts",
                     "check:update-now":  "tsc -p worker && node --experimental-strip-types scripts/check-update-now.ts",

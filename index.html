@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#13120d" />
+    <meta name="theme-color" content="#081A38" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta
@@ -13,7 +13,7 @@
     <title>Groovist</title>
     <script>
       document.addEventListener("gesturestart", (event) => event.preventDefault());
-      var themeColors = { stage: "#13120d", day: "#fff", "cb-rg": "#101418", "cb-by": "#15110f", contrast: "#000" };
+      var themeColors = { stage: "#081A38", day: "#F4F9FE", "cb-rg": "#101418", "cb-by": "#15110f", contrast: "#000" };
       var theme = (function () { try { return localStorage.getItem("leadSheetsTheme"); } catch (error) { return null; } })();
       if (!Object.prototype.hasOwnProperty.call(themeColors, theme)) theme = "stage";
       document.documentElement.dataset.theme = theme;

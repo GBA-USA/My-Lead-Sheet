@@ -1,0 +1,310 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { openSite } from "./chrome.ts";
+
+/**
+ * A3 theme-river-tokens. Midnight River (stage) and Daylight River (day) are a token swap; the three accessibility
+ * themes keep every colour they had. One page load, then each theme is set on <html> and read back computed.
+ *
+ * R1 the River colours: computed `--bg`, `--text`, `--chord`, `--accent` (and the rest of the PLAN 4.1 table) on html
+ *    equal the spec in stage and day.
+ * R2 the accessibility themes: every token that existed at the base (db6d553) computes to its base value in cb-rg,
+ *    cb-by and contrast, and the seven new tokens take the solid or `none` values PLAN 4.1 gives them; the eighth,
+ *    `--chord-mark` (R7, Stage only), is `transparent` there.
+ * R3 the dark Stage panel: `.chart` takes `color-scheme` from `--panel-scheme` (dark in stage, light elsewhere), and
+ *    chord and bar lines take `--chord`.
+ * R4 theme-color: index.html's first-paint map and meta equal each theme's `--bg`.
+ * R5 switching: stage → day → cb-rg → cb-by → contrast → stage → day gives the same values each time a theme comes back.
+ * R6 the colour floors PLAN 4.3 measured: the navy label on every stop of the accent gradient, accent text on the
+ *    ground, chords on the panel, all at 4.5:1 or more.
+ * R7 the playhead fill: a half-played chord shows its played part at 3:1 or more against the unplayed part (the
+ *    non-text state floor), while both parts stay readable at 4.5:1 on the panel. Where the glyph colours alone cannot
+ *    meet both, a mark under the played part carries the state: 3:1 on the panel, as wide as the played part, absent
+ *    before the chord starts.
+ * R8 that mark, wherever it shows, is the played part's colour, never the unplayed chord colour.
+ */
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const js = (value: unknown) => JSON.stringify(value);
+const THEMES = ["stage", "day", "cb-rg", "cb-by", "contrast"] as const;
+type Theme = (typeof THEMES)[number];
+const KEPT: Theme[] = ["cb-rg", "cb-by", "contrast"];
+const NEW_TOKENS = ["--bg-wash", "--accent-fill", "--chord", "--panel-border", "--panel-scheme", "--chip", "--chip-text", "--chord-mark"];
+
+let failures = 0;
+const check = (ok: boolean, message: string) => {
+  if (!ok) failures += 1;
+  console.log(`${ok ? "ok  " : "FAIL"} ${message}`);
+};
+/** Chrome keeps a custom property's text as written but drops a leading zero (`0.1` reads `.1`), so both sides drop it. */
+const norm = (value: string | undefined) => (value ?? "").trim().replace(/\s+/g, " ").replace(/(^|[^\d.])0\.(\d)/g, "$1.$2").toLowerCase();
+
+/** PLAN 4.1 token table and theme spec, with Terry's cards 1 and 3 (t1381s6568). */
+const RIVER: Record<"stage" | "day", Record<string, string>> = {
+  stage: {
+    "--bg": "#081A38",
+    "--text": "#EAF6FF",
+    "--chord": "#6FD3E7",
+    "--accent": "#2F7BFF",
+    "--on-accent": "#06142C",
+    "--accent-text": "#14B8A6",
+    "--text-dim": "#9FC6E8",
+    "--paper": "rgba(255, 255, 255, 0.05)",
+    "--bg-wash": "linear-gradient(180deg, #081A38, #07303A 75%, #081A38)",
+    "--accent-fill": "linear-gradient(90deg, #2F7BFF, #14B8A6)",
+    "--panel-border": "rgba(80, 180, 220, 0.35)",
+    "--panel-scheme": "dark",
+    "--chip": "rgba(255, 255, 255, 0.09)",
+    "--chip-text": "#6FD3E7",
+  },
+  day: {
+    "--bg": "#F4F9FE",
+    "--text": "#0C2D4D",
+    "--chord": "#0E7490",
+    "--accent": "#2F7BFF",
+    "--on-accent": "#06142C",
+    "--accent-text": "#0A6F64",
+    "--text-dim": "#55718E",
+    "--paper": "#FFFFFF",
+    "--surface-tabs": "#DCECF8",
+    "--bg-wash": "linear-gradient(180deg, #F4F9FE, #E9F5F4 80%, #EEF7FB)",
+    "--accent-fill": "linear-gradient(90deg, #2F7BFF, #14B8A6)",
+    "--panel-border": "rgba(30, 140, 190, 0.35)",
+    "--panel-scheme": "light",
+    "--chip": "#E3F2F1",
+    "--chip-text": "#0B7A6E",
+  },
+};
+
+/** Every token of the three accessibility themes at the base, db6d553 src/tokens.css (`git show db6d553:src/tokens.css`). */
+const BASE: Record<string, Record<string, string>> = {
+  "cb-rg": {"--bg":"#101418","--surface":"#242a31","--surface-2":"#2b323a","--surface-tabs":"#262c33","--accent":"#e1a01e","--accent-text":"#e1a01e","--on-accent":"#1a140c","--accent-wash":"rgba(225, 160, 30, 0.1)","--text":"#f3f4f6","--text-strong":"#fff","--text-dim":"#bcc3cc","--text-kicker":"#aeb6c0","--text-tab":"#eef0f3","--danger":"#ffb866","--danger-solid":"#f28c28","--border":"rgba(243, 244, 246, 0.16)","--control-border":"0","--row-rule":"rgba(243, 244, 246, 0.08)","--divider":"rgba(255, 255, 255, 0.12)","--hover":"rgba(255, 255, 255, 0.06)","--scrim":"rgba(0, 0, 0, 0.5)","--shadow":"rgba(0, 0, 0, 0.45)","--shadow-soft":"rgba(0, 0, 0, 0.35)","--video-bg":"#000","--print-ink":"#000","--paper":"#f8f4e9","--paper-2":"#fffdf8","--paper-bright":"#fff","--paper-accent":"#f6e7c4","--paper-rule":"#e4d9c6","--paper-border":"#e0d3bc","--paper-border-strong":"#c4b396","--ink":"#1c140f","--ink-soft":"#5c584c","--on-paper-dim":"#8a8172","--heading":"#876a27","--chord-played":"#1c140f","--chord-sure":"#9ecbff","--chord-sure-bg":"#15304a","--chord-check":"#ffb866","--chord-check-bg":"#4a2e0f","--chord-check-line":"dotted","--chord-unsure":"#ff8c7a","--chord-unsure-bg":"#4d1d14","--chord-unsure-line":"dashed","--chord-unsure-mark":"\"▲\"","--chord-set":"#111","--chord-set-fill":"#fff","--battery-ok":"#4ea3ff","--battery-low":"#f28c28","--battery-low-mark":"\"!\""},
+  "cb-by": {"--bg":"#15110f","--surface":"#2b2522","--surface-2":"#332c28","--surface-tabs":"#2d2724","--accent":"#f3e9d8","--accent-text":"#f3e9d8","--on-accent":"#1a140c","--accent-wash":"rgba(243, 233, 216, 0.1)","--text":"#f7f2e8","--text-strong":"#fff","--text-dim":"#c9c0b2","--text-kicker":"#cbbfa8","--text-tab":"#f3ecdf","--danger":"#ff8a8a","--danger-solid":"#e05252","--border":"rgba(247, 242, 232, 0.16)","--control-border":"0","--row-rule":"rgba(247, 242, 232, 0.08)","--divider":"rgba(255, 255, 255, 0.12)","--hover":"rgba(255, 255, 255, 0.06)","--scrim":"rgba(0, 0, 0, 0.5)","--shadow":"rgba(0, 0, 0, 0.45)","--shadow-soft":"rgba(0, 0, 0, 0.35)","--video-bg":"#000","--print-ink":"#000","--paper":"#f8f4e9","--paper-2":"#fffdf8","--paper-bright":"#fff","--paper-accent":"#f6e7c4","--paper-rule":"#e4d9c6","--paper-border":"#e0d3bc","--paper-border-strong":"#c4b396","--ink":"#1c140f","--ink-soft":"#5c584c","--on-paper-dim":"#8a8172","--heading":"#876a27","--chord-played":"#1c140f","--chord-sure":"#5fd3c7","--chord-sure-bg":"#0f3b37","--chord-check":"#ff7ad9","--chord-check-bg":"#4a1040","--chord-check-line":"dotted","--chord-unsure":"#ff6b6b","--chord-unsure-bg":"#4a1212","--chord-unsure-line":"dashed","--chord-unsure-mark":"\"▲\"","--chord-set":"#111","--chord-set-fill":"#fff","--battery-ok":"#5fd3c7","--battery-low":"#ff6b6b","--battery-low-mark":"\"!\""},
+  "contrast": {"--bg":"#000","--surface":"#000","--surface-2":"#000","--surface-tabs":"#000","--accent":"#ff0","--accent-text":"#ff0","--on-accent":"#000","--accent-wash":"rgba(255, 255, 0, 0.15)","--text":"#fff","--text-strong":"#fff","--text-dim":"#fff","--text-kicker":"#fff","--text-tab":"#fff","--danger":"#ff8080","--danger-solid":"#ff4040","--border":"#fff","--control-border":"2px solid #fff","--row-rule":"#fff","--divider":"#fff","--hover":"rgba(255, 255, 255, 0.2)","--scrim":"rgba(0, 0, 0, 0.8)","--shadow":"rgba(0, 0, 0, 0)","--shadow-soft":"rgba(0, 0, 0, 0)","--video-bg":"#000","--print-ink":"#000","--paper":"#f8f4e9","--paper-2":"#fff","--paper-bright":"#fff","--paper-accent":"#ff0","--paper-rule":"#000","--paper-border":"#000","--paper-border-strong":"#000","--ink":"#000","--ink-soft":"#000","--on-paper-dim":"#333","--heading":"#000","--chord-played":"#0000b0","--chord-sure":"#fff","--chord-sure-bg":"#000","--chord-check":"#ff0","--chord-check-bg":"#000","--chord-check-line":"dotted","--chord-unsure":"#fff","--chord-unsure-bg":"#000","--chord-unsure-line":"dashed","--chord-unsure-mark":"\"▲\"","--chord-set":"#000","--chord-set-fill":"#ff0","--battery-ok":"#ff0","--battery-low":"#ff4040","--battery-low-mark":"\"!\""},
+};
+
+/** PLAN 4.1: the new tokens in the kept themes are `none`, `light`, or today's colour of the role they stand for. */
+const keptNew = (theme: Theme): Record<string, string> => ({
+  "--bg-wash": "none",
+  "--accent-fill": "none",
+  "--chord": BASE[theme]["--heading"],
+  "--panel-border": BASE[theme]["--paper-border-strong"],
+  "--panel-scheme": "light",
+  "--chip": BASE[theme]["--surface-2"],
+  "--chip-text": BASE[theme]["--text"],
+  "--chord-mark": "transparent",
+});
+
+// ---------------------------------------------------------------- colour math (WCAG 2)
+
+const rgbOf = (value: string): [number, number, number, number] => {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value.trim());
+  if (hex) {
+    const h = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join("") : hex[1];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), 1];
+  }
+  const fn = /rgba?\(([^)]+)\)/i.exec(value);
+  if (!fn) throw new Error(`not a colour: ${value}`);
+  const p = fn[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
+};
+const over = (top: number[], under: number[]) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+const lin = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+const lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+const ratio = (a: number[], b: number[]) => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+/** 101 stops along a two-stop linear gradient, as the eye sees every pixel column of a filled control. */
+const stops = (gradient: string) => {
+  const [from, to] = [...gradient.matchAll(/#[0-9a-f]{6}/gi)].map((m) => rgbOf(m[0]));
+  if (!from || !to) return [];
+  return Array.from({ length: 101 }, (_, i) => [0, 1, 2].map((k) => from[k] + ((to[k] - from[k]) * i) / 100).concat(1));
+};
+
+// ---------------------------------------------------------------- R4, static part: index.html
+
+const html = readFileSync(join(root, "index.html"), "utf8");
+const metaColor = /<meta name="theme-color" content="([^"]+)"/.exec(html)?.[1];
+const mapText = /var themeColors = (\{[^}]*\});/.exec(html)?.[1];
+const firstPaint: Record<string, string> = mapText ? JSON.parse(mapText.replace(/([{,]\s*)([a-z]+)\s*:/g, '$1"$2":')) : {};
+
+// ---------------------------------------------------------------- the page
+
+const site = await openSite(root, "check-theme-river");
+try {
+  await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await site.send("Page.enable");
+  const settle = (ms = 100) => new Promise((done) => setTimeout(done, ms));
+  const until = async (expression: string, what: string) => {
+    for (const end = Date.now() + 15000; Date.now() < end; await settle(50)) if (await site.evaluate<boolean>(expression)) return;
+    throw new Error(`timed out waiting for ${what}`);
+  };
+  const songId = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")).songs[0].id;
+  await site.send("Page.navigate", { url: `${site.origin}/#/song/${songId}` });
+  await until(`document.readyState === "complete" && !!document.querySelector(".sheet")`, "the sheet to render");
+  // R7 measures a chord's width, which moves when a web font lands, so the probe waits for fonts first.
+  await until(`document.fonts.status === "loaded"`, "the fonts to load");
+  // A probe of the sheet's own classes, so `.bars` and a chord fill are there whatever the first song holds.
+  await site.evaluate(`(() => {
+    const probe = document.createElement("div");
+    probe.className = "chart";
+    probe.id = "river-probe";
+    probe.innerHTML = '<div class="pair"><div class="chords"><span class="chord-fill">Am7</span> <span class="chord-fill" id="river-half" style="--playhead: 0.5; --from: 0; --per: 1">Dsus4</span></div><div class="lyrics">la</div></div><div class="bars">| C | G |</div>';
+    document.querySelector(".sheet").append(probe);
+  })()`);
+
+  const allKeys = [...new Set([...Object.keys(BASE["cb-rg"]), ...NEW_TOKENS, ...Object.keys(RIVER.stage), ...Object.keys(RIVER.day)])];
+  type Mark = { width: number; height: number; color: string };
+  type Half = { fill: string; width: number; mark: Mark; idle: Mark };
+  type Read = { tokens: Record<string, string>; scheme: string; chords: string; bars: string; fill: string; sheet: string; app: string; half: Half };
+  const read = async (theme: Theme): Promise<Read> => {
+    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+    await settle();
+    return site.evaluate<Read>(`(() => {
+      const h = getComputedStyle(document.documentElement);
+      const probe = document.getElementById("river-probe");
+      const style = (selector) => getComputedStyle(probe.querySelector(selector));
+      return {
+        tokens: Object.fromEntries(${js(allKeys)}.map((key) => [key, h.getPropertyValue(key).trim()])),
+        scheme: getComputedStyle(probe).colorScheme,
+        chords: style(".chords").color,
+        bars: style(".bars").color,
+        fill: style(".chord-fill").backgroundImage,
+        sheet: getComputedStyle(document.querySelector(".sheet")).backgroundColor,
+        app: getComputedStyle(document.querySelector(".app")).backgroundColor,
+        half: (() => {
+          const half = document.getElementById("river-half");
+          const mark = (el) => {
+            const after = getComputedStyle(el, "::after");
+            const live = after.content !== "none" && after.position === "absolute";
+            return { width: live ? parseFloat(after.width) || 0 : 0, height: live ? parseFloat(after.height) || 0 : 0, color: after.backgroundColor };
+          };
+          return { fill: getComputedStyle(half).backgroundImage, width: half.getBoundingClientRect().width, mark: mark(half), idle: mark(probe.querySelector(".chord-fill")) };
+        })(),
+      };
+    })()`);
+  };
+  const order: Theme[] = ["stage", "day", "cb-rg", "cb-by", "contrast", "stage", "day"];
+  const seen: { theme: Theme; read: Read }[] = [];
+  for (const theme of order) seen.push({ theme, read: await read(theme) });
+  const first = (theme: Theme) => seen.find((s) => s.theme === theme)!.read;
+  const asRgb = (value: string) => {
+    const [r, g, b, a] = rgbOf(value);
+    return a === 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${a})`;
+  };
+
+  // R1
+  for (const theme of ["stage", "day"] as const) {
+    const got = first(theme).tokens;
+    const lead = ["--bg", "--text", "--chord", "--accent"];
+    const bad = Object.entries(RIVER[theme]).filter(([key, want]) => norm(got[key]) !== norm(want));
+    check(
+      bad.length === 0,
+      `R1 ${theme}: computed River tokens equal the spec (${lead.map((key) => `${key} ${got[key] || "unset"}`).join(", ")}; ${Object.keys(RIVER[theme]).length} compared${bad.length ? `; wrong: ${bad.map(([key, want]) => `${key} is ${js(got[key] ?? "")}, not ${want}`).join("; ")}` : ""})`,
+    );
+  }
+  check(/^linear-gradient\(/.test(norm(first("stage").tokens["--accent-fill"])) && norm(first("stage").tokens["--accent-fill"]) === norm(first("day").tokens["--accent-fill"]), `R1 the accent gradient is identical in stage and day (${first("stage").tokens["--accent-fill"] || "unset"})`);
+
+  // R2
+  for (const theme of KEPT) {
+    const got = first(theme).tokens;
+    const baseKeys = Object.keys(BASE[theme]);
+    const changed = baseKeys.filter((key) => norm(got[key]) !== norm(BASE[theme][key]));
+    check(
+      baseKeys.length === 51 && changed.length === 0,
+      `R2 ${theme}: all ${baseKeys.length} base tokens keep their db6d553 value${changed.length ? `; changed: ${changed.map((key) => `${key} ${js(got[key] ?? "")} was ${BASE[theme][key]}`).join("; ")}` : ""}`,
+    );
+    const want = keptNew(theme);
+    const wrong = NEW_TOKENS.filter((key) => norm(got[key]) !== norm(want[key]));
+    check(wrong.length === 0, `R2 ${theme}: the ${NEW_TOKENS.length} new tokens are solid, none or transparent (${NEW_TOKENS.map((key) => `${key} ${got[key] || "unset"}`).join(", ")}${wrong.length ? `; wanted ${wrong.map((key) => `${key} ${want[key]}`).join(", ")}` : ""})`);
+  }
+
+  // R3
+  const schemes = THEMES.map((theme) => `${theme} ${first(theme).scheme}`).join(", ");
+  check(
+    first("stage").scheme === "dark" && THEMES.slice(1).every((theme) => first(theme).scheme === "light"),
+    `R3 the chart's color-scheme is dark on the Stage panel and light on the other four (${schemes})`,
+  );
+  const chordsFollow = THEMES.map((theme) => {
+    const r = first(theme);
+    const want = asRgb(r.tokens["--chord"] || "#000");
+    return { theme, ok: r.chords === want && r.bars === want && r.fill.includes(want), line: `${theme} --chord ${want}: chords ${r.chords}, bars ${r.bars}, fill ${r.fill.includes(want) ? "has it" : r.fill}` };
+  });
+  check(chordsFollow.every((c) => c.ok), `R3 chord and bar lines, and a chord fill's unplayed part, take --chord in every theme (${chordsFollow.map((c) => c.line).join("; ")})`);
+  const panels = { stage: "rgba(255, 255, 255, 0.05)", day: "rgb(255, 255, 255)", "cb-rg": "rgb(248, 244, 233)", "cb-by": "rgb(248, 244, 233)", contrast: "rgb(248, 244, 233)" };
+  check(THEMES.every((theme) => first(theme).sheet === panels[theme]), `R3 the sheet panel is the dark Stage panel, Day white and today's paper elsewhere (${THEMES.map((theme) => `${theme} ${first(theme).sheet}`).join(", ")})`);
+
+  // R4
+  const bgs = Object.fromEntries(THEMES.map((theme) => [theme, first(theme).tokens["--bg"]]));
+  check(
+    THEMES.every((theme) => norm(firstPaint[theme]) === norm(bgs[theme])) && norm(metaColor) === norm(bgs.stage),
+    `R4 index.html theme-color equals --bg in all five themes (meta ${metaColor}; map ${js(firstPaint)}; --bg ${js(bgs)})`,
+  );
+  check(THEMES.every((theme) => first(theme).app === asRgb(bgs[theme] || "#fff")), `R4 the app shell paints --bg as a solid colour (${THEMES.map((theme) => `${theme} ${first(theme).app}`).join(", ")})`);
+
+  // R5
+  const again = seen.slice(5);
+  const drift = again.filter((s) => js(s.read) !== js(first(s.theme)));
+  check(drift.length === 0 && again.length === 2, `R5 switching through all five themes and back gives stage and day the same values (${drift.length ? `drifted: ${drift.map((s) => s.theme).join(", ")}` : "stage and day identical on return"})`);
+
+  // R6
+  const floors: string[] = [];
+  let floorsOk = true;
+  for (const theme of ["stage", "day"] as const) {
+    const t = first(theme).tokens;
+    const ground = rgbOf(t["--bg"] || "#fff");
+    const panel = over(rgbOf(t["--paper"] || "#fff"), ground);
+    const label = rgbOf(t["--on-accent"] || "#fff");
+    const gradient = stops(t["--accent-fill"] || "");
+    const labelWorst = gradient.length ? Math.min(...gradient.map((stop) => ratio(label, stop))) : 0;
+    const solid = ratio(label, rgbOf(t["--accent"] || "#fff"));
+    const accentText = ratio(rgbOf(t["--accent-text"] || "#fff"), ground);
+    const chord = ratio(rgbOf(t["--chord"] || "#fff"), panel);
+    const dim = Math.min(ratio(rgbOf(t["--text-dim"] || "#fff"), ground), ratio(rgbOf(t["--text-dim"] || "#fff"), over(rgbOf(t["--surface"] || "#fff"), ground)));
+    const ok = [labelWorst, solid, accentText, chord, dim].every((r) => r >= 4.5) && Math.abs(labelWorst - solid) < 0.01;
+    floorsOk &&= ok;
+    floors.push(`${theme}: navy label worst stop ${labelWorst.toFixed(2)} (solid --accent ${solid.toFixed(2)}), accent text ${accentText.toFixed(2)}, chord on panel ${chord.toFixed(2)}, dim text ${dim.toFixed(2)}`);
+  }
+  check(floorsOk, `R6 the navy label reaches 4.5:1 on every stop of the accent gradient, and the solid --accent is that floor; accent text, chords and dim text reach 4.5:1 (${floors.join("; ")})`);
+
+  // R7
+  for (const theme of ["stage", "day"] as const) {
+    const r = first(theme);
+    const panel = over(rgbOf(r.sheet), rgbOf(r.app));
+    const [played, unplayed] = [...r.half.fill.matchAll(/rgba?\([^)]+\)/g)].map((m) => over(rgbOf(m[0]), panel));
+    const read = (c: number[] | undefined) => (c ? ratio(c, panel) : 0);
+    const gap = played && unplayed ? ratio(played, unplayed) : 0;
+    const markColor = over(rgbOf(r.half.mark.color), panel);
+    const markRatio = ratio(markColor, panel);
+    const halfWay = Math.abs(r.half.mark.width - r.half.width / 2) <= 1;
+    const markShows = markRatio >= 3 && r.half.mark.height >= 2 && halfWay && r.half.idle.width === 0;
+    const readable = read(played) >= 4.5 && read(unplayed) >= 4.5;
+    check(
+      readable && (gap >= 3 || markShows),
+      `R7 ${theme}: a half-played chord tells played from unplayed at 3:1 or more, with both parts readable at 4.5:1 on the panel (played ${read(played).toFixed(2)}, unplayed ${read(unplayed).toFixed(2)} on the panel; played vs unplayed ${gap.toFixed(2)}; mark under the played part ${r.half.mark.width.toFixed(1)} of ${r.half.width.toFixed(1)} px, ${r.half.mark.height} px tall, ${markRatio.toFixed(2)} on the panel, before play ${r.half.idle.width} px)`,
+    );
+  }
+
+  // R8 (Deep verify, check:ux-chords-only at 0544927): the mark sits inside the played part, so where it shows it is
+  // the played colour. In the unplayed colour it read as unplayed ink under every played glyph.
+  for (const theme of THEMES) {
+    const r = first(theme);
+    const [played, unplayed] = [...r.half.fill.matchAll(/rgba?\([^)]+\)/g)].map((m) => asRgb(m[0]));
+    const shows = rgbOf(r.half.mark.color)[3] > 0 && r.half.mark.width > 0;
+    const mark = asRgb(r.half.mark.color);
+    check(
+      !shows || (mark === played && mark !== unplayed),
+      `R8 ${theme}: the mark under a played part is the played colour, never the unplayed one (mark ${shows ? mark : "not shown"}, played ${played}, unplayed ${unplayed})`,
+    );
+  }
+} finally {
+  await site.close();
+}
+
+if (failures) {
+  console.error(`${failures} River theme check(s) failed`);
+  process.exit(1);
+}
+console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold");

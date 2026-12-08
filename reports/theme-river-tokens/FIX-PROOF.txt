@@ -1,0 +1,129 @@
+FIX-PROOF, theme-river-tokens (A3), 2026-12-07
+
+What could go wrong, and what makes each one impossible in this branch.
+
+1. A colour check that passes for the wrong reason (lesson: weakened-check; PLAN 7.1 risk 3).
+   At base, check:theme-river's first draft had one case that passed with nothing there:
+   "the accent gradient is identical in stage and day" read --accent-fill as unset in both
+   themes, and "" equals "". Log river-tokens-base (21:18:52), line "ok R1 ... (unset)".
+   Made impossible: the case now also needs the stage value to start with linear-gradient(,
+   so an unset or `none` token is red. Every other case at base is red for the right
+   reason: 9 FAIL lines in log 20261207-211852-185960-river-tokens-base.log.
+
+2. A token-equality check that is red on an unchanged token, so the next cook "fixes" it by
+   comparing fewer tokens. Chrome keeps a custom property's text but drops a leading zero
+   (0.1 reads .1). The first base run showed R2 red on cb-rg, cb-by and contrast for
+   --accent-wash, --border, --row-rule and the other rgba tokens (log 211803-185920).
+   Made impossible: norm() drops the leading zero on both sides and still compares all
+   tokens; R2 also requires exactly 51 base tokens per kept theme, so a shorter BASE list
+   cannot pass. Proof the pinned list is the base: base-equals-git.log (exit 0): for each of
+   cb-rg, cb-by, contrast, `git show db6d553:src/tokens.css` gives 51 tokens identical to
+   the check's BASE, no base line is missing at HEAD, and exactly the 7 new lines are added.
+
+3. The accessibility themes re-coloured by accident (card 4). Made impossible by R2 above,
+   which reads computed values in Chrome, so a later rule that overrides a token in those
+   themes is caught too, not only an edit to tokens.css.
+
+4. A stale pin that stays green after the colour moves (PLAN risk 3).
+   check-ux-gig-view.ts:390 `notEqual(day, STAGE_BG)` would stay green with the old brown
+   for any day colour. STAGE_BG is now the River stage --bg rgb(8, 26, 56), so the assert
+   again means "day is not stage". check-song-paste.ts:2464 counted gold pixels that no
+   longer exist; it now counts #2F7BFF pixels with the same 30/30/40 tolerance, and R21s
+   is green (song-paste logs), so the ring is really found in the new colour.
+
+5. The replaced asserts are looser than before (card 2, "at least as tight").
+   - ux-theme-tokens 166-169: the old assert pinned one relation (4 themes' sheet equal to
+     stage's). The new one pins five exact values, stage included, and keeps "every
+     other theme's .app differs from stage's".
+   - p4-pins 755-766: a script refused to write the rows unless the 12 keys, the property
+     list of each row, and every non-colour field (radius, opacity, off, readout radius,
+     group radius) were identical to the old rows. Only colour strings changed, and each
+     one equals the token it comes from (surface #142542 = rgb(20, 37, 66), accent
+     #2F7BFF = rgb(47, 123, 255), navy #06142C = rgb(6, 20, 44), corner = surface at 0.72).
+   - ux-gig-view:70 and song-paste:2464: same shape, same tolerance, new colour.
+
+Self-fix pass 1 (2026-12-07, C:\Users\guard\cooks\reports\theme-river-tokens\VERIFY.md)
+
+6. A playing chord whose played part can't be told from its unplayed part (VERIFY P2-1).
+   Every colour check paired one ink with the ground, so none of them could see two inks
+   that are each readable but too close to each other (Stage 1.57:1, Day 2.62:1).
+   Made impossible: check:theme-river R7 renders a half-played chord in Stage and Day and
+   needs played vs unplayed at 3:1 or more, with both parts at 4.5:1 on the panel. A theme
+   whose glyph colours cannot meet both must show a mark under the played part: 3:1 on the
+   panel, as wide as the played part to 1 px, at least 2 px tall, and 0 px before the chord
+   starts. So a fix cannot buy the gap with unreadable text, and a static underline does
+   not count as a state. Red at 9dec77d (log 225103-188277-r7-red2). Green at b9c7126
+   (logs 225223-188358-r7-green and 225407-188564-fix1-theme-river). Two mutants are red:
+   the mark gone plus the old Day navy (r7-mut-tokens), and a full-width mark
+   (r7-mut-width). R2 pins the new token as `transparent` in cb-rg, cb-by and contrast, so
+   the line cannot spread into the accessibility themes unnoticed.
+   R7 reads a chord's width, which moves when the web font lands. Its first run made R5
+   (switching stability) drift on Stage. The probe now waits for document.fonts, and R5
+   still compares the whole read, R7's fields included. R5 was not loosened.
+
+7. An evidence row that reads as passed when only a proxy ran (VERIFY P2-2).
+   Made impossible in this report: a row whose pass condition names CI now says UNPROVEN
+   ON CI in its Result column, and the local run is a separate row with its own log.
+   Repro of the old state: `git show 9dec77d:reports/theme-river-tokens/REPORT.md | grep
+   "Contrast 4.5:1"` prints a row whose Result starts "exit=0".
+
+Corrective retry, attempt 2 (2026-12-07, babysitter t730u: Deep verify red at 0544927)
+
+8. The Stage played-part mark drawn in the unplayed colour (check:ux-chords-only).
+   Self-fix 1 painted the 2 px `.chord-fill::after` line in `--chord-mark` #6FD3E7, which is
+   Stage's unplayed `--chord`. Under a played glyph the line read as unplayed ink, so the
+   screenshot fill reader counted played columns as unplayed: "A fills from its left edge"
+   and "the fill follows ... auto-scroll" failed (log 233737-189543-chords-only-head, exit=1).
+   R7 could not see it: it asked only that the mark is 3:1 on the panel.
+   Made impossible: check:theme-river R8, in all five themes, requires a showing mark to equal
+   the played colour of the same half-played chord and to differ from the unplayed colour.
+   Red at 0544927 code (log 234240-189665-theme-river-R8-red, exit=1: stage mark
+   rgb(111, 211, 231) = unplayed). Fix: Stage `--chord-mark` #EAF6FF (13.87:1 on the panel).
+   Green: theme-river (234312-189733, exit=0), ux-chords-only (234326-189763, exit=0).
+
+9. Not fixed here, needs Terry (outside owned files and outside card 2's pin list):
+   - check:ux-metronome-sheet "the speaker icon reads against what is behind it" (contrast
+     1.10, log 233805-189575, exit=1). Its backdrop walker returns the first ancestor whose
+     background is not fully transparent and reads only its RGB. In Stage that is `.sheet`,
+     rgba(255, 255, 255, 0.05) (PLAN 4.1, card 2, R3 and the ux-theme-tokens pin), read as
+     white. The icon is `--ink` #EAF6FF on a real backdrop of about #142542, 14:1. No product
+     change inside the owned files passes it except an opaque Stage panel, which PLAN 4.1
+     and card 2 rule out.
+   - check:edit-cleanup N2 "colors pinned" (log 233941-189606, exit=1): literal stage and
+     day header colours (e.g. "Original" rgb(243, 236, 223) is now rgb(234, 246, 255),
+     the River --text). The feature has to move them; card 2 says "replace only these" and
+     does not list this pin.
+   - check:edit-cleanup R3 (App.tsx longest line 373 > 372) is Windows CRLF only: the
+     committed blob's longest line is 372, and App.tsx is not changed on this branch.
+
+Self-fix pass 2 (2026-12-08, judge self-check in VERIFY.md: two P1s, one P2)
+
+10. An evidence row left UNPROVEN after the proof existed (VERIFY P2).
+   CI ran check:ux-theme-sweep at 0544927 in Deep verify run 47985567479 (shard 4 line
+   "check:ux-theme-sweep 0 148s 1"), and four REPORT places still said UNPROVEN ON CI.
+   Item 7 made a missing proof visible, but nothing made a later proof replace the label.
+   Made impossible in this report: a CI row names its run id or says why no run exists, and
+   each fix pass first runs `gh run list --branch cook/theme-river-tokens` and updates every
+   row that still says UNPROVEN. Repro of the old state: `git show 27407f2:reports/
+   theme-river-tokens/REPORT.md | grep -c "UNPROVEN ON CI"` prints 3.
+
+11. The two P1s (check:ux-metronome-sheet, check:edit-cleanup N2) are still red at HEAD.
+   Both reproduce at HEAD 27407f2 (exit=1, logs fix2-red-metronome-sheet and
+   fix2-red-edit-cleanup). The fix for each is in a check this brief does not own:
+   - metronome-sheet: patch-ux-metronome-sheet-backdrop.patch blends translucent layers
+     down to the first opaque one. Patched at HEAD: exit=0. Patched with Stage --paper at
+     90% white: exit=1, contrast 1.12, so the 3:1 floor still bites and the alpha is read.
+     The result is identical to today on opaque chains.
+   - edit-cleanup N2: repin-edit-cleanup-n2.mjs moves only colors.*.stage and .day, and
+     exits 1 if any contrast entry, structure, step or digest moved. Re-pinned at HEAD:
+     N2 ok, and only R3 is red (Windows CRLF; the blob is 372 and App.tsx equals base).
+     The output file's sha256 from the HEAD blob is f48cd626...a601.
+   Neither change is committed into scripts/ (the weakened-check lesson and card 2's
+   "replace only these"). Terry applies them with the commands in REPORT "Self-fix pass 2".
+
+12. Escalated retry s2 (2026-12-08): no fix made, both blockers unchanged (see items 10 and 11).
+   No new authority in river-inputs (card 2 still lists four pins). The base moved to 44e7720,
+   but its one commit touching either check (f86f18f) leaves backdrop() as it was. N2 cannot
+   go green from product code, because it pins the colours this brief must move. Both
+   reproduce at 7987fd6 (exit=1, logs s2-red-metronome-sheet and s2-red-edit-cleanup).
+   `git diff 7987fd6 HEAD --stat -- src/ scripts/` is empty.

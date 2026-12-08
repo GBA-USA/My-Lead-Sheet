@@ -163,9 +163,11 @@ try {
     await setTheme(theme);
     others[theme] = await shellAndPaper();
   }
+  // The chart panel per theme (Terry card 2, PLAN 4.2): the dark Stage panel, Day white, today's paper in the other three.
+  const PANEL: Record<Theme, string> = { stage: "rgba(255, 255, 255, 0.05)", day: "rgb(255, 255, 255)", "cb-rg": "rgb(248, 244, 233)", "cb-by": "rgb(248, 244, 233)", contrast: "rgb(248, 244, 233)" };
   check(
-    THEMES.slice(1).every((theme) => others[theme].app !== stage.app && others[theme].sheet === stage.sheet),
-    `each of the four themes changes the shell background and leaves the chart paper (stage app=${stage.app} sheet=${stage.sheet}; ${THEMES.slice(1).map((theme) => `${theme} app=${others[theme].app} sheet=${others[theme].sheet}`).join("; ")})`,
+    stage.sheet === PANEL.stage && THEMES.slice(1).every((theme) => others[theme].app !== stage.app && others[theme].sheet === PANEL[theme]),
+    `each of the four themes changes the shell background, and the chart panel is each theme's own (stage app=${stage.app} sheet=${stage.sheet}; ${THEMES.slice(1).map((theme) => `${theme} app=${others[theme].app} sheet=${others[theme].sheet}`).join("; ")}; want ${JSON.stringify(PANEL)})`,
   );
 
   const appTokens = () =>

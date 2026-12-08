@@ -193,3 +193,17 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207
 | Contrast 4.5:1, local proxy at b9c7126 (every .chord-fill gradient colour) | `npm run check:ux-theme-sweep` | exit=0, 20155 pairs measured, all cases ok. CI still UNPROVEN (row above) | 20261207-230144-188956-fix1-ux-theme-sweep.log |
 | Neighbour: song paste | `npm run check:song-paste`, then one rerun (CLAUDE.md rule 5) | run 1 exit=1, only perf case P (431 vs 316 ms, gap 115, the base flake in the perf table); rerun exit=0, all passed | 20261207-230554-189079-fix1-song-paste.log, 230907-189222-fix1-song-paste-rerun.log |
 | Neighbour: scroll sync | `npm run check:scroll-sync` | exit=0, all checks passed | 20261207-230841-189181-fix1-scroll-sync.log |
+| Corrective retry rows below: logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207-233708\tool-logs\` | | | |
+| Deep verify reproduced at 0544927: chords-only | `npm run check:ux-chords-only` | exit=1, 2 FAIL: "A fills from its left edge" (A:0.64, not left to right), "the fill follows ..." (scroll 126 px, outside 28 to 119) | 20261207-233737-189543-chords-only-head.log |
+| Deep verify reproduced at 0544927: metronome-sheet | `npm run check:ux-metronome-sheet` | exit=1, 1 FAIL: stage speaker icon contrast 1.10 | 20261207-233805-189575-metronome-sheet-head.log |
+| Deep verify reproduced at 0544927: edit-cleanup | `npm run check:edit-cleanup` | exit=1, N2 (stage "Original" rgb(234, 246, 255), was rgb(243, 236, 223)) and R3 (Windows CRLF: 373 on disk, 372 in the blob) | 20261207-233941-189606-edit-cleanup-head.log |
+| R8 red before the fix | `npm run check:theme-river` at e1365c2 (R8 added, product unchanged) | exit=1, 1 FAIL: R8 stage mark rgb(111, 211, 231) = unplayed | 20261207-234240-189665-theme-river-R8-red.log |
+| R8 green after the fix | `npm run check:theme-river` at 4b1c6cc | exit=0, all R1-R8 ok | 20261207-234312-189733-theme-river-green.log |
+| chords-only fixed | `npm run check:ux-chords-only` at 4b1c6cc, and again at 0e19b30 | exit=0 both, all 5 cases ok | 20261207-234326-189763-chords-only-fix.log, 20261208-000026-190287-head-chords-only.log |
+| Build | `npm run build` at 4b1c6cc, and again at 0e19b30 | exit=0 both | 20261207-234259-189703-build-fix.log, 20261208-000005-190259-head-build.log |
+| Per-theme sheet pin | `npm run check:ux-theme-tokens` at 0e19b30 code | exit=0 | 20261207-234628-189802-named-ux-theme-tokens.log |
+| Contrast 4.5:1, local proxy | `npm run check:ux-theme-sweep` at 0e19b30 code | exit=0, 20155 measured, all cases ok. Still UNPROVEN ON CI (row above) | 20261207-234642-189834-named-ux-theme-sweep.log |
+| Pins moved: p4, gig view, song paste | `npm run check:p4-pins`, `check:ux-gig-view`, `check:song-paste` at 0e19b30 code | exit=0 each, first run | 20261207-235013-189912-named-p4-pins.log, 235441-190046-named-ux-gig-view.log, 235634-190117-named-song-paste.log |
+| Chords over syllables (top rule 1) | `npm run check:chords` at 0e19b30 code | exit=0 | 20261207-235915-190208-named-chords.log |
+| Not fixed, needs Terry: metronome-sheet | `npm run check:ux-metronome-sheet` at 0e19b30 | exit=1, same 1 FAIL (stage icon 1.10, from the alpha-blind backdrop helper; about 14:1 on screen) | 20261208-000323-190316-head-metronome-sheet.log |
+| Not fixed, needs Terry: edit-cleanup N2 | `npm run check:edit-cleanup` at 0e19b30 | exit=1, N2 (stage and day colour literals, not in card 2) and R3 (Windows CRLF only) | 20261208-000506-190346-head-edit-cleanup.log |

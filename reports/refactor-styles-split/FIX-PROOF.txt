@@ -1,0 +1,21 @@
+FIX-PROOF, refactor-styles-split (A2), 2026-12-07
+
+What could go wrong: a slice boundary that is at brace depth 0 but in the middle of a rule.
+The brief's seam song-controls 463-978 / lists 979-1059 is such a cut. src/styles.css line 978 is
+`.song-list,` and line 979 is `.setlists {`, one rule over two lines. Brace depth there is 0, so a
+depth-only check passes it.
+
+Proof that the literal cut is wrong (esbuild, minified, run in temp, log seam-978 in tool-logs):
+  committed cut 463-977/978-1059: same bytes as base
+  brief's literal cut 463-978/979-1059: DIFFERENT from base (27784 vs 27782 chars)
+    base "...break-word}.song-list,.setlists{list-style:none;margin:0;padding:4px 0 c..."
+    cut  "...break-word}.song-list,{}.setlists{list-style:none;margin:0;padding:4px 0..."
+  `.song-list` would lose list-style:none, margin:0 and its bottom safe-area padding.
+
+What makes it impossible here:
+1. The cut moved up one line: song-controls 463-977, lists 978-1059. The rule stays whole in lists.css,
+   where the scan put `.setlists` (REPORT-refactor-scan-20261207.md T1: "lists 979-1059 (setlists, .song-row)").
+2. Each slice was checked to open and close at depth 0, outside a comment or string, AND to end on `}`
+   (a complete rule). Log: slice-depth, 7 of 7 ok. The `}` test is the one that fails a mid-selector cut.
+3. The built CSS hash at head equals base (css-hash.log). A mid-rule cut changes it, as the esbuild run shows.
+4. A1's helper text for the hub equals `git show origin/mls-int-20261113:src/styles.css` byte for byte (hub-text.log).

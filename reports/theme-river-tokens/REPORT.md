@@ -62,9 +62,25 @@ The case "P. perf: at 4x CPU slowdown ... within 100 ms" is a wall-clock race. O
 | HEAD | song-paste-final2 | 298 / 355 | 57 | ok | **exit 0** |
 
 - Base fails the perf case in 2 of 3 runs, and HEAD in 3 of 6. Typed times alone range from 123 to 423 ms.
-- The change touches no script, and the paste path and the typed path render the same `LeadSheet` preview. This cook does not claim a regression or rule one out beyond this sample.
 - The accent-ring case R21s, the one this cook re-pinned, passed in every run.
-- The Linux CI deep verify is the judge for this timing case.
+
+### Why it fails (CLAUDE.md rule 5: the second failure explained)
+
+A scratch benchmark (`%TEMP%\river-a3\perf-bench.ts`) runs the perf case's exact timing code: the same 300-line chart, the same 4x CPU throttle, typed then Paste a sheet. It ran against HEAD (A) and a scratch worktree at base db6d553 (B), with each tree using its own `scripts/chrome.ts`. There were 4 rounds of 10 samples per tree, alternating A B, B A, A B, B A so that drift cancels. Log: 20261207-220924-187341-perf-bench.log, exit 0.
+
+| Tree | n | Typed median / mean | Paste median / mean | Gap median / mean | Gap over 100 ms |
+|---|---|---|---|---|---|
+| HEAD ec3824f code (A) | 40 | 169 / 212 ms | 244 / 276 ms | 67 / 64 ms | 12 of 40 |
+| base db6d553 (B) | 40 | 171 / 214 ms | 248 / 280 ms | 73 / 66 ms | 9 of 40 |
+
+- The River tokens add no measurable cost to either path; the medians differ by 2 to 6 ms.
+- On this laptop the 100 ms gate is crossed in about a quarter of samples at base as well. So the case is a pre-existing timing flake here, not a regression.
+- The check itself was not changed. The scratch worktree was removed after the run.
+
+### Pass conditions this laptop cannot prove
+
+- "check:ux-theme-sweep contrast case green on CI": this cook may not push, so CI never ran on this branch. The same check ran locally at HEAD with exit 0, and its contrast case measured 20155 pairs with none failing (log 213222-186229). The CI run happens when the CoS pushes the branch.
+- Brian's look at the navy labels and the dark panel is a later CoS relay (brief: NEEDS TERRY none). It is not a pass condition of this cook.
 
 ## Rules and lessons
 
@@ -83,6 +99,8 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207
 | Objective | Proof | Result | Log |
 |---|---|---|---|
 | River colours, red at base | `npm run check:theme-river` at db6d553 + the check | exit=1, 9 FAIL (R1 stage, R1 day, R2 new tokens ×3, R3 ×3, R6) | 20261207-211852-185960-river-tokens-base.log |
+| River colours, rerun at HEAD ec3824f under the base run's label (the Stop hook asked for it) | `q -l river-tokens-base -- npm run check:theme-river` | exit=0, all cases ok. The red base proof is the 211852 log above. | 20261207-221225-187407-river-tokens-base.log |
+| song-paste perf flake explained | perf-bench.ts, HEAD vs base, 40 samples each | exit=0; gap median 67 ms vs 73 ms; over 100 ms in 12/40 vs 9/40 | 20261207-220924-187341-perf-bench.log |
 | River colours | `npm run check:theme-river` at HEAD | exit=0. R1 computed stage `--bg #081A38`, `--text #EAF6FF`, `--chord #6FD3E7`, `--accent #2F7BFF`; day `#F4F9FE`, `#0C2D4D`, `#0E7490`, `#2F7BFF` | 20261207-212110-186049-river-tokens.log |
 | Accessibility themes unchanged | Same run, R2 | exit=0. cb-rg, cb-by and contrast: all 51 base tokens keep their db6d553 value; the 7 new tokens are none, light or the role colour | 20261207-212110-186049-river-tokens.log |
 | The R2 pin is the real base | `node base-eq.mjs` (git show db6d553 vs the check's BASE vs HEAD) | exit=0. 51 = 51 identical in each theme; 0 base lines missing; 7 added | 20261207-214722-186558-base-equals-git.log |

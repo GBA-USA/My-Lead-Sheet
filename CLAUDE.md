@@ -24,8 +24,9 @@ Do not add that plan to the repo. Where this file and that plan disagree, say so
   means the timeout stopped it. The longest honest check seen is 652s.
 - A new feature ships with a check that fails before and passes after. Checks print `ok  ` / `FAIL` lines and
   exit 1 on any FAIL (see `scripts/check-one-copy.ts` for the smallest one).
-- Deep cooks run under a Stop hook that re-runs `npm run verify` before you may finish. Fix the code; never edit
-  `.claude/` or the checks to get past it.
+- Deep cooks on the Linux box run under a Stop hook that re-runs `npm run verify` before you may finish. Fix the code; never edit
+  `.claude/` or the checks to get past it. Laptop cooks (Windows) have no such hook: run only the new cases and the briefed checks.
+  Do not run the full `npm run verify` there (110+ min, red on Windows: no `flock`, CRLF); CI Deep verify on Linux is the gate.
 
 ## Top rules
 

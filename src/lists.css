@@ -23,7 +23,7 @@
   text-decoration: none;
   color: inherit;
   background: var(--surface);
-  border: 0;
+  border: var(--control-border);
   border-radius: 18px;
 }
 

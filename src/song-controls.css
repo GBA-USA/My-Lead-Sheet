@@ -9,7 +9,10 @@
 .song-chrome-bar {
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-wash);
+  background-size: 100% 100vh;
+  background-size: 100% 100dvh;
 }
 
 .song-chrome.is-off,

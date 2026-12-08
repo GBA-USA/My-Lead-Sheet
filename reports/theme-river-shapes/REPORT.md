@@ -1,11 +1,24 @@
 ## HANDOFF
-GOAL: River gradient surfaces, panels and tiles in stage and day; accessibility themes take the shapes and keep today's colours. Self-fix pass 1: close the self-check's three P2s (contrast tiles with no edge, a seam under the song chrome bar, layout measured only at phone widths).
-DECIDED: Terry card t1381s6568 (Dec 7 4:33 PM ET), Fable defaults. Card 1: navy #06142C labels on every gradient. Card 4: accessibility themes keep colours. Steppers stay 48 px. This pass: contrast tiles take the theme's existing `--control-border` edge; the chrome bar carries the page's own wash sized to the app, and stays opaque.
-REJECTED: 34 px steppers; white labels; gradients on other accent fills; gradients in cb-rg, cb-by, contrast; a `.step` shadow. This pass: a transparent chrome bar (it overlays the sheet when unfolded); `background-attachment: fixed` (iOS Safari ignores it, so the seam would come back on iPhone); Day tile and panel shadows (P3, outside the brief's "song tiles" and "24 px panel edge").
+GOAL: River gradient surfaces, panels and tiles in stage and day; accessibility themes take the shapes and keep today's colours.
+DECIDED: Terry card t1381s6568 (Dec 7 4:33 PM ET), Fable defaults. Opus high. A4, lane A (CaptainAwesome), after A3 merges; beside B4. Card 1: navy #06142C labels on every gradient. Card 4: accessibility themes keep colours. Steppers stay 48 px.
+REJECTED: 34 px steppers; white labels; gradients on other accent fills; gradients in cb-rg, cb-by, contrast; a `.step` shadow.
 DONE MEANS: every evidence row passes; REPORT starts with this HANDOFF, ends with the EVIDENCE table.
-SOURCE: river-inputs\PLAN.md section 3 (A4), 4.2-4.3; self-check VERIFY.md (worktree root, the judge's file, left as the runner wrote it).
+SOURCE: river-inputs\PLAN.md section 3 (A4), 4.2-4.3.
 NEEDS TERRY: none
 Context budget: 200K
+
+Corrective retry 2 (t730u), 2026-12-08: CI Deep verify at 6a1d09b failed only check:lyric-edit L1 ("a 30 px vertical swipe did not scroll the sheet (0 -> 0)"). It reproduces at the same rate on the base, without this branch's CSS, so it is a check timing flake on a loaded box, not this branch. No product code changed. Nothing is waiting on Terry for this branch, but see "Retry 2" below for a proposed follow-up in check:lyric-edit (a file this brief does not own).
+
+# Retry 2: check:lyric-edit on CI (2026-12-08)
+
+Full account in FIX-PROOF.txt item 4. In short:
+- CI run 48045286087, shard 4: lyric-edit was the one failing check. Its only red line was L1's swipe line, and the other 24 cases were ok.
+- Probe `l1-swipe-probe.ts` (this folder) runs L1's exact swipe 30 times. Tallies are in `l1-swipe-tally.txt`. At CPU throttle 6: head 10/30 zero, base 7c0fd54 10/30 zero. Unthrottled: head 0/30, base 1/30. Same hit element and maxScroll (803) on both trees.
+- The real check at head, locally: exit 0 twice, L1 ok.
+- Not fixed, by design of the retry brief. The only levers are re-timing or re-sizing L1's swipe (a check this brief does not own, and the weakened-check rule forbids it) or changing sheet scrolling (out of A4's scope). The brief says to stop and say why, so I did.
+- The pstack poteto-mode skill could not be loaded: the Skill tool refuses it as user-invoke only. This pass followed the brief directly.
+- Tree: VERIFY.md (the judge's round-2 verdict, as the runner wrote it, unedited) is committed in its own commit so the tree is clean. Its three P2s are outside this retry's "fix ONLY" scope and are not addressed.
+- The scratch base worktree under %TEMP% was removed. node_modules was linked by junction and unlinked first. No path-jail block.
 
 # REPORT theme-river-shapes (A4), self-fix pass 1, 2026-12-08
 
@@ -72,4 +85,6 @@ gradient is still a stray. R14 shows the pixels are the page's.
 | contrast tiles have an edge | check:theme-river R12, My Songs and Setlists, six widths -> tool-logs\...river-before.log (red), ...river-after.log (green) | PASS after, exit 0. Before: exit 1, 12 FAIL |
 | no seam over the wash | check:theme-river R14, screenshot column vs bare backdrop, 2 pages x 5 themes x 6 widths -> same logs, plus ...river-mut-size.log | PASS after, 60 ok. Before: 12 FAIL. Mutation: 12 FAIL |
 | layout at tablet and desktop | R9 to R12 and R14 at 360, 390, 768, 1024, 1280, 1440 -> ...river-after.log | PASS, 151 width-looped lines ok |
-| neighbouring checks | verify subset: check:setlist-builder (lesson), list-rows, chords, one-copy, portable, ux-layout-fix, ux-collapse-everywhere, song-text-size, gig-corners, search, song-search, routes, view-pill, version-pill, ux-shell-settings, theme-river -> tool-logs61208-043119-195529-verify-subset.log | PASS locally, exit 0 each, first attempt. CI not run (no push). |
+| neighbouring checks | verify subset: check:setlist-builder (lesson), list-rows, chords, one-copy, portable, ux-layout-fix, ux-collapse-everywhere, song-text-size, gig-corners, search, song-search, routes, view-pill, version-pill, ux-shell-settings, theme-river -> tool-logs\20261208-043119-195529-verify-subset.log | PASS locally, exit 0 each, first attempt. CI not run (no push). |
+| retry 2: CI check:lyric-edit L1 | probe l1-swipe-probe.ts, 30 trials per run, head vs base -> l1-swipe-tally.txt; run folder My-Lead-Sheet_theme-river-shapes_20261208-061540\tool-logs\...l1n-{head,base}-r{1,6}.log | Not caused by this branch: throttled, 10/30 zero on head and 10/30 on base. Not fixed (outside the owned files, and the fix would re-time a check). |
+| retry 2: rerun, same run folder | build exit=0; check:lyric-edit exit=0 (L1 ok); check:theme-river exit=0; check:ux-theme-sweep exit=0; check:p4-pins exit=0; check:list-rows exit=0; check:chords exit=0; check:setlist-builder exit=0 -> 20261208-0625..0637 r2-*.log | PASS locally, first attempt each. `npm run lint`: no such script (exit 1, "Missing script"), so there is no lint gate. |

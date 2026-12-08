@@ -52,6 +52,40 @@ Order: a33c6cc adds the cases (product code unchanged), 42da023 fixes the CSS.
    After: R9 12 ok, R10 1 ok (all six widths), R11 18 ok, R12 60 ok, R14 60 ok (river-after.log).
    Why it cannot come back: VIEWPORTS is one constant every layout case reads.
 
+4. Corrective retry 2 (babysitter t730u): GitHub Deep verify run 48045286087 at 6a1d09b, shard 4,
+   check:lyric-edit exit 1, one line: "FAIL L1 opens where tapped: a 30 px vertical swipe did not
+   scroll the sheet (0 -> 0)". Every other lyric-edit case was ok in that run.
+   Reproduction: reports/theme-river-shapes/l1-swipe-probe.ts copies L1's setup (the same seeded
+   song #/song/901, 360x740, DPR 2, touch emulation) and L1's exact swipe (x=180, y=500 -> 470,
+   six 16 ms moves, 180 ms settle), then reads #sheet-scroll.scrollTop. 30 trials per run.
+   Logs are in this run's tool-logs folder,
+   C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-shapes_20261208-061540\tool-logs:
+     head 6a1d09b, CPU rate 1: 30 x 5 px                     (...062146-197806-l1n-head-r1.log)
+     base 7c0fd54, CPU rate 1: 1 x 0 px, 29 x 5 px           (...062230-197827-l1n-base-r1.log)
+     head 6a1d09b, CPU rate 6: 10 x 0 px, 20 x 5 px          (...062320-197848-l1n-head-r6.log)
+     base 7c0fd54, CPU rate 6: 10 x 0 px, 20 x 5 px          (...062406-197869-l1n-base-r6.log)
+   The failure does reproduce (0 px, as in CI), but it reproduces just as often on the base
+   (origin/mls-int-20261113, which has none of this branch's CSS) as on head. A 30 px swipe
+   clears Chrome's touch slop by only about 5 px. Under load the gesture sometimes never
+   becomes a scroll: in all 21 zero trials the sheet was still at 0 another 800 ms later, so
+   it is not a late scroll. CI is a loaded box. The point (180, 500) hits the same
+   `div.chords` row on both trees, and maxScroll is 803 on both. This branch changes no layout
+   on the song page, only paint (`.sheet` inset box-shadow, the wash on `.app` and on the chrome
+   bar).
+   Local reruns of the real check at head: check:lyric-edit exit 0 twice (r2 log below and
+   ...061628-197648-lyric-edit-head.log), L1 ok both times.
+   Why no product fix: there is no product defect to fix. The rate of 0 px swipes is the same
+   with and without the change. The only things that would turn L1 green on a loaded box are
+   (a) a longer swipe or settle in scripts/check-lyric-edit.ts, which this brief does not own
+   and the weakened-check rule forbids (re-timing a check), or (b) a scroll behaviour change in
+   the sheet (touch-action or a JS scroll), which is outside A4's scope and risks the double-tap
+   gesture L1 guards. Neither is a small focused change in my files, so per the retry brief I
+   stopped. No check case was added to check:theme-river for this. A case that "reproduces" the
+   failure would be red on the base too, so it would prove nothing about this branch.
+   Proposed follow-up (not done here, Terry's call): the owner of check:lyric-edit decides
+   whether L1's "30 px swipe scrolls" line should use a swipe that clears touch slop with
+   margin. A longer settle alone would not help (see the 980 ms reads above).
+
 Nothing loosened (lesson: weakened-check). R1 to R8 and R13 are unchanged. R10 still asks for
 44 px at 360 and 390 and now at four more widths. R9 still runs at 390 and now at five more.
 R12's only changed expectation is contrast's, as in item 1.

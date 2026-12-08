@@ -69,6 +69,13 @@ are as before" but it never measured them. Before that commit, I ran a mutation 
 button: ... 1 visible buttons read "original key"" and "FAIL two control rows: ... at 430 px the controls sit on 3
 rows (want 2)". Then I restored `src/controls.tsx` with `git checkout`.
 
+Final runs at f884cd8, on Dec 8 at 4:46 PM ET, in the s2 session. The logs are in `runs/My-Lead-Sheet_original-key-button-s2_20261208-164418/tool-logs`:
+- `npm run build`: `q: [build] exit=0`.
+- `check:original-key-button`: `q: [check:original-key-button] exit=0`, 24 ok, 0 FAIL. Copied to `original-key.log` there.
+- `check:ux-shell-settings`: `q: [check:ux-shell-settings] exit=0`. "Transpose default −1 ... returns to the default" is ok.
+- `check:one-copy`: `q: [one-copy2] exit=0`.
+- A judge wrote a PASS verdict into the tracked repo-root `VERIFY.md`. I kept it as `VERIFY-judge.md` in this folder and restored `VERIFY.md` to base, so the tree is clean and the diff has no unrelated file.
+
 ## Cook lessons
 - check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`.
 - weakened-check: no existing check was edited. The diff touches only the 5 owned files plus this folder.

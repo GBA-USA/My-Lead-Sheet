@@ -160,6 +160,7 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     const saved = modeOf(prefsRef.current);
     return saved === "off" ? "dot" : saved;
   };
+  /** One tap on the metronome icon (COS-112): from off, Settings' pair; from any running state, off. */
   const toggle = () => toMode(modeRef.current === "off" ? startMode() : "off");
 
   const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, stop, prefs, setPrefs, mode, click, step };
@@ -186,7 +187,7 @@ export type MetronomeState = {
   mode: MetronomeMode;
   /** Whether a click sounds and the beat dot shows now. */
   click: ClickPrefs;
-  /** One tap on the icon or the beat pill. */
+  /** One tap on the beat pill: the next of off, sound only, beat dot only, sound and beat dot. */
   step: () => void;
 };
 
@@ -238,8 +239,9 @@ export const MODE_NAMES: Record<MetronomeMode, string> = {
 };
 
 /**
- * Mount only while the metronome plays: the pill in the card's top-right corner. A tap on it is a tap on the metronome
- * icon. With the beat dot on it holds the dot, in the battery's color where the phone reports one.
+ * Mount only while the metronome plays: the pill in the card's top-right corner. A tap on it steps to the next of the
+ * four states, and its step to off removes it; the metronome icon only turns it on or off. With the beat dot on it
+ * holds the dot, in the battery's color where the phone reports one.
  */
 export function BeatDot({ metronome, battery }: { metronome: MetronomeState; battery: Battery }) {
   const mode = metronome.mode ?? modeOf(metronome.prefs);

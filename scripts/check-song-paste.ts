@@ -2461,7 +2461,7 @@ if (site) {
           const x = (i / image.bpp) % image.width;
           const y = Math.floor(i / image.bpp / image.width);
           if (x >= band && x < image.width - band && y >= band && y < image.height - band) continue;
-          if (Math.abs(image.data[i] - 225) <= 30 && Math.abs(image.data[i + 1] - 160) <= 30 && Math.abs(image.data[i + 2] - 30) <= 40) accent += 1;
+          if (Math.abs(image.data[i] - 47) <= 30 && Math.abs(image.data[i + 1] - 123) <= 30 && Math.abs(image.data[i + 2] - 255) <= 40) accent += 1;
         }
         return { accent, edge: 2 * (image.width + image.height) };
       };

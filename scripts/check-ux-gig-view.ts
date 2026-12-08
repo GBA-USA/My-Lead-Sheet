@@ -67,7 +67,7 @@ const LEARNED = {
 const FOLLOWING = "Following the leader starts when the gig goes live.";
 const NEEDS_CONNECTION = "Needs a connection";
 const NOT_ON_PHONE = "This song isn't on this phone.";
-const STAGE_BG = "rgb(19, 18, 13)";
+const STAGE_BG = "rgb(8, 26, 56)";
 
 let failed = 0;
 async function check(name: string, run: () => Promise<void>) {

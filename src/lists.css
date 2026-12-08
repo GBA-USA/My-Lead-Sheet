@@ -1,0 +1,82 @@
+.song-list,
+.setlists {
+  list-style: none;
+  margin: 0;
+  padding: 4px 0 calc(16px + env(safe-area-inset-bottom));
+}
+
+.song-list li,
+.setlist li {
+  list-style: none;
+}
+
+.song-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 72px;
+  padding: 14px 16px;
+  text-align: left;
+  text-decoration: none;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.song-row:active {
+  background: var(--accent-wash);
+}
+
+.song-title {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.song-artist,
+.song-meta {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+
+.song-key {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.song-meta {
+  overflow-wrap: anywhere;
+}
+
+.setlists {
+  padding-top: 8px;
+}
+
+.setlist {
+  padding: 8px 0 12px;
+}
+
+.setlist h2 {
+  margin: 0;
+  padding: 8px 16px 4px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.setlist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px 4px;
+}
+
+.setlist-head h2 {
+  padding: 0;
+  min-width: 0;
+}
+

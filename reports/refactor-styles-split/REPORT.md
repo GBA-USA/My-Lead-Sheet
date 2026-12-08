@@ -1,4 +1,40 @@
 ## HANDOFF
+GOAL: Fix round for the PR #192 verify at 6a85f07 (P2 CLASS=paperwork): EDGE-CASES.md has no row for this cook.
+DONE: the row is paste-ready as EC-80 in `reports/refactor-styles-split/EDGE-CASES-rows.md` and below. The edge case it names is now a registered check, check:styles-text S11.
+NEEDS CoS: paste the EC-80 row after EC-79 in `C:\Users\order\cooks\EDGE-CASES.md`, byte for byte. The path jail blocks that write from this worktree, so I did not attempt it. After the paste, `node reports/refactor-styles-split/proof/edge-row.mjs` passes every line.
+NEEDS TERRY: none
+
+## Fix round 1 (PR #192 verify at 6a85f07)
+
+### Exact failing items
+
+- [x] ### P2. CLASS=paperwork. EDGE-CASES.md has no row for this cook. FIXED on the branch side in the fix-round commit on top of 6a85f07 (`reports: PR #192 fix round, EC-80 row and check:styles-text S11`). Proof is `reports/refactor-styles-split/proof/edge-row.mjs`. The last step, the paste into cooks/EDGE-CASES.md, is the CoS's: that file is outside the path jail.
+
+The row:
+
+| EC-80 | A CSS file cut by line number at brace depth 0 can still fall inside a selector list. The slice above ends on `.song-list,`, the slice below opens at `.setlists {`, and the build ships `.song-list,{}`, so `.song-list` loses list-style, margin and its safe-area padding. A depth-only seam check passes it. | PR #192 refactor-styles-split (A2, Dec 7): the brief's seam 978/979 in src/styles.css (line 978 `.song-list,`, line 979 `.setlists {`). The cook caught it with an esbuild before/after and cut at 977/978. The verify at 6a85f07 (P2 CLASS=paperwork) found no row here; the fix round added the registered case. | check:styles-text S11 seams: every slice src/styles.css imports opens and closes at depth 0 and ends on `}`. The brief's literal cut fails S11 on src/song-controls.css (reports/refactor-styles-split/proof/mutate-seam.mjs), and the built CSS hash must still equal base. | Any split, move or re-slice of CSS by line number: src/styles.css, tokens.css, base.css, song-controls.css, lists.css, gig-live.css, sheet.css, sheet-extras.css, or a new slice behind the hub. |
+
+### Test first
+
+`proof/edge-row.mjs [tree] [edge-cases.md]` has two parts. Part A checks that the branch carries a paste-ready row: one row, 5 columns, the next free id, named in the HANDOFF, the same bytes in REPORT.md, and FIX-PROOF.txt opening with CHECK=/CLASS=/WHY=. Part B checks that the row is in EDGE-CASES.md.
+
+| run | result | log |
+|---|---|---|
+| 6a85f07, real EDGE-CASES.md | exit 1, 13 FAIL (no numeric row, no id, HANDOFF silent, no CHECK= lines, part B missing) | `*-edge-row-before.log` |
+| fix, real EDGE-CASES.md | part A all ok, part B 1 FAIL (waits on the CoS paste) | `*-edge-row-after.log` |
+| fix, a temp copy of EDGE-CASES.md with the row appended | exit 0, all ok | `*-edge-row-pasted.log` |
+
+### Make it impossible
+
+The paperwork miss itself cannot be encoded in this repo, because EDGE-CASES.md lives outside it, so FIX-PROOF.txt says CHECK=none. The edge case the row is about is now encoded. The row's "test that must exist" used to be a one-off slice-depth script in the cook's tool-logs. Now it is check:styles-text S11. For each slice the real hub imports, S11 strips comments and strings and checks that the brace depth never drops below 0, ends at 0, and that the slice ends on `}`.
+
+- At 6a85f07 plus S11: `npm run check:styles-text` exit 0. All 7 slices are ok, and every earlier case still passes (`*-styles-text-2.log`).
+- Mutation, the brief's literal 978/979 cut (`.song-list,` moved to the end of song-controls.css): exit 1. The only FAIL is S11 on src/song-controls.css, with `depth 0, lowest 0, ends "...break-word; } .song-list,"`. A depth-only check would have passed this cut. Both files are restored byte for byte (`proof/mutate-seam.mjs`, `*-mutate-seam-2.log`).
+- My first S11 draft blanked strings before reading the hub's `@import` paths, so it read the hub as one slice and failed at head. The mutation run reported that failure as "caught", so mutate-seam.mjs now accepts only a single FAIL that names song-controls.css.
+
+No check was removed, skipped, loosened or re-timed. S11 is appended to check-styles-text.ts after S7. Reruns: `npm run build` exit 0, and the built CSS is still `index-D7aFhzII.css`, sha256 `8ae6fec1582a8370…`, the base hash (`*-build.log`). check:styles-text exit 0. Nothing else was run, as the brief asks. The three COOK LESSONS that apply: paperwork (the row check above), weakened-check (S11 only adds), and cap-after-build (committed before the report pass). stale-ui, hit-target and state-machine do not apply to a stylesheet move.
+
+## Original HANDOFF (A2 cook)
 GOAL: Split src/styles.css into 7 contiguous slices behind an `@import` hub, in source order, with byte-identical built CSS.
 DECIDED: Terry card t1381s6568 (Dec 7 4:33 PM ET). Opus high. A2, lane A (CaptainAwesome), after A1 refactor-styles-lock merges. Base origin/mls-int-20261113. No new tokens, no rule changes.
 REJECTED: regrouping out of source order; a src/styles/ subfolder (blinds check:ux-theme-tokens); moving rules into feature CSS; editing main.tsx.

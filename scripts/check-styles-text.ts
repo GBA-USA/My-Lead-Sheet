@@ -348,6 +348,27 @@ try {
   }
 }
 
+// S11 seams: each slice the real hub imports holds whole rules. A cut at brace depth 0 can still split a selector
+// list (`.song-list,` over `.setlists {`, EC-80): the slice before it would end on a comma and ship `.song-list,{}`.
+{
+  const bare = (css: string) => css.replace(/\/\*[\s\S]*?\*\/|"(?:[^"\\\n]|\\[\s\S])*"|'(?:[^'\\\n]|\\[\s\S])*'/g, (t) => (t.startsWith("/*") ? "" : '""'));
+  const hubPath = join(root, "src/styles.css");
+  const specs = [...readFileSync(hubPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/@import\s+(?:url\(\s*)?["']?([^"')\s]+)/g)].map((m) => m[1]);
+  const slices = specs.length ? specs.map((spec) => join(hubPath, "..", spec)) : [hubPath];
+  for (const path of slices) {
+    const css = bare(readFileSync(path, "utf8"));
+    let depth = 0;
+    let low = 0;
+    for (const ch of css) {
+      if (ch === "{") depth += 1;
+      if (ch === "}") depth -= 1;
+      low = Math.min(low, depth);
+    }
+    const tail = css.trimEnd().slice(-30).replace(/\s+/g, " ");
+    check(low === 0 && depth === 0 && css.trimEnd().endsWith("}"), `S11 seams: ${path.slice(root.length).replace(/\\/g, "/")} opens and closes at depth 0 and ends on a whole rule (depth ${depth}, lowest ${low}, ends "${tail}")`);
+  }
+}
+
 if (failures) {
   console.error(`${failures} styles-text check${failures === 1 ? "" : "s"} failed`);
   process.exit(1);

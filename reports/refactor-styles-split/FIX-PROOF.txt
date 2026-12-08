@@ -1,3 +1,7 @@
+CHECK=none
+CLASS=other
+WHY=The failed item is a missing row in cooks/EDGE-CASES.md, which lives outside this repo and the path jail, so no repo check can hold it; the row is paste-ready as EC-80 in EDGE-CASES-rows.md (proof/edge-row.mjs: 13 FAIL at 6a85f07, part A green after, part B waits on the CoS paste), and the edge case itself is now the registered case check:styles-text S11, which passes at 6a85f07 by design (the cook already cut at 977/978) and fails on the brief's literal 978/979 cut by mutation (proof/mutate-seam.mjs).
+
 FIX-PROOF, refactor-styles-split (A2), 2026-12-07
 
 What could go wrong: a slice boundary that is at brace depth 0 but in the middle of a rule.

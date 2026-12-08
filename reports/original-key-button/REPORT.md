@@ -57,7 +57,7 @@ the written key: a 700 ms hold opened no ...", "FAIL menu key opens the choice",
 it too" (log `runs/..._20261208-153552/tool-logs/20261208-154206-1724-red-original-key-2.log`). At 5216679 all 24 cases
 pass.
 
-All 24 cases at 5216679 (25 with the rows case): happy path (default −2, +3, hold, choose = written key; the chart's chords follow), Settings default left
+All 23 cases at 5216679 (24 with the rows case, all ok at b19bd8d: `q: [original-key-button-final] exit=0`): happy path (default −2, +3, hold, choose = written key; the chart's chords follow), Settings default left
 alone, 100 ms tap (back to −2, no menu), 20 px drag (nothing), already in the written key, menu key, Shift+F10,
 right-click, Escape / tap outside, no new button. Phone, tablet and laptop sizes: 360, 390, 768, 1024 (Fold unfolded)
 and 1280 px, each in light and dark, with the item on screen, 48 px tall, readable and working. Also: folded bar

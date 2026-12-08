@@ -15,7 +15,10 @@ FILES: src/controls.tsx (TransposeStrip hold + KeyMenu), src/App.tsx (one prop, 
 text only), scripts/check-original-key-button.ts (new), package.json (one line), reports/original-key-button/.
 NEEDS TERRY: none.
 FOR COS: paste `reports/original-key-button/EDGE-CASES-row.md` into `cooks/EDGE-CASES.md` as EC-106, and its fix-round row as EC-107. The path jail
-blocks this cook from writing that file.
+blocks this cook from writing that file. EC-106 and EC-107 are pasted. Fix round 2 (CI check:mirror) adds EC-108 at
+the end of that file. Paste it too.
+FIX ROUND 2: CI check:mirror at 3ec28f9 was a real stale-timer bug in src/gig-live-model.ts (outside the owned list,
+see "Fix round 2"). Case 4 there is CI load, not fixed, not re-timed.
 OPEN (for CoS, yes or no): `src/song-controls.css`, +4 lines, outside the owned list. It adds `position: relative` to
 `.transpose` and `.key-menu button { min-height: 48px }`. Cause: the owned list and check:p5-cleanup C4 cannot both
 hold with the brief's 48 px item. What "no" costs: with the inline styles, `q: [p5-cleanup] exit=1`; with no rule,
@@ -132,9 +135,62 @@ At the final head 19b8105, after the anchor rule moved off `.menu-anchor`:
 A mutation deletes the new CSS rule. `q: [mutant-no-48] exit=1` ("FAIL at 360 px in light, ... 48 px tall ...: the
 item is 173 x 44"), so the 48 px cases read the rule. Restored with `git checkout`.
 
+## Fix round 2 (CI check:mirror at 3ec28f9)
+Goal: turn check:mirror green at a new head, with a case that is red at 3ec28f9 and green after the fix.
+
+CI Deep verify run 48183918289, shard 6, `check:mirror 1 120s`. The shard log artifact (`logs-shard-6/mirror.log`)
+has two FAIL lines:
+1. `FAIL 4. an off-lineup member gets 'This gig is for tonight's lineup' and no state (socket 4404)`:
+   `timed out waiting for Ben's hello: 0` (a Node socket heard nothing in 5 s).
+2. `FAIL 3. an old leader's op is refused and its phone shows 'Mike is leading' with Ask to lead`:
+   `+ "Mike's phone isn't answering"  - 'Mike is leading'`.
+
+Neither case touches this PR's files. The real-tab cases run their own harness page, not App or the transpose strip.
+The same shard passed check:mirror at f884cd8, and the untouched 3ec28f9 passes here: `q: [mirror-head-1] exit=0`
+(42 ok).
+
+FAIL 2 still has a real product cause (src/gig-live-model.ts). `liveGig` sets `heardAt` when the gig opens and then
+only on a clock answer from a leader. A leader gets no such answers. So when a leader is taken over, its "no answer
+from the leader" timer counts from the gig's start. After 10 s of leading, the stepped-down strip reads
+"Mike's phone isn't answering". After 30 s it reads "Mike's phone dropped · still on N". It reads "Mike is leading"
+only once Mike's first clock answer arrives. In a real gig the leader always leads longer than 30 s. The CI runner
+was slow enough that Terry's phone passed 10 s before case 3 read it, so CI caught the bug. The laptop is usually
+faster than that.
+
+Fix: `refresh()` restarts `heardAt` when the phone goes from leading to following (`wasLeading && !leadingNow`).
+That is the one place the timer is written, next to the clock-answer write.
+
+Test first: a new fake-clock case in scripts/check-mirror.ts, "3. (fake clock) a leader taken over after 15 s or
+40 s of leading shows 'Mike is leading' at once, and 'isn't answering' only 10 s after it starts following". It
+also asserts that the 10 s detector still fires 10 s after the step-down, so a fix that silences the detector
+fails it.
+- Red at 3ec28f9 src with the case added: `q: [mirror-newcase-before] exit=1`. The case reads
+  `+ "Mike's phone isn't answering"  - 'Mike is leading'`, the same words as CI. That run also had a laptop
+  real-tab miss in case 1 (a clock error of 40.96 ms against the 8 ms limit). That case passed in every other run
+  here and on CI.
+- Green at the fix: `q: [mirror-after-1] exit=0` (43 ok, the new case included).
+- Second run at the fix: `q: [mirror-after-2] exit=0` (43 ok, case 1 included).
+- `q: [build] exit=0`, `q: [setlist-builder] exit=0`.
+
+FAIL 1 (case 4, Ben's hello in 5 s): WHY NOT fixed. No product path delays a room's hello. It passes in every
+laptop run here and in every other CI run of this shard. Raising the 5 s wait would re-time an existing check, which
+the weakened-check rule forbids. If it comes back on CI, it is load, and rule 5 asks for a rerun.
+
+Not run, per the brief (only build and the named check): other checks that load src/gig-live-model.ts
+(check:stage, check:fanout, check:guest, check:band-status, check:links). The merge gate runs them.
+
+The fix touches src/gig-live-model.ts, a file outside this PR's owned list, and adds one case to
+scripts/check-mirror.ts. Neither can be avoided, since the bug lives there. EC row: `EDGE-CASES-row.md`, EC-108.
+
+### Exact failing items
+- [x] Failing checks: check:mirror. FIXED for case 3 in the fix commit (see `git log`), proven by check:mirror's new
+  "3. (fake clock)" case, red at 3ec28f9 and green after. Case 4 is WHY NOT, above (CI load, no product cause; the
+  check is not re-timed).
+
 ## Cook lessons
 - check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`, and again at 19b8105
   after the fix round (see Fix round).
+- weakened-check (fix round 2): check-mirror.ts gains one case. No existing line in it changed.
 - weakened-check: no existing check was edited. The diff touches the 5 owned files, this folder and `src/song-controls.css` (fix round, flagged in HANDOFF OPEN).
 - hit-target: the item is at least 48 px in every size and theme case, and it has an accessible name (its text, role
   menuitem). The readout keeps its aria-label and adds aria-haspopup/aria-expanded.

@@ -88,8 +88,9 @@ async function press(expression: string, what: string, ms: number) {
 const tapOn = (expression: string, what: string) => press(expression, what, 60);
 const holdReadout = () => press(READOUT, "key readout", 700);
 const tapControl = (label: string) => tapOn(`document.querySelector(".controls [aria-label='${label}']")`, label);
-async function key(name: string, code: string, keyCode: number, modifiers = 0) {
-  await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: keyCode, modifiers });
+/** A real key press; `text` makes it a typed key, which is how Enter reaches a button as a click. */
+async function key(name: string, code: string, keyCode: number, modifiers = 0, text?: string) {
+  await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: name, code, windowsVirtualKeyCode: keyCode, modifiers, ...(text ? { text } : {}) });
   await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code, windowsVirtualKeyCode: keyCode, modifiers });
   await sleep(250);
 }
@@ -190,8 +191,9 @@ try {
       how = "the menu key's contextmenu";
     }
     expect(await menuOpen(), `${how} opened no choice`);
+    console.log(`     (opened by ${how})`);
     expect((await evaluate<string>(`document.activeElement?.textContent?.trim() ?? ""`)) === ITEM, `focus is on ${js(await active())}, not the choice`);
-    await key("Enter", "Enter", 13);
+    await key("Enter", "Enter", 13, 0, "\r");
     expect((await keyName()) === WRITTEN, `Enter on the choice shows ${await keyName()}`);
     expect(!(await menuOpen()) && (await active()).includes("key-readout"), `after Enter the choice is open ${await menuOpen()}, focus on ${js(await active())}`);
   });

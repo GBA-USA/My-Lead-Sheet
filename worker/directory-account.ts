@@ -7,6 +7,7 @@ import type { Env } from "./index";
 import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
 import { Refused } from "./refused";
 import { cookieValue } from "./session";
+import { deleteAccount, heldHandle, handlesInUse } from "./account-delete";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
@@ -69,6 +70,11 @@ const SCHEMA = [
   )`,
   `CREATE INDEX IF NOT EXISTS password_misses_by_counter ON password_misses (counter, at)`,
   `CREATE INDEX IF NOT EXISTS password_misses_by_time ON password_misses (at)`,
+  `CREATE TABLE IF NOT EXISTS held_handles (
+    handle TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    held_until INTEGER NOT NULL
+  )`,
 ];
 
 type PasskeyRow = { credential_id: string; user_id: string; public_key: ArrayBuffer; sign_count: number; created_at: number; last_used_at: number | null };
@@ -102,10 +108,10 @@ export function displayName(value: unknown): string {
   return name;
 }
 
-/** A free lowercase @handle from the display name: "Sam Rivera" becomes samrivera, then samrivera2 on a clash. */
-function freeHandle(sql: SqlStorage, name: string): string {
+/** A free lowercase @handle from the display name: "Sam Rivera" becomes samrivera, then samrivera2 on a clash. A name held after account delete is taken until the hold ends. */
+function freeHandle(sql: SqlStorage, name: string, now: number): string {
   const base = handleFromName(name) || "player";
-  const taken = new Set(sql.exec<{ handle: string }>(`SELECT handle FROM users WHERE handle = ?1 OR handle GLOB ?1 || '[0-9]*'`, base).toArray().map((row) => row.handle));
+  const taken = handlesInUse(sql, base, now);
   for (let n = 1; ; n += 1) {
     const handle = n === 1 ? base : `${base}${n}`;
     if (!taken.has(handle)) return handle;
@@ -114,10 +120,10 @@ function freeHandle(sql: SqlStorage, name: string): string {
 
 const previewOpen = (env: Env) => env.PREVIEW_OPEN_ACCESS === "1";
 
-function previewHandle(sql: SqlStorage): string {
+function previewHandle(sql: SqlStorage, now: number): string {
   for (;;) {
     const handle = `preview${crockford(randomBytes(4)).toLowerCase()}`;
-    if (!sql.exec(`SELECT 1 FROM users WHERE handle = ?`, handle).toArray().length) return handle;
+    if (!sql.exec(`SELECT 1 FROM users WHERE handle = ?`, handle).toArray().length && !heldHandle(sql, handle, now)) return handle;
   }
 }
 
@@ -163,7 +169,7 @@ function accountView(sql: SqlStorage, user: User) {
   return { userId: user.user_id, handle: user.handle, displayName: user.display_name, ways: ways(sql, user.user_id) };
 }
 
-function insertUser(c: Context, userId: string, name: string, handle = freeHandle(c.sql, name)): User {
+function insertUser(c: Context, userId: string, name: string, handle = freeHandle(c.sql, name, c.now)): User {
   c.sql.exec(`INSERT INTO users (user_id, handle, display_name, created_at, session_version) VALUES (?, ?, ?, ?, 1)`, userId, handle, name, c.now);
   return userById(c.sql, userId);
 }
@@ -328,7 +334,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     const name = displayName(c.body.name);
     const userId = ulid(c.now);
     const { challenge, ttlMs } = newChallenge(c.sql, c.env, c.now, "create", userId, name);
-    const user = { id: userId, handle: freeHandle(c.sql, name), displayName: name };
+    const user = { id: userId, handle: freeHandle(c.sql, name, c.now), displayName: name };
     return { body: { options: creationOptions(relyingParty(c.env), challenge, user, [], ttlMs) } };
   },
 
@@ -384,6 +390,10 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     return { body: { account: accountView(c.sql, signedIn(c)) } };
   },
 
+  async "POST /api/me/delete"(c) {
+    return deleteAccount(c);
+  },
+
   async "POST /api/me/remove-passkey"(c) {
     return removeWay(c, "passkey");
   },
@@ -404,7 +414,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     if (!previewOpen(c.env)) throw new Refused("not-found", 404);
     const current = currentUser(c.sql, c.session);
     if (current) return { body: { account: accountView(c.sql, current) } };
-    const user = insertUser(c, ulid(c.now), PREVIEW_NAME, previewHandle(c.sql));
+    const user = insertUser(c, ulid(c.now), PREVIEW_NAME, previewHandle(c.sql, c.now));
     return { body: { account: accountView(c.sql, user) }, signIn: user };
   },
 
@@ -449,7 +459,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     const password = await passwordFields(c, secrets);
     const userId = ulid(c.now);
     const user = c.storage.transactionSync(() => {
-      if (c.sql.exec(`SELECT 1 FROM users WHERE handle = ?`, handle).toArray().length) throw new Refused("handle-taken", 409);
+      if (c.sql.exec(`SELECT 1 FROM users WHERE handle = ?`, handle).toArray().length || heldHandle(c.sql, handle, c.now)) throw new Refused("handle-taken", 409);
       const made = insertUser(c, userId, name, handle);
       storePassword(c, userId, password);
       return made;

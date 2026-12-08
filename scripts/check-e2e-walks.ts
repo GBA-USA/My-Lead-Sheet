@@ -18,6 +18,12 @@ import { openHeadless, type Headless } from "./headless.ts";
  *      the same order. Twin: a setlist with no name is refused and nothing is stored.
  *   4. Live: Live starts from that setlist, steps to the next song and ends, with no error text. Twin: an empty setlist
  *      cannot start Live.
+ *   5. Band: from the Bands tab a new band is made and opens on Members; a bandmate joins; Songs, Setlists, Chat, Gigs
+ *      and Members each show their own section (Walk Set shared in, a chat line sent, no gigs yet, both members); a gig
+ *      is planned from Gigs through the setlist and sent; a second plan is cancelled; Back leaves to the Bands list,
+ *      the band is opened again and, after a reload, Gigs and the server hold the one gig as sent. Twin: a signed-out
+ *      visitor opening the band's invite link can close the sign-in sheet and keep using the app, and the band page
+ *      itself only offers Sign in.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -34,6 +40,11 @@ const WRONG_PASSWORD = "violet tram 42 lanterns";
 const OFFLINE_NOTE = "Can't reach the server. Check your connection and try again.";
 const WRONG_NOTE = "That @name and password don't match. Check both and try again.";
 const SET_NAME = "Walk Set";
+const SIGN_IN_TO_BANDS = "Sign in to see your bands.";
+const NO_BANDS = "No bands yet. Make one, or scan a bandmate's code.";
+const BAND_TABS = ["Songs", "Setlists", "Chat", "Gigs", "Members"];
+const GIG = { name: "Walk Night at the Mill", date: "2026-12-19" };
+const CHAT_LINE = "Walk band: soundcheck at six";
 
 /** Made-up songs: invented titles and lyrics, never real ones. */
 const SONGS = [
@@ -113,6 +124,32 @@ try {
     await p.ui.press("Back", { within: ".shell-header" });
     assert.equal(await hash(), "#/songs", "Back from Settings lands on the song list");
   };
+
+  /** The words of every visible `selector`, as written. */
+  const shownTexts = (selector: string) =>
+    p.evaluate<string[]>(`[...document.querySelectorAll(${js(selector)})].filter((el) => el.getClientRects().length > 0).map((el) => el.textContent.trim())`);
+  const count = (selector: string) => p.evaluate<number>(`document.querySelectorAll(${js(selector)}).length`);
+
+  /**
+   * Which band sections are on screen, each by what only it shows: Songs its "Band songs stay here." note, Setlists its
+   * + Share a setlist button, Chat the inline band room, Gigs its gig cards or "No gigs planned yet.", Members the list.
+   */
+  const bandSectionsShown = () =>
+    p.evaluate<string[]>(`(() => {
+      const page = document.querySelector(".band-page");
+      if (!page) return [];
+      const shown = (el) => el.getClientRects().length > 0;
+      const any = (selector) => [...page.querySelectorAll(selector)].some(shown);
+      const worded = (selector, words) => [...page.querySelectorAll(selector)].some((el) => shown(el) && el.textContent.trim() === words);
+      const marks = {
+        Songs: any(".band-library-stay"),
+        Setlists: worded("button", "+ Share a setlist"),
+        Chat: any(".room[data-inline]"),
+        Gigs: any(".gig-card[data-gig]") || worded(".account-note", "No gigs planned yet."),
+        Members: any(".bands-members"),
+      };
+      return Object.keys(marks).filter((name) => marks[name]);
+    })()`);
 
   const songRows = () => p.evaluate<number>(`[...document.querySelectorAll(".song-list a.song-row[href]")].filter((a) => a.getClientRects().length > 0).length`);
 
@@ -299,6 +336,170 @@ try {
       assert.equal(await hash(), "#/setlists", "the way back lands on Setlists");
       await noErrors("empty setlist");
     });
+
+    // -------------------------------------------------------------------------------------------- walk 5: Band
+    const bandName = `Walk Band ${tag}`;
+    const mate = await passwordPlayer(apiBase, origin, `Walk Mate ${tag}`, `walkmate${tag}${size.width}`);
+    const setOrder = [SONGS[0].title, SONGS[2].title, SONGS[1].title];
+    let bandId = "";
+    let bandLink = "";
+    const onBandAt = async (section: string) => assert.equal(await hash(), `#/band/${bandId}?s=${section}`, `the band page is on ${section}`);
+    /** Taps a section tab and checks the address, the selected tab and that only that section is on screen. */
+    const visit = async (label: string) => {
+      await p.ui.press(label, { within: ".band-page .band-tabs" });
+      await onBandAt(label.toLowerCase());
+      assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab][aria-selected=true]"), [label], `${label} is the selected tab`);
+      assert.deepEqual(await bandSectionsShown(), [label], `${label} shows its own section and no other`);
+    };
+    const bandNotice = () => p.ui.text(".band-page .bands-notice");
+    const gigCards = () => p.evaluate<string[]>(`[...document.querySelectorAll(".band-page .gig-card[data-gig]:not(.gig-card-past)")].filter((el) => el.getClientRects().length > 0).map((el) => el.getAttribute("aria-label"))`);
+    const memberRows = () => shownTexts(".band-page .bands-members li > span:first-child");
+    const serverGigs = async () => {
+      const listed = await player.call("/api/bands/gig/list", { bandId });
+      assert.equal(listed.status, 200, `the server lists the band's gigs (${js(listed.body)})`);
+      return (listed.body.gigs as { gig: { name: string; date: string; setlistId: string; lineup: string[] } }[]).map(({ gig }) => [gig.name, gig.date, gig.setlistId, [...gig.lineup].sort()]);
+    };
+
+    await check("walk 5 band", size, async () => {
+      assert.ok(setlistId >= 0, "walk 3 saved the setlist");
+      await p.route.go("#/songs");
+      await p.ui.press("Bands", { role: "link" });
+      assert.equal(await hash(), "#/bands", "the Bands tab opens");
+      await p.ui.until(".bands-tab .bands-tab-note", NO_BANDS);
+      await p.ui.press("+ New band", { within: ".bands-tab" });
+      await p.ui.until(".bands-sheet[data-view=list]");
+      await p.ui.fill("New band", bandName, { within: ".bands-sheet" });
+      await p.ui.press("Create band", { within: ".bands-sheet" });
+      await p.ui.until(".band-page .band-tabs");
+      const made = /^#\/band\/([^?/]+)\?s=members$/.exec(await hash());
+      assert.ok(made, `the new band opens on Members (${await hash()})`);
+      bandId = made[1];
+      assert.equal(await count(".bands-sheet"), 0, "the New band sheet has closed");
+      assert.equal(await p.ui.text(".band-page .band-page-top h2"), bandName, "the band page shows the band's name");
+      assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab]"), BAND_TABS, "the sections are Songs, Setlists, Chat, Gigs and Members");
+      assert.deepEqual(await bandSectionsShown(), ["Members"], "Members shows and no other section");
+      assert.deepEqual(await memberRows(), [`${player.name}Admin`], "the maker is the band's one member, as admin");
+
+      const invite = await player.call("/api/codes", { kind: "band", bandId });
+      assert.equal(invite.status, 200, `the band's invite link is made (${js(invite.body)})`);
+      bandLink = invite.body.link as string;
+      assert.equal((await mate.call("/api/bands/join", { code: invite.body.code })).status, 200, "a bandmate joins with it");
+
+      await visit("Songs");
+      assert.ok((await shownTexts(".band-page .account-note")).includes("No songs yet. Share one from My Songs."), "a new band has no songs");
+
+      await visit("Setlists");
+      assert.ok((await shownTexts(".band-page .account-note")).includes("No setlists yet. Share one from your Setlists."), "and no setlists");
+      await p.ui.press("+ Share a setlist", { within: ".band-page" });
+      await p.ui.press(SET_NAME, { within: ".band-page .band-library-pick", match: "start" });
+      await p.ui.press("Public", { within: ".band-page .band-library-share" });
+      await p.ui.press("Share", { within: ".band-page .band-library-share" });
+      await p.ui.until(".band-page .band-library-setlists li", SET_NAME);
+      assert.equal(await bandNotice(), `Shared ${SET_NAME} as Public.`, "sharing says so");
+      assert.deepEqual(await shownTexts(".band-page .band-library-setlists .band-library-name"), [SET_NAME], "the band's Setlists lists the shared set");
+      assert.equal(await p.ui.text(".band-page .band-library-setlists .band-library-row small:last-of-type"), setOrder.join(", "), "in the order it was saved");
+      const bandSetlistId = await p.evaluate<string>(`document.querySelector(".band-page .band-library-setlists li[data-setlist]").dataset.setlist`);
+
+      await visit("Songs");
+      assert.deepEqual((await shownTexts(".band-page .band-library-songs .band-library-name")).sort(), SONGS.map((s) => s.title).sort(), "the set's songs came into the band with it");
+
+      await visit("Chat");
+      await p.ui.fill("Message", CHAT_LINE, { within: ".band-page .room" });
+      await p.ui.press("Send", { within: ".band-page .room" });
+      await p.ui.until(".band-page .chat-messages .chat-bubble", CHAT_LINE);
+      assert.equal(await count(".band-page .chat-waiting"), 0, "the line is sent, not waiting for signal");
+      const heard = await mate.call("/api/chat/open", { roomId: bandId });
+      assert.ok((heard.body.messages as { text?: string }[]).some((m) => m.text === CHAT_LINE), "the bandmate's phone reads the line");
+
+      await visit("Gigs");
+      assert.deepEqual(await gigCards(), [], "no gig cards yet");
+      assert.ok((await shownTexts(".band-page .account-note")).includes("No gigs planned yet."), "Gigs says none are planned");
+
+      // Plan a gig: from Gigs to the setlist to pick, then the form, then Send to band.
+      await p.ui.press("Plan a gig", { within: ".band-page" });
+      await onBandAt("setlists");
+      assert.equal(await bandNotice(), "Pick a setlist below, then tap Plan a gig.", "Gigs sends the planner to pick a setlist");
+      await p.ui.press("Plan a gig", { within: ".band-page .band-library-setlists li" });
+      assert.ok((await hash()).startsWith(`#/band/${bandId}/plan/`) && (await hash()).endsWith(`?setlist=${bandSetlistId}`), `Plan gig opens from the set (${await hash()})`);
+      await p.ui.until(".plan-gig form.gig-plan");
+      assert.equal(await p.ui.text(".plan-gig .gig-plan > p.account-note"), `From ${SET_NAME}`, "the form names the set it plans from");
+      await p.ui.fill("Gig name", GIG.name, { within: ".plan-gig" });
+      await p.ui.fill("Date", GIG.date, { within: ".plan-gig" });
+      await p.ui.press("Send to band", { within: ".plan-gig" });
+      await p.ui.until(".band-page .gig-card[data-gig]");
+      await onBandAt("gigs");
+      assert.equal(await bandNotice(), `Sent ${GIG.name} to the band.`, "Send to band says so");
+      assert.deepEqual(await gigCards(), [GIG.name], "Gigs shows the planned gig");
+      assert.deepEqual(await bandSectionsShown(), ["Gigs"], "and only Gigs");
+
+      // Backing out of a second plan sends nothing.
+      await p.ui.press("Plan a gig", { within: ".band-page" });
+      await p.ui.press("Plan a gig", { within: ".band-page .band-library-setlists li" });
+      await p.ui.until(".plan-gig form.gig-plan");
+      assert.equal(await p.evaluate<string>(`[...document.querySelectorAll(".plan-gig input")].find((el) => el.labels?.[0]?.textContent.trim() === "Gig name")?.value ?? "missing"`), "", "a new plan starts blank");
+      await p.ui.fill("Gig name", "Walk Cancelled Gig", { within: ".plan-gig" });
+      await p.ui.press("Cancel", { within: ".plan-gig" });
+      await p.ui.until(".band-page .band-tabs");
+      assert.equal(await count(".plan-gig"), 0, "Cancel leaves the form");
+      assert.ok((await hash()).startsWith(`#/band/${bandId}`) && !(await hash()).includes("/plan/"), `and lands on the band page (${await hash()})`);
+      await visit("Gigs");
+      assert.deepEqual(await gigCards(), [GIG.name], "the cancelled plan made no gig");
+
+      // Back out to the Bands list, open the band again, reload: what was saved is still there.
+      await p.ui.press("Back", { within: ".shell-header" });
+      assert.equal(await hash(), "#/bands", "Back from the band lands on the Bands list");
+      await p.ui.until(".bands-tab .song-row", bandName);
+      assert.deepEqual(await shownTexts(".bands-tab .song-row"), [`${bandName}Admin · 2 members`], "the list shows the band, its maker as admin and both members");
+      await p.ui.press(bandName, { within: ".bands-tab", match: "start" });
+      await p.ui.until(".band-page .band-tabs");
+      await onBandAt("gigs");
+      await p.reload();
+      await p.ui.until(".band-page .gig-card[data-gig]");
+      await onBandAt("gigs");
+      assert.deepEqual(await gigCards(), [GIG.name], "after a reload Gigs still shows the one gig");
+      assert.deepEqual(await bandSectionsShown(), ["Gigs"], "and only Gigs");
+      assert.deepEqual(await serverGigs(), [[GIG.name, GIG.date, bandSetlistId, [player.userId, mate.userId].sort()]], "the server holds the gig as sent: name, date, set and both members on the lineup");
+      await visit("Members");
+      assert.deepEqual(await memberRows(), [`${player.name}Admin`, mate.name], "Members lists the maker as admin and the bandmate who joined");
+      await visit("Setlists");
+      assert.deepEqual(await shownTexts(".band-page .band-library-setlists .band-library-name"), [SET_NAME], "Setlists still holds the shared set");
+      await visit("Chat");
+      await p.ui.until(".band-page .chat-messages .chat-bubble", CHAT_LINE);
+      await visit("Songs");
+      assert.equal((await shownTexts(".band-page .band-library-songs .band-library-name")).length, SONGS.length, "Songs still holds the set's songs");
+      await noErrors("band");
+    });
+
+    await check("walk 5 band twin: a signed-out visitor opens the band link, closes the sheet and continues", size, async () => {
+      assert.ok(bandId && bandLink, "walk 5 made the band and its link");
+      await fresh(size);
+      await p.goto(bandLink);
+      await p.ui.until(".account-sheet[data-step=start]");
+      await p.ui.press("Close", { within: ".account-sheet" });
+      assert.equal(await count(".account-sheet, .bands-sheet, [role=dialog]"), 0, "the sheet closes: not trapped");
+      assert.equal(await signedInMark(), null, "the visitor is still signed out");
+      await p.ui.press("My Songs", { role: "link" });
+      assert.equal(await hash(), "#/songs", "and goes on to the song list");
+      assert.ok((await songRows()) > 0, "which shows songs");
+
+      // The band page itself, opened signed out, offers only Sign in, and that sheet closes too.
+      await p.route.go(`#/band/${bandId}?s=gigs`);
+      assert.equal(await p.ui.text(".bands-tab .bands-tab-note"), SIGN_IN_TO_BANDS, "a signed-out band page asks to sign in");
+      assert.equal(await count(".band-page"), 0, "and shows no band page");
+      const words = await p.evaluate<string>("document.body.innerText");
+      assert.ok(!words.includes(bandName) && !words.includes(GIG.name) && !words.includes(CHAT_LINE), "nothing of the band shows to a signed-out visitor");
+      await p.ui.press("Sign in", { within: ".bands-tab" });
+      await p.ui.until(".account-sheet[data-step=start]");
+      await p.ui.press("Close", { within: ".account-sheet" });
+      assert.equal(await count(".account-sheet, [role=dialog]"), 0, "the sign-in sheet closes again");
+      assert.equal(await hash(), `#/band/${bandId}?s=gigs`, "on the same address");
+      await p.ui.press("Bands", { role: "link" });
+      assert.equal(await hash(), "#/bands", "the Bands tab opens");
+      assert.equal(await p.ui.text(".bands-tab .bands-tab-note"), SIGN_IN_TO_BANDS, "and asks to sign in");
+      const band = await player.call("/api/bands/open", { bandId });
+      assert.equal((band.body.members as unknown[]).length, 2, "the link joined no one while signed out");
+      await noErrors("signed-out band link");
+    });
   }
 } catch (error) {
   failed += 1;
@@ -314,5 +515,5 @@ for (const { walk, size, seconds } of times) {
   bySize.set(size, (bySize.get(size) ?? 0) + seconds);
 }
 for (const [size, seconds] of bySize) console.log(`time ${seconds.toFixed(2)}s  all walks @ ${size}`);
-console.log(failed ? `check:e2e-walks: ${failed} failed` : "check:e2e-walks passed: four walks and their failure twins at Fold 7 folded and unfolded");
+console.log(failed ? `check:e2e-walks: ${failed} failed` : "check:e2e-walks passed: five walks and their failure twins at Fold 7 folded and unfolded");
 process.exit(failed ? 1 : 0);

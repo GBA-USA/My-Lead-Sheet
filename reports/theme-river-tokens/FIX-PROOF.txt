@@ -95,3 +95,28 @@ Corrective retry, attempt 2 (2026-12-07, babysitter t730u: Deep verify red at 05
      does not list this pin.
    - check:edit-cleanup R3 (App.tsx longest line 373 > 372) is Windows CRLF only: the
      committed blob's longest line is 372, and App.tsx is not changed on this branch.
+
+Self-fix pass 2 (2026-12-08, judge self-check in VERIFY.md: two P1s, one P2)
+
+10. An evidence row left UNPROVEN after the proof existed (VERIFY P2).
+   CI ran check:ux-theme-sweep at 0544927 in Deep verify run 47985567479 (shard 4 line
+   "check:ux-theme-sweep 0 148s 1"), and four REPORT places still said UNPROVEN ON CI.
+   Item 7 made a missing proof visible, but nothing made a later proof replace the label.
+   Made impossible in this report: a CI row names its run id or says why no run exists, and
+   each fix pass first runs `gh run list --branch cook/theme-river-tokens` and updates every
+   row that still says UNPROVEN. Repro of the old state: `git show 27407f2:reports/
+   theme-river-tokens/REPORT.md | grep -c "UNPROVEN ON CI"` prints 3.
+
+11. The two P1s (check:ux-metronome-sheet, check:edit-cleanup N2) are still red at HEAD.
+   Both reproduce at HEAD 27407f2 (exit=1, logs fix2-red-metronome-sheet and
+   fix2-red-edit-cleanup). The fix for each is in a check this brief does not own:
+   - metronome-sheet: patch-ux-metronome-sheet-backdrop.patch blends translucent layers
+     down to the first opaque one. Patched at HEAD: exit=0. Patched with Stage --paper at
+     90% white: exit=1, contrast 1.12, so the 3:1 floor still bites and the alpha is read.
+     The result is identical to today on opaque chains.
+   - edit-cleanup N2: repin-edit-cleanup-n2.mjs moves only colors.*.stage and .day, and
+     exits 1 if any contrast entry, structure, step or digest moved. Re-pinned at HEAD:
+     N2 ok, and only R3 is red (Windows CRLF; the blob is 372 and App.tsx equals base).
+     The output file's sha256 from the HEAD blob is f48cd626...a601.
+   Neither change is committed into scripts/ (the weakened-check lesson and card 2's
+   "replace only these"). Terry applies them with the commands in REPORT "Self-fix pass 2".

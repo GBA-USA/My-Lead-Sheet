@@ -1,0 +1,21 @@
+diff --git a/scripts/check-ux-metronome-sheet.ts b/scripts/check-ux-metronome-sheet.ts
+index ecca61d..c8581af 100644
+--- a/scripts/check-ux-metronome-sheet.ts
++++ b/scripts/check-ux-metronome-sheet.ts
+@@ -458,7 +458,15 @@ try {
+           const pill = document.querySelector(${js(BEAT_PILL)});
+           const filled = (style) => !/rgba\\(.*, 0\\)|transparent/.test(style.backgroundColor);
+           const shows = (style) => filled(style) || parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== "none";
+-          const backdrop = (el) => { while (el && !filled(getComputedStyle(el))) el = el.parentElement; return el ? getComputedStyle(el).backgroundColor : "rgb(255, 255, 255)"; };
++          const backdrop = (el) => {
++            const layers = [];
++            for (; el; el = el.parentElement) {
++              const [r, g, b, a = 1] = getComputedStyle(el).backgroundColor.match(/\\d+(\\.\\d+)?/g).map(Number);
++              if (a > 0) layers.unshift([r, g, b, a]);
++              if (a >= 1) break;
++            }
++            return "rgb(" + layers.reduce((under, [r, g, b, a]) => [r, g, b].map((c, i) => c * a + under[i] * (1 - a)), [255, 255, 255]).join(", ") + ")";
++          };
+           const painted = [...(shows(getComputedStyle(pill)) ? [pill] : []), ...pill.querySelectorAll("*")].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+           const covered = [];
+           const walker = document.createTreeWalker(document.querySelector("article.sheet"), NodeFilter.SHOW_TEXT);

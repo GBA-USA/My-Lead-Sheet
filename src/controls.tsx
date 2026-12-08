@@ -155,7 +155,7 @@ export function TransposeStrip({
     readout.current?.focus();
   }, []);
   return (
-    <div className="transpose menu-anchor">
+    <div className="transpose">
       <StepButton label="Transpose down" onClick={onDown} />
       <button
         ref={readout}

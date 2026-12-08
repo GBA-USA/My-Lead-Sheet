@@ -1,0 +1,57 @@
+FIX-PROOF, theme-river-shapes (A4), self-fix pass 1, 2026-12-08
+
+The finding, the case that reproduces it, red before, green after, and what keeps it from
+coming back. Logs are in C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-theme-river-shapes-self-fix1_20261208-042320\tool-logs.
+Order: a33c6cc adds the cases (product code unchanged), 42da023 fixes the CSS.
+
+1. P2, contrast tiles black on black (src/lists.css:26).
+   Case: check:theme-river R12 reads the first `a.song-row` on My Songs and on Setlists. Where
+   the tile fill, composited on --bg, is within 2 per channel of --bg, all four borders must be
+   1 px or more at 3:1 or more against the ground. Where the fill stands off the ground, all
+   four borders must still be 0, as the old "rule 0px" asked, so stage, day, cb-rg and cb-by
+   are held as tightly as before. Only contrast's expectation changes, and that is the bug the
+   judge named: the old case asserted the regression.
+   Red at a33c6cc: 12 FAIL lines, "R12 contrast @<w>px", My Songs and Setlists at all six
+   widths, "fill rgb(0, 0, 0) vs --surface #000 on --bg #000 (fill blends into the ground),
+   border 0/0/0/0 px" (20261208-042740-195381-river-before.log, exit 1).
+   Fix: `.song-row { border: var(--control-border) }`. That token is `2px solid #fff` in
+   contrast and `0` in the other four themes, the same edge contrast buttons already get from
+   base.css. Green at 42da023: "border 2/2/2/2 px rgb(255, 255, 255) at 21.00:1"
+   (20261208-042851-195428-river-after.log, exit 0).
+   Why it cannot come back: a tile whose fill equals the ground cannot pass R12 without an edge,
+   in any theme, at any of the six widths.
+
+2. P2, a hard step under the song chrome bar (src/base.css:83, src/song-controls.css:12).
+   Case: check:theme-river R14 takes a real screenshot column (x = 3, full height) and the same
+   column with everything inside .app hidden, so only the page's own backdrop paints. Every
+   pixel must be within 2 per channel. Song page and My Songs, five themes, six widths.
+   Red at a33c6cc: 12 FAIL lines, stage and day on the song page at all six widths. Stage
+   @360px "rgb(8, 26, 56) over rgb(8, 37, 57)" and day "rgb(244, 249, 254) over rgb(239, 247,
+   250)", the judge's own pixels, with the bar ending at y=296 (river-before.log).
+   Fix: the bar keeps `background-color: var(--bg)` (opaque over the sheet) and adds
+   `background-image: var(--bg-wash)` sized `100% 100dvh` (100vh fallback), the size of .app,
+   so its pixels are the page's pixels. In the kept themes --bg-wash is none and nothing changes.
+   Green at 42da023: "every pixel equal" on all 60 R14 lines (river-after.log).
+   Mutation: with both background-size lines deleted (the wash sized to the bar), R14 is red
+   on 12 lines, "rgb(7, 48, 58) over rgb(8, 34, 57)" (20261208-043007-195484-river-mut-size.log,
+   exit 1). The file was restored with `git checkout`.
+   R9 now lets `.song-chrome-bar` paint a wash, but only one equal to .app's own
+   background-image (a new "a wash that is not the page's" case), and its labels are still
+   measured at 4.5:1 against text and dim text. Every other gradient is still a stray.
+   Why it cannot come back: R14 reads the screen, not computed style, so any layer that paints
+   anything other than the page's backdrop at x = 3 is red.
+
+3. P2, layout measured only at phone widths (scripts/check-theme-river.ts:443).
+   Case: R9, R10, R11, R12 and R14 loop over VIEWPORTS: 360x800, 390x844, 768x1024,
+   1024x768, 1280x800, 1440x900 (mobile emulation below 768). R12 also checks each tile's
+   inset from its own list (12 px each side, 0.5 px tolerance) and that it never runs past
+   the screen.
+   Before: the contrast tile failures above show at all six widths. At tablet and desktop
+   the tile geometry holds (inset 12.0/12.0 at 768 to 1440), so the width finding was a
+   coverage gap, not a layout bug.
+   After: R9 12 ok, R10 1 ok (all six widths), R11 18 ok, R12 60 ok, R14 60 ok (river-after.log).
+   Why it cannot come back: VIEWPORTS is one constant every layout case reads.
+
+Nothing loosened (lesson: weakened-check). R1 to R8 and R13 are unchanged. R10 still asks for
+44 px at 360 and 390 and now at four more widths. R9 still runs at 390 and now at five more.
+R12's only changed expectation is contrast's, as in item 1.

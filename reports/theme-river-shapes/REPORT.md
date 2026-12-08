@@ -1,0 +1,75 @@
+## HANDOFF
+GOAL: River gradient surfaces, panels and tiles in stage and day; accessibility themes take the shapes and keep today's colours. Self-fix pass 1: close the self-check's three P2s (contrast tiles with no edge, a seam under the song chrome bar, layout measured only at phone widths).
+DECIDED: Terry card t1381s6568 (Dec 7 4:33 PM ET), Fable defaults. Card 1: navy #06142C labels on every gradient. Card 4: accessibility themes keep colours. Steppers stay 48 px. This pass: contrast tiles take the theme's existing `--control-border` edge; the chrome bar carries the page's own wash sized to the app, and stays opaque.
+REJECTED: 34 px steppers; white labels; gradients on other accent fills; gradients in cb-rg, cb-by, contrast; a `.step` shadow. This pass: a transparent chrome bar (it overlays the sheet when unfolded); `background-attachment: fixed` (iOS Safari ignores it, so the seam would come back on iPhone); Day tile and panel shadows (P3, outside the brief's "song tiles" and "24 px panel edge").
+DONE MEANS: every evidence row passes; REPORT starts with this HANDOFF, ends with the EVIDENCE table.
+SOURCE: river-inputs\PLAN.md section 3 (A4), 4.2-4.3; self-check VERIFY.md (worktree root, the judge's file, left as the runner wrote it).
+NEEDS TERRY: none
+Context budget: 200K
+
+# REPORT theme-river-shapes (A4), self-fix pass 1, 2026-12-08
+
+Branch `cook/theme-river-shapes`, base 7c0fd54. Not pushed. The build report for the first pass is
+C:\Users\guard\cooks\reports\theme-river-shapes\REPORT.md (commits fa366ef, 6f4d189, afb051c; the
+check:chords font-settle race analysis is there). This file covers the fix pass.
+
+| Commit | What |
+|---|---|
+| a33c6cc | check:theme-river: R12 tile edge where the fill blends in, R14 screen seam, six layout widths. Product code unchanged. Red on head. |
+| 42da023 | src/lists.css `.song-row` border `var(--control-border)`; src/song-controls.css `.song-chrome-bar` paints `--bg-wash` sized to the app. |
+| (last) | This REPORT and FIX-PROOF.txt. |
+
+`tool-logs\` means C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-theme-river-shapes-self-fix1_20261208-042320\tool-logs.
+
+## Findings and what happened
+
+| Finding | Case added (a33c6cc) | Red before | Fix (42da023) | Green after |
+|---|---|---|---|---|
+| P2 contrast tiles black on black, src/lists.css:26 | R12 reads `a.song-row` on My Songs and Setlists. Where the fill equals the ground, four borders of 1 px or more at 3:1 are required. Elsewhere all four borders must be 0. | 12 FAIL: contrast, both pages, six widths, "border 0/0/0/0" | `border: var(--control-border)`: `2px solid #fff` in contrast, `0` elsewhere | "border 2/2/2/2 px rgb(255, 255, 255) at 21.00:1", 60 R12 ok |
+| P2 seam under `.song-chrome-bar`, src/base.css:83 | R14 compares a screenshot column at x = 3 with the same column while everything in `.app` is hidden | 12 FAIL: stage and day song page, six widths. Stage @360 "rgb(8, 26, 56) over rgb(8, 37, 57)", bar ends y=296, the judge's pixels | `background-image: var(--bg-wash)`, `background-size: 100% 100dvh` over the opaque `--bg` | 60 R14 ok, "every pixel equal" |
+| P2 widths, scripts/check-theme-river.ts:443 | R9, R10, R11, R12, R14 loop over 360, 390, 768, 1024, 1280, 1440. R12 adds a tile inset of 12 px per side within its list, and no overrun past the screen. | Shown by the 12 contrast FAILs at every width. Geometry held at 768 to 1440 (inset 12.0/12.0). | none needed beyond the two above | R9 12, R10 1 (six widths), R11 18, R12 60, R14 60 ok |
+
+Measured, not inferred: R14 also goes red when the fix is half right. A mutation that deletes the two
+`background-size` lines (wash sized to the bar) gives 12 FAIL, exit 1, "rgb(7, 48, 58) over rgb(8, 34, 57)"
+(tool-logs\20261208-043007-195484-river-mut-size.log). Restored with `git checkout`.
+
+R9 change, stated plainly: `.song-chrome-bar` may now paint a wash, but only with the same
+background-image as `.app` (a new "a wash that is not the page's" failure). Its labels are still
+measured at 4.5:1 for text and dim text, and the page wash must still sit on `div.app` itself. Any other
+gradient is still a stray. R14 shows the pixels are the page's.
+
+## Nits (P3)
+
+- Day tile and panel shadows: not added. The brief scopes this pass to "song tiles" and the "24 px panel edge". A shadow belongs in a spec change, not a self-fix. Tiles read on the wash at 360 per the judge (songs-day-360.png).
+- "Green on CI": CI has not run. The brief forbids pushing. All runs here are local Windows runs.
+- check:chords Fire Away @320px: pre-existing font-settle race, red at base under load. See the first-pass report and EDGE-CASES row EC-next+1. This pass changes no `.sheet` rule.
+- `.step:disabled` opacity 0.35: pre-existing, not measured by R9. Left for a follow-up. It is a disabled control, which WCAG exempts from the contrast floor.
+
+## Checks run (all through q)
+
+| Command | Exit | Log (tool-logs\) |
+|---|---|---|
+| npm run check:theme-river at a33c6cc (cases added, CSS unfixed) | 1, 24 FAIL (12 R12 + 12 R14), 151 ok | 20261208-042740-195381-river-before.log |
+| npm run check:theme-river after the CSS fix | 0, 175 ok, 0 FAIL | 20261208-042851-195428-river-after.log |
+| npm run check:theme-river, background-size mutation | 1, 12 FAIL (R14) | 20261208-043007-195484-river-mut-size.log |
+| npm run verify -- (16 checks: check:setlist-builder, check:list-rows, check:chords, check:one-copy, check:portable, check:ux-layout-fix, check:ux-collapse-everywhere, check:song-text-size, check:gig-corners, check:search, check:song-search, check:routes, check:view-pill, check:version-pill, check:ux-shell-settings, check:theme-river), after 42da023, one attempt each | 0. Build and all 16 exit 0 (q: [verify-subset] exit=0) | 20261208-043119-195529-verify-subset.log; per-check exit and time in verify-subset-summary.tsv (this folder) |
+
+## Rules and lessons
+
+- ci:check:setlist-builder: run through q before the commit of this paperwork. See the subset row above.
+- weakened-check: no case removed, skipped or re-timed. R1 to R8 and R13 are unchanged. R10 keeps 360 and 390 and gains four widths. R12 keeps every non-contrast expectation and tightens "bottom border 0" to "all four borders 0". FIX-PROOF says what changed and why.
+- paperwork: FIX-PROOF.txt is in this folder. Three proposed EDGE-CASES rows (EC-next+2 contrast fill equals ground, EC-next+3 opaque bar over a wash, EC-next+4 phone-only layout asserts) were appended to C:\Users\guard\cooks\reports\EDGE-CASES-rows-theme-river-shapes.md, because EDGE-CASES.md itself is outside the path jail.
+- cap-after-build: the fix was committed (42da023) before the proof runs.
+- state-machine: R13's transition cases are unchanged and green.
+- Tree: VERIFY.md at the worktree root carries the judge's verdict as the runner wrote it. I left it uncommitted and unedited. Everything else is committed.
+- No push, merge or deploy. Live, main and Brian's repo untouched. No write was blocked by the path-jail hook.
+- poteto-mode principles applied: Laziness Protocol (two CSS declarations, no new tokens or selectors), Prove It Works (R14 reads screen pixels, not computed style), Test Behavior (the tile case asks "is there a visible edge", not "is the border 2px").
+
+## EVIDENCE
+
+| Objective | One proof | Result |
+|---|---|---|
+| contrast tiles have an edge | check:theme-river R12, My Songs and Setlists, six widths -> tool-logs\...river-before.log (red), ...river-after.log (green) | PASS after, exit 0. Before: exit 1, 12 FAIL |
+| no seam over the wash | check:theme-river R14, screenshot column vs bare backdrop, 2 pages x 5 themes x 6 widths -> same logs, plus ...river-mut-size.log | PASS after, 60 ok. Before: 12 FAIL. Mutation: 12 FAIL |
+| layout at tablet and desktop | R9 to R12 and R14 at 360, 390, 768, 1024, 1280, 1440 -> ...river-after.log | PASS, 151 width-looped lines ok |
+| neighbouring checks | verify subset: check:setlist-builder (lesson), list-rows, chords, one-copy, portable, ux-layout-fix, ux-collapse-everywhere, song-text-size, gig-corners, search, song-search, routes, view-pill, version-pill, ux-shell-settings, theme-river -> tool-logs61208-043119-195529-verify-subset.log | PASS locally, exit 0 each, first attempt. CI not run (no push). |

@@ -8,7 +8,7 @@ NEEDS TERRY: none
 
 ### Exact failing items
 
-- [x] ### P2. CLASS=paperwork. EDGE-CASES.md has no row for this cook. FIXED on the branch side in the fix-round commit on top of 6a85f07 (`reports: PR #192 fix round, EC-80 row and check:styles-text S11`). Proof is `reports/refactor-styles-split/proof/edge-row.mjs`. The last step, the paste into cooks/EDGE-CASES.md, is the CoS's: that file is outside the path jail.
+- [x] ### P2. CLASS=paperwork. EDGE-CASES.md has no row for this cook. FIXED on the branch side in dddebad. Proof is `reports/refactor-styles-split/proof/edge-row.mjs`. The last step, the paste into cooks/EDGE-CASES.md, is the CoS's: that file is outside the path jail.
 
 The row:
 

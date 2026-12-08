@@ -27,10 +27,11 @@ export function CopyNote({ copy }: { copy?: CopyMark }) {
 
 /**
  * The short key and tempo on a My Songs row's chip (PLAN 4.4): `keyName` from search.ts, ` · `, the tempo number, so
- * `A · 116`. No tempo gives the key alone, no key root the tempo alone, and neither gives null (no chip).
+ * `A · 116`. No tempo (or 0) gives the key alone, no key root the tempo alone, and neither gives null (no chip).
  */
 export function chipText(song: Song): string | null {
-  const parts = [song.keyRoot?.trim() ? keyName(song) : null, song.tempo == null ? null : String(song.tempo)].filter((part) => part !== null);
+  const keyRoot = song.keyRoot?.trim();
+  const parts = [keyRoot ? keyName({ ...song, keyRoot }) : null, song.tempo != null && song.tempo > 0 ? String(song.tempo) : null].filter((part) => part !== null);
   return parts.length ? parts.join(" · ") : null;
 }
 

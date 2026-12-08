@@ -1,0 +1,14 @@
+FIX-PROOF, dedupe-two-helpers-sonnet (B3), 2026-12-08
+
+What could go wrong: a second copy of the back-arrow SVG comes back in another screen (the way BackMark was
+copied into setlist-builder.tsx), or the shared icon renders differently from the copy it replaced.
+
+What makes it impossible here:
+1. check:one-copy row "back icon lives only in src/controls.tsx" matches the arrow's path data
+   (d="M10.5 3.5 5.5 8l5 4.5"), not the component name, so a renamed copy is still caught. It fails at 660615a
+   (check only, src untouched: exit=1, found in src/controls.tsx, src/setlist-builder.tsx) and passes at 092bbc5 (exit=0).
+2. setlist-builder.tsx imports BackIcon from ./controls; controls.tsx is unedited.
+3. The rendered markup of today's BackIcon equals the base BackMark byte for byte (icon-markup probe, exit=0, SAME markup).
+
+Not fixed: the frozen-song helper. The brief allows one `export` in src/storage.ts; that change breaks
+`tsc -p worker` (exit 2), so the half was dropped by the brief's own fallback. See REPORT.md "Open for Terry".

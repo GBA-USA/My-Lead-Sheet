@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
 import { privacyHtml } from "./build-privacy.ts";
 
 /**
@@ -9,6 +10,7 @@ import { privacyHtml } from "./build-privacy.ts";
  *
  * I1 the icon files: icon-512.png, icon-192.png and apple-touch-icon.png carry PNG headers of 512, 192 and 180 px;
  *    favicon.ico holds one 32 px PNG; favicon.svg (same name, check:update-now pins its precache) embeds a 32 px PNG.
+ *    Both carry the same PNG, and decoded it has no pixel near the old gold or brown.
  * I2 the manifest lists the 192 and 512 px PNGs, and every icon it lists is a file in public/.
  * I3 index.html keeps the favicon.svg link and links apple-touch-icon.png; the manifest colours and the first-paint
  *    theme-color meta agree at the Stage ground #081A38.
@@ -61,9 +63,67 @@ check(
 );
 
 const svg = read(pub("favicon.svg"))?.toString("utf8") ?? "";
-const embedded = [...svg.matchAll(/href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/g)].map((match) => pngSize(Buffer.from(match[1], "base64")));
+const embeddedPngs = [...svg.matchAll(/href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/g)].map((match) => Buffer.from(match[1], "base64"));
+const embedded = embeddedPngs.map(pngSize);
 check(embedded.length === 1 && embedded[0]?.width === 32 && embedded[0]?.height === 32, `I1 public/favicon.svg embeds one 32 px PNG (read ${js(embedded)})`);
 check(/viewBox="0 0 32 32"/.test(svg) && !/<text\b/.test(svg), "I1 public/favicon.svg is the 32 px mark, not the drawn letter");
+
+/** RGBA pixels of an 8-bit, non-interlaced RGB or RGBA PNG, or a reason it cannot be read that way. */
+function pngPixels(png: Buffer): Uint8Array | string {
+  const size = pngSize(png);
+  if (!size) return "not a PNG";
+  const depth = png[24], colour = png[25], interlace = png[28];
+  const channels = colour === 2 ? 3 : colour === 6 ? 4 : 0;
+  if (depth !== 8 || !channels || interlace !== 0) return `bit depth ${depth}, colour type ${colour}, interlace ${interlace}`;
+  const idat: Buffer[] = [];
+  for (let at = 8; at + 8 <= png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT") idat.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = size.width * channels;
+  const rows = new Uint8Array(stride * size.height);
+  for (let y = 0; y < size.height; y += 1) {
+    const filter = raw[y * (stride + 1)];
+    for (let x = 0; x < stride; x += 1) {
+      const a = x >= channels ? rows[y * stride + x - channels] : 0;
+      const b = y > 0 ? rows[(y - 1) * stride + x] : 0;
+      const c = x >= channels && y > 0 ? rows[(y - 1) * stride + x - channels] : 0;
+      const p = a + b - c;
+      const paeth = Math.abs(p - a) <= Math.abs(p - b) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - b) <= Math.abs(p - c) ? b : c;
+      const predictor = [0, a, b, (a + b) >> 1, paeth][filter];
+      if (predictor === undefined) return `row ${y} has filter ${filter}`;
+      rows[y * stride + x] = (raw[y * (stride + 1) + 1 + x] + predictor) & 0xff;
+    }
+  }
+  const rgba = new Uint8Array(size.width * size.height * 4);
+  for (let i = 0; i < size.width * size.height; i += 1) {
+    rgba.set(rows.subarray(i * channels, i * channels + 3), i * 4);
+    rgba[i * 4 + 3] = channels === 4 ? rows[i * channels + 3] : 255;
+  }
+  return rgba;
+}
+const OLD_MARK = { gold: [0xe1, 0xa0, 0x1e], brown: [0x13, 0x12, 0x0d] } as const;
+/** Visible pixels within 24 per channel of the old gold and the old brown. */
+function oldMarkPixels(png: Buffer | undefined) {
+  const rgba = png ? pngPixels(png) : "no PNG";
+  if (typeof rgba === "string") return rgba;
+  const near = (i: number, rgb: readonly number[]) => rgb.every((value, k) => Math.abs(rgba[i + k] - value) <= 24);
+  const counts = { gold: 0, brown: 0 };
+  for (let i = 0; i < rgba.length; i += 4) {
+    if (rgba[i + 3] === 0) continue;
+    if (near(i, OLD_MARK.gold)) counts.gold += 1;
+    if (near(i, OLD_MARK.brown)) counts.brown += 1;
+  }
+  return counts;
+}
+const icoPng = ico && images?.length === 1 ? ico.subarray(ico.readUInt32LE(18), ico.readUInt32LE(18) + ico.readUInt32LE(14)) : undefined;
+check(!!icoPng && embeddedPngs.length === 1 && icoPng.equals(embeddedPngs[0]), "I1 public/favicon.ico and public/favicon.svg carry the same 32 px PNG");
+for (const [file, png] of [["favicon.ico", icoPng], ["favicon.svg", embeddedPngs[0]]] as const) {
+  const found = oldMarkPixels(png);
+  check(typeof found !== "string" && found.gold === 0 && found.brown === 0, `I1 public/${file}'s 32 px PNG has no old gold or brown pixels (read ${js(found)})`);
+}
 
 // ---- I2 manifest ----
 type Icon = { src?: string; sizes?: string; type?: string; purpose?: string };

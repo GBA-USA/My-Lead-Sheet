@@ -7,6 +7,33 @@ SOURCE: workflow-efficiency-scan-20261206.md items 3 and 4.
 NEEDS TERRY: none
 Context budget: 200K
 
+## ESCALATED RETRY s2 (claude-opus-5-5, Dec 7 ~8:50 PM ET): no code change, clean re-proof at the merged head
+
+pstack:poteto-mode: the Skill tool refused it again (disable-model-invocation), so I worked the brief directly.
+
+Why the last attempt (run 20261207-204223, exit 7, G1-goal-impossible) stopped: the work was finished at b8c3fa9. The only
+complaint in its run folder is the Stop hook signature in `esc-state.json`: a side lookup
+(`gh run download 47959407951 47964741855 -p 'deep-summary*'`, both runs have 0 artifacts) exited 2 (`lastFail: true`). That lookup
+is not a pass condition, and the stream holds no other goal event. I did not see a stated cause beyond that, so this round changes
+no code. It re-proves every DONE MEANS line, keeps every command exit 0 except the one deliberate red below (wrapped so the
+wrapper exits 0), and closes the two stale NEEDS TERRY sections.
+
+- `q: [build] exit=0` (tool-logs 20261207-204849-1756552-build.log)
+- `q: [ci-shard] exit=0` (20261207-204900-1756586-ci-shard.log): cases 2, 3, 1, 4a, 4b, 4c `ok`, `all passed`. Case 1 is
+  "SECONDS in ci-shard.mjs holds the recorded seconds of all 132 checks in scripts/ci-check-seconds.json", so the two tables are equal.
+  Shards 816 / 816 / 816 / 816 / 816 / 816 / 815.
+- Lint: package.json has no `lint` script (only `lint:report`).
+- Attempt 1 is final. **Forced fixture, not the gate failing:** `VERIFY_SHARD_SECONDS=old` makes check:ci-shard plan with the
+  old table, so its case 2 goes red on purpose (`FAIL 2 ... 789 / 833 / 904 / 753 / 769 / 815 / 848, largest 904 is 1.108 x the mean
+  815.9`). Run through verify.sh: `q: [verify-fail-attempt1] exit=1`. The summary row is `check:ci-shard	1	1s	1` (attempts column 1),
+  the log dir holds `build.log ci-shard.log summary.tsv` only, and there are 0 `.retry` files (proof/s2-fail-summary.tsv).
+  `scripts/verify.sh` has 0 "retry" matches and one `run_check "$name"` call.
+- Before/after expected max shard (merged tree, 132 checks): **904 s -> 816 s**, spread **151 s -> 1 s** (table under RESUME ROUND).
+  The "Off switch" section below quotes the pre-merge figures (906, 1.111 x). On the merged tree they are 904 and 1.108 x.
+- The check:codes race behind the two NEEDS TERRY sections below is fixed in the base: `ec3da67` and `a9e5dea` are both ancestors of
+  origin/mls-int-20261113 (`git merge-base --is-ancestor`). Those sections are history, and nothing is open for Terry from this cook
+  except the CLAUDE.md wording note under "For Terry or CoS".
+
 ## RESUME ROUND (claude-opus-5-5, Dec 7 evening ET): merged int, DONE MEANS re-proved on the merged tree
 
 The CoS resume note (3:40 PM ET) said to merge origin/mls-int-20261113, re-run the DONE MEANS proofs, update REPORT and commit,
@@ -41,7 +68,7 @@ without redoing the shard work. pstack:poteto-mode: the Skill tool refused it ag
   for the 131-check tree at 88b819c. The new check moved the old plan a little. Measured before: median heaviest shard 960 s over 11 runs (below).
 - Still open, not owned by this cook: CLAUDE.md line 11 still says "A failed check is retried once" (wording under "For Terry or CoS").
 
-## ESCALATED RETRY (claude-opus-5-5, Dec 7 3:21 PM ET): brief done; check:codes race still NEEDS TERRY
+## [SUPERSEDED by the #186 merge, see s2 above] ESCALATED RETRY (claude-opus-5-5, Dec 7 3:21 PM ET): brief done; check:codes race still NEEDS TERRY
 
 Why the last attempt stopped (cook exit 7, G1-goal-impossible): it treated a green Deep verify as part of the goal. Deep verify is
 red on the `check:codes` 1000 ms code-life race. That race is older than this branch (base 88b819c is red too, see the next section).
@@ -69,7 +96,7 @@ Still open for Terry: (a) the `check:codes` ruling (apply `proof/proposed-check-
 race until a check-owner cook fixes it). (b) CLAUDE.md line 11 still says "A failed check is retried once". It is not an owned file.
 Wording is suggested under "For Terry or CoS".
 
-## CORRECTIVE RETRY 2 of 2 (babysitter, Terry t730u): Deep verify red at cd88b2c on check:codes. NOT FIXED, NEEDS TERRY.
+## [SUPERSEDED by the #186 merge, see s2 above] CORRECTIVE RETRY 2 of 2 (babysitter, Terry t730u): Deep verify red at cd88b2c on check:codes. NOT FIXED, NEEDS TERRY.
 
 **Stopped on purpose.** The red is a timing race inside `scripts/check-codes.ts`. The small fix is a 9-line change to that check
 script. The brief REJECTS "changing check scripts", my owned files exclude it, and the lessons forbid re-timing a check. The only

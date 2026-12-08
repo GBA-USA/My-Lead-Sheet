@@ -1,0 +1,8 @@
+FAIL 2 plan(7) largest shard is at most 1.1 x the mean (recorded shard seconds 824 / 729 / 830 / 737 / 906 / 802 / 881, largest 906 is 1.111 x the mean 815.6)
+       - recorded shard seconds 824 / 729 / 830 / 737 / 906 / 802 / 881, largest 906 is 1.111 x the mean 815.6, want at most 1.1 x
+ok   3 plan(7) runs each of the 131 check:* scripts in package.json exactly once
+ok   1 SECONDS in ci-shard.mjs holds the recorded seconds of all 131 checks in scripts/ci-check-seconds.json
+ok   4a the exported plan(7) is the plan the command line prints
+ok   4b case 2 goes red with check:learn back at 20 s (recorded shard seconds 773 / 1076 / 772 / 772 / 772 / 772 / 772, largest 1076 is 1.319 x the mean 815.6)
+ok   4c case 3 goes red when a planned check is dropped or run twice
+1 failed

@@ -52,7 +52,8 @@ const ONE_COPY: { what: string; pattern: RegExp; home: string | string[]; dir?: 
   { what: "writing a stored song on the phone", pattern: /\b(?:function|const)\s+songToStored\b/, home: "src/storage.ts", dir: "src/" },
   { what: "reading a song at the phone's door", pattern: /\b(?:function|const)\s+songFromSent\b/, home: "src/band-library-model.ts", dir: "src/" },
   { what: "shaping a song the phone sends", pattern: /\b(?:function\s+sent\s*\(|const\s+sent\s*=\s*\()/, home: "src/band-library.tsx", dir: "src/" },
-  { what: "back icon", pattern: /d="M10\.5 3\.5 5\.5 8l5 4\.5"/, home: "src/controls.tsx", dir: "src/" },
+  { what: "back icon", pattern: /d="\s*M\s*10\.5[\s,]+3\.5[\s,]+5\.5[\s,]+8\s*l\s*5[\s,]+4\.5\s*"/, home: "src/controls.tsx", dir: "src/" },
+  { what: "freezing a parsed song so no screen edits the shared parse", pattern: /Object\.freeze\(song\.body\)/, home: "src/band-library-model.ts", dir: "src/" },
 ];
 
 for (const { what, pattern, home, dir, pending } of ONE_COPY) {

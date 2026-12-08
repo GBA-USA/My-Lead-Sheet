@@ -368,9 +368,11 @@ export function SongControls({
 }
 
 /**
- * The metronome icon. A tap steps off, sound only, beat dot only, sound and beat dot; on a song with no tempo it opens
- * the Tempo sheet at the speed field instead. A hold, or the menu key, opens Settings at its Metronome group and steps
- * nothing. Beside the icon, the speed opens the Tempo sheet's − bpm +.
+ * The metronome icon, on or off (COS-112). From off a tap starts it at Settings' Metronome sound and Beat dot pair (the
+ * beat dot when both are off); from any running state a tap turns it off. The beat pill in the card's corner steps the
+ * four states, and the icon draws whichever is running. On a song with no tempo a tap opens the Tempo sheet at the
+ * speed field instead. A hold, or the menu key, opens Settings at its Metronome group and changes nothing. Beside the
+ * icon, the speed opens the Tempo sheet's − bpm +.
  */
 function MetronomeButton() {
   const shared = useSharedMetronome();
@@ -387,12 +389,13 @@ function MetronomeButton() {
         type="button"
         className="metronome-pill"
         data-state={mode}
+        aria-pressed={mode !== "off"}
         aria-label={bpm == null ? MODE_NAMES[mode] : `${MODE_NAMES[mode]}, ${bpm} bpm`}
         {...hold}
         onClick={() => {
           if (!metronome) return;
           if (metronome.bpm == null) setSheet("speed");
-          else metronome.step();
+          else metronome.toggle();
         }}
       >
         <MetronomeIcon mode={mode} />

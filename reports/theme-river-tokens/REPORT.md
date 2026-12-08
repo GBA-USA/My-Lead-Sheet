@@ -50,9 +50,9 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 - Day `--surface` is #fff (card and tile) and `--surface-tabs` is #DCECF8 (track). `--heading` is #55718E, which is the sheet's artist line (5.07:1 on white). `--on-paper-dim` is #7D97B0 and is used only by `.metro-input::placeholder`, which is not a text node (card 3).
 - The sweep's worst Stage pair is the navy label on #2F7BFF at 4.72:1. The worst Day pair is #55718E "bpm" on #EEF6FC at 4.64:1. The artist line "Chris Stapleton" is #55718E on #F4F9FE at 4.79:1.
 
-## Self-fix pass 1 (2026-12-07, findings from reports/theme-river-tokens/VERIFY.md)
+## Self-fix pass 1 (2026-12-07, findings from C:\Users\guard\cooks\reports\theme-river-tokens\VERIFY.md)
 
-The fix brief's "Findings" section holds other cooks' verify text (p5-cleanup, p5-metronome-start, p3-lyric-edit), and none of it touches this branch. This pass worked from this worktree's own self-check, `reports/theme-river-tokens/VERIFY.md` (VERDICT: FAIL, two P2s). That file is now committed.
+The fix brief's "Findings" section holds other cooks' verify text (p5-cleanup, p5-metronome-start, p3-lyric-edit), and none of it touches this branch. This pass worked from this worktree's own self-check, `C:\Users\guard\cooks\reports\theme-river-tokens\VERIFY.md` (VERDICT: FAIL, two P2s). That file is now committed.
 
 ### P2-1: a playing chord's played part was too close to its unplayed part (fixed)
 
@@ -93,9 +93,9 @@ GitHub Actions Deep verify failed on check:ux-chords-only, check:ux-metronome-sh
 - Card 2 says "replace only these" and lists four pins. This pin is not one of them, and the file is not owned. The usual fix is to recapture the stage and day entries the way p4's look rows were, keep exact equality, and leave contrast unchanged (R2 proves contrast's tokens equal base). That needs Terry to add the pin to card 2.
 - R3 in the same check ("App.tsx longest line 373 > 372") fails on Windows only. The committed blob's longest line is 372, and the on-disk 373 is the CRLF `\r` (a known laptop effect). App.tsx is not changed on this branch, so this branch does not cause R3 on CI.
 
-## Self-fix pass 2 (2026-12-08, findings from reports/theme-river-tokens/VERIFY.md)
+## Self-fix pass 2 (2026-12-08, findings from C:\Users\guard\cooks\reports\theme-river-tokens\VERIFY.md)
 
-The fix brief's "Findings" section again holds other cooks' verify text (p5-cleanup, p5-metronome-start, p3-lyric-edit). None of it touches this branch. This pass worked from this worktree's judge self-check, `reports/theme-river-tokens/VERIFY.md` (VERDICT: FAIL; two P1s, one P2). That file is committed as the judge wrote it.
+The fix brief's "Findings" section again holds other cooks' verify text (p5-cleanup, p5-metronome-start, p3-lyric-edit). None of it touches this branch. This pass worked from this worktree's judge self-check, `C:\Users\guard\cooks\reports\theme-river-tokens\VERIFY.md` (VERDICT: FAIL; two P1s, one P2). That file is committed as the judge wrote it.
 
 ### P2: the CI contrast row read UNPROVEN after CI had run (fixed)
 
@@ -108,19 +108,19 @@ The fix brief's "Findings" section again holds other cooks' verify text (p5-clea
 - Reproduced at head: exit=1, `stage: the speaker icon reads against what is behind it (contrast 1.10)` (log fix2-red-metronome-sheet).
 - Root cause, in the check: `backdrop()` (check-ux-metronome-sheet.ts:461) returns the RGB of the first ancestor whose background is not fully transparent and drops its alpha. Stage `.sheet` is `--paper` rgba(255, 255, 255, 0.05), which PLAN 4.1, card 2's ux-theme-tokens pin and theme-river R3 all require. So 5% white is scored as solid white. The product is right. The icon is `--ink` #EAF6FF over about #142542, roughly 14:1.
 - Is there a product fix inside the owned files? No. The only one is an opaque Stage panel. That breaks PLAN 4.1, the card-2 pin, and the look over the `--bg-wash` gradient. A hidden solid behind the icon would only game the helper.
-- The change, `reports/theme-river-tokens/patch-ux-metronome-sheet-backdrop.patch` (10 lines, one function): walk up to the first opaque ancestor and blend each translucent layer over the one below it, starting from white as today. The 3:1 floor and every other assert stay as they are. On a chain whose first filled ancestor is opaque, the result equals today's byte for byte (`c * 1 + under * 0`). That covers every theme at base and cb-rg in this test.
+- The change, `C:\Users\guard\cooks\reports\theme-river-tokens\patch-ux-metronome-sheet-backdrop.patch` (10 lines, one function): walk up to the first opaque ancestor and blend each translucent layer over the one below it, starting from white as today. The 3:1 floor and every other assert stay as they are. On a chain whose first filled ancestor is opaque, the result equals today's byte for byte (`c * 1 + under * 0`). That covers every theme at base and cb-rg in this test.
 - Proof, with the patch applied in place and reverted afterwards: patched at HEAD gives exit=0 (log fix2-patched-metronome-sheet). Mutant Stage `--paper` rgba(255, 255, 255, 0.9), rebuilt: exit=1 with contrast 1.12 (log fix2-mut-paper90-metronome-sheet). So the patched check still fails a light icon on a light backdrop, and it reads the alpha. tokens.css was restored and rebuilt. The rebuilt asset hashes (index-voAZ_4tT.css, index-C_dVDKtz.js) equal the head build. `git apply --check` is clean at HEAD.
-- Why it is not committed: the check is not in this brief's files, and the fix changes how the check measures. The weakened-check lesson makes that the owner's call. Terry: `git apply reports/theme-river-tokens/patch-ux-metronome-sheet-backdrop.patch`.
+- Why it is not committed: the check is not in this brief's files, and the fix changes how the check measures. The weakened-check lesson makes that the owner's call. Terry: `git apply C:\Users\guard\cooks\reports\theme-river-tokens\patch-ux-metronome-sheet-backdrop.patch`.
 
 ### P1-2: check:edit-cleanup N2 red (still red; the re-pin is proven and waits on Terry)
 
 - Reproduced at head: exit=1, `FAIL N2 colors pinned: one-version ... "Original" rgb(234, 246, 255) want rgb(243, 236, 223)` (log fix2-red-edit-cleanup).
 - Root cause: N2 pins the computed colours of the song header and the "Save this as your version?" sheet in stage, day and contrast as one literal (check-edit-cleanup.ts:466). The River swap has to move the Stage and Day ones. Card 2 lists four pins this cook may move, and this pin is not one of them.
-- The lever, `reports/theme-river-tokens/repin-edit-cleanup-n2.mjs`, writes the new pin from the check's own capture mode. It replaces only `colors.<screen>.stage` and `.day`, and it exits 1 if the capture differs anywhere N1, N3 or N4 compares (structure, steps, pure digests) or in any contrast entry. It also refuses a PINS literal that does not round-trip through JSON. N2 stays exact equality. On its first run here it refused (`appLines differs`, because App.tsx is 460 lines against the 484 recorded and R3 holds its own ceiling), so the guard was narrowed to the fields the N-cases compare.
+- The lever, `C:\Users\guard\cooks\reports\theme-river-tokens\repin-edit-cleanup-n2.mjs`, writes the new pin from the check's own capture mode. It replaces only `colors.<screen>.stage` and `.day`, and it exits 1 if the capture differs anywhere N1, N3 or N4 compares (structure, steps, pure digests) or in any contrast entry. It also refuses a PINS literal that does not round-trip through JSON. N2 stays exact equality. On its first run here it refused (`appLines differs`, because App.tsx is 460 lines against the 484 recorded and R3 holds its own ceiling), so the guard was narrowed to the fields the N-cases compare.
 - Proof: capture at HEAD (EDIT_CLEANUP_CAPTURE=1 on a scratch copy that wrote to %TEMP%, deleted after, log fix2-capture-edit-cleanup, exit=0). Re-pin: "re-pinned 8 stage/day colour entries across 5 screens; contrast, structure, steps and digests unchanged". Re-pinned check: N1 to N4 and R1, R2, R4, R5 ok. The only FAIL left is R3 (log fix2-repinned-edit-cleanup). The check file was then reverted. Run from the committed blob, the re-pinned file's sha256 is f48cd626422b16cef4494fbd06bccd8d7d3dd7cfd757b7b642169c728c94a601. The base blob's is 9cec9bc4…552c.
 - The log labelled fix2-patched-edit-cleanup (exit=1, N2 red) ran unpatched, because the re-pin had refused first. It is a second red repro, not a patched run.
 - R3 (App.tsx longest line 373 > 372) is Windows only. The HEAD blob's longest line is 372, and App.tsx equals origin/mls-int-20261113.
-- Terry, on the Linux box: `npm run build && EDIT_CLEANUP_CAPTURE=1 node --experimental-strip-types scripts/check-edit-cleanup.ts && node reports/theme-river-tokens/repin-edit-cleanup-n2.mjs scripts/check-edit-cleanup.ts /tmp/edit-cleanup-pins.json && npm run check:edit-cleanup`. Then add this pin to card 2.
+- Terry, on the Linux box: `npm run build && EDIT_CLEANUP_CAPTURE=1 node --experimental-strip-types scripts/check-edit-cleanup.ts && node C:\Users\guard\cooks\reports\theme-river-tokens\repin-edit-cleanup-n2.mjs scripts/check-edit-cleanup.ts /tmp/edit-cleanup-pins.json && npm run check:edit-cleanup`. Then add this pin to card 2.
 
 ## Escalated retry, session s2 (2026-12-08, runner step-up after T5 CI_FAIL)
 
@@ -135,8 +135,10 @@ The runner stopped attempt 1 with "Deep verify failed: check:ux-metronome-sheet,
   - Neither would make the merge green while N2 is red.
 - **Result.** The product code is unchanged since 4b1c6cc. At HEAD the build, the five named checks and check:theme-river exit 0 (EVIDENCE, "Escalated retry s2" rows). Both blockers reproduce, with the same lines as attempt 1. Deep verify stays red on these two until Terry decides. That blocks the merge, not this brief's pass conditions.
 - **Terry, two asks.**
-  - (1) Add check-ux-metronome-sheet.ts:461 to card 2 and apply `reports/theme-river-tokens/patch-ux-metronome-sheet-backdrop.patch`. Recommended over an opaque panel: byte-identical on opaque grounds, and proven against a 90%-white mutant.
+  - (1) Add check-ux-metronome-sheet.ts:461 to card 2 and apply `C:\Users\guard\cooks\reports\theme-river-tokens\patch-ux-metronome-sheet-backdrop.patch`. Recommended over an opaque panel: byte-identical on opaque grounds, and proven against a 90%-white mutant.
   - (2) Add check-edit-cleanup.ts:466 N2 (Stage and Day entries only) to card 2 and run `repin-edit-cleanup-n2.mjs` on the Linux box.
+
+- **Proof files moved off the branch (s2).** The branch now carries only the brief's own files: the owned files plus REPORT.md and FIX-PROOF.txt (PAPERWORK PATH). The judge's VERIFY.md, the backdrop patch and the N2 re-pin script were copied byte for byte (sha256 equal) to `C:\Users\guard\cooks\reports\theme-river-tokens\` and removed from the branch. The EDGE-CASES row was already at `C:\Users\guard\cooks\reports\EDGE-CASES-rows-theme-river-tokens.md` (sha256 equal to the branch copy) and was removed from the branch too. Paths above point to the new home. The file names mentioned without a path in earlier sections are the same files.
 
 ## Findings and follow-ups (not in this cook's files)
 

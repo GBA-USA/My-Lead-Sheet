@@ -23,6 +23,17 @@ import { openSite } from "./chrome.ts";
  *    meet both, a mark under the played part carries the state: 3:1 on the panel, as wide as the played part, absent
  *    before the chord starts.
  * R8 that mark, wherever it shows, is the played part's colour, never the unplayed chord colour.
+ *
+ * A4 theme-river-shapes (PLAN 4.2 and 4.3, Terry's cards 1 and 4):
+ * R9  gradient labels: in stage and day the four active fills (`.tab.is-selected`, the checked segmented-pill radio,
+ *     `.step`, `.scroll-pill.is-on`) carry `--accent-fill` and the page carries `--bg-wash`, each in `background-image`
+ *     over an opaque `background-color`; every element that paints a gradient backdrop is one of those five, and its
+ *     label (text and dim text for the wash) reaches 4.5:1 against every point of the gradient.
+ * R10 steppers: every real `.step` on the song page is at least 44 px wide and tall at 360 and 390 px in stage and day.
+ * R11 the accessibility themes take no gradient: in cb-rg, cb-by and contrast no element paints a gradient backdrop
+ *     (a chord's playhead ink, clipped to its text, is ink, not a backdrop).
+ * R12 River's shapes in all five themes: the 24 px panel with its `--panel-border` edge, song rows as 18 px tiles on
+ *     `--surface` with no rule line, the pill search field, and the page wash only where `--bg-wash` is set.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -299,6 +310,135 @@ try {
       `R8 ${theme}: the mark under a played part is the played colour, never the unplayed one (mark ${shows ? mark : "not shown"}, played ${played}, unplayed ${unplayed})`,
     );
   }
+
+  // ---------------------------------------------------------------- A4 theme-river-shapes
+  // A probe of the four active fills with the app's own classes, so each is on the page whatever the song page holds
+  // (the tab bar lives on the list screens, auto-scroll starts off). The real song-page controls are scanned too.
+  await site.evaluate(`(() => {
+    const probe = document.createElement("div");
+    probe.id = "river-controls";
+    probe.innerHTML = '<nav class="tabs"><a class="tab is-selected" href="#/songs">My Songs</a><a class="tab" href="#/setlists">Setlists</a></nav>'
+      + '<div class="segmented-pill notes-switch" role="radiogroup"><button type="button" role="radio" aria-checked="true">Chords</button><button type="button" role="radio" aria-checked="false">Notes</button></div>'
+      + '<div class="transpose"><button type="button" class="step">+</button></div>'
+      + '<button type="button" class="scroll-pill is-on" aria-pressed="true">Auto-scroll</button>';
+    document.querySelector(".app").append(probe);
+  })()`);
+  const FILLS = { tab: ".tab.is-selected", radio: ".segmented-pill [role='radio'][aria-checked='true']", step: ".step", scroll: ".scroll-pill.is-on" };
+  type Painted = { name: string; image: string; bg: string; color: string; dim: string; wash: boolean; fill: boolean; probe: boolean };
+  type Scan = { painted: Painted[]; probes: Record<string, { image: string; bg: string; color: string }>; accentFill: string; bgWash: string };
+  const scan = async (theme: Theme) => {
+    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+    await settle();
+    return site.evaluate<Scan>(`(() => {
+      const fills = ${js(Object.values(FILLS))};
+      const h = getComputedStyle(document.documentElement);
+      const name = (el) => el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\\s+/).join(".") : "") + (el.getAttribute("role") ? "[role=" + el.getAttribute("role") + "]" : "") + (el.closest("#river-controls") ? " (probe)" : "");
+      const painted = [...document.querySelectorAll("body *")].flatMap((el) => {
+        const s = getComputedStyle(el);
+        if (!/gradient\\(/.test(s.backgroundImage) || s.backgroundClip === "text" || s.webkitBackgroundClip === "text") return [];
+        return [{ name: name(el), image: s.backgroundImage, bg: s.backgroundColor, color: s.color, dim: h.getPropertyValue("--text-dim").trim(), wash: el.matches(".app"), fill: fills.some((f) => el.matches(f)), probe: !!el.closest("#river-controls") }];
+      });
+      const probe = document.getElementById("river-controls");
+      const probes = Object.fromEntries(Object.entries(${js(FILLS)}).map(([key, sel]) => {
+        const s = getComputedStyle(probe.querySelector(sel));
+        return [key, { image: s.backgroundImage, bg: s.backgroundColor, color: s.color }];
+      }));
+      return { painted, probes, accentFill: h.getPropertyValue("--accent-fill").trim(), bgWash: h.getPropertyValue("--bg-wash").trim() };
+    })()`);
+  };
+  /** Every colour the eye meets across a computed gradient: each stop composited on the opaque fallback, 101 points between neighbours. */
+  const across = (image: string, under: number[]) => {
+    const colours = [...image.matchAll(/rgba?\([^)]+\)/g)].map((m) => over(rgbOf(m[0]), under));
+    if (colours.length < 2) return colours;
+    return colours.slice(1).flatMap((to, n) => Array.from({ length: 101 }, (_, i) => [0, 1, 2].map((k) => colours[n][k] + ((to[k] - colours[n][k]) * i) / 100).concat(1)));
+  };
+  const scans = {} as Record<Theme, Scan>;
+  for (const theme of THEMES) scans[theme] = await scan(theme);
+
+  // R9
+  for (const theme of ["stage", "day"] as const) {
+    const s = scans[theme];
+    const missing = Object.entries(s.probes).filter(([, p]) => !/gradient\(/.test(p.image) || rgbOf(p.bg)[3] !== 1 || p.bg !== asRgb(first(theme).tokens["--accent"] || "#000")).map(([key, p]) => `${key} image ${p.image}, colour ${p.bg}`);
+    const washed = s.painted.some((p) => p.wash);
+    const stray = s.painted.filter((p) => !p.fill && !p.wash).map((p) => p.name);
+    const transparent = s.painted.filter((p) => rgbOf(p.bg)[3] !== 1).map((p) => `${p.name} ${p.bg}`);
+    const labels = s.painted.map((p) => {
+      const points = across(p.image, rgbOf(p.bg));
+      const inks = p.wash ? [p.color, p.dim] : [p.color];
+      const worst = points.length ? Math.min(...inks.flatMap((ink) => points.map((point) => ratio(rgbOf(ink), point)))) : 0;
+      return { name: p.name, worst };
+    });
+    const low = labels.filter((l) => l.worst < 4.5);
+    const realFills = [...new Set(s.painted.filter((p) => p.fill && !p.probe).map((p) => p.name))];
+    const worstOf = (match: (n: string) => boolean) => { const some = labels.filter((l) => match(l.name)); return some.length ? Math.min(...some.map((l) => l.worst)).toFixed(2) : "none"; };
+    check(
+      missing.length === 0 && washed && stray.length === 0 && transparent.length === 0 && low.length === 0 && realFills.length > 0,
+      `R9 ${theme}: the four active fills take the accent gradient and the page the wash, in background-image over an opaque colour, and no other element paints a gradient; every label reaches 4.5:1 at each point (fills worst ${worstOf((n) => !n.startsWith("div.app"))}, wash worst ${worstOf((n) => n.startsWith("div.app"))}; real song-page fills: ${realFills.join(", ") || "none"}${missing.length ? `; no gradient fill: ${missing.join("; ")}` : ""}${washed ? "" : "; no page wash"}${stray.length ? `; stray gradients: ${stray.join(", ")}` : ""}${transparent.length ? `; see-through fallback: ${transparent.join(", ")}` : ""}${low.length ? `; under 4.5: ${low.map((l) => `${l.name} ${l.worst.toFixed(2)}`).join(", ")}` : ""})`,
+    );
+  }
+
+  // R11
+  for (const theme of KEPT) {
+    const s = scans[theme];
+    const solid = Object.values(s.probes).every((p) => p.image === "none" && p.bg === asRgb(BASE[theme]["--accent"]));
+    check(
+      s.painted.length === 0 && solid,
+      `R11 ${theme}: no element paints a gradient and the four active fills are the theme's solid --accent ${BASE[theme]["--accent"]} (${s.painted.length ? `gradients on ${s.painted.map((p) => p.name).join(", ")}` : "no gradients"}; fills ${Object.entries(s.probes).map(([key, p]) => `${key} ${p.bg}${p.image === "none" ? "" : " + " + p.image}`).join(", ")})`,
+    );
+  }
+
+  // R10
+  const steps: string[] = [];
+  let stepsOk = true;
+  for (const width of [360, 390]) {
+    await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: true });
+    for (const theme of ["stage", "day"] as const) {
+      await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+      await settle();
+      const boxes = await site.evaluate<{ label: string; w: number; h: number }[]>(`[...document.querySelectorAll(".step")].filter((el) => !el.closest("#river-controls") && el.getClientRects().length).map((el) => { const r = el.getBoundingClientRect(); return { label: el.getAttribute("aria-label") || el.textContent.trim(), w: r.width, h: r.height }; })`);
+      const small = boxes.filter((b) => b.w < 44 || b.h < 44);
+      stepsOk &&= boxes.length > 0 && small.length === 0;
+      steps.push(`${width} ${theme}: ${boxes.length ? boxes.map((b) => `${b.label} ${b.w}x${b.h}`).join(", ") : "no steps"}`);
+    }
+  }
+  await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  check(stepsOk, `R10 every song-page stepper is at least 44 px wide and tall at 360 and 390 px in stage and day (${steps.join("; ")})`);
+
+  // R12, on My Songs: the list's tiles and pill search sit there, the panel on the song page read above.
+  const sheetShape = {} as Record<Theme, { radius: string; edge: string; border: string }>;
+  for (const theme of THEMES) {
+    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+    await settle();
+    sheetShape[theme] = await site.evaluate(`(() => { const s = getComputedStyle(document.querySelector(".sheet")); return { radius: s.borderTopLeftRadius + " " + s.borderTopRightRadius, edge: s.boxShadow, border: getComputedStyle(document.documentElement).getPropertyValue("--panel-border").trim() }; })()`);
+  }
+  await site.evaluate(`location.hash = "#/songs"`);
+  await until(`!!document.querySelector(".song-list .song-row") && !!document.querySelector(".search-box")`, "My Songs rows and search");
+  for (const theme of THEMES) {
+    await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+    await settle();
+    const got = await site.evaluate<{ row: { radius: string; rule: string; bg: string }; surface: string; search: { radius: number; height: number }; app: string; wash: string }>(`(() => {
+      const h = getComputedStyle(document.documentElement);
+      const row = getComputedStyle(document.querySelector(".song-list .song-row"));
+      const search = document.querySelector(".search-box");
+      return {
+        row: { radius: row.borderTopLeftRadius, rule: row.borderBottomWidth, bg: row.backgroundColor },
+        surface: h.getPropertyValue("--surface").trim(),
+        search: { radius: parseFloat(getComputedStyle(search).borderTopLeftRadius), height: search.getBoundingClientRect().height },
+        app: getComputedStyle(document.querySelector(".app")).backgroundImage,
+        wash: h.getPropertyValue("--bg-wash").trim(),
+      };
+    })()`);
+    const panel = sheetShape[theme];
+    const edgeColour = asRgb(panel.border || "#000");
+    const panelOk = panel.radius === "24px 24px" && panel.edge.includes(edgeColour);
+    const tileOk = got.row.radius === "18px" && got.row.rule === "0px" && got.row.bg === asRgb(got.surface || "#000");
+    const pillOk = got.search.radius >= got.search.height / 2 && got.search.height >= 44;
+    const washOk = got.wash === "none" ? got.app === "none" : /gradient\(/.test(got.app);
+    check(
+      panelOk && tileOk && pillOk && washOk,
+      `R12 ${theme}: River shapes (panel ${panel.radius}, edge ${panel.edge.includes(edgeColour) ? edgeColour : `missing ${edgeColour} in ${panel.edge}`}; song tile radius ${got.row.radius}, rule ${got.row.rule}, fill ${got.row.bg} vs --surface ${got.surface}; search radius ${got.search.radius} at ${got.search.height} px tall; page ${got.app === "none" ? "solid" : "washed"}, --bg-wash ${got.wash})`,
+    );
+  }
 } finally {
   await site.close();
 }
@@ -307,4 +447,4 @@ if (failures) {
   console.error(`${failures} River theme check(s) failed`);
   process.exit(1);
 }
-console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold");
+console.log("check:theme-river passed: River colours in stage and day, the three accessibility themes unchanged, the dark Stage panel, theme-color equals --bg, switching is stable, colour floors hold, gradient labels readable, steppers 44 px or more, no gradient in the accessibility themes, River shapes in all five");

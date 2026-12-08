@@ -155,7 +155,7 @@ export function TransposeStrip({
     readout.current?.focus();
   }, []);
   return (
-    <div className="transpose" style={{ position: "relative" }}>
+    <div className="transpose menu-anchor">
       <StepButton label="Transpose down" onClick={onDown} />
       <button
         ref={readout}
@@ -213,7 +213,7 @@ function KeyMenu({
   }, [onClose, readout]);
   return (
     <div ref={rootRef} className="menu menu-start key-menu" role="menu" aria-label="Key">
-      <button ref={itemRef} type="button" role="menuitem" style={{ minHeight: 48 }} onClick={onWritten}>
+      <button ref={itemRef} type="button" role="menuitem" onClick={onWritten}>
         {WRITTEN_KEY_ITEM}
       </button>
     </div>

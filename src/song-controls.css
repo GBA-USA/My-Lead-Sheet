@@ -476,6 +476,10 @@
   border-radius: 10px;
 }
 
+.key-menu button {
+  min-height: 48px;
+}
+
 .menu button:hover,
 .menu button:focus-visible {
   background: var(--hover);

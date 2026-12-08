@@ -25,6 +25,9 @@ import { openSite } from "./chrome.ts";
  *    at 4.5:1 or more on the tile it sits on.
  * C6 transitions: search typed then cleared, My Songs to Setlists and back, and a theme flip stage → day → stage keep
  *    each row's chip text equal to the table, and Setlists' `facts` rows never gain a chip.
+ * C2b a padded key root shows trimmed (`A · 116`), and a tempo of 0 counts as no tempo.
+ * C7 the C3 fit and C5 pill at 390, 768, 1024, 1280 and 1440 px in all five themes, with the chip on the row's right
+ *    edge, and a held band song's `button.song-row` probe at those widths and at 360.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -130,6 +133,20 @@ for (const [name, song] of Object.entries(EDGES) as [keyof typeof EDGES, Song][]
 }
 check(render(EDGES.neither, { chip: true }) === render(EDGES.neither, {}), "C2 neither: the row's markup is the plain row's, no empty wrapper");
 check(Math.max(...Object.values(want).filter((text) => text !== null).map((text) => text!.length)) <= 9, "C2 no chip here is longer than PLAN 4.4's longest possible, 9 characters");
+
+// C2b (fix round 1): a padded key root shows trimmed, and a tempo of 0 counts as no tempo. Kept out of EDGES so the C4
+// base hash, measured over EDGES, stays the base's.
+const ODD = {
+  paddedKey: [edge(911, { keyRoot: " A ", keyMode: "major", keyLabel: "A major", tempo: 116 }), "A · 116"],
+  paddedMinor: [edge(912, { keyRoot: "F# ", keyMode: "minor", keyLabel: "F# minor", tempo: null }), "F#m"],
+  tempoZero: [edge(913, { keyRoot: "A", keyMode: "major", keyLabel: "A major", tempo: 0 }), "A"],
+  tempoZeroNoKey: [edge(914, { keyRoot: "", keyMode: "major", keyLabel: "", tempo: 0 }), null],
+} as const satisfies Record<string, [Song, string | null]>;
+for (const [name, [song, expected]] of Object.entries(ODD)) {
+  const html = render(song, { chip: true });
+  const chips = chipOf(html);
+  check(expected === null ? html === render(song, {}) : chips.length === 1 && chips[0] === expected, `C2b ${name}: chip ${js(chips)}, want ${expected === null ? "the plain row" : js(expected)}`);
+}
 
 // C4: every no-chip rendering is the base's, byte for byte.
 const plainSongs = [...builtIn, ...Object.values(EDGES)];
@@ -299,6 +316,47 @@ try {
   for (const name of ["day", "stage"]) {
     await theme(name);
     tableHolds(await site.evaluate<RowRead[]>(readRows(".song-list a.song-row")), `C6 theme flipped to ${name}`);
+  }
+
+  // C7 (fix round 1): the C3 fit and the C5 pill at REVIEW.md's default widths, plus a held band song's
+  // `button.song-row` (library-lists.tsx), which C3 never read. 360 is here for the button row only.
+  const buttonSong = edge(921, { title: EDGES.widest.title, keyRoot: "F#", keyMode: "minor", keyLabel: "F# minor", tempo: 240 });
+  const buttonProbe = `<li data-chip-probe><button type="button" class="song-row" data-probe-id="${buttonSong.id}">${render(buttonSong, { chip: true })}</button></li>`;
+  type Side = { id: number | null; tag: string; side: string[] };
+  /** Where the chip sits: on the right edge of the row's content box, beside the text, a full pill. */
+  const readSides = `(() => [...document.querySelectorAll(".song-list .song-row")].map((row) => {
+    const chip = row.querySelector(".song-chip");
+    const href = /song\\/(\\d+)/.exec(row.getAttribute("href") || "");
+    const id = href ? Number(href[1]) : row.dataset.probeId ? Number(row.dataset.probeId) : null;
+    const side = [];
+    if (chip) {
+      const r = row.getBoundingClientRect();
+      const s = getComputedStyle(row);
+      const c = chip.getBoundingClientRect();
+      const inner = r.right - parseFloat(s.borderRightWidth) - parseFloat(s.paddingRight);
+      if (Math.abs(c.right - inner) > 1) side.push("chip right " + c.right.toFixed(1) + " not at the row's inner edge " + inner.toFixed(1));
+      const text = row.querySelector(".song-row-text");
+      if (!text) side.push("no .song-row-text");
+      else if (text.getBoundingClientRect().right > c.left + 0.5) side.push("text not left of the chip");
+      if (c.top < r.top || c.bottom > r.bottom) side.push("chip outside the row's height");
+      if (parseFloat(getComputedStyle(chip).borderTopLeftRadius) < c.height / 2 - 0.5) side.push("chip not a full pill");
+    }
+    return { id, tag: row.tagName.toLowerCase(), side };
+  }))()`;
+  for (const width of [360, 390, 768, 1024, 1280, 1440]) {
+    await site.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 });
+    await site.evaluate(`document.querySelector(".song-list").insertAdjacentHTML("beforeend", ${js(probes + buttonProbe)})`);
+    await until(`document.documentElement.clientWidth === ${width}`, `the ${width} px viewport`);
+    for (const name of THEMES) {
+      await theme(name);
+      const all = await site.evaluate<RowRead[]>(readRows(".song-list .song-row"));
+      const sides = await site.evaluate<Side[]>(readSides);
+      const button = sides.find((row) => row.tag === "button");
+      const bad = all.map((row, i) => ({ id: sides[i].id, tag: sides[i].tag, fits: [...row.fits, ...sides[i].side] })).filter((row) => row.fits.length);
+      check(all.length === 20 && bad.length === 0, `C7 ${name} ${width} px: all ${all.length} rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill${bad.length ? `; ${js(bad)}` : ""}`);
+      check(button?.id === buttonSong.id && all[sides.indexOf(button)].chip === "F#m · 240", `C7 ${name} ${width} px: the button.song-row (band song) shows "F#m · 240"`);
+    }
+    await site.evaluate(`document.querySelectorAll("[data-chip-probe]").forEach((el) => el.remove())`);
   }
 } catch (error) {
   check(false, `page: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);

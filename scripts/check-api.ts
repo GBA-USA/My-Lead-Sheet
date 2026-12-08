@@ -52,6 +52,40 @@ try {
     return { peer, id: String(hello.you), peers: hello.peers };
   };
 
+  const defaults = { connect: { account: ACCOUNT_CONNECTS, global: GLOBAL_CONNECTS }, backup: { account: ACCOUNT_BACKUPS, global: GLOBAL_BACKUPS } };
+  assert.deepEqual(capsFor({}), defaults, "capsFor with ACCOUNT_BACKUPS_PER_MINUTE unset keeps the default caps");
+  for (const bad of ["", " ", "abc", "0", "-3", "1.5"]) {
+    assert.deepEqual(capsFor({ ACCOUNT_BACKUPS_PER_MINUTE: bad }), defaults, `capsFor with ACCOUNT_BACKUPS_PER_MINUTE ${JSON.stringify(bad)} keeps the default caps`);
+  }
+  assert.deepEqual(capsFor({ ACCOUNT_BACKUPS_PER_MINUTE: "1000" }), { ...defaults, backup: { ...defaults.backup, account: 1000 } }, "a whole number above zero replaces only the account backup cap");
+
+  // This Worker runs with ACCOUNT_BACKUPS_PER_MINUTE unset, as production does, so one account's backup syncs stop at ACCOUNT_BACKUPS.
+  const backupBurst = async (attempt: number): Promise<{ status: number; error: unknown; crossed: boolean }> => {
+    const left = MINUTE_MS - (Date.now() % MINUTE_MS);
+    if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left + 1000));
+    const minute = minuteBucket(Date.now());
+    const capped = new Phone(base);
+    assert.equal((await capped.createAccount(`Cap Tester ${attempt}`)).status, 200, "a cap test account signs in");
+    const sync = () =>
+      fetch(new URL("/api/backup", base), {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: TEST_ORIGIN, cookie: capped.cookie },
+        body: JSON.stringify({ since: 0, changes: [] }),
+      });
+    for (let i = 0; i < ACCOUNT_BACKUPS; i++) {
+      const reply = await sync();
+      await reply.arrayBuffer();
+      assert.equal(reply.status, 200, `backup sync ${i + 1} of ${ACCOUNT_BACKUPS} is admitted with the default cap`);
+    }
+    const over = await sync();
+    const body = (await over.json()) as { error?: unknown };
+    return { status: over.status, error: body.error, crossed: minuteBucket(Date.now()) !== minute };
+  };
+  let burst = await backupBurst(1);
+  if (burst.crossed && burst.status === 200) burst = await backupBurst(2);
+  assert.equal(burst.status, 429, `backup sync ${ACCOUNT_BACKUPS + 1} past the default account cap is 429 with ACCOUNT_BACKUPS_PER_MINUTE unset`);
+  assert.equal(burst.error, "busy", "the refused backup sync says busy");
+
   const health = await http("/api/health");
   assert.equal(health.status, 200, "health returns 200");
   assert.deepEqual(await health.json(), { ok: true });
@@ -125,41 +159,7 @@ try {
   a.peer.send({ kind: "intro", to: b.id, body: {} });
   assert.deepEqual(await a.peer.next("error after close"), { kind: "error", error: "no-peer", to: b.id }, "a closed peer is gone");
 
-  const defaults = { connect: { account: ACCOUNT_CONNECTS, global: GLOBAL_CONNECTS }, backup: { account: ACCOUNT_BACKUPS, global: GLOBAL_BACKUPS } };
-  assert.deepEqual(capsFor({}), defaults, "capsFor with ACCOUNT_BACKUPS_PER_MINUTE unset keeps the default caps");
-  for (const bad of ["", " ", "abc", "0", "-3", "1.5"]) {
-    assert.deepEqual(capsFor({ ACCOUNT_BACKUPS_PER_MINUTE: bad }), defaults, `capsFor with ACCOUNT_BACKUPS_PER_MINUTE ${JSON.stringify(bad)} keeps the default caps`);
-  }
-  assert.deepEqual(capsFor({ ACCOUNT_BACKUPS_PER_MINUTE: "1000" }), { ...defaults, backup: { ...defaults.backup, account: 1000 } }, "a whole number above zero replaces only the account backup cap");
-
-  // This Worker runs with ACCOUNT_BACKUPS_PER_MINUTE unset, as production does, so one account's backup syncs stop at ACCOUNT_BACKUPS.
-  const backupBurst = async (attempt: number): Promise<{ status: number; error: unknown; crossed: boolean }> => {
-    const left = MINUTE_MS - (Date.now() % MINUTE_MS);
-    if (left < 10_000) await new Promise((resolve) => setTimeout(resolve, left + 1000));
-    const minute = minuteBucket(Date.now());
-    const capped = new Phone(base);
-    assert.equal((await capped.createAccount(`Cap Tester ${attempt}`)).status, 200, "a cap test account signs in");
-    const sync = () =>
-      fetch(new URL("/api/backup", base), {
-        method: "POST",
-        headers: { "content-type": "application/json", origin: TEST_ORIGIN, cookie: capped.cookie },
-        body: JSON.stringify({ since: 0, changes: [] }),
-      });
-    for (let i = 0; i < ACCOUNT_BACKUPS; i++) {
-      const reply = await sync();
-      await reply.arrayBuffer();
-      assert.equal(reply.status, 200, `backup sync ${i + 1} of ${ACCOUNT_BACKUPS} is admitted with the default cap`);
-    }
-    const over = await sync();
-    const body = (await over.json()) as { error?: unknown };
-    return { status: over.status, error: body.error, crossed: minuteBucket(Date.now()) !== minute };
-  };
-  let burst = await backupBurst(1);
-  if (burst.crossed && burst.status === 200) burst = await backupBurst(2);
-  assert.equal(burst.status, 429, `backup sync ${ACCOUNT_BACKUPS + 1} past the default account cap is 429 with ACCOUNT_BACKUPS_PER_MINUTE unset`);
-  assert.equal(burst.error, "busy", "the refused backup sync says busy");
-
-  console.log("check:api passed: health, Pages forwarding, Room answers, intro relay, ping relay with stamps, room isolation, bad messages, close, capsFor defaults, default backup cap 429");
+  console.log("check:api passed: capsFor defaults, default backup cap 429, health, Pages forwarding, Room answers, intro relay, ping relay with stamps, room isolation, bad messages, close");
 } catch (error) {
   failed = true;
   console.error(error);

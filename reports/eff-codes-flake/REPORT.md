@@ -7,7 +7,60 @@ DONE MEANS: 20 consecutive local passes of npm run check:codes, and every assert
 SOURCE: eff-ci-shards-retry run My-Lead-Sheet_eff-ci-shards-retry_20261207-151033.
 NEEDS TERRY: none
 Context budget: 200K
-EDGE-CASES: EC-77 was pasted by CoS (line 83 of cooks/EDGE-CASES.md). EC-78, from the PR #186 fix round (CI Deep verify 47940723840 at 72e8e74), is ready to paste after EC-77 from reports/eff-codes-flake/EDGE-CASES-row.md. The PATH JAIL blocks this round from writing cooks/EDGE-CASES.md.
+EDGE-CASES: EC-77 was pasted by CoS (line 83 of cooks/EDGE-CASES.md). EC-78 (PR #186 fix round, CI Deep verify 47940723840 at 72e8e74) and EC-79 (deep fix round at a7d19d9, the capsFor fallback test gap) are ready to paste after EC-77 from reports/eff-codes-flake/EDGE-CASES-row.md. The PATH JAIL blocks fix rounds from writing cooks/EDGE-CASES.md.
+
+## Deep fix round: PR #186 verify FAIL at a7d19d9 (capsFor fallback test gap)
+
+Goal: make a check that CI and `npm run verify` already run fail when the `capsFor` fallback in worker/usage-limits.ts:35 stops keeping the default cap. That fallback is the production spend cap when `ACCOUNT_BACKUPS_PER_MINUTE` is unset.
+
+Commits: `4e5c255` (two new cases in scripts/check-api.ts) and `027987e` (the same cases moved ahead of the room steps). No product code changed. Nothing was pushed or merged.
+
+### Exact failing items
+
+- [x] GUARD tests: FAIL. FIXED in `4e5c255` + `027987e`, proved by `check:api` (registered in package.json line 9 as `tsc -p worker && node --experimental-strip-types scripts/check-api.ts`, not auth-family) and the mutation table below.
+- [x] P1 G1 test gap, the capsFor fallback: STILL OPEN (finding 1). FIXED in the same commits. check:api now has the reviewer's fix (a) "add a case to a registered check that posts ACCOUNT_BACKUPS + 1 syncs with no variable set and expects 429", plus a pure case on capsFor itself.
+- P2 EC-78 paste (finding 2, CLASS=paperwork): WHY NOT. cooks/EDGE-CASES.md is outside the PATH JAIL, so this round cannot write it. EC-78 and the new EC-79 are ready to paste in reports/eff-codes-flake/EDGE-CASES-row.md.
+
+### What the new cases assert (scripts/check-api.ts:55-87)
+
+1. Pure: `capsFor({})` and capsFor with `""`, `" "`, `"abc"`, `"0"`, `"-3"` and `"1.5"` each deep-equal the default caps built from ACCOUNT_CONNECTS, GLOBAL_CONNECTS, ACCOUNT_BACKUPS and GLOBAL_BACKUPS. `"1000"` replaces only `backup.account`.
+2. Worker: check:api's own Worker starts with no `ACCOUNT_BACKUPS_PER_MINUTE`, as production does (worker/wrangler.jsonc does not set it either). A fresh account posts ACCOUNT_BACKUPS backup syncs and gets 200 for each, then one more that must be 429 with `error: "busy"`. The constant is imported, never hard-coded. Minute edge: the burst waits for the next minute when under 10 s are left, and if the last sync was admitted because the minute rolled over, it runs once more on a fresh account.
+
+### Proof: mutation table (the real fail-before)
+
+The product at a7d19d9 is correct, so the new cases pass there. This is a test-only fix, and holds=False is by design. The proof is that each way of breaking the fallback turns check:api red on a new line. Script: `reports/eff-codes-flake/proof/mutate-capsfor.mjs`, run through `npm run check:api`, restoring with `git checkout` after each run. Log: tool-logs/20261207-194545-1749070-mutate-2.log, `q: [mutate-2] exit=0`, ending `git status: clean`.
+
+| Mutation of worker/usage-limits.ts | check:api | First red line |
+|---|---|---|
+| M1 (the reviewer's m1): unset or bad returns account backup cap 1000 | exit=1 | capsFor with ACCOUNT_BACKUPS_PER_MINUTE unset keeps the default caps |
+| M2: drop `!Number.isInteger(accountBackups) \|\|` (unset gives a NaN cap that never refuses) | exit=1 | capsFor with ACCOUNT_BACKUPS_PER_MINUTE unset keeps the default caps |
+| M3: drop `\|\| accountBackups <= 0` (`""` gives cap 0) | exit=1 | capsFor with ACCOUNT_BACKUPS_PER_MINUTE "" keeps the default caps |
+| M4: M1 with the pure asserts deleted from check-api.ts (the Worker line alone) | exit=1 | backup sync 31 past the default account cap is 429 with ACCOUNT_BACKUPS_PER_MINUTE unset |
+
+M4 shows the real-Worker line catches the reviewer's mutation by itself, as finding 1 asked.
+
+### Why the cases run first (027987e): a laptop-only red in an untouched check:api line
+
+On this laptop, check:api's existing ping-stamp assert (`room stamps rx <= tx inside the round trip`, the stamp loop after the ping relay) fails most runs. The cause is the workerd and Node clocks. A sample of 5 runs each (tool-logs/20261207-194612-1749096-stamp-sample.log):
+- the untouched a7d19d9 copy fails 5 of 5 on that line
+- the head fails 4 of 5 on that line, and passes once
+CI ran check:api green at a7d19d9 (Deep verify 47951553378, 131 of 131). In the first mutation run the cap cases sat after the ping block, and all four mutations went red on the stamp line instead (tool-logs/20261207-194502-1749000-mutate.log). That run proved nothing, so `027987e` moves the cap cases ahead of the room steps. They need no room. No existing assert changed: `git diff a7d19d9 -- scripts/check-api.ts` is +36 -1, and the -1 is the summary `console.log` line. In every red head run the cap cases had already passed, because they run first. Green head runs: tool-logs/20261207-194437-1748937-after-api-rerun.log (`exit=0`) and run 2 of the sample.
+
+The stamp red predates this PR and does not appear on CI. I did not chase or retime it (lesson: weakened-check).
+
+### WHY NOT register check:usage-limits (the other half of fix (a))
+
+- scripts/check-usage-limits.ts predates this PR (2d97ee3) and is unregistered on int too.
+- Its `busyScreen` case requires `playwright-core` from /tmp/pw/node_modules and writes /opt/cursor/artifacts. Nothing in package.json, .github or scripts/*.sh installs either. At a7d19d9 it exits 1 with `Cannot find module 'playwright-core'` (tool-logs/20261207-194133-1748843-base-busy.log), so registering the file would turn verify and CI red. Skipping that case would weaken a check.
+- Its `limits`, `pause` and `counter` cases exit 0 at a7d19d9 (tool-logs/20261207-194043-*, -194125-*, -194129-*).
+
+### WHY NOT fix (b) (delete capsFor and the variable) in this round
+
+a7d19d9 still has ACCOUNT_BACKUPS = 30. Deleting the knob re-reds check:setlist-builder unless int's b13ad85 (cap 60/600) is merged, and the brief forbids a merge-only fix. Post-merge follow-up, the reviewer's P3 at scripts/check-setlist-builder.ts:385: once int at cf290bd or later is merged, the knob and `ACCOUNT_BACKUPS_PER_MINUTE: "1000"` may be redundant. The new check:api cases import ACCOUNT_BACKUPS, so they follow a cap of 60 with no edit (61 syncs, well inside a minute locally). If the knob is deleted later, delete the capsFor asserts with it and keep the Worker 429 case.
+
+### Checks rerun this round
+
+Only check:api, the one check covering the file I changed. No product file changed. Per the brief, no full suite and no `npm run verify`.
 
 ## Fix round: PR #186 CI Deep verify 47940723840 at 72e8e74 (check:privacy, check:setlist-builder, check:song-text-size)
 

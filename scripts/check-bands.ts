@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { readPayload } from "../src/code-link.ts";
 import { Phone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, readQr, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
@@ -43,6 +44,22 @@ const memberNames = (band: { members: { name: string; role: string }[] }) => ban
 const bandsOf = async (who: Player) => (await who.call("/api/bands")).body.bands.map((band: { name: string }) => band.name);
 const invite = async (who: Player, bandId: string) => (await who.call("/api/codes", { kind: "band", bandId })).body as { code: string; link: string; status?: never };
 
+/**
+ * A band link is only a signed code. The band id and the full names passed here must not appear in it.
+ * A random code can spell a short piece of a name, such as "sam", so the check is the whole name.
+ */
+function assertBandLink(link: string, origin: string, bandId: string, names: string[]) {
+  const url = new URL(link);
+  const payload = url.pathname.slice("/c/".length);
+  const fields = readPayload(payload);
+  assert.equal(link, `${origin}/c/${payload}`, `the link is only the band code (${link})`);
+  assert.equal(url.search + url.hash, "", `the link has no query or hash (${link})`);
+  assert.equal(fields?.kind, "band", `the code is a band code (${link})`);
+  assert.equal(link.includes(bandId), false, `the band id stays out of the link (${link})`);
+  const text = decodeURIComponent(link).toLowerCase();
+  for (const name of names) assert.equal(text.includes(name.toLowerCase()), false, `${name} stays out of the link (${link})`);
+}
+
 async function apiChecks() {
   const { worker, base } = await startApi();
   const sockets: WebSocket[] = [];
@@ -70,7 +87,7 @@ async function apiChecks() {
 
     const shown = await invite(terry, bandId);
     assert.ok(shown.link.startsWith(`${TEST_ORIGIN}/c/band.`), `Invite makes a shared band code link (${shown.link})`);
-    assert.ok(!/blue|notes|terry/i.test(shown.link) && !shown.link.includes(bandId), "with no band name, person or band id in it");
+    assertBandLink(shown.link, TEST_ORIGIN, bandId, ["The Blue Notes", "Terry Bass", "thebluenotes", "terrybass"]);
     assert.equal((await invite(terry, bandId)).code, shown.code, "showing Invite again shows the same live code");
 
     const preview = await mike.call("/api/bands/code", { code: shown.code });
@@ -234,12 +251,13 @@ async function appChecks() {
     await view("invite");
     assert.equal(await app.text(".band-page .codes-words"), "Join Sam's Trio", "Invite says what the code does");
     const firstLink = await shownLink();
-    assert.ok(firstLink.startsWith(`${origin}/c/band.`) && !/sam|trio/i.test(firstLink), `the QR code is a band code link with no names (${firstLink})`);
+    assert.ok(firstLink.startsWith(`${origin}/c/band.`), `the QR code is a band code link (${firstLink})`);
     assert.equal(await app.text(".codes-link"), firstLink, "the link under it matches");
     await fitsPhone("Invite");
     await app.shot(shots && `${shots}/bands-invite.png`);
     const trio = (await mike.call("/api/bands/join", { code: codeIn(firstLink) })).body.bandId as string;
     assert.ok(trio, "Mike joins with the code on Sam's screen");
+    assertBandLink(firstLink, origin, trio, ["Sam's Trio", "Sam Rivera", "samstrio", "samrivera"]);
     assert.equal((await dana.call("/api/bands/join", { code: codeIn(firstLink) })).status, 200, "so does Dana");
     pass("New band and Invite show a working band code");
 

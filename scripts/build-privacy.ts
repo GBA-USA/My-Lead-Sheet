@@ -21,11 +21,11 @@ export function privacyHtml(contact: string | undefined): string {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Privacy · ${APP_NAME}</title>
     <style>
-      body { margin: 0 auto; max-width: 40rem; padding: 1.5rem 1.25rem 3rem; font: 1rem/1.55 system-ui, sans-serif; background: #13120d; color: #f2efe6; }
+      body { margin: 0 auto; max-width: 40rem; padding: 1.5rem 1.25rem 3rem; font: 1rem/1.55 system-ui, sans-serif; background: #081A38; color: #EAF6FF; }
       h1 { font-size: 1.6rem; }
       h2 { font-size: 1.15rem; margin-top: 2rem; }
-      code { font-size: 0.8em; color: #b9b3a3; }
-      a { color: #f5c542; }
+      code { font-size: 0.8em; color: #9FC6E8; }
+      a { color: #14B8A6; }
     </style>
   </head>
   <body>

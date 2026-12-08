@@ -22,6 +22,7 @@ import { openSite } from "./chrome.ts";
  *    non-text state floor), while both parts stay readable at 4.5:1 on the panel. Where the glyph colours alone cannot
  *    meet both, a mark under the played part carries the state: 3:1 on the panel, as wide as the played part, absent
  *    before the chord starts.
+ * R8 that mark, wherever it shows, is the played part's colour, never the unplayed chord colour.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -283,6 +284,19 @@ try {
     check(
       readable && (gap >= 3 || markShows),
       `R7 ${theme}: a half-played chord tells played from unplayed at 3:1 or more, with both parts readable at 4.5:1 on the panel (played ${read(played).toFixed(2)}, unplayed ${read(unplayed).toFixed(2)} on the panel; played vs unplayed ${gap.toFixed(2)}; mark under the played part ${r.half.mark.width.toFixed(1)} of ${r.half.width.toFixed(1)} px, ${r.half.mark.height} px tall, ${markRatio.toFixed(2)} on the panel, before play ${r.half.idle.width} px)`,
+    );
+  }
+
+  // R8 (Deep verify, check:ux-chords-only at 0544927): the mark sits inside the played part, so where it shows it is
+  // the played colour. In the unplayed colour it read as unplayed ink under every played glyph.
+  for (const theme of THEMES) {
+    const r = first(theme);
+    const [played, unplayed] = [...r.half.fill.matchAll(/rgba?\([^)]+\)/g)].map((m) => asRgb(m[0]));
+    const shows = rgbOf(r.half.mark.color)[3] > 0 && r.half.mark.width > 0;
+    const mark = asRgb(r.half.mark.color);
+    check(
+      !shows || (mark === played && mark !== unplayed),
+      `R8 ${theme}: the mark under a played part is the played colour, never the unplayed one (mark ${shows ? mark : "not shown"}, played ${played}, unplayed ${unplayed})`,
     );
   }
 } finally {

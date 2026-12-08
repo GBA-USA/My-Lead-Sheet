@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { appPage, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { stylesText } from "./styles-text.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const CAPTURE = process.env.EDIT_CLEANUP_CAPTURE === "1";
@@ -512,7 +513,7 @@ const r1 =
   /\bSongLine\b/.test(app);
 report(r1, "R1 own file", !lineFile ? "src/version-line.tsx does not export the header line" : /SongLine/.test(teach) ? "src/teach.tsx still exports SongLine or holds the version menu" : "src/App.tsx does not import the line from src/version-line.tsx");
 
-const styles = existsSync(join(root, "src/styles.css")) ? read("src/styles.css") : "";
+const styles = existsSync(join(root, "src/styles.css")) ? stylesText() : "";
 const dead = [".revert-btn", ".save-btn", ".song-save"].filter((name) => new RegExp(`\\${name}(?![\\w-])`).test(styles));
 const lineCss = existsSync(join(root, "src/version-line.css")) ? read("src/version-line.css") : "";
 const unusedClass = lineCss ? cssClasses(lineCss).filter((name) => !classNamedInSrc(name, "src/version-line.css")) : [];
@@ -540,7 +541,11 @@ report(unusedExports.length === 0, "R4 no unused export", unusedExports.slice(0,
 
 const confirmFiles = srcFiles.filter((file) => /function\s+Confirm\b/.test(texts.get(file)!));
 const draftFiles = srcFiles.filter((file) => /function\s+DraftInput\b/.test(texts.get(file)!));
-const oneCopy = spawnSync("npm", ["run", "check:one-copy"], { cwd: root, encoding: "utf8" });
+// Windows cannot spawn npm.cmd without a shell (status null), so there run npm's own CLI script under node.
+const npmCli = process.platform === "win32" ? process.env.npm_execpath : undefined;
+const oneCopy = npmCli
+  ? spawnSync(process.execPath, [npmCli, "run", "check:one-copy"], { cwd: root, encoding: "utf8" })
+  : spawnSync("npm", ["run", "check:one-copy"], { cwd: root, encoding: "utf8" });
 const r5 = confirmFiles.length === 1 && draftFiles.length === 1 && lineFile.length > 0 && !/function\s+Confirm\b/.test(lineFile) && oneCopy.status === 0;
 report(
   r5,

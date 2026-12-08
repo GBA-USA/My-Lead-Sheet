@@ -108,6 +108,7 @@
                     "check:stage":  "node --experimental-strip-types scripts/check-stage.ts",
                     "check:stage-selectors":  "node --experimental-strip-types scripts/check-stage-selectors.ts",
                     "check:storage":  "node --experimental-strip-types scripts/check-storage.ts",
+                    "check:styles-text":  "node --experimental-strip-types scripts/check-styles-text.ts",
                     "check:sync-rating":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-sync-rating.ts",
                     "check:teach":  "node --experimental-strip-types scripts/check-teach.ts",
                     "check:teach-screen":  "node --experimental-strip-types scripts/check-teach-screen.ts",

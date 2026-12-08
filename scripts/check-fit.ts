@@ -6,6 +6,7 @@ import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import type { Motion, Section } from "../src/scroll-timing.ts";
 import { canWrap, chordAnchors, lyricWords } from "./chord-anchors.ts";
+import { stylesText } from "./styles-text.ts";
 
 const root = new URL("..", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -25,8 +26,8 @@ const near = (a: number, b: number, tolerance = 0.5) => Math.abs(a - b) <= toler
 const viewport = read("index.html").match(/<meta name="viewport" content="([^"]*)"/)?.[1] ?? "";
 check(/user-scalable=no/.test(viewport) && /maximum-scale=1\b/.test(viewport), `the viewport meta turns off page zoom for Android Chrome (${viewport})`);
 check(/addEventListener\("gesturestart", \(event\) => event\.preventDefault\(\)\)/.test(read("index.html")), "iOS Safari's pinch gesture is cancelled, since it ignores user-scalable=no");
-check(/html\s*\{[^}]*touch-action:\s*pan-x pan-y/.test(read("src/styles.css")), "the page root allows panning only, so pinch and double-tap zoom are off");
-check(!/\.chart\s*\{[^}]*overflow-x/.test(read("src/styles.css")), "the chart no longer scrolls sideways");
+check(/html\s*\{[^}]*touch-action:\s*pan-x pan-y/.test(stylesText()), "the page root allows panning only, so pinch and double-tap zoom are off");
+check(!/\.chart\s*\{[^}]*overflow-x/.test(stylesText()), "the chart no longer scrolls sideways");
 
 async function bundle(contents: string): Promise<Record<string, unknown>> {
   const result = await build({

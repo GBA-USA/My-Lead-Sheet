@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
+import { stylesText } from "./styles-text.ts";
 import type { Song } from "../src/types.ts";
 
 function fail(message: string): never {
@@ -181,8 +182,6 @@ const elements = () => dom.container.elements;
 const hasClass = (el: FakeElement, name: string) => (el.getAttribute("class") ?? "").split(" ").includes(name);
 const byClass = (name: string) => elements().find((el) => hasClass(el, name));
 const byLabel = (label: string) => elements().find((el) => el.getAttribute("aria-label") === label);
-const buttonIn = (within: FakeElement | undefined, text: string) =>
-  within?.elements.find((el) => el.nodeName === "BUTTON" && el.textContent === text) ?? fail(`no ${text} button`);
 const tap = async (el: FakeElement | undefined) => {
   dom.click(el ?? fail("nothing to tap"));
   await settle();
@@ -345,7 +344,10 @@ inSync("one tap on: sheet dot", playing, heardFrom(0.01));
 const states = new Set(playing.map((frame) => frame.state));
 if ([...states].some((state) => state !== "on" && state !== "off")) fail(`dot shows a state other than fully on or off: ${[...states]}`);
 const runs = playing.reduce<number[]>((lengths, frame, index) => {
-  if (frame.state === "on") playing[index - 1]?.state === "on" ? lengths[lengths.length - 1]++ : lengths.push(1);
+  if (frame.state === "on") {
+    if (playing[index - 1]?.state === "on") lengths[lengths.length - 1]++;
+    else lengths.push(1);
+  }
   return lengths;
 }, []);
 const flashFrames = Math.round(model.BEAT_FLASH_SECONDS / FRAME);
@@ -607,7 +609,7 @@ if (nearBeat.length !== 1 || Math.abs(nearBeat[0] - newStart) > 0.1) fail(`a new
 audio.stopMetronome();
 console.log("Stop then a count-in whose first beat is 15 µs after a queued beat: one click, on the new grid");
 
-const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+const css = stylesText();
 const dotRule = css.match(/\.beat-dot \{[^}]*\}/)?.[0] ?? fail("no .beat-dot rule");
 if (!/width: 12px/.test(dotRule) || !/height: 12px/.test(dotRule)) fail("the beat dot must be 12 px");
 if (/\.beat-dot[^{]*\{[^}]*(opacity|transition|animation)/.test(css)) fail("the beat dot must flash hard: no dim, fade or animation");

@@ -30,7 +30,8 @@ type Step =
   | { name: "account" }
   | { name: "password" }
   | { name: "make-password" }
-  | { name: "set-password" };
+  | { name: "set-password" }
+  | { name: "delete" };
 
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
 export const googleReturn = () => new URLSearchParams(window.location.search).get("google");
@@ -131,6 +132,7 @@ const MESSAGES: Record<string, string> = {
   "wrong-state": "Google sign-in didn't finish. Try again.",
   "google-refused": "Google sign-in didn't finish. Try again.",
   "wrong-origin": `Sign-in only works at ${APP_NAME}'s main address. Open that address and try again.`,
+  "bad-confirm": "Type DELETE in capitals to confirm.",
 };
 
 const minutes = (ms: number) => {
@@ -292,6 +294,13 @@ export function AccountSheet({
   const signOut = (path: string) =>
     run(async () => {
       await api(path, {});
+      onAccount(null);
+      go({ name: "start" });
+    });
+
+  const deleteAccount = () =>
+    run(async () => {
+      await api("/api/me/delete", { confirm: "DELETE" });
       onAccount(null);
       go({ name: "start" });
     });
@@ -537,10 +546,40 @@ export function AccountSheet({
                 Sign out everywhere
               </button>
             </div>
+            <button type="button" className="account-link" disabled={busy} onClick={() => go({ name: "delete" })}>
+              Delete account
+            </button>
           </>
         ),
       };
     },
+
+    delete: () => ({
+      title: "Delete account",
+      body: (
+        <form
+          className="account-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (secret === "DELETE") deleteAccount();
+          }}
+        >
+          <p className="account-note">This deletes your account and every way you sign in. You are signed out on every phone.</p>
+          <p className="account-note">Songs and setlists you shared with a band stay with the band.</p>
+          <p className="account-note">Your @name is held for 30 days. After that, someone else can take it.</p>
+          <label className="account-field" htmlFor={secretId}>
+            Type DELETE to confirm
+          </label>
+          <input id={secretId} className="account-input" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} />
+          <button type="submit" className="account-primary" disabled={busy || secret !== "DELETE"}>
+            Delete
+          </button>
+          <button type="button" className="account-link" disabled={busy} onClick={() => go({ name: "account" })}>
+            Cancel
+          </button>
+        </form>
+      ),
+    }),
   };
 
   const { title, body } = screens[step.name]();

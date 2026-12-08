@@ -39,6 +39,21 @@
   overflow: hidden;
 }
 
+/* Inside the box a result is a divided row, not a River tile: a --surface tile on the --surface box runs the results
+   together (check:theme-river R15). The rule goes under every row but the last; the box's own edge closes it. */
+.song-search-results .song-search-row {
+  width: 100%;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--row-rule);
+  border-radius: 0;
+}
+
+.song-search-results .song-search-row:active {
+  background: var(--accent-wash);
+}
+
 .song-search-results li:last-child .song-search-row {
   border-bottom: 0;
 }

@@ -9,7 +9,10 @@
 .song-chrome-bar {
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-wash);
+  background-size: 100% 100vh;
+  background-size: 100% 100dvh;
 }
 
 .song-chrome.is-off,
@@ -265,7 +268,8 @@
 }
 
 .segmented-pill [role="radio"][aria-checked="true"] {
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -361,7 +365,8 @@
 }
 
 .scroll-pill.is-on {
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -372,7 +377,8 @@
   min-height: 48px;
   border: var(--control-border);
   border-radius: 50%;
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
   display: grid;
   place-items: center;

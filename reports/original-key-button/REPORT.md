@@ -16,6 +16,9 @@ text only), scripts/check-original-key-button.ts (new), package.json (one line),
 NEEDS TERRY: none.
 FOR COS: paste `reports/original-key-button/EDGE-CASES-row.md` into `cooks/EDGE-CASES.md` as EC-106, and its fix-round row as EC-107. The path jail
 blocks this cook from writing that file.
+OPEN: Fix round 42e1eb9/19b8105 edits `src/song-controls.css`, which is outside the owned list. It adds `position:
+relative` to `.transpose` and a 3-line `.key-menu button { min-height: 48px }` rule. The brief's 48 px item and
+check:p5-cleanup's ban on inline styles leave no other honest home. CoS, please confirm or redirect.
 OPEN: The pstack:poteto-mode skill refuses the Skill tool (disable-model-invocation), so this session followed the brief
 without it.
 
@@ -36,7 +39,7 @@ without it.
 ## Evidence (all run through `q`; exit codes are q's own lines)
 | Objective | Proof | Result |
 |---|---|---|
-| hold sets written key | check:original-key-button "hold then choose shows the written key". Log copied to `runs/My-Lead-Sheet_original-key-button-s2_20261208-164418/tool-logs/original-key.log` (from 42e1eb9) | `q: [original-key-button] exit=0`, ok |
+| hold sets written key | check:original-key-button "hold then choose shows the written key". Log copied to `runs/My-Lead-Sheet_original-key-button-s2_20261208-164418/tool-logs/original-key.log` (from 19b8105) | `q: [original-key-button] exit=0`, ok |
 | tap unchanged | check:ux-shell-settings "Transpose default −1 opens a song one semitone down, and the readout tap returns to the default" | `q: [ux-shell-settings] exit=0`, ok |
 | reachable without hold | check:original-key-button "menu key opens the choice", plus "Shift+F10 and a right-click open it too" | ok |
 | no new button | check:ux-sheet-controls-save "two control rows": CI-only by CoS ruling (Windows ENOENT on `.bin/tsc`, Linux pixel values, red on untouched base e6b2b93). Not run here. On the laptop, check:original-key-button proves the same thing with its new case "two control rows: the hold adds no row at any width, closed or after the choice closes". It counts rows with that check's selector at 360/390/430/768/1024/1280 px (3 rows under 430, 2 from 430), plus "no new button" | `q: [original-key-button-rows] exit=0`, both ok; CI decides the original row |
@@ -71,9 +74,9 @@ are as before" but it never measured them. Before that commit, I ran a mutation 
 button: ... 1 visible buttons read "original key"" and "FAIL two control rows: ... at 430 px the controls sit on 3
 rows (want 2)". Then I restored `src/controls.tsx` with `git checkout`.
 
-Final runs at f884cd8, on Dec 8 at 4:46 PM ET, in the s2 session. The logs are in `runs/My-Lead-Sheet_original-key-button-s2_20261208-164418/tool-logs`:
+Runs at 3c384a7 (same src as f884cd8), on Dec 8 at 4:46 PM ET, in the s2 session. The logs are in `runs/My-Lead-Sheet_original-key-button-s2_20261208-164418/tool-logs`:
 - `npm run build`: `q: [build] exit=0`.
-- `check:original-key-button`: `q: [check:original-key-button] exit=0`, 24 ok, 0 FAIL. Copied to `original-key.log` there.
+- `check:original-key-button`: `q: [check:original-key-button] exit=0`, 24 ok, 0 FAIL. (`original-key.log` there now holds the 19b8105 run.)
 - `check:ux-shell-settings`: `q: [check:ux-shell-settings] exit=0`. "Transpose default −1 ... returns to the default" is ok.
 - `check:one-copy`: `q: [one-copy2] exit=0`.
 - A judge wrote a PASS verdict into the tracked repo-root `VERIFY.md`. I copied it to `VERIFY-judge.md` in the s2 run's `tool-logs` folder and restored `VERIFY.md` to base, so the tree is clean and the diff has no unrelated file.
@@ -81,7 +84,7 @@ Final runs at f884cd8, on Dec 8 at 4:46 PM ET, in the s2 session. The logs are i
 ## Fix round (s2, 42e1eb9)
 CI Deep verify at f884cd8 (run 48165491868) failed three checks: check:metronome-start, check:p5-cleanup and
 check:sync-rating. This contradicts the RESUME note, which named only check:ux-sheet-controls-save. That check is
-not red in this run. I re-ran all three on the laptop at f884cd8. Two were caused by this diff:
+not red in this run. I re-ran all three on the laptop at 3c384a7, which has the same src as f884cd8. Two were caused by this diff:
 - check:p5-cleanup `q: [p5-cleanup] exit=1`: "FAIL C4 no constant inline style: src/controls.tsx:158 literal inline
   style { position: "relative" }; src/controls.tsx:216 literal inline style { minHeight: 48 }".
 - check:metronome-start `q: [check:metronome-start] exit=1`: "FAIL G1 guard: src/App.tsx has no more lines than on the
@@ -90,7 +93,8 @@ not red in this run. I re-ran all three on the laptop at f884cd8. Two were cause
   Memory records its case 4a flaking on CI. Not caused by this diff as far as I can tell; CI's rerun decides it.
 
 The fix, 42e1eb9:
-- The strip uses the existing `.menu-anchor` class for `position: relative`.
+- `.transpose` gets `position: relative` in its own rule in `src/song-controls.css`. 42e1eb9 first borrowed
+  `.menu-anchor`, but other screens style that class, so 19b8105 replaced it.
 - The 48 px item height moved to a 3-line `.key-menu button` rule in `src/song-controls.css`. That file is outside
   the owned list. The brief's 48 px item and p5-cleanup's ban on inline styles leave no other honest home, since
   `.menu button` gives 44 px.
@@ -104,12 +108,22 @@ After the fix, at 42e1eb9:
 - `q: [f-check:one-copy] exit=0`
 - `q: [f-check:ux-shell-settings] exit=0`
 
+At the final head 19b8105, after the anchor rule moved off `.menu-anchor`:
+- `q: [h-build] exit=0`
+- `q: [h-check:p5-cleanup] exit=0`
+- `q: [h-check:original-key-button] exit=0`, 24 ok (copied to `original-key.log`)
+- `q: [h-check:one-copy] exit=0`
+- `q: [h-check:ux-shell-settings] exit=0`
+- `q: [h-check:metronome-start] exit=0`
+- `q: [h-check:setlist-builder] exit=0`
+
 A mutation deletes the new CSS rule. `q: [mutant-no-48] exit=1` ("FAIL at 360 px in light, ... 48 px tall ...: the
 item is 173 x 44"), so the 48 px cases read the rule. Restored with `git checkout`.
 
 ## Cook lessons
-- check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`.
-- weakened-check: no existing check was edited. The diff touches only the 5 owned files plus this folder.
+- check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`, and again at 19b8105
+  after the fix round (see Fix round).
+- weakened-check: no existing check was edited. The diff touches the 5 owned files, this folder and `src/song-controls.css` (fix round, flagged in HANDOFF OPEN).
 - hit-target: the item is at least 48 px in every size and theme case, and it has an accessible name (its text, role
   menuitem). The readout keeps its aria-label and adds aria-haspopup/aria-expanded.
 - stale-ui: the choice writes through `songVersion.set`, the same owner the − / + / tap use. The chart and readout

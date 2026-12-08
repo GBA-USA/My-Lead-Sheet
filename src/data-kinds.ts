@@ -229,4 +229,9 @@ export const DATA_KINDS: readonly DataKind[] = [
     what: "Daily totals for the whole server: room connections, relayed messages, backup syncs, bytes sent, and times a request was turned away as busy or paused. No account is named. Kept 31 days.",
   },
   { key: "relay_switch", place: "server", what: "One admin switch that pauses the relay for everyone. It stays until an admin changes it." },
+  {
+    key: "held_handles",
+    place: "server",
+    what: "After an account is deleted: its handle (the name others find you by), the id of the deleted account, and when the 30-day hold ends, so no one else can take that handle until then. A hold that has ended is deleted the next time an account is deleted.",
+  },
 ];

@@ -187,6 +187,22 @@ export class Room extends DurableObject<Env> {
     this.pushEveryRoster();
   }
 
+  /** Account delete. Leaves even when this player is the sole admin, handing the band to the longest-standing other member. */
+  leaveForDelete(userId: string, now: number) {
+    bandRoom.leaveDeleting(this.band, userId, now);
+    gigRoom.dropMember(this.band, userId);
+    this.closeMember(userId);
+    this.pushEveryRoster();
+  }
+
+  /** Deletes backup rows for a self room (`self:<userId>`). A band room is left alone. */
+  clearSelfBackup() {
+    if (!this.ctx.id.name?.startsWith("self:")) return;
+    const sql = this.ctx.storage.sql;
+    if (!sql.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'backup_items'`).toArray().length) return;
+    sql.exec(`DELETE FROM backup_items`);
+  }
+
   requireAdmin(userId: string) {
     bandRoom.requireAdmin(this.band, userId);
   }

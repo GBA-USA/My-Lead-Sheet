@@ -15,15 +15,16 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  width: 100%;
+  width: calc(100% - 24px);
   min-height: 72px;
+  margin: 0 12px 8px;
   padding: 14px 16px;
   text-align: left;
   text-decoration: none;
   color: inherit;
-  background: transparent;
+  background: var(--surface);
   border: 0;
-  border-bottom: 1px solid var(--row-rule);
+  border-radius: 18px;
 }
 
 .song-row:active {

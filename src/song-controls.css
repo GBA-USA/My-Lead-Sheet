@@ -265,7 +265,8 @@
 }
 
 .segmented-pill [role="radio"][aria-checked="true"] {
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -361,7 +362,8 @@
 }
 
 .scroll-pill.is-on {
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
 }
 
@@ -372,7 +374,8 @@
   min-height: 48px;
   border: var(--control-border);
   border-radius: 50%;
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
   display: grid;
   place-items: center;

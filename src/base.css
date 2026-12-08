@@ -79,7 +79,8 @@ a:focus-visible {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image: var(--bg-wash);
   color: var(--text);
   --shell-icon: 44px;
   --shell-pad-top: 8px;
@@ -181,7 +182,8 @@ a:focus-visible {
 }
 
 .tab.is-selected {
-  background: var(--accent);
+  background-color: var(--accent);
+  background-image: var(--accent-fill);
   color: var(--on-accent);
 }
 

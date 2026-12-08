@@ -16,10 +16,12 @@ text only), scripts/check-original-key-button.ts (new), package.json (one line),
 NEEDS TERRY: none.
 FOR COS: paste `reports/original-key-button/EDGE-CASES-row.md` into `cooks/EDGE-CASES.md` as EC-106, and its fix-round row as EC-107. The path jail
 blocks this cook from writing that file.
-DECIDED: Fix round 42e1eb9/19b8105 edits `src/song-controls.css`, which is outside the owned list. It adds `position:
-relative` to `.transpose` and a 3-line `.key-menu button { min-height: 48px }` rule. The brief needs this file. Its
-48 px item needs a height rule, and check:p5-cleanup bans inline styles, so the only home without dodging the check is the
-CSS file that already owns `.transpose` and `.menu`. No other file outside the owned list changed.
+OPEN (for CoS, yes or no): `src/song-controls.css`, +4 lines, outside the owned list. It adds `position: relative` to
+`.transpose` and `.key-menu button { min-height: 48px }`. Cause: the owned list and check:p5-cleanup C4 cannot both
+hold with the brief's 48 px item. What "no" costs: with the inline styles, `q: [p5-cleanup] exit=1`; with no rule,
+`q: [mutant-no-48] exit=1` ("the item is 173 x 44"). No owner has decided this yet.
+GOAL HOOK: ended unmet on two points this session cannot close. (1) The CSS file above needs a CoS yes. (2) The "no new
+button" row needs a Deep verify run at the new head, which needs a push. Conditions 1 to 3 held at the final head.
 OPEN: The pstack:poteto-mode skill refuses the Skill tool (disable-model-invocation), so this session followed the brief
 without it.
 
@@ -43,7 +45,7 @@ without it.
 | hold sets written key | check:original-key-button "hold then choose shows the written key". Log copied to `runs/My-Lead-Sheet_original-key-button-s2_20261208-164418/tool-logs/original-key.log` (from 19b8105) | `q: [original-key-button] exit=0`, ok |
 | tap unchanged | check:ux-shell-settings "Transpose default −1 opens a song one semitone down, and the readout tap returns to the default" | `q: [ux-shell-settings] exit=0`, ok |
 | reachable without hold | check:original-key-button "menu key opens the choice", plus "Shift+F10 and a right-click open it too" | ok |
-| no new button | check:ux-sheet-controls-save "two control rows": CI-only by CoS ruling (Windows ENOENT on `.bin/tsc`, Linux pixel values, red on untouched base e6b2b93). Not run here. On the laptop, check:original-key-button proves the same thing with its new case "two control rows: the hold adds no row at any width, closed or after the choice closes". It counts rows with that check's selector at 360/390/430/768/1024/1280 px (3 rows under 430, 2 from 430), plus "no new button" | `q: [original-key-button-rows] exit=0`, both ok; CI decides the original row |
+| no new button | check:ux-sheet-controls-save "two control rows": CI-only by CoS ruling (Windows ENOENT on `.bin/tsc`, Linux pixel values, red on untouched base e6b2b93). Not run here. On the laptop, check:original-key-button proves the same thing with its new case "two control rows: the hold adds no row at any width, closed or after the choice closes". It counts rows with that check's selector at 360/390/430/768/1024/1280 px (3 rows under 430, 2 from 430), plus "no new button" | `q: [original-key-button-rows] exit=0`, both ok. CI's own verdict at f884cd8 (run 48165491868, logs-shard-7 `summary.tsv`): `check:ux-sheet-controls-save 0`, 34 ok, 0 FAIL, with "the song screen has two control rows" ok at 390 and 1280 px. Since then src only moves two style values from inline to CSS and joins one prop onto an existing line (`git diff f884cd8 19b8105 -- src`). Not judged at the current head until a push. |
 | Settings note accurate | check:original-key-button "Settings note names open, tap and tap-and-hold" | ok |
 
 Other runs at HEAD 5216679:

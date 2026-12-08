@@ -34,6 +34,7 @@ import { openSite } from "./chrome.ts";
  *     (a chord's playhead ink, clipped to its text, is ink, not a backdrop).
  * R12 River's shapes in all five themes: the 24 px panel with its `--panel-border` edge, song rows as 18 px tiles on
  *     `--surface` with no rule line, the pill search field, and the page wash only where `--bg-wash` is set.
+ * R13 transitions: the gradient follows each fill's state (on, off, double toggle, moved and moved back, hover).
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -386,6 +387,41 @@ try {
       `R11 ${theme}: no element paints a gradient and the four active fills are the theme's solid --accent ${BASE[theme]["--accent"]} (${s.painted.length ? `gradients on ${s.painted.map((p) => p.name).join(", ")}` : "no gradients"}; fills ${Object.entries(s.probes).map(([key, p]) => `${key} ${p.bg}${p.image === "none" ? "" : " + " + p.image}`).join(", ")})`,
     );
   }
+
+  // R13 transitions (lesson: state-machine): the gradient follows the state, never sticks. Auto-scroll on → off → on,
+  // a double toggle, the checked radio moving and moving back, the selected tab moving, and a hover on the checked
+  // radio, which shares the checked rule's specificity and must not wash its gradient out.
+  await site.evaluate(`document.documentElement.dataset.theme = "stage"`);
+  await settle();
+  const imageOf = (sel: string) => site.evaluate<string>(`getComputedStyle(document.querySelector("#river-controls ${sel}")).backgroundImage`);
+  const graded = async (sel: string) => /gradient\(/.test(await imageOf(sel));
+  const steps13: string[] = [];
+  const expect = async (label: string, sel: string, want: boolean) => {
+    const got = await graded(sel);
+    steps13.push(`${label} ${got ? "gradient" : "plain"}`);
+    return got === want;
+  };
+  const toggle = (js13: string) => site.evaluate(js13).then(() => settle(30));
+  let r13 = await expect("scroll on", ".scroll-pill", true);
+  await toggle(`document.querySelector("#river-controls .scroll-pill").classList.remove("is-on")`);
+  r13 = (await expect("off", ".scroll-pill", false)) && r13;
+  await toggle(`(() => { const p = document.querySelector("#river-controls .scroll-pill"); p.classList.add("is-on"); p.classList.remove("is-on"); p.classList.add("is-on"); })()`);
+  r13 = (await expect("double toggle on", ".scroll-pill", true)) && r13;
+  const swap = `(() => { const [a, b] = document.querySelectorAll("#river-controls [role='radio']"); const was = a.getAttribute("aria-checked"); a.setAttribute("aria-checked", was === "true" ? "false" : "true"); b.setAttribute("aria-checked", was); })()`;
+  await toggle(swap);
+  r13 = (await expect("radio moved: old", "[role='radio']:first-child", false)) && (await expect("new", "[role='radio']:last-child", true)) && r13;
+  await toggle(swap);
+  r13 = (await expect("radio back: old", "[role='radio']:first-child", true)) && (await expect("new", "[role='radio']:last-child", false)) && r13;
+  await toggle(`document.querySelectorAll("#river-controls .tab").forEach((t) => t.classList.toggle("is-selected"))`);
+  r13 = (await expect("tab moved: old", ".tab:first-child", false)) && (await expect("new", ".tab:last-child", true)) && r13;
+  await toggle(`document.querySelectorAll("#river-controls .tab").forEach((t) => t.classList.toggle("is-selected"))`);
+  const box = await site.evaluate<{ x: number; y: number }>(`(() => { const el = document.querySelector("#river-controls [role='radio'][aria-checked='true']"); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y });
+  await settle(30);
+  const hovered = await site.evaluate<boolean>(`document.querySelector("#river-controls [role='radio'][aria-checked='true']").matches(":hover")`);
+  r13 = hovered && (await expect("checked radio hovered", "[role='radio'][aria-checked='true']", true)) && r13;
+  await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 0, y: 0 });
+  check(r13, `R13 the gradient follows each fill's state through on, off, double toggles, moves and hover (${steps13.join(", ")}${hovered ? "" : "; the hover did not land"})`);
 
   // R10
   const steps: string[] = [];

@@ -8,7 +8,8 @@ export const DEFAULT_SECONDS = 60;
 
 // Median seconds per check, first-try green rows only, from the deep-summary artifacts of the 11 green Deep verify runs
 // of Dec 7 2026 (47844724511, 47847074586, 47850451390, 47854645533, 47855341908, 47858860565, 47860134775, 47864043275,
-// 47873787078, 47885603297, 47899351720; cook/eff-ci-shards-retry). The same numbers as scripts/ci-check-seconds.json
+// 47873787078, 47885603297, 47899351720; cook/eff-ci-shards-retry). check:styles-text (new after that window) is the median
+// of its 6 first-try green rows in Deep verify runs 47933034170 to 47962861412 (cook/refactor-styles-*). The same numbers as scripts/ci-check-seconds.json
 // (check:ci-shard keeps the two equal). Largest first. A check with no entry is planned at DEFAULT_SECONDS; the merge
 // step summary lists those with their measured time.
 export const SECONDS = {
@@ -37,7 +38,7 @@ export const SECONDS = {
   "check:sheet-keyboard-resize": 8, "check:edit-cleanup": 7, "check:google": 7, "check:sheet-double-tap": 7,
   "check:teach-screen": 7, "check:settle": 6, "check:account": 5, "check:learn-file": 5, "check:plan-docs": 5,
   "check:privacy": 5, "check:sql-audit": 5, "check:api": 3, "check:beat-red": 3, "check:scroll-sync": 3,
-  "check:p5-cleanup": 2, "check:ux-datamuse-fix": 2, "check:bpm": 1, "check:check-names": 1, "check:fit": 1,
+  "check:p5-cleanup": 2, "check:styles-text": 2, "check:ux-datamuse-fix": 2, "check:bpm": 1, "check:check-names": 1, "check:fit": 1,
   "check:legal-audit": 1, "check:music": 1, "check:portable": 1, "check:screens": 1, "check:storage": 1,
   "check:teach": 1, "check:chordpro": 0, "check:ci-deep": 0, "check:ci-shard": 0, "check:data": 0,
   "check:deep-verify-reuse": 0, "check:file-urls": 0, "check:gig": 0, "check:learn-local": 0, "check:metronome": 0,

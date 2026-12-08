@@ -105,6 +105,7 @@
 "check:beat-red": 3,
 "check:scroll-sync": 3,
 "check:p5-cleanup": 2,
+"check:styles-text": 2,
 "check:ux-datamuse-fix": 2,
 "check:bpm": 1,
 "check:check-names": 1,

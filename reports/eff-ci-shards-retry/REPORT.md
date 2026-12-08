@@ -7,6 +7,40 @@ SOURCE: workflow-efficiency-scan-20261206.md items 3 and 4.
 NEEDS TERRY: none
 Context budget: 200K
 
+## RESUME ROUND (claude-opus-5-5, Dec 7 evening ET): merged int, DONE MEANS re-proved on the merged tree
+
+The CoS resume note (3:40 PM ET) said to merge origin/mls-int-20261113, re-run the DONE MEANS proofs, update REPORT and commit,
+without redoing the shard work. pstack:poteto-mode: the Skill tool refused it again (disable-model-invocation), so I worked the brief directly.
+
+- Merge: `git merge origin/mls-int-20261113` (dd78c40, Merge #186 cook/eff-codes-flake) -> 5a2e710, no conflicts. The int side did
+  not touch any owned file (`git diff --stat 16179e5 5a2e710 -- scripts/ package.json .github` shows only check scripts and one
+  package.json line). The check:codes race that held this cook is fixed in the base: `ec3da67` and `a9e5dea` are ancestors of
+  origin/mls-int-20261113. So the "NEEDS TERRY (a)" item below is closed and `proof/proposed-check-codes.patch` is obsolete.
+- Merge seam: int added `check:styles-text` (#188), and neither table had it. check:ci-shard stayed green but printed
+  `warn unrecorded check:styles-text (default 60 s)`, so the planner counted it at 60 s. Fix (one row, not a redo): `"check:styles-text": 2`
+  in both `scripts/ci-check-seconds.json` and `SECONDS` in `scripts/ci-shard.mjs`. That is the median of its 6 first-try green rows in the
+  deep-summary artifacts of Deep verify runs 47962861412, 47961686162, 47955617406, 47948281402, 47940076591, 47933034170 (2, 3, 2, 2,
+  1, 1 s; proof/styles-text-samples.txt). The timing was measured, not made up. The off-switch sidecar is unchanged and still equals the base
+  blob (`cb62284d...` both).
+- `q: [build] exit=0` (20261207-204429-1756076-build.log)
+- `q: [ci-shard] exit=0` (20261207-204600-1756233-ci-shard.log, copy in proof/ci-shard-merged.log): case 1 "holds the recorded seconds
+  of all 132 checks", case 3 "each of the 132 check:* scripts", case 2 shards 816/816/816/816/816/816/815, no warn line, `all passed`.
+- Lint: package.json still has no `lint` script.
+- One-check failure on attempt 1, merged tree: `VERIFY_SHARD_SECONDS=old VERIFY_LOG_DIR=$TEMP/eff-verify-fail bash scripts/verify.sh
+  check:ci-shard` -> `q: [verify-fail-merged] exit=1`, summary row `check:ci-shard	1	1s	1` (attempts 1), log dir holds only
+  `build.log ci-shard.log summary.tsv`, `.retry` files 0 (proof/merged-fail-summary.tsv, proof/merged-fail-ci-shard.log).
+  `git grep -n -i "retry\|attempts=2" -- scripts/verify.sh` -> no match (exit 1). `run_check "$name"` appears once.
+- Before/after on the merged tree (proof/score-plans.mjs -> proof/score-plans-merged.out, each plan scored with the refreshed medians):
+
+| Plan | Shards 1..7 (s) | Max | Spread | Mean |
+|---|---|---|---|---|
+| Before (old table, `VERIFY_SHARD_SECONDS=old`) | 789 / 833 / 904 / 753 / 769 / 815 / 848 | **904** | **151** | 815.9 |
+| After (new table) | 816 / 816 / 816 / 816 / 816 / 816 / 815 | **816** | **1** | 815.9 |
+
+  Expected max shard **904 s -> 816 s** (-88 s), spread **151 s -> 1 s**. The pre-merge figures below (906 -> 816, 177 -> 1) were
+  for the 131-check tree at 88b819c. The new check moved the old plan a little. Measured before: median heaviest shard 960 s over 11 runs (below).
+- Still open, not owned by this cook: CLAUDE.md line 11 still says "A failed check is retried once" (wording under "For Terry or CoS").
+
 ## ESCALATED RETRY (claude-opus-5-5, Dec 7 3:21 PM ET): brief done; check:codes race still NEEDS TERRY
 
 Why the last attempt stopped (cook exit 7, G1-goal-impossible): it treated a green Deep verify as part of the goal. Deep verify is

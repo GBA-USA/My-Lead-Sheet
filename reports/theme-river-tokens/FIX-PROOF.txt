@@ -120,3 +120,10 @@ Self-fix pass 2 (2026-12-08, judge self-check in VERIFY.md: two P1s, one P2)
      The output file's sha256 from the HEAD blob is f48cd626...a601.
    Neither change is committed into scripts/ (the weakened-check lesson and card 2's
    "replace only these"). Terry applies them with the commands in REPORT "Self-fix pass 2".
+
+12. Escalated retry s2 (2026-12-08): no fix made, both blockers unchanged (see items 10 and 11).
+   No new authority in river-inputs (card 2 still lists four pins). The base moved to 44e7720,
+   but its one commit touching either check (f86f18f) leaves backdrop() as it was. N2 cannot
+   go green from product code, because it pins the colours this brief must move. Both
+   reproduce at 7987fd6 (exit=1, logs s2-red-metronome-sheet and s2-red-edit-cleanup).
+   `git diff 7987fd6 HEAD --stat -- src/ scripts/` is empty.

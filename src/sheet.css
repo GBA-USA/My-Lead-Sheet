@@ -86,7 +86,7 @@
 .chart {
   display: flow-root;
   margin-top: 0.2em;
-  color-scheme: light;
+  color-scheme: var(--panel-scheme);
 }
 
 .chart-section {
@@ -117,7 +117,7 @@
 
 .chords,
 .bars {
-  color: var(--heading);
+  color: var(--chord);
   font-weight: 500;
 }
 
@@ -145,7 +145,7 @@ html[data-sheet-select="off"] .sheet :is(input, textarea) {
   --ended: max(0, var(--fill) * 1000000 - 999999);
   /* Before the chord starts nothing shows, once it ends the whole box does, and between, the fill crosses the ink, so a glyph edge rounded into the side bearing never shows early or late. */
   --stop: calc(var(--started) * var(--ink-from, 0) + var(--fill) * (var(--ink-to, 1) - var(--ink-from, 0)) + var(--ended) * (1 - var(--ink-to, 1)));
-  background: linear-gradient(90deg, var(--chord-played) calc(var(--stop) * 100%), var(--heading) 0);
+  background: linear-gradient(90deg, var(--chord-played) calc(var(--stop) * 100%), var(--chord) 0);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

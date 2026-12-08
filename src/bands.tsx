@@ -3,7 +3,7 @@ import { BandLibraryTab, LIBRARY_MESSAGES, plural } from "./band-library";
 import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { BandSetlistView, dropSetlists, holdSetlists } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
-import type { BandPreview, BandSummary, BandView } from "./bands-model";
+import { BAND_MESSAGES, OFFLINE, type BandPreview, type BandSummary, type BandView } from "./bands-model";
 import type { Inbox } from "./chat";
 import { unread } from "./chat-model";
 import { CODE_REFUSED, readPayload, type CodeKind } from "./code-link";
@@ -30,26 +30,10 @@ type PageView = { name: "band" } | { name: "invite" } | { name: "settings" } | {
 
 const SECTION_LABELS: Record<BandSection, string> = { songs: "Songs", setlists: "Setlists", chat: "Chat", gigs: "Gigs", members: "Members" };
 
-const OFFLINE = "Can't reach the server. Check your connection and try again.";
-
 const MESSAGES: Record<string, string> = {
   ...CODE_REFUSED,
   ...LIBRARY_MESSAGES,
-  offline: OFFLINE,
-  "bad-name": "Give the band a name of up to 40 letters.",
-  "not-a-band-code": "That isn't a band code.",
-  "not-a-member": "You're not in this band any more.",
-  "no-band": "This band isn't there any more.",
-  "not-admin": "Only a band admin can do that.",
-  "last-admin": "Make someone else admin first.",
-  "not-a-gig-code": "That isn't a gig code.",
-  "not-on-lineup": "This gig is for tonight's lineup.",
-  "not-allowed": "Only the admin or tonight's leader can do that.",
-  "not-found": "That isn't in the band any more.",
-  "bad-gig-name": "Give the gig a name of up to 60 letters.",
-  "bad-date": "Pick the date of the gig.",
-  "is-leader": "The backup leader has to be someone other than the leader.",
-  "gig-ended": "That gig is over.",
+  ...BAND_MESSAGES,
   "not-in-band": SETLIST_CODE_MESSAGES["not-in-band"],
   "not-a-setlist-code": SETLIST_CODE_MESSAGES["not-a-setlist-code"],
 };

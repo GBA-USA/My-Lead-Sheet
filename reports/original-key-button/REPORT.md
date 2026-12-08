@@ -37,7 +37,7 @@ without it.
 | hold sets written key | check:original-key-button "hold then choose shows the written key". Log copied to `runs/My-Lead-Sheet_original-key-button_20261208-161123/tool-logs/original-key.log` | `q: [original-key-button] exit=0`, ok |
 | tap unchanged | check:ux-shell-settings "Transpose default −1 opens a song one semitone down, and the readout tap returns to the default" | `q: [ux-shell-settings] exit=0`, ok |
 | reachable without hold | check:original-key-button "menu key opens the choice", plus "Shift+F10 and a right-click open it too" | ok |
-| no new button | check:ux-sheet-controls-save "two control rows": CI-only by CoS ruling (Windows ENOENT on `.bin/tsc`, Linux pixel values, red on untouched base e6b2b93). Not run here. My check's own case "no new button: closed, the song screen shows no Return to original key and the rows are as before" is ok | CI decides |
+| no new button | check:ux-sheet-controls-save "two control rows": CI-only by CoS ruling (Windows ENOENT on `.bin/tsc`, Linux pixel values, red on untouched base e6b2b93). Not run here. On the laptop, check:original-key-button proves the same thing with its new case "two control rows: the hold adds no row at any width, closed or after the choice closes". It counts rows with that check's selector at 360/390/430/768/1024/1280 px (3 rows under 430, 2 from 430), plus "no new button" | `q: [original-key-button-rows] exit=0`, both ok; CI decides the original row |
 | Settings note accurate | check:original-key-button "Settings note names open, tap and tap-and-hold" | ok |
 
 Other runs at HEAD 5216679:
@@ -57,11 +57,17 @@ the written key: a 700 ms hold opened no ...", "FAIL menu key opens the choice",
 it too" (log `runs/..._20261208-153552/tool-logs/20261208-154206-1724-red-original-key-2.log`). At 5216679 all 24 cases
 pass.
 
-All 24 cases: happy path (default −2, +3, hold, choose = written key; the chart's chords follow), Settings default left
+All 24 cases at 5216679 (25 with the rows case): happy path (default −2, +3, hold, choose = written key; the chart's chords follow), Settings default left
 alone, 100 ms tap (back to −2, no menu), 20 px drag (nothing), already in the written key, menu key, Shift+F10,
 right-click, Escape / tap outside, no new button. Phone, tablet and laptop sizes: 360, 390, 768, 1024 (Fold unfolded)
 and 1280 px, each in light and dark, with the item on screen, 48 px tall, readable and working. Also: folded bar
 mid-song, and the Settings note.
+
+The "two control rows" case was added in the resume session. The old "no new button" case's name said "the rows
+are as before" but it never measured them. Before that commit, I ran a mutation that adds the rejected visible
+"Return to original key" button beside Transpose up. Result: `q: [mutant-visible-button] exit=1`. "FAIL no new
+button: ... 1 visible buttons read "original key"" and "FAIL two control rows: ... at 430 px the controls sit on 3
+rows (want 2)". Then I restored `src/controls.tsx` with `git checkout`.
 
 ## Cook lessons
 - check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`.

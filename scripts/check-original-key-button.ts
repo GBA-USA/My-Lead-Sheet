@@ -269,6 +269,24 @@ try {
       });
     }
   }
+
+  // The song screen's control rows, counted as check:ux-sheet-controls-save counts them: 3 under 430 px, 2 from 430 px.
+  const controlRows = () => evaluate<number>(`new Set([...document.querySelectorAll(".controls button, .controls input, .controls [role=group]")].filter((el) => el.getClientRects().length).map((el) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); })).size`);
+  await check("two control rows: the hold adds no row at any width, closed or after the choice closes", async () => {
+    for (const pixels of [...WIDTHS, 430]) {
+      await width(pixels);
+      await fresh();
+      const want = pixels < 430 ? 3 : 2;
+      const closed = await controlRows();
+      expect(closed === want, `at ${pixels} px the controls sit on ${closed} rows (want ${want})`);
+      await holdReadout();
+      expect(await menuOpen(), `at ${pixels} px the hold opened no choice`);
+      await key("Escape", "Escape", 27);
+      expect(!(await menuOpen()), `at ${pixels} px Escape left the choice open`);
+      const after = await controlRows();
+      expect(after === want, `at ${pixels} px after the choice closes the controls sit on ${after} rows (want ${want})`);
+    }
+  });
   await width(390);
 
   await check("with the bar folded mid-song, the hold still opens the choice on screen", async () => {

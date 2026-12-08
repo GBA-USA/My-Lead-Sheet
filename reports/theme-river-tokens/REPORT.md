@@ -15,13 +15,14 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 
 - Stage and Day now use the River colours from PLAN 4.1. `--bg` and `--accent` stay solid. The navy label #06142C is on the accent (card 1). Day `--text-dim` is #55718E (card 3).
 - All five themes define 59 tokens: the 51 they had plus 8 new ones. Seven come from PLAN 4.1 (`--bg-wash`, `--accent-fill`, `--chord`, `--panel-border`, `--panel-scheme`, `--chip`, `--chip-text`). The eighth, `--chord-mark`, comes from self-fix pass 1. In cb-rg, cb-by and contrast all 51 old tokens keep their base values (card 4). The new ones are `none`, `light`, `transparent`, or today's colour for that role.
-- Self-fix pass 1: a playing chord now shows played and unplayed at 3:1 or more in Stage and Day (check:theme-river R7, red at 9dec77d, green at b9c7126). Day's played colour is the River navy #06142C. In Stage a 2 px cyan line grows under the played part. See "Self-fix pass 1" below.
+- Self-fix pass 1: a playing chord now shows played and unplayed at 3:1 or more in Stage and Day (check:theme-river R7, red at 9dec77d, green at b9c7126). Day's played colour is the River navy #06142C. In Stage a 2 px line grows under the played part. It was cyan in self-fix 1, and since the corrective retry it is the played colour #EAF6FF. See "Self-fix pass 1" below.
 - `.chart` takes `color-scheme: var(--panel-scheme)`, which is dark on the Stage panel and light everywhere else. `.chords`, `.bars` and the unplayed part of `.chord-fill` take `--chord`.
 - index.html line 6 and the line 16 map equal `--bg` in all five themes.
 - New `check:theme-river` was red at base (9 FAIL) and is green at HEAD.
 - The four named pins moved, each at least as tight (FIX-PROOF.txt item 5).
 - build, ux-theme-tokens, ux-theme-sweep, p4-pins, ux-gig-view and song-paste all exit 0 at HEAD f0da142.
 - After self-fix pass 1, at b9c7126 code, these were rerun one at a time and all passed: build, theme-river, ux-theme-tokens, chords, p4-pins, ux-gig-view, portable, one-copy, ux-theme-sweep, song-paste and scroll-sync (EVIDENCE, "Self-fix pass 1" rows).
+- Corrective retry (attempt 2, Deep verify red at 0544927 on three checks): **check:ux-chords-only is fixed**. My self-fix 1 line was drawn in the unplayed colour. New case R8 was red first, and the line now uses the played colour. **check:ux-metronome-sheet and check:edit-cleanup N2 are not fixed. They need Terry.** Both fixes sit in check files this brief does not own, and Terry's card 2 limits which pins may move. The reasons and the exact changes are under "Corrective retry" below. check:edit-cleanup R3 fails on Windows only (CRLF), and App.tsx is not touched on this branch.
 
 ## Commits
 
@@ -33,7 +34,10 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 | ec3824f, e235ebf, 9dec77d | reports/theme-river-tokens/ REPORT.md, FIX-PROOF.txt, EDGE-CASES-rows.md |
 | 97a1a9a | Self-fix 1: check:theme-river R7 (played vs unplayed), tests only, red at 9dec77d. |
 | b9c7126 | Self-fix 1: Day `--chord-played` #06142C, new `--chord-mark` token, `.chord-fill::after` line in sheet.css. |
-| (last) | Self-fix 1 paperwork: this REPORT, FIX-PROOF items 6 and 7, EDGE-CASES row, VERIFY.md. |
+| 9dec77d..0544927 | Self-fix 1 paperwork: this REPORT, FIX-PROOF items 6 and 7, EDGE-CASES row, VERIFY.md. |
+| e1365c2 | Corrective retry: check:theme-river R8 (the mark is the played colour), tests only, red at head. |
+| 4b1c6cc | Corrective retry: Stage `--chord-mark` #6FD3E7 → #EAF6FF. |
+| (last) | Corrective retry paperwork: this REPORT, FIX-PROOF items 8 and 9, two EDGE-CASES rows, VERIFY.md (the runner's self-check, committed as written). |
 
 ## Token choices not fixed by PLAN 4.1 (the cook's derivations, judged by the sweep)
 
@@ -50,16 +54,40 @@ The fix brief's "Findings" section holds other cooks' verify text (p5-cleanup, p
 
 - Reproduced first. New case R7 in check:theme-river renders a half-played chord (`--playhead: 0.5`) on the real sheet. It requires played vs unplayed at 3:1 or more, with both parts at 4.5:1 on the panel. Where the glyph colours can't meet both, it accepts a mark under the played part instead: 3:1 on the panel, as wide as the played part to 1 px, at least 2 px tall, and 0 px before the chord starts. At 9dec77d plus the new check, R7 was red: Stage 1.57, Day 2.62. These are the judge's numbers (log 225103-188277-r7-red2, exit=1).
 - Day: `--chord-played` #0C2D4D became #06142C, the River navy from card 1. Played vs unplayed is 3.43:1, played on white 18.35:1 and unplayed 5.36:1.
-- Stage: no played colour can work (arithmetic from the logged ratios). The unplayed #6FD3E7 has luminance 0.557. A colour 3:1 away must be darker, at luminance 0.152 or below. On the panel (luminance 0.019) a colour at 4.5:1 needs 0.26 or above, and the sweep enforces 4.5:1 on every colour in the fill gradient. The two ranges don't overlap. So the played colour stays #EAF6FF (13.87:1), and the new token `--chord-mark` (#6FD3E7 in Stage, `transparent` in the other four) colours a 2 px `.chord-fill::after` line. The line is `calc(var(--stop) * 100%)` wide, so it follows the same stop as the colour fill. It is 8.81:1 on the panel and has no effect on layout (absolute inside an inline `position: relative`). check:chords is green.
+- Stage: no played colour can work (arithmetic from the logged ratios). The unplayed #6FD3E7 has luminance 0.557. A colour 3:1 away must be darker, at luminance 0.152 or below. On the panel (luminance 0.019) a colour at 4.5:1 needs 0.26 or above, and the sweep enforces 4.5:1 on every colour in the fill gradient. The two ranges don't overlap. So the played colour stays #EAF6FF (13.87:1), and the new token `--chord-mark` (#6FD3E7 in Stage at self-fix 1, #EAF6FF since the corrective retry; `transparent` in the other four) colours a 2 px `.chord-fill::after` line. The line is `calc(var(--stop) * 100%)` wide, so it follows the same stop as the colour fill. It is 8.81:1 on the panel and has no effect on layout (absolute inside an inline `position: relative`). check:chords is green.
 - After the fix, R7 is green (log 225223-188358-r7-green, exit=0). Stage shows the line at 27.6 of 55.2 px and 0 px before play. Day passes on colour alone.
 - Mutants, each restored and rebuilt afterwards: Stage mark `transparent` plus Day back to #0C2D4D turned R7 red in both themes (log 225247…r7-mut-tokens, exit=1). A full-width line (`width: 100%`) turned R7 Stage red, with 55.2 of 55.2 px and 33.1 px before play (log 225330-188487-r7-mut-width, exit=1).
 - Pixels: a 360 px, 4x screenshot of "G Dsus4 Am7" with G played, Dsus4 half played and Am7 not started (`C:\Users\guard\cooks\reports\theme-river-tokens-fix1-stage.png` and `-day.png`). In Stage the line runs under all of "G", under "Dsu" only, and not under "Am7". In Day, "G Dsu" is navy and "s4 Am7" is teal.
 - Not changed: the contrast theme's played #0000b0 on unplayed #000 is 1.63:1, and it was that at base too. Card 4 keeps the accessibility themes' colours, so R7 covers only Stage and Day. It is listed under follow-ups.
-- New look, for Brian's relay: past chords in Stage now carry a thin cyan underline. That is a shape, beyond PLAN's token swap, so it needs Brian's look along with the navy labels.
+- New look, for Brian's relay: past chords in Stage now carry a thin underline (#EAF6FF since the corrective retry; it was cyan in self-fix 1). That is a shape, beyond PLAN's token swap, so it needs Brian's look along with the navy labels.
 
 ### P2-2: the CI contrast row was shown as if proven (paperwork, corrected)
 
 The EVIDENCE row "Contrast 4.5:1" had Result "exit=0", and only the local Windows run backed it. This cook may not push, and this laptop has no WSL, Docker or `act`, so CI cannot run here. The row now reads UNPROVEN ON CI. The local run of the same check at the new HEAD is its own row. DONE MEANS ("every evidence row passes") is therefore not met until the CoS pushes and CI's sweep is green. That is the one open item.
+
+## Corrective retry, attempt 2 (babysitter t730u: Deep verify red at 0544927)
+
+GitHub Actions Deep verify failed on check:ux-chords-only, check:ux-metronome-sheet and check:edit-cleanup. All three reproduced locally at 0544927 code before any change (EVIDENCE, "Corrective retry" rows).
+
+### check:ux-chords-only (fixed, my bug)
+
+- Cause: self-fix 1 drew the Stage `.chord-fill::after` line in `--chord-mark` #6FD3E7, the same colour as the *unplayed* chord. The check reads each chord's fill from a screenshot, column by column. Under a played glyph, the 2 px (4 device px) cyan line outweighed thin glyph strokes, so played columns read as unplayed. The fill then looked out of order ("A fills from its left edge" FAIL) and behind the scroll ("the fill follows ..." FAIL).
+- Test first: check:theme-river R8. In all five themes, wherever the mark shows it must equal the played colour of the same half-played chord and differ from the unplayed one. R8 was red at head (stage mark rgb(111, 211, 231) = unplayed) and was committed alone (e1365c2).
+- Fix (4b1c6cc): Stage `--chord-mark` is #EAF6FF, the played colour. It is 13.87:1 on the panel, so R7's 3:1 mark floor still holds. One token changed, and sheet.css is untouched.
+- After the fix, R8, R7 and the rest of check:theme-river are green, and check:ux-chords-only is green.
+
+### check:ux-metronome-sheet (not fixed: needs Terry)
+
+- Failing assert: "stage: the speaker icon reads against what is behind it (contrast 1.10)", which needs at least 3. Its backdrop helper walks up from the icon to the first element whose `background-color` is not fully transparent. It then reads only that colour's RGB (`check-ux-metronome-sheet.ts:461`, `:473`).
+- In Stage that element is `.sheet`, whose background is `--paper` rgba(255, 255, 255, 0.05). PLAN 4.1 gives that value. Card 2's per-theme `.sheet` pin and R3 both require it. The helper reads it as solid white, so the icon (#EAF6FF, luminance 0.91) scores 1.10. On screen, the backdrop is 5% white over #081A38, about #142542, so the icon is about 14:1.
+- No change inside this brief's files passes the check honestly. An opaque Stage panel would pass it, but that breaks PLAN 4.1, card 2 and its pin. Giving the icon or rail a hidden solid background would only game the helper.
+- The change that would fix it is outside my files, in `scripts/check-ux-metronome-sheet.ts:461`. `backdrop()` would composite each translucent layer over the next layer down until it reaches an opaque one, and the 3:1 floor would stay. For opaque grounds, which covers every theme at base, the result is identical. It changes a measurement in a check I don't own, so I did not make it (the weakened-check lesson). Terry's call.
+
+### check:edit-cleanup N2 (not fixed: needs Terry)
+
+- N2 compares literal `getComputedStyle` colours of the song header and the "Save this as your version?" sheet in stage, day and contrast against a pinned JSON literal (`check-edit-cleanup.ts:466`). The first diff: "Original" in stage was rgb(243, 236, 223) and is now rgb(234, 246, 255), the River `--text`. The feature exists to move these colours.
+- Card 2 says "replace only these" and lists four pins. This pin is not one of them, and the file is not owned. The usual fix is to recapture the stage and day entries the way p4's look rows were, keep exact equality, and leave contrast unchanged (R2 proves contrast's tokens equal base). That needs Terry to add the pin to card 2.
+- R3 in the same check ("App.tsx longest line 373 > 372") fails on Windows only. The committed blob's longest line is 372, and the on-disk 373 is the CRLF `\r` (a known laptop effect). App.tsx is not changed on this branch, so this branch does not cause R3 on CI.
 
 ## Findings and follow-ups (not in this cook's files)
 
@@ -121,6 +149,10 @@ A scratch benchmark (`%TEMP%\river-a3\perf-bench.ts`) runs the perf case's exact
 - weakened-check, self-fix pass 1: no existing assert was loosened. R2's token list grew by one (stricter). R5 compares more fields than before. The font wait is a precondition, not a timeout on a red assert. No other check file changed (`git diff 9dec77d HEAD --stat -- scripts/` lists only check-theme-river.ts).
 - state-machine, self-fix pass 1: R7 covers the three fill states (not started, part played, fully played). "Not started" is pinned by the 0 px mark, and "part played" by the half-width mark and the gradient. The screenshot shows "fully played" (the G under a full line).
 - Path jail: no write was blocked. The scratch base worktree was in %TEMP% and has been removed. `npm run lint` does not exist (package.json has only `lint:report`), so the lint condition does not apply.
+- weakened-check, corrective retry: the only check file changed is my own check-theme-river.ts, where R8 was added and nothing was removed (`git diff 0544927 HEAD --stat -- scripts/`). The two failures I could not fix in product code were left red and reported. I did not touch their checks.
+- paperwork, corrective retry: FIX-PROOF items 8 and 9 and EDGE-CASES rows EC-next+2 and EC-next+3 were added.
+- state-machine, corrective retry: R8 runs in all five themes after the R5 walk, and with the half-played probe it covers "part played" against "not started" (R7's 0 px idle mark).
+- poteto-mode, corrective retry: the Skill tool again refused `pstack:poteto-mode` (`disable-model-invocation`), and its workflow was not copied by hand.
 - CLAUDE.md and the Nov 13 social plan: the plan was not read (box-only), so no disagreement is reported.
 
 ## EVIDENCE

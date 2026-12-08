@@ -66,3 +66,32 @@ Self-fix pass 1 (2026-12-07, reports/theme-river-tokens/VERIFY.md)
    ON CI in its Result column, and the local run is a separate row with its own log.
    Repro of the old state: `git show 9dec77d:reports/theme-river-tokens/REPORT.md | grep
    "Contrast 4.5:1"` prints a row whose Result starts "exit=0".
+
+Corrective retry, attempt 2 (2026-12-07, babysitter t730u: Deep verify red at 0544927)
+
+8. The Stage played-part mark drawn in the unplayed colour (check:ux-chords-only).
+   Self-fix 1 painted the 2 px `.chord-fill::after` line in `--chord-mark` #6FD3E7, which is
+   Stage's unplayed `--chord`. Under a played glyph the line read as unplayed ink, so the
+   screenshot fill reader counted played columns as unplayed: "A fills from its left edge"
+   and "the fill follows ... auto-scroll" failed (log 233737-189543-chords-only-head, exit=1).
+   R7 could not see it: it asked only that the mark is 3:1 on the panel.
+   Made impossible: check:theme-river R8, in all five themes, requires a showing mark to equal
+   the played colour of the same half-played chord and to differ from the unplayed colour.
+   Red at 0544927 code (log 234240-189665-theme-river-R8-red, exit=1: stage mark
+   rgb(111, 211, 231) = unplayed). Fix: Stage `--chord-mark` #EAF6FF (13.87:1 on the panel).
+   Green: theme-river (234312-189733, exit=0), ux-chords-only (234326-189763, exit=0).
+
+9. Not fixed here, needs Terry (outside owned files and outside card 2's pin list):
+   - check:ux-metronome-sheet "the speaker icon reads against what is behind it" (contrast
+     1.10, log 233805-189575, exit=1). Its backdrop walker returns the first ancestor whose
+     background is not fully transparent and reads only its RGB. In Stage that is `.sheet`,
+     rgba(255, 255, 255, 0.05) (PLAN 4.1, card 2, R3 and the ux-theme-tokens pin), read as
+     white. The icon is `--ink` #EAF6FF on a real backdrop of about #142542, 14:1. No product
+     change inside the owned files passes it except an opaque Stage panel, which PLAN 4.1
+     and card 2 rule out.
+   - check:edit-cleanup N2 "colors pinned" (log 233941-189606, exit=1): literal stage and
+     day header colours (e.g. "Original" rgb(243, 236, 223) is now rgb(234, 246, 255),
+     the River --text). The feature has to move them; card 2 says "replace only these" and
+     does not list this pin.
+   - check:edit-cleanup R3 (App.tsx longest line 373 > 372) is Windows CRLF only: the
+     committed blob's longest line is 372, and App.tsx is not changed on this branch.

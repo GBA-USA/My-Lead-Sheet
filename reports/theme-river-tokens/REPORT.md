@@ -21,6 +21,7 @@ Branch `cook/theme-river-tokens`, base `origin/mls-int-20261113` = db6d553. Not 
 - New `check:theme-river` was red at base (9 FAIL) and is green at HEAD.
 - The four named pins moved, each at least as tight (FIX-PROOF.txt item 5).
 - build, ux-theme-tokens, ux-theme-sweep, p4-pins, ux-gig-view and song-paste all exit 0 at HEAD f0da142.
+- After self-fix pass 1, at b9c7126 code, these were rerun one at a time and all passed: build, theme-river, ux-theme-tokens, chords, p4-pins, ux-gig-view, portable, one-copy, ux-theme-sweep, song-paste and scroll-sync (EVIDENCE, "Self-fix pass 1" rows).
 
 ## Commits
 
@@ -86,8 +87,10 @@ The case "P. perf: at 4x CPU slowdown ... within 100 ms" is a wall-clock race. O
 | base db6d553 | base-song-paste-2 | 230 / 364 | 134 | FAIL | 1 failed |
 | HEAD | song-paste-final | 270 / 444 | 174 | FAIL | exit 1 |
 | HEAD | song-paste-final2 | 298 / 355 | 57 | ok | **exit 0** |
+| b9c7126 code (self-fix 1) | fix1-song-paste | 316 / 431 | 115 | FAIL | exit 1, only case P |
+| b9c7126 code (self-fix 1) | fix1-song-paste-rerun | not printed on ok | under 100 | ok | **exit 0** |
 
-- Base fails the perf case in 2 of 3 runs, and HEAD in 3 of 6. Typed times alone range from 123 to 423 ms.
+- Base fails the perf case in 2 of 3 runs, and HEAD in 4 of 8 (counting the two self-fix 1 runs). Typed times alone range from 123 to 423 ms.
 - The accent-ring case R21s, the one this cook re-pinned, passed in every run.
 
 ### Why it fails (CLAUDE.md rule 5: the second failure explained)
@@ -114,7 +117,7 @@ A scratch benchmark (`%TEMP%\river-a3\perf-bench.ts`) runs the perf case's exact
 - paperwork: FIX-PROOF.txt and EDGE-CASES-rows.md are in this folder. A copy of the row is at `C:\Users\guard\cooks\reports\EDGE-CASES-rows-theme-river-tokens.md`, because EDGE-CASES.md itself is outside the path jail.
 - cap-after-build: the code was committed (5573b57, f0da142) before the long Chrome proofs.
 - state-machine: case R5 walks stage → day → cb-rg → cb-by → contrast → stage → day and requires the same values when a theme comes back. ux-theme-tokens covers first paint with a saved theme, nothing stored, and an unknown stored name.
-- The pstack poteto-mode skill could not be loaded: the Skill tool refused it (`disable-model-invocation`). Its workflow was not copied by hand. Self-fix pass 1 ran under it, as the fix brief invoked it.
+- The pstack poteto-mode skill could not be loaded: the Skill tool refused it (`disable-model-invocation`). Its workflow was not copied by hand. Self-fix pass 1 ran under it, because the fix brief invoked it as a slash command (session s0 and resume session 1).
 - weakened-check, self-fix pass 1: no existing assert was loosened. R2's token list grew by one (stricter). R5 compares more fields than before. The font wait is a precondition, not a timeout on a red assert. No other check file changed (`git diff 9dec77d HEAD --stat -- scripts/` lists only check-theme-river.ts).
 - state-machine, self-fix pass 1: R7 covers the three fill states (not started, part played, fully played). "Not started" is pinned by the 0 px mark, and "part played" by the half-width mark and the gradient. The screenshot shows "fully played" (the G under a full line).
 - Path jail: no write was blocked. The scratch base worktree was in %TEMP% and has been removed. `npm run lint` does not exist (package.json has only `lint:report`), so the lint condition does not apply.
@@ -143,3 +146,18 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_theme-river-tokens_20261207
 | p4 rows came from computed values | `P4_ONLY=P4 P4_PRINT_LOOK=1 npm run check:p4-pins` before the replacement | exit=1 against the old rows; printed the 12 new rows | 20261207-212259-186120-p4-look-print.log |
 | Final run of every named check at e235ebf, one at a time, nothing else running | build, check:theme-river, check:ux-theme-tokens, check:p4-pins, check:ux-gig-view, check:song-paste, check:ux-theme-sweep | all seven exit=0. song-paste perf 358/368 ms; sweep contrast 20155 pairs measured, none failed | 20261207-221332-187466-final-build.log, 221347-187500-final-theme-river, 221356-187533-final-ux-theme-tokens, 221410-187566-final-p4-pins, 221857-187696-final-ux-gig-view, 222050-187759-final-song-paste, 222334-187839-final-ux-theme-sweep |
 | Sweep on Linux CI | not run: pushing is forbidden, and this laptop has no WSL, Docker or `act` | open, for the CoS push; the local Windows run of the same check is exit 0 | n/a |
+| Self-fix pass 1 rows below: logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-theme-river-tokens-self-fix1_20261207-224612\tool-logs\` | | | |
+| P2-1 reproduced: R7 red before the fix | `npm run check:theme-river` at 9dec77d plus R7 (97a1a9a) | exit=1, 2 FAIL: R7 stage played vs unplayed 1.57, R7 day 2.62, no mark | 20261207-225103-188277-r7-red2.log |
+| P2-1 fixed: R7 green | `npm run check:theme-river` at b9c7126 | exit=0, "check:theme-river passed"; Stage mark 27.6 of 55.2 px at 8.81:1, Day 3.43:1 | 20261207-225223-188358-r7-green.log, 225407-188564-fix1-theme-river.log |
+| R7 catches the bug: tokens mutant | Stage `--chord-mark` transparent and Day `--chord-played` back to #0C2D4D, rebuilt, check run, restored | exit=1, R7 stage and R7 day FAIL | 20261207-225302-188422-r7-mut-tokens.log |
+| R7 catches the bug: width mutant | `.chord-fill::after` width 100%, rebuilt, check run, restored | exit=1, R7 stage FAIL (55.2 of 55.2 px) | 20261207-225330-188487-r7-mut-width.log |
+| The line sits under the played part only | 360 px, 4x screenshots of G (played), Dsus4 (half), Am7 (not started) | looked at: Stage line under "G" and "Dsu" only; Day "G Dsu" navy, rest teal | `C:\Users\guard\cooks\reports\theme-river-tokens-fix1-stage.png`, `-day.png` |
+| Build after restore | `npm run build` at b9c7126 | exit=0, built | 20261207-225350-188523-fix1-build.log |
+| Neighbour: tokens | `npm run check:ux-theme-tokens` | exit=0, 59 tokens in five themes | 20261207-225414-188592-fix1-ux-theme-tokens.log |
+| Neighbour: chords over syllables (top rule 1) | `npm run check:chords` | exit=0, 15584 chords over their syllables in 240 views | 20261207-225428-188627-fix1-chords.log |
+| Neighbour: p4 pins | `npm run check:p4-pins` | exit=0, P1-P7 ok | 20261207-225511-188682-fix1-p4-pins.log |
+| Neighbour: gig view | `npm run check:ux-gig-view` | exit=0, passed | 20261207-225943-188837-fix1-ux-gig-view.log |
+| Neighbour: portable, one-copy | `npm run check:portable`, `npm run check:one-copy` | both exit=0 | 20261207-230137-188900-fix1-portable.log, 230142-188928-fix1-one-copy.log |
+| Contrast 4.5:1, local proxy at b9c7126 (every .chord-fill gradient colour) | `npm run check:ux-theme-sweep` | exit=0, 20155 pairs measured, all cases ok. CI still UNPROVEN (row above) | 20261207-230144-188956-fix1-ux-theme-sweep.log |
+| Neighbour: song paste | `npm run check:song-paste`, then one rerun (CLAUDE.md rule 5) | run 1 exit=1, only perf case P (431 vs 316 ms, gap 115, the base flake in the perf table); rerun exit=0, all passed | 20261207-230554-189079-fix1-song-paste.log, 230907-189222-fix1-song-paste-rerun.log |
+| Neighbour: scroll sync | `npm run check:scroll-sync` | exit=0, all checks passed | 20261207-230841-189181-fix1-scroll-sync.log |

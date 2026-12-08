@@ -148,6 +148,19 @@ I threw that run away, set `GIT_DIR` to this worktree's git dir (read only), pro
 - **Lint**: package.json has no `lint` script (only `lint:report`), so that gate does not apply.
 - **Background stop**: a background loop over the seven neighbour checks hit its 10-minute limit during
   check:ux-collapse-everywhere; I reran that check in the foreground (exit 0). The six before it had finished.
+- **Final-head reruns (897b714, same src/scripts trees as 22ac276) and two one-off FAILs**: build, check:metronome-start,
+  check:settings-panel, check:beat-red, check:ux-layout-fix and check:ux-collapse-everywhere exit 0 again
+  (tool-logs/*-final-*.log). Two runs failed once each, then passed on rerun:
+  - check:metronome-icon M5 (`tap 5: data-state reads "off", not sound ... Settings panels open: 1`,
+    tool-logs/20261207-230818-1770385-final-metronome-icon.log): a 40 ms icon tap from off opened Settings instead.
+    The full rerun passed with 28 ok (20261207-231526-1770474-final-metronome-icon-rerun.log), and M5 alone passed
+    5 of 5 (m5-repeat-1..5).
+  - check:bar "stopping the metronome removes the dot" (20261207-231853-1770645-final-bar.log): one icon tap from
+    both to off did not land. The next two runs passed (final-bar-rerun-1, -2).
+  - Both are a single icon tap through `tapIcon`, unchanged from base. At base, both to off was one icon tap too, and
+    check:bar's route is the same. 13 Edge processes from other sessions were running at the time. I read them as
+    load flakes in the touch harness, not a toggle bug. Rated P3: if CI shows the same "tap read as hold" shape, the
+    harness should dispatch touchStart and touchEnd without a Node-side sleep in between.
 - **Git identity**: this laptop has none; commits use the branch's GBA-USA author through env vars, no git config.
 - **Start with each song**: unchanged and off by default (M2's last assert reads the switch false with nothing stored).
 

@@ -1,0 +1,11 @@
+
+> lead-sheets@0.1.0 check:ci-shard
+> node --experimental-strip-types scripts/check-ci-shard.ts
+
+ok   2 plan(7) largest shard is at most 1.1 x the mean (recorded shard seconds 816 / 816 / 816 / 816 / 816 / 816 / 815, largest 816 is 1.000 x the mean 815.9)
+ok   3 plan(7) runs each of the 132 check:* scripts in package.json exactly once
+ok   1 SECONDS in ci-shard.mjs holds the recorded seconds of all 132 checks in scripts/ci-check-seconds.json
+ok   4a the exported plan(7) is the plan the command line prints
+ok   4b case 2 goes red with check:learn back at 20 s (recorded shard seconds 773 / 1076 / 773 / 773 / 772 / 772 / 772, largest 1076 is 1.319 x the mean 815.9)
+ok   4c case 3 goes red when a planned check is dropped or run twice
+all passed

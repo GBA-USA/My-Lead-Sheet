@@ -1,0 +1,8 @@
+head run 1: check exit=1 | window: 961 ms from mint to :124 land, 46 requests between, code life 1000 ms, land answered 302 (16 ms) | window exit=0 | AssertionError [ERR_ASSERTION]: and says it was stopped
+patched run 1: check exit=0 | window: 32 ms from mint to :124 land, 1 requests between, code life 1000 ms, land answered 302 (15 ms) | window exit=0 | 
+head run 2: check exit=1 | window: 967 ms from mint to :124 land, 46 requests between, code life 1000 ms, land answered 302 (15 ms) | window exit=0 | AssertionError [ERR_ASSERTION]: and says it was stopped
+patched run 2: check exit=0 | window: 64 ms from mint to :124 land, 1 requests between, code life 1000 ms, land answered 302 (14 ms) | window exit=0 | 
+head run 3: check exit=1 | window: not measured (mint seen, land after stop missing; the check stopped earlier) | window exit=2 | AssertionError [ERR_ASSERTION]: an in-person code ends after 10 minutes (10.07)
+patched run 3: check exit=0 | window: 33 ms from mint to :124 land, 1 requests between, code life 1000 ms, land answered 302 (15 ms) | window exit=0 | 
+head run 4: check exit=1 | window: 969 ms from mint to :124 land, 46 requests between, code life 1000 ms, land answered 302 (21 ms) | window exit=0 | AssertionError [ERR_ASSERTION]: and says it was stopped
+patched run 4: check exit=0 | window: 33 ms from mint to :124 land, 1 requests between, code life 1000 ms, land answered 302 (14 ms) | window exit=0 | 

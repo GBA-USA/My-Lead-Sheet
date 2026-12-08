@@ -39,26 +39,20 @@ run_check() {
   "${lock[@]}" timeout -k 10 "$CHECK_TIMEOUT" npm run --silent "$name" > "$log" 2>&1 < /dev/null
 }
 
+# Each check runs once: a failure is final, with no hidden second attempt (the attempts column is always 1).
 failed=()
 for name in "${names[@]}"; do
   log="$OUT/${name#check:}.log"
-  rm -f "$log.retry"
   start=$(date +%s)
-  attempts=1
   run_check "$name" "$log"
   code=$?
-  if [ "$code" -ne 0 ]; then
-    attempts=2
-    run_check "$name" "$log.retry"
-    code=$?
-  fi
-  row "$name" "$code" "$(( $(date +%s) - start ))" "$attempts"
+  row "$name" "$code" "$(( $(date +%s) - start ))" 1
   [ "$code" -eq 0 ] || failed+=("$name")
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
-  echo "verify: ${#failed[@]} of ${#names[@]} checks failed after one retry: ${failed[*]}"
-  echo "verify: logs in $OUT (<name>.log and <name>.log.retry)"
+  echo "verify: ${#failed[@]} of ${#names[@]} checks failed: ${failed[*]}"
+  echo "verify: logs in $OUT (<name>.log)"
   exit 1
 fi
 echo "verify: build and all ${#names[@]} checks passed"

@@ -1,0 +1,4 @@
+build	0	7s	1
+check:lint-watch	124	3s	1
+check:no-such-check	1	1s	1
+check:one-copy	0	1s	1

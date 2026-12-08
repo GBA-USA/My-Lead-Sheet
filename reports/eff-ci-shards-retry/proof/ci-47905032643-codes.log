@@ -1,0 +1,24 @@
+ok   a friend code is a signed /c/ link with its kind and end time and no names
+ok   a link opened in a plain browser lands on the screen for its kind
+ok   each kind this server makes lands on its screen
+ok   a tampered code is refused at the link and in the app
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: so the code still works
+
+410 !== 302
+
+    at apiChecks (file:///home/runner/work/My-Lead-Sheet/My-Lead-Sheet/scripts/check-codes.ts:124:12)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async file:///home/runner/work/My-Lead-Sheet/My-Lead-Sheet/scripts/check-codes.ts:233:1 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 410,
+  expected: 302,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

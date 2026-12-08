@@ -1,5 +1,6 @@
 import seedLibrary from "../data/library.json";
 import { PER_ACCOUNT, SONG_SETTING_KEYS } from "./backup-keys";
+import { freezeSent } from "./band-library-model";
 import { chordProToSong, normalizeChordPro, songToChordPro, type SongContent } from "./chordpro";
 import { clampScrollPercent, isNotation, pitchClass, type Notation } from "./music";
 import { parsePersonal, type PersonalDefaults } from "./personal-settings-model";
@@ -147,23 +148,12 @@ const isSetlist = shaped<StoredSetlist>({ id: isId, name: isString, songIds: lis
 
 const parsedByText = new Map<string, SongContent>();
 
-function freezeContent(song: SongContent): SongContent {
-  for (const section of song.body) {
-    for (const line of section.lines) Object.freeze(line);
-    Object.freeze(section.lines);
-    Object.freeze(section);
-  }
-  Object.freeze(song.body);
-  if (song.kept) Object.freeze(song.kept);
-  return Object.freeze(song);
-}
-
 /** The one reader of a stored song: parses `{ id, copy?, chordpro }` once per text, or reads a legacy JSON object. */
 export function songFromStored(stored: StoredSong): Song {
   if ("chordpro" in stored && typeof stored.chordpro === "string") {
     let parsed = parsedByText.get(stored.chordpro);
     if (!parsed) {
-      parsed = freezeContent(chordProToSong(normalizeChordPro(stored.chordpro)));
+      parsed = freezeSent(chordProToSong(normalizeChordPro(stored.chordpro)));
       parsedByText.set(stored.chordpro, parsed);
     }
     return { ...parsed, id: stored.id, ref: localRef(stored.id), ...(stored.copy !== undefined ? { copy: stored.copy } : {}) };

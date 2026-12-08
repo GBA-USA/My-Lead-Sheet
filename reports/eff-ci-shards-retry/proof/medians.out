@@ -1,0 +1,132 @@
+runs 11 47844724511 47847074586 47850451390 47854645533 47855341908 47858860565 47860134775 47864043275 47873787078 47885603297 47899351720
+samples per check min/max 5 11
+skipped rows (not exit 0 on attempt 1):
+  47858860565 check:new-song exit 0 attempts 2 106s
+  47858860565 check:chordpro-phone exit 0 attempts 2 37s
+  47860134775 check:mirror exit 0 attempts 2 233s
+  47873787078 check:settings-panel exit 0 attempts 2 144s
+  47885603297 check:ux-chat-rooms exit 0 attempts 2 41s
+  47885603297 check:guest exit 0 attempts 2 450s
+checks with no sample: none
+table names not in package.json: none
+BEFORE plan, old table (planner belief): 835 / 835 / 835 / 835 / 834 / 834 / 834 | max 835 | min 834 | spread 1 | mean 834.6
+BEFORE plan, refreshed medians (expected): 824 / 729 / 830 / 737 / 906 / 802 / 881 | max 906 | min 729 | spread 177 | mean 815.6
+AFTER plan, refreshed medians (expected): 816 / 816 / 816 / 816 / 815 / 815 / 815 | max 816 | min 815 | spread 1 | mean 815.6
+AFTER plan, old table: 796 / 905 / 759 / 840 / 839 / 808 / 895 | max 905 | min 759 | spread 146 | mean 834.6
+measured shard wall (sum of row seconds) per run:
+  47844724511 904 / 730 / 861 / 763 / 972 / 832 / 887 | max 972 | min 730 | spread 242 | mean 849.9
+  47847074586 782 / 802 / 780 / 798 / 944 / 736 / 755 | max 944 | min 736 | spread 208 | mean 799.6
+  47850451390 789 / 831 / 846 / 821 / 937 / 820 / 786 | max 937 | min 786 | spread 151 | mean 832.9
+  47854645533 807 / 795 / 804 / 798 / 900 / 826 / 768 | max 900 | min 768 | spread 132 | mean 814.0
+  47855341908 833 / 718 / 817 / 757 / 877 / 813 / 907 | max 907 | min 718 | spread 189 | mean 817.4
+  47858860565 660 / 824 / 805 / 910 / 996 / 832 / 781 | max 996 | min 660 | spread 336 | mean 829.7
+  47860134775 741 / 726 / 829 / 755 / 874 / 974 / 917 | max 974 | min 726 | spread 248 | mean 830.9
+  47864043275 835 / 732 / 804 / 723 / 960 / 815 / 907 | max 960 | min 723 | spread 237 | mean 825.1
+  47873787078 600 / 837 / 850 / 832 / 917 / 874 / 818 | max 917 | min 600 | spread 317 | mean 818.3
+  47885603297 692 / 843 / 1083 / 822 / 911 / 815 / 793 | max 1083 | min 692 | spread 391 | mean 851.3
+  47899351720 857 / 763 / 863 / 744 / 968 / 762 / 876 | max 968 | min 744 | spread 224 | mean 833.3
+changed entries: 104
+  check:account 8->5 (n=11)
+  check:band-chart-room 13->10 (n=11)
+  check:band-library 17->14 (n=11)
+  check:band-song-dupes 17->14 (n=11)
+  check:band-move 13->10 (n=11)
+  check:bands 66->54 (n=11)
+  check:band-settings 13->9 (n=11)
+  check:band-status 14->11 (n=11)
+  check:bar 11->10 (n=11)
+  check:beat-red 4->3 (n=11)
+  check:chat 35->32 (n=11)
+  check:chat-songs 20->17 (n=11)
+  check:chord-edit 60->61 (n=11)
+  check:chordpro 1->0 (n=11)
+  check:chordpro-phone 22->18 (n=10)
+  check:ci-shard 1->0 (n=11)
+  check:codes 11->9 (n=11)
+  check:deep-verify-reuse undefined->0 (n=5)
+  check:e2e-walks 17->13 (n=11)
+  check:file-urls 1->0 (n=11)
+  check:friends 20->18 (n=11)
+  check:gig-check-in 177->200 (n=11)
+  check:gig-corners 311->294 (n=11)
+  check:gig-plan 20->18 (n=11)
+  check:gig-plan-record 49->46 (n=11)
+  check:gig-songs 21->18 (n=11)
+  check:google 9->7 (n=11)
+  check:guest 219->223 (n=10)
+  check:headers 14->13 (n=11)
+  check:headless-driver 132->135 (n=11)
+  check:headless-edit 19->17 (n=11)
+  check:heard 92->90 (n=11)
+  check:join-links 61->59 (n=11)
+  check:leader-drawer 64->65 (n=11)
+  check:learn 319->323 (n=11)
+  check:learned 18->13 (n=11)
+  check:learn-file 8->5 (n=11)
+  check:learn-local 1->0 (n=11)
+  check:learn-songs 204->167 (n=11)
+  check:learn-words 43->39 (n=11)
+  check:legal-audit 0->1 (n=11)
+  check:list-rows 14->11 (n=11)
+  check:library-consistency 25->23 (n=11)
+  check:links 167->166 (n=11)
+  check:lint-watch 24->20 (n=11)
+  check:look-ahead 31->47 (n=11)
+  check:lyric-edit 75->73 (n=11)
+  check:metronome 1->0 (n=11)
+  check:metronome-icon 98->116 (n=11)
+  check:metronome-start 154->165 (n=11)
+  check:mirror 115->116 (n=10)
+  check:new-song 54->52 (n=10)
+  check:offline 41->38 (n=11)
+  check:one-copy 1->0 (n=11)
+  check:p4-pins 135->148 (n=11)
+  check:password 32->30 (n=11)
+  check:phone-layout 22->19 (n=11)
+  check:plan-docs 6->5 (n=11)
+  check:privacy 6->5 (n=11)
+  check:routes 10->19 (n=11)
+  check:save-model 28->107 (n=11)
+  check:save-on-exit 213->223 (n=11)
+  check:scroll-sync 4->3 (n=11)
+  check:search 25->22 (n=11)
+  check:send-song 14->11 (n=11)
+  check:setlist-builder 91->115 (n=11)
+  check:setlist-code 34->31 (n=11)
+  check:settings-panel 77->72 (n=10)
+  check:sheet-double-tap 8->7 (n=11)
+  check:song-import 43->38 (n=11)
+  check:song-info 67->65 (n=11)
+  check:song-notes 27->24 (n=11)
+  check:song-paste 52->122 (n=11)
+  check:song-search 41->39 (n=11)
+  check:song-start 14->11 (n=11)
+  check:song-text-size 133->102 (n=11)
+  check:stage 114->111 (n=11)
+  check:stage-selectors 1->0 (n=11)
+  check:storage 0->1 (n=11)
+  check:sync-rating 40->35 (n=11)
+  check:teach-screen 9->7 (n=11)
+  check:text-default 57->54 (n=11)
+  check:unsaved-edit-guard 52->29 (n=11)
+  check:update-now 177->175 (n=11)
+  check:update-now-model 1->0 (n=11)
+  check:ux-band-page 50->47 (n=11)
+  check:ux-band-status 94->93 (n=11)
+  check:ux-chat-rooms 23->21 (n=10)
+  check:ux-chords-only 52->42 (n=11)
+  check:ux-collapse-everywhere 172->156 (n=11)
+  check:ux-datamuse-fix 5->2 (n=11)
+  check:ux-gig-view 56->89 (n=11)
+  check:ux-invite-links 66->63 (n=11)
+  check:ux-layout-fix 94->87 (n=11)
+  check:ux-metronome-sheet 88->72 (n=11)
+  check:ux-passkey-msg-fix 12->9 (n=11)
+  check:ux-plan-gig-route 25->22 (n=11)
+  check:ux-preview-entry 13->11 (n=11)
+  check:ux-sheet-controls-save 135->92 (n=11)
+  check:ux-shell-settings 40->37 (n=11)
+  check:ux-theme-sweep 150->146 (n=11)
+  check:ux-theme-tokens 19->15 (n=11)
+  check:version-pill 38->39 (n=11)
+  check:view-pill 22->18 (n=11)

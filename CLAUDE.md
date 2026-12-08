@@ -8,7 +8,7 @@ Do not add that plan to the repo. Where this file and that plan disagree, say so
 ## Verify
 
 - `npm run verify` builds, then runs every `check:*` script in package.json. Logs land in `.verify-logs/`
-  (gitignored; `VERIFY_LOG_DIR` moves them). A failed check is retried once. Exit code is non-zero if any still fails.
+  (gitignored; `VERIFY_LOG_DIR` moves them). A failed check is not retried. Exit code is non-zero if any still fails.
 - One check: `npm run check:<name>`, for example `npm run check:one-copy`. A subset through the same
   runner: `npm run verify -- check:codes check:bands`.
 - Headless Chrome checks use `scripts/chrome.ts`, which reads `CHROME` (default `/usr/bin/google-chrome`).

@@ -10,7 +10,8 @@ export type WireSong = SentSong | SongContent;
 
 const sentCache = new Map<string, SongContent>();
 
-function freezeSent(song: SongContent): SongContent {
+/** Freezes a parsed song in place, so a screen that reads a cached parse cannot edit it. */
+export function freezeSent(song: SongContent): SongContent {
   for (const section of song.body) {
     for (const line of section.lines) Object.freeze(line);
     Object.freeze(section.lines);

@@ -12,6 +12,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { CloseMark } from "./close-mark";
+import { BackIcon } from "./controls";
 import { useEscape, useKeyboardInset } from "./hooks";
 import { matchingSongs } from "./search";
 import {
@@ -556,7 +557,7 @@ export function SetlistBuilder({
                   addingRef.current = false;
                 }}
               >
-                <BackMark />
+                <BackIcon />
               </button>
             ) : null}
             <h2 id={titleId}>{heading}</h2>
@@ -785,14 +786,6 @@ export function SetlistBuilder({
   );
 
   return createPortal(sheet, document.body);
-}
-
-function BackMark() {
-  return (
-    <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true">
-      <path d="M10.5 3.5 5.5 8l5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
 }
 
 function GripMark() {

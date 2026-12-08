@@ -1,0 +1,29 @@
+diff --git a/scripts/check-codes.ts b/scripts/check-codes.ts
+index c417013..e53c811 100644
+--- a/scripts/check-codes.ts
++++ b/scripts/check-codes.ts
+@@ -120,15 +120,17 @@ async function apiChecks() {
+     }
+     pass("a tampered code is refused at the link and in the app");
+ 
+-    assert.equal((await mike.call("/api/codes/stop", { code })).status, 404, "Mike can't stop Terry's code");
+-    assert.equal((await land(base, code)).status, 302, "so the code still works");
+-    assert.equal((await terry.call("/api/codes/stop", { code })).status, 200, "Terry stops his code");
+-    assert.equal((await terry.call("/api/codes/stop", { code })).status, 200, "stopping it again is fine");
+-    const stoppedPage = await land(base, code);
++    // The in-person code from the top lives 1 s (10 x CODE_MINUTE_MS); the Stop block needs one that is still live.
++    const live = (await terry.call("/api/codes", { kind: "friend-now" })).body.code;
++    assert.equal((await mike.call("/api/codes/stop", { code: live })).status, 404, "Mike can't stop Terry's code");
++    assert.equal((await land(base, live)).status, 302, "so the code still works");
++    assert.equal((await terry.call("/api/codes/stop", { code: live })).status, 200, "Terry stops his code");
++    assert.equal((await terry.call("/api/codes/stop", { code: live })).status, 200, "stopping it again is fine");
++    const stoppedPage = await land(base, live);
+     assert.equal(stoppedPage.status, 410, "a stopped code is refused at the link");
+     assert.match(stoppedPage.text, /This code was stopped/, "and says it was stopped");
+-    assert.deepEqual((await mike.call("/api/friends/code", { code })).body.error, "code-stopped", "a stopped code is refused when scanned");
+-    assert.deepEqual((await mike.call("/api/friends/add-by-code", { code })).body.error, "code-stopped", "a stopped code adds nobody");
++    assert.deepEqual((await mike.call("/api/friends/code", { code: live })).body.error, "code-stopped", "a stopped code is refused when scanned");
++    assert.deepEqual((await mike.call("/api/friends/add-by-code", { code: live })).body.error, "code-stopped", "a stopped code adds nobody");
+     assert.equal((await terry.call("/api/codes/stop", { code: shared.body.code })).status, 200, "Terry stops his shared link");
+     const fresh = await terry.call("/api/codes", { kind: "friend-link" });
+     assert.notEqual(fresh.body.code, shared.body.code, "Share link after Stop this code makes a new link");

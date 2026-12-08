@@ -17,8 +17,9 @@ NEEDS TERRY: none.
 FOR COS: paste `reports/original-key-button/EDGE-CASES-row.md` into `cooks/EDGE-CASES.md` as EC-106, and its fix-round row as EC-107. The path jail
 blocks this cook from writing that file.
 OPEN: Fix round 42e1eb9/19b8105 edits `src/song-controls.css`, which is outside the owned list. It adds `position:
-relative` to `.transpose` and a 3-line `.key-menu button { min-height: 48px }` rule. The brief's 48 px item and
-check:p5-cleanup's ban on inline styles leave no other honest home. CoS, please confirm or redirect.
+relative` to `.transpose` and a 3-line `.key-menu button { min-height: 48px }` rule. The brief needs this file. Its
+48 px item needs a height rule, and check:p5-cleanup bans inline styles, so the only home without dodging the check is the
+CSS file that already owns `.transpose` and `.menu`. No other file outside the owned list changed.
 OPEN: The pstack:poteto-mode skill refuses the Skill tool (disable-model-invocation), so this session followed the brief
 without it.
 
@@ -90,7 +91,13 @@ not red in this run. I re-ran all three on the laptop at 3c384a7, which has the 
 - check:metronome-start `q: [check:metronome-start] exit=1`: "FAIL G1 guard: src/App.tsx has no more lines than on the
   base commit: src/App.tsx has 461 lines, the base e6b2b93 has 460".
 - check:sync-rating `q: [check:sync-rating] exit=0` on the laptop. Its script names none of the files in this diff.
-  Memory records its case 4a flaking on CI. Not caused by this diff as far as I can tell; CI's rerun decides it.
+  CI's own log (artifact logs-shard-7, sync-rating.log:50) shows one FAIL: "4a. Test with a bandmate measures every
+  route between two phones through one scanned code: B: Over the internet is rated (Not tried yet)". That case rates
+  the WebRTC internet route between two headless phones. This diff changes only the key readout, its menu, one
+  App prop, the Settings note and two CSS rules. It touches nothing in that case's path. The case is known to flake
+  on CI (it is in this cook's notes). The rerun that rule 5 asks for passed on the laptop twice: at 3c384a7
+  (`q: [check:sync-rating] exit=0`) and at 19b8105 (`q: [h-sync-rating] exit=0`). Verdict: not this diff, so CI's
+  next run should clear it.
 
 The fix, 42e1eb9:
 - `.transpose` gets `position: relative` in its own rule in `src/song-controls.css`. 42e1eb9 first borrowed

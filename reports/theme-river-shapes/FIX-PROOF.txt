@@ -89,3 +89,46 @@ Order: a33c6cc adds the cases (product code unchanged), 42da023 fixes the CSS.
 Nothing loosened (lesson: weakened-check). R1 to R8 and R13 are unchanged. R10 still asks for
 44 px at 360 and 390 and now at four more widths. R9 still runs at 390 and now at five more.
 R12's only changed expectation is contrast's, as in item 1.
+
+==== Self-check fix pass 1 of 1, judge round 3 (2026-12-08) ====
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-theme-river-shapes-self-fix1_20261208-065302\tool-logs.
+Order: 04e9db2 commits the judge's round-3 verdict unedited; 2b82bef adds R15 (product code
+unchanged); 8b1b773 fixes src/song-search.css.
+
+5. P2 x3: song-search results run together (src/lists.css:25), the last contrast result is open
+   at the bottom (src/lists.css:26), and R12 could not see either (scripts/check-theme-river.ts:508).
+   Case: check:theme-river R15 reads EVERY visible `.song-row` on three page states, in five
+   themes at six widths: Setlists with a missing-song row; My Songs with a song-search results
+   box (three results) and a bands tab; My Songs while searching (real search groups). The
+   backdrop is the opaque `.app` colour with each painted ancestor composited over it, not --bg.
+   A row with a fill is a tile: its fill stands off the backdrop (more than 2 per channel), or a
+   1 px or wider edge on all four sides reaches 3:1. A row with no fill must sit in a painted box
+   that reads apart from what is under it, and every row but the last needs a bottom rule that
+   shows on the box. The results box, bands tab and missing row need an account or a broken
+   setlist, so they are probes with the markup copied from src/song-search.tsx:96-99,
+   src/bands.tsx:1051-1060 and src/library-lists.tsx:346-349, mounted beside the real list.
+   Red before (2b82bef, CSS as on 89a31ce): 30 FAIL, all on the results box, at every width and
+   theme: "search results button: tile rgb(20, 37, 66) on rgb(20, 37, 66) (ul.song-search-results),
+   border 0/0/0/0" (stage), rgb(255, 255, 255) on rgb(255, 255, 255) (day), the same in cb-rg and
+   cb-by, and "search results button (last): tile rgb(0, 0, 0) on rgb(0, 0, 0), border 2/2/0/2"
+   (contrast). 60 ok: the setlist, missing-song, search-group, My Songs and bands-tab rows were
+   already sound. Log 20261208-065634-198688-theme-river-before.log, last line
+   "30 River theme check(s) failed".
+   Fix: inside `.song-search-results` a result is a full-width divided row again (no fill,
+   margin 0, radius 0, `border-bottom: 1px solid var(--row-rule)`, `:active` keeps the accent
+   wash). The existing last-child rule drops the last rule and the box's own 1 px edge closes it.
+   The box still reads apart from the player's own River tiles below it, which is why it exists.
+   In contrast, src/base.css:7 still gives each result button its 2 px white edge, as before River.
+   Green after: "q: [theme-river-after] exit=0", 90 R15 ok, 0 FAIL in the whole check.
+   Log 20261208-065752-198733-theme-river-after.log. Screenshots at 360 px in stage, day and
+   contrast: %TEMP%\river-fix1\search-results-{stage,day,contrast}-360.png (probe script
+   search-results-shot.ts, this folder).
+   What keeps it from coming back: R15 covers every row and every context it knows of, against the
+   real backdrop, so a fill that matches its box or an open edge turns it red. EDGE-CASES row
+   EC-next+5 (EDGE-CASES-row.md, this folder, and cooks\reports\EDGE-CASES-rows-theme-river-shapes.md)
+   tells the next cook to grep a class's other uses before restyling it.
+
+   Nothing loosened (lesson: weakened-check). R1 to R14 are byte-for-byte unchanged apart from the
+   NEW_TOKENS format nit (a space after a comma), "and R15" in the header's widths line, and one
+   added clause in the final pass message. `git diff 89a31ce HEAD -- scripts/check-theme-river.ts`
+   removes exactly those three lines; every other line is an addition.

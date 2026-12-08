@@ -7,6 +7,37 @@ SOURCE: river-inputs\PLAN.md section 3 (A4), 4.2-4.3.
 NEEDS TERRY: none
 Context budget: 200K
 
+Self-check fix pass 1 of 1, judge round 3, 2026-12-08: the three round-3 P2s are fixed. The song-search results box keeps divided rows instead of River tiles (src/song-search.css). New check:theme-river R15 reads every song row in every context against its real backdrop. Red on 89a31ce (30 FAIL), green after (exit 0). Commits 04e9db2 (verdict), 2b82bef (R15), 8b1b773 (fix). Not pushed.
+
+# Self-check fix pass 1 of 1, judge round 3 (2026-12-08)
+
+`tool-logs\` in this section means C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-theme-river-shapes-self-fix1_20261208-065302\tool-logs. FIX-PROOF.txt item 5 has the full account.
+
+| Commit | What |
+|---|---|
+| 04e9db2 | VERIFY.md: the judge's round-3 verdict, as the runner wrote it, unedited (it was in the tree at start) |
+| 2b82bef | check:theme-river R15, plus the NEW_TOKENS space nit. Product code unchanged. Red on head. |
+| 8b1b773 | src/song-search.css: inside `.song-search-results` a result is a full-width divided row (no fill, `--row-rule` under each row but the last). Plus the screenshot probe `search-results-shot.ts`. |
+| (last) | This section, FIX-PROOF item 5, EDGE-CASES-row.md |
+
+| Finding | Case (2b82bef) | Red before | Fix (8b1b773) | Green after |
+|---|---|---|---|---|
+| P2 results run together, src/lists.css:25 | R15: every visible `.song-row`, against the `.app` ground with painted ancestors composited over it. A tile's fill must stand off that backdrop, or it needs a full 3:1 edge. | 24 FAIL (stage, day, cb-rg, cb-by x 6 widths): "tile rgb(20, 37, 66) on rgb(20, 37, 66) (ul.song-search-results), border 0/0/0/0" | Results are divided rows inside their box again | 90 R15 ok |
+| P2 last contrast result open, src/lists.css:26 | R15, same: a tile that blends into its backdrop needs all four edges | 6 FAIL (contrast x 6 widths): "search results button (last): tile rgb(0, 0, 0) on rgb(0, 0, 0), border 2/2/0/2" | Same. The last row has no tile edge to lose; the box's own edge closes it | ok, "divided row in ul.song-search-results that reads apart" |
+| P2 R12 too narrow, scripts/check-theme-river.ts:508 | R15 covers My Songs, search groups (real, by typing in the search box), Setlists, a missing-song `div.song-row`, the results box and the bands tab (probes copying the TSX markup, since they need an account or a broken setlist), 5 themes x 6 widths | the 30 FAILs above. These are the first lines that can turn red on either bug. | n/a | 90 ok, each sweep asserts every listed context had rows |
+
+Screenshots at 360 (stage, day, contrast): %TEMP%\river-fix1\search-results-*-360.png. Divided results in a box that stands apart from the River tiles below. I looked at all three.
+
+Nits this pass:
+- NEW_TOKENS space: fixed (2b82bef).
+- EDGE-CASES rows now also sit at reports/theme-river-shapes/EDGE-CASES-row.md (this folder, EC-next to EC-next+5). EC-next+5 is new and was appended to cooks\reports\EDGE-CASES-rows-theme-river-shapes.md too.
+- `.live-nav` solid `--bg` on Live pages: not changed. It is a bottom bar with a `--divider` top rule. The stage wash ends on `--bg` (#081A38), so there is no step in stage. Day ends 6 units off, under the rule. R14 does not cover Live, and widening it is a new brief.
+- Day shadows, CI not run (no push), check:chords font race, `.step:disabled` opacity: as before (see "Nits (P3)" below).
+- The round-2 "tool-logs61208" typo is no longer in either REPORT.md (grep finds nothing).
+- pstack poteto-mode: the Skill tool does not list it, so this pass followed the brief directly.
+
+Lessons this pass: setlist-builder, `q: [setlist-builder] exit=0` (tool-logs\20261208-070006-198820-setlist-builder.log), before the paperwork commit and inside the full verify. weakened-check: the diff removes only three lines (header widths line, NEW_TOKENS, pass message); R1 to R14 are otherwise unchanged. paperwork: FIX-PROOF item 5 and EC-next+5. cap-after-build: the fix was committed before the proof runs. state-machine: R13 unchanged and green. No path-jail block.
+
 Corrective retry 2 (t730u), 2026-12-08: CI Deep verify at 6a1d09b failed only check:lyric-edit L1 ("a 30 px vertical swipe did not scroll the sheet (0 -> 0)"). It reproduces at the same rate on the base, without this branch's CSS, so it is a check timing flake on a loaded box, not this branch. No product code changed. Nothing is waiting on Terry for this branch, but see "Retry 2" below for a proposed follow-up in check:lyric-edit (a file this brief does not own).
 
 # Retry 2: check:lyric-edit on CI (2026-12-08)

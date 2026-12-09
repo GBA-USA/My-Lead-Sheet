@@ -76,6 +76,7 @@ Mutation proof: `mutate.mjs` (laptop folder above) makes one-line mutations in `
 - **Cook lessons:** check:mirror and check:setlist-builder both passed before every commit after ed239ee, and again on final. No existing check was edited (the diff touches only the new check). Code was committed before the proof work. stale-ui and hit-target don't apply (no screen). The paperwork lesson is covered by the EDGE-CASES row below.
 - **FIX-PROOF:** `reports/acct-setlist-refs/FIX-PROOF.txt` covers the one fix round (376f56a, the delete-place bug my own probe found).
 - **EDGE-CASES row:** `reports/acct-setlist-refs/EDGE-CASES-row.md` holds a ready-to-paste EC-110 for the stale-new-field class. The path jail keeps me out of `cooks/EDGE-CASES.md`.
+- **lint:report (watch-only, always exits 0):** on 2b612c3 it reads `lint: 13 errors, 0 warnings; format: 3 files differ` (log `20261209-121116-1249-lint-report`). Of the 13, 7 are older lines in `src/storage.ts` that use the file's `{ key: _key, ...rest }` omit pattern (`_bassNotes`, `_bpm`, `_chordsOnly`…). This branch adds 4 more of that same pattern (`storage.ts:161`, `:183`, `:507` ×2) and 2 in the new check (`_seedId` at `:26`, a `Function` type at `:69`). Prettier already differs on the base `package.json` and `src/storage.ts`. Nothing gates on this report.
 - **The `package.json` line** uses the file's `\u0026\u0026` escape and CRLF, like its neighbours.
 
 ## Commits (origin/mls-int-20261113..HEAD)
@@ -105,4 +106,4 @@ All runs are on HEAD 376f56a through `q`. Logs are in `C:\Users\order\cooks\runs
 | build | npm run build | `final-build exit=0` |
 | lesson checks | check:setlist-builder, check:mirror | `final-setlist-builder exit=0` (all passed); `final-mirror exit=1` once (timing, 11.96 ms vs 8 ms), `final-mirror-rerun exit=0` |
 | tests bite | mutate.mjs, 10 mutations | 10 of 10 killed (`mutate.out.txt`) |
-| lint | npm run lint | no lint script in package.json (n/a) |
+| lint | npm run lint | no lint script in package.json (n/a); watch-only `lint:report` exit=0, findings in Notes |

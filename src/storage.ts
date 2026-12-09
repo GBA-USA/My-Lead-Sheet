@@ -163,12 +163,16 @@ function withGoodRefs(setlist: StoredSetlist): StoredSetlist {
 }
 
 /**
- * The one reader of a stored setlist's songs. Each own-song entry of `refs` takes the next id from `songIds`, so an
- * older build that deleted or moved a song in `songIds` and carried `refs` along unchanged still wins.
+ * The one reader of a stored setlist's songs. An older build edits `songIds` and carries `refs` along unchanged, so
+ * `songIds` wins for own songs. After its song delete, the own entries of `refs` still in `songIds` are `songIds`, and
+ * each shared entry keeps its place. Otherwise (a moved song) each own-song entry takes the next id from `songIds`.
  */
 function setlistRefs(setlist: StoredSetlist): SongRef[] {
   const own = setlist.songIds.map(localRef);
   if (!isRefList(setlist.refs)) return own;
+  const kept = setlist.refs.filter((ref) => localSongId(ref) === null || own.includes(ref));
+  const keptOwn = kept.filter((ref) => localSongId(ref) !== null);
+  if (keptOwn.length === own.length && keptOwn.every((ref, i) => ref === own[i])) return kept;
   let next = 0;
   const refs = setlist.refs.flatMap((ref) => (localSongId(ref) === null ? [ref] : next < own.length ? [own[next++]] : []));
   return [...refs, ...own.slice(next)];

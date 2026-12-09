@@ -46,7 +46,19 @@ The code (2a8bf24 test, 6abc659 fix) and this paperwork were committed before an
 
 | Check | Result | Log |
 |---|---|---|
-| (filled in after the runs) | | |
+| check:shared-setlists at 1a2e332, 3 runs in a row | exit=0 x3, 11 ok, 0 FAIL each (S0-S10). S10: seed 6189333 (0x5e7115), 520 runs, 1299 steps (253 empty holds, 486 keeps, 265 account switches; from version 2, 89 stayed at 2 and 171 went to 3), about 6 s | 20261209-152038-837-ss-green1.log, 20261209-152125-522-f2-ss-green2.log, 20261209-152202-563-f2-ss-green3.log |
+| Mutation: fix2-mutate.mjs (M1 hold keeps a band's old rows, M2 keep forgets sharedSetlists, M3 hold never upgrades) | exit=0, "3 of 3 mutations killed by S10", "src/phone-db.ts restored byte for byte" | 20261209-152239-617-f2-fix2-mutate.log |
+| check:theme-river-chip at HEAD | exit=0, "ok   C4 the 5 facts callers are the base's lines: 5" | 20261209-152558-762-f2-theme-river-chip.log |
+| check:theme-river-chip at a82f437 (scratch worktree under %TEMP%) | exit=1, "FAIL C4 the 5 facts callers are the base's lines: 6" (CI run 48390538932 shard 4 shows the same line) | 20261209-153144-642-58584-61781-red-a82f437-theme-river-chip.log |
+| check:song-import at HEAD | exit=0, "main script 242.10 KB gzipped", "ok   perf 1. the main script stays within 15 KB gzipped of the branch point". At a82f437, CI shard 7 had "FAIL perf 1 … 242.66 KB is within 242.3 KB" | 20261209-152607-799-f2-song-import.log |
+| check:privacy (required) | exit=0, "check:privacy passed: 63 stored keys described" | 20261209-152655-842-f2-privacy.log |
+| check:setlist-builder (required, COOK LESSONS) | exit=0, "all passed" | 20261209-152704-873-f2-setlist-builder.log |
+| check:mirror (COOK LESSONS) | exit=0, "check:mirror passed" | 20261209-152921-966-f2-mirror.log |
+| check:one-copy (helpers moved to src/shared-setlists.ts) | exit=0, "all passed" | 20261209-153130-1049-f2-one-copy.log |
+| npm run build | exit=0 | 20261209-153132-1080-f2-build.log |
+| Base size: vite build of 9ca9316 | main script 240.61 KB gzipped | 20261209-151206-465-11280-23600-basebuild.log |
+
+There is no `lint` script in package.json, only `lint:report`, so no lint run applies.
 
 The full `npm run verify` was not run, per the runner rule (CI on Linux is the gate).
 

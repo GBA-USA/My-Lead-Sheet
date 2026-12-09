@@ -29,6 +29,7 @@ const CASES = [
   "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes",
   "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1",
   "S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once",
+  "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step",
 ] as const;
 
 let failed = 0;
@@ -278,6 +279,132 @@ try {
     assert.deepEqual(result.afterLeave, { shared: [], song: null }, "leaving the band drops its shared setlists with its songs");
     assert.deepEqual(result.afterKeep, [], "a band missing from the server's list drops its shared setlists");
     assert.deepEqual(result.afterClear, { shared: 0, history: result.expected && (result.expected as { history: unknown }).history }, "sign-out clears shared setlists and keeps the sync history");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S10 (also on a clean database)
+  // A seeded property loop over the sync and the migration: random band setlist lists (empty ones included) through
+  // holdSharedSetlists and keepBandsOnPhone, each run from a fresh version 2 or version 3 `mls-phone`, the whole store
+  // read back and compared with a plain model after every step. Math.imul PRNG (mulberry32), fixed seed, printed.
+  await check("S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step", async () => {
+    const SEED = 0x5e7115;
+    const RUNS = 520;
+    console.log(`     S10 seed ${SEED} (0x${SEED.toString(16)}), ${RUNS} runs`);
+    const result = await s.evaluate<{ fail?: unknown; runs: number; steps: number; emptyHolds: number; keeps: number; switches: number; stayedV2: number; v2ToV3: number; ms: number }>(`(async () => {
+      ${phoneBundle.outputFiles[0].text}
+      const phone = __phoneDb;
+      const started = performance.now();
+      const req = (r) => new Promise((done, fail) => { r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+      const drop = () => new Promise((done) => { const r = indexedDB.deleteDatabase("mls-phone"); r.onsuccess = r.onerror = r.onblocked = () => done(); });
+      let state = ${SEED} >>> 0;
+      const rand = () => {
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const pick = (list) => list[Math.floor(rand() * list.length)];
+      const BANDS = ["b0", "b1", "b1x", "b2", "b10"];
+      const USERS = ["user_a", "user_a", "user_a", "user_b"];
+      const SETS = ["s0", "s1", "s2", "s3"];
+      const setlistOf = (id) => ({ setlistId: id, name: "Set " + id + " " + Math.floor(rand() * 100), songIds: rand() < 0.5 ? [] : ["x" + Math.floor(rand() * 5)], tags: [], sharedBy: "user_t", sharedByName: "Terry", sharedAt: 1, updatedAt: Math.floor(rand() * 1000), rev: 1, sharedAs: "public", canSendOn: true, localId: null });
+      const randomList = () => { const n = Math.floor(rand() * 4); return SETS.filter(() => rand() < n / 4).map(setlistOf); };
+      const byKey = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+      const entries = (map) => (map ? [...map.entries()].sort(byKey) : null);
+      const read = async () => {
+        const db = await req(indexedDB.open("mls-phone"));
+        try {
+          const out = { version: db.version, owner: localStorage.getItem("leadSheetsPhoneOwner") };
+          for (const name of ["bandSongs", "gigPacks", "sharedSetlists", "syncHistory"]) {
+            if (!db.objectStoreNames.contains(name)) { out[name] = null; continue; }
+            const store = db.transaction(name, "readonly").objectStore(name);
+            const keys = await req(store.getAllKeys());
+            const values = await req(store.getAll());
+            out[name] = keys.map((key, i) => [key, values[i]]);
+          }
+          return out;
+        } finally { db.close(); }
+      };
+      const want = (m) => ({ version: m.version, owner: m.owner, bandSongs: entries(m.bandSongs), gigPacks: entries(m.gigPacks), sharedSetlists: entries(m.shared), syncHistory: entries(m.history) });
+      const start = async (version) => {
+        await drop();
+        const m = { version, owner: "user_a", bandSongs: new Map(), gigPacks: new Map(), shared: version >= 3 ? new Map() : null, history: new Map() };
+        for (const band of BANDS) if (rand() < 0.6) m.bandSongs.set(band + "/song" + Math.floor(rand() * 3), { bandId: band, bandName: "Band " + band, songId: "song", song: { chordpro: "{title: " + band + "}" }, sharedAs: "public", updatedAt: 1 });
+        m.gigPacks.set("gig_1", { gig: { gigId: "gig_1", bandId: pick(BANDS) }, songs: [], packRev: 1 });
+        m.history.set("server/2026-12-09", { day: "2026-12-09", samples: 3 });
+        if (m.shared) for (const band of BANDS) if (rand() < 0.5) for (const setlist of randomList()) m.shared.set(band + "/" + setlist.setlistId, { bandId: band, bandName: "Band " + band, setlist });
+        const db = await new Promise((done, fail) => {
+          const r = indexedDB.open("mls-phone", version);
+          r.onupgradeneeded = () => { for (const name of version >= 3 ? ["bandSongs", "gigPacks", "sharedSetlists", "syncHistory"] : ["bandSongs", "gigPacks", "syncHistory"]) r.result.createObjectStore(name); };
+          r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error);
+        });
+        const names = [...db.objectStoreNames];
+        const tx = db.transaction(names, "readwrite");
+        for (const [key, value] of m.bandSongs) tx.objectStore("bandSongs").put(value, key);
+        for (const [key, value] of m.gigPacks) tx.objectStore("gigPacks").put(value, key);
+        for (const [key, value] of m.history) tx.objectStore("syncHistory").put(value, key);
+        if (m.shared) for (const [key, value] of m.shared) tx.objectStore("sharedSetlists").put(value, key);
+        await new Promise((done, fail) => { tx.oncomplete = done; tx.onerror = () => fail(tx.error); });
+        db.close();
+        localStorage.setItem("leadSheetsPhoneOwner", "user_a");
+        return m;
+      };
+      const tally = { runs: 0, steps: 0, emptyHolds: 0, keeps: 0, switches: 0, stayedV2: 0, v2ToV3: 0 };
+      try {
+        for (let run = 0; run < ${RUNS}; run += 1) {
+          const from = run % 2 === 0 ? 2 : 3;
+          const m = await start(from);
+          const first = JSON.stringify(await read());
+          if (first !== JSON.stringify(want(m))) return { fail: { run, step: -1, from, op: "start", got: first, want: JSON.stringify(want(m)) } };
+          const steps = 1 + Math.floor(rand() * 4);
+          for (let step = 0; step < steps; step += 1) {
+            let op;
+            if (rand() < 0.65) {
+              const user = pick(USERS);
+              const band = pick(BANDS);
+              const list = randomList();
+              op = { hold: { user, band, setlists: list.map((each) => each.setlistId) } };
+              await phone.holdSharedSetlists(user, band, "Band " + band, list);
+              if (list.length === 0) tally.emptyHolds += 1;
+              if (m.owner !== user) {
+                tally.switches += 1;
+                m.bandSongs.clear();
+                m.gigPacks.clear();
+                if (m.shared) m.shared.clear();
+                m.owner = user;
+              }
+              if (list.length > 0 && m.version < 3) {
+                m.version = 3;
+                m.shared = new Map();
+              }
+              if (m.shared) {
+                for (const key of [...m.shared.keys()]) if (key.startsWith(band + "/")) m.shared.delete(key);
+                for (const setlist of list) m.shared.set(band + "/" + setlist.setlistId, { bandId: band, bandName: "Band " + band, setlist });
+              }
+            } else {
+              const keep = BANDS.filter(() => rand() < 0.5);
+              op = { keep };
+              tally.keeps += 1;
+              await phone.keepBandsOnPhone(keep);
+              for (const map of [m.bandSongs, m.shared]) if (map) for (const key of [...map.keys()]) if (!keep.includes(key.slice(0, key.indexOf("/")))) map.delete(key);
+            }
+            tally.steps += 1;
+            const got = JSON.stringify(await read());
+            if (got !== JSON.stringify(want(m))) return { fail: { run, step, from, op, got, want: JSON.stringify(want(m)) }, ...tally };
+          }
+          if (from === 2) m.version === 2 ? (tally.stayedV2 += 1) : (tally.v2ToV3 += 1);
+          tally.runs += 1;
+        }
+        return { ...tally, ms: Math.round(performance.now() - started) };
+      } finally {
+        await drop();
+        localStorage.removeItem("leadSheetsPhoneOwner");
+      }
+    })()`);
+    console.log(`     S10 ${result.runs} runs, ${result.steps} steps (${result.emptyHolds} empty holds, ${result.keeps} keeps, ${result.switches} account switches; from version 2: ${result.stayedV2} stayed 2, ${result.v2ToV3} went to 3) in ${result.ms} ms`);
+    assert.equal(result.fail, undefined, `store equals the model (seed ${SEED}): ${js(result.fail)}`);
+    assert.ok(result.runs >= 500 && result.steps >= result.runs, `500+ runs, each with a step: ${result.runs} runs, ${result.steps} steps`);
+    assert.ok(result.emptyHolds > 0 && result.keeps > 0 && result.switches > 0 && result.stayedV2 > 0 && result.v2ToV3 > 0, "the loop covered empty lists, keeps, an account switch, and version 2 phones that stayed at 2 and that moved to 3");
   });
 
   // ---------------------------------------------------------------------------------------------- S0

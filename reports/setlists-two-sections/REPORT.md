@@ -24,8 +24,8 @@ The work ran over two sessions, s0 and s1, both Opus 5.5. s0 ran past its contex
 |---|---|
 | d4d2778 | `test:` scripts/check-shared-setlists.ts (cases S0-S7) and its one package.json line. Red at base by name (see the evidence below). |
 | 5dd054e | The feature, plus two helper fixes in the new check (case names unchanged): `goSetlists` passes through `#/songs` so the tab mounts fresh, and `signOut` waits for the Account row. |
-| (round 2, test) | `test:` case S8 and the friend row in S1 and S4 (red at 4fb85fa by name). |
-| (round 2, feature) | The friend row in Shared with me (src/library-lists.tsx) and this report's round-2 update. |
+| fcdf8fe | `test:` case S8 and the friend row in S1 and S4 (red at 4fb85fa by name). |
+| 72806db | The friend row in Shared with me (src/library-lists.tsx) and this report's round-2 update. |
 | 4fb85fa | Session s1: a third helper fix in the new check, plus reports/setlists-two-sections/REPORT.md, FIX-PROOF.txt and EDGE-CASES-row.md. Two green runs in a row (green4, green5) crashed in S3 with `ERR_HTTP_HEADERS_SENT` from scripts/chrome.ts:56. The check stopped the Worker while the Setlists sync still had an /api reply in flight, so `forward` rejected after its `writeHead` and the 502 fallback wrote a second head. That is the harness, not the app. chrome.ts is an existing helper, so it was not edited. Instead the check now counts the page's fetches in flight and `stopServer` waits until none have run for 500 ms, as a phone that loses signal between two calls. No assertion, case name or timeout of a case changed. |
 
 Files changed against the base, all owned by the brief: package.json (one line), scripts/check-shared-setlists.ts (new),

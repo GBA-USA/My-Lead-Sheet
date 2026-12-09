@@ -64,10 +64,22 @@ class FakeStorage {
 
 const useStore = (store: FakeStorage) => Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
 
-async function bundle(contents: string, resolveDir: string) {
-  const result = await build({ stdin: { contents, resolveDir, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+/** A bundle of `contents`, with the built-in library swapped for `seedFile` when given. */
+async function bundle(contents: string, resolveDir: string, seedFile?: LibraryFile) {
+  const plugins = seedFile ? [{ name: "seed", setup: (b: { onLoad: Function }) => b.onLoad({ filter: /library\.json$/ }, () => ({ contents: JSON.stringify(seedFile), loader: "json" })) }] : [];
+  const result = await build({ stdin: { contents, resolveDir, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent", plugins });
   return Buffer.from(result.outputFiles[0].text).toString("base64");
 }
+
+/**
+ * The seeded runs use the first four built-in songs and both built-in setlists cut to them, the same in both builds:
+ * every load reads and prints the whole built-in library, and 500 runs over the full one take minutes.
+ */
+const smallSeed: LibraryFile = (() => {
+  const songs = seed.songs.slice(0, 4);
+  const kept = new Set(songs.map((song) => song.id));
+  return { ...seed, songCount: songs.length, songs, setlists: seed.setlists.map((setlist) => ({ ...setlist, songIds: setlist.songIds.filter((id) => kept.has(id)) })) };
+})();
 const appCode = await bundle(`export * from "./src/backup.ts"; export * from "./src/storage.ts";`, root);
 /** A fresh module instance: what a reload of the app reads. */
 const openApp = (): Promise<App> => import(`data:text/javascript;base64,${appCode}#${Math.random()}`);
@@ -183,17 +195,20 @@ try {
     let before: Storage;
     try {
       execFileSync("tar", ["-x"], { cwd: tree, input: execFileSync("git", ["archive", "--format=tar", BEFORE_REFS, "src", "data"], { cwd: root, maxBuffer: 1 << 28 }) });
-      const code = await bundle(`export * from "./src/storage.ts";`, tree);
+      const code = await bundle(`export * from "./src/storage.ts";`, tree, smallSeed);
       before = await import(`data:text/javascript;base64,${code}#${Math.random()}`);
     } finally {
       rmSync(tree, { recursive: true, force: true });
     }
+    const now: Storage = await import(`data:text/javascript;base64,${await bundle(`export * from "./src/storage.ts";`, root, smallSeed)}#${Math.random()}`);
+    const started = Date.now();
     const failed: string[] = [];
     for (let seedNo = 1; seedNo <= 500 && failed.length === 0; seedNo += 1) {
-      const problem = ownOnlyRun(seedNo, before, app);
+      const problem = ownOnlyRun(seedNo, before, now);
       if (problem) failed.push(`seed ${seedNo}: ${problem}`);
     }
     expect(failed.length === 0, failed.join("; "));
+    console.log(`     500 seeds ran in ${((Date.now() - started) / 1000).toFixed(1)} s`);
   });
 
   await workerCases();
@@ -233,8 +248,9 @@ function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | nul
   };
   let problem = both("open", (build) => build.loadLibrary());
   for (let step = 0; step < 24 && !problem; step += 1) {
-    const songs = library().songs.map((song) => song.id);
-    const setlists = library().setlists.map((setlist) => setlist.id);
+    const shown = library();
+    const songs = shown.songs.map((song) => song.id);
+    const setlists = shown.setlists.map((setlist) => setlist.id);
     const kind = Math.floor(random() * 9);
     const label = `${step}:${kind}`;
     if (kind === 0) {
@@ -247,7 +263,7 @@ function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | nul
     } else if (kind === 2 || kind === 3) {
       const id = pick([...setlists, 99]);
       const refs = some(songs).map(local);
-      const name = random() < 0.5 ? `Renamed ${step}` : (library().setlists.find((setlist) => setlist.id === id)?.name ?? "Gone");
+      const name = random() < 0.5 ? `Renamed ${step}` : (shown.setlists.find((setlist) => setlist.id === id)?.name ?? "Gone");
       problem = both(label, (build) => build.saveOwnSetlist(id, name, refs));
     } else if (kind === 4) {
       const id = pick(songs);

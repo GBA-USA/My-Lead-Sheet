@@ -36,7 +36,16 @@ deleting `window.addEventListener("online", sync);` left check:shared-setlists 9
 
 ### Fix pass 1 checks (exit codes from `q`, logs in runs\My-Lead-Sheet_mlsb-ux-setlists-two-sections-self-fix1_20261209-143757\tool-logs)
 
-Filled in after the proof runs (see the commit after this one).
+S9 and the paperwork were committed in 2c4d3bb before any proof run. The rows below are at 2c4d3bb (src unchanged since 3a5bd6a).
+
+| Check | Result | Log |
+|---|---|---|
+| check:shared-setlists, 3 runs in a row | exit=0 x3, 10 ok, 0 FAIL each (S0-S9) | 20261209-144010-1820-s9-green1.log, 20261209-144139-217-s9-green2.log, 20261209-144210-247-s9-green3.log |
+| Mutation: `online` listener removed (fix1-mutate.mjs) | exit=0, "MUTATION KILLED: S9 red, S0-S8 ok". S9 FAIL "timed out waiting for the note gone after online". `git status` showed src restored | 20261209-144043-602-s9-mutate.log |
+| check:mirror (COOK LESSONS) | exit=0, "check:mirror passed" | 20261209-144241-1993-mirror.log |
+| check:setlist-builder (COOK LESSONS) | exit=0, 50 ok, 0 FAIL, "all passed" | 20261209-144448-2021-setlist-builder.log |
+
+The full `npm run verify` was not run, per the runner rule (CI on Linux is the gate).
 
 # setlists-two-sections: REPORT
 
@@ -191,6 +200,7 @@ S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red 
 | a left band's rows drop with no reload | "S5 a left band's rows drop with no reload" | ok at HEAD x3; FAIL at base |
 | screens 360/390/768/1024/1280, light/dark, touch/mouse, 44 px named hit boxes | "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes" | ok at HEAD x3; FAIL at base |
 | a friend's setlist, "From Mike" | "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1" ok at HEAD x3 (s8-green3..5); FAIL at 4fb85fa (before the friend row) |
+| the signal coming back resyncs (fix pass 1) | "S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once" | ok at 2c4d3bb x3; FAIL with the `online` listener removed (fix1-mutate.mjs) |
 | signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
 | check:privacy and check:setlist-builder exit 0 | tool-logs privacy2, setlist-builder | exit=0, exit=0 |
 | a revert keeps the database at version 3 | REPORT.md "Revert note"; the comment above `SINCE` in src/phone-db.ts | written |

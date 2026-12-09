@@ -252,18 +252,6 @@ export async function sharedSetlistsOnPhone(userId: string): Promise<SharedSetli
   }
 }
 
-/** One shared setlist, for band Live after a reload, when the band page has not run since. */
-export async function sharedSetlistOnPhone(userId: string, bandId: string, setlistId: string): Promise<SharedSetlist | undefined> {
-  if (!heldFor(userId)) return undefined;
-  const db = await openPhoneDb();
-  try {
-    if (!db.objectStoreNames.contains("sharedSetlists")) return undefined;
-    return await settled(db.transaction("sharedSetlists", "readonly").objectStore("sharedSetlists").get(`${bandId}/${setlistId}`) as IDBRequest<SharedSetlist | undefined>);
-  } finally {
-    db.close();
-  }
-}
-
 /** The phone's sync history in the shape `src/sync-history.ts` reads and writes. */
 export const syncHistoryStore: HistoryStore = {
   get: (key) => getFromPhone("syncHistory", key),

@@ -3,7 +3,7 @@ import { plural, titleOf } from "./band-library";
 import { bandSongRef, songFromSent, type BandLibrary, type BandSetlist, type BandSong } from "./band-library-model";
 import type { GigPack } from "./gig-pack";
 import type { GigView } from "./gig-plan-model";
-import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistOnPhone } from "./phone-db";
+import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
 import { bandLiveHref, type Route } from "./route";
 import { setlistRuntimeLabel } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
@@ -42,8 +42,12 @@ export function useBandPlay(route: Route, userId: string | null): BandPlay {
   useEffect(() => {
     if (route.name !== "band-live" || !setKey || !userId || memory) return setSaved(null);
     let live = true;
-    sharedSetlistOnPhone(userId, route.bandId, route.setlistId).then(
-      (row) => live && setSaved({ key: setKey, setlist: row && { name: row.setlist.name, songIds: row.setlist.songIds } }),
+    const { bandId, setlistId } = route;
+    sharedSetlistsOnPhone(userId).then(
+      (rows) => {
+        const row = rows.find((item) => item.bandId === bandId && item.setlist.setlistId === setlistId);
+        return live && setSaved({ key: setKey, setlist: row && { name: row.setlist.name, songIds: row.setlist.songIds } });
+      },
       () => live && setSaved({ key: setKey }),
     );
     return () => {
@@ -87,6 +91,17 @@ export function BandPlayMissing({ play, back }: { play: BandPlay; back: string }
       <p>{play.live && !play.setlist ? "Open this setlist from the band page." : "That song isn't on this phone."}</p>
       <a href={back}>Back to the band</a>
     </div>
+  );
+}
+
+/** One song of a read-only setlist: its facts, or `missing` when this phone holds no copy of it. */
+export function SetlistSongLine({ song, missing = titleOf(undefined) }: { song?: Pick<BandSong, "song">; missing?: string }) {
+  return song ? (
+    <span className="song-row-lines">
+      <SongRowText song={song.song} facts titleClass="band-library-name" />
+    </span>
+  ) : (
+    <span className="band-library-name">{missing}</span>
   );
 }
 
@@ -155,13 +170,7 @@ export function BandSetlistView({
             const song = byId.get(songId);
             return (
               <li key={songId}>
-                {song ? (
-                  <span className="song-row-lines">
-                    <SongRowText song={song.song} facts titleClass="band-library-name" />
-                  </span>
-                ) : (
-                  <span className="band-library-name">{titleOf(undefined)}</span>
-                )}
+                <SetlistSongLine song={song} />
                 {onPhone.has(songId) ? (
                   <small>Downloaded ✓</small>
                 ) : gig ? (

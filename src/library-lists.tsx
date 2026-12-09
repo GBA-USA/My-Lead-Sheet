@@ -1,8 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent } from "react";
-import { plural } from "./band-library";
 import { bandSongRef, songFromSent } from "./band-library-model";
-import { BandSetlistView } from "./band-setlist-view";
-import { message } from "./bands-sheet";
 import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
@@ -11,13 +8,14 @@ import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
-import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong, type SharedSetlist } from "./phone-db";
+import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
-import { sharedByLine, useSharedSetlists } from "./shared-setlists";
+import { friendKey, friendSetlists, sharedKey, useSharedSetlists } from "./shared-setlists";
+import type { SharedSetlistsArea as Area } from "./shared-setlists-view";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
 import { SongSearch } from "./song-search";
@@ -275,208 +273,55 @@ function BuilderNote({ target, setlists, onClose, failed }: BuilderProps & { fai
 const SHARED = {
   mine: "Mine",
   heading: "Shared with me",
-  empty: "Nothing shared with you yet. A setlist a band of yours shares, or one a friend sends you, shows here.",
-  friendCopy: "Your copy is under Mine, where you can change it.",
-  noMatch: "No shared setlists match.",
-  offline: "No signal. These are the shared setlists saved on this phone.",
+  notLoaded: "Shared with me couldn't load. Check your connection and try again.",
+  opening: "Opening this setlist…",
 };
 
-const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
+type AreaProps = ComponentProps<typeof Area>;
 
-/** A shared row matches a search by its name, its band or who shared it. */
-const sharedMatches = (row: SharedSetlist, query: string) => {
-  const words = query.trim().toLowerCase();
-  return !words || [row.setlist.name, row.bandName, row.setlist.sharedByName].some((text) => text.toLowerCase().includes(words));
-};
+/** Shared with me loads after the page's first paint, so the main script keeps its size. The service worker holds every built file, so it opens offline too. */
+const SharedSetlistsArea = lazySheet<AreaProps>(
+  () => import("./shared-setlists-view").then((module) => module.SharedSetlistsArea),
+  (props) => (props.open ? <SharedOpenNote {...props} failed /> : <SharedSectionNote failed />),
+  (props) => (props.open ? <SharedOpenNote {...props} failed={false} /> : <SharedSectionNote failed={false} />),
+);
 
-/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
-const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
-const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
-
-/**
- * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits it, and Shared with me
- * lists it read-only, "From Dana".
- */
-const friendSetlists = (setlists: Setlist[]) =>
-  setlists.filter((setlist) => fromName(setlist) !== "").sort((a, b) => fromName(a).localeCompare(fromName(b)) || a.name.localeCompare(b.name) || a.id - b.id);
-
-const friendMatches = (setlist: Setlist, query: string) => {
-  const words = query.trim().toLowerCase();
-  return !words || [setlist.name, fromName(setlist)].some((text) => text.toLowerCase().includes(words));
-};
-
-/** A friend's setlist opened from Shared with me: read-only, with Live. The copy under Mine is the one that changes. */
-function FriendSetlistOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
-  useEscape(onBack);
-  const count = setlist.songRefs.length;
+/** Stands where Shared with me will be: while its code is on its way, or `failed` once it cannot load. */
+function SharedSectionNote({ failed }: { failed: boolean }) {
+  const headId = useId();
   return (
-    <div className="shared-setlist-open" data-key={friendKey(setlist)}>
+    <section className="shared-setlists" aria-labelledby={headId} data-ready={false}>
+      <h2 id={headId} className="setlists-part-head">
+        {SHARED.heading}
+      </h2>
+      {failed ? (
+        <p className="account-error" role="alert">
+          {SHARED.notLoaded}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Stands where an opened shared setlist will be, with Back, while its code is on its way or once it cannot load. */
+function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean }) {
+  useEscape(onClose);
+  return (
+    <div className="shared-setlist-open">
       <div className="band-setlist-view">
         <div className="band-setlist-top">
-          <h3>{setlist.name}</h3>
+          <h3>{open?.kind === "band" ? open.row.setlist.name : open?.setlist.name}</h3>
         </div>
-        <p className="account-note">
-          {plural(count, "song")} · From {fromName(setlist)}
+        <p className={failed ? "account-error" : "account-note"} role={failed ? "alert" : "status"}>
+          {failed ? SHARED.notLoaded : SHARED.opening}
         </p>
-        <p className="account-note">{SHARED.friendCopy}</p>
-        <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
-        {count === 0 ? (
-          <p className="account-note">No songs in this setlist yet.</p>
-        ) : (
-          <ol className="band-setlist-songs">
-            {setlist.songRefs.map((ref, index) => {
-              const song = songByRef(songs, ref);
-              return (
-                <li key={`${ref}-${index}`}>
-                  {song ? (
-                    <span className="song-row-lines">
-                      <SongRowText song={song} facts titleClass="band-library-name" />
-                    </span>
-                  ) : (
-                    <span className="band-library-name">Missing from this library</span>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
-        )}
         <div className="account-row">
-          <button type="button" className="account-primary" disabled={count === 0} onClick={() => (window.location.hash = `#/live/${setlist.id}/0`)}>
-            Live
-          </button>
-          <button type="button" className="account-link" onClick={onBack}>
+          <button type="button" className="account-link" onClick={onClose}>
             Back
           </button>
         </div>
       </div>
     </div>
-  );
-}
-
-/** A band setlist opened from Shared with me: read-only, its songs read from the phone, Live and Show code, and no Edit. */
-function SharedSetlistOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
-  const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const [held, setHeld] = useState<CachedBandSong[]>([]);
-  const [error, setError] = useState("");
-  useEscape(onBack);
-
-  useEffect(() => {
-    if (!heldFor(userId)) return setHeld([]);
-    let current = true;
-    allOnPhone("bandSongs").then(
-      (rows) => current && setHeld(rows.filter((item) => item.bandId === row.bandId && !item.aliasOf).map((item) => ({ ...item, song: songFromSent(item.song) }))),
-      () => current && setHeld([]),
-    );
-    return () => {
-      current = false;
-    };
-  }, [row.bandId, userId, phone]);
-
-  return (
-    <div className="shared-setlist-open" data-key={sharedKey(row)}>
-      <BandSetlistView
-        bandId={row.bandId}
-        bandName={row.bandName}
-        setlist={row.setlist}
-        songs={held}
-        packs={{}}
-        gig={undefined}
-        busy={false}
-        onDownload={() => {}}
-        onBack={onBack}
-        onCodeError={(caught) => setError(message(caught))}
-      />
-      {error ? (
-        <p className="account-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/** Shared with me: each band setlist this account can see, saved on the phone, labeled with who shared it. Nothing here edits. */
-function SharedSetlists({
-  userId,
-  rows,
-  friends,
-  ready,
-  offline,
-  query,
-  onOpen,
-  onOpenFriend,
-}: {
-  userId: string;
-  rows: SharedSetlist[];
-  friends: Setlist[];
-  ready: boolean;
-  offline: boolean;
-  query: string;
-  onOpen: (row: SharedSetlist) => void;
-  onOpenFriend: (setlist: Setlist) => void;
-}) {
-  const headId = useId();
-  const shown = rows.filter((row) => sharedMatches(row, query));
-  const friendsShown = friends.filter((setlist) => friendMatches(setlist, query));
-  return (
-    <section className="shared-setlists" aria-labelledby={headId} data-ready={ready}>
-      <h2 id={headId} className="setlists-part-head">
-        {SHARED.heading}
-      </h2>
-      {offline ? (
-        <p className="shared-setlists-note" role="status">
-          {SHARED.offline}
-        </p>
-      ) : null}
-      {!ready ? null : rows.length + friends.length === 0 ? (
-        <p className="search-empty shared-setlists-empty">{SHARED.empty}</p>
-      ) : shown.length + friendsShown.length === 0 ? (
-        <p className="search-empty">{SHARED.noMatch}</p>
-      ) : (
-        <ul className="song-list">
-          {shown.map((row) => {
-            const by = sharedByLine(row, userId);
-            const count = plural(row.setlist.songIds.length, "song");
-            return (
-              <li key={sharedKey(row)}>
-                <button
-                  type="button"
-                  className="song-row shared-setlist-row"
-                  data-key={sharedKey(row)}
-                  data-name={row.setlist.name}
-                  aria-label={`${row.setlist.name}, ${count}, ${by}`}
-                  onClick={() => onOpen(row)}
-                >
-                  <span className="song-title">{row.setlist.name}</span>
-                  <span className="song-artist shared-setlist-count">{count}</span>
-                  <span className="song-meta shared-setlist-by">{by}</span>
-                </button>
-              </li>
-            );
-          })}
-          {friendsShown.map((setlist) => {
-            const by = `From ${fromName(setlist)}`;
-            const count = plural(setlist.songRefs.length, "song");
-            return (
-              <li key={friendKey(setlist)}>
-                <button
-                  type="button"
-                  className="song-row shared-setlist-row"
-                  data-key={friendKey(setlist)}
-                  data-name={setlist.name}
-                  aria-label={`${setlist.name}, ${count}, ${by}`}
-                  onClick={() => onOpenFriend(setlist)}
-                >
-                  <span className="song-title">{setlist.name}</span>
-                  <span className="song-artist shared-setlist-count">{count}</span>
-                  <span className="song-meta shared-setlist-by">{by}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
   );
 }
 
@@ -507,8 +352,9 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
     });
   };
 
-  if (openRow && userId) return <SharedSetlistOpen row={openRow} userId={userId} onBack={closeShared} />;
-  if (openFriend) return <FriendSetlistOpen setlist={openFriend} songs={songs} onBack={closeShared} />;
+  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, offline: shared.offline, query, onOpen: setOpened, onClose: closeShared } : null;
+  if (area && openRow) return <SharedSetlistsArea {...area} open={{ kind: "band", row: openRow }} />;
+  if (area && openFriend) return <SharedSetlistsArea {...area} open={{ kind: "friend", setlist: openFriend }} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
     returnFocusRef.current = trigger;
@@ -599,7 +445,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
         </div>
       )}
       </div>
-      {userId ? <SharedSetlists userId={userId} rows={shared.rows} friends={friends} ready={shared.ready} offline={shared.offline} query={query} onOpen={(row) => setOpened(sharedKey(row))} onOpenFriend={(setlist) => setOpened(friendKey(setlist))} /> : null}
+      {area ? <SharedSetlistsArea {...area} open={null} /> : null}
       {builder ? (
         <SetlistBuilder
           target={builder}

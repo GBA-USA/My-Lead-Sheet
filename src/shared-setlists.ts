@@ -4,6 +4,21 @@ import type { BandSummary } from "./bands-model";
 import { unreachable } from "./bands-sheet";
 import { heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type SharedSetlist } from "./phone-db";
 import { api } from "./sign-in-methods";
+import type { Setlist } from "./types";
+
+/** A band setlist's row key in Shared with me, as the phone stores it. */
+export const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
+
+/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
+export const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
+export const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
+
+/**
+ * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits it, and Shared with me
+ * lists it read-only, "From Dana".
+ */
+export const friendSetlists = (setlists: Setlist[]) =>
+  setlists.filter((setlist) => fromName(setlist) !== "").sort((a, b) => fromName(a).localeCompare(fromName(b)) || a.name.localeCompare(b.name) || a.id - b.id);
 
 /** Who shared a band setlist, as its row says it: "Shared by you · The Band" or "Shared by Sam · The Band". */
 export const sharedByLine = (row: SharedSetlist, userId: string) => `Shared by ${row.setlist.sharedBy === userId ? "you" : row.setlist.sharedByName} · ${row.bandName}`;

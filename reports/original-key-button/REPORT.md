@@ -187,7 +187,85 @@ scripts/check-mirror.ts. Neither can be avoided, since the bug lives there. EC r
   "3. (fake clock)" case, red at 3ec28f9 and green after. Case 4 is WHY NOT, above (CI load, no product cause; the
   check is not re-timed).
 
+## Deep fix (CI check:lyric-edit at 4fe1724)
+Goal: turn check:lyric-edit green, with a case that is red at 4fe1724 and green after the fix.
+
+CI Deep verify run 48190445677, shard 4. The one FAIL line (`logs-shard-4/lyric-edit.log` line 5) is
+`FAIL L1 opens where tapped: a 30 px vertical swipe did not scroll the sheet (0 -> 0)`. Every other case was ok.
+The same line failed on cook/theme-river-shapes 6a1d09b (run 48045286087). Over the last 60 Deep verify runs,
+lyric-edit was 45 pass, 2 fail and 13 with no artifact. 3ec28f9 passed it, and 3ec28f9 to 4fe1724 changes only
+src/gig-live-model.ts and paperwork. So this PR did not cause it. The bug is older than the PR.
+
+Root cause (measured with Edge on Windows; logs in this run's tool-logs):
+- L1's point (180,500) is a `.chords.is-chord-editable` row. chordHitNear (CHORD_TOUCH_PX 44) reaches it, so the
+  touch starts a chord press. Its hold timer (`HOLD_MS` 500, `startChordPress`) runs in real time.
+- When the page hears the moves late, the timer lifts the chord first. onTouchMove then called `preventDefault()`
+  on every move while the phase was not "pressed". It never read the move's own `timeStamp`, which says the finger
+  moved 16 ms after the start. So the sheet did not scroll. onTouchEnd already guarded this stall
+  (`event.timeStamp - startTime < HOLD_MS` cancels). onTouchMove did not.
+- Sweep from (180,500) (`*app-late.log`): a 384 ms late first move scrolls 5 px and 527 ms scrolls 0. The cliff
+  sits at HOLD_MS. From the lyric row (180,520) or a heading (300,640), late moves scroll even at 1040 ms.
+- Causal test (`*app-late-notimer.log`): with the timer stretched to 5000 ms in a temp edit (restored), every late
+  swipe from (180,500) scrolls, 900 ms included.
+- A bare `data:` page with no app JS (`*probe-swipe.log`) scrolls about 30 px for every delivery, a 700 ms stall
+  included.
+
+Two corrections to earlier notes:
+- The first session's HANDOFF, finding 3, blamed Chrome's own long-press timer and said (180,500) was in no
+  chord's box. Both were wrong. The bare-page, lyric-row and timer-stretch results above disprove them.
+- 671cf4a's commit message and its first L22/armSwipeGap comments repeat that wrong cause. The commit was not
+  rewritten. a605052 fixes the comments and its message says so.
+- Pipelining the swipe's CDP sends was tried and dropped. Sent all at once, the swipe scrolls 0 even with no
+  stall (L1 red in 2 of 3 runs). It was never committed.
+
+Test first (671cf4a, test only): new case `L22 a swipe survives a driver stall`. It is L1's swipe with a 700 ms Node
+busy-wait (`stallDriver`) queued just before it, the way a starved runner stalls the driver. It asserts a scroll,
+as L1 does. A passive page-side stamp (`armSwipeGap`/`swipeGap`) prints the real gap from touchstart to the first
+touchmove in L1's and L22's FAIL lines, so a future red names its cause. L1's assertion, its 30 px, its
+timestamps and its settle are unchanged.
+- Red at 671cf4a (4fe1724's product code): `q: [l22-red] exit=1`, `FAIL L22 a swipe survives a driver stall: ...
+  did not scroll the sheet (0 -> 0; page heard the first move 825 ms after the start)`. L1 and every other case
+  were ok (tool-logs `20261208-193628-916-l22-red.log`).
+
+Fix (a605052, src/quick-edit.tsx onTouchMove): when the chord is already lifted but the move's own timestamp is
+before HOLD_MS, the move is not a hold. Under the slop it returns with no preventDefault. Past the slop it calls
+`cancelChordGesture(false)` and falls through to the lyric tracking, so the scroll runs. A move at or after HOLD_MS
+keeps the old path (preventDefault, moveLifted). On a real phone the timer and the event clock agree, so this guard
+fires only on a stalled page.
+- Green: `q: [lyric-green-1] exit=0`, `q: [lyric-green-2] exit=LG2`, `q: [lyric-green-3] exit=LG3`, all
+  `L1-L22 and G1-G3 ok`.
+- check:chord-edit covers the same gesture code. Its hold helpers move the touch clock 0.6 s before a move, so they
+  keep the lifted path. First run with the fix: `q: [chord-edit] exit=1`, C19 only (`@768px tap on the pill's
+  left edge ... left the metronome at "both"`). C19 is a touchStart and touchEnd tap with no touchmove, so it never
+  runs the changed code. The base, with the fix removed, gave `q: [chord-edit-base] exit=0`. One rerun with the fix
+  gave `q: [chord-edit-rerun] exit=0` (C19 ok). Per rule 5, that is a flake, not a regression.
+- check:chord-edit C1 step 2 (scripts/check-chord-edit.ts:789-801) swipes over the chart too and had the same
+  exposure. The product fix covers it, and the check is unchanged.
+- `q: [chords]` died in teardown with EPERM removing Edge's temp profile (check-chords.ts:225) before its
+  summary. The rerun gave `q: [chords-rerun] exit=0` (15584 chords over their syllables). `q: [setlist-builder] exit=0`.
+
+Open, not proven: the first session saw a renderer kept busy 700 ms after touchstart scroll 0 off a chord too.
+That is a different path (the renderer, not the driver), was never reproduced on a bare page, and no CI line points
+at it. If it ever turns L1 red, the gap stamp in the FAIL line will name it.
+
+src/quick-edit.tsx is outside this PR's owned files. The bug lives there and predates the PR, so the fix cannot
+avoid it. EC row: `EDGE-CASES-row.md`, EC-109.
+
+Poteto-mode principles applied:
+- Attack the Premise: the first session and 671cf4a assumed Chrome's long-press. The bare-page and timer-stretch
+  probes tested that and ruled it out, so the fix moved from the check's delivery to the app.
+- Fix Root Causes: the fix is a guard in onTouchMove that mirrors onTouchEnd's. It is not a retry or a longer wait
+  in the check.
+- Prove It Works: the same L22 case is red at 4fe1724's code and green at a605052.
+
+### Exact failing items
+- [x] Failing checks: check:lyric-edit. FIXED in a605052 (src/quick-edit.tsx onTouchMove), proven by check:lyric-edit
+  L22, red at 671cf4a (4fe1724's product code) and green after a605052 in 3 runs.
+
 ## Cook lessons
+- check:setlist-builder (deep fix): `q: [setlist-builder] exit=0` at the fix, before a605052 was committed.
+- weakened-check (deep fix): check-lyric-edit.ts gains L22, two helpers, a gap stamp in L1's FAIL text and comment
+  fixes. L1's assertion, distance, timestamps and settle are unchanged. No other check changed.
 - check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`, and again at 19b8105
   after the fix round (see Fix round).
 - weakened-check (fix round 2): check-mirror.ts gains one case. No existing line in it changed.

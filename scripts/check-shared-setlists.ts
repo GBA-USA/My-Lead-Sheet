@@ -1,0 +1,486 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import type { LibraryFile, Song } from "../src/types.ts";
+import { startApi } from "./api-session.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { openSite } from "./chrome.ts";
+
+/**
+ * Setlists in two sections (cook setlists-two-sections): Mine, and Shared with me with each band setlist this account
+ * can see, labeled with who shared it, read-only, usable with no signal. Real Worker (Miniflare) and headless Chrome.
+ * S6 runs src/phone-db.ts itself in the page against a version 2 `mls-phone` database.
+ */
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const js = (value: unknown) => JSON.stringify(value);
+
+const CASES = [
+  "S0 signed out: Mine only, no Shared with me",
+  "S1 Mine and Shared with me, with the sharer label",
+  "S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)",
+  "S3 shared rows show with the server stopped, and Live still plays song 1",
+  "S4 account B sees no row of account A (EC-05)",
+  "S5 a left band's rows drop with no reload",
+  "S6 version 3 keeps version 2 data (band songs, gig packs, sync history)",
+  "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes",
+] as const;
+
+let failed = 0;
+const ran = new Set<string>();
+async function check(name: (typeof CASES)[number], run: () => Promise<void>) {
+  ran.add(name);
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  }
+}
+
+const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const seedSong = (id: number) => seed.songs.find((song) => song.id === id)!;
+const content = ({ id: _id, copy: _copy, ...song }: Omit<Song, "ref">) => song;
+
+const phoneBundle = await build({
+  entryPoints: [join(root, "src", "phone-db.ts")],
+  bundle: true,
+  write: false,
+  format: "iife",
+  globalName: "__phoneDb",
+  platform: "browser",
+  logLevel: "silent",
+});
+
+const stateDir = mkdtempSync(join(tmpdir(), "check-shared-setlists-"));
+let apiBase = "";
+let site: Awaited<ReturnType<typeof openSite>> | null = null;
+let api: Awaited<ReturnType<typeof startApi>> | null = null;
+let workerEnv: Record<string, string> = {};
+
+try {
+  site = await openSite(root, "check-shared-setlists", () => apiBase);
+  const origin = site.origin.replace("127.0.0.1", "localhost");
+  workerEnv = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
+  api = await startApi(workerEnv, stateDir);
+  apiBase = api.base;
+} catch (error) {
+  for (const name of CASES) console.log(`FAIL ${name}: app or Worker did not start (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
+  await site?.close();
+  await api?.worker.dispose();
+  rmSync(stateDir, { recursive: true, force: true });
+  process.exit(1);
+}
+
+try {
+  const s = site;
+  const origin = s.origin.replace("127.0.0.1", "localhost");
+  const app = await appPage(s);
+  const size = async (width: number, height = 844) => {
+    await s.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 1024 });
+    await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+  };
+  await size(390);
+
+  const stopServer = async () => {
+    await api?.worker.dispose();
+    api = null;
+  };
+  const startServer = async () => {
+    if (api) return;
+    api = await startApi(workerEnv, stateDir);
+    apiBase = api.base;
+    for (const player of players) Object.assign(player, { base: api.base });
+  };
+  const players: { base: string }[] = [];
+
+  const appCalls = (path: string, body: object) =>
+    s.evaluate<{ status: number; body: any }>(
+      `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json", "x-song-shape": "chordpro" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
+  const reloadAt = async (hash: string) => {
+    await s.evaluate(`window.__beforeReload = true; location.hash = ${js(hash)}; location.reload()`);
+    await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header [aria-label=Settings]")`, `the app after a reload at ${hash}`, 20000);
+  };
+  const goSetlists = async () => {
+    await s.evaluate(`location.hash = "#/setlists"`);
+    await app.until(`location.hash === "#/setlists" && !!document.querySelector(".setlists-actions")`, "the Setlists tab");
+  };
+  /** The shared rows once the section has read the phone, as the player reads them. */
+  const sharedRows = () =>
+    s.evaluate<{ name: string; count: string; by: string; label: string }[]>(`[...document.querySelectorAll(".shared-setlist-row")].map((row) => ({
+      name: row.querySelector(".song-title")?.textContent.trim() ?? "",
+      count: row.querySelector(".shared-setlist-count")?.textContent.trim() ?? "",
+      by: row.querySelector(".shared-setlist-by")?.textContent.trim() ?? "",
+      label: row.getAttribute("aria-label") ?? row.textContent.trim(),
+    }))`);
+  const sharedReady = `!!document.querySelector(".shared-setlists[data-ready=true]")`;
+  const waitShared = async (names: string[], what: string) => {
+    await app.until(`${sharedReady} && ${js(names)}.join("|") === [...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`, what, 15000);
+  };
+  const store = (name: string) =>
+    s.evaluate<{ version: number; keys: string[] }>(`(async () => {
+      if (!(await indexedDB.databases()).some((db) => db.name === "mls-phone")) return { version: 0, keys: [] };
+      const db = await new Promise((done, fail) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+      try {
+        if (!db.objectStoreNames.contains(${js(name)})) return { version: db.version, keys: [] };
+        const keys = await new Promise((done, fail) => { const r = db.transaction(${js(name)}).objectStore(${js(name)}).getAllKeys(); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+        return { version: db.version, keys: keys.map(String) };
+      } finally { db.close(); }
+    })()`);
+  const tapAt = async (selector: string, how: "mouse" | "touch") => {
+    const box = await s.evaluate<{ x: number; y: number } | null>(`(() => {
+      const el = document.querySelector(${js(selector)});
+      if (!el) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    assert.ok(box, `${selector} to tap`);
+    if (how === "mouse") {
+      for (const type of ["mousePressed", "mouseReleased"]) await s.send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
+    } else {
+      await s.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x, y: box.y }] });
+      await s.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+    await settle(150);
+  };
+  const rowSelector = (name: string) => `.shared-setlist-row[data-name=${js(name)}]`;
+  const openView = `!!document.querySelector(".shared-setlist-open .band-setlist-view")`;
+  const signOut = async () => {
+    await app.openMenu();
+    await app.pick("Account");
+    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the Account screen");
+    await app.click("Sign out", `document.querySelector(".account-sheet")`);
+    await app.until(`!localStorage.getItem("leadSheetsSignedIn")`, "signed out");
+    await s.evaluate(`document.querySelector(".account-sheet .account-close")?.click()`);
+    await app.closeMenu();
+  };
+
+  // Terry's band, with two songs and Bay Set. Sam joins it and shares Sam Set from the app.
+  const terry = await passwordPlayer(api!.base, origin, "Terry Bass", "terrybass");
+  players.push(terry);
+  const share = async (bandId: string, title: string) => {
+    const res = await terry.call("/api/bands/library/share-song", { bandId, song: { ...content(seedSong(10)), title, artist: "Terry Bass" }, choice: "public", localId: null });
+    assert.equal(res.status, 200, `Terry shares ${title} (${js(res.body)})`);
+    return res.body.songId as string;
+  };
+  const tidesId = (await terry.call("/api/bands/create", { name: "The Low Tides" })).body.bandId as string;
+  const tidesCode = (await terry.call("/api/codes", { kind: "band", bandId: tidesId })).body.code as string;
+  const harbor = await share(tidesId, "Harbor Fog");
+  const pier = await share(tidesId, "Pier Lights");
+  const bay = await terry.call("/api/bands/library/share-setlist", { bandId: tidesId, name: "Bay Set", songIds: [harbor, pier], tags: [], choice: "public", localId: null });
+  assert.equal(bay.status, 200, `Terry shares Bay Set (${js(bay.body)})`);
+  const baySetId = bay.body.setlistId as string;
+  const otherId = (await terry.call("/api/bands/create", { name: "Night Owls" })).body.bandId as string;
+  const otherCode = (await terry.call("/api/codes", { kind: "band", bandId: otherId })).body.code as string;
+  const owl = await share(otherId, "Owl Song");
+  assert.equal((await terry.call("/api/bands/library/share-setlist", { bandId: otherId, name: "Owl Set", songIds: [owl], tags: [], choice: "public", localId: null })).status, 200, "Terry shares Owl Set");
+
+  await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  await s.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
+  if (!(await s.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await s.send("Page.reload");
+  await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
+  await app.library();
+  await s.evaluate(`(() => {
+    const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+    lib.setlists = [...(lib.setlists || []).filter((each) => each.id < 950), { id: 951, name: "Porch Set", songIds: [] }, { id: 952, name: "Dana Copy Set", songIds: [], copy: { id: "copy-dana-952", canSendOn: true, from: { name: "Dana" } } }];
+    localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+  })()`);
+  await reloadAt("#/songs");
+
+  // ---------------------------------------------------------------------------------------------- S6 (first: a clean database)
+  await check("S6 version 3 keeps version 2 data (band songs, gig packs, sync history)", async () => {
+    const result = await s.evaluate<Record<string, unknown>>(`(async () => {
+      ${phoneBundle.outputFiles[0].text}
+      const phone = __phoneDb;
+      const req = (r) => new Promise((done, fail) => { r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+      await new Promise((done) => { const r = indexedDB.deleteDatabase("mls-phone"); r.onsuccess = r.onerror = r.onblocked = () => done(); });
+      const song = { bandId: "band_v", bandName: "V Band", songId: "s1", song: { chordpro: "{title: V Song}\\n[C]la" }, sharedAs: "public", updatedAt: 1 };
+      const pack = { gig: { gigId: "gig_v", bandId: "band_v" }, songs: [], packRev: 1 };
+      const history = { day: "2026-12-09", samples: 3 };
+      const v2 = await new Promise((done, fail) => {
+        const r = indexedDB.open("mls-phone", 2);
+        r.onupgradeneeded = () => { for (const name of ["bandSongs", "gigPacks", "syncHistory"]) r.result.createObjectStore(name); };
+        r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error);
+      });
+      const tx = v2.transaction(["bandSongs", "gigPacks", "syncHistory"], "readwrite");
+      tx.objectStore("bandSongs").put(song, "band_v/s1");
+      tx.objectStore("gigPacks").put(pack, "gig_v");
+      tx.objectStore("syncHistory").put(history, "server/2026-12-09");
+      await new Promise((done) => (tx.oncomplete = done));
+      v2.close();
+      localStorage.setItem("leadSheetsPhoneOwner", "user_v");
+      const version = async () => { const db = await req(indexedDB.open("mls-phone")); const at = db.version; const names = [...db.objectStoreNames].sort(); db.close(); return { at, names }; };
+      const readOnly = await phone.sharedSetlistsOnPhone("user_v");
+      const afterRead = await version();
+      const setlist = { setlistId: "set_v", name: "V Set", songIds: ["s1"], tags: [], sharedBy: "user_t", sharedByName: "Terry", sharedAt: 1, updatedAt: 1, rev: 1, sharedAs: "public", canSendOn: true, localId: null };
+      await phone.holdSharedSetlists("user_v", "band_v", "V Band", [setlist]);
+      const afterHold = await version();
+      const kept = { song: await phone.getFromPhone("bandSongs", "band_v/s1"), pack: await phone.getFromPhone("gigPacks", "gig_v"), history: await phone.getFromPhone("syncHistory", "server/2026-12-09") };
+      const held = await phone.sharedSetlistsOnPhone("user_v");
+      const otherReads = await phone.sharedSetlistsOnPhone("user_other");
+      await phone.clearBand("band_v");
+      const afterLeave = { shared: await phone.sharedSetlistsOnPhone("user_v"), song: await phone.getFromPhone("bandSongs", "band_v/s1") ?? null };
+      await phone.holdSharedSetlists("user_v", "band_v", "V Band", [setlist]);
+      await phone.keepBandsOnPhone(["band_x"]);
+      const afterKeep = await phone.sharedSetlistsOnPhone("user_v");
+      await phone.holdSharedSetlists("user_v", "band_v", "V Band", [setlist]);
+      await phone.clearPhone();
+      const afterClear = { shared: (await phone.sharedSetlistsOnPhone("user_v")).length, history: await phone.getFromPhone("syncHistory", "server/2026-12-09") };
+      await new Promise((done) => { const r = indexedDB.deleteDatabase("mls-phone"); r.onsuccess = r.onerror = r.onblocked = () => done(); });
+      localStorage.removeItem("leadSheetsPhoneOwner");
+      return { readOnly, afterRead, afterHold, kept, expected: { song, pack, history }, held, otherReads, afterLeave, afterKeep, afterClear };
+    })()`);
+    assert.deepEqual(result.readOnly, [], "reading shared setlists from a version 2 phone finds none");
+    assert.deepEqual(result.afterRead, { at: 2, names: ["bandSongs", "gigPacks", "syncHistory"] }, "a read leaves the phone at version 2, so a build before this one still opens it");
+    assert.deepEqual(result.afterHold, { at: 3, names: ["bandSongs", "gigPacks", "sharedSetlists", "syncHistory"] }, "saving a shared setlist moves the phone to version 3 with a sharedSetlists store");
+    assert.deepEqual(result.kept, result.expected, "the version 2 band song, gig pack and sync history are byte-equal after the upgrade");
+    const held = result.held as { bandId: string; bandName: string; setlist: { name: string } }[];
+    assert.deepEqual(held.map((row) => [row.bandId, row.bandName, row.setlist.name]), [["band_v", "V Band", "V Set"]], "the shared setlist is read back");
+    assert.deepEqual(result.otherReads, [], "another account reads no shared setlist from this phone");
+    assert.deepEqual(result.afterLeave, { shared: [], song: null }, "leaving the band drops its shared setlists with its songs");
+    assert.deepEqual(result.afterKeep, [], "a band missing from the server's list drops its shared setlists");
+    assert.deepEqual(result.afterClear, { shared: 0, history: result.expected && (result.expected as { history: unknown }).history }, "sign-out clears shared setlists and keeps the sync history");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S0
+  await check("S0 signed out: Mine only, no Shared with me", async () => {
+    await goSetlists();
+    await app.until(`!!document.querySelector('section.setlist[aria-label="Porch Set"]')`, "Porch Set in Mine");
+    await settle(300);
+    const seen = await s.evaluate<{ heads: string[]; shared: boolean; text: string }>(`({
+      heads: [...document.querySelectorAll(".setlists-part-head")].map((el) => el.textContent.trim()),
+      shared: !!document.querySelector(".shared-setlists"),
+      text: document.querySelector("#sheet-scroll")?.textContent ?? "",
+    })`);
+    assert.equal(seen.shared, false, "no Shared with me section while signed out");
+    assert.ok(!seen.text.includes("Shared with me"), "the words Shared with me are not on screen");
+    assert.deepEqual(seen.heads, [], "no section headings while signed out");
+  });
+
+  await app.signUp("Sam Rivera");
+  await size(390);
+  const sam = await s.evaluate<{ userId: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
+  assert.equal((await appCalls("/api/bands/join", { code: tidesCode })).status, 200, "Sam joins The Low Tides");
+  const samSet = await appCalls("/api/bands/library/share-setlist", { bandId: tidesId, name: "Sam Set", songIds: [pier], tags: [], choice: "public", localId: null });
+  assert.equal(samSet.status, 200, `Sam shares Sam Set (${js(samSet.body)})`);
+
+  // ---------------------------------------------------------------------------------------------- S1
+  await check("S1 Mine and Shared with me, with the sharer label", async () => {
+    await goSetlists();
+    await waitShared(["Bay Set", "Sam Set"], "Bay Set and Sam Set in Shared with me");
+    const heads = await app.texts(".setlists-part-head");
+    assert.deepEqual(heads, ["Mine", "Shared with me"], "the two headings, Mine first");
+    const rows = await sharedRows();
+    assert.deepEqual(
+      rows.map(({ name, count, by }) => ({ name, count, by })),
+      [
+        { name: "Bay Set", count: "2 songs", by: "Shared by Terry Bass · The Low Tides" },
+        { name: "Sam Set", count: "1 song", by: "Shared by you · The Low Tides" },
+      ],
+      "each shared row names its setlist, its song count and who shared it in which band",
+    );
+    const mine = await s.evaluate<{ names: string[]; from: string; sharedInMine: boolean; editInShared: number }>(`(() => {
+      const part = document.querySelector(".setlists-mine");
+      return {
+        names: [...part.querySelectorAll("section.setlist")].map((el) => el.getAttribute("aria-label")),
+        from: part.querySelector('section.setlist[aria-label="Dana Copy Set"] .setlist-from')?.textContent.trim() ?? "",
+        sharedInMine: [...part.querySelectorAll("section.setlist")].some((el) => ["Bay Set", "Sam Set"].includes(el.getAttribute("aria-label"))),
+        editInShared: document.querySelectorAll(".shared-setlists .setlist-name-btn, .shared-setlists input, .shared-setlists section.setlist").length,
+      };
+    })()`);
+    assert.ok(mine.names.includes("Porch Set") && mine.names.includes("Dana Copy Set"), `Mine holds this phone's setlists (${js(mine.names)})`);
+    assert.equal(mine.from, "From Dana", "a friend's copy in Mine says who it came from");
+    assert.equal(mine.sharedInMine, false, "band setlists are not in Mine");
+    assert.equal(mine.editInShared, 0, "Shared with me has no builder button, name box or editable section");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S2
+  await check("S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)", async () => {
+    await goSetlists();
+    await waitShared(["Bay Set", "Sam Set"], "shared rows");
+    await tapAt(rowSelector("Bay Set"), "mouse");
+    await app.until(openView, "the read-only Bay Set view");
+    const view = await s.evaluate<{ title: string; note: string; songs: string[]; buttons: string[]; inputs: number; hash: string }>(`(() => {
+      const el = document.querySelector(".shared-setlist-open");
+      return {
+        title: el.querySelector("h3")?.textContent.trim() ?? "",
+        note: el.querySelector(".account-note")?.textContent.trim() ?? "",
+        songs: [...el.querySelectorAll(".band-setlist-songs .band-library-name")].map((n) => n.textContent.trim()),
+        buttons: [...el.querySelectorAll("button")].map((b) => b.textContent.trim()),
+        inputs: el.querySelectorAll("input, textarea, [contenteditable=true]").length,
+        hash: location.hash,
+      };
+    })()`);
+    assert.equal(view.title, "Bay Set", "the view names the setlist");
+    assert.equal(view.note, "The Low Tides · 2 songs · from Terry Bass", "the view says which band and who shared it");
+    assert.deepEqual(view.songs, ["Harbor Fog", "Pier Lights"], "the songs in order");
+    for (const word of ["Edit", "Delete", "Rename", "Plan a gig", "Remove"]) assert.ok(!view.buttons.some((b) => b.startsWith(word)), `no ${word} button (${js(view.buttons)})`);
+    assert.equal(view.inputs, 0, "nothing to type into");
+    assert.ok(view.buttons.includes("Live") && view.buttons.includes("Back"), `Live and Back are offered (${js(view.buttons)})`);
+    assert.equal(view.hash, "#/setlists", "the view stays on the Setlists tab");
+
+    await app.click("Live", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`location.hash === ${js(`#/live/band/${tidesId}/${baySetId}/0`)} && document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog", 15000);
+    await reloadAt(`#/live/band/${tidesId}/${baySetId}/0`);
+    await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog after a reload", 15000);
+
+    await goSetlists();
+    await waitShared(["Bay Set", "Sam Set"], "shared rows again");
+    await tapAt(rowSelector("Bay Set"), "mouse");
+    await app.until(openView, "the view again");
+    await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!document.querySelector(".shared-setlist-open") && document.activeElement?.matches(${js(rowSelector("Bay Set"))})`, "Back returns to the list with focus on the row");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S7
+  await check("S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes", async () => {
+    const seenThemes: string[] = [];
+    try {
+      for (const theme of ["day", "stage"]) {
+        for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1024, 768], [1280, 800]]) {
+          const at = `${width}px ${theme}`;
+          await size(width, height);
+          await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+          await goSetlists();
+          await waitShared(["Bay Set", "Sam Set"], `shared rows at ${at}`);
+          const list = await s.evaluate<{ over: number; rows: { w: number; h: number; name: string; right: number; byRight: number; color: string; bg: string }[]; head: { h: number; color: string } }>(`(() => {
+            const rows = [...document.querySelectorAll(".shared-setlist-row")].map((row) => {
+              const r = row.getBoundingClientRect();
+              const by = row.querySelector(".shared-setlist-by").getBoundingClientRect();
+              const css = getComputedStyle(row);
+              return { w: r.width, h: r.height, name: row.getAttribute("aria-label") || row.textContent.trim(), right: r.right, byRight: by.right, color: css.color, bg: css.backgroundColor };
+            });
+            const head = document.querySelectorAll(".setlists-part-head")[1];
+            return { over: document.documentElement.scrollWidth - innerWidth, rows, head: { h: head.getBoundingClientRect().height, color: getComputedStyle(head).color } };
+          })()`);
+          assert.ok(list.over <= 0, `${at}: no sideways scroll (${list.over} px over)`);
+          for (const row of list.rows) {
+            assert.ok(row.h >= 44 && row.w >= 44, `${at}: ${row.name} hit box is ${row.w}x${row.h}`);
+            assert.ok(row.name.length > 0, `${at}: a shared row has a name`);
+            assert.ok(row.right <= width + 0.5 && row.byRight <= row.right + 0.5, `${at}: ${row.name} and its label fit (${row.byRight} of ${row.right} in ${width})`);
+            assert.notEqual(row.color, row.bg, `${at}: row text shows on its background`);
+          }
+          assert.ok(list.head.h > 0, `${at}: Shared with me heading shows`);
+          await tapAt(rowSelector("Sam Set"), width < 1024 ? "touch" : "mouse");
+          await app.until(openView, `the Sam Set view at ${at} by ${width < 1024 ? "touch" : "mouse"}`);
+          const boxes = await s.evaluate<{ name: string; w: number; h: number }[]>(`[...document.querySelectorAll(".shared-setlist-open button")].map((b) => ({ name: b.getAttribute("aria-label") || b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))`);
+          for (const box of boxes) assert.ok(box.name && box.w >= 44 && box.h >= 44, `${at}: ${box.name || "a nameless button"} is ${box.w}x${box.h}`);
+          const over = await s.evaluate<number>(`document.documentElement.scrollWidth - innerWidth`);
+          assert.ok(over <= 0, `${at}: the open view has no sideways scroll (${over} px)`);
+          await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+          await app.until(`!document.querySelector(".shared-setlist-open")`, "back to the list");
+        }
+        seenThemes.push(theme);
+      }
+    } finally {
+      await s.evaluate(`delete document.documentElement.dataset.theme`);
+      await size(390);
+    }
+    assert.deepEqual(seenThemes, ["day", "stage"], "both themes ran");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S3
+  await check("S3 shared rows show with the server stopped, and Live still plays song 1", async () => {
+    await goSetlists();
+    await waitShared(["Bay Set", "Sam Set"], "shared rows saved while online");
+    await stopServer();
+    try {
+      await reloadAt("#/setlists");
+      await waitShared(["Bay Set", "Sam Set"], "the saved shared rows with the server stopped");
+      await app.until(`(document.querySelector(".shared-setlists-note")?.textContent ?? "").includes("No signal")`, "the no-signal note");
+      const rows = await sharedRows();
+      assert.equal(rows[0].by, "Shared by Terry Bass · The Low Tides", "the label is saved too");
+      await tapAt(rowSelector("Bay Set"), "touch");
+      await app.until(openView, "the Bay Set view with no server");
+      assert.deepEqual(await app.texts(".shared-setlist-open .band-setlist-songs .band-library-name"), ["Harbor Fog", "Pier Lights"], "its songs are on the phone");
+      await app.click("Live", `document.querySelector(".shared-setlist-open")`);
+      await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog with no server", 15000);
+    } finally {
+      await startServer();
+    }
+  });
+
+  // ---------------------------------------------------------------------------------------------- S4
+  await check("S4 account B sees no row of account A (EC-05)", async () => {
+    await reloadAt("#/setlists");
+    await waitShared(["Bay Set", "Sam Set"], "Sam's rows before the switch");
+    await signOut();
+    assert.deepEqual((await store("sharedSetlists")).keys, [], "signing out empties the shared setlists store");
+    await app.signUp("Bea Keys");
+    await size(390);
+    await goSetlists();
+    await app.until(`${sharedReady} && !!document.querySelector(".shared-setlists-empty")`, "Bea's empty Shared with me", 15000);
+    // What a phone could still hold if a clear never ran: Sam's row, under Sam's owner mark. Bea must not see it.
+    await s.evaluate(`(async () => {
+      ${phoneBundle.outputFiles[0].text}
+      localStorage.setItem("leadSheetsPhoneOwner", ${js(sam.userId)});
+      await __phoneDb.holdSharedSetlists(${js(sam.userId)}, ${js(tidesId)}, "The Low Tides", [{ setlistId: ${js(baySetId)}, name: "Bay Set", songIds: [], tags: [], sharedBy: "x", sharedByName: "Terry Bass", sharedAt: 1, updatedAt: 1, rev: 1, sharedAs: "public", canSendOn: true, localId: null }]);
+    })()`);
+    await reloadAt("#/setlists");
+    await app.until(`${sharedReady} && !!document.querySelector(".shared-setlists-empty")`, "Bea's Shared with me after the reload", 15000);
+    assert.deepEqual(await sharedRows(), [], "Bea sees no row Sam's account saved");
+    assert.ok(!(await app.text("#sheet-scroll")).includes("Bay Set"), "the words Bay Set are nowhere on Bea's screen");
+    await stopServer();
+    try {
+      await reloadAt("#/setlists");
+      await app.until(`${sharedReady}`, "Bea's Shared with me with the server stopped", 15000);
+      assert.deepEqual(await sharedRows(), [], "with no server, Bea still sees none of Sam's rows");
+    } finally {
+      await startServer();
+    }
+    assert.equal((await appCalls("/api/bands/join", { code: otherCode })).status, 200, "Bea joins Night Owls");
+    await reloadAt("#/setlists");
+    await waitShared(["Owl Set"], "Bea's own band setlist");
+    assert.ok(!(await store("sharedSetlists")).keys.some((key) => key.startsWith(`${tidesId}/`)), "Bea's first save clears Sam's leftover row from the phone");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S5
+  await check("S5 a left band's rows drop with no reload", async () => {
+    assert.equal((await appCalls("/api/bands/join", { code: tidesCode })).status, 200, "Bea joins The Low Tides");
+    await goSetlists();
+    await s.evaluate(`location.hash = "#/songs"`);
+    await goSetlists();
+    // Rows sort by band, then by setlist: Night Owls before The Low Tides.
+    await waitShared(["Owl Set", "Bay Set", "Sam Set"], "Bea sees both bands' setlists");
+    await s.evaluate(`window.__noReload = true; location.hash = ${js(`#/band/${tidesId}`)}`);
+    await app.until(`document.querySelector(".band-page")?.dataset.view === "band" && !document.querySelector(".band-page").textContent.includes("Loading")`, "The Low Tides page", 15000);
+    await app.click("Members", `document.querySelector(".band-tabs")`);
+    await app.click("Leave band");
+    await app.click("Yes, leave The Low Tides");
+    await app.until(`location.hash === "#/bands"`, "the Bands tab after leaving", 15000);
+    await stopServer();
+    try {
+      await goSetlists();
+      await waitShared(["Owl Set"], "only Night Owls rows, read from the phone with the server stopped");
+      assert.equal(await s.evaluate<boolean>("window.__noReload === true"), true, "the page never reloaded");
+      assert.deepEqual((await store("sharedSetlists")).keys.filter((key) => key.startsWith(`${tidesId}/`)), [], "the left band's rows are gone from the phone");
+    } finally {
+      await startServer();
+    }
+  });
+
+  assert.deepEqual((await app.errors()).filter((e) => !/Failed to fetch|NetworkError|offline/i.test(e)), [], "no page errors");
+} catch (error) {
+  failed += 1;
+  console.log(`FAIL setup: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+} finally {
+  for (const name of CASES) if (!ran.has(name)) {
+    failed += 1;
+    console.log(`FAIL ${name}: did not run`);
+  }
+  await site?.close();
+  await api?.worker.dispose();
+  rmSync(stateDir, { recursive: true, force: true });
+}
+
+if (failed > 0) {
+  console.log(`check:shared-setlists: ${failed} failed`);
+  process.exit(1);
+}
+console.log("check:shared-setlists passed");

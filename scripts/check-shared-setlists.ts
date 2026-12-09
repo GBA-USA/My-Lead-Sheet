@@ -28,6 +28,7 @@ const CASES = [
   "S6 version 3 keeps version 2 data (band songs, gig packs, sync history)",
   "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes",
   "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1",
+  "S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once",
 ] as const;
 
 let failed = 0;
@@ -554,6 +555,42 @@ try {
     await app.until(friendView, "the Dana Set view again");
     await app.click("Live", `document.querySelector(".shared-setlist-open")`);
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Fire Away"`, "Live on Fire Away, song 1", 15000);
+  });
+
+  // ---------------------------------------------------------------------------------------------- S9
+  await check("S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once", async () => {
+    const note = `(document.querySelector(".shared-setlists-note")?.textContent ?? "")`;
+    const BEA_ROWS = ["Owl Set", "Dana Set"];
+    await reloadAt("#/setlists");
+    await waitShared(BEA_ROWS, "Bea's rows before the signal goes");
+    await stopServer();
+    try {
+      await reloadAt("#/setlists");
+      await waitShared(BEA_ROWS, "the saved rows with the server stopped");
+      await app.until(`${note}.includes("No signal")`, "the no-signal note");
+    } finally {
+      await startServer();
+    }
+    // Terry shares Late Set while Bea's phone has no signal. Nothing on the phone has heard of it yet.
+    const late = await terry.call("/api/bands/library/share-setlist", { bandId: otherId, name: "Late Set", songIds: [owl], tags: [], choice: "public", localId: null });
+    assert.equal(late.status, 200, `Terry shares Late Set (${js(late.body)})`);
+    await settle(1000);
+    assert.ok((await s.evaluate<string>(note)).includes("No signal"), "the note stays until the signal comes back");
+    assert.deepEqual((await sharedRows()).map((row) => row.name), BEA_ROWS, "no Late Set before the signal comes back");
+
+    // The signal comes back twice in a row, as a phone flapping between bars.
+    await s.evaluate(`window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online"))`);
+    await app.until(`!${note}.includes("No signal")`, "the note gone after online", 15000);
+    const want = ["Late Set", "Owl Set", "Dana Set"];
+    await waitShared(want, "Late Set after the signal comes back");
+    await app.until(fetchesQuiet, "both syncs done", 15000);
+    await settle(500);
+    const rows = await sharedRows();
+    assert.deepEqual(rows.map((row) => row.name), want, "two online events leave no duplicate row");
+    assert.equal(rows[0].by, "Shared by Terry Bass · Night Owls", "Late Set names who shared it");
+    const keys = (await store("sharedSetlists")).keys;
+    assert.equal(new Set(keys).size, keys.length, `store keys unique (${js(keys)})`);
+    assert.equal(keys.filter((key) => key.startsWith(`${otherId}/`)).length, 2, `two Night Owls rows held (${js(keys)})`);
   });
 
   assert.deepEqual((await app.errors()).filter((e) => !/Failed to fetch|NetworkError|offline/i.test(e)), [], "no page errors");

@@ -9,6 +9,35 @@ NEEDS TERRY: none
 Decisions locked (planning grill): Mine and Shared with me, labeled with who shared; existing band setlists move into Shared with me; shared is read-only.
 Context budget: 200K
 
+## Fix pass 1 (self-check, Dec 9, 2026)
+
+Judge verdict at 3a5bd6a: FAIL on one P2 (CLASS=stale-ui). The `online` resync in src/shared-setlists.ts:65 had no case:
+deleting `window.addEventListener("online", sync);` left check:shared-setlists 9/9 green.
+
+- Fix: new case S9 in scripts/check-shared-setlists.ts. It is a test-only fix. The app already resynced, so the code is unchanged.
+  S9 runs last, as Bea on Night Owls, so no earlier case's expected rows change. It stops the Worker, reloads, and sees the saved rows and the
+  No signal note. It restarts the Worker and has Terry share Late Set. Then it asserts the note and the old rows stay while no `online` event has fired.
+  It fires `online` twice and asserts: the note clears; Late Set shows, labeled "Shared by Terry Bass · Night Owls"; the rows read Late Set,
+  Owl Set, Dana Set once each after both syncs settle; and the phone store holds two unique Night Owls keys.
+- Proof: S9 passes at HEAD and at 3a5bd6a, since the app did not change (holds=False by design). The mutation
+  `reports/setlists-two-sections/fix1-mutate.mjs` removes the listener, runs the check and restores the file. It exits 0 only when S9 is FAIL and
+  S0-S8 stay ok. Results are under "Fix pass 1 checks" below.
+- No existing case, assertion or timeout changed. The CASES list gained one name.
+- EC row: EC-113 in reports/setlists-two-sections/EDGE-CASES-row.md, ready to paste. The path jail blocks cooks/EDGE-CASES.md.
+- P3 nits, not fixed in this pass:
+  - One Escape on Show code inside the shared view closes both. `useEscape` puts every listener on `document` with no stack, and it has 33
+    callers. A proper fix (only the top sheet closes) changes that shared helper and is its own change.
+  - `openPhoneDb` tries version 2 first on a version 3 phone, takes a VersionError, then opens again. The cost is one extra failed open per
+    call. That is the price of the upgrade rule in EC-112, which keeps old builds and checks working.
+  - An old-build tab left open across the upgrade gets VersionError on its next open. The Revert note covers it.
+  - A sync error other than `unreachable` (401 expired, 403 on one band) shows no note and keeps the old rows. Because of the `Promise.all`,
+    one failing band also stops every band's write. The saved rows stay correct for that account, so nothing leaks and nothing is lost.
+    The cost is stale rows until the next good sync.
+
+### Fix pass 1 checks (exit codes from `q`, logs in runs\My-Lead-Sheet_mlsb-ux-setlists-two-sections-self-fix1_20261209-143757\tool-logs)
+
+Filled in after the proof runs (see the commit after this one).
+
 # setlists-two-sections: REPORT
 
 Branch `cook/setlists-two-sections` in worktree `C:\Users\order\cooks\wt-mls-setlists-two-sections`, on base

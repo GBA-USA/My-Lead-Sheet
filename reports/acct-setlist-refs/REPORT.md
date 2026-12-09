@@ -9,7 +9,7 @@ NEEDS TERRY: none
 Decisions locked (planning grill): setlists and all My Songs live in the account with a phone copy; one kind of setlist; no copying.
 Context budget: 200K
 
-**State at hand-off (self-check fix pass 1):** branch `cook/acct-setlist-refs`. Fix pass 1 adds a red test commit, a fix commit and paperwork commits on top of `4a000d7`. See "Self-check fix pass 1" below. The only uncommitted file is `VERIFY.md`, the judge's verdict, which this pass did not write and does not commit. Not pushed. Nothing is left to do for this brief.
+**State at hand-off (self-check fix pass 1):** branch `cook/acct-setlist-refs`. Fix pass 1 adds two commits on top of `4a000d7`. `3d14308` holds the new cases and the reader fix together: the first session hit its context budget and committed them as one WIP, so the red is proven by a run of the new check against the `4a000d7` `src/storage.ts`, not by a commit of its own. One paperwork commit follows it. See "Self-check fix pass 1" below. The only uncommitted file is `VERIFY.md`, the judge's verdict, which this pass did not write and does not commit. Not pushed. Nothing is left to do for this brief.
 
 # acct-setlist-refs report (Dec 9, 2026, laptop cook, Opus 5.5)
 
@@ -46,9 +46,10 @@ The last row is a real limit. An older build can't keep a field it doesn't know 
 
 ## Tests (commit 1 is red by name)
 
-`scripts/check-account-library.ts`, registered as `check:account-library` (`tsc -p worker` first, since it starts the Worker). It has 14 cases:
+`scripts/check-account-library.ts`, registered as `check:account-library` (`tsc -p worker` first, since it starts the Worker). It has 18 cases (14 before fix pass 1):
 
-- Storage on a fake phone: shared ref across reload (with the copy mark); own-only stores no `refs`; malformed `refs` dropped; an older build's `songIds` edit wins; an older build's delete keeps the shared entry's place; song delete, song move and take-in in step; refused write changes nothing (EC-29).
+- Storage on a fake phone: shared ref across reload (with the copy mark); own-only stores no `refs`; malformed `refs` dropped; an older build's `songIds` edit wins; an older build's delete keeps the shared entry's place; an older build's delete then move keeps it (fix pass 1); an own song `refs` never named still shows (fix pass 1); a non-canonical own ref is no ref (fix pass 1); song delete, song move and take-in in step; refused write changes nothing (EC-29).
+- `600 seeds: a setlist with shared refs edited by this build and the build before refs` (fix pass 1): see "Self-check fix pass 1".
 - `500 seeds: own-only text is the same`: 500 seeded runs of 24 own-only edits each, on the base build's `src/storage.ts` (git-archived at fe8bf11) and this build. The edits are add songs, add setlist (with and without a copy mark), save (rename, reorder, built-in and missing ids), song delete, setlist delete, song move and keep-both copy, song replace, and an older tab's take-in. After every step it compares each build's return value and every stored key. A failure prints `seed N: step S:K differs: before … / now …`.
   - The runs use the first four built-in songs, the same in both builds. With the full 105 kB built-in library a run took about 5 minutes (commit 449802f); now it takes 72 s.
 - Real Worker (Miniflare via `startApi`):
@@ -76,15 +77,44 @@ Mutation proof: `mutate.mjs` (laptop folder above) makes one-line mutations in `
 - **PLAN.md 1b** is not in this repo (`PLAN.md` doesn't exist; CLAUDE.md says the Nov 13 plan is box-only). I worked from the brief and the cited source lines. I found nothing where CLAUDE.md and the brief disagree.
 - **Laptop:** this is Windows with Edge as `CHROME` (check:backup, check:setlist-builder and check:mirror open a browser). I needed `npm ci` in the fresh worktree. I ran no full `npm run verify` (the CLAUDE.md laptop rule); CI Deep verify on Linux is the gate.
 - **check:mirror flake:** on final HEAD, check:mirror failed once on case 1, "each tab's band clock is within 8 ms of the leader's (11.96 ms)". That's gig clock sync, which this cook doesn't touch; it ran right after the 13-minute mutation loop. The one rerun passed with exit 0 (CLAUDE.md rule 5). It also passed at ed239ee.
+- **check:mirror in fix pass 1:** it failed once on the same case 1 timing bound (8.71 ms vs 8 ms, `…-124041-062-…-mirror.log`). The one rerun passed with `exit=0` (`…-124508-153-…-mirror-rerun.log`), and it passed earlier in this pass too (`…-123158-81-mirror.log`). This pass touches only `src/storage.ts`'s setlist reader.
 - **Cook lessons:** check:mirror and check:setlist-builder both passed before every commit after ed239ee, and again on final. No existing check was edited (the diff touches only the new check). Code was committed before the proof work. stale-ui and hit-target don't apply (no screen). The paperwork lesson is covered by the EDGE-CASES row below.
 - **FIX-PROOF:** `reports/acct-setlist-refs/FIX-PROOF.txt` covers the one fix round (376f56a, the delete-place bug my own probe found).
 - **EDGE-CASES row:** `reports/acct-setlist-refs/EDGE-CASES-row.md` holds a ready-to-paste EC-110 for the stale-new-field class. The path jail keeps me out of `cooks/EDGE-CASES.md`.
 - **lint:report (watch-only, always exits 0):** on 2b612c3 it reads `lint: 13 errors, 0 warnings; format: 3 files differ` (log `20261209-121116-1249-lint-report`). Of the 13, 7 are older lines in `src/storage.ts` that use the file's `{ key: _key, ...rest }` omit pattern (`_bassNotes`, `_bpm`, `_chordsOnly`…). This branch adds 4 more of that same pattern (`storage.ts:161`, `:183`, `:507` ×2) and 2 in the new check (`_seedId` at `:26`, a `Function` type at `:69`). Prettier already differs on the base `package.json` and `src/storage.ts`. Nothing gates on this report.
 - **The `package.json` line** uses the file's `\u0026\u0026` escape and CRLF, like its neighbours.
 
+## Self-check fix pass 1
+
+The judge's verdict at `4a000d7` was FAIL, with one P2 and four P3s. Here is what each became. Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-acct-setlist-refs-self-fix1_20261209-122433\tool-logs\`.
+
+- **P2, no 500+ seeded loop writes `refs`:** fixed.
+  - The new case `600 seeds: a setlist with shared refs edited by this build and the build before refs` runs this build and the fe8bf11 build in turn on one phone (save with shared refs, song delete, song move to a new id). After every step it checks this build's read against a model. The read must be exact after this build's edits, after one older-build edit, and after a run of only deletes or only moves. After a mixed delete+move run it checks the invariants: own songs in `songIds` order, every shared entry kept and in order.
+  - A floor asserts that every bucket is reached. Green tally: `{"thisBuild":4910,"oneOld":1244,"oldRun":217,"mixedRun":116,"mixedExact":104}`.
+  - The reader `setlistRefs` now anchors on the longest run of own refs that `songIds` still holds in order (an LCS), then fills each gap in order. That fixes the decidable part of the judge's class. The hand case "an older build's delete then move keeps the shared entry's place" (delete 17 and move 19 to 88 in `[17, shared, 18, 19]`) read `[18, shared, 88]` at `4a000d7` and reads `[shared, 18, 88]` now.
+- **P3, seed 58 (move then delete) slides a shared entry:** no reader fix, as the judge said. Nothing stored says which own slot the moved id took. The 600-seed case checks the invariants on these runs, and the older-build table above names seed 58. With the fix, the judge probe reads `single 0 bad of 1108`, `newOnly 0 bad of 2909` and `multi 22 bad of 404` (was `31 of 394` at `4a000d7`, log `…-125533-132-…-judge-probe.log`). A copy of the probe that keeps every bad example (`…-125609-1546-judge-probe-all.log`, classifier in the temp folder) sorts all 22 as mixed delete+move runs of older-build edits. None is an only-deletes or only-moves run.
+- **P3, an older build's rename or reorder drops `refs`:** already stated in the older-build table. It can't happen today because no screen writes a shared ref. No change.
+- **P3, `src/band-library.tsx:260` and `:341`:** sharing a setlist to a band skips a shared ref with no message, and "N songs" counts it. **Not fixed:** that file is outside this brief's owned files (CLAUDE.md "Stay inside the files your brief owns"). Nothing reaches it until a UI cook lets a player add a shared song to the builder, and that cook should own both lines.
+- **P3, `isRef` takes non-canonical own refs:** fixed in one place. `localSongId` returns an id only when `localRef(id) === ref`, so `local/`, `local/1.0`, `local/ 5` and `local/05` are no ref and a `refs` holding one is dropped. The case "a non-canonical own ref is no ref" covers it.
+
+Red at `4a000d7`: the new check run against the `4a000d7` `src/storage.ts` (`…-122748-259-red-head2.log`, exit=1). The two hand cases FAIL by name. At that point the seeded case used 12 steps per run and FAILed only its bucket floor (mixedRun 98 < 100), with every seeded assertion holding, so it was then raised to 16 steps. The guard case "an own song `refs` never named still shows" passes at `4a000d7` too. It exists to kill mutation N4.
+
+Green: `…-123904-012-29348-43349-green2.log`, `q: [green2] exit=0`, 18 of 18 `ok`. `npx tsc --noEmit -p .` exit=0 (`…-123150-1515-tsc.log`).
+
+Mutation proof: `mutate-fix1.mjs` (laptop folder) makes six one-line mutations of the new reader in `src/storage.ts` and restores the file from memory. `q: [mutate-fix1] exit=0`, "all mutations killed" (`…-124721-515-59760-47368-mutate-fix1.log`; `git status` afterwards shows `src/` clean):
+- N1, no anchors (the pre-fix slot fill): killed by both delete-place cases and the 600 seeds.
+- N2, a gap drops its shared entries: killed by 11 cases.
+- N3, a gap's own slots take no ids: killed by "songIds edit wins" and the 600 seeds.
+- N4, ids `refs` never named are lost: killed by "an own song refs never named still shows".
+- N5, a non-canonical ref passes: killed by "a non-canonical own ref is no ref".
+- N6, an anchor match skips the own id: killed by both delete-place cases and the 600 seeds.
+
 ## Commits (origin/mls-int-20261113..HEAD)
 
 ```
+3d14308 wip: context-budget handoff   (fix pass 1: the new cases and the LCS reader, red proven by log)
+4a000d7 reports: acct-setlist-refs REPORT notes the watch-only lint:report result
+2b612c3 reports: acct-setlist-refs REPORT, FIX-PROOF and EC-110 row
 376f56a fix(storage): after an older build's song delete, a shared setlist entry keeps its place
 a335c0d test: check:account-library, an older build's song delete keeps the shared entry's place (red)
 449802f test: check:account-library seeds run on a trimmed built-in library (5 min to 77 s)
@@ -92,7 +122,7 @@ ed239ee feat(storage): a stored setlist can hold a song shared with the player
 6738a71 test: check:account-library, setlist refs and the account library (red)
 ```
 
-Then one paperwork commit adds this folder (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md).
+Then one paperwork commit finishes this REPORT for fix pass 1. FIX-PROOF.txt and EDGE-CASES-row.md (EC-110, plus EC-111 for the mixed-build reader class; neither is pasted, because the path jail keeps me out of `cooks/EDGE-CASES.md`) were committed in 3d14308.
 
 `git diff --stat origin/mls-int-20261113...HEAD` lists `package.json` (1 line), `scripts/check-account-library.ts` (new), `src/storage.ts`, and the three files in `reports/acct-setlist-refs/`. The code files are all owned. The reports folder is the brief's paperwork path.
 
@@ -110,3 +140,15 @@ All runs are on HEAD 376f56a through `q`. Logs are in `C:\Users\order\cooks\runs
 | lesson checks | check:setlist-builder, check:mirror | `final-setlist-builder exit=0` (all passed); `final-mirror exit=1` once (timing, 11.96 ms vs 8 ms), `final-mirror-rerun exit=0` |
 | tests bite | mutate.mjs, 10 mutations | 10 of 10 killed (`mutate.out.txt`) |
 | lint | npm run lint | no lint script in package.json (n/a); watch-only `lint:report` exit=0, findings in Notes |
+
+Fix pass 1, on the 3d14308 code. Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-acct-setlist-refs-self-fix1_20261209-122433\tool-logs\`.
+
+| Objective | One proof | Result |
+|---|---|---|
+| refs seeded 600 times, mixed builds | check:account-library "600 seeds: … the build before refs" | `ok` in green2 (`20261209-123904-012-…`, `exit=0`); the tally reaches every bucket |
+| hand red cases | "delete then move keeps the shared entry's place", "a non-canonical own ref is no ref" | FAIL at 4a000d7 code (`-122748-259-red-head2`, exit=1), `ok` in green2 |
+| whole check | check:account-library | `q: [green2] exit=0`, 18 of 18 `ok` |
+| tests bite | mutate-fix1.mjs, 6 mutations of the reader | 6 of 6 killed (`-124721-515-…-mutate-fix1`, exit=0) |
+| judge probe | judge-mixed-build-probe.mjs | single 0/1108, newOnly 0/2909, multi 22/404 (was 31/394); all 22 mixed delete+move (`-125533-132`, `-125609-1546`) |
+| types | npx tsc --noEmit -p . | exit=0 (`-123150-1515-tsc`) |
+| lesson checks | check:setlist-builder, check:mirror | `q: [setlist-builder] exit=0` (all passed, `-124246-326`); `q: [mirror] exit=1` once (8.71 ms vs 8 ms), `q: [mirror-rerun] exit=0` (`-124508-153`) |

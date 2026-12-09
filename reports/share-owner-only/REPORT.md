@@ -100,6 +100,24 @@ All of these ran at 392acb0 except the build, which ran on the same tree before 
 
 The final re-proof after this report's commit is in the transcript.
 
+### lint:report (the only lint-like script; it always exits 0 and prints counts)
+
+At 17fe905 it read `lint: 12 errors, 12 warnings; format: 8 files differ`. I compared ESLint's error set and Prettier's result per changed file, base (merge base 9ca9316) against head. The only errors the branch added were 2 unused variables in the new `scripts/check-share-revoke.ts` (`_id` :35, `sunday` :119), and that file was also the only Prettier diff the branch added. The session-2 fix commit renames `_id` to `seedId` (plus `void seedId`), drops the unused `sunday` binding (its setlist is still shared, which the case needs), and Prettier-formats only that file. A whitespace- and trailing-comma-normalized compare with HEAD reads identical apart from those two edits: 44 asserts before and 44 after, and no case changed. After the fix, `check:share-revoke` passed 3 of 3 runs (exit=0, logs `lintfix-share-revoke-1..3`), and lint:report reads `lint: 10 errors, 12 warnings; format: 7 files differ`.
+
+| File | ESLint errors base / head | Prettier base / head |
+|---|---|---|
+| scripts/check-share-revoke.ts (new) | - / 0 (was 2) | - / clean (was differs) |
+| scripts/check-band-library.ts | 1 / 1, same set | differs / differs |
+| scripts/check-ux-band-page.ts | 3 / 3, same set | differs / differs |
+| src/band-library.tsx | 4 / 4, same set | differs / differs |
+| src/band-page.tsx | 2 / 2, same set | differs / differs |
+| src/gig-pack.ts | 0 / 0 | clean / clean |
+| worker/room-library.ts | 0 / 0 | differs / differs |
+| worker/room.ts | 0 / 0 | differs / differs |
+| package.json | n/a | differs / differs |
+
+Every remaining error and format diff was already there at base. Clearing them would mean reformatting whole files or editing lines that aren't the brief's named lines, and the brief forbids both. The branch's lint delta is zero.
+
 ## Cook lessons
 
 - check:mirror and check:setlist-builder: both exit=0 before the report commit (see above).

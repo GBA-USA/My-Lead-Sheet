@@ -32,8 +32,14 @@ async function check(name: string, run: () => void | Promise<void>) {
 }
 
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
-const { id: _id, ...base } = seed.songs[0];
-const chart = (title: string, artist: string, lyric: string): SongContent => ({ ...base, title, artist, body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }] });
+const { id: seedId, ...base } = seed.songs[0];
+void seedId; // the band gives each share its own id
+const chart = (title: string, artist: string, lyric: string): SongContent => ({
+  ...base,
+  title,
+  artist,
+  body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }],
+});
 
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 type Reply = { status: number; body: Record<string, unknown> };
@@ -67,17 +73,27 @@ async function shareSetlist(who: Player, bandId: string, name: string, songIds: 
 
 /** One export of the phone's code, bundled the way the phone gets it. */
 async function loadPhone<T>(contents: string): Promise<T> {
-  const bundled = await build({ stdin: { contents, resolveDir: root, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "browser", jsx: "automatic", loader: { ".css": "empty" }, logLevel: "silent" });
+  const bundled = await build({
+    stdin: { contents, resolveDir: root, loader: "ts" },
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "browser",
+    jsx: "automatic",
+    loader: { ".css": "empty" },
+    logLevel: "silent",
+  });
   const file = join(mkdtempSync(join(tmpdir(), "check-share-revoke-")), "phone.mjs");
   writeFileSync(file, bundled.outputFiles[0].text);
   return import(pathToFileURL(file).href);
 }
 
 type PackToKeep = (held: StoredGigPack | undefined, fresh: StoredGigPack, order: readonly string[] | null) => StoredGigPack;
-const keepFn = (): Promise<PackToKeep> => loadPhone<{ packToKeep?: PackToKeep }>(`export { packToKeep } from "./src/gig-pack.ts";`).then((found) => {
-  if (typeof found.packToKeep !== "function") throw new Error("src/gig-pack.ts exports packToKeep(held, fresh, order)");
-  return found.packToKeep;
-});
+const keepFn = (): Promise<PackToKeep> =>
+  loadPhone<{ packToKeep?: PackToKeep }>(`export { packToKeep } from "./src/gig-pack.ts";`).then((found) => {
+    if (typeof found.packToKeep !== "function") throw new Error("src/gig-pack.ts exports packToKeep(held, fresh, order)");
+    return found.packToKeep;
+  });
 
 const apiOnly = await startApi({ PASSWORD_PEPPER });
 try {
@@ -93,8 +109,22 @@ try {
     const song = await shareSong(dana, bandId, chart("Midnight Run", "Dana Drums", "Run till the morning light"));
     const set = await shareSetlist(dana, bandId, "Dana's warmup", [song.songId]);
     const before = await library(dana, bandId);
-    const editSetlist = (who: Player) => who.call("/api/bands/library/edit-setlist", { bandId, setlistId: set.setlistId, base: 1, name: "Warmup", songIds: [song.songId], tags: [] }) as Promise<Reply>;
-    const editSong = (who: Player) => who.call("/api/bands/library/edit-song", { bandId, songId: song.songId, base: 1, song: chart("Midnight Run", "Dana Drums", "Someone else's words") }) as Promise<Reply>;
+    const editSetlist = (who: Player) =>
+      who.call("/api/bands/library/edit-setlist", {
+        bandId,
+        setlistId: set.setlistId,
+        base: 1,
+        name: "Warmup",
+        songIds: [song.songId],
+        tags: [],
+      }) as Promise<Reply>;
+    const editSong = (who: Player) =>
+      who.call("/api/bands/library/edit-song", {
+        bandId,
+        songId: song.songId,
+        base: 1,
+        song: chart("Midnight Run", "Dana Drums", "Someone else's words"),
+      }) as Promise<Reply>;
     for (const who of [terry, mike]) {
       const role = who === terry ? "the admin" : "a member";
       assert.deepEqual(refusal(await editSetlist(who)), [403, "not-yours"], `${role} can't edit Dana's setlist`);
@@ -107,7 +137,11 @@ try {
     assert.deepEqual(await library(dana, bandId), before, "every refused call left the library as it was");
     const own = await editSetlist(dana);
     assert.deepEqual([own.status, own.body.name, own.body.rev], [200, "Warmup", 2], `the sharer still edits her own setlist (${js(own.body)})`);
-    assert.deepEqual([(await unshareSetlist(dana, set.setlistId)).status, (await unshareSong(dana, song.songId)).status], [200, 200], "and removes her own setlist and song");
+    assert.deepEqual(
+      [(await unshareSetlist(dana, set.setlistId)).status, (await unshareSong(dana, song.songId)).status],
+      [200, 200],
+      "and removes her own setlist and song",
+    );
   });
 
   let gig: { held: StoredGigPack; gigId: string; songIds: string[]; kept: string[] } | null = null;
@@ -116,8 +150,15 @@ try {
     const shared = await shareSong(dana, bandId, chart("Shared Groove", "Dana Drums", "Both sets play this"));
     const terrys = await shareSong(terry, bandId, chart("Chain Breaker", "Terry Bass", "Break every chain"));
     const friday = await shareSetlist(dana, bandId, "Friday set", [intro.songId, shared.songId, terrys.songId]);
-    const sunday = await shareSetlist(dana, bandId, "Sunday set", [shared.songId]);
-    const plan = await terry.call("/api/bands/gig/plan", { bandId, setlistId: friday.setlistId, name: "Friday at the Elks", date: "2026-12-31", lineup: [mike.userId], leader: mike.userId });
+    await shareSetlist(dana, bandId, "Sunday set", [shared.songId]); // Shared Groove is used here too, so it stays
+    const plan = await terry.call("/api/bands/gig/plan", {
+      bandId,
+      setlistId: friday.setlistId,
+      name: "Friday at the Elks",
+      date: "2026-12-31",
+      lineup: [mike.userId],
+      leader: mike.userId,
+    });
     assert.equal(plan.status, 200, `Terry plans a gig from Dana's setlist (${js(plan.body)})`);
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
     const pack = await mike.call("/api/bands/gig/pack", { bandId, gigId });
@@ -129,11 +170,34 @@ try {
     assert.equal(ok.status, 200, `Dana unshares Friday set (${js(ok.body)})`);
     for (const who of [terry, mike, dana]) {
       const lib = await library(who, bandId);
-      assert.deepEqual(lib.setlists.map((item) => item.name), ["Sunday set"], `Friday set is gone for ${who.name}`);
-      assert.deepEqual(lib.songs.map((item) => item.songId).sort(), [shared.songId, terrys.songId].sort(), `${who.name} keeps the song Sunday set uses and Terry's song, not Dana's only-here song`);
+      assert.deepEqual(
+        lib.setlists.map((item) => item.name),
+        ["Sunday set"],
+        `Friday set is gone for ${who.name}`,
+      );
+      assert.deepEqual(
+        lib.songs.map((item) => item.songId).sort(),
+        [shared.songId, terrys.songId].sort(),
+        `${who.name} keeps the song Sunday set uses and Terry's song, not Dana's only-here song`,
+      );
     }
-    assert.deepEqual(refusal((await dana.call("/api/bands/library/edit-setlist", { bandId, setlistId: friday.setlistId, base: 1, name: "Back", songIds: [], tags: [] })) as Reply), [404, "not-found"], "an edit after the unshare finds nothing");
-    const view = ((await mike.call("/api/bands/gig/list", { bandId })).body as { gigs: { gig: { gigId: string }; songIds: string[]; packRev: number }[] }).gigs.find((item) => item.gig.gigId === gigId)!;
+    assert.deepEqual(
+      refusal(
+        (await dana.call("/api/bands/library/edit-setlist", {
+          bandId,
+          setlistId: friday.setlistId,
+          base: 1,
+          name: "Back",
+          songIds: [],
+          tags: [],
+        })) as Reply,
+      ),
+      [404, "not-found"],
+      "an edit after the unshare finds nothing",
+    );
+    const view = (
+      (await mike.call("/api/bands/gig/list", { bandId })).body as { gigs: { gig: { gigId: string }; songIds: string[]; packRev: number }[] }
+    ).gigs.find((item) => item.gig.gigId === gigId)!;
     assert.equal(view.packRev, held.packRev, "the unshare does not raise the pack rev");
     gig = { held, gigId, songIds: view.songIds, kept: [intro.songId, shared.songId, terrys.songId] };
   });
@@ -152,7 +216,10 @@ try {
     for (const round of [1, 2]) assert.equal((await unshareSetlist(dana, set.setlistId)).status, 200, `unshare-setlist answers ok, call ${round}`);
     for (const round of [1, 2]) assert.equal((await unshareSong(dana, song.songId)).status, 200, `unshare-song answers ok, call ${round}`);
     const after = await library(terry, bandId);
-    assert.ok(!after.setlists.some((item) => item.setlistId === set.setlistId) && !after.songs.some((item) => item.songId === song.songId), "both are gone");
+    assert.ok(
+      !after.setlists.some((item) => item.setlistId === set.setlistId) && !after.songs.some((item) => item.songId === song.songId),
+      "both are gone",
+    );
   });
 
   await check("500 seeds: held chart stays until the gig ends", async () => {
@@ -163,14 +230,30 @@ try {
     assert.ok(gig, "the gig from the unshare case");
     const { held, gigId, songIds, kept } = gig;
     const fresh = (await mike.call("/api/bands/gig/pack", { bandId, gigId })).body as unknown as StoredGigPack;
-    assert.deepEqual(fresh.songs.map((item) => item.songId), [kept[1], kept[2]], "the server's pack now leaves out Intro Vamp, which left the band");
+    assert.deepEqual(
+      fresh.songs.map((item) => item.songId),
+      [kept[1], kept[2]],
+      "the server's pack now leaves out Intro Vamp, which left the band",
+    );
     const keptPack = packToKeep(held, fresh, songIds);
-    assert.deepEqual(keptPack.songs.map((item) => item.songId), kept, "the phone keeps every held chart of the gig's order");
-    assert.deepEqual(packToKeep(held, fresh, null).songs.map((item) => item.songId), kept, "and so it does with no order, since the pack rev did not move");
+    assert.deepEqual(
+      keptPack.songs.map((item) => item.songId),
+      kept,
+      "the phone keeps every held chart of the gig's order",
+    );
+    assert.deepEqual(
+      packToKeep(held, fresh, null).songs.map((item) => item.songId),
+      kept,
+      "and so it does with no order, since the pack rev did not move",
+    );
     assert.equal((await mike.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Mike ends the gig");
     const ended = (await mike.call("/api/bands/gig/pack", { bandId, gigId })).body as unknown as StoredGigPack;
     assert.equal(ended.gig.status, "ended", "the pack after the end says so");
-    assert.deepEqual(packToKeep(keptPack, ended, songIds).songs.map((item) => item.songId), [kept[1], kept[2]], "after the end the unshared chart is deleted");
+    assert.deepEqual(
+      packToKeep(keptPack, ended, songIds).songs.map((item) => item.songId),
+      [kept[1], kept[2]],
+      "after the end the unshared chart is deleted",
+    );
   });
 } finally {
   await apiOnly.worker.dispose();
@@ -195,7 +278,18 @@ function fuzzKeep(packToKeep: PackToKeep, count: number): number {
     const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)];
     const subset = () => ids.filter(() => next() < 0.6).sort(() => next() - 0.5);
     const pack = (songIds: string[], tag: string, packRev: number, status: (typeof statuses)[number]): StoredGigPack => ({
-      gig: { gigId: "gig_1", bandId: "band_1", setlistId: "set_1", name: "Gig", date: "2026-12-31", lineup: ["u"], leader: "u", backup: null, route: "auto", status },
+      gig: {
+        gigId: "gig_1",
+        bandId: "band_1",
+        setlistId: "set_1",
+        name: "Gig",
+        date: "2026-12-31",
+        lineup: ["u"],
+        leader: "u",
+        backup: null,
+        route: "auto",
+        status,
+      },
       songs: songIds.map((songId) => ({ songId, song: { chordpro: `{title: ${tag} ${songId}}` }, bandTiming: null })),
       scrollWithLeader: false,
       secret: tag,
@@ -206,10 +300,18 @@ function fuzzKeep(packToKeep: PackToKeep, count: number): number {
     const held = pack(subset(), "held", heldRev, pick(["planned", "live"] as const));
     const order = subset();
     const freshRev = heldRev + pick([-1, 0, 0, 1]);
-    const fresh = pack(order.filter(() => next() < 0.6), "fresh", freshRev, pick(statuses));
+    const fresh = pack(
+      order.filter(() => next() < 0.6),
+      "fresh",
+      freshRev,
+      pick(statuses),
+    );
     const before = js({ held, fresh, order });
     const out = packToKeep(held, fresh, order);
-    const fail = (why: string) => new Error(`seed ${seedNo}: ${why} (held ${js(held.songs.map((s) => s.songId))} rev ${heldRev}, fresh ${js(fresh.songs.map((s) => s.songId))} rev ${freshRev} ${fresh.gig.status}, order ${js(order)}, kept ${js(out.songs.map((s) => s.songId))})`);
+    const fail = (why: string) =>
+      new Error(
+        `seed ${seedNo}: ${why} (held ${js(held.songs.map((s) => s.songId))} rev ${heldRev}, fresh ${js(fresh.songs.map((s) => s.songId))} rev ${freshRev} ${fresh.gig.status}, order ${js(order)}, kept ${js(out.songs.map((s) => s.songId))})`,
+      );
     if (js({ held, fresh, order }) !== before) throw fail("packToKeep changed its inputs");
     const outIds = out.songs.map((item) => item.songId);
     if (new Set(outIds).size !== outIds.length) throw fail("a song twice");
@@ -218,7 +320,8 @@ function fuzzKeep(packToKeep: PackToKeep, count: number): number {
       if (js(out) !== js(held)) throw fail("an older pack replaced a newer one");
       continue;
     }
-    if (out.packRev !== fresh.packRev || out.secret !== fresh.secret || js(out.gig) !== js(fresh.gig)) throw fail("the new pack's plan, rev or secret was not kept");
+    if (out.packRev !== fresh.packRev || out.secret !== fresh.secret || js(out.gig) !== js(fresh.gig))
+      throw fail("the new pack's plan, rev or secret was not kept");
     for (const item of fresh.songs) if (chartOf(out, item.songId) !== js(item.song)) throw fail(`fresh chart ${item.songId} missing or stale`);
     if (fresh.gig.status === "ended") {
       if (js(outIds) !== js(fresh.songs.map((item) => item.songId))) throw fail("after the end, a chart the server no longer has was kept");
@@ -250,18 +353,30 @@ try {
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await app.library();
     await app.signUp("Mike Keys");
-    const joined = await site.evaluate<number>(`fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ code }))} }).then((r) => r.status)`);
+    const joined = await site.evaluate<number>(
+      `fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ code }))} }).then((r) => r.status)`,
+    );
     assert.equal(joined, 200, "Mike joins Porch Band on his phone");
     const owner = await library(terry, bandId);
     const second = await library(dana, bandId);
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=songs`)}`);
-    await app.until(`[...document.querySelectorAll(".band-library-songs li .band-library-name")].some((n) => n.textContent.trim() === "Chain Breaker")`, "Chain Breaker in the band's Songs", 15000);
+    await app.until(
+      `[...document.querySelectorAll(".band-library-songs li .band-library-name")].some((n) => n.textContent.trim() === "Chain Breaker")`,
+      "Chain Breaker in the band's Songs",
+      15000,
+    );
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}/song/${song.songId}`)}`);
     const keyName = `document.querySelector(".key-readout .key-name")?.textContent.trim() ?? ""`;
     await app.until(`!!document.querySelector(".key-readout")`, "the band song's key", 15000);
     const was = await site.evaluate<string>(keyName);
-    await site.evaluate(`window.__writes = []; { const plain = window.fetch; window.fetch = (input, init) => { const url = String(input?.url ?? input); if (/\\/api\\/bands\\/library\\/./.test(url)) window.__writes.push(url); return plain(input, init); }; }`);
-    for (const tap of [1, 2]) assert.ok(await site.evaluate<boolean>(`(() => { const up = document.querySelector("[aria-label='Transpose up']"); up?.click(); return !!up; })()`), `Transpose up to tap, tap ${tap}`);
+    await site.evaluate(
+      `window.__writes = []; { const plain = window.fetch; window.fetch = (input, init) => { const url = String(input?.url ?? input); if (/\\/api\\/bands\\/library\\/./.test(url)) window.__writes.push(url); return plain(input, init); }; }`,
+    );
+    for (const tap of [1, 2])
+      assert.ok(
+        await site.evaluate<boolean>(`(() => { const up = document.querySelector("[aria-label='Transpose up']"); up?.click(); return !!up; })()`),
+        `Transpose up to tap, tap ${tap}`,
+      );
     await app.until(`(${keyName}) !== ${js(was)}`, "Mike's own key");
     const now = await site.evaluate<string>(keyName);
     assert.notEqual(now, was, `Mike's phone shows his key (${was} to ${now})`);

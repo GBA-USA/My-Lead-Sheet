@@ -4,8 +4,17 @@ import { songFromSent } from "./band-library-model";
 import { BandSetlistView, SetlistSongLine } from "./band-setlist-view";
 import { message } from "./bands-sheet";
 import { useEscape } from "./hooks";
-import { friendKey, fromName, sharedKey } from "./library-lists";
-import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong, type SharedSetlist } from "./phone-db";
+import {
+  allOnPhone,
+  friendKey,
+  fromName,
+  heldFor,
+  onPhoneChange,
+  phoneGeneration,
+  sharedKey,
+  type CachedBandSong,
+  type SharedSetlist,
+} from "./phone-db";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
@@ -43,7 +52,8 @@ const WORDS = {
 };
 
 /** Who shared a band setlist, as its row says it: "Shared by you · The Band" or "Shared by Sam · The Band". */
-export const sharedByLine = (row: SharedSetlist, userId: string) => `Shared by ${row.setlist.sharedBy === userId ? "you" : row.setlist.sharedByName} · ${row.bandName}`;
+export const sharedByLine = (row: SharedSetlist, userId: string) =>
+  `Shared by ${row.setlist.sharedBy === userId ? "you" : row.setlist.sharedByName} · ${row.bandName}`;
 
 /** A row matches a search by its name, its band, or who shared or sent it. */
 const matches = (texts: string[], query: string) => {
@@ -59,13 +69,26 @@ export function SharedSetlistsArea({ userId, rows, friends, songs, ready, offlin
 }
 
 /** Each band setlist this account can see, saved on the phone, and each friend setlist kept, labeled with who shared it. */
-function SharedSetlists({ userId, rows, friends, ready, offline, query, onOpen }: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "onOpen">) {
+function SharedSetlists({
+  userId,
+  rows,
+  friends,
+  ready,
+  offline,
+  query,
+  onOpen,
+}: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "onOpen">) {
   const headId = useId();
   const shown = rows.filter((row) => matches([row.setlist.name, row.bandName, row.setlist.sharedByName], query));
   const friendsShown = friends.filter((setlist) => matches([setlist.name, fromName(setlist)], query));
   const items = [
     ...shown.map((row) => ({ key: sharedKey(row), name: row.setlist.name, songs: row.setlist.songIds.length, by: sharedByLine(row, userId) })),
-    ...friendsShown.map((setlist) => ({ key: friendKey(setlist), name: setlist.name, songs: setlist.songRefs.length, by: `From ${fromName(setlist)}` })),
+    ...friendsShown.map((setlist) => ({
+      key: friendKey(setlist),
+      name: setlist.name,
+      songs: setlist.songRefs.length,
+      by: `From ${fromName(setlist)}`,
+    })),
   ];
   return h(
     "section",
@@ -88,7 +111,14 @@ function SharedSetlists({ userId, rows, friends, ready, offline, query, onOpen }
                   { key },
                   h(
                     "button",
-                    { type: "button", className: "song-row shared-setlist-row", "data-key": key, "data-name": name, "aria-label": `${name}, ${count}, ${by}`, onClick: () => onOpen(key) },
+                    {
+                      type: "button",
+                      className: "song-row shared-setlist-row",
+                      "data-key": key,
+                      "data-name": name,
+                      "aria-label": `${name}, ${count}, ${by}`,
+                      onClick: () => onOpen(key),
+                    },
                     h("span", { className: "song-title" }, name),
                     h("span", { className: "song-artist shared-setlist-count" }, count),
                     h("span", { className: "song-meta shared-setlist-by" }, by),
@@ -126,7 +156,11 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
       h(
         "div",
         { className: "account-row" },
-        h("button", { type: "button", className: "account-primary", disabled: count === 0, onClick: () => (window.location.hash = `#/live/${setlist.id}/0`) }, "Live"),
+        h(
+          "button",
+          { type: "button", className: "account-primary", disabled: count === 0, onClick: () => window.location.assign(`#/live/${setlist.id}/0`) },
+          "Live",
+        ),
         h("button", { type: "button", className: "account-link", onClick: onBack }, "Back"),
       ),
     ),
@@ -141,10 +175,12 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   useEscape(onBack);
 
   useEffect(() => {
-    if (!heldFor(userId)) return setHeld([]);
     let current = true;
-    allOnPhone("bandSongs").then(
-      (rows) => current && setHeld(rows.filter((item) => item.bandId === row.bandId && !item.aliasOf).map((item) => ({ ...item, song: songFromSent(item.song) }))),
+    // Nothing on this phone is this account's: it shows no songs, read after the effect like a real read.
+    (heldFor(userId) ? allOnPhone("bandSongs") : Promise.resolve([])).then(
+      (rows) =>
+        current &&
+        setHeld(rows.filter((item) => item.bandId === row.bandId && !item.aliasOf).map((item) => ({ ...item, song: songFromSent(item.song) }))),
       () => current && setHeld([]),
     );
     return () => {

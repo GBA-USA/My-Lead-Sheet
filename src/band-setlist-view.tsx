@@ -37,12 +37,16 @@ export function useBandPlay(route: Route, userId: string | null): BandPlay {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   const setKey = route.name === "band-live" && userId ? `${userId}/${route.bandId}/${route.setlistId}` : null;
   const memory = setKey ? heldSetlists.get(setKey) : undefined;
+  const inMemory = memory !== undefined;
+  const liveBand = route.name === "band-live" ? route.bandId : null;
+  const liveSetlist = route.name === "band-live" ? route.setlistId : null;
   const [saved, setSaved] = useState<{ key: string; setlist?: HeldSetlist } | null>(null);
 
+  // `saved` counts only while its key is `setKey`, so a route with no saved read needs no reset.
   useEffect(() => {
-    if (route.name !== "band-live" || !setKey || !userId || memory) return setSaved(null);
+    if (!setKey || !userId || !liveBand || !liveSetlist || inMemory) return;
     let live = true;
-    const { bandId, setlistId } = route;
+    const [bandId, setlistId] = [liveBand, liveSetlist];
     sharedSetlistsOnPhone(userId).then(
       (rows) => {
         const row = rows.find((item) => item.bandId === bandId && item.setlist.setlistId === setlistId);
@@ -53,7 +57,7 @@ export function useBandPlay(route: Route, userId: string | null): BandPlay {
     return () => {
       live = false;
     };
-  }, [setKey, memory === undefined, generation]);
+  }, [setKey, userId, liveBand, liveSetlist, inMemory, generation]);
 
   const looking = setKey !== null && !memory && saved?.key !== setKey;
   const setlist = memory ?? (saved?.key === setKey ? saved?.setlist : undefined);

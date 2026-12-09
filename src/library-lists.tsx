@@ -10,7 +10,7 @@ import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
-import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
+import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
@@ -273,13 +273,6 @@ function BuilderNote({ target, setlists, onClose, failed }: BuilderProps & { fai
 }
 
 
-/** A band setlist's row key in Shared with me, as the phone stores it. */
-export const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
-
-/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
-export const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
-export const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
-
 /**
  * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits it, and Shared with me
  * lists it read-only, "From Dana".
@@ -321,7 +314,8 @@ function useSharedSetlists(userId: string | null): SharedState {
   const [offline, setOffline] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!userId) return setRead(null);
+    // Signed out reads nothing: `mine` below shows no rows unless `read` is this account's.
+    if (!userId) return;
     let live = true;
     sharedSetlistsOnPhone(userId).then(
       (rows) => live && setRead({ userId, rows: [...rows].sort(sharedOrder) }),
@@ -434,9 +428,9 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
     });
   };
 
-  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, offline: shared.offline, query, onOpen: setOpened, onClose: closeShared } : null;
-  if (area && openRow) return <SharedSetlistsArea {...area} open={{ kind: "band", row: openRow }} />;
-  if (area && openFriend) return <SharedSetlistsArea {...area} open={{ kind: "friend", setlist: openFriend }} />;
+  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, offline: shared.offline, query, onOpen: setOpened } : null;
+  if (area && openRow) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "band", row: openRow }} />;
+  if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
     returnFocusRef.current = trigger;
@@ -527,7 +521,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
         </div>
       )}
       </div>
-      {area ? <SharedSetlistsArea {...area} open={null} /> : null}
+      {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
       {builder ? (
         <SetlistBuilder
           target={builder}

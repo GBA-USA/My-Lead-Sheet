@@ -2,7 +2,7 @@ import { bandSongRef, type BandSetlist, type SongContent, type WireBandSong, typ
 import type { StoredGigPack } from "./gig-pack";
 import type { ShareChoice } from "./share-rule";
 import type { HistoryStore, SyncRecord } from "./sync-history";
-import type { SongRef } from "./types";
+import type { Setlist, SongRef } from "./types";
 
 /** A band song as cached in IndexedDB: keeps whatever wire shape the reply gave. */
 export type StoredBandSong = { bandId: string; bandName: string; songId: string; song: WireSong; sharedAs: ShareChoice; updatedAt: number; aliasOf?: string };
@@ -10,6 +10,13 @@ export type StoredBandSong = { bandId: string; bandName: string; songId: string;
 export type CachedBandSong = Omit<StoredBandSong, "song"> & { song: SongContent };
 /** A band setlist as the server last gave it, with its band's name, so Setlists shows it under Shared with me with no signal. */
 export type SharedSetlist = { bandId: string; bandName: string; setlist: BandSetlist };
+
+/** A band setlist's row key in Shared with me, as the phone stores it. */
+export const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
+
+/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
+export const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
+export const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
 
 /**
  * The stores of this phone's `mls-phone` database, each with its key and value. `bandSongs` is keyed

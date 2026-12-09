@@ -7,9 +7,17 @@ import { readFileSync, writeFileSync } from "node:fs";
 const file = "src/phone-db.ts";
 const MUTATIONS = [
   // A hold adds rows but never drops the band's old ones, so a setlist the band removed stays on the phone.
-  { name: "M1 hold keeps a band's old rows", from: /(store\.delete\(bandKeys\(bandId\)\);\r?\n)(\s+for \(const setlist of setlists\) store\.put)/, to: "$2" },
+  {
+    name: "M1 hold keeps a band's old rows",
+    from: /(store\.delete\(bandKeys\(bandId\)\);\r?\n)(\s+for \(const setlist of setlists\) store\.put)/,
+    to: "$2",
+  },
   // keepBandsOnPhone drops band songs only, so a left band's shared setlists stay.
-  { name: "M2 keep forgets sharedSetlists", from: /await written\(\["bandSongs", "sharedSetlists"\], \(writing, there\) => \{/, to: 'await written(["bandSongs"], (writing, there) => {' },
+  {
+    name: "M2 keep forgets sharedSetlists",
+    from: /await written\(\["bandSongs", "sharedSetlists"\], \(writing, there\) => \{/,
+    to: 'await written(["bandSongs"], (writing, there) => {',
+  },
   // A hold never asks for version 3, so a version 2 phone never gets the store and saves nothing.
   { name: "M3 hold never upgrades", from: /setlists\.length > 0 \? PHONE_DB_VERSION : BAND_DB_VERSION,/, to: "BAND_DB_VERSION," },
 ];
@@ -19,7 +27,7 @@ const text = original.toString("utf8");
 let killed = 0;
 for (const mutation of MUTATIONS) {
   if (!mutation.from.test(text)) throw new Error(`${mutation.name}: mutation site missing in ${file}`);
-  let out = "";
+  let out;
   try {
     writeFileSync(file, text.replace(mutation.from, mutation.to));
     const run = spawnSync("npm", ["run", "check:shared-setlists"], { encoding: "utf8", shell: true, maxBuffer: 64 * 1024 * 1024 });
@@ -27,7 +35,7 @@ for (const mutation of MUTATIONS) {
   } finally {
     writeFileSync(file, original);
   }
-  const lines = out.split(/\r?\n/).filter((each) => /^(ok  |FAIL)/.test(each));
+  const lines = out.split(/\r?\n/).filter((each) => /^(ok {2}|FAIL)/.test(each));
   const s10 = lines.find((each) => / S10 /.test(each)) ?? "S10 did not run";
   const red = s10.startsWith("FAIL");
   if (red) killed += 1;

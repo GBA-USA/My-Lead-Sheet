@@ -1,5 +1,5 @@
 /**
- * Quick lyric edit: cases L1 to L21 and guards G1 to G3.
+ * Quick lyric edit: cases L1 to L22 and guards G1 to G3.
  * Drives the built app in headless Chrome (360 x 740 default, plus L19 across 360, 390, 768, 1024, 1280, 1440 px)
  * with touch emulation on, real touch events (with explicit event-clock timestamps), and a real Worker for L12, L13, L14 and L7.
  * Set LYRIC_EDIT_SHOTS to a directory path to save 360 px light and dark screenshots.
@@ -345,6 +345,39 @@ async function touchSwipe(site: Site, x: number, startY: number, deltaY: number)
     timestamp: touchClock,
   });
   await settle(180);
+}
+
+/**
+ * Stamps, in the page, the real time between a swipe's touchstart and its first touchmove. Chrome's own long-press
+ * timer runs in real time, so a gap near 700 ms means the driver stalled, not the app. Passive, so it cannot block a scroll.
+ */
+async function armSwipeGap(site: Site) {
+  await site.evaluate(`(() => {
+    window.__swipeGap = { start: 0, firstMove: 0 };
+    if (window.__swipeGapArmed) return;
+    window.__swipeGapArmed = true;
+    addEventListener("touchstart", () => { window.__swipeGap = { start: performance.now(), firstMove: 0 }; }, { capture: true, passive: true });
+    addEventListener("touchmove", () => { if (!window.__swipeGap.firstMove) window.__swipeGap.firstMove = performance.now(); }, { capture: true, passive: true });
+  })()`);
+}
+
+async function swipeGap(site: Site): Promise<string> {
+  return site.evaluate<string>(`(() => {
+    const g = window.__swipeGap;
+    if (!g || !g.start) return "page heard no touchstart";
+    if (!g.firstMove) return "page heard no touchmove";
+    return "page heard the first move " + Math.round(g.firstMove - g.start) + " ms after the start";
+  })()`);
+}
+
+/** Blocks this Node process for `ms` from its next turn, the way a loaded CI runner stalls the driver mid-gesture. */
+function stallDriver(ms: number) {
+  setImmediate(() => {
+    const until = Date.now() + ms;
+    while (Date.now() < until) {
+      // busy: nothing in this process runs, as on a starved runner
+    }
+  });
 }
 
 async function mouseDoubleClick(site: Site, x: number, y: number) {
@@ -821,10 +854,11 @@ try {
     await siteA.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
     await settle(60);
     const beforeScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+    await armSwipeGap(siteA);
     await touchSwipe(siteA, 180, 500, -30);
     const afterScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
     expect((await inputState(siteA)).count === 0, "a 30 px vertical swipe opened typing");
-    expect(afterScroll > beforeScroll, `a 30 px vertical swipe did not scroll the sheet (${beforeScroll} -> ${afterScroll})`);
+    expect(afterScroll > beforeScroll, `a 30 px vertical swipe did not scroll the sheet (${beforeScroll} -> ${afterScroll}; ${await swipeGap(siteA)})`);
 
     // Double-tap on 's' of silver opens one focused input with full line and cursor before 's'
     await siteA.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
@@ -848,6 +882,23 @@ try {
     expect(clicked.count === 1 && clicked.focused, `mouse double-click did not open focused input (${js(clicked)})`);
     expect(clicked.value === ORIG_LYRICS && clicked.start === sIndex, `mouse double-click value/cursor mismatch (${js(clicked)})`);
     await pressKey(siteA, "Escape", "Escape", 27);
+  });
+
+  // ---------------------------------------------------------------------------
+  // L22 L1's swipe still scrolls when the driver stalls mid-gesture. L1 read 0 -> 0 on CI at 4fe1724 and 6a1d09b:
+  // a starved runner held the moves past Chrome's long-press time, so the browser never started the scroll.
+  // ---------------------------------------------------------------------------
+  await test("L22 a swipe survives a driver stall", async () => {
+    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+    await siteA.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
+    await settle(60);
+    const beforeScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+    await armSwipeGap(siteA);
+    stallDriver(700);
+    await touchSwipe(siteA, 180, 500, -30);
+    const afterScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+    expect((await inputState(siteA)).count === 0, "a 30 px vertical swipe opened typing");
+    expect(afterScroll > beforeScroll, `a 30 px swipe with the driver stalled 700 ms did not scroll the sheet (${beforeScroll} -> ${afterScroll}; ${await swipeGap(siteA)})`);
   });
 
   // ---------------------------------------------------------------------------
@@ -2205,4 +2256,4 @@ if (failures > 0) {
   console.error(`check:lyric-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:lyric-edit passed: L1-L21 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);
+console.log(`check:lyric-edit passed: L1-L22 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);

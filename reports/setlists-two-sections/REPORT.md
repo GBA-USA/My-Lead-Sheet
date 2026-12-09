@@ -257,5 +257,5 @@ S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red 
 | sync and migration hold for random inputs (fix pass 2) | "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step" | ok at HEAD x3; FAIL on each of 3 phone-db.ts mutations (fix2-mutate.mjs) |
 | main script within the perf 1 cap, 5 facts callers (fix pass 2, CI) | check:song-import "perf 1. the main script stays within 15 KB gzipped of the branch point"; check:theme-river-chip "C4 the 5 facts callers are the base's lines: 5" | ok at HEAD; FAIL at a82f437 (CI run 48390538932) |
 | signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
-| check:privacy and check:setlist-builder exit 0 | tool-logs privacy2, setlist-builder | exit=0, exit=0 |
-| a revert keeps the database at version 3 | REPORT.md "Revert note"; the comment above `SINCE` in src/phone-db.ts | written |
+| check:privacy and check:setlist-builder exit 0 | tool-logs 20261209-152655-842-f2-privacy.log, 20261209-152704-873-f2-setlist-builder.log (fix pass 2, final tree) | exit=0, exit=0 |
+| a revert keeps the database at version 3 | REPORT.md "Revert note" (the brief asks for it to be said here); the comment above `SINCE` in src/phone-db.ts; S6 asserts the first saved row moves the phone to version 3 | stated in REPORT.md; S6 ok at HEAD x3 |

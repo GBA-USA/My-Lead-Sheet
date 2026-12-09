@@ -64,7 +64,8 @@ const GIG_COLUMNS_ADDED: Record<string, string> = {
  * can't compile, so the shape is written here with `bandTiming` always null until the band can share timing.
  */
 type PackSong = { songId: string; song: SongContent; bandTiming: null };
-type Pack = { gig: GigPlan; songs: PackSong[]; scrollWithLeader: boolean; secret: string | null; packRev: number; expiresAt: number | null };
+/** `songIds` is the gig's order as the pack was made, songs no longer in the band included, so a phone knows which held charts tonight still plays. */
+type Pack = { gig: GigPlan; songIds: string[]; songs: PackSong[]; scrollWithLeader: boolean; secret: string | null; packRev: number; expiresAt: number | null };
 
 export function createGigTables(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS gigs (
@@ -374,7 +375,7 @@ export const gigRoom = {
       );
     }
     const secret = playing || guest ? await gigSecret(sessionSecret, band.bandId, gigId, row.secret_rev) : null;
-    return { gig: planOf(row, band.bandId), songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
+    return { gig: planOf(row, band.bandId), songIds, songs, scrollWithLeader: meta.scroll_with_leader === 1, secret, packRev, expiresAt: guest?.expires_at ?? null };
   },
 
   /** A gig link opens the gig for its lineup and the band's admins. Anyone else hears only that it is for the lineup. */

@@ -441,7 +441,7 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
                       Plan a gig
                     </button>
                   ) : null}
-                  {band.role === "admin" || item.sharedBy === me ? (
+                  {item.sharedBy === me ? (
                     <button type="button" className="account-secondary" disabled={busy} onClick={() => setMode({ name: "edit", setlist: item })}>
                       Edit
                     </button>
@@ -462,6 +462,6 @@ export const LIBRARY_MESSAGES: Record<string, string> = {
   private_copy: "This was shared with you privately.",
   private_ancestor: "This was shared with you privately.",
   choice_required: "Pick Private or Public first.",
-  "not-yours": "Only the person who shared it, or an admin, can change it.",
+  "not-yours": "Only the person who shared it can change it.",
   "not-a-band-song": "A band setlist can only hold band songs.",
 };

@@ -8,7 +8,7 @@ import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding
 import type { Inbox } from "./chat";
 import { unread } from "./chat-model";
 import { ShowCode, shareLink, useCode } from "./codes";
-import { downloadPack, packsOnPhone, type GigPack } from "./gig-pack";
+import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gig-pack";
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
 import { useGigRefresh } from "./hooks";
@@ -153,12 +153,16 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     return next;
   };
 
-  /** The band's gigs and the packs this phone holds for them, set together so a card never pairs a gig with a pack it lacks. */
+  /**
+   * The band's gigs and the packs this phone holds for them, set together so a card never pairs a gig with a pack it lacks.
+   * A pack still held for a gig that has ended is settled, so a chart kept only for that night leaves the phone.
+   */
   const loadGigs = async () => {
     const { gigs: list, past: ended } = await api<GigList>("/api/bands/gig/list", { bandId });
     setPacks(await packsOnPhone(me, list.map((item) => item.gig.gigId)));
     setGigs(list);
     setPast(ended);
+    settleEndedPacks(me, bandId, ended.map((item) => item.gig.gigId)).catch(() => {});
   };
 
   useEffect(() => {
@@ -495,7 +499,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           onDownload={getReady}
           onBack={() => go({ name: "band" })}
           onEdit={
-            isAdmin || setlist.sharedBy === me
+            setlist.sharedBy === me
               ? () => {
                   go({ name: "band" });
                   window.location.replace(bandHref(bandId, "setlists"));

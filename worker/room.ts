@@ -366,6 +366,14 @@ export class Room extends DurableObject<Env> {
     return bandLibrary.editSetlist(this.band, userId, setlistId, base, fields, now);
   }
 
+  unshareBandSong(userId: string, songId: string, now: number) {
+    bandLibrary.unshareSong(this.band, userId, songId, now);
+  }
+
+  unshareBandSetlist(userId: string, setlistId: string, now: number) {
+    bandLibrary.unshareSetlist(this.band, userId, setlistId, now);
+  }
+
   bandSetlistHolding(userId: string, setlistId: string) {
     return bandLibrary.setlistHolding(this.band, userId, setlistId);
   }

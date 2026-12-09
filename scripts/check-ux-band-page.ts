@@ -361,7 +361,7 @@ try {
     assert.ok((await buttonsIn(`${page(trio)}.querySelector(".next-gig")`)).includes("Start gig"), "the leader gets Start gig");
   });
 
-  await check("a band setlist opens the read-only view with Show code, Live, Downloaded marks, and Edit only for admin or sharer", async () => {
+  await check("a band setlist opens the read-only view with Show code, Live, Downloaded marks, and Edit only for the sharer, not an admin", async () => {
     await openBand(lowTides.bandId, "The Low Tides");
     await section(lowTides.bandId, "Setlists");
     await tapRow(lowTides.bandId, "setlists", "Friday set");
@@ -390,7 +390,21 @@ try {
     await tapRow(trio, "setlists", "Trio set");
     await onPage(trio, "setlist");
     const admin = await buttonsIn(`${page(trio)}.querySelector(".band-setlist-view")`);
-    assert.ok(admin.includes("Edit") && admin.includes("Plan a gig"), `the admin gets Edit and Plan a gig (${js(admin)})`);
+    assert.ok(admin.includes("Edit") && admin.includes("Plan a gig"), `the admin who shared it gets Edit and Plan a gig (${js(admin)})`);
+    const trioCode = (await appCalls("/api/codes", { kind: "band", bandId: trio })).body.code as string;
+    assert.equal((await mike.call("/api/bands/join", { code: trioCode })).status, 200, "Mike joins Sam's Trio");
+    await shareInto(mike, trio, [], "Mike's trio set");
+    await openBand(trio, "Sam's Trio");
+    await section(trio, "Setlists");
+    await tapRow(trio, "setlists", "Mike's trio set");
+    await onPage(trio, "setlist");
+    const notMine = await buttonsIn(`${page(trio)}.querySelector(".band-setlist-view")`);
+    assert.ok(!notMine.includes("Edit") && notMine.includes("Plan a gig"), `the admin gets Plan a gig but no Edit on a member's setlist (${js(notMine)})`);
+    await app.click("Back", `${page(trio)}.querySelector(".band-setlist-view")`);
+    await onPage(trio);
+    await section(trio, "Setlists");
+    const rowButtons = await buttonsIn(`[...${page(trio)}.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Mike's trio set"))`);
+    assert.ok(!rowButtons.includes("Edit"), `and no Edit on its row in Setlists (${js(rowButtons)})`);
   });
 
   await check("Live on a band setlist opens the first band song with no server call", async () => {

@@ -1,0 +1,3 @@
+CHECK=check:share-revoke
+CLASS=state-machine
+WHY=removeSong (worker/room-library.ts), the one place a chart leaves the band, now pins every gig's order to the chart id its pack last carried before the rows go, so an unshare cannot move a gig's played ids or pack rev; check:share-revoke "a gig planned by a hidden duplicate's id keeps its chart and pack rev through the unshare" is red at a1441ba (pack rev 2 to 3) and ok at 97ce6a4, and "a settle with no signal, a 5xx or a signed-out session keeps the held pack" is red on each of three mutants of the settle guard (src/gig-pack.ts:146) and ok at head.

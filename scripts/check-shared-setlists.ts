@@ -27,6 +27,7 @@ const CASES = [
   "S5 a left band's rows drop with no reload",
   "S6 version 3 keeps version 2 data (band songs, gig packs, sync history)",
   "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes",
+  "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1",
 ] as const;
 
 let failed = 0;
@@ -149,6 +150,8 @@ try {
   const waitShared = async (names: string[], what: string) => {
     await app.until(`${sharedReady} && ${js(names)}.join("|") === [...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`, what, 15000);
   };
+  // Sam's Shared with me: The Low Tides' two setlists, then the friend copy Dana sent ("From Dana"), which stays in Mine too.
+  const SAM_ROWS = ["Bay Set", "Sam Set", "Dana Copy Set"];
   const store = (name: string) =>
     s.evaluate<{ version: number; keys: string[] }>(`(async () => {
       if (!(await indexedDB.databases()).some((db) => db.name === "mls-phone")) return { version: 0, keys: [] };
@@ -301,7 +304,7 @@ try {
   // ---------------------------------------------------------------------------------------------- S1
   await check("S1 Mine and Shared with me, with the sharer label", async () => {
     await goSetlists();
-    await waitShared(["Bay Set", "Sam Set"], "Bay Set and Sam Set in Shared with me");
+    await waitShared(SAM_ROWS, "Bay Set, Sam Set and Dana Copy Set in Shared with me");
     const heads = await app.texts(".setlists-part-head");
     assert.deepEqual(heads, ["Mine", "Shared with me"], "the two headings, Mine first");
     const rows = await sharedRows();
@@ -310,8 +313,9 @@ try {
       [
         { name: "Bay Set", count: "2 songs", by: "Shared by Terry Bass · The Low Tides" },
         { name: "Sam Set", count: "1 song", by: "Shared by you · The Low Tides" },
+        { name: "Dana Copy Set", count: "0 songs", by: "From Dana" },
       ],
-      "each shared row names its setlist, its song count and who shared it in which band",
+      "each shared row names its setlist, its song count and who shared it (in which band, or the friend it came from)",
     );
     const mine = await s.evaluate<{ names: string[]; from: string; sharedInMine: boolean; editInShared: number }>(`(() => {
       const part = document.querySelector(".setlists-mine");
@@ -331,7 +335,7 @@ try {
   // ---------------------------------------------------------------------------------------------- S2
   await check("S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)", async () => {
     await goSetlists();
-    await waitShared(["Bay Set", "Sam Set"], "shared rows");
+    await waitShared(SAM_ROWS, "shared rows");
     await tapAt(rowSelector("Bay Set"), "mouse");
     await app.until(openView, "the read-only Bay Set view");
     const view = await s.evaluate<{ title: string; note: string; songs: string[]; buttons: string[]; inputs: number; hash: string }>(`(() => {
@@ -359,7 +363,7 @@ try {
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Harbor Fog"`, "Live on Harbor Fog after a reload", 15000);
 
     await goSetlists();
-    await waitShared(["Bay Set", "Sam Set"], "shared rows again");
+    await waitShared(SAM_ROWS, "shared rows again");
     await tapAt(rowSelector("Bay Set"), "mouse");
     await app.until(openView, "the view again");
     await app.click("Back", `document.querySelector(".shared-setlist-open")`);
@@ -376,7 +380,7 @@ try {
           await size(width, height);
           await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
           await goSetlists();
-          await waitShared(["Bay Set", "Sam Set"], `shared rows at ${at}`);
+          await waitShared(SAM_ROWS, `shared rows at ${at}`);
           const list = await s.evaluate<{ over: number; rows: { w: number; h: number; name: string; right: number; byRight: number; color: string; bg: string }[]; head: { h: number; color: string } }>(`(() => {
             const rows = [...document.querySelectorAll(".shared-setlist-row")].map((row) => {
               const r = row.getBoundingClientRect();
@@ -416,11 +420,11 @@ try {
   // ---------------------------------------------------------------------------------------------- S3
   await check("S3 shared rows show with the server stopped, and Live still plays song 1", async () => {
     await goSetlists();
-    await waitShared(["Bay Set", "Sam Set"], "shared rows saved while online");
+    await waitShared(SAM_ROWS, "shared rows saved while online");
     await stopServer();
     try {
       await reloadAt("#/setlists");
-      await waitShared(["Bay Set", "Sam Set"], "the saved shared rows with the server stopped");
+      await waitShared(SAM_ROWS, "the saved shared rows with the server stopped");
       await app.until(`(document.querySelector(".shared-setlists-note")?.textContent ?? "").includes("No signal")`, "the no-signal note");
       const rows = await sharedRows();
       assert.equal(rows[0].by, "Shared by Terry Bass · The Low Tides", "the label is saved too");
@@ -437,12 +441,22 @@ try {
   // ---------------------------------------------------------------------------------------------- S4
   await check("S4 account B sees no row of account A (EC-05)", async () => {
     await reloadAt("#/setlists");
-    await waitShared(["Bay Set", "Sam Set"], "Sam's rows before the switch");
+    await waitShared(SAM_ROWS, "Sam's rows before the switch");
     await signOut();
     assert.deepEqual((await store("sharedSetlists")).keys, [], "signing out empties the shared setlists store");
     await app.signUp("Bea Keys");
     await size(390);
     await goSetlists();
+    // The friend copy seeded signed out belongs to this phone, not to Sam, so it shows for Bea in Mine and here. No band row of Sam's does.
+    await waitShared(["Dana Copy Set"], "only the phone's own friend copy in Bea's Shared with me");
+    assert.deepEqual((await sharedRows()).map((row) => row.by), ["From Dana"], "no Shared by row of Sam's bands");
+    // With that copy gone from the phone, Bea's Shared with me is empty.
+    await s.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+      lib.setlists = (lib.setlists || []).filter((each) => each.id !== 952);
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    await reloadAt("#/setlists");
     await app.until(`${sharedReady} && !!document.querySelector(".shared-setlists-empty")`, "Bea's empty Shared with me", 15000);
     // What a phone could still hold if a clear never ran: Sam's row, under Sam's owner mark. Bea must not see it.
     await s.evaluate(`(async () => {
@@ -452,8 +466,7 @@ try {
     })()`);
     await reloadAt("#/setlists");
     await app.until(`${sharedReady} && !!document.querySelector(".shared-setlists-empty")`, "Bea's Shared with me after the reload", 15000);
-    assert.deepEqual(await sharedRows(), [], "Bea sees no row Sam's account saved");
-    assert.ok(!(await app.text("#sheet-scroll")).includes("Bay Set"), "the words Bay Set are nowhere on Bea's screen");
+    assert.deepEqual(await sharedRows(), [], "Bea sees no row Sam's account saved");    assert.ok(!(await app.text("#sheet-scroll")).includes("Bay Set"), "the words Bay Set are nowhere on Bea's screen");
     await stopServer();
     try {
       await reloadAt("#/setlists");
@@ -491,6 +504,56 @@ try {
     } finally {
       await startServer();
     }
+  });
+
+  // ---------------------------------------------------------------------------------------------- S8
+  await check("S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1", async () => {
+    // A setlist Dana sent that Bea kept: a library setlist with Dana's copy mark, built-in songs 1 and 2.
+    const MARK = { id: "copy-shared-909", canSendOn: false, from: { name: "Dana" } };
+    await s.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+      lib.setlists = [...(lib.setlists || []).filter((each) => each.id !== 909), { id: 909, name: "Dana Set", songIds: [1, 2], copy: ${js(MARK)} }];
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    await reloadAt("#/setlists");
+    // Band rows first (Night Owls), then friends' rows.
+    await waitShared(["Owl Set", "Dana Set"], "Owl Set and Dana Set in Shared with me");
+    const dana = (await sharedRows()).find((row) => row.name === "Dana Set");
+    assert.equal(dana?.by, "From Dana", "the friend row names who sent it");
+    assert.equal(dana?.count, "2 songs", "the friend row counts its songs");
+    // It stays Bea's own copy under Mine, which the builder edits.
+    const mine = await s.evaluate<{ from: string; edit: boolean }>(`(() => {
+      const section = [...document.querySelectorAll(".setlists-mine section.setlist")].find((el) => el.getAttribute("aria-label") === "Dana Set");
+      return { from: section?.querySelector(".setlist-from")?.textContent.trim() ?? "", edit: !!section?.querySelector(".setlist-head .setlist-name-btn") };
+    })()`);
+    assert.deepEqual(mine, { from: "From Dana", edit: true }, "Mine keeps the copy, editable, with From Dana");
+
+    const friendView = `!!document.querySelector(".shared-setlist-open[data-key='friend/909'] .band-setlist-view")`;
+    await tapAt(rowSelector("Dana Set"), "touch");
+    await app.until(friendView, "the Dana Set view");
+    const view = await s.evaluate<{ buttons: { name: string; w: number; h: number; disabled: boolean }[]; inputs: number; songs: string[]; note: string }>(`(() => {
+      const root = document.querySelector(".shared-setlist-open");
+      return {
+        buttons: [...root.querySelectorAll("button, a[href]")].map((b) => ({ name: b.getAttribute("aria-label") || b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height, disabled: !!b.disabled })),
+        inputs: root.querySelectorAll("input, textarea, select, [contenteditable=true]").length,
+        songs: [...root.querySelectorAll(".band-setlist-songs .band-library-name")].map((el) => el.textContent.trim()),
+        note: root.querySelector(".account-note")?.textContent.trim() ?? "",
+      };
+    })()`);
+    assert.deepEqual(view.buttons.map((b) => b.name), ["Live", "Back"], "read-only: Live and Back, no Edit, Delete or rename");
+    assert.equal(view.inputs, 0, "read-only: nothing to type in");
+    for (const box of view.buttons) assert.ok(box.w >= 44 && box.h >= 44, `${box.name} is ${box.w}x${box.h}`);
+    assert.deepEqual(view.songs, ["Fire Away", "Neon Moon"], "its songs in order");
+    assert.equal(view.note, "2 songs · From Dana", "the view names who sent it");
+
+    await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await app.until(`!document.querySelector(".shared-setlist-open") && document.activeElement?.matches(${js(rowSelector("Dana Set"))})`, "Escape returns to the list with focus on the row");
+
+    await tapAt(rowSelector("Dana Set"), "mouse");
+    await app.until(friendView, "the Dana Set view again");
+    await app.click("Live", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Fire Away"`, "Live on Fire Away, song 1", 15000);
   });
 
   assert.deepEqual((await app.errors()).filter((e) => !/Failed to fetch|NetworkError|offline/i.test(e)), [], "no page errors");

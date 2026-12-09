@@ -27,6 +27,12 @@ GOAL HOOK: ended unmet on two points this session cannot close. (1) The CSS file
 button" row needs a Deep verify run at the new head, which needs a push. Conditions 1 to 3 held at the final head.
 OPEN: The pstack:poteto-mode skill refuses the Skill tool (disable-model-invocation), so this session followed the brief
 without it.
+DEEP FIX (CI check:lyric-edit at 4fe1724): head 4fe1724 -> 671cf4a (L22, test only, red) -> a605052 (src/quick-edit.tsx
+onTouchMove guard) -> paperwork. The cause was the app's chord-press hold timer, not Chrome's long-press. Proven: L22 red at
+671cf4a, check:lyric-edit green 3 of 3 at the fix, build exit 0. These are also green: check:chord-edit (C19 flake, rerun
+green), check:chords (rerun past teardown EPERM), check:sheet-double-tap and check:setlist-builder. EC-109 in
+`EDGE-CASES-row.md` is unpasted because the path jail blocks cooks/EDGE-CASES.md, so CoS should paste it. Nothing pushed.
+See "Deep fix" below. The poteto-mode skill loaded from the slash command in the deep-fix sessions.
 
 ## What changed
 - `src/controls.tsx`: `TransposeStrip` reuses `useHold` from `src/hooks.ts`, which is unchanged, on the readout.
@@ -232,8 +238,15 @@ before HOLD_MS, the move is not a hold. Under the slop it returns with no preven
 `cancelChordGesture(false)` and falls through to the lyric tracking, so the scroll runs. A move at or after HOLD_MS
 keeps the old path (preventDefault, moveLifted). On a real phone the timer and the event clock agree, so this guard
 fires only on a stalled page.
-- Green: `q: [lyric-green-1] exit=0`, `q: [lyric-green-2] exit=LG2`, `q: [lyric-green-3] exit=LG3`, all
-  `L1-L22 and G1-G3 ok`.
+- Green: `q: [lyric-green-1] exit=0`, plus lyric-green-2 and lyric-green-3, whose logs
+  (`20261208-200321-609-...-lyric-green-2.log`, `20261208-200505-638-...-lyric-green-3.log`) end
+  `check:lyric-edit passed: L1-L22 and G1-G3 ok`. L1 and L22 are ok in all 3 runs.
+- Build: `q: [build2] exit=0` (`npm run build` at a605052's tree).
+- Other touch checks: only check-sheet-double-tap.ts, besides chord-edit and lyric-edit, sets CDP touch timestamps.
+  Its 600 ms hold sends no move and ends at +0.65 s, so the new guard cannot fire. Its 30 px move is L1's shape, which
+  the fix only helps. `q: [sheet-double-tap] exit=0`. The checks look-ahead, leader-drawer, metronome-icon,
+  original-key-button and setlist-builder send no timestamps. So their moves carry the page's real arrival time, and
+  the guard leaves them on the old path.
 - check:chord-edit covers the same gesture code. Its hold helpers move the touch clock 0.6 s before a move, so they
   keep the lifted path. First run with the fix: `q: [chord-edit] exit=1`, C19 only (`@768px tap on the pill's
   left edge ... left the metronome at "both"`). C19 is a touchStart and touchEnd tap with no touchmove, so it never
@@ -247,6 +260,10 @@ fires only on a stalled page.
 Open, not proven: the first session saw a renderer kept busy 700 ms after touchstart scroll 0 off a chord too.
 That is a different path (the renderer, not the driver), was never reproduced on a bare page, and no CI line points
 at it. If it ever turns L1 red, the gap stamp in the FAIL line will name it.
+
+FIX-PROOF note: L22 lives in 671cf4a's check. The harness runs check:lyric-edit at 4fe1724, where that tree has no
+L22 and L1 flakes about 2 times in 47. So it can read exit 0 there and report holds=False. The red-before proof is
+L22 at 671cf4a, which has 4fe1724's product code (log above).
 
 src/quick-edit.tsx is outside this PR's owned files. The bug lives there and predates the PR, so the fix cannot
 avoid it. EC row: `EDGE-CASES-row.md`, EC-109.

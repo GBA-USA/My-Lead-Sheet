@@ -216,6 +216,7 @@
   align-items: center;
   gap: 8px;
   min-width: 0;
+  position: relative;
 }
 
 .text-size {
@@ -474,6 +475,10 @@
   min-height: 44px;
   padding: 0 12px;
   border-radius: 10px;
+}
+
+.key-menu button {
+  min-height: 48px;
 }
 
 .menu button:hover,

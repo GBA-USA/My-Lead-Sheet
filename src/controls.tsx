@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { useHold, useScrollSpeed } from "./hooks";
+import { useEscape, useHold, useScrollSpeed } from "./hooks";
 import { MetronomeSheet } from "./metronome-sheet";
 import { MODE_NAMES, MetronomeIcon, useSharedMetronome } from "./metronome-view";
 import type { Notation } from "./music";
@@ -125,26 +125,97 @@ function NotationSwitch({ value, onChange }: { value: Notation; onChange: (next:
   return <SegmentedPill className="notes-switch" label="Chord view" options={NOTATION_LABELS} value={value} onChange={onChange} />;
 }
 
-/** Key − and +, and the readout, which a tap puts back in the original key. */
+/** The one item a hold on the key readout opens. */
+export const WRITTEN_KEY_ITEM = "Return to original key";
+
+/**
+ * Key − and +, and the readout. A tap puts the song back at Settings' Transpose default (`onOriginal`). A hold, the menu
+ * key, Shift+F10 or a right-click opens one choice under it, Return to original key, which puts the song in the key it is
+ * written in (`onWritten`). Escape or a tap outside closes that choice; a tap on the readout while it is open only closes it.
+ */
 export function TransposeStrip({
   keyLabel,
   onDown,
   onUp,
   onOriginal,
+  onWritten,
 }: {
   keyLabel: string;
   onDown: () => void;
   onUp: () => void;
   onOriginal: () => void;
+  onWritten: () => void;
 }) {
+  const [menu, setMenu] = useState(false);
+  const readout = useRef<HTMLButtonElement>(null);
+  const hold = useHold<HTMLButtonElement>(() => setMenu(true));
+  const close = useCallback(() => setMenu(false), []);
+  const closeToReadout = useCallback(() => {
+    setMenu(false);
+    readout.current?.focus();
+  }, []);
   return (
     <div className="transpose">
       <StepButton label="Transpose down" onClick={onDown} />
-      <button type="button" className="key-readout" aria-label={`Key ${keyLabel}. Tap for the original key.`} onClick={onOriginal}>
+      <button
+        ref={readout}
+        type="button"
+        className="key-readout"
+        aria-label={`Key ${keyLabel}. Tap for your usual key, hold for the original key.`}
+        aria-haspopup="menu"
+        aria-expanded={menu}
+        {...hold}
+        onClick={() => (menu ? closeToReadout() : onOriginal())}
+      >
         <span className="key-kicker">KEY</span>
         <span className={keyLabel.length > 18 ? "key-name key-name-long" : "key-name"}>{keyLabel}</span>
       </button>
       <StepButton label="Transpose up" onClick={onUp} />
+      {menu ? (
+        <KeyMenu
+          readout={readout}
+          onClose={close}
+          onEscape={closeToReadout}
+          onWritten={() => {
+            closeToReadout();
+            onWritten();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** The readout's menu, under the strip's left edge. It takes focus as it opens, so the menu key and Enter choose it. */
+function KeyMenu({
+  readout,
+  onClose,
+  onEscape,
+  onWritten,
+}: {
+  readout: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+  onEscape: () => void;
+  onWritten: () => void;
+}) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const itemRef = useRef<HTMLButtonElement>(null);
+  useEscape(onEscape);
+  useEffect(() => itemRef.current?.focus(), []);
+  // A press, not a click: the chart takes its own taps and sends no click, and a press anywhere else closes the menu too.
+  useEffect(() => {
+    const onPress = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!rootRef.current?.contains(target) && !readout.current?.contains(target)) onClose();
+    };
+    document.addEventListener("pointerdown", onPress, true);
+    return () => document.removeEventListener("pointerdown", onPress, true);
+  }, [onClose, readout]);
+  return (
+    <div ref={rootRef} className="menu menu-start key-menu" role="menu" aria-label="Key">
+      <button ref={itemRef} type="button" role="menuitem" onClick={onWritten}>
+        {WRITTEN_KEY_ITEM}
+      </button>
     </div>
   );
 }
@@ -319,6 +390,7 @@ export function SongControls({
   onTransposeDown,
   onTransposeUp,
   onOriginalKey,
+  onWrittenKey,
   notation,
   onNotation,
   scrolling,
@@ -331,6 +403,7 @@ export function SongControls({
   onTransposeDown: () => void;
   onTransposeUp: () => void;
   onOriginalKey: () => void;
+  onWrittenKey: () => void;
   notation: Notation;
   onNotation: (next: Notation) => void;
   scrolling: boolean;
@@ -342,7 +415,7 @@ export function SongControls({
   return (
     <div className="controls">
       <div className="control-row">
-        <TransposeStrip keyLabel={keyLabel} onDown={onTransposeDown} onUp={onTransposeUp} onOriginal={onOriginalKey} />
+        <TransposeStrip keyLabel={keyLabel} onDown={onTransposeDown} onUp={onTransposeUp} onOriginal={onOriginalKey} onWritten={onWrittenKey} />
         <NotationSwitch value={notation} onChange={onNotation} />
       </div>
       {take ?? (

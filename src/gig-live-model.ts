@@ -315,6 +315,7 @@ export function liveGig(options: LiveGigOptions): LiveGig {
   let adopted: Line | null = null;
   let heardAt = localNow();
   let lastPoint: number | null = null;
+  let wasLeading = false;
   let shown = -Infinity;
   let joinFrom: BandMs | null = null;
   let hiddenAt: LocalMs | null = null;
@@ -390,6 +391,9 @@ export function liveGig(options: LiveGigOptions): LiveGig {
       lastPoint = last;
       heardAt = localNow();
     }
+    const leadingNow = isLeader();
+    if (wasLeading && !leadingNow) heardAt = localNow();
+    wasLeading = leadingNow;
     if (state) {
       if (state.leader === me) led = true;
       if (seenEpoch !== null && state.epoch > seenEpoch) handoffAt = state.changedAt;

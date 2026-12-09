@@ -81,7 +81,7 @@ export function YourSettings({
               <StepIcon />
             </button>
           </div>
-          <p className="settings-note">For an instrument tuned down. Every song you open starts here, and Original Key comes back here.</p>
+          <p className="settings-note">For an instrument tuned down. A song starts here when you open it and comes back here when you tap the key. Tap and hold the key to return to the song's written key.</p>
         </div>
         <p className="settings-note">Your settings stay yours when you join a gig.</p>
       </section>

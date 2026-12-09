@@ -714,6 +714,25 @@ async function fakeClock() {
     live.close();
   });
 
+  await check("3. (fake clock) a leader taken over after 15 s or 40 s of leading shows 'Mike is leading' at once, and 'isn't answering' only 10 s after it starts following", async () => {
+    for (const ledFor of [15_000, 40_000]) {
+      const room = stage("terry");
+      room.push(begin(), 0);
+      const { live } = phone("terry", room);
+      await advance(ledFor);
+      assert.equal(strip(live, "terry").key, "leading", `Terry leads for ${ledFor / 1000} s`);
+      room.leaderOn = false;
+      room.push(L.reduce(room.held, op(room.held, { kind: "takeOver" }), { by: "mike", now: truth(), lead: 150 }).state, 0);
+      await advance(1);
+      const down = strip(live, "terry");
+      assert.equal(down.words, "Mike is leading", `after ${ledFor / 1000} s of leading`);
+      assert.ok(down.askToLead, "Terry's strip has Ask to lead");
+      await advance(10_000);
+      assert.equal(strip(live, "terry").words, "Mike's phone isn't answering", "10 s with no answer from Mike after following him");
+      live.close();
+    }
+  });
+
   await check("8. nothing moves in 5 idle minutes (fake clock)", async () => {
     const room = stage("sam");
     let state = lead(begin(), { kind: "goTo", key: "s3" });

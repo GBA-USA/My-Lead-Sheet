@@ -24,7 +24,9 @@ The work ran over two sessions, s0 and s1, both Opus 5.5. s0 ran past its contex
 |---|---|
 | d4d2778 | `test:` scripts/check-shared-setlists.ts (cases S0-S7) and its one package.json line. Red at base by name (see the evidence below). |
 | 5dd054e | The feature, plus two helper fixes in the new check (case names unchanged): `goSetlists` passes through `#/songs` so the tab mounts fresh, and `signOut` waits for the Account row. |
-| (final) | Session s1: a third helper fix in the new check, plus reports/setlists-two-sections/REPORT.md, FIX-PROOF.txt and EDGE-CASES-row.md. Two green runs in a row (green4, green5) crashed in S3 with `ERR_HTTP_HEADERS_SENT` from scripts/chrome.ts:56. The check stopped the Worker while the Setlists sync still had an /api reply in flight, so `forward` rejected after its `writeHead` and the 502 fallback wrote a second head. That is the harness, not the app. chrome.ts is an existing helper, so it was not edited. Instead the check now counts the page's fetches in flight and `stopServer` waits until none have run for 500 ms, as a phone that loses signal between two calls. No assertion, case name or timeout of a case changed. |
+| (round 2, test) | `test:` case S8 and the friend row in S1 and S4 (red at 4fb85fa by name). |
+| (round 2, feature) | The friend row in Shared with me (src/library-lists.tsx) and this report's round-2 update. |
+| 4fb85fa | Session s1: a third helper fix in the new check, plus reports/setlists-two-sections/REPORT.md, FIX-PROOF.txt and EDGE-CASES-row.md. Two green runs in a row (green4, green5) crashed in S3 with `ERR_HTTP_HEADERS_SENT` from scripts/chrome.ts:56. The check stopped the Worker while the Setlists sync still had an /api reply in flight, so `forward` rejected after its `writeHead` and the 502 fallback wrote a second head. That is the harness, not the app. chrome.ts is an existing helper, so it was not edited. Instead the check now counts the page's fetches in flight and `stopServer` waits until none have run for 500 ms, as a phone that loses signal between two calls. No assertion, case name or timeout of a case changed. |
 
 Files changed against the base, all owned by the brief: package.json (one line), scripts/check-shared-setlists.ts (new),
 src/shared-setlists.ts (new), src/phone-db.ts, src/band-setlist-view.tsx, src/library-lists.tsx, src/App.tsx (one prop),
@@ -36,6 +38,7 @@ src/lists.css, src/data-kinds.ts (the `mls-phone` line only). Plus the three fil
 - Mine: this phone's setlists, as before, still opened and edited in the builder.
 - Shared with me: every setlist of every band the account is in. A row shows the name, the song count ("2 songs") and
   "Shared by Sam · The Low Tides", or "Shared by you · The Low Tides" when the account shared it. Rows sort by band, then by name.
+  Then come the friend setlists this phone kept, "From Dana" (decision 1).
   The search box filters them by setlist name, band or sharer.
 - A tap opens the band setlist read-only: the existing `BandSetlistView` with no Edit and no Plan, inside `.shared-setlist-open`.
   It keeps Live and Show code. Back or Escape returns to the list with focus on the row. Live goes to
@@ -47,12 +50,17 @@ src/lists.css, src/data-kinds.ts (the `mls-phone` line only). Plus the three fil
 
 ## Decisions (each one departs from or reads the brief)
 
-1. **Friend copies stay in Mine, not in Shared with me.** A kept friend copy (a library setlist with `copy.from`) shows in
-   Mine with a "From Dana" line (`.setlist-from`) and still opens the builder. The brief's "From Mike" row was planned as a
-   read-only shared row. But the required `check:setlist-builder` B22 and B32 (scripts/check-setlist-builder.ts:561,
-   :1648-1700) reorder and rename a friend copy through the builder from `section.setlist`. Making it read-only would turn a required
-   check red, and existing checks may not be edited. So the "From" label is there, in Mine.
+1. **A friend's setlist shows in both sections.** A kept friend setlist (a library setlist with `copy.from`) gets a
+   read-only row in Shared with me, "From Dana", with its song count. A tap opens a read-only view (`FriendSetlistOpen`)
+   with only Live and Back: no Edit, Delete, rename or text box. Live plays song 1 through the library Live route `#/live/<id>/0`.
+   The same setlist also stays in Mine, with a "From Dana" line (`.setlist-from`), where the builder still edits it.
+   It cannot leave Mine: the required `check:setlist-builder` B22 and B32 (scripts/check-setlist-builder.ts:561,
+   :1648-1700) reorder and rename a friend copy through the builder from `section.setlist`, and existing checks may not be edited.
+   The two rows are one copy, so a rename under Mine shows at once in the shared row too.
+   Session s0 first kept friend copies in Mine only. A goal review flagged that as a departure from the brief's "From Mike" row,
+   and session s1 added the shared row (case S8, plus the "Dana Copy Set" row in S1).
    A friend's setlist card that was never kept is not listed: Live for it would need a new route in src/route.ts, which this brief does not own.
+   Friend rows sort after the band rows, by friend, then by name. The search box matches them by name or friend.
 2. **Shared with me = band setlists.** The source is GET /api/bands, then POST /api/bands/library for each band. Both routes
    exist already, so there is no server change. The Bands > Setlists tab stays (its removal was rejected); band setlist data stays where it is.
 3. **Read-only.** A shared row has no Edit, Delete or rename. The open view gets no `onEdit` or `onPlan`.
@@ -89,7 +97,9 @@ VersionError fallback in `openPhoneDb`. It may drop the UI. The comment above `S
 - Empty and no-match states: S4 (empty), plus "No shared setlists match." for a search.
 - Upgrade: S6. Version 2 band songs, gig packs and sync history survive the move to 3.
 
-EC row: reports/setlists-two-sections/EDGE-CASES-row.md (EC-112, ready to paste; the path jail keeps the cook from writing cooks/EDGE-CASES.md).
+EC row: reports/setlists-two-sections/EDGE-CASES-row.md (EC-112, ready to paste). The brief's path jail allows writes only to
+this worktree, the temp folder and cooks\reports, and it says not to work around a blocked write. So the cook cannot write
+cooks/EDGE-CASES.md, and the row goes through the file jailed cooks use for this (as with acct-setlist-refs' EC-110 and EC-111).
 
 ## Checks run (exit codes from `q`, logs in runs\My-Lead-Sheet_setlists-two-sections_20261209-133031\tool-logs)
 
@@ -115,11 +125,32 @@ Browser checks ran with Edge (`CHROME` = msedge.exe). The seam checks ran with t
 | Seam: check:theme-river | exit=0 | 20261209-135750-2134-seam-theme-river.log |
 | Seam: check:ux-layout-fix | exit=0, 11 ok | 20261209-135853-2188-seam-ux-layout-fix.log |
 
+**After the friend row (s1, round 2): src/library-lists.tsx changed, so these were rerun on the final tree.**
+
+| Check | Result | Log |
+|---|---|---|
+| check:shared-setlists (S0-S8) at 4fb85fa, before the friend row | exit=1: S1 FAIL (waiting for Dana Copy Set in Shared with me), S8 FAIL (Owl Set and Dana Set); S2-S5 and S7 also FAIL, since their row lists now include the friend row | 20261209-142442-756-red-prev.log |
+| check:shared-setlists (S0-S8) at the final tree, 3 runs in a row | exit=0 x3, 9 ok each | 20261209-141721-66-s8-green3.log, 20261209-141755-528-s8-green4.log, 20261209-141823-570-s8-green5.log |
+| npm run build | exit=0 | 20261209-141114-443-build3.log |
+| check:setlist-builder (required) | exit=0 | 20261209-141849-610-r2-setlist-builder.log |
+| check:privacy (required) | exit=0 | 20261209-142106-695-r2-privacy.log |
+| check:one-copy | exit=0 | 20261209-142116-730-r2-one-copy.log |
+| check:mirror | exit=0 | 20261209-142117-761-r2-mirror.log |
+| check:screens | exit=0 | 20261209-142325-842-r2-screens.log |
+| check:list-rows | exit=0 | 20261209-142327-873-r2-list-rows.log |
+| check:search | exit=0 | 20261209-142343-910-r2-search.log |
+| check:chordpro-phone | exit=0 | 20261209-142409-951-r2-chordpro-phone.log |
+
+The check edits in round 2 make it stricter, not looser. S1 now also asserts the friend row's label "From Dana" and its song count.
+S4 seeded its friend copy signed out, so the copy belongs to the phone, not to Sam. S4 now first asserts that Bea sees only that copy
+and no "Shared by" row of Sam's. It then drops the copy and keeps its empty-state assertion. No assertion was removed.
+
 The full `npm run verify` was not run: it is the Linux CI gate, and CLAUDE.md says not to run it on the Windows laptop.
 
 ## Evidence
 
-Proofs: `npm run check:shared-setlists` (scripts/check-shared-setlists.ts), green 3 runs in a row at HEAD (green6-8 above), red by name at base 9ca9316.
+Proofs: `npm run check:shared-setlists` (scripts/check-shared-setlists.ts). At the final HEAD it is green 3 runs in a row, 9 ok each (s8-green3..5).
+S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red at 4fb85fa.
 
 | Objective | One proof | Result |
 |---|---|---|
@@ -130,6 +161,7 @@ Proofs: `npm run check:shared-setlists` (scripts/check-shared-setlists.ts), gree
 | read-only tap, Live plays song 1 | "S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)" | ok at HEAD x3; FAIL at base |
 | a left band's rows drop with no reload | "S5 a left band's rows drop with no reload" | ok at HEAD x3; FAIL at base |
 | screens 360/390/768/1024/1280, light/dark, touch/mouse, 44 px named hit boxes | "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes" | ok at HEAD x3; FAIL at base |
+| a friend's setlist, "From Mike" | "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1" ok at HEAD x3 (s8-green3..5); FAIL at 4fb85fa (before the friend row) |
 | signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
 | check:privacy and check:setlist-builder exit 0 | tool-logs privacy2, setlist-builder | exit=0, exit=0 |
 | a revert keeps the database at version 3 | REPORT.md "Revert note"; the comment above `SINCE` in src/phone-db.ts | written |

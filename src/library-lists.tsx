@@ -275,7 +275,8 @@ function BuilderNote({ target, setlists, onClose, failed }: BuilderProps & { fai
 const SHARED = {
   mine: "Mine",
   heading: "Shared with me",
-  empty: "Nothing shared with you yet. A setlist a band of yours shares shows here.",
+  empty: "Nothing shared with you yet. A setlist a band of yours shares, or one a friend sends you, shows here.",
+  friendCopy: "Your copy is under Mine, where you can change it.",
   noMatch: "No shared setlists match.",
   offline: "No signal. These are the shared setlists saved on this phone.",
 };
@@ -287,6 +288,70 @@ const sharedMatches = (row: SharedSetlist, query: string) => {
   const words = query.trim().toLowerCase();
   return !words || [row.setlist.name, row.bandName, row.setlist.sharedByName].some((text) => text.toLowerCase().includes(words));
 };
+
+/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
+const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
+const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
+
+/**
+ * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits it, and Shared with me
+ * lists it read-only, "From Dana".
+ */
+const friendSetlists = (setlists: Setlist[]) =>
+  setlists.filter((setlist) => fromName(setlist) !== "").sort((a, b) => fromName(a).localeCompare(fromName(b)) || a.name.localeCompare(b.name) || a.id - b.id);
+
+const friendMatches = (setlist: Setlist, query: string) => {
+  const words = query.trim().toLowerCase();
+  return !words || [setlist.name, fromName(setlist)].some((text) => text.toLowerCase().includes(words));
+};
+
+/** A friend's setlist opened from Shared with me: read-only, with Live. The copy under Mine is the one that changes. */
+function FriendSetlistOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
+  useEscape(onBack);
+  const count = setlist.songRefs.length;
+  return (
+    <div className="shared-setlist-open" data-key={friendKey(setlist)}>
+      <div className="band-setlist-view">
+        <div className="band-setlist-top">
+          <h3>{setlist.name}</h3>
+        </div>
+        <p className="account-note">
+          {plural(count, "song")} · From {fromName(setlist)}
+        </p>
+        <p className="account-note">{SHARED.friendCopy}</p>
+        <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
+        {count === 0 ? (
+          <p className="account-note">No songs in this setlist yet.</p>
+        ) : (
+          <ol className="band-setlist-songs">
+            {setlist.songRefs.map((ref, index) => {
+              const song = songByRef(songs, ref);
+              return (
+                <li key={`${ref}-${index}`}>
+                  {song ? (
+                    <span className="song-row-lines">
+                      <SongRowText song={song} facts titleClass="band-library-name" />
+                    </span>
+                  ) : (
+                    <span className="band-library-name">Missing from this library</span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <div className="account-row">
+          <button type="button" className="account-primary" disabled={count === 0} onClick={() => (window.location.hash = `#/live/${setlist.id}/0`)}>
+            Live
+          </button>
+          <button type="button" className="account-link" onClick={onBack}>
+            Back
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** A band setlist opened from Shared with me: read-only, its songs read from the phone, Live and Show code, and no Edit. */
 function SharedSetlistOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
@@ -331,9 +396,28 @@ function SharedSetlistOpen({ row, userId, onBack }: { row: SharedSetlist; userId
 }
 
 /** Shared with me: each band setlist this account can see, saved on the phone, labeled with who shared it. Nothing here edits. */
-function SharedSetlists({ userId, rows, ready, offline, query, onOpen }: { userId: string; rows: SharedSetlist[]; ready: boolean; offline: boolean; query: string; onOpen: (row: SharedSetlist) => void }) {
+function SharedSetlists({
+  userId,
+  rows,
+  friends,
+  ready,
+  offline,
+  query,
+  onOpen,
+  onOpenFriend,
+}: {
+  userId: string;
+  rows: SharedSetlist[];
+  friends: Setlist[];
+  ready: boolean;
+  offline: boolean;
+  query: string;
+  onOpen: (row: SharedSetlist) => void;
+  onOpenFriend: (setlist: Setlist) => void;
+}) {
   const headId = useId();
   const shown = rows.filter((row) => sharedMatches(row, query));
+  const friendsShown = friends.filter((setlist) => friendMatches(setlist, query));
   return (
     <section className="shared-setlists" aria-labelledby={headId} data-ready={ready}>
       <h2 id={headId} className="setlists-part-head">
@@ -344,9 +428,9 @@ function SharedSetlists({ userId, rows, ready, offline, query, onOpen }: { userI
           {SHARED.offline}
         </p>
       ) : null}
-      {!ready ? null : rows.length === 0 ? (
+      {!ready ? null : rows.length + friends.length === 0 ? (
         <p className="search-empty shared-setlists-empty">{SHARED.empty}</p>
-      ) : shown.length === 0 ? (
+      ) : shown.length + friendsShown.length === 0 ? (
         <p className="search-empty">{SHARED.noMatch}</p>
       ) : (
         <ul className="song-list">
@@ -364,6 +448,26 @@ function SharedSetlists({ userId, rows, ready, offline, query, onOpen }: { userI
                   onClick={() => onOpen(row)}
                 >
                   <span className="song-title">{row.setlist.name}</span>
+                  <span className="song-artist shared-setlist-count">{count}</span>
+                  <span className="song-meta shared-setlist-by">{by}</span>
+                </button>
+              </li>
+            );
+          })}
+          {friendsShown.map((setlist) => {
+            const by = `From ${fromName(setlist)}`;
+            const count = plural(setlist.songRefs.length, "song");
+            return (
+              <li key={friendKey(setlist)}>
+                <button
+                  type="button"
+                  className="song-row shared-setlist-row"
+                  data-key={friendKey(setlist)}
+                  data-name={setlist.name}
+                  aria-label={`${setlist.name}, ${count}, ${by}`}
+                  onClick={() => onOpenFriend(setlist)}
+                >
+                  <span className="song-title">{setlist.name}</span>
                   <span className="song-artist shared-setlist-count">{count}</span>
                   <span className="song-meta shared-setlist-by">{by}</span>
                 </button>
@@ -391,6 +495,8 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
   const shown = matchingSetlists(setlists, songs, query);
   // A row that leaves the phone (its band left, another account signed in) closes its view too.
   const openRow = userId && opened ? shared.rows.find((row) => sharedKey(row) === opened) : undefined;
+  const friends = userId ? friendSetlists(setlists) : [];
+  const openFriend = opened ? friends.find((setlist) => friendKey(setlist) === opened) : undefined;
 
   const closeShared = () => {
     const key = opened;
@@ -402,6 +508,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
   };
 
   if (openRow && userId) return <SharedSetlistOpen row={openRow} userId={userId} onBack={closeShared} />;
+  if (openFriend) return <FriendSetlistOpen setlist={openFriend} songs={songs} onBack={closeShared} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
     returnFocusRef.current = trigger;
@@ -492,7 +599,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
         </div>
       )}
       </div>
-      {userId ? <SharedSetlists userId={userId} rows={shared.rows} ready={shared.ready} offline={shared.offline} query={query} onOpen={(row) => setOpened(sharedKey(row))} /> : null}
+      {userId ? <SharedSetlists userId={userId} rows={shared.rows} friends={friends} ready={shared.ready} offline={shared.offline} query={query} onOpen={(row) => setOpened(sharedKey(row))} onOpenFriend={(setlist) => setOpened(friendKey(setlist))} /> : null}
       {builder ? (
         <SetlistBuilder
           target={builder}

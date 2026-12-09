@@ -199,9 +199,29 @@ function dropFromSetlists(sql: SqlStorage, songId: string, now: number) {
   }
 }
 
+/**
+ * A gig that names a leaving chart by any of its ids names it from now on by the id its pack last carried. Once the
+ * chart is gone nothing collapses its ids, so an order naming a hidden duplicate would play a different id, raise the
+ * pack rev and leave the phones holding the carried chart with nothing to keep. A gig never read since its order was
+ * stored carries none of them and keeps its order.
+ */
+function pinGigOrders(sql: SqlStorage, chartIds: string[]) {
+  const chart = new Set(chartIds);
+  const gigs = sql.exec<{ gig_id: string; song_order: string; played_ids: string }>(`SELECT gig_id, song_order, played_ids FROM gigs WHERE played_ids IS NOT NULL`).toArray();
+  for (const gig of gigs) {
+    const carried = (JSON.parse(gig.played_ids) as string[]).find((id) => chart.has(id));
+    if (!carried) continue;
+    const order = (JSON.parse(gig.song_order) as string[]).map((id) => (chart.has(id) ? carried : id));
+    const pinned = JSON.stringify(order.filter((id, at) => id !== carried || order.indexOf(id) === at));
+    if (pinned !== gig.song_order) sql.exec(`UPDATE gigs SET song_order = ? WHERE gig_id = ?`, pinned, gig.gig_id);
+  }
+}
+
 /** Takes the sharer's chart out of the band: the row and every stored row that collapses onto it, so no hidden duplicate shows in its place. */
 function removeSong(sql: SqlStorage, userId: string, songId: string, now: number) {
-  for (const id of chartSongIds(sql, songId)) {
+  const chartIds = chartSongIds(sql, songId);
+  pinGigOrders(sql, chartIds);
+  for (const id of chartIds) {
     sql.exec(`DELETE FROM band_songs WHERE song_id = ? AND shared_by = ?`, id, userId);
     dropFromSetlists(sql, id, now);
   }

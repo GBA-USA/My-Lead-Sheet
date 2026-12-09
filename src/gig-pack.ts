@@ -14,9 +14,11 @@ export type StoredGigPackSong = Omit<GigPackSong, "song"> & { song: WireSong };
  * What a lineup phone downloads before the gig and keeps in IndexedDB (PLAN.md 7.3, 10). `secret` is in a lineup
  * player's pack only and proves the phone is on the lineup when it joins by QR; anyone else who may read the pack gets
  * null. `packRev` goes up when the plan changes, so a phone knows its pack is stale. `expiresAt` is set on a guest's pack.
+ * `songIds` is the gig's order as the pack was made, songs no longer in the band included. A pack stored before it existed has none.
  */
 export type GigPack = {
   gig: GigPlan;
+  songIds?: string[];
   songs: GigPackSong[];
   scrollWithLeader: boolean;
   secret: string | null;
@@ -111,12 +113,12 @@ export function packToKeep(held: StoredGigPack | undefined, fresh: StoredGigPack
   return { ...fresh, songs: [...songs, ...fresh.songs.filter((item) => !placed.has(item.songId))] };
 }
 
-/** Downloads the pack and keeps on this phone what `packToKeep` says, under the gig's id. `order` is the gig's song order when the caller has it. */
-export async function downloadPack(userId: string, bandId: string, gigId: string, order: readonly string[] | null = null): Promise<GigPack> {
+/** Downloads the pack and keeps on this phone what `packToKeep` says, under the gig's id, by the gig's order the pack carries. */
+export async function downloadPack(userId: string, bandId: string, gigId: string): Promise<GigPack> {
   const fresh = await api<StoredGigPack>("/api/bands/gig/pack", { bandId, gigId });
   await claimPhone(userId);
   const held = await getFromPhone("gigPacks", gigId);
-  const kept = packToKeep(held, fresh, order);
+  const kept = packToKeep(held, fresh, fresh.songIds ?? null);
   if (kept !== held) await putOnPhone("gigPacks", gigId, kept);
   return packFromStored(kept);
 }
@@ -130,4 +132,20 @@ export async function packsOnPhone(userId: string, gigIds: string[]): Promise<Re
   if (!claimed) return {};
   const found = await Promise.all(gigIds.map((gigId) => getFromPhone("gigPacks", gigId).catch(() => undefined)));
   return Object.fromEntries(found.flatMap((pack) => (pack && !packEnded(pack) ? [[pack.gig.gigId, packFromStored(pack)]] : [])));
+}
+
+/**
+ * For each of these ended gigs whose pack on this phone still says the gig is on, takes the ended pack, so a chart kept
+ * only for that night leaves the phone. A pack the server now refuses this player leaves too. With no signal it waits for the next look.
+ */
+export async function settleEndedPacks(userId: string, bandId: string, gigIds: string[]): Promise<void> {
+  const held = Object.values(await packsOnPhone(userId, gigIds)).filter((pack) => pack.gig.status !== "ended");
+  await Promise.all(
+    held.map(({ gig }) =>
+      downloadPack(userId, bandId, gig.gigId).catch(async (error) => {
+        if (!(error instanceof ApiError) || error.reason === "offline" || error.status >= 500 || error.status === 401) return;
+        await dropGigPacks((stored) => stored.gig.gigId === gig.gigId);
+      }),
+    ),
+  );
 }

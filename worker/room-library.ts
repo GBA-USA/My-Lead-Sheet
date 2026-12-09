@@ -199,9 +199,12 @@ function dropFromSetlists(sql: SqlStorage, songId: string, now: number) {
   }
 }
 
+/** Takes the sharer's chart out of the band: the row and every stored row that collapses onto it, so no hidden duplicate shows in its place. */
 function removeSong(sql: SqlStorage, userId: string, songId: string, now: number) {
-  sql.exec(`DELETE FROM band_songs WHERE song_id = ? AND shared_by = ?`, songId, userId);
-  dropFromSetlists(sql, songId, now);
+  for (const id of chartSongIds(sql, songId)) {
+    sql.exec(`DELETE FROM band_songs WHERE song_id = ? AND shared_by = ?`, id, userId);
+    dropFromSetlists(sql, id, now);
+  }
 }
 
 export function bandSongsOnly(sql: SqlStorage, songIds: string[]) {
@@ -331,7 +334,8 @@ export const bandLibrary = {
     band.sql.exec(`DELETE FROM band_setlists WHERE setlist_id = ?`, setlistId);
     const used = new Set(band.sql.exec<{ song_ids: string }>(`SELECT song_ids FROM band_setlists`).toArray().flatMap((other) => JSON.parse(other.song_ids) as string[]));
     for (const songId of new Set(JSON.parse(row.song_ids) as string[])) {
-      if (!used.has(songId) && songRow(band.sql, songId)?.shared_by === userId) removeSong(band.sql, userId, songId, now);
+      const inUse = chartSongIds(band.sql, songId).some((id) => used.has(id));
+      if (!inUse && songRow(band.sql, songId)?.shared_by === userId) removeSong(band.sql, userId, songId, now);
     }
   },
 

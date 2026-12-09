@@ -1,89 +1,172 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import type { WireBandLibrary } from "./band-library-model";
-import type { BandSummary } from "./bands-model";
-import { unreachable } from "./bands-sheet";
-import { heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone, type SharedSetlist } from "./phone-db";
-import { api } from "./sign-in-methods";
-import type { Setlist } from "./types";
+import { createElement as h, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { plural } from "./band-library";
+import { songFromSent } from "./band-library-model";
+import { BandSetlistView, SetlistSongLine } from "./band-setlist-view";
+import { message } from "./bands-sheet";
+import { useEscape } from "./hooks";
+import { friendKey, fromName, sharedKey } from "./library-lists";
+import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong, type SharedSetlist } from "./phone-db";
+import { SetlistRuntimeTotal } from "./setlist-runtime-total";
+import { songByRef } from "./storage";
+import type { Setlist, Song } from "./types";
 
-/** A band setlist's row key in Shared with me, as the phone stores it. */
-export const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
-
-/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
-export const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
-export const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
-
-/**
- * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits it, and Shared with me
- * lists it read-only, "From Dana".
+/*
+ * Shared with me as the player sees it: the section of rows and the two read-only views. This module loads after the
+ * Setlists page's first paint, through `lazySheet` in src/library-lists.tsx, so the main script keeps its size (the
+ * service worker holds every built file, so it shows offline too). It is a .ts file, so it builds its elements with
+ * `createElement` (`h`); the sync, the hook and the row keys stay in src/library-lists.tsx.
  */
-export const friendSetlists = (setlists: Setlist[]) =>
-  setlists.filter((setlist) => fromName(setlist) !== "").sort((a, b) => fromName(a).localeCompare(fromName(b)) || a.name.localeCompare(b.name) || a.id - b.id);
+
+/** What Shared with me opened: a band setlist saved on the phone, or a setlist a friend sent that this phone kept. */
+export type SharedOpen = { kind: "band"; row: SharedSetlist } | { kind: "friend"; setlist: Setlist };
+
+export type SharedAreaProps = {
+  userId: string;
+  rows: SharedSetlist[];
+  friends: Setlist[];
+  songs: Song[];
+  ready: boolean;
+  offline: boolean;
+  query: string;
+  /** The setlist open read-only in place of the page, or null for the Shared with me section. */
+  open: SharedOpen | null;
+  onOpen: (key: string) => void;
+  onClose: () => void;
+};
+
+const WORDS = {
+  empty: "Nothing shared with you yet. A setlist a band of yours shares, or one a friend sends you, shows here.",
+  noMatch: "No shared setlists match.",
+  offline: "No signal. These are the shared setlists saved on this phone.",
+  friendCopy: "Your copy is under Mine, where you can change it.",
+  missing: "Missing from this library",
+};
 
 /** Who shared a band setlist, as its row says it: "Shared by you · The Band" or "Shared by Sam · The Band". */
 export const sharedByLine = (row: SharedSetlist, userId: string) => `Shared by ${row.setlist.sharedBy === userId ? "you" : row.setlist.sharedByName} · ${row.bandName}`;
 
-/** By band, then by setlist name, so a band's setlists sit together. */
-export const sharedOrder = (a: SharedSetlist, b: SharedSetlist) => a.bandName.localeCompare(b.bandName) || a.setlist.name.localeCompare(b.setlist.name) || a.setlist.setlistId.localeCompare(b.setlist.setlistId);
+/** A row matches a search by its name, its band, or who shared or sent it. */
+const matches = (texts: string[], query: string) => {
+  const words = query.trim().toLowerCase();
+  return !words || texts.some((text) => text.toLowerCase().includes(words));
+};
 
-/**
- * Saves on this phone each band setlist and band song this account can see now, so Shared with me and band Live work
- * with no signal, and drops every band the server no longer lists. Only reads the server. `alive` stops the writes once
- * the screen that asked is gone, so a sync begun for one account never writes after another signs in.
- */
-export async function saveSharedSetlists(userId: string, alive: () => boolean): Promise<void> {
-  const { bands } = await api<{ bands: BandSummary[] }>("/api/bands");
-  if (!alive()) return;
-  if (heldFor(userId)) await keepBandsOnPhone(bands.map((band) => band.bandId));
-  const libraries = await Promise.all(bands.map((band) => api<WireBandLibrary>("/api/bands/library", { bandId: band.bandId }).then((library) => ({ band, library }))));
-  for (const { band, library } of libraries) {
-    if (!alive()) return;
-    await holdBandSongs(userId, band.bandId, band.name, library.songs, library.aliases ?? {});
-    if (!alive()) return;
-    await holdSharedSetlists(userId, band.bandId, band.name, library.setlists);
-  }
+/** The section of rows, or the one setlist `open` read-only. Nothing here edits. */
+export function SharedSetlistsArea({ userId, rows, friends, songs, ready, offline, query, open, onOpen, onClose }: SharedAreaProps) {
+  if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose });
+  if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
+  return h(SharedSetlists, { userId, rows, friends, ready, offline, query, onOpen });
 }
 
-export type SharedState = { ready: boolean; rows: SharedSetlist[]; offline: boolean };
+/** Each band setlist this account can see, saved on the phone, and each friend setlist kept, labeled with who shared it. */
+function SharedSetlists({ userId, rows, friends, ready, offline, query, onOpen }: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "onOpen">) {
+  const headId = useId();
+  const shown = rows.filter((row) => matches([row.setlist.name, row.bandName, row.setlist.sharedByName], query));
+  const friendsShown = friends.filter((setlist) => matches([setlist.name, fromName(setlist)], query));
+  const items = [
+    ...shown.map((row) => ({ key: sharedKey(row), name: row.setlist.name, songs: row.setlist.songIds.length, by: sharedByLine(row, userId) })),
+    ...friendsShown.map((setlist) => ({ key: friendKey(setlist), name: setlist.name, songs: setlist.songRefs.length, by: `From ${fromName(setlist)}` })),
+  ];
+  return h(
+    "section",
+    { className: "shared-setlists", "aria-labelledby": headId, "data-ready": ready },
+    h("h2", { id: headId, className: "setlists-part-head" }, "Shared with me"),
+    offline ? h("p", { className: "shared-setlists-note", role: "status" }, WORDS.offline) : null,
+    !ready
+      ? null
+      : rows.length + friends.length === 0
+        ? h("p", { className: "search-empty shared-setlists-empty" }, WORDS.empty)
+        : items.length === 0
+          ? h("p", { className: "search-empty" }, WORDS.noMatch)
+          : h(
+              "ul",
+              { className: "song-list" },
+              items.map(({ key, name, songs, by }) => {
+                const count = plural(songs, "song");
+                return h(
+                  "li",
+                  { key },
+                  h(
+                    "button",
+                    { type: "button", className: "song-row shared-setlist-row", "data-key": key, "data-name": name, "aria-label": `${name}, ${count}, ${by}`, onClick: () => onOpen(key) },
+                    h("span", { className: "song-title" }, name),
+                    h("span", { className: "song-artist shared-setlist-count" }, count),
+                    h("span", { className: "song-meta shared-setlist-by" }, by),
+                  ),
+                );
+              }),
+            ),
+  );
+}
 
-/**
- * The band setlists Shared with me shows for `userId`. The phone is the one owner of the rows: this reads them each
- * time the phone's band data changes (a sync, a band left, a sign-out), and a sync with the server writes them there.
- * With no signal the saved rows stay and `offline` says so.
- */
-export function useSharedSetlists(userId: string | null): SharedState {
-  const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const [read, setRead] = useState<{ userId: string; rows: SharedSetlist[] } | null>(null);
-  const [offline, setOffline] = useState<string | null>(null);
+/** A friend's setlist: read-only, with Live. The copy under Mine is the one that changes. */
+function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
+  useEscape(onBack);
+  const count = setlist.songRefs.length;
+  return h(
+    "div",
+    { className: "shared-setlist-open", "data-key": friendKey(setlist) },
+    h(
+      "div",
+      { className: "band-setlist-view" },
+      h("div", { className: "band-setlist-top" }, h("h3", null, setlist.name)),
+      h("p", { className: "account-note" }, `${plural(count, "song")} · From ${fromName(setlist)}`),
+      h("p", { className: "account-note" }, WORDS.friendCopy),
+      h(SetlistRuntimeTotal, { refs: setlist.songRefs, songs }),
+      count === 0
+        ? h("p", { className: "account-note" }, "No songs in this setlist yet.")
+        : h(
+            "ol",
+            { className: "band-setlist-songs" },
+            setlist.songRefs.map((ref, index) => {
+              const song = songByRef(songs, ref);
+              return h("li", { key: `${ref}-${index}` }, h(SetlistSongLine, { song: song && { song }, missing: WORDS.missing }));
+            }),
+          ),
+      h(
+        "div",
+        { className: "account-row" },
+        h("button", { type: "button", className: "account-primary", disabled: count === 0, onClick: () => (window.location.hash = `#/live/${setlist.id}/0`) }, "Live"),
+        h("button", { type: "button", className: "account-link", onClick: onBack }, "Back"),
+      ),
+    ),
+  );
+}
+
+/** A band setlist: read-only, its songs read from the phone, Live and Show code, and no Edit. */
+function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
+  const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
+  const [held, setHeld] = useState<CachedBandSong[]>([]);
+  const [error, setError] = useState("");
+  useEscape(onBack);
 
   useEffect(() => {
-    if (!userId) return setRead(null);
-    let live = true;
-    sharedSetlistsOnPhone(userId).then(
-      (rows) => live && setRead({ userId, rows: [...rows].sort(sharedOrder) }),
-      () => live && setRead({ userId, rows: [] }),
+    if (!heldFor(userId)) return setHeld([]);
+    let current = true;
+    allOnPhone("bandSongs").then(
+      (rows) => current && setHeld(rows.filter((item) => item.bandId === row.bandId && !item.aliasOf).map((item) => ({ ...item, song: songFromSent(item.song) }))),
+      () => current && setHeld([]),
     );
     return () => {
-      live = false;
+      current = false;
     };
-  }, [userId, generation]);
+  }, [row.bandId, userId, phone]);
 
-  // On open, and again when the signal comes back. A sync replaces each band's rows, so a second one adds no duplicate.
-  useEffect(() => {
-    if (!userId) return;
-    let live = true;
-    const sync = () => {
-      setOffline(null);
-      saveSharedSetlists(userId, () => live).catch((error: unknown) => live && unreachable(error) && setOffline(userId));
-    };
-    sync();
-    window.addEventListener("online", sync);
-    return () => {
-      live = false;
-      window.removeEventListener("online", sync);
-    };
-  }, [userId]);
-
-  const mine = userId !== null && read?.userId === userId;
-  return { ready: mine, rows: mine ? read.rows : [], offline: userId !== null && offline === userId };
+  return h(
+    "div",
+    { className: "shared-setlist-open", "data-key": sharedKey(row) },
+    h(BandSetlistView, {
+      bandId: row.bandId,
+      bandName: row.bandName,
+      setlist: row.setlist,
+      songs: held,
+      packs: {},
+      gig: undefined,
+      busy: false,
+      onDownload: () => {},
+      onBack,
+      onCodeError: (caught: unknown) => setError(message(caught)),
+    }),
+    error ? h("p", { className: "account-error", role: "alert" }, error) : null,
+  );
 }

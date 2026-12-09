@@ -142,7 +142,7 @@ async function apiChecks(base: string, origin: string) {
   assert.equal((await edit(terry, 2, "Friday at Elks")).body.rev, 3, "an edit from the latest rev is saved");
   const danasSet = (await dana.call("/api/bands/library/share-setlist", { ...setlist, name: "Dana's warmup", choice: "public" })).body as BandSetlist;
   const adminEdit = await terry.call("/api/bands/library/edit-setlist", { bandId: blue, setlistId: danasSet.setlistId, base: 1, name: "Warmup", songIds: [first.songId], tags: [] });
-  assert.deepEqual([adminEdit.status, adminEdit.body.name, adminEdit.body.sharedBy], [200, "Warmup", dana.userId], "the admin can edit any member's setlist");
+  assert.deepEqual([adminEdit.status, adminEdit.body.error, (await library(dana, blue)).setlists.find((item) => item.setlistId === danasSet.setlistId)?.name], [403, "not-yours", "Dana's warmup"], "the admin is refused on a member's setlist, and it keeps its name");
 
   const songEdit = (who: Player, base: number, lyric: string) =>
     who.call("/api/bands/library/edit-song", { bandId: blue, songId: second.songId, base, song: chart("Chain Breaker", "Terry Bass", lyric) });
@@ -160,7 +160,7 @@ async function apiChecks(base: string, origin: string) {
     `a stale edit is told the song changed, even when it pastes in a chart Terry can't send on (${JSON.stringify(staleAlley.body)})`,
   );
   assert.equal(songIn(await library(terry, blue), "Chain Breaker").song.body[0].lines[0].lyrics, "Break every chain, every night", "and the band song is untouched");
-  pass("edits check the base rev, and only the sharer or an admin edits");
+  pass("edits check the base rev, and only the sharer edits, not even an admin");
 
   await terry.call("/api/bands/remove", { bandId: blue, userId: dana.userId });
   assert.deepEqual(refusal(await dana.call("/api/bands/library", { bandId: blue })), [403, "not-a-member"], "a removed member can't read the library");
@@ -311,7 +311,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await tab("Setlists");
   await app.click("Edit", row("setlists", worship.name));
   const renamed = await mike.call("/api/bands/library/edit-setlist", { bandId, setlistId: bandSet.setlistId, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] });
-  assert.equal(renamed.status, 200, "meanwhile Mike, now an admin, edits the same setlist");
+  assert.deepEqual([renamed.status, renamed.body.error, (renamed.body = await site.evaluate(`fetch("/api/bands/library/edit-setlist", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ bandId, setlistId: bandSet.setlistId, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] }))} }).then((r) => r.json())`)).name], [403, "not-yours", "Sunday Worship"], "Mike, now an admin, is refused, so Sam makes the same edit from his other phone meanwhile");
   await app.type("Setlist name", " (late)");
   await app.click("Save");
   await app.until(`/changed it first/.test(document.querySelector(".bands-sheet [role=alert], .band-page [role=alert]")?.textContent ?? "")`, "the changed-first message");

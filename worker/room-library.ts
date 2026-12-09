@@ -176,11 +176,55 @@ function shownSongIds(songIds: string[], survivorOf: Map<string, string>): strin
   return out;
 }
 
-function editable<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T {
-  const { me } = inRoom(band.sql, userId);
-  if (!row) throw refused("not-found");
-  if (me.role !== "admin" && row.shared_by !== userId) throw refused("not-yours");
+/** The caller's own band item, or null when it is gone. Only the member who shared it may change or remove it, not even an admin. */
+function owned<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T | null {
+  inRoom(band.sql, userId);
+  if (!row) return null;
+  if (row.shared_by !== userId) throw refused("not-yours");
   return row;
+}
+
+function editable<T extends Shared>(band: RoomStore, userId: string, row: T | undefined): T {
+  const mine = owned(band, userId, row);
+  if (!mine) throw refused("not-found");
+  return mine;
+}
+
+/** Takes a removed band song out of every band setlist, so a setlist only ever points at band songs. A gig keeps its own order. */
+function dropFromSetlists(sql: SqlStorage, songId: string, now: number) {
+  const holding = sql.exec<{ setlist_id: string; song_ids: string }>(`SELECT setlist_id, song_ids FROM band_setlists WHERE EXISTS (SELECT 1 FROM json_each(song_ids) WHERE value = ?)`, songId).toArray();
+  for (const row of holding) {
+    const kept = (JSON.parse(row.song_ids) as string[]).filter((id) => id !== songId);
+    sql.exec(`UPDATE band_setlists SET song_ids = ?, updated_at = ?, rev = rev + 1 WHERE setlist_id = ?`, JSON.stringify(kept), now, row.setlist_id);
+  }
+}
+
+/**
+ * A gig that names a leaving chart by any of its ids names it from now on by the id its pack last carried. Once the
+ * chart is gone nothing collapses its ids, so an order naming a hidden duplicate would play a different id, raise the
+ * pack rev and leave the phones holding the carried chart with nothing to keep. A gig never read since its order was
+ * stored carries none of them and keeps its order.
+ */
+function pinGigOrders(sql: SqlStorage, chartIds: string[]) {
+  const chart = new Set(chartIds);
+  const gigs = sql.exec<{ gig_id: string; song_order: string; played_ids: string }>(`SELECT gig_id, song_order, played_ids FROM gigs WHERE played_ids IS NOT NULL`).toArray();
+  for (const gig of gigs) {
+    const carried = (JSON.parse(gig.played_ids) as string[]).find((id) => chart.has(id));
+    if (!carried) continue;
+    const order = (JSON.parse(gig.song_order) as string[]).map((id) => (chart.has(id) ? carried : id));
+    const pinned = JSON.stringify(order.filter((id, at) => id !== carried || order.indexOf(id) === at));
+    if (pinned !== gig.song_order) sql.exec(`UPDATE gigs SET song_order = ? WHERE gig_id = ?`, pinned, gig.gig_id);
+  }
+}
+
+/** Takes the sharer's chart out of the band: the row and every stored row that collapses onto it, so no hidden duplicate shows in its place. */
+function removeSong(sql: SqlStorage, userId: string, songId: string, now: number) {
+  const chartIds = chartSongIds(sql, songId);
+  pinGigOrders(sql, chartIds);
+  for (const id of chartIds) {
+    sql.exec(`DELETE FROM band_songs WHERE song_id = ? AND shared_by = ?`, id, userId);
+    dropFromSetlists(sql, id, now);
+  }
 }
 
 export function bandSongsOnly(sql: SqlStorage, songIds: string[]) {
@@ -296,6 +340,23 @@ export const bandLibrary = {
       setlistId,
     );
     return { item: setlistOf(band.sql, setlistRow(band.sql, setlistId), userId), changed: false };
+  },
+
+  /** The sharer takes their song out of the band. One already gone answers the same, so a retry is ok. Its share rows stay for lineage. */
+  unshareSong(band: RoomStore, userId: string, songId: string, now: number) {
+    if (owned(band, userId, songRow(band.sql, songId))) removeSong(band.sql, userId, songId, now);
+  },
+
+  /** The sharer takes their setlist out of the band, with each of their own songs in it that no other band setlist uses. */
+  unshareSetlist(band: RoomStore, userId: string, setlistId: string, now: number) {
+    const row = owned(band, userId, setlistRow(band.sql, setlistId));
+    if (!row) return;
+    band.sql.exec(`DELETE FROM band_setlists WHERE setlist_id = ?`, setlistId);
+    const used = new Set(band.sql.exec<{ song_ids: string }>(`SELECT song_ids FROM band_setlists`).toArray().flatMap((other) => JSON.parse(other.song_ids) as string[]));
+    for (const songId of new Set(JSON.parse(row.song_ids) as string[])) {
+      const inUse = chartSongIds(band.sql, songId).some((id) => used.has(id));
+      if (!inUse && songRow(band.sql, songId)?.shared_by === userId) removeSong(band.sql, userId, songId, now);
+    }
   },
 
   /** What a member holds of a band setlist, so a code for it follows the same rule as passing it on. */
@@ -702,6 +763,21 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
     const base = baseIn(c.body.base);
     const fields = setlistIn(c.body);
     return saved(await fromRoom(roomOf(c, bandId).editBandSetlist(signedIn(c).user_id, setlistId, base, fields, c.now)));
+  },
+
+  /** Only the member who shared it removes it. One already gone answers ok, so a retry after a lost reply is safe. */
+  async "POST /api/bands/library/unshare-song"(c) {
+    const bandId = bandIdIn(c.body);
+    const userId = signedIn(c).user_id;
+    await fromRoom(roomOf(c, bandId).unshareBandSong(userId, idIn(c.body.songId), c.now));
+    return { body: { ok: true } };
+  },
+
+  async "POST /api/bands/library/unshare-setlist"(c) {
+    const bandId = bandIdIn(c.body);
+    const userId = signedIn(c).user_id;
+    await fromRoom(roomOf(c, bandId).unshareBandSetlist(userId, idIn(c.body.setlistId), c.now));
+    return { body: { ok: true } };
   },
 
   async "POST /api/bands/setlist-code"(c) {

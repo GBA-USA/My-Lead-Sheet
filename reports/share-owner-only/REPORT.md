@@ -9,7 +9,7 @@ NEEDS TERRY: none
 Decisions locked (planning grill): only the owner edits or deletes, admins included; shared is read-only; own key per player; a downloaded offline copy stays usable until the gig ends.
 Context budget: 200K
 
-**Status, Dec 9 2026:** done, with self-check fix pass 1. Branch `cook/share-owner-only`. Commits: a49c450 (tests, red), 392acb0 (fix), then this report. Fix pass 1: 9cb2517 (3 new cases, red), e990205 (fix), then this report's "Fix pass 1" section. Nothing pushed.
+**Status, Dec 9 2026:** done, with self-check fix pass 1. Branch `cook/share-owner-only`. Commits: a49c450 (tests, red), 392acb0 (fix), then this report. Fix pass 1: 9cb2517 (3 new cases, red), e990205 (fix), then this report's "Fix pass 1" section. Fix pass 2 (PR #206 laptop verify FAIL at a1441ba): 317be05 (2 new cases, red), 97ce6a4 (fix), then this report's "Fix pass 2" section. Nothing pushed.
 
 # share-owner-only
 
@@ -202,6 +202,42 @@ The Stop hook named `red-share-revoke` (exit=1). That's the intended red run of 
 
 Scratch worktree `%TEMP%\sor-fix1` is removed. Its node_modules junction was unlinked first, so the real node_modules was untouched.
 
+## Fix pass 2 (PR #206 laptop verify, FAIL at a1441ba)
+
+Goal: a held gig pack keeps every chart until its gig ends, even when the gig names a chart by a hidden duplicate's id. Every settle failure that is not the server's refusal also keeps the pack, and a test now proves it.
+
+### Reviewer's failing items
+
+- [x] **P2 state-machine, `removeSong` with `played` and `packToKeep`: FIXED** in 97ce6a4, proven by check:share-revoke "a gig planned by a hidden duplicate's id keeps its chart and pack rev through the unshare". The case runs the reviewer's repro on the real Worker with the real `downloadPack`. Red at a1441ba with `the unshare does not raise the pack rev (2 to 3)` (log `tool-logs/20261209-181057-938-share-revoke-before.log`, exit=1), ok at 97ce6a4 (`20261209-181317-212-share-revoke-after.log`, exit=0). Root cause: `removeSong` deletes the whole chart, so after it nothing collapses a hidden duplicate's id onto the survivor. A gig order naming B then played `[B]` instead of `[A]`, and `played` raised the pack rev. The fix sits in `removeSong`, the one place a chart leaves the band. Before the rows go, `pinGigOrders` rewrites each gig's `song_order` to name the chart by the id the gig's pack last carried (`played_ids`). The played list stays the same, so the pack rev stays put and the phone's held chart still matches the order. A gig whose `played_ids` is stale (B joined the collapse after the last read) carries B, so its order stays `[B]`, and a phone holding B keeps it too. A gig with `played_ids` still null keeps its order as it is. The gig's `rev` does not move, because the order still names the same chart. It sits in worker/room-library.ts rather than worker/room-gig.ts because room-gig already imports room-library, and the other way round would make an import cycle.
+- [x] **P2 other, `settleEndedPacks` keep branch untested: FIXED** in 317be05 (test only, since the product code was already right), proven by check:share-revoke "a settle with no signal, a 5xx or a signed-out session keeps the held pack". The case settles an ended gig's held pack with the request failing in each of four ways: no signal (the fetch throws), a 503 with no body, a 500 refusal and a 401. After each, the held pack must be unchanged. Then the signal comes back, and the settle must take the ended pack without the unshared chart. The phone stub's `api` now mirrors `src/sign-in-methods.ts`: a fetch that throws becomes `ApiError("offline")`, and a non-200 with no `error` uses reason `offline`, as the real one does. The case passes at a1441ba. Red on each mutant of src/gig-pack.ts:146: the reviewer's `if (!(error instanceof ApiError)) return;` (`20261209-181146-1989-share-revoke-mutant146.log`, "with no signal the held pack stays as it was"), `|| error.status === 401` removed (`20261209-181644-1134-share-revoke-mutant-401.log`, "with a signed-out session ..."), and `|| error.status >= 500` removed (`20261209-181726-1168-share-revoke-mutant-5xx.log`, "with a 500 refusal ..."). Each mutant was put back with `git checkout -- src/gig-pack.ts`.
+
+### Fix pass 2 checks (laptop, through q; nothing else run, per the brief)
+
+| Command | Exit | Log |
+|---|---|---|
+| `npm run check:share-revoke` at a1441ba code plus 317be05 cases | 1 (the hidden-id case only) | `20261209-181057-938-share-revoke-before.log` |
+| `npm run build` | 0 | `20261209-181259-183-build.log` |
+| `npm run check:share-revoke` with the fix, 11 of 11 ok | 0 | `20261209-181317-212-share-revoke-after.log` |
+| `npm run check:setlist-builder` (cook lesson) | 0 | `20261209-181353-528-setlist-builder.log` |
+
+Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-share-owner-only-fix_20261209-180820\tool-logs`.
+
+### Make it impossible
+
+Structure. The pin is inside `removeSong`, which unshare-song and unshare-setlist both reach, so no path deletes a chart without pinning the gigs first. check:share-revoke keeps the hidden-id gig case and the settle case, so a regression goes red. FIX-PROOF.txt: CHECK=check:share-revoke, CLASS=state-machine.
+
+### Cook lessons, fix pass 2
+
+- check:setlist-builder: exit=0 before the fix commit's paperwork (log above).
+- Weakened check: none. Two cases added. "an unshare takes the chart's hidden duplicates too" only lost its local `chorded` helper, which moved to module scope unchanged so the new case can use it. The stub's error reason for a non-200 with no body went from `error` to `offline` to match the real `api`, and no earlier case reads that reason.
+- Paperwork: EDGE-CASES row EC-113 in EDGE-CASES-row.md, FIX-PROOF.txt rewritten, evidence rows added below.
+- State machine: the new cases walk planned, collapse, unshare and ended for the pack, and four failing transports for the settle.
+- Cap-after-build: the fix was committed (97ce6a4) before this paperwork.
+
+### Where this file and CLAUDE.md disagree
+
+None found. The Nov 13 social plan is not in this repo, and this pass did not read it.
+
 ## EDGE-CASES row (ready to paste; `cooks/EDGE-CASES.md` is outside this brief's files)
 
 | EC-next | An admin could edit any member's band setlist or song, and nothing could unshare. Unsharing a song a gig plays must not empty a pack a phone already holds. | cook share-owner-only (a49c450 tests, 392acb0 fix), Dec 9 2026. | check:share-revoke (5 cases; M1-M8 red), check:band-library :145/:314, check:ux-band-page :393. | Any cook that edits `owned`/`editable` or the unshare routes in worker/room-library.ts, `packToKeep`/`downloadPack` in src/gig-pack.ts, or the band page's pack download effect. |
@@ -218,3 +254,5 @@ Scratch worktree `%TEMP%\sor-fix1` is removed. Its node_modules junction was unl
 | pack carries its order (fix pass 1) | "a pack downloaded with no order keeps a held chart of the gig's order" | ok at e990205 and ecbccef; red at 8125b8f; M3 red |
 | ended gig settles (fix pass 1) | "once the gig ends the band page drops the unshared chart from the phone" | ok at e990205 and ecbccef; red at 8125b8f; M4, M5 red |
 | a refused pack leaves after the end (fix pass 1) | "taken off the lineup, the phone's pack leaves once the gig ends" | ok at ecbccef; red with 8125b8f code; M4, M5, M6 red |
+| a gig naming a hidden duplicate keeps its chart and pack rev (fix pass 2) | "a gig planned by a hidden duplicate's id keeps its chart and pack rev through the unshare" | ok at 97ce6a4; red at a1441ba (pack rev 2 to 3) |
+| a settle that can't reach the server keeps the pack (fix pass 2) | "a settle with no signal, a 5xx or a signed-out session keeps the held pack" | ok at a1441ba and 97ce6a4; red on 3 of 3 mutants of src/gig-pack.ts:146 |

@@ -98,7 +98,11 @@ const isNote: Check = (value) => {
 export type ChordProStoredSong = { id: number; copy?: CopyMark; chordpro: string };
 type LegacyStoredSong = LibraryFile["songs"][number];
 export type StoredSong = ChordProStoredSong | LegacyStoredSong;
-type StoredSetlist = LibraryFile["setlists"][number];
+/**
+ * A setlist as stored: `songIds` holds its own songs in order. `refs` lists every entry in order and is written only
+ * when one is not an own song (a band's or a friend's copy), so a setlist of own songs is stored as before refs.
+ */
+type StoredSetlist = LibraryFile["setlists"][number] & { refs?: SongRef[] };
 
 const isCopy = shaped<CopyMark>({ id: isString, canSendOn: (value) => typeof value === "boolean", from: optional(shaped<{ name: string }>({ name: isString })) });
 
@@ -144,7 +148,67 @@ const isChordProSong = (value: unknown): value is ChordProStoredSong =>
   optional(isCopy)((value as ChordProStoredSong).copy);
 
 const isStoredSong: Check = (value) => isChordProSong(value) || isLegacySong(value);
-const isSetlist = shaped<StoredSetlist>({ id: isId, name: isString, songIds: listOf(isId), copy: optional(isCopy) });
+const isSetlist = shaped<LibraryFile["setlists"][number]>({ id: isId, name: isString, songIds: listOf(isId), copy: optional(isCopy) });
+
+/** `local/<id>` for an own song, `<room_id>/<song_id>` for a band's or a friend's copy. */
+const isRef = (value: unknown): value is SongRef =>
+  typeof value === "string" && /^[^/]+\/[^/]+$/.test(value) && (!value.startsWith(LOCAL) || localSongId(value as SongRef) !== null);
+const isRefList = (value: unknown): value is SongRef[] => listOf(isRef)(value);
+
+/** A setlist whose `refs` is no list of refs loses it, so it reads from `songIds` alone. */
+function withGoodRefs(setlist: StoredSetlist): StoredSetlist {
+  if (!("refs" in setlist) || isRefList(setlist.refs)) return setlist;
+  const { refs: _refs, ...rest } = setlist;
+  return rest;
+}
+
+/**
+ * The one reader of a stored setlist's songs. An older build deletes a song from `songIds` or moves one to a new id
+ * in place, and carries `refs` along unchanged, so `songIds` wins for own songs. The longest run of own entries of
+ * `refs` that `songIds` still holds in order stays put, and each shared entry keeps its place among them. Between two
+ * of those, the other ids of `songIds` take the own slots in order (a moved song), and slots left over were deleted.
+ */
+function setlistRefs(setlist: StoredSetlist): SongRef[] {
+  const own = setlist.songIds.map(localRef);
+  if (!isRefList(setlist.refs)) return own;
+  const refs = setlist.refs;
+  const slots = refs.flatMap((ref, at) => (localSongId(ref) === null ? [] : [at]));
+  // longest[i][j]: the longest common run of slots[i..] and own[j..].
+  const longest = Array.from({ length: slots.length + 1 }, () => new Array<number>(own.length + 1).fill(0));
+  for (let i = slots.length - 1; i >= 0; i -= 1)
+    for (let j = own.length - 1; j >= 0; j -= 1)
+      longest[i][j] = refs[slots[i]] === own[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+  const out: SongRef[] = [];
+  let at = 0;
+  let next = 0;
+  /** Copies `refs` up to `end`: shared entries as they are, own slots filled from `own` up to `stop`, then the rest up to `stop`. */
+  const fill = (end: number, stop: number) => {
+    for (; at < end; at += 1) {
+      if (localSongId(refs[at]) === null) out.push(refs[at]);
+      else if (next < stop) out.push(own[next++]);
+    }
+    while (next < stop) out.push(own[next++]);
+  };
+  for (let i = 0, j = 0; i < slots.length && j < own.length; ) {
+    if (refs[slots[i]] === own[j]) {
+      fill(slots[i], j);
+      out.push(own[next++]);
+      at += 1;
+      i += 1;
+      j += 1;
+    } else if (longest[i + 1][j] >= longest[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  fill(refs.length, own.length);
+  return out;
+}
+
+/** The one writer of a setlist's songs: `songIds` in place, and `refs` after the other fields only when an entry is not an own song. */
+function withRefs(setlist: StoredSetlist, refs: readonly SongRef[]): StoredSetlist {
+  const { refs: _old, ...rest } = setlist;
+  const songIds = refs.flatMap((ref) => localSongId(ref) ?? []);
+  return { ...rest, songIds, ...(songIds.length < refs.length ? { refs: [...refs] } : {}) };
+}
 
 const parsedByText = new Map<string, SongContent>();
 
@@ -171,8 +235,9 @@ export function songToStored(song: Omit<Song, "ref">): ChordProStoredSong {
 /** Fingerprint of each seed item as it was stored, by id. An item whose stored copy no longer matches was edited. */
 type SeedPrints = Record<string, string>;
 
-interface StoredLibrary extends Omit<LibraryFile, "songs"> {
+interface StoredLibrary extends Omit<LibraryFile, "songs" | "setlists"> {
   songs: StoredSong[];
+  setlists: StoredSetlist[];
   seedPrints: { songs: SeedPrints; setlists: SeedPrints };
   /** The highest song id this library has ever held. A deleted song's id stays taken, so nothing keyed by it (a send, a band copy) passes to a new song. */
   lastSongId: number;
@@ -210,7 +275,7 @@ function parseStored(raw: string | null): Partial<StoredLibrary> | null {
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<StoredLibrary>;
     if (!Array.isArray(record.songs) || !Array.isArray(record.setlists)) return null;
-    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
+    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodRefs), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
   } catch {
     return null;
   }
@@ -232,7 +297,7 @@ const seedCopy = () => JSON.parse(JSON.stringify(seedLibrary)) as LibraryFile;
 function storedLibrary(stored: Partial<StoredLibrary> | null): StoredLibrary {
   const seed = seedCopy();
   const songs = mergeSeed<StoredSong>(seed.songs, stored?.songs ?? [], stored?.seedPrints?.songs);
-  const setlists = mergeSeed(seed.setlists, stored?.setlists ?? [], stored?.seedPrints?.setlists);
+  const setlists = mergeSeed<StoredSetlist>(seed.setlists, stored?.setlists ?? [], stored?.seedPrints?.setlists);
   const lastSongId = Math.max(stored?.lastSongId ?? 0, ...songs.items.map((song) => song.id));
   return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId };
 }
@@ -369,14 +434,19 @@ export function takeInOldLibrary(): boolean {
       taken.add(takenTag(key, value));
       continue;
     }
-    const remappedIds = entry.item.songIds.map((id) => movedSongs.get(id) ?? id);
-    const remapped = remappedIds.some((id, i) => id !== entry.item.songIds[i]);
+    const refs = setlistRefs(entry.item);
+    const remappedRefs = refs.map((ref) => {
+      const to = movedSongs.get(localSongId(ref) ?? Number.NaN);
+      return to === undefined ? ref : localRef(to);
+    });
+    const remapped = remappedRefs.some((ref, i) => ref !== refs[i]);
+    const remappedItem = withRefs(entry.item, remappedRefs);
     if (!remapped && newOwn.get(key) === value) {
       taken.add(takenTag(key, value));
       continue;
     }
     if (!newLib.setlists.some((setlist) => setlist.id === oldId)) {
-      const nextValue = remapped ? JSON.stringify({ ...entry, item: { ...entry.item, songIds: remappedIds } }) : value;
+      const nextValue = remapped ? JSON.stringify({ ...entry, item: remappedItem }) : value;
       changes.set(key, nextValue);
       if (remapped) {
         const oldMark = leftBy[key];
@@ -389,7 +459,7 @@ export function takeInOldLibrary(): boolean {
       const newId = freeOwnId(newRaw, SETLIST_ROW, usedSetlistIds);
       usedSetlistIds.push(newId);
       const movedKey = `${SETLIST_ROW}.${newId}`;
-      const movedValue = JSON.stringify({ item: { ...entry.item, id: newId, songIds: remappedIds } });
+      const movedValue = JSON.stringify({ item: { ...remappedItem, id: newId } });
       changes.set(movedKey, movedValue);
       const oldMark = leftBy[key];
       if (Array.isArray(oldMark) && typeof oldMark[0] === "string" && oldMark[1] === valuePrint(value)) {
@@ -458,7 +528,10 @@ export function loadLibrary(): Library {
   const shown = readRaw(LIBRARY_MODE_KEY) === PER_ACCOUNT ? withoutOthers(library, next) : library;
   return {
     songs: shown.songs.map((song) => songFromStored(song)),
-    setlists: shown.setlists.map(({ songIds, ...setlist }) => ({ ...setlist, songRefs: songIds.map(localRef) })),
+    setlists: shown.setlists.map((stored) => {
+      const { songIds: _songIds, refs: _refs, ...setlist } = stored;
+      return { ...setlist, songRefs: setlistRefs(stored) };
+    }),
   };
 }
 
@@ -556,7 +629,8 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
       const entry = value === null ? null : parseEntry<StoredSong>(value, isStoredSong);
       if (value === null || entry?.item.id === id) setOwn(library.songs, library.seedPrints.songs, seed.songs, id, entry);
     } else if (key.startsWith(`${SETLIST_ROW}.`)) {
-      const entry = value === null ? null : parseEntry<StoredSetlist>(value, isSetlist);
+      const parsed = value === null ? null : parseEntry<StoredSetlist>(value, isSetlist);
+      const entry = parsed && { ...parsed, item: withGoodRefs(parsed.item) };
       if (value === null || entry?.item.id === id) setOwn(library.setlists, library.seedPrints.setlists, seed.setlists, id, entry);
     }
   }
@@ -637,19 +711,18 @@ export const isBuiltInSetlist = (id: number): boolean => SEED_SETLIST_IDS.has(id
 function localSongId(ref: SongRef): number | null {
   if (!ref.startsWith(LOCAL)) return null;
   const id = Number(ref.slice(LOCAL.length));
-  return Number.isInteger(id) ? id : null;
+  return Number.isInteger(id) && localRef(id) === ref ? id : null;
 }
 
-/** Saves a setlist's name and song refs, keeping its `copy` mark. False when missing, invalid, or the browser refused the write. */
+/** Saves a setlist's name and song refs, own songs and shared ones, keeping its `copy` mark. False when missing, invalid, or the browser refused the write. */
 export function saveOwnSetlist(id: number, name: string, refs: readonly SongRef[]): boolean {
   ensureOpened();
   const raw = readRaw(LIBRARY_KEY);
   const current = storedLibrary(parseStored(raw));
   const existing = current.setlists.find((item) => item.id === id);
   if (!existing) return false;
-  const songIds = refs.map(localSongId).filter((songId): songId is number => songId !== null);
-  if (songIds.length !== refs.length) return false;
-  const item: StoredSetlist = { id, name, songIds, ...(existing.copy !== undefined ? { copy: existing.copy } : {}) };
+  if (!refs.every(isRef)) return false;
+  const item = withRefs({ id, name, songIds: [], ...(existing.copy !== undefined ? { copy: existing.copy } : {}) }, refs);
   const seedPrint = current.seedPrints.setlists[id];
   const entry: OwnEntry<StoredSetlist> = seedPrint === undefined ? { item } : { item, print: seedPrint };
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, new Map([[`${SETLIST_ROW}.${id}`, JSON.stringify(entry)]])))) return false;
@@ -694,7 +767,8 @@ export function removeOwnSong(id: number): boolean {
   for (const [key, value] of ownLibraryItems(raw)) {
     if (!key.startsWith(`${SETLIST_ROW}.`)) continue;
     const entry = JSON.parse(value) as OwnEntry<StoredSetlist>;
-    if (entry.item.songIds.includes(id)) changes.set(key, JSON.stringify({ ...entry, item: { ...entry.item, songIds: entry.item.songIds.filter((each) => each !== id) } }));
+    const refs = setlistRefs(entry.item);
+    if (refs.includes(localRef(id))) changes.set(key, JSON.stringify({ ...entry, item: withRefs(entry.item, refs.filter((ref) => ref !== localRef(id))) }));
   }
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return false;
   const drafts = [`${SONG_DRAFT_KEY}.${id}`, `${EDIT_DRAFT_KEY}.${id}`];
@@ -724,11 +798,12 @@ export function copiedOwnItem(value: string, id: number, phone: string): string 
   return JSON.stringify({ item: { ...item, id, ...(item.title === undefined ? {} : { title: from(item.title) }), ...(item.name === undefined ? {} : { name: from(item.name) }) } });
 }
 
-/** An own setlist entry with song `from` swapped for song `to`. */
+/** An own setlist entry with song `from` swapped for song `to`, in `songIds` and `refs` alike. */
 export function setlistWithSongMoved(value: string, from: number, to: number): string {
   const entry = JSON.parse(value) as OwnEntry<StoredSetlist>;
-  if (!entry.item.songIds.includes(from)) return value;
-  return JSON.stringify({ ...entry, item: { ...entry.item, songIds: entry.item.songIds.map((id) => (id === from ? to : id)) } });
+  const refs = setlistRefs(entry.item);
+  if (!refs.includes(localRef(from))) return value;
+  return JSON.stringify({ ...entry, item: withRefs(entry.item, refs.map((ref) => (ref === localRef(from) ? localRef(to) : ref))) });
 }
 
 /** The five themes. `index.html` applies the saved one before the bundle loads, so its own list must agree with this one. */

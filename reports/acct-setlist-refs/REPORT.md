@@ -9,7 +9,7 @@ NEEDS TERRY: none
 Decisions locked (planning grill): setlists and all My Songs live in the account with a phone copy; one kind of setlist; no copying.
 Context budget: 200K
 
-**State at hand-off:** branch `cook/acct-setlist-refs`. The last code commit is `376f56a`, and only the paperwork commit for this folder sits on top. Tree clean (`git status --porcelain --untracked-files=no` prints nothing). Not pushed. Nothing is left to do for this brief.
+**State at hand-off (self-check fix pass 1):** branch `cook/acct-setlist-refs`. Fix pass 1 adds a red test commit, a fix commit and paperwork commits on top of `4a000d7`. See "Self-check fix pass 1" below. The only uncommitted file is `VERIFY.md`, the judge's verdict, which this pass did not write and does not commit. Not pushed. Nothing is left to do for this brief.
 
 # acct-setlist-refs report (Dec 9, 2026, laptop cook, Opus 5.5)
 
@@ -18,10 +18,10 @@ Context budget: 200K
 Only `src/storage.ts` changed in the app. `src/backup.ts` needed no edit. There is no new key, backup kind, table or server change.
 
 - A stored setlist keeps `songIds` (its own songs, in order). It gains an optional ordered `refs` list of every entry, with own songs as `local/<id>` and shared songs as `<room_id>/<song_id>`. `refs` is written only when at least one entry is not an own song. An own-songs-only setlist is stored byte for byte as before (`withRefs`, src/storage.ts).
-- There is one reader, `setlistRefs`. Without a good `refs` it returns `songIds.map(localRef)`, as the brief asks. With `refs`, `songIds` still wins for own songs, because an older build edits `songIds` and carries `refs` along unchanged:
-  - After an older build's song delete, own entries no longer in `songIds` are dropped, so each shared entry keeps its place.
-  - Otherwise (an older build's keep-both move or take-in remap), each own-song slot takes the next id from `songIds`.
-- A malformed `refs` is dropped when the library is read (`withGoodRefs` in `parseStored`) and when a backup row is written in (`withOwnLibraryItems`). Malformed means not a list, a non-string, no slash, two slashes, or `local/<not an integer>`. The setlist still loads from `songIds`.
+- There is one reader, `setlistRefs`. Without a good `refs` it returns `songIds.map(localRef)`, as the brief asks. With `refs`, `songIds` still wins for own songs, because an older build edits `songIds` (deletes a song, or moves one to a new id in place) and carries `refs` along unchanged. Since fix pass 1:
+  - The longest run of own entries of `refs` that `songIds` still holds in order (an LCS) stays put, and each shared entry keeps its place among them.
+  - Between two of those, the other ids of `songIds` take the own slots in order (a moved song). Slots left over were deleted songs. Ids `refs` never named still show, at the end of their gap.
+- A malformed `refs` is dropped when the library is read (`withGoodRefs` in `parseStored`) and when a backup row is written in (`withOwnLibraryItems`). Malformed means not a list, a non-string, no slash, two slashes, or `local/` followed by anything but a canonical integer (fix pass 1 added `local/`, `local/1.0`, `local/ 5` and `local/05`). The setlist still loads from `songIds`.
 - `saveOwnSetlist` now takes shared refs; before, any non-local ref made it return false. It still refuses a value that is not a ref. The `copy` mark stays (EC-26).
 - Song delete (`removeOwnSong`), song move (`setlistWithSongMoved`, which backup keep-both uses at src/backup.ts:366) and old-library take-in (`takeInOldLibrary`) now work on `refs` and write back through `withRefs`, so `songIds` and `refs` stay in step.
 - Keep-both on a setlist (`copiedOwnItem`, src/backup.ts:363) already spread the whole item, so `refs` came along with no change. The real-Worker case proves it.
@@ -38,6 +38,9 @@ This is proven by `old-build-probe.mjs`, which runs the base build's `src/storag
 | Keep-both song move 18 to 77 | `songIds` moved, `refs` stale | `[17, shared, 77, 19]` |
 | Keep-both setlist copy | the copy keeps `refs` | the copy with its shared entry |
 | **Rename or reorder in the builder** | **rebuilds from id, name, songIds and copy, so `refs` is gone** | **own songs only: the shared entries leave that setlist, and the change syncs to every phone** |
+| Two or more deletes, or two or more moves, in a row | `songIds` edited each time, `refs` stale | exactly the setlist (600-seed case) |
+| Delete then move: delete 17, move 19 to 88 in `[17, shared, 18, 19]` | `songIds` `[18, 88]` | `[shared, 18, 88]` (18 is an anchor) |
+| **Move then delete around a shared entry (judge seed 58): save `[8, shared, 7]`, move 7 to 500, delete 8** | **`songIds` `[500]`, `refs` `[8, shared, 7]`** | **`[500, shared]`, where the setlist was `[shared, 500]`. Nothing stored says whether 500 took 8's slot or 7's, so the shared entry can slide. Own songs keep `songIds` order and no shared entry is lost (600-seed case)** |
 
 The last row is a real limit. An older build can't keep a field it doesn't know when it rebuilds the item, and the brief rules out a new key or kind that would hide `refs` from it. The window is short, because an open app takes the new version through the update prompt. Today the builder offers only own songs, so no player can put a shared song in a setlist from a screen yet (UI work is out of scope). Until a UI cook adds that, the only setlists with `refs` are ones written through `saveOwnSetlist` with a shared ref.
 

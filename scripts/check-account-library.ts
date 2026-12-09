@@ -80,6 +80,7 @@ const smallSeed: LibraryFile = (() => {
   const kept = new Set(songs.map((song) => song.id));
   return { ...seed, songCount: songs.length, songs, setlists: seed.setlists.map((setlist) => ({ ...setlist, songIds: setlist.songIds.filter((id) => kept.has(id)) })) };
 })();
+let builds: Promise<{ before: Storage; now: Storage }> | null = null;
 const appCode = await bundle(`export * from "./src/backup.ts"; export * from "./src/storage.ts";`, root);
 /** A fresh module instance: what a reload of the app reads. */
 const openApp = (): Promise<App> => import(`data:text/javascript;base64,${appCode}#${Math.random()}`);
@@ -152,6 +153,35 @@ try {
     same(setlistOf(app.loadLibrary(), 42)?.songRefs, [SHARED, local(ids[1]), local(ids[2])], "the setlist");
   });
 
+  await test("an older build's delete then move keeps the shared entry's place", () => {
+    const { store, ids } = phoneWithSongs();
+    const raw = JSON.parse(store.getItem(app.LIBRARY_KEY)!);
+    // An older build deleted ids[0], then moved ids[2] to 88. ids[1] is still in songIds, so the shared entry sits before it.
+    raw.setlists.push({ id: 43, name: "Two old edits", songIds: [ids[1], 88], refs: [local(ids[0]), SHARED, local(ids[1]), local(ids[2])] });
+    store.setItem(app.LIBRARY_KEY, JSON.stringify(raw));
+    same(setlistOf(app.loadLibrary(), 43)?.songRefs, [SHARED, local(ids[1]), local(88)], "the setlist");
+  });
+
+  await test("an own song refs never named still shows", () => {
+    const { store, ids } = phoneWithSongs();
+    const raw = JSON.parse(store.getItem(app.LIBRARY_KEY)!);
+    raw.setlists.push({ id: 45, name: "Longer songIds", songIds: [ids[0], 99, ids[1], 98], refs: [local(ids[0]), SHARED, local(ids[1])] });
+    store.setItem(app.LIBRARY_KEY, JSON.stringify(raw));
+    same(setlistOf(app.loadLibrary(), 45)?.songRefs, [local(ids[0]), SHARED, local(99), local(ids[1]), local(98)], "the setlist");
+  });
+
+  await test("a non-canonical own ref is no ref", () => {
+    for (const bad of ["local/", "local/1.0", "local/ 5", "local/05"]) {
+      const { store, ids } = phoneWithSongs();
+      const raw = JSON.parse(store.getItem(app.LIBRARY_KEY)!);
+      raw.setlists.push({ id: 44, name: "Odd", songIds: [ids[0], ids[1]], refs: [bad, SHARED] });
+      store.setItem(app.LIBRARY_KEY, JSON.stringify(raw));
+      same(setlistOf(app.loadLibrary(), 44)?.songRefs, [local(ids[0]), local(ids[1])], `refs [${bad}, shared]: the setlist loads from songIds`);
+      expect(!("refs" in storedSetlist(store, 44)!), `refs [${bad}, shared] is dropped from the stored setlist`);
+      expect(!app.saveOwnSetlist(44, "Odd", [local(ids[0]), bad as SongRef]), `saveOwnSetlist refuses ${bad}`);
+    }
+  });
+
   await test("song delete keeps refs in step", () => {
     const { store, ids } = phoneWithSongs();
     const id = app.addOwnSetlist({ name: "Sunday", songIds: [] })!;
@@ -200,16 +230,7 @@ try {
   });
 
   await test("500 seeds: own-only text is the same", async () => {
-    const tree = mkdtempSync(join(tmpdir(), "mls-before-refs-"));
-    let before: Storage;
-    try {
-      execFileSync("tar", ["-x"], { cwd: tree, input: execFileSync("git", ["archive", "--format=tar", BEFORE_REFS, "src", "data"], { cwd: root, maxBuffer: 1 << 28 }) });
-      const code = await bundle(`export * from "./src/storage.ts";`, tree, smallSeed);
-      before = await import(`data:text/javascript;base64,${code}#${Math.random()}`);
-    } finally {
-      rmSync(tree, { recursive: true, force: true });
-    }
-    const now: Storage = await import(`data:text/javascript;base64,${await bundle(`export * from "./src/storage.ts";`, root, smallSeed)}#${Math.random()}`);
+    const { before, now } = await bothBuilds();
     const started = Date.now();
     const failed: string[] = [];
     for (let seedNo = 1; seedNo <= 500 && failed.length === 0; seedNo += 1) {
@@ -218,6 +239,19 @@ try {
     }
     expect(failed.length === 0, failed.join("; "));
     console.log(`     500 seeds ran in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  });
+
+  await test("600 seeds: a setlist with shared refs edited by this build and the build before refs", async () => {
+    const { before, now } = await bothBuilds();
+    const tally: Tally = { thisBuild: 0, oneOld: 0, oldRun: 0, mixedRun: 0, mixedExact: 0 };
+    const failed: string[] = [];
+    for (let seedNo = 1; seedNo <= 600 && failed.length === 0; seedNo += 1) {
+      const problem = mixedBuildRun(seedNo, before, now, tally);
+      if (problem) failed.push(`seed ${seedNo}: ${problem}`);
+    }
+    expect(failed.length === 0, failed.join("; "));
+    expect(tally.thisBuild > 1000 && tally.oneOld > 500 && tally.oldRun > 100 && tally.mixedRun > 100, `every kind of edit run is reached (${JSON.stringify(tally)})`);
+    console.log(`     steps checked: ${JSON.stringify(tally)}`);
   });
 
   await workerCases();
@@ -229,16 +263,127 @@ try {
 }
 console.log("check:account-library passed: shared refs in a stored setlist, the own-only shape unchanged, and the account carries every own song and setlist to a second phone");
 
-/** One seeded run of own-only library edits on the build before refs and on this build. Null when every step stores the same text. */
-function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | null {
+/** storage.ts of the build before refs and of this build, both on the small seed. Built once. */
+function bothBuilds() {
+  builds ??= (async () => {
+    const tree = mkdtempSync(join(tmpdir(), "mls-before-refs-"));
+    let before: Storage;
+    try {
+      execFileSync("tar", ["-x"], { cwd: tree, input: execFileSync("git", ["archive", "--format=tar", BEFORE_REFS, "src", "data"], { cwd: root, maxBuffer: 1 << 28 }) });
+      const code = await bundle(`export * from "./src/storage.ts";`, tree, smallSeed);
+      before = await import(`data:text/javascript;base64,${code}#${Math.random()}`);
+    } finally {
+      rmSync(tree, { recursive: true, force: true });
+    }
+    const now: Storage = await import(`data:text/javascript;base64,${await bundle(`export * from "./src/storage.ts";`, root, smallSeed)}#${Math.random()}`);
+    return { before, now };
+  })();
+  return builds;
+}
+
+/** Mulberry32 seeded by `seedNo`. */
+function seededRandom(seedNo: number) {
   let state = seedNo >>> 0;
-  const random = () => {
+  return () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** Steps checked, by the older-build deletes and moves since a save last wrote the setlist. */
+interface Tally {
+  /** None: the read is exactly the model. */
+  thisBuild: number;
+  /** One: exactly the model. */
+  oneOld: number;
+  /** Two or more, all deletes or all moves: exactly the model. */
+  oldRun: number;
+  /** Two or more, deletes and moves mixed: own songs in `songIds` order and every shared entry kept in order. */
+  mixedRun: number;
+  /** Of `mixedRun`, the reads that were exactly the model anyway. */
+  mixedExact: number;
+}
+
+/**
+ * One seeded run on one phone: this build saves a setlist of own songs and shared refs, then this build and the build
+ * before refs (which edits `songIds` and carries `refs` along untouched) take turns to save, delete a song or move one
+ * to a new id. After each step this build's read is checked against a model of the setlist. Null when every read holds.
+ */
+function mixedBuildRun(seedNo: number, before: Storage, now: Storage, tally: Tally): string | null {
+  const random = seededRandom(seedNo);
+  const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+  useStore(new FakeStorage());
+  now.loadLibrary();
+  const songs = now.addOwnSongs([1, 2, 3, 4, 5].map((i) => songNamed(`Mixed ${seedNo}.${i}`))) as number[];
+  const id = now.addOwnSetlist({ name: "Mixed", songIds: [] })!;
+  const shared: SongRef[] = [SHARED, FRIEND, "band-7f3a/song-92"];
+  const alive = new Set(songs);
+  const isOwn = (ref: SongRef) => ref.startsWith("local/");
+  const ownIds = (refs: readonly SongRef[]) => refs.filter(isOwn).map((ref) => Number(ref.slice(6)));
+  const someOwn = () => (alive.size ? Array.from({ length: Math.floor(random() * 4) }, () => local(pick([...alive]))) : []);
+  const someRefs = () => Array.from({ length: 1 + Math.floor(random() * 6) }, () => (random() < 0.4 || !alive.size ? pick(shared) : local(pick([...alive]))));
+  let model = someRefs();
+  if (!now.saveOwnSetlist(id, "Mixed", model)) return "the first save is refused";
+  const log = [`save ${JSON.stringify(model)}`];
+  let olderEdits: ("delete" | "move")[] = [];
+  let fresh = 500;
+  for (let step = 0; step < 16; step += 1) {
+    const kind = Math.floor(random() * 6);
+    const build = kind % 2 === 0 ? now : before;
+    const name = build === now ? "this build" : "build before refs";
+    const own = ownIds(model);
+    if (kind <= 1) {
+      // The build before refs saves own songs only and writes no `refs`.
+      model = build === now ? someRefs() : someOwn();
+      if (!build.saveOwnSetlist(id, "Mixed", model)) return `${log.join(" | ")} | ${name} save is refused`;
+      olderEdits = [];
+      log.push(`${name} save ${JSON.stringify(model)}`);
+    } else if (kind <= 3) {
+      const can = own.filter((songId) => alive.has(songId));
+      if (can.length === 0) continue;
+      const gone = pick(can);
+      alive.delete(gone);
+      if (!build.removeOwnSong(gone)) return `${log.join(" | ")} | ${name} delete ${gone} is refused`;
+      model = model.filter((ref) => ref !== local(gone));
+      olderEdits = build === now ? [] : [...olderEdits, "delete"];
+      log.push(`${name} delete ${gone}`);
+    } else {
+      if (own.length === 0) continue;
+      const from = pick(own);
+      const to = fresh++;
+      const raw = build.readRaw(build.LIBRARY_KEY);
+      const key = `${build.SETLIST_ROW}.${id}`;
+      build.writeRaw(build.LIBRARY_KEY, build.withOwnLibraryItems(raw, new Map([[key, build.setlistWithSongMoved(build.ownLibraryItems(raw).get(key)!, from, to)]])));
+      // `to` names no stored song, so only `from` leaves the songs a later step may pick.
+      alive.delete(from);
+      model = model.map((ref) => (ref === local(from) ? local(to) : ref));
+      olderEdits = build === now ? [] : [...olderEdits, "move"];
+      log.push(`${name} move ${from}->${to}`);
+    }
+    const read = now.loadLibrary().setlists.find((setlist) => setlist.id === id)?.songRefs ?? [];
+    const exact = JSON.stringify(read) === JSON.stringify(model);
+    const where = `${log.join(" | ")}: read ${JSON.stringify(read)}, model ${JSON.stringify(model)}`;
+    if (olderEdits.length >= 2 && new Set(olderEdits).size === 2) {
+      // Deletes and moves mixed: when a moved id has more than one old slot to take, nothing says which.
+      tally.mixedRun += 1;
+      if (exact) tally.mixedExact += 1;
+      if (JSON.stringify(ownIds(read)) !== JSON.stringify(ownIds(model))) return `own songs out of order: ${where}`;
+      if (JSON.stringify(read.filter((ref) => !isOwn(ref))) !== JSON.stringify(model.filter((ref) => !isOwn(ref)))) return `a shared entry is lost: ${where}`;
+      model = read;
+    } else {
+      tally[olderEdits.length === 0 ? "thisBuild" : olderEdits.length === 1 ? "oneOld" : "oldRun"] += 1;
+      if (!exact) return where;
+    }
+  }
+  return null;
+}
+
+/** One seeded run of own-only library edits on the build before refs and on this build. Null when every step stores the same text. */
+function ownOnlyRun(seedNo: number, before: Storage, now: Storage): string | null {
+  const random = seededRandom(seedNo);
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
   const some = <T>(items: readonly T[]): T[] => items.filter(() => random() < 0.5).sort(() => random() - 0.5);
   const stores = [new FakeStorage(), new FakeStorage()] as const;

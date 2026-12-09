@@ -163,19 +163,44 @@ function withGoodRefs(setlist: StoredSetlist): StoredSetlist {
 }
 
 /**
- * The one reader of a stored setlist's songs. An older build edits `songIds` and carries `refs` along unchanged, so
- * `songIds` wins for own songs. After its song delete, the own entries of `refs` still in `songIds` are `songIds`, and
- * each shared entry keeps its place. Otherwise (a moved song) each own-song entry takes the next id from `songIds`.
+ * The one reader of a stored setlist's songs. An older build deletes a song from `songIds` or moves one to a new id
+ * in place, and carries `refs` along unchanged, so `songIds` wins for own songs. The longest run of own entries of
+ * `refs` that `songIds` still holds in order stays put, and each shared entry keeps its place among them. Between two
+ * of those, the other ids of `songIds` take the own slots in order (a moved song), and slots left over were deleted.
  */
 function setlistRefs(setlist: StoredSetlist): SongRef[] {
   const own = setlist.songIds.map(localRef);
   if (!isRefList(setlist.refs)) return own;
-  const kept = setlist.refs.filter((ref) => localSongId(ref) === null || own.includes(ref));
-  const keptOwn = kept.filter((ref) => localSongId(ref) !== null);
-  if (keptOwn.length === own.length && keptOwn.every((ref, i) => ref === own[i])) return kept;
+  const refs = setlist.refs;
+  const slots = refs.flatMap((ref, at) => (localSongId(ref) === null ? [] : [at]));
+  // longest[i][j]: the longest common run of slots[i..] and own[j..].
+  const longest = Array.from({ length: slots.length + 1 }, () => new Array<number>(own.length + 1).fill(0));
+  for (let i = slots.length - 1; i >= 0; i -= 1)
+    for (let j = own.length - 1; j >= 0; j -= 1)
+      longest[i][j] = refs[slots[i]] === own[j] ? longest[i + 1][j + 1] + 1 : Math.max(longest[i + 1][j], longest[i][j + 1]);
+  const out: SongRef[] = [];
+  let at = 0;
   let next = 0;
-  const refs = setlist.refs.flatMap((ref) => (localSongId(ref) === null ? [ref] : next < own.length ? [own[next++]] : []));
-  return [...refs, ...own.slice(next)];
+  /** Copies `refs` up to `end`: shared entries as they are, own slots filled from `own` up to `stop`, then the rest up to `stop`. */
+  const fill = (end: number, stop: number) => {
+    for (; at < end; at += 1) {
+      if (localSongId(refs[at]) === null) out.push(refs[at]);
+      else if (next < stop) out.push(own[next++]);
+    }
+    while (next < stop) out.push(own[next++]);
+  };
+  for (let i = 0, j = 0; i < slots.length && j < own.length; ) {
+    if (refs[slots[i]] === own[j]) {
+      fill(slots[i], j);
+      out.push(own[next++]);
+      at += 1;
+      i += 1;
+      j += 1;
+    } else if (longest[i + 1][j] >= longest[i][j + 1]) i += 1;
+    else j += 1;
+  }
+  fill(refs.length, own.length);
+  return out;
 }
 
 /** The one writer of a setlist's songs: `songIds` in place, and `refs` after the other fields only when an entry is not an own song. */
@@ -686,7 +711,7 @@ export const isBuiltInSetlist = (id: number): boolean => SEED_SETLIST_IDS.has(id
 function localSongId(ref: SongRef): number | null {
   if (!ref.startsWith(LOCAL)) return null;
   const id = Number(ref.slice(LOCAL.length));
-  return Number.isInteger(id) ? id : null;
+  return Number.isInteger(id) && localRef(id) === ref ? id : null;
 }
 
 /** Saves a setlist's name and song refs, own songs and shared ones, keeping its `copy` mark. False when missing, invalid, or the browser refused the write. */

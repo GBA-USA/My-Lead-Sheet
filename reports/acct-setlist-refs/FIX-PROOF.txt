@@ -1,0 +1,3 @@
+CHECK=check:account-library
+CLASS=other
+WHY=Found by the cook's own old-build probe before any review, after ed239ee. An older build's song delete rewrites songIds and carries refs along unchanged. setlistRefs at ed239ee filled each own-song slot of the stale refs from songIds in order, so deleting the first own song slid the shared entry one place: [18, shared, 19] instead of [shared, 18, 19]. 376f56a first drops own entries no longer in songIds and uses that list when it equals songIds, falling back to the slot fill only for a moved song. The new case "an older build's song delete keeps the shared entry's place" (a335c0d) fails at ed239ee with exactly that got/want and passes at 376f56a. Mutation M10 (remove the new branch) turns it red again.

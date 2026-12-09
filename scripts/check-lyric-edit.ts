@@ -348,8 +348,8 @@ async function touchSwipe(site: Site, x: number, startY: number, deltaY: number)
 }
 
 /**
- * Stamps, in the page, the real time between a swipe's touchstart and its first touchmove. Chrome's own long-press
- * timer runs in real time, so a gap near 700 ms means the driver stalled, not the app. Passive, so it cannot block a scroll.
+ * Stamps, in the page, the real time between a swipe's touchstart and its first touchmove. The app's chord hold
+ * timer runs in real time, so a gap past 500 ms means the page heard the moves late. Passive, so it cannot block a scroll.
  */
 async function armSwipeGap(site: Site) {
   await site.evaluate(`(() => {
@@ -886,7 +886,8 @@ try {
 
   // ---------------------------------------------------------------------------
   // L22 L1's swipe still scrolls when the driver stalls mid-gesture. L1 read 0 -> 0 on CI at 4fe1724 and 6a1d09b:
-  // a starved runner held the moves past Chrome's long-press time, so the browser never started the scroll.
+  // (180,500) is in reach of a chord, so the touch starts a chord press. A starved runner held the moves past the
+  // app's real-time hold timer (HOLD_MS), the press lifted, and onTouchMove ate moves the finger made within 100 ms.
   // ---------------------------------------------------------------------------
   await test("L22 a swipe survives a driver stall", async () => {
     await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);

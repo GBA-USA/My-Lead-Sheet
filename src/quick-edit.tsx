@@ -567,17 +567,22 @@ export function useQuickEdit(
       if (g && g.source === "touch") {
         const touch = [...event.changedTouches].find((t) => t.identifier === g.id);
         if (!touch) return;
-        if (g.phase !== "pressed") {
-          event.preventDefault();
-          moveLifted(touch.clientX, touch.clientY);
-          return;
-        }
         const dist = Math.hypot(touch.clientX - g.startX, touch.clientY - g.startY);
-        if (dist >= MOVE_SLOP_PX) {
+        const held = event.timeStamp - g.startTime >= HOLD_MS;
+        if (g.phase !== "pressed") {
+          if (held) {
+            event.preventDefault();
+            moveLifted(touch.clientX, touch.clientY);
+            return;
+          }
+          // A page stall can fire the hold timer before a move the finger made sooner. That move is not a hold, as in onTouchEnd.
+          if (dist < MOVE_SLOP_PX) return;
+          cancelChordGesture(false);
+        } else if (dist >= MOVE_SLOP_PX) {
           // A scroll or swipe: no chord press; the lyric tracking below sees the move too.
           window.clearTimeout(g.timer);
           gestureRef.current = null;
-        } else if (event.timeStamp - g.startTime >= HOLD_MS) {
+        } else if (held) {
           if (promotePress()) event.preventDefault();
           return;
         }

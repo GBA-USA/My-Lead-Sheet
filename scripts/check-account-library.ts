@@ -143,6 +143,15 @@ try {
     same(setlistOf(app.loadLibrary(), 41)?.songRefs, [local(77), SHARED, local(ids[2])], "the setlist");
   });
 
+  await test("an older build's song delete keeps the shared entry's place", () => {
+    const { store, ids } = phoneWithSongs();
+    const raw = JSON.parse(store.getItem(app.LIBRARY_KEY)!);
+    // An older build deleted song ids[0] from songIds (twice in the list) and carried refs along untouched.
+    raw.setlists.push({ id: 42, name: "Deleted first", songIds: [ids[1], ids[2]], refs: [local(ids[0]), SHARED, local(ids[1]), local(ids[0]), local(ids[2])] });
+    store.setItem(app.LIBRARY_KEY, JSON.stringify(raw));
+    same(setlistOf(app.loadLibrary(), 42)?.songRefs, [SHARED, local(ids[1]), local(ids[2])], "the setlist");
+  });
+
   await test("song delete keeps refs in step", () => {
     const { store, ids } = phoneWithSongs();
     const id = app.addOwnSetlist({ name: "Sunday", songIds: [] })!;

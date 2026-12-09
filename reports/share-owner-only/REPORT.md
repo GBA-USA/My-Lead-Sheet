@@ -167,6 +167,41 @@ Files touched: `scripts/check-share-revoke.ts` (9cb2517), `worker/room-library.t
 
 Proof runs for this round come after this paperwork commit (runner rule), in "Fix pass 1 proof" below.
 
+### Fix pass 1 proof
+
+A fourth case came out of the mutation pass. `settleEndedPacks` also drops a pack the server refuses, and no case reached that branch. It's reachable: an admin takes Mike off the lineup while his phone holds the pack, then ends the gig. The server answers 403 `not-on-lineup`, so without the drop the unshared chart stays for good. Test commit ecbccef adds "taken off the lineup, the phone's pack leaves once the gig ends". It also asserts the server's 403 and that the phone still holds the chart before the band page looks again. The IndexedDB helpers moved up so both browser cases share them. Prettier re-wrapped only this round's 9cb2517 lines (`git diff -U0` shows no older line), and ESLint on the file exits 0.
+
+With the ecbccef check, `src` and `worker` taken from 8125b8f: exit=1, 4 failed, exactly the 4 fix-pass cases (`red-prefix-ecbccef`).
+
+Mutations (`%TEMP%\sor-fix1-mutate.mjs`, scratch worktree `%TEMP%\sor-fix1`; each restored by `git checkout`, tree clean after each):
+
+| Mutation | Result |
+|---|---|
+| M1 `removeSong` deletes one `song_id` | RED: "an unshare takes the chart's hidden duplicates too: Night Bus is gone, with no hidden duplicate in its place" |
+| M2 setlist unshare judges "used elsewhere" by the one id | RED: same case, "Late Shift stays as it was, since Late set plays it by its hidden id" |
+| M3 `downloadPack` ignores the pack's order | RED: "a pack downloaded with no order keeps a held chart of the gig's order: Count Off stays on Mike's phone until the gig ends" |
+| M4 the band page never settles ended gigs | RED: "once the gig ends the band page drops..." and "taken off the lineup..." |
+| M5 `settleEndedPacks` settles nothing | RED: the same two cases |
+| M6 a refused pack stays on the phone | RED: only "taken off the lineup, the phone's pack leaves once the gig ends" |
+
+M1-M5 ran at e85af5b (`mutate-fix1`), and M4-M6 again at ecbccef (`mutate-fix1-m456`).
+
+check:share-revoke: 3 green runs at e990205/e85af5b (`green1`..`green3`, 8 ok), then at ecbccef `newcase-share-revoke` plus two batch runs, 9 ok each (below).
+
+Briefed checks at ecbccef, through q, one at a time (no other check running), every one exit=0 on its first run (logs `brief-*`, 17:16-17:30):
+- `npm run build`
+- `check:share-revoke` twice (9 ok each)
+- `check:band-library`, `check:ux-band-page`, `check:gig-plan`, `check:sql-audit`
+- Lesson checks `check:mirror` and `check:setlist-builder`
+- `check:guest`, since the pack shape gained `songIds`
+- `check:ux-gig-view` and `check:gig-check-in`, since they plan and end gigs with packs held
+
+No rerun was needed, so nothing here is called a flake. The full `npm run verify` wasn't run (runner rule; CI Deep verify on Linux is the gate).
+
+The Stop hook named `red-share-revoke` (exit=1). That's the intended red run of 9cb2517's cases against 8125b8f's code, before the fix. It isn't an open failure: every check:share-revoke run after e990205 is exit=0.
+
+Scratch worktree `%TEMP%\sor-fix1` is removed. Its node_modules junction was unlinked first, so the real node_modules was untouched.
+
 ## EDGE-CASES row (ready to paste; `cooks/EDGE-CASES.md` is outside this brief's files)
 
 | EC-next | An admin could edit any member's band setlist or song, and nothing could unshare. Unsharing a song a gig plays must not empty a pack a phone already holds. | cook share-owner-only (a49c450 tests, 392acb0 fix), Dec 9 2026. | check:share-revoke (5 cases; M1-M8 red), check:band-library :145/:314, check:ux-band-page :393. | Any cook that edits `owned`/`editable` or the unshare routes in worker/room-library.ts, `packToKeep`/`downloadPack` in src/gig-pack.ts, or the band page's pack download effect. |
@@ -179,6 +214,7 @@ Proof runs for this round come after this paperwork commit (runner rule), in "Fi
 | revoke works | "unshared setlist is gone for the band" | ok, 3 of 3 runs; red at a49c450; M3, M4 red |
 | pack kept | "500 seeds: held chart stays until the gig ends" | ok, 3 of 3 runs (600 seeded pairs plus a real pack after an unshare and after the end); red at a49c450; M5, M6, M8 red with the seed printed |
 | own key | "member key changes no other copy" | ok, 3 of 3 runs (a guard: also ok at a49c450) |
-| unshare takes the whole chart (fix pass 1) | "an unshare takes the chart's hidden duplicates too" | ok at e990205; red at 8125b8f; mutation results in "Fix pass 1 proof" |
-| pack carries its order (fix pass 1) | "a pack downloaded with no order keeps a held chart of the gig's order" | ok at e990205; red at 8125b8f; mutation results in "Fix pass 1 proof" |
-| ended gig settles (fix pass 1) | "once the gig ends the band page drops the unshared chart from the phone" | ok at e990205; red at 8125b8f; mutation results in "Fix pass 1 proof" |
+| unshare takes the whole chart (fix pass 1) | "an unshare takes the chart's hidden duplicates too" | ok at e990205 and ecbccef; red at 8125b8f; M1, M2 red |
+| pack carries its order (fix pass 1) | "a pack downloaded with no order keeps a held chart of the gig's order" | ok at e990205 and ecbccef; red at 8125b8f; M3 red |
+| ended gig settles (fix pass 1) | "once the gig ends the band page drops the unshared chart from the phone" | ok at e990205 and ecbccef; red at 8125b8f; M4, M5 red |
+| a refused pack leaves after the end (fix pass 1) | "taken off the lineup, the phone's pack leaves once the gig ends" | ok at ecbccef; red with 8125b8f code; M4, M5, M6 red |

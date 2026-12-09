@@ -28,8 +28,9 @@ button" row needs a Deep verify run at the new head, which needs a push. Conditi
 OPEN: The pstack:poteto-mode skill refuses the Skill tool (disable-model-invocation), so this session followed the brief
 without it.
 DEEP FIX (CI check:lyric-edit at 4fe1724): head 4fe1724 -> 671cf4a (L22, test only, red) -> a605052 (src/quick-edit.tsx
-onTouchMove guard) -> paperwork. The cause was the app's chord-press hold timer, not Chrome's long-press. Proven: L22 red at
-671cf4a, check:lyric-edit green 3 of 3 at the fix, build exit 0. These are also green: check:chord-edit (C19 flake, rerun
+onTouchMove guard) -> dbbc509 (L23, test only) -> paperwork. The cause was the app's chord-press hold timer, not Chrome's
+long-press. Proven: L22 red at 671cf4a, and L22 and L23 red at 4fe1724's quick-edit.tsx. L23 is also red with the
+guard's cancel deleted. check:lyric-edit is green 4 of 4 at the fix (lyric-final at dbbc509), and the build exits 0. These are also green: check:chord-edit (C19 flake, rerun
 green), check:chords (rerun past teardown EPERM), check:sheet-double-tap and check:setlist-builder. EC-109 in
 `EDGE-CASES-row.md` is unpasted because the path jail blocks cooks/EDGE-CASES.md, so CoS should paste it. Nothing pushed.
 See "Deep fix" below. The poteto-mode skill loaded from the slash command in the deep-fix sessions.
@@ -261,9 +262,21 @@ Open, not proven: the first session saw a renderer kept busy 700 ms after touchs
 That is a different path (the renderer, not the driver), was never reproduced on a bare page, and no CI line points
 at it. If it ever turns L1 red, the gap stamp in the FAIL line will name it.
 
-FIX-PROOF note: L22 lives in 671cf4a's check. The harness runs check:lyric-edit at 4fe1724, where that tree has no
-L22 and L1 flakes about 2 times in 47. So it can read exit 0 there and report holds=False. The red-before proof is
-L22 at 671cf4a, which has 4fe1724's product code (log above).
+Mutation and L23 (dbbc509, test only). L22 asserts only the scroll. With a605052's `cancelChordGesture(false)` call
+deleted, onTouchEnd still cleans up before L22 reads the page, so that mutant passed the check:
+`q: [mutant-nocancel] exit=0`. A user would still see the problem in a slower swipe: the chord stays lifted under
+the scrolling finger, and once the finger time passes HOLD_MS the later moves drag it. L23 sends L22's stalled swipe
+with 120 ms between moves, reads the page before the lift, and asserts that no chord is lifted, no dialog is open, the
+chord rows are unchanged and no typing opened.
+- `q: [l23-mutant] exit=1` (cancel deleted): `FAIL L23 ... a chord stayed lifted under a slow stalled swipe`.
+- `q: [l23-base] exit=1` (4fe1724's quick-edit.tsx with the new check): L22 and L23 FAIL. This is the
+  harness's own run. Test-FixProof (laptop-cycle.ps1:1183-1186) lays the new head's scripts/ over the failed head, so
+  FIX-PROOF should read holds=True.
+- `q: [l23-fix] exit=0` and `q: [lyric-final] exit=0` at the fix.
+- M2: the under-slop branch made to preventDefault survives, `q: [m2-slop-pd] exit=0`. That branch is equivalent
+  in this browser (inferred). A 5 px first move sits under Chrome's own scroll slop, so blocking it changes nothing
+  the page shows. Not returning there would lift-then-drag nothing either, since moveLifted ignores moves under the
+  slop.
 
 src/quick-edit.tsx is outside this PR's owned files. The bug lives there and predates the PR, so the fix cannot
 avoid it. EC row: `EDGE-CASES-row.md`, EC-109.
@@ -277,11 +290,12 @@ Poteto-mode principles applied:
 
 ### Exact failing items
 - [x] Failing checks: check:lyric-edit. FIXED in a605052 (src/quick-edit.tsx onTouchMove), proven by check:lyric-edit
-  L22, red at 671cf4a (4fe1724's product code) and green after a605052 in 3 runs.
+  L22, red at 671cf4a (4fe1724's product code) and green after a605052 in 3 runs. L23 (dbbc509) is red at 4fe1724's
+  quick-edit.tsx and with the guard's cancel deleted. It is green at the fix, including `q: [lyric-final] exit=0`.
 
 ## Cook lessons
 - check:setlist-builder (deep fix): `q: [setlist-builder] exit=0` at the fix, before a605052 was committed.
-- weakened-check (deep fix): check-lyric-edit.ts gains L22, two helpers, a gap stamp in L1's FAIL text and comment
+- weakened-check (deep fix): check-lyric-edit.ts gains L22, L23, two helpers, a gap stamp in L1's FAIL text and comment
   fixes. L1's assertion, distance, timestamps and settle are unchanged. No other check changed.
 - check:setlist-builder: run at 5216679 before the report commit, `q: [setlist-builder] exit=0`, and again at 19b8105
   after the fix round (see Fix round).

@@ -118,6 +118,8 @@ At 17fe905 it read `lint: 12 errors, 12 warnings; format: 8 files differ`. I com
 
 Every remaining error and format diff was already there at base. Clearing them would mean reformatting whole files or editing lines that aren't the brief's named lines, and the brief forbids both. The branch's lint delta is zero.
 
+How big a clean report would be (`prettier <file> | diff`, changed lines): package.json 350 for a 175-line file (every line), check-band-library.ts 268 of 358, check-ux-band-page.ts 1336 of 560, band-library.tsx 1033 of 467, band-page.tsx 1133 of 538, room-library.ts 1635 of 771, room.ts 1308 of 633. That rewrites whole files the brief allows one line in (package.json) or named lines only (the two checks). package.json alone changed in 20 int commits, and every sibling cook adds a line to it. So the rewrite would conflict with every open cook. It belongs in a separate lint-cleanup branch off mls-int-20261113, not in this one. There's no `lint` script (`npm run lint`: `Missing script: "lint"`).
+
 ## Cook lessons
 
 - check:mirror and check:setlist-builder: both exit=0 before the report commit (see above).

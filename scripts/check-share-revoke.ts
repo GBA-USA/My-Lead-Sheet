@@ -270,11 +270,17 @@ try {
       const first = await shareSong(dana, bandId, chorded(title, "G       C"));
       const second = await shareSong(dana, bandId, chorded(title, "D       A"));
       assert.notEqual(first.songId, second.songId, `${title} is two band songs while the chords differ`);
-      const edited = await dana.call("/api/bands/library/edit-song", { bandId, songId: second.songId, base: second.rev, song: chorded(title, "G       C") });
+      const edited = await dana.call("/api/bands/library/edit-song", {
+        bandId,
+        songId: second.songId,
+        base: second.rev,
+        song: chorded(title, "G       C"),
+      });
       assert.equal(edited.status, 200, `Dana edits the second ${title} to match the first (${js(edited.body)})`);
       return { first: first.songId, second: second.songId };
     };
-    const rowsOf = async (title: string) => (await library(terry, bandId)).songs.filter((item) => item.song.title === title).map((item) => item.songId);
+    const rowsOf = async (title: string) =>
+      (await library(terry, bandId)).songs.filter((item) => item.song.title === title).map((item) => item.songId);
 
     const bus = await twice("Night Bus");
     assert.deepEqual(await rowsOf("Night Bus"), [bus.first], "Terry's library shows Night Bus once");
@@ -312,14 +318,18 @@ try {
     const phone = await packPhone(mike);
     await phone.downloadPack(mike.userId, bandId, gigId);
     const held = await phone.getFromPhone("gigPacks", gigId);
-    assert.deepEqual(held?.songs.map((item) => item.songId), [intro.songId, groove.songId], "Mike's phone holds both charts");
+    assert.deepEqual(
+      held?.songs.map((item) => item.songId),
+      [intro.songId, groove.songId],
+      "Mike's phone holds both charts",
+    );
 
     assert.equal((await unshareSong(dana, intro.songId)).status, 200, "Dana unshares Count Off");
     const lineup = await terry.call("/api/bands/gig/lineup", { bandId, gigId, lineup: [mike.userId, dana.userId] });
     assert.equal(lineup.status, 200, `Terry adds Dana to the lineup (${js(lineup.body)})`);
-    const view = (
-      (await mike.call("/api/bands/gig/list", { bandId })).body as { gigs: { gig: { gigId: string }; packRev: number }[] }
-    ).gigs.find((item) => item.gig.gigId === gigId)!;
+    const view = ((await mike.call("/api/bands/gig/list", { bandId })).body as { gigs: { gig: { gigId: string }; packRev: number }[] }).gigs.find(
+      (item) => item.gig.gigId === gigId,
+    )!;
     assert.ok(view.packRev > held!.packRev, `the lineup change raises the pack rev (${held!.packRev} to ${view.packRev})`);
 
     await phone.downloadPack(mike.userId, bandId, gigId);
@@ -497,8 +507,7 @@ try {
     assert.deepEqual(await app.errors(), [], "no page errors");
   });
 
-  await check("once the gig ends the band page drops the unshared chart from the phone", async () => {
-    const packOnPhone = (gigId: string) => `(async () => {
+  const packOnPhone = (gigId: string) => `(async () => {
       if (!(await indexedDB.databases()).some((db) => db.name === "mls-phone")) return null;
       const db = await new Promise((done, fail) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
       try {
@@ -506,8 +515,10 @@ try {
         return await new Promise((done, fail) => { const r = db.transaction("gigPacks").objectStore("gigPacks").get(${js(gigId)}); r.onsuccess = () => done(r.result ?? null); r.onerror = () => fail(r.error); });
       } finally { db.close(); }
     })()`;
-    const packShows = (gigId: string, status: string, songIds: string[]) =>
-      `${packOnPhone(gigId)}.then((pack) => pack?.gig.status === ${js(status)} && JSON.stringify(pack.songs.map((item) => item.songId)) === ${js(js(songIds))})`;
+  const packShows = (gigId: string, status: string, songIds: string[]) =>
+    `${packOnPhone(gigId)}.then((pack) => pack?.gig.status === ${js(status)} && JSON.stringify(pack.songs.map((item) => item.songId)) === ${js(js(songIds))})`;
+
+  await check("once the gig ends the band page drops the unshared chart from the phone", async () => {
     const me = await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`);
     assert.ok(me.account?.userId, "Mike is signed in on this phone from the case above");
     const mikeId = me.account!.userId;
@@ -521,7 +532,14 @@ try {
     const intro = await shareSong(dana, bandId, chart("Count Off", "Dana Drums", "One two three four"));
     const groove = await shareSong(dana, bandId, chart("Pocket Groove", "Dana Drums", "Sit in the pocket"));
     const set = await shareSetlist(dana, bandId, "Sunday set", [intro.songId, groove.songId]);
-    const plan = await terry.call("/api/bands/gig/plan", { bandId, setlistId: set.setlistId, name: "Sunday brunch", date: "2026-12-27", lineup: [mikeId], leader: mikeId });
+    const plan = await terry.call("/api/bands/gig/plan", {
+      bandId,
+      setlistId: set.setlistId,
+      name: "Sunday brunch",
+      date: "2026-12-27",
+      lineup: [mikeId],
+      leader: mikeId,
+    });
     assert.equal(plan.status, 200, `Terry plans a gig with Mike on the lineup (${js(plan.body)})`);
     const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
 
@@ -530,11 +548,61 @@ try {
     assert.equal((await dana.call("/api/bands/library/unshare-song", { bandId, songId: intro.songId })).status, 200, "Dana unshares Count Off");
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
     await new Promise((resolve) => setTimeout(resolve, 1500));
-    assert.ok(await site.evaluate<boolean>(packShows(gigId, "planned", [intro.songId, groove.songId])), "before the end Count Off stays on the phone");
+    assert.ok(
+      await site.evaluate<boolean>(packShows(gigId, "planned", [intro.songId, groove.songId])),
+      "before the end Count Off stays on the phone",
+    );
 
     assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry ends the gig");
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
     await app.until(packShows(gigId, "ended", [groove.songId]), "the phone's pack to say ended and hold only Pocket Groove", 15000);
+    assert.deepEqual(await app.errors(), [], "no page errors");
+  });
+
+  await check("taken off the lineup, the phone's pack leaves once the gig ends", async () => {
+    const me = await site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`);
+    assert.ok(me.account?.userId, "Mike is signed in on this phone from the cases above");
+    const mikeId = me.account!.userId;
+    const terry = await passwordPlayer(browserApi.base, origin, "Terry Bass", "terrybass4");
+    const dana = await passwordPlayer(browserApi.base, origin, "Dana Drums", "danadrums4");
+    const { bandId, code } = await band(terry, "Night Band", [dana]);
+    const joined = await site.evaluate<number>(
+      `fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ code }))} }).then((r) => r.status)`,
+    );
+    assert.equal(joined, 200, "Mike joins Night Band on his phone");
+    const intro = await shareSong(dana, bandId, chart("Count In", "Dana Drums", "Five six seven eight"));
+    const groove = await shareSong(dana, bandId, chart("Back Beat", "Dana Drums", "Lay it on two and four"));
+    const set = await shareSetlist(dana, bandId, "Late set", [intro.songId, groove.songId]);
+    const plan = await terry.call("/api/bands/gig/plan", {
+      bandId,
+      setlistId: set.setlistId,
+      name: "Late show",
+      date: "2026-12-28",
+      lineup: [terry.userId, mikeId],
+      leader: terry.userId,
+    });
+    assert.equal(plan.status, 200, `Terry plans a gig with Mike on the lineup (${js(plan.body)})`);
+    const gigId = (plan.body as { gig: { gigId: string } }).gig.gigId;
+
+    await site.evaluate(`location.hash = ${js(`#/band/${bandId}`)}`);
+    await app.until(packShows(gigId, "planned", [intro.songId, groove.songId]), "the band page downloading both charts to the phone", 15000);
+    assert.equal((await dana.call("/api/bands/library/unshare-song", { bandId, songId: intro.songId })).status, 200, "Dana unshares Count In");
+    const lineup = await terry.call("/api/bands/gig/lineup", { bandId, gigId, lineup: [terry.userId] });
+    assert.equal(lineup.status, 200, `Terry takes Mike off the lineup (${js(lineup.body)})`);
+    assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry ends the gig");
+    assert.equal(
+      await site.evaluate<number>(
+        `fetch("/api/bands/gig/pack", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ bandId, gigId }))} }).then((r) => r.status)`,
+      ),
+      403,
+      "the server now refuses Mike the pack",
+    );
+    assert.ok(
+      await site.evaluate<boolean>(packShows(gigId, "planned", [intro.songId, groove.songId])),
+      "until the band page looks again, the phone still holds Count In",
+    );
+    await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await app.until(`${packOnPhone(gigId)}.then((pack) => pack === null)`, "the refused pack, Count In and all, to leave the phone", 15000);
     assert.deepEqual(await app.errors(), [], "no page errors");
   });
 } finally {

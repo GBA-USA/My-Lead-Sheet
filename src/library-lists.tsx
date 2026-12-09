@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent } from "react";
+import { plural } from "./band-library";
 import { bandSongRef, songFromSent } from "./band-library-model";
+import { BandSetlistView } from "./band-setlist-view";
+import { message } from "./bands-sheet";
 import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
@@ -8,12 +11,13 @@ import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
-import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong } from "./phone-db";
+import { allOnPhone, heldFor, onPhoneChange, phoneGeneration, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
+import { sharedByLine, useSharedSetlists } from "./shared-setlists";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
 import { SongSearch } from "./song-search";
@@ -268,13 +272,136 @@ function BuilderNote({ target, setlists, onClose, failed }: BuilderProps & { fai
   );
 }
 
-/** `onShowCode` is there only while signed in, since a code is made on the server. */
-export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist[]; songs: Song[]; onShowCode?: (setlist: Setlist) => void }) {
+const SHARED = {
+  mine: "Mine",
+  heading: "Shared with me",
+  empty: "Nothing shared with you yet. A setlist a band of yours shares shows here.",
+  noMatch: "No shared setlists match.",
+  offline: "No signal. These are the shared setlists saved on this phone.",
+};
+
+const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
+
+/** A shared row matches a search by its name, its band or who shared it. */
+const sharedMatches = (row: SharedSetlist, query: string) => {
+  const words = query.trim().toLowerCase();
+  return !words || [row.setlist.name, row.bandName, row.setlist.sharedByName].some((text) => text.toLowerCase().includes(words));
+};
+
+/** A band setlist opened from Shared with me: read-only, its songs read from the phone, Live and Show code, and no Edit. */
+function SharedSetlistOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
+  const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
+  const [held, setHeld] = useState<CachedBandSong[]>([]);
+  const [error, setError] = useState("");
+  useEscape(onBack);
+
+  useEffect(() => {
+    if (!heldFor(userId)) return setHeld([]);
+    let current = true;
+    allOnPhone("bandSongs").then(
+      (rows) => current && setHeld(rows.filter((item) => item.bandId === row.bandId && !item.aliasOf).map((item) => ({ ...item, song: songFromSent(item.song) }))),
+      () => current && setHeld([]),
+    );
+    return () => {
+      current = false;
+    };
+  }, [row.bandId, userId, phone]);
+
+  return (
+    <div className="shared-setlist-open" data-key={sharedKey(row)}>
+      <BandSetlistView
+        bandId={row.bandId}
+        bandName={row.bandName}
+        setlist={row.setlist}
+        songs={held}
+        packs={{}}
+        gig={undefined}
+        busy={false}
+        onDownload={() => {}}
+        onBack={onBack}
+        onCodeError={(caught) => setError(message(caught))}
+      />
+      {error ? (
+        <p className="account-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Shared with me: each band setlist this account can see, saved on the phone, labeled with who shared it. Nothing here edits. */
+function SharedSetlists({ userId, rows, ready, offline, query, onOpen }: { userId: string; rows: SharedSetlist[]; ready: boolean; offline: boolean; query: string; onOpen: (row: SharedSetlist) => void }) {
+  const headId = useId();
+  const shown = rows.filter((row) => sharedMatches(row, query));
+  return (
+    <section className="shared-setlists" aria-labelledby={headId} data-ready={ready}>
+      <h2 id={headId} className="setlists-part-head">
+        {SHARED.heading}
+      </h2>
+      {offline ? (
+        <p className="shared-setlists-note" role="status">
+          {SHARED.offline}
+        </p>
+      ) : null}
+      {!ready ? null : rows.length === 0 ? (
+        <p className="search-empty shared-setlists-empty">{SHARED.empty}</p>
+      ) : shown.length === 0 ? (
+        <p className="search-empty">{SHARED.noMatch}</p>
+      ) : (
+        <ul className="song-list">
+          {shown.map((row) => {
+            const by = sharedByLine(row, userId);
+            const count = plural(row.setlist.songIds.length, "song");
+            return (
+              <li key={sharedKey(row)}>
+                <button
+                  type="button"
+                  className="song-row shared-setlist-row"
+                  data-key={sharedKey(row)}
+                  data-name={row.setlist.name}
+                  aria-label={`${row.setlist.name}, ${count}, ${by}`}
+                  onClick={() => onOpen(row)}
+                >
+                  <span className="song-title">{row.setlist.name}</span>
+                  <span className="song-artist shared-setlist-count">{count}</span>
+                  <span className="song-meta shared-setlist-by">{by}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Mine: this phone's setlists, which the builder edits. Signed in (`userId`), Shared with me follows. `onShowCode` is
+ * there only while signed in, since a code is made on the server.
+ */
+export function SetlistList({ setlists, songs, onShowCode, userId = null }: { setlists: Setlist[]; songs: Song[]; onShowCode?: (setlist: Setlist) => void; userId?: string | null }) {
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
   const newBtnRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
+  const mineHeadId = useId();
+  const shared = useSharedSetlists(userId);
   const shown = matchingSetlists(setlists, songs, query);
+  // A row that leaves the phone (its band left, another account signed in) closes its view too.
+  const openRow = userId && opened ? shared.rows.find((row) => sharedKey(row) === opened) : undefined;
+
+  const closeShared = () => {
+    const key = opened;
+    setOpened(null);
+    requestAnimationFrame(() => {
+      const row = [...document.querySelectorAll<HTMLElement>(".shared-setlist-row")].find((el) => el.dataset.key === key);
+      (row ?? newBtnRef.current)?.focus();
+    });
+  };
+
+  if (openRow && userId) return <SharedSetlistOpen row={openRow} userId={userId} onBack={closeShared} />;
 
   const openBuilder = (target: BuilderTarget, trigger: HTMLElement | null) => {
     returnFocusRef.current = trigger;
@@ -304,6 +431,12 @@ export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist
           + New setlist
         </button>
       </div>
+      <div className="setlists-mine" aria-labelledby={userId ? mineHeadId : undefined} role={userId ? "region" : undefined}>
+      {userId ? (
+        <h2 id={mineHeadId} className="setlists-part-head">
+          {SHARED.mine}
+        </h2>
+      ) : null}
       {query && shown.length === 0 ? (
         <p className="search-empty" role="status">No setlists match.</p>
       ) : setlists.length === 0 ? (
@@ -326,6 +459,7 @@ export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist
                   Live
                 </a>
               </div>
+              {setlist.copy?.from ? <p className="setlist-from">From {setlist.copy.from.name}</p> : null}
               <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
               {setlist.songRefs.length === 0 ? (
                 <p className="setlist-empty">This setlist is empty.</p>
@@ -357,6 +491,8 @@ export function SetlistList({ setlists, songs, onShowCode }: { setlists: Setlist
           ))}
         </div>
       )}
+      </div>
+      {userId ? <SharedSetlists userId={userId} rows={shared.rows} ready={shared.ready} offline={shared.offline} query={query} onOpen={(row) => setOpened(sharedKey(row))} /> : null}
       {builder ? (
         <SetlistBuilder
           target={builder}

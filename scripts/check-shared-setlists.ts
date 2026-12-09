@@ -106,7 +106,12 @@ try {
     await s.evaluate(`window.__beforeReload = true; location.hash = ${js(hash)}; location.reload()`);
     await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header [aria-label=Settings]")`, `the app after a reload at ${hash}`, 20000);
   };
+  /** Taps over to Setlists as a player does, from My Songs when it is already showing, so the tab mounts afresh. */
   const goSetlists = async () => {
+    if ((await s.evaluate<string>("location.hash")) === "#/setlists") {
+      await s.evaluate(`location.hash = "#/songs"`);
+      await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    }
     await s.evaluate(`location.hash = "#/setlists"`);
     await app.until(`location.hash === "#/setlists" && !!document.querySelector(".setlists-actions")`, "the Setlists tab");
   };
@@ -153,6 +158,7 @@ try {
   const openView = `!!document.querySelector(".shared-setlist-open .band-setlist-view")`;
   const signOut = async () => {
     await app.openMenu();
+    await app.until(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].some((b) => b.textContent.trim() === "Account")`, "the Account row once the account loads", 15000);
     await app.pick("Account");
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the Account screen");
     await app.click("Sign out", `document.querySelector(".account-sheet")`);

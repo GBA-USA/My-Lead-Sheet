@@ -6,6 +6,7 @@
     "scripts":  {
                     "build":  "tsc --noEmit \u0026\u0026 vite build",
                     "check:account":  "node --experimental-strip-types scripts/check-account.ts",
+                    "check:account-library":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-account-library.ts",
                     "check:api":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-api.ts",
                     "check:auth":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-auth.ts",
                     "check:backup":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-backup.ts",

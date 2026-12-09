@@ -1,10 +1,10 @@
-// Fix pass 1 proof: removes the `online` resync listener from src/shared-setlists.ts, runs check:shared-setlists, and
+// Fix pass 1 proof: removes the `online` resync listener from src/library-lists.tsx (its home since 65cd795; it was in src/shared-setlists.ts at 3a5bd6a), runs check:shared-setlists, and
 // puts the file back byte for byte. S9 must FAIL on the mutation; every other case must stay ok.
 // Run from the worktree root: node reports/setlists-two-sections/fix1-mutate.mjs
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
-const file = "src/shared-setlists.ts";
+const file = "src/library-lists.tsx";
 const line = /^ {4}window\.addEventListener\("online", sync\);\r?\n/m;
 const original = readFileSync(file);
 const text = original.toString("utf8");
@@ -20,6 +20,6 @@ try {
 const lines = out.split(/\r?\n/).filter((each) => /^(ok  |FAIL)/.test(each));
 for (const each of lines) console.log(each);
 const s9Red = lines.some((each) => each.startsWith("FAIL S9 "));
-const othersOk = lines.filter((each) => !/ S9 /.test(each)).every((each) => each.startsWith("ok  ")) && lines.filter((each) => each.startsWith("ok  ")).length === 9;
-console.log(s9Red && othersOk ? "MUTATION KILLED: S9 red, S0-S8 ok" : "MUTATION NOT KILLED as expected");
+const othersOk = lines.filter((each) => !/ S9 /.test(each)).every((each) => each.startsWith("ok  ")) && lines.filter((each) => each.startsWith("ok  ")).length === 10;
+console.log(s9Red && othersOk ? "MUTATION KILLED: S9 red, S0-S8 and S10 ok" : "MUTATION NOT KILLED as expected");
 process.exit(s9Red && othersOk ? 0 : 1);

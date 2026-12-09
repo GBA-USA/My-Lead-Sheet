@@ -9,7 +9,7 @@ NEEDS TERRY: none
 Decisions locked (planning grill): only the owner edits or deletes, admins included; shared is read-only; own key per player; a downloaded offline copy stays usable until the gig ends.
 Context budget: 200K
 
-**Status, Dec 9 2026:** done. Branch `cook/share-owner-only`. Commits: a49c450 (tests, red), 392acb0 (fix), then this report. Nothing pushed.
+**Status, Dec 9 2026:** done, with self-check fix pass 1. Branch `cook/share-owner-only`. Commits: a49c450 (tests, red), 392acb0 (fix), then this report. Fix pass 1: 9cb2517 (3 new cases, red), e990205 (fix), then this report's "Fix pass 1" section. Nothing pushed.
 
 # share-owner-only
 
@@ -36,7 +36,7 @@ Context budget: 200K
   - Until the new pack says the gig ended, a chart in the held pack stays if its song is still in the gig's order, even when the new pack lacks it.
   - After the end, only the new pack's charts stay, so the unshared charts are deleted.
   - With no order passed, the held order counts only when the pack rev didn't move.
-- `downloadPack` takes an optional `order`. `src/band-page.tsx:188`/`:198` pass the gig's `songIds`.
+- `downloadPack` reads the order from the pack itself (`songIds`, added in fix pass 1). No caller passes it any more.
 - `src/App.tsx:297-299` (own key) needed no change. A band song is `locked`, so a key change stays on that phone and is never sent. The new guard case proves it in the real app.
 
 ## Rule flips (existing checks, only from "admin may" to "admin refused")
@@ -132,14 +132,40 @@ How big a clean report would be (`prettier <file> | diff`, changed lines): packa
 ## Not done, and why
 
 - **No phone Remove button.** The brief's "What the player sees" names only Edit visibility. The unshare routes are server-side and proven by API. A Remove control, with its 44 px hit box and two-screen update, is a follow-up.
-- **When the kept charts get deleted.** They go at the next pack download that says the gig ended (`packToKeep`). Today a lineup phone's pack isn't re-downloaded after the end on its own: the band page fetches only on a newer pack rev, and ending doesn't raise it. So the unshared chart stays on the phone until the next Get ready or a later pack. The pure rule is exact; making the band page drop ended packs without a download would touch the auto-download effect's trigger, and I kept that unchanged.
-- **gig-view.tsx and gig-live.tsx** call `downloadPack` with no order, since those files aren't owned. They get the null-order rule: the held order stands when the pack rev didn't move, and an unshare never moves it.
+- **Fix pass 1 nits (P3), left as they are.** `fuzzKeep` still never passes `order = null` and never puts a fresh song outside the order (`scripts/check-share-revoke.ts`). The new "no order" case covers a null order end to end on a real pack instead. `scripts/check-band-library.ts:314` still does a second fetch inside one assert line through `renamed.body =`. Splitting it would edit a flipped line again, for readability only.
+- The earlier "when the kept charts get deleted" and "gig-view.tsx and gig-live.tsx get no order" bullets are fixed in fix pass 1 (see below).
 
 ## Process notes
 
 - The Skill tool refused `pstack:poteto-mode` (disable-model-invocation, user-invoke only). I worked the brief directly.
 - No writes were blocked by the path jail. The scratch worktree was under `%TEMP%\sor-red` and has been removed.
 - CLAUDE.md and the Nov 13 plan: no disagreement found for this change.
+
+## Fix pass 1 (self-check)
+
+The self-check found 3 P2s (VERIFY.md). Each one got a check:share-revoke case first. Test commit 9cb2517 is red on all 3 at 8125b8f, and each fails at its last assert with its setup steps green (q log `tool-logs/20261209-170328-1281-red-share-revoke.log`, exit=1):
+```
+FAIL an unshare takes the chart's hidden duplicates too: Night Bus is gone, with no hidden duplicate in its place
+FAIL a pack downloaded with no order keeps a held chart of the gig's order: Count Off stays on Mike's phone until the gig ends
+FAIL once the gig ends the band page drops the unshared chart from the phone: timed out waiting for the phone's pack to say ended and hold only Pocket Groove
+```
+At fix commit e990205 all 8 cases pass (`tool-logs/20261209-170524-1224-green1-share-revoke.log`, exit=0). `tsc -p worker` and `tsc -p .` both exit=0.
+
+| Finding | Case | Fix |
+|---|---|---|
+| P2-1 `removeSong` deleted one `song_id`, so an unshare left the chart's hidden duplicate showing | "an unshare takes the chart's hidden duplicates too": Night Bus (unshare-song), Slow Burn (unshare-setlist takes both rows), Late Shift (another setlist plays the chart by its hidden id, so the chart stays) | `worker/room-library.ts`: `removeSong` loops over `chartSongIds`, the row plus every stored row that collapses onto the chart. `unshareSetlist` judges "used by another setlist" by chart (`chartSongIds(...).some(used.has)`) |
+| P2-2 the gig view's Get ready and `gig-live.tsx` called `downloadPack` with no order, so a lineup change after an unshare dropped a held chart of the order | "a pack downloaded with no order keeps a held chart of the gig's order": the real `downloadPack`, bundled with esbuild over a Map, as gig-view and gig-live call it. Unshare Count Off, add Dana to the lineup (rev rises), re-download with no order | The pack carries its own order. `worker/room-gig.ts` `Pack` and `pack()` gain `songIds` (the gig's played order, songs no longer in the band included). `src/gig-pack.ts` `downloadPack` drops its `order` parameter and uses `fresh.songIds` |
+| P2-3 nothing fetched a pack after its gig ended, so the kept chart stayed for good | "once the gig ends the band page drops the unshared chart from the phone": the real app in Edge, reading IndexedDB. Count Off stays before the end, Terry ends the gig, and a visibilitychange makes the band page look again | `src/gig-pack.ts` new `settleEndedPacks`: for each ended gig whose held pack still says on, it re-downloads, and `packToKeep` returns the ended pack. A refusal (other than 401, offline or 5xx) drops that gig's pack. `src/band-page.tsx` `loadGigs` calls it for `past` |
+
+Why `worker/room-gig.ts` was touched: with the order on the pack, every caller of `downloadPack` is safe, whatever it knows. The other route was editing gig-view.tsx and gig-live.tsx, which this brief doesn't own, and gig-view's `opened` can still be null when Get ready is tapped, so it had no order to pass. The band-page callers lost their `item.songIds` argument in the same commit, and the parameter is gone (no second way to pass an order).
+
+How far P2-2 reached in today's app: the gig view shows Get ready only when the phone holds no pack (`gig-view.tsx:254`, `pack === null`), and gig-live downloads only when it holds none (`held ?? downloadPack`, `gig-live.tsx:72`). So P2-2 bit only after a failed `packToShow` read. It's now impossible by data, whatever the caller.
+
+`packToKeep` keeps its 3-argument signature, so the existing 500-seed fuzz and its asserts run unchanged. No existing assert was changed. The browser part of the check makes one `appPage(site)` before both browser cases. It was hoisted out of "member key changes no other copy", and that case's asserts didn't change.
+
+Files touched: `scripts/check-share-revoke.ts` (9cb2517), `worker/room-library.ts`, `worker/room-gig.ts`, `src/gig-pack.ts`, `src/band-page.tsx` (e990205). The EDGE-CASES row for this round is in `reports/share-owner-only/EDGE-CASES-row.md`.
+
+Proof runs for this round come after this paperwork commit (runner rule), in "Fix pass 1 proof" below.
 
 ## EDGE-CASES row (ready to paste; `cooks/EDGE-CASES.md` is outside this brief's files)
 
@@ -153,3 +179,6 @@ How big a clean report would be (`prettier <file> | diff`, changed lines): packa
 | revoke works | "unshared setlist is gone for the band" | ok, 3 of 3 runs; red at a49c450; M3, M4 red |
 | pack kept | "500 seeds: held chart stays until the gig ends" | ok, 3 of 3 runs (600 seeded pairs plus a real pack after an unshare and after the end); red at a49c450; M5, M6, M8 red with the seed printed |
 | own key | "member key changes no other copy" | ok, 3 of 3 runs (a guard: also ok at a49c450) |
+| unshare takes the whole chart (fix pass 1) | "an unshare takes the chart's hidden duplicates too" | ok at e990205; red at 8125b8f; mutation results in "Fix pass 1 proof" |
+| pack carries its order (fix pass 1) | "a pack downloaded with no order keeps a held chart of the gig's order" | ok at e990205; red at 8125b8f; mutation results in "Fix pass 1 proof" |
+| ended gig settles (fix pass 1) | "once the gig ends the band page drops the unshared chart from the phone" | ok at e990205; red at 8125b8f; mutation results in "Fix pass 1 proof" |

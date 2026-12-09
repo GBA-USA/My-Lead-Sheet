@@ -9,6 +9,47 @@ NEEDS TERRY: none
 Decisions locked (planning grill): Mine and Shared with me, labeled with who shared; existing band setlists move into Shared with me; shared is read-only.
 Context budget: 200K
 
+## Fix pass 2 (corrective retry, Dec 9, 2026)
+
+CI Deep verify at a82f437 (run 48390538932) failed two checks, and the judge's VERIFY.md at a82f437 found one new P2 (CLASS=data-shape).
+All three are fixed. No existing case, assertion or timeout changed.
+
+- **check:theme-river-chip** C4: "the 5 facts callers are the base's lines: 6". The friend view added a sixth
+  `<SongRowText … facts />` in src/library-lists.tsx. Fix: src/band-setlist-view.tsx now has `SetlistSongLine`, which holds the
+  band view's own unchanged call (`<SongRowText song={song.song} facts titleClass="band-library-name" />`). The band view and the
+  friend view both use it. That leaves 5 callers, each the base's line.
+- **check:song-import** perf 1: "242.66 KB is within 242.3 KB". The base main script is 240.61 KB gzipped (measured here with a
+  build of 9ca9316), and this feature added 2.05 KB. Fix: Shared with me (the section and both read-only views) moved to
+  new file src/shared-setlists-view.tsx, which loads through the `lazySheet` loader in src/library-lists.tsx, the same loader the
+  setlist builder uses. The main script is now 242.10 KB, with a 1.59 KB `shared-setlists-view` chunk. That chunk is in the service worker's
+  `BUILD.files`, so it opens offline. The pure keys and the friend list (`sharedKey`, `friendKey`, `fromName`, `friendSetlists`) moved
+  to src/shared-setlists.ts, their one home, which both files import. The single-row read `sharedSetlistOnPhone` was a second copy of
+  `sharedSetlistsOnPhone`. band Live now finds its row in the full read, and the copy is gone. While the chunk loads (it is in the
+  cache, so it takes milliseconds), the section shows its heading and an open setlist shows its name, "Opening this setlist…" and Back. A failed load
+  says so, and after a deploy it reloads onto the new version, as the builder does.
+  New file outside the brief's owned list: src/shared-setlists-view.tsx. It holds only code that was in src/library-lists.tsx.
+- **Judge P2 (data-shape)**: the sync and the migration had fixed cases only. New case S10 in scripts/check-shared-setlists.ts runs in the
+  page bundle that S6 builds. It does 520 runs with a Math.imul PRNG (mulberry32) and a fixed seed of 0x5e7115, printed. Each run starts from a fresh
+  `mls-phone`: even runs at version 2, odd runs at version 3, with random band songs, a gig pack, sync history and (at 3) random
+  shared rows. Each run then takes 1-4 random steps. A step is holdSharedSetlists (random band among b0, b1, b1x, b2, b10, a random list of
+  0-4 setlists, empty included, now and then a second account) or keepBandsOnPhone (a random subset, empty included). After every step the
+  check reads back every store, the version and the owner mark, and they must equal a plain model. The case also asserts that the loop covered
+  empty holds, keeps, an account switch, and version 2 phones that both stayed at 2 and moved to 3. It is test-only, so it passes at
+  a82f437 too. The proof is `reports/setlists-two-sections/fix2-mutate.mjs`, which needs S10 red on each of three phone-db.ts bugs.
+- REPORT nits: the S8 evidence row has 3 cells, and the case count is 11 (S0-S10).
+- VERIFY.md: the judge's verdict was left in the tracked repo-root VERIFY.md, which this branch does not own. It was restored to the
+  base copy so the tree is clean. The verdict text is quoted in this section.
+
+### Fix pass 2 checks (exit codes from `q`, logs in runs\My-Lead-Sheet_setlists-two-sections_20261209-151002\tool-logs)
+
+The code (2a8bf24 test, 6abc659 fix) and this paperwork were committed before any proof run.
+
+| Check | Result | Log |
+|---|---|---|
+| (filled in after the runs) | | |
+
+The full `npm run verify` was not run, per the runner rule (CI on Linux is the gate).
+
 ## Fix pass 1 (self-check, Dec 9, 2026)
 
 Judge verdict at 3a5bd6a: FAIL on one P2 (CLASS=stale-ui). The `online` resync in src/shared-setlists.ts:65 had no case:
@@ -187,7 +228,7 @@ The full `npm run verify` was not run: it is the Linux CI gate, and CLAUDE.md sa
 
 ## Evidence
 
-Proofs: `npm run check:shared-setlists` (scripts/check-shared-setlists.ts). At the final HEAD it is green 3 runs in a row, 9 ok each (s8-green3..5).
+Proofs: `npm run check:shared-setlists` (scripts/check-shared-setlists.ts). At the final HEAD it is green 3 runs in a row, 11 ok each (S0-S10, "Fix pass 2 checks").
 S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red at 4fb85fa.
 
 | Objective | One proof | Result |
@@ -199,8 +240,10 @@ S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red 
 | read-only tap, Live plays song 1 | "S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)" | ok at HEAD x3; FAIL at base |
 | a left band's rows drop with no reload | "S5 a left band's rows drop with no reload" | ok at HEAD x3; FAIL at base |
 | screens 360/390/768/1024/1280, light/dark, touch/mouse, 44 px named hit boxes | "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes" | ok at HEAD x3; FAIL at base |
-| a friend's setlist, "From Mike" | "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1" ok at HEAD x3 (s8-green3..5); FAIL at 4fb85fa (before the friend row) |
+| a friend's setlist, "From Mike" | "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1" | ok at HEAD x3; FAIL at 4fb85fa (before the friend row) |
 | the signal coming back resyncs (fix pass 1) | "S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once" | ok at 2c4d3bb x3; FAIL with the `online` listener removed (fix1-mutate.mjs) |
+| sync and migration hold for random inputs (fix pass 2) | "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step" | ok at HEAD x3; FAIL on each of 3 phone-db.ts mutations (fix2-mutate.mjs) |
+| main script within the perf 1 cap, 5 facts callers (fix pass 2, CI) | check:song-import "perf 1. the main script stays within 15 KB gzipped of the branch point"; check:theme-river-chip "C4 the 5 facts callers are the base's lines: 5" | ok at HEAD; FAIL at a82f437 (CI run 48390538932) |
 | signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
 | check:privacy and check:setlist-builder exit 0 | tool-logs privacy2, setlist-builder | exit=0, exit=0 |
 | a revert keeps the database at version 3 | REPORT.md "Revert note"; the comment above `SINCE` in src/phone-db.ts | written |

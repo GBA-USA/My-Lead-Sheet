@@ -21,9 +21,10 @@ All three are fixed. No existing case, assertion or timeout changed.
 - **check:song-import** perf 1: "242.66 KB is within 242.3 KB". The base main script is 240.61 KB gzipped (measured here with a
   build of 9ca9316), and this feature added 2.05 KB. Fix: Shared with me (the section and both read-only views) is now the lazy
   module src/shared-setlists.ts, an owned file. It loads through the `lazySheet` loader in src/library-lists.tsx, the same loader the
-  setlist builder uses. The file is `.ts`, so its views are written with `createElement as h` and no JSX. The eager parts (`sharedKey`,
-  `fromName`, `friendKey`, `friendSetlists`, `sharedOrder`, `saveSharedSetlists`, `useSharedSetlists`) live in src/library-lists.tsx,
-  their one home, and the lazy module imports them. `sharedByLine` lives in the lazy module. The main script is now 242.08 KB, with a 1.60 KB
+  setlist builder uses. The file is `.ts`, so its views are written with `createElement as h` and no JSX. The eager parts
+  (`friendSetlists`, `sharedOrder`, `saveSharedSetlists`, `useSharedSetlists`) live in src/library-lists.tsx, and the pure row keys
+  (`sharedKey`, `fromName`, `friendKey`) live in src/phone-db.ts (since 25a3401), each its one home. The lazy module imports only the keys,
+  from phone-db.ts. `sharedByLine` lives in the lazy module. The main script is now 242.06 KB, with a 1.60 KB
   `shared-setlists` chunk. That chunk is in the service worker's `BUILD.files` (dist/sw.js), so it opens offline. The single-row read
   `sharedSetlistOnPhone` was a second copy of `sharedSetlistsOnPhone`. band Live now finds its row in the full read, and the copy is gone.
   While the chunk loads (it is in the cache, so it takes milliseconds), the section shows its heading and an open setlist shows its name,
@@ -44,29 +45,45 @@ All three are fixed. No existing case, assertion or timeout changed.
 
 ### Fix pass 2 checks (exit codes from `q`, logs in runs\My-Lead-Sheet_setlists-two-sections_20261209-151002\tool-logs)
 
-The code (2a8bf24 test, 6abc659 fix, 65cd795 file layout) and the paperwork were committed before each proof run. Every row below ran
-on the 65cd795 tree, the final code. (The earlier f2-* logs ran on the d87527c tree, before the layout move.)
+The code (2a8bf24 test, 6abc659 fix, 65cd795 file layout, 25a3401 lint) was committed before each proof run. Every row below ran
+on the 25a3401 tree, the final code (s2-* logs). The s1-* logs ran the same checks on 65cd795 with the same results, and the f2-* logs ran them on d87527c.
 
 | Check | Result | Log |
 |---|---|---|
-| check:shared-setlists at 65cd795, 3 runs in a row | exit=0 x3, 11 ok, 0 FAIL each (S0-S10). S10: seed 6189333 (0x5e7115), 520 runs, 1299 steps (253 empty holds, 486 keeps, 265 account switches; from version 2, 89 stayed at 2 and 171 went to 3) | 20261209-153542-1395-s1-ss-green1.log, 20261209-153623-1425-s1-ss-green2.log, 20261209-153700-1455-s1-ss-green3.log |
-| Mutation: fix2-mutate.mjs (M1 hold keeps a band's old rows, M2 keep forgets sharedSetlists, M3 hold never upgrades) | exit=0, "3 of 3 mutations killed by S10", "src/phone-db.ts restored byte for byte" | 20261209-154310-1124-s1-fix2-mutate.log |
-| check:theme-river-chip at HEAD | exit=0, "ok   C4 the 5 facts callers are the base's lines: 5" | 20261209-153741-956-s1-theme-river-chip.log |
+| check:shared-setlists at 25a3401, 3 runs in a row | exit=0 x3, 11 ok, 0 FAIL each (S0-S10). S10: seed 6189333 (0x5e7115), 520 runs, 1299 steps (253 empty holds, 486 keeps, 265 account switches; from version 2, 89 stayed at 2 and 171 went to 3) | 20261209-155226-1731-s2-ss-green1.log, 20261209-155304-1759-s2-ss-green2.log, 20261209-155341-1787-s2-ss-green3.log |
+| Mutation: fix2-mutate.mjs (M1 hold keeps a band's old rows, M2 keep forgets sharedSetlists, M3 hold never upgrades) | exit=0, "3 of 3 mutations killed by S10", "src/phone-db.ts restored byte for byte" | 20261209-160043-782-s2-fix2-mutate.log |
+| check:theme-river-chip at HEAD | exit=0, "ok   C4 the 5 facts callers are the base's lines: 5" | 20261209-155423-594-s2-theme-river-chip.log |
 | check:theme-river-chip at a82f437 (scratch worktree under %TEMP%) | exit=1, "FAIL C4 the 5 facts callers are the base's lines: 6" (CI run 48390538932 shard 4 shows the same line) | 20261209-153144-642-58584-61781-red-a82f437-theme-river-chip.log |
-| check:song-import at HEAD | exit=0, "ok   perf 1. the main script stays within 15 KB gzipped of the branch point". At a82f437, CI shard 7 had "FAIL perf 1 … 242.66 KB is within 242.3 KB" | 20261209-153750-984-s1-song-import.log |
-| check:privacy (required) | exit=0 | 20261209-153836-1012-s1-privacy.log |
-| check:setlist-builder (required, COOK LESSONS; bundles SetlistList, so it also covers the library-lists -> import("./shared-setlists") -> library-lists cycle) | exit=0 | 20261209-153845-1040-s1-setlist-builder.log |
-| check:mirror (COOK LESSONS) | exit=0 | 20261209-154102-1068-s1-mirror.log |
-| check:one-copy | exit=0 | 20261209-154308-1096-s1-one-copy.log |
-| npm run build | exit=0; main script index-BAZyxFiM.js 242.08 KB gzipped (cap 242.3), shared-setlists-BJmpSZid.js 1.60 KB, and that chunk is named in dist/sw.js | 20261209-153526-736-s1-build.log |
-| Fix pass 1 mutation, fix1-mutate.mjs, retargeted to src/library-lists.tsx (the listener's home since 65cd795) and to 10 ok lines (S0-S8 and S10) | exit=0, "MUTATION KILLED: S9 red, S0-S8 and S10 ok" | 20261209-154738-1506-s1-fix1-mutate.log |
+| check:song-import at HEAD | exit=0, "ok   perf 1. the main script stays within 15 KB gzipped of the branch point". At a82f437, CI shard 7 had "FAIL perf 1 … 242.66 KB is within 242.3 KB" | 20261209-155432-622-s2-song-import.log |
+| check:privacy (required) | exit=0 | 20261209-155517-650-s2-privacy.log |
+| check:setlist-builder (required, COOK LESSONS; bundles SetlistList and the lazy import of ./shared-setlists) | exit=0 | 20261209-155526-678-s2-setlist-builder.log |
+| check:mirror (COOK LESSONS) | exit=0 | 20261209-155742-706-s2-mirror.log |
+| check:one-copy | exit=0 | 20261209-155949-734-s2-one-copy.log |
+| npm run build | exit=0; main script index-Bhu1strc.js 242.06 KB gzipped (cap 242.3), shared-setlists-CR4lT_km.js 1.60 KB, and that chunk is named in dist/sw.js | 20261209-155218-1700-s2-build.log |
+| Fix pass 1 mutation, fix1-mutate.mjs, retargeted to src/library-lists.tsx (the listener's home since 65cd795) and to 10 ok lines (S0-S8 and S10) | exit=0, "MUTATION KILLED: S9 red, S0-S8 and S10 ok" | 20261209-155951-762-s2-fix1-mutate.log |
 | Base size: vite build of 9ca9316 | main script 240.61 KB gzipped | 20261209-151206-465-11280-23600-basebuild.log |
-| `npx tsc --noEmit -p .` at 65cd795 | exit 0 (previous session) | (HANDOFF) |
+| `npx tsc --noEmit -p .` at 25a3401 | exit=0 | 20261209-155157-397-s2-tsc.log |
 
-There is no `lint` script in package.json. `npm run lint:report` is a watch-only report that always exits 0. It reads "lint: 26 errors,
-15 warnings; format: 11 files differ" over whole changed files. The findings are in files this branch touched
-(mostly react-hooks rules in src/App.tsx, src/band-setlist-view.tsx and src/library-lists.tsx, plus the report mutation scripts). No gate reads them,
-and they were not cleaned up here (log 20261209-154638-2034-s1-lint-report.log).
+Lint. There is no `lint` script; `npm run lint:report` (ESLint and `prettier --check` over whole changed files, always exit 0) is the lint here.
+At 65cd795 it read "lint: 26 errors, 15 warnings; format: 11 files differ". Commit 25a3401 removed every finding this branch added, with no
+behavior change: no synchronous setState reset in an effect (useSharedSetlists, useBandPlay's saved read, BandOpen), primitive deps in
+useBandPlay, `onClose` passed as a direct prop, the pure row keys (`sharedKey`, `fromName`, `friendKey`) moved to src/phone-db.ts (this also
+ends the shared-setlists -> library-lists import), `location.assign` for friend Live, and Prettier on src/shared-setlists.ts and the two mutation scripts.
+At 25a3401 it reads "lint: 13 errors, 10 warnings; format: 8 files differ" (20261209-*-s2-lint-report.log). What is left, file by file, with ESLint run on
+the base copy of each file (merge base 9ca9316) through stdin:
+
+| File | ESLint at base | ESLint at 25a3401 | Prettier at base |
+|---|---|---|---|
+| src/App.tsx | 8 errors, 5 warnings | 8 errors, 5 warnings (the same) | differs |
+| src/band-setlist-view.tsx | 1 error, 5 warnings | 1 error, 5 warnings (the same: setFound effect, 4 exports, its deps) | differs |
+| src/library-lists.tsx | 1 error | 1 error (the same line, 126 at base, 130 now) | differs |
+| src/phone-db.ts, src/data-kinds.ts | 0 | 0 | differs |
+| package.json, src/lists.css | not linted | not linted | differs |
+| scripts/check-shared-setlists.ts | (new) | 3 errors (lines 50 and 127, unused `_id`/`_copy` and one `any`) | (new) differs |
+
+So the branch adds 0 ESLint findings to existing files and none in its new src file. The last 3 errors and the format diff are inside the check's
+first cases (S0-S9), which this retry may not edit ("Do not edit tests written first", "Do not change existing cases"). The other 7 format
+diffs are files that are not Prettier-formatted at base, and reformatting them would rewrite whole files outside the feature.
 
 The full `npm run verify` was not run, per the runner rule (CI on Linux is the gate).
 
@@ -265,5 +282,5 @@ S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red 
 | sync and migration hold for random inputs (fix pass 2) | "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step" | ok at HEAD x3; FAIL on each of 3 phone-db.ts mutations (fix2-mutate.mjs) |
 | main script within the perf 1 cap, 5 facts callers (fix pass 2, CI) | check:song-import "perf 1. the main script stays within 15 KB gzipped of the branch point"; check:theme-river-chip "C4 the 5 facts callers are the base's lines: 5" | ok at HEAD; FAIL at a82f437 (CI run 48390538932) |
 | signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
-| check:privacy and check:setlist-builder exit 0 | tool-logs 20261209-153836-1012-s1-privacy.log, 20261209-153845-1040-s1-setlist-builder.log (fix pass 2, final tree 65cd795) | exit=0, exit=0 |
+| check:privacy and check:setlist-builder exit 0 | tool-logs 20261209-155517-650-s2-privacy.log, 20261209-155526-678-s2-setlist-builder.log (fix pass 2, final tree 25a3401) | exit=0, exit=0 |
 | a revert keeps the database at version 3 | REPORT.md "Revert note" (the brief asks for it to be said here); the comment above `SINCE` in src/phone-db.ts; S6 asserts the first saved row moves the phone to version 3 | stated in REPORT.md; S6 ok at HEAD x3 |

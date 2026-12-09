@@ -1,0 +1,135 @@
+## HANDOFF
+GOAL: Only the owner edits or removes a band song or band setlist. A downloaded gig pack stays whole until its gig ends.
+DECIDED: Opus high (hard gate: permissions, Worker data path). After acct-setlist-refs.
+REJECTED: a schema change (stop and ask); admin edit or admin remove; a pack rev bump on unshare.
+Ruled out: friend shares (cook 4); hold menus.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF, ends with the evidence table.
+SOURCE: fe8bf116: worker/room-library.ts:179-183, :654-719; worker/room-gig.ts:362-365; src/band-library.tsx:444, :465; src/band-page.tsx:185-193, :497-498; src/App.tsx:297-299.
+NEEDS TERRY: none
+Decisions locked (planning grill): only the owner edits or deletes, admins included; shared is read-only; own key per player; a downloaded offline copy stays usable until the gig ends.
+Context budget: 200K
+
+**Status, Dec 9 2026:** done. Branch `cook/share-owner-only`. Commits: a49c450 (tests, red), 392acb0 (fix), then this report. Nothing pushed.
+
+# share-owner-only
+
+## What changed
+
+**Worker** (`worker/room-library.ts`, `worker/room.ts`)
+- `editable` now allows only the sharer. Admins no longer edit another member's item. Both checks share one guard, `owned`: it checks membership first, then answers null for a missing row or `403 not-yours` for someone else's.
+- `POST /api/bands/library/unshare-song` `{ bandId, songId }` and `POST /api/bands/library/unshare-setlist` `{ bandId, setlistId }`:
+  - Only the sharer may call them; anyone else, admins included, gets 403 `not-yours`. A non-member gets 403 `not-a-member`, a signed-out phone 401.
+  - The id goes through `idIn`: text of 64 chars or fewer, otherwise 400 `bad-request`.
+  - Every SQL value is a `?` binding.
+  - An item that's already gone answers `{ ok: true }`, so the same call twice is ok.
+- Unshare-setlist also deletes the sharer's own band songs in that setlist that no other band setlist uses. Songs other members shared stay.
+- A removed song also leaves every band setlist that held it (its `rev` goes up by 1). This keeps the existing rule that a setlist only points at band songs (`bandSongsOnly`, and the export/import check `songIds.every(...)`).
+  - Gigs keep their own `song_order`.
+  - The gig pack already leaves out a song that's no longer in the band (`room-gig.ts:362-365`).
+  - No pack rev bump: the played-ids fingerprint keeps the removed id, and the case checks the rev doesn't move.
+- `shares` rows are kept, so lineage for copies made earlier stays whole. No schema change: no table, column or index was added.
+
+**Phone**
+- `src/band-library.tsx:444` and `src/band-page.tsx:498`: Edit shows only when `sharedBy === me`. The `not-yours` message now reads "Only the person who shared it can change it."
+- `src/gig-pack.ts` `packToKeep(held, fresh, order)` is the one pure rule:
+  - An older rev never replaces a newer one. This was already the rule; it now lives in this function.
+  - Until the new pack says the gig ended, a chart in the held pack stays if its song is still in the gig's order, even when the new pack lacks it.
+  - After the end, only the new pack's charts stay, so the unshared charts are deleted.
+  - With no order passed, the held order counts only when the pack rev didn't move.
+- `downloadPack` takes an optional `order`. `src/band-page.tsx:188`/`:198` pass the gig's `songIds`.
+- `src/App.tsx:297-299` (own key) needed no change. A band song is `locked`, so a key change stays on that phone and is never sent. The new guard case proves it in the real app.
+
+## Rule flips (existing checks, only from "admin may" to "admin refused")
+
+| File:line | Before | After |
+|---|---|---|
+| scripts/check-band-library.ts:144-145 | an admin's edit of Dana's setlist answers 200 "Warmup" | the same call answers 403 `not-yours`, and Dana's setlist keeps its name (only :145 changed; :144 is the same call) |
+| scripts/check-band-library.ts:163 | "only the sharer or an admin edits" | "only the sharer edits, not even an admin" |
+| scripts/check-band-library.ts:314 | Mike, now an admin, edits Sam's setlist: 200 | Mike gets 403 `not-yours`, and on the same line Sam makes that identical edit from his own session (fetch in the page) |
+| scripts/check-ux-band-page.ts:364 | case name "Edit only for admin or sharer" | "Edit only for the sharer, not an admin" |
+| scripts/check-ux-band-page.ts:393 | "the admin gets Edit and Plan a gig" on Sam's own Trio set | the same assertion, now named "the admin who shared it". New lines 394-407 replace it: Mike joins Sam's Trio and shares a setlist. Sam, the admin, gets Plan a gig but no Edit in its view or its Setlists row |
+
+The rule-flip lines touch nothing else:
+- In check:band-library, the :314 change keeps the stale-edit coverage after it (:315-:320). That part needs someone to change the setlist while Sam's editor is open. The admin can't any more, so Sam's other session makes the edit, and `renamed.body` holds what it saved.
+- The message at :318 ("the server kept Mike's edit") still says Mike. Its assertion checks only the name, and I left the line alone because it's outside the named lines.
+- The ux-band-page additions land on lines 393-407, past the brief's :364-393. They replace line 393 and add no other edits.
+
+## Tests (commit 1 red by name, then green 3 runs)
+
+At a49c450, without the fix, `check:share-revoke` was red on 4 of 5 cases by name (q log `20261209-162638-449-red3.log`):
+```
+FAIL admin edit and admin unshare get 403: the admin can't edit Dana's setlist
+FAIL unshared setlist is gone for the band: Dana unshares Friday set ({"error":"not-found"})
+FAIL a second unshare is ok, and SQL text or a long id changes nothing: unshare-setlist "x' OR '1'='1" answers ok
+FAIL 500 seeds: held chart stays until the gig ends: src/gig-pack.ts exports packToKeep(held, fresh, order)
+ok   member key changes no other copy
+```
+- "member key changes no other copy" is a guard of behaviour that already worked: the decision "own key per player" was already true in code. It passes before and after. No source mutation exists that would make a key change write to the band, so this case's proof is that it runs the real app and sees no write.
+- check:band-library at a49c450: `exit=1`, "the admin is refused on a member's setlist, and it keeps its name" (actual `[200, undefined, 'Warmup']`).
+- check:ux-band-page at a49c450: `exit=1`, "FAIL ... Edit only for the sharer, not an admin: the admin gets Plan a gig but no Edit on a member's setlist (["Live","Edit","Plan a gig","Back"])".
+- One fix to my own new case after a49c450 (the 392acb0 commit message says so): "the server's pack now has..." first expected only Terry's chart. Shared Groove stays in the band because Sunday set uses it, so the expected list is now `[Shared Groove, Chain Breaker]`. The unshare rule is unchanged. That case was red before the fix anyway, since packToKeep didn't exist.
+
+At 392acb0 there were three runs in a row, each `exit=0` with 5 ok (`green-run1..3`).
+
+## Mutation proof (`%TEMP%\sor-mutate.mjs`, a scratch worktree at 392acb0, since removed)
+
+| Mutation | Result |
+|---|---|
+| M1 admin may edit again (`owned` lets an admin through) | RED: admin edit and admin unshare get 403 |
+| M2 a non-sharer's unshare silently ok | RED: "the admin can't unshare Dana's song" |
+| M3 setlist unshare keeps the only-here songs | RED: unshared setlist is gone for the band |
+| M4 setlist unshare ignores other setlists | RED: unshared setlist is gone for the band |
+| M5 the fresh pack always wins (old behaviour) | RED: `seed 4: held chart song_4 of the gig's order was removed (...)` |
+| M6 kept charts survive the end | RED: `seed 10: after the end, a chart the server no longer has was kept (...)` |
+| M7 ids over 64 chars accepted | RED: "an id over 64 characters is refused" |
+| M8 a held chart outside the gig's order kept | RED: `seed 4: song_0 is not in the gig's order (...)` |
+
+The first run of M3 and M4 only broke `tsc` (unused `used`), which is a crash, not a catch. They were rewritten to keep `used` read, and both then went red on the named case. The seeded loop prints the failing seed, as M5, M6 and M8 show.
+
+## Briefed checks (laptop, through q)
+
+All of these ran at 392acb0 except the build, which ran on the same tree before that commit:
+- `npm run build`: exit=0 (`build1`)
+- `npm run check:share-revoke`: exit=0, 3 runs
+- `npm run check:band-library`: the first run, `exit=1`, failed at :296 "the setlist is on the band's Setlists". That step comes before any flipped line, and the run overlapped my mutation runs. The one rerun with nothing else running gave `exit=0`, with every case ok including the flipped :145 and :314 paths (`band-library-rerun`). CLAUDE.md rule 5: one rerun tells flake from regression. The step reads the rows right after the notice, so under load it's a timing race. My change doesn't touch it.
+- `npm run check:ux-band-page`: exit=0
+- `npm run check:sql-audit`: exit=0 ("all sql-audit checks passed")
+- `npm run check:gig-plan`: exit=0
+- Lesson checks: `npm run check:mirror` exit=0, `npm run check:setlist-builder` exit=0
+- `npm run lint`: package.json has no `lint` script, so there's nothing to run.
+
+The final re-proof after this report's commit is in the transcript.
+
+## Cook lessons
+
+- check:mirror and check:setlist-builder: both exit=0 before the report commit (see above).
+- paperwork: the report lives at `reports/share-owner-only/` with FIX-PROOF.txt, and starts with the HANDOFF and ends with the evidence table. A ready EDGE-CASES row is below, since cooks/EDGE-CASES.md is outside this brief's owned files.
+- weakened-check: no check was removed, skipped or loosened. Each flip is stricter (200 became 403), and the stale-edit coverage at :315-:320 still runs.
+- cap-after-build: code was committed (392acb0) before any proof runs, and the tree was clean.
+- stale-ui: no new screen state. Edit visibility comes from the `sharedBy` each library load already carries. There's no phone Unshare button (see Not done), so no second screen to update.
+- hit-target: no new tappable control was added. `check:ux-band-page` "every row and button is 48 px" still passes.
+
+## Not done, and why
+
+- **No phone Remove button.** The brief's "What the player sees" names only Edit visibility. The unshare routes are server-side and proven by API. A Remove control, with its 44 px hit box and two-screen update, is a follow-up.
+- **When the kept charts get deleted.** They go at the next pack download that says the gig ended (`packToKeep`). Today a lineup phone's pack isn't re-downloaded after the end on its own: the band page fetches only on a newer pack rev, and ending doesn't raise it. So the unshared chart stays on the phone until the next Get ready or a later pack. The pure rule is exact; making the band page drop ended packs without a download would touch the auto-download effect's trigger, and I kept that unchanged.
+- **gig-view.tsx and gig-live.tsx** call `downloadPack` with no order, since those files aren't owned. They get the null-order rule: the held order stands when the pack rev didn't move, and an unshare never moves it.
+
+## Process notes
+
+- The Skill tool refused `pstack:poteto-mode` (disable-model-invocation, user-invoke only). I worked the brief directly.
+- No writes were blocked by the path jail. The scratch worktree was under `%TEMP%\sor-red` and has been removed.
+- CLAUDE.md and the Nov 13 plan: no disagreement found for this change.
+
+## EDGE-CASES row (ready to paste; `cooks/EDGE-CASES.md` is outside this brief's files)
+
+| EC-next | An admin could edit any member's band setlist or song, and nothing could unshare. Unsharing a song a gig plays must not empty a pack a phone already holds. | cook share-owner-only (a49c450 tests, 392acb0 fix), Dec 9 2026. | check:share-revoke (5 cases; M1-M8 red), check:band-library :145/:314, check:ux-band-page :393. | Any cook that edits `owned`/`editable` or the unshare routes in worker/room-library.ts, `packToKeep`/`downloadPack` in src/gig-pack.ts, or the band page's pack download effect. |
+
+## Evidence table (proofs: check:share-revoke)
+
+| Objective | One proof | Result at 392acb0 |
+|---|---|---|
+| owner only | "admin edit and admin unshare get 403" | ok, 3 of 3 runs; red at a49c450; M1, M2 red |
+| revoke works | "unshared setlist is gone for the band" | ok, 3 of 3 runs; red at a49c450; M3, M4 red |
+| pack kept | "500 seeds: held chart stays until the gig ends" | ok, 3 of 3 runs (600 seeded pairs plus a real pack after an unshare and after the end); red at a49c450; M5, M6, M8 red with the seed printed |
+| own key | "member key changes no other copy" | ok, 3 of 3 runs (a guard: also ok at a49c450) |

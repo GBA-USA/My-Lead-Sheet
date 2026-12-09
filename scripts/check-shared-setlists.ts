@@ -86,7 +86,29 @@ try {
   };
   await size(390);
 
+  // Counts the page's fetches still in flight. Stopping the Worker mid-reply makes scripts/chrome.ts `forward` reject after
+  // its writeHead, and its 502 fallback then throws ERR_HTTP_HEADERS_SENT and ends this process. A page fetch settles only
+  // after the forward ends its reply, so stopServer waits for none in flight, as a phone that loses signal between calls.
+  const countFetches = `(() => {
+    if (window.__inFlight !== undefined) return;
+    window.__inFlight = 0;
+    window.__fetchQuietSince = performance.now();
+    const real = window.fetch;
+    window.fetch = function (...args) {
+      window.__inFlight += 1;
+      return real.apply(this, args).finally(() => {
+        window.__inFlight -= 1;
+        window.__fetchQuietSince = performance.now();
+      });
+    };
+  })()`;
+  // Quiet for half a second, so the gap between one call of a sync and the next (an IndexedDB write) is not taken for the end.
+  const fetchesQuiet = `window.__inFlight === 0 && performance.now() - window.__fetchQuietSince > 500`;
+  await s.send("Page.addScriptToEvaluateOnNewDocument", { source: countFetches });
+  await s.evaluate(countFetches);
+
   const stopServer = async () => {
+    await app.until(fetchesQuiet, "no fetch in flight before the server stops", 15000);
     await api?.worker.dispose();
     api = null;
   };

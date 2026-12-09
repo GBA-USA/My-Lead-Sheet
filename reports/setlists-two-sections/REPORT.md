@@ -1,0 +1,135 @@
+## HANDOFF
+GOAL: Setlists shows Mine and Shared with me: setlists from friends and bands, labeled with the sharer, read-only, usable with no signal.
+DECIDED: Opus high (hard gate: phone storage, privacy text). Base origin/mls-int-20261113. After acct-setlist-refs.
+REJECTED: removal of the Bands > Setlists tab (cook 9); a move of band setlist data; gradients, glows, neon, glass.
+Ruled out: a server change; Edit, Delete or rename on a shared row.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF, ends with the evidence table.
+SOURCE: fe8bf116: src/library-lists.tsx:272-372; src/band-setlist-view.tsx:14-27, :81; src/phone-db.ts:26-46, :164; src/band-page.tsx:147-154; PLAN.md 1b.
+NEEDS TERRY: none
+Decisions locked (planning grill): Mine and Shared with me, labeled with who shared; existing band setlists move into Shared with me; shared is read-only.
+Context budget: 200K
+
+# setlists-two-sections: REPORT
+
+Branch `cook/setlists-two-sections` in worktree `C:\Users\order\cooks\wt-mls-setlists-two-sections`, on base
+`9ca9316` (origin/mls-int-20261113). Not pushed or deployed. Live, main, Brian's repo and Cloudflare Access were not touched.
+The work ran over two sessions, s0 and s1, both Opus 5.5. s0 ran past its context budget and handed off; s1 finished the proofs and this report.
+
+**poteto-mode:** the brief says to load `pstack:poteto-mode` first. In both sessions the Skill tool refused it
+("cannot be used with Skill tool due to disable-model-invocation": it only runs when the user invokes it). The brief was worked without it.
+
+## Commits
+
+| Commit | What |
+|---|---|
+| d4d2778 | `test:` scripts/check-shared-setlists.ts (cases S0-S7) and its one package.json line. Red at base by name (see the evidence below). |
+| 5dd054e | The feature, plus two helper fixes in the new check (case names unchanged): `goSetlists` passes through `#/songs` so the tab mounts fresh, and `signOut` waits for the Account row. |
+| (final) | Session s1: a third helper fix in the new check, plus reports/setlists-two-sections/REPORT.md, FIX-PROOF.txt and EDGE-CASES-row.md. Two green runs in a row (green4, green5) crashed in S3 with `ERR_HTTP_HEADERS_SENT` from scripts/chrome.ts:56. The check stopped the Worker while the Setlists sync still had an /api reply in flight, so `forward` rejected after its `writeHead` and the 502 fallback wrote a second head. That is the harness, not the app. chrome.ts is an existing helper, so it was not edited. Instead the check now counts the page's fetches in flight and `stopServer` waits until none have run for 500 ms, as a phone that loses signal between two calls. No assertion, case name or timeout of a case changed. |
+
+Files changed against the base, all owned by the brief: package.json (one line), scripts/check-shared-setlists.ts (new),
+src/shared-setlists.ts (new), src/phone-db.ts, src/band-setlist-view.tsx, src/library-lists.tsx, src/App.tsx (one prop),
+src/lists.css, src/data-kinds.ts (the `mls-phone` line only). Plus the three files in reports/setlists-two-sections/. No existing check was edited.
+
+## What the player sees
+
+- Signed in, Setlists has two headings, **Mine** and **Shared with me** (`.setlists-part-head`).
+- Mine: this phone's setlists, as before, still opened and edited in the builder.
+- Shared with me: every setlist of every band the account is in. A row shows the name, the song count ("2 songs") and
+  "Shared by Sam · The Low Tides", or "Shared by you · The Low Tides" when the account shared it. Rows sort by band, then by name.
+  The search box filters them by setlist name, band or sharer.
+- A tap opens the band setlist read-only: the existing `BandSetlistView` with no Edit and no Plan, inside `.shared-setlist-open`.
+  It keeps Live and Show code. Back or Escape returns to the list with focus on the row. Live goes to
+  `#/live/band/<bandId>/<setlistId>/0` and plays song 1.
+- No signal: the saved rows show, with the note "No signal. These are the shared setlists saved on this phone." The open view and Live
+  still work, because the songs come from the `bandSongs` store.
+- Empty: "Nothing shared with you yet. A setlist a band of yours shares shows here."
+- Signed out: no headings and no shared section. The page looks as it did before.
+
+## Decisions (each one departs from or reads the brief)
+
+1. **Friend copies stay in Mine, not in Shared with me.** A kept friend copy (a library setlist with `copy.from`) shows in
+   Mine with a "From Dana" line (`.setlist-from`) and still opens the builder. The brief's "From Mike" row was planned as a
+   read-only shared row. But the required `check:setlist-builder` B22 and B32 (scripts/check-setlist-builder.ts:561,
+   :1648-1700) reorder and rename a friend copy through the builder from `section.setlist`. Making it read-only would turn a required
+   check red, and existing checks may not be edited. So the "From" label is there, in Mine.
+   A friend's setlist card that was never kept is not listed: Live for it would need a new route in src/route.ts, which this brief does not own.
+2. **Shared with me = band setlists.** The source is GET /api/bands, then POST /api/bands/library for each band. Both routes
+   exist already, so there is no server change. The Bands > Setlists tab stays (its removal was rejected); band setlist data stays where it is.
+3. **Read-only.** A shared row has no Edit, Delete or rename. The open view gets no `onEdit` or `onPlan`.
+4. **Storage.** A new `sharedSetlists` store in the `mls-phone` IndexedDB at version 3, keyed `<bandId>/<setlistId>`, value
+   `{ bandId, bandName, setlist }`. It is in `PHONE_STORES`, so sign-out and `claimPhone` (another account) clear it, and
+   `clearBand` and `keepBandsOnPhone` drop a left band's rows.
+   The upgrade is lazy: a phone moves to version 3 only when it first saves a non-empty band setlist list. Every other open asks
+   for version 2 and, on a VersionError, opens at the version the phone is at. So a phone with no shared setlist stays at 2, and the
+   existing checks that open `indexedDB.open("mls-phone", 2)` (check-chord-edit:1291, check-chordpro-phone:1059/1438/1718) still pass.
+   Each open sets `onversionchange = close`, so an open at 3 never blocks on an older connection.
+5. **Band Live after a reload or with no signal.** `useBandPlay` (band-setlist-view.tsx) reads the saved store when the in-memory
+   `heldSetlists` lacks the setlist. `ready` waits for that lookup.
+6. **Sync.** The Setlists tab syncs on mount and again on the window `online` event. Each sync replaces a band's rows, so a
+   resync adds no duplicate. Reads are guarded by `heldFor(userId)`, and the writes stop once the screen unmounts (`alive`).
+   The rows have one owner, the phone store. The screen re-reads it on every `phoneChanged`, so a band left on the band page drops
+   its rows from Setlists with no reload, and an open shared view closes once its row is gone.
+7. **Privacy text.** The `mls-phone` entry in src/data-kinds.ts now names the shared setlists, with their band and sharer names.
+   `check:privacy` passes.
+
+## Revert note
+
+**A revert must keep the database at version 3.** Once a phone has saved a shared setlist, `mls-phone` is at version 3.
+A build that opens it at version 2 gets a VersionError, and its band songs and gig packs stop opening. So a revert of this
+change must keep `PHONE_DB_VERSION = 3` and the `sharedSetlists` store in `onupgradeneeded`, or open with the
+VersionError fallback in `openPhoneDb`. It may drop the UI. The comment above `SINCE` in src/phone-db.ts says the same.
+
+## Edge cases (CLAUDE.md "Must handle")
+
+- Signed out: S0. Mine only, nothing to be trapped in.
+- Account switch on a shared phone: S4. Sign-out empties `sharedSetlists`. A row saved under another account's owner mark is never read
+  (`heldFor`), with the server up or stopped, and the new account's first save clears it.
+- Offline: S3, with the server stopped: saved rows, the label, the songs and Live. A resync on `online` replaces rows, so it adds no duplicate.
+- Band left: S5. Its rows leave the store and the list with no reload.
+- Empty and no-match states: S4 (empty), plus "No shared setlists match." for a search.
+- Upgrade: S6. Version 2 band songs, gig packs and sync history survive the move to 3.
+
+EC row: reports/setlists-two-sections/EDGE-CASES-row.md (EC-112, ready to paste; the path jail keeps the cook from writing cooks/EDGE-CASES.md).
+
+## Checks run (exit codes from `q`, logs in runs\My-Lead-Sheet_setlists-two-sections_20261209-133031\tool-logs)
+
+No `lint` script exists in package.json; `tsc --noEmit` runs inside `npm run build`.
+Browser checks ran with Edge (`CHROME` = msedge.exe). The seam checks ran with the path shim in `NODE_OPTIONS`.
+
+| Check | Result | Log |
+|---|---|---|
+| check:shared-setlists at base 9ca9316 (HEAD check copied in) | exit=1: 7 FAIL by name (S6 `phone.sharedSetlistsOnPhone is not a function`; S1, S2, S7, S3, S4, S5 time out waiting for the shared rows); S0 ok by design | 20261209-140350-1773-red-base-head.log (also 20261209-134032-2024-red-base.log for d4d2778's check) |
+| check:shared-setlists at HEAD, 3 runs in a row | exit=0, exit=0, exit=0; 8 ok, 0 FAIL each | 20261209-140226-838-green6.log, 20261209-140251-868-green7.log, 20261209-140317-898-green8.log |
+| npm run build (tsc + vite) | exit=0 | 20261209-135212-1853-build2.log |
+| check:privacy (required) | exit=0, after the data-kinds edit | 20261209-134823-148-privacy2.log |
+| check:setlist-builder (required) | exit=0, 50 ok, 0 FAIL, "all passed" (src unchanged since) | 20261209-134750-31-setlist-builder.log |
+| check:mirror (COOK LESSONS) | exit=0, "check:mirror passed" | 20261209-135232-83-mirror.log |
+| check:one-copy | exit=0, "all passed" (s0's FAIL was a worker/.wrangler temp file from a concurrent Worker run; gone on rerun) | 20261209-135227-775-one-copy2.log |
+| check:portable | exit=0 | 20261209-134806-110-portable.log |
+| Seam: check:chordpro-phone (opens `mls-phone` at 2, visits Setlists signed in) | exit=0 | 20261209-135450-1887-seam-chordpro-phone.log |
+| Seam: check:chord-edit (opens `mls-phone` at 2) | exit=0 | 20261209-135519-1934-seam-chord-edit.log |
+| Seam: check:search | exit=0 | 20261209-135647-1997-seam-search.log |
+| Seam: check:list-rows | exit=0, 10 ok | 20261209-135714-2030-seam-list-rows.log |
+| Seam: check:screens | exit=0, "screens ok: 16 routes, one h1 each…" | 20261209-135728-2066-seam-screens.log |
+| Seam: check:band-song-dupes | exit=0 | 20261209-135730-2096-seam-band-song-dupes.log |
+| Seam: check:theme-river | exit=0 | 20261209-135750-2134-seam-theme-river.log |
+| Seam: check:ux-layout-fix | exit=0, 11 ok | 20261209-135853-2188-seam-ux-layout-fix.log |
+
+The full `npm run verify` was not run: it is the Linux CI gate, and CLAUDE.md says not to run it on the Windows laptop.
+
+## Evidence
+
+Proofs: `npm run check:shared-setlists` (scripts/check-shared-setlists.ts), green 3 runs in a row at HEAD (green6-8 above), red by name at base 9ca9316.
+
+| Objective | One proof | Result |
+|---|---|---|
+| two sections | "S1 Mine and Shared with me, with the sharer label" | ok at HEAD x3; FAIL at base |
+| offline | "S3 shared rows show with the server stopped, and Live still plays song 1" | ok at HEAD x3; FAIL at base |
+| no leak | "S4 account B sees no row of account A (EC-05)" | ok at HEAD x3; FAIL at base |
+| upgrade safe | "S6 version 3 keeps version 2 data (band songs, gig packs, sync history)" | ok at HEAD x3; FAIL at base |
+| read-only tap, Live plays song 1 | "S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)" | ok at HEAD x3; FAIL at base |
+| a left band's rows drop with no reload | "S5 a left band's rows drop with no reload" | ok at HEAD x3; FAIL at base |
+| screens 360/390/768/1024/1280, light/dark, touch/mouse, 44 px named hit boxes | "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes" | ok at HEAD x3; FAIL at base |
+| signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
+| check:privacy and check:setlist-builder exit 0 | tool-logs privacy2, setlist-builder | exit=0, exit=0 |
+| a revert keeps the database at version 3 | REPORT.md "Revert note"; the comment above `SINCE` in src/phone-db.ts | written |

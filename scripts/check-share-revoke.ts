@@ -163,14 +163,14 @@ try {
     assert.ok(gig, "the gig from the unshare case");
     const { held, gigId, songIds, kept } = gig;
     const fresh = (await mike.call("/api/bands/gig/pack", { bandId, gigId })).body as unknown as StoredGigPack;
-    assert.deepEqual(fresh.songs.map((item) => item.songId), [kept[2]], "the server's pack now has only the chart still in the band");
+    assert.deepEqual(fresh.songs.map((item) => item.songId), [kept[1], kept[2]], "the server's pack now leaves out Intro Vamp, which left the band");
     const keptPack = packToKeep(held, fresh, songIds);
     assert.deepEqual(keptPack.songs.map((item) => item.songId), kept, "the phone keeps every held chart of the gig's order");
     assert.deepEqual(packToKeep(held, fresh, null).songs.map((item) => item.songId), kept, "and so it does with no order, since the pack rev did not move");
     assert.equal((await mike.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Mike ends the gig");
     const ended = (await mike.call("/api/bands/gig/pack", { bandId, gigId })).body as unknown as StoredGigPack;
     assert.equal(ended.gig.status, "ended", "the pack after the end says so");
-    assert.deepEqual(packToKeep(keptPack, ended, songIds).songs.map((item) => item.songId), [kept[2]], "after the end the unshared charts are deleted");
+    assert.deepEqual(packToKeep(keptPack, ended, songIds).songs.map((item) => item.songId), [kept[1], kept[2]], "after the end the unshared chart is deleted");
   });
 } finally {
   await apiOnly.worker.dispose();

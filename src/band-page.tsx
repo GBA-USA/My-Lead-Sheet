@@ -185,7 +185,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   useEffect(() => {
     for (const item of gigs ?? []) {
       if (!item.gig.lineup.includes(me) || (packs[item.gig.gigId]?.packRev ?? 0) >= item.packRev) continue;
-      downloadPack(me, bandId, item.gig.gigId).then(
+      downloadPack(me, bandId, item.gig.gigId, item.songIds).then(
         () => loadGigs(),
         () => {},
       );
@@ -195,7 +195,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const getReady = (item: GigView) =>
     run(async () => {
       try {
-        const pack = await downloadPack(me, bandId, item.gig.gigId);
+        const pack = await downloadPack(me, bandId, item.gig.gigId, item.songIds);
         setPacks((held) => ({ ...held, [pack.gig.gigId]: pack }));
       } catch (caught) {
         if (!unreachable(caught)) throw caught;
@@ -495,7 +495,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           onDownload={getReady}
           onBack={() => go({ name: "band" })}
           onEdit={
-            isAdmin || setlist.sharedBy === me
+            setlist.sharedBy === me
               ? () => {
                   go({ name: "band" });
                   window.location.replace(bandHref(bandId, "setlists"));

@@ -368,9 +368,18 @@ the pending row files hold no id past EC-122).
 
 ### Fix round 3 proofs (all through `q`, logs in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-share-revoke-phone-self-fix1_20261210-031757\tool-logs`)
 
-Filled in by the proof commit after this one.
+Edge on this laptop (`CHROME` = msedge.exe, `NODE_OPTIONS` the mute import only), run one at a time at 752261a.
 
-## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 at 654ca5b/a2d7281; fix round 2: 3 at 45cf140)
+| Run | q line | Result |
+|---|---|---|
+| check:saved-links at 752261a | `q: [green-saved-links-752261a] exit=0` (20261210-032008-1320-...) | 27 ok, 0 FAIL; the new case ok |
+| same, judge's mutation `isSavedLink(replaced) && false` in src/send-song.tsx:80 | `q: [mut-take-link-752261a] exit=1` (20261210-032055-357-...) | 1 failed: "taking an update to a saved link keeps it a link, so a stop still removes it: the taken update stays a saved link", diff `- link: true`; every other case ok. File restored from a temp copy, `git status --short src/` empty after |
+| check:setlist-code at 752261a (label edit) | `q: [setlist-code-752261a] exit=0` (20261210-032144-1517-...) | passed, 0 FAIL |
+
+The judge's mutation ran green at 74652ad (`q: [judge-mut-take-link] exit=0`, 26 ok), so the new case is the one that turns it red.
+Not run: the full `npm run verify` (runner rule; CI Deep verify on Linux is the gate) and check:send-song (no file it covers changed).
+
+## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 at 654ca5b/a2d7281; fix round 2: 3 at 45cf140; fix round 3: 1 at 752261a plus a mutation run)
 
 | Objective | One proof | Result |
 |---|---|---|
@@ -387,3 +396,4 @@ Filled in by the proof commit after this one.
 | fix2: another tab's write shows | "a library write in another tab shows here with no reload" | ok ×3 at 45cf140 (red at 4d44842) |
 | fix2: CI guards | check:metronome-start G1, check:theme-river-chip C4 | G1 ok in all 4 laptop runs; C4 "5" ok, check:theme-river-chip exit=0 at 4d44842 and 45cf140 (red on CI at 826e854) |
 | link, not copy / revoke removes / safe prune / read-only setlist (fix2 head) | the four brief proofs above | ok ×3 at 45cf140 (final-saved-links-a/-b/-c) |
+| fix3: Take keeps a saved link | "taking an update to a saved link keeps it a link, so a stop still removes it" | ok at 752261a (green-saved-links-752261a, 27 ok); red under the judge's mutation (mut-take-link-752261a exit=1) |

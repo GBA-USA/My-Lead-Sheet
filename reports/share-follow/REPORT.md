@@ -463,6 +463,70 @@ New row EC-129 is ready to paste: `reports/share-follow/EDGE-CASES-row.md` (the 
 cooks/EDGE-CASES.md). EC-126 to EC-128 are claimed by shared-by-me's pending row file. Rows pulled into this cook's
 tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 
+## Fix round: PR #211 laptop check (VERDICT FAIL at bf969bb)
+
+Goal: fix the three P2s from the independent verify of bf969bb. Each one gets a check:share-follow case that fails at
+bf969bb and passes after the fix. Fix commit: 2e06921. Logs are in
+`runs/My-Lead-Sheet_mlsb-ux-share-follow-fix_20261210-114453/tool-logs/`.
+
+Order of work: the three cases first, with product code untouched. Red run `q: [sf-red-head2] exit=1`
+(20261210-114911-5500-sf-red-head2.log): 2 failed, both new state-machine cases by name, all others ok. Then the
+fix. Green run `q: [sf-green-fix] exit=0` (20261210-115137-5574-sf-green-fix.log): 32 ok, 0 FAIL. Build
+`q: [build-fix] exit=0` (20261210-115113-5544-build-fix.log). An earlier red attempt (sf-red-head, exit=13) stopped
+Node at the stalled case, because its 3 s guard timer was unref'd. The guard now clears its own timer, so the case
+fails by name and the check runs on.
+
+### P2 | CLASS=state-machine | src/share-sync.ts:397 (runFor) with src/backup.ts:446 (syncBackup)
+FIXED in 2e06921. Proof: check:share-follow "on a shared phone, the owner signs in while the last account's backup is
+still on its way, and the band keeps its rows". It is the verify's probe on the real Worker with the app's own
+backup.ts, storage.ts, share-sync.ts and the useShareFollow hook. At bf969bb it FAILs at "the band's rows are as phone A
+left them" (sf-red-head2 line 23). At 2e06921 it is `ok` (sf-green-fix line 23).
+Fix: `running` in src/backup.ts now carries the account that started it. `syncBackup` for another account waits for
+that sync to end, then runs its own. This is the verify's first fix direction, applied where the wrong answer starts.
+It also fixes the verify's P3 nit "the sign-in runBackup (src/App.tsx:131) gets the previous account's running sync",
+because that call goes through the same function. The case checks it too ("phone P pulled Sam's Porch Night").
+Files: src/backup.ts is not in this PR's earlier diff. The finding names src/backup.ts:446 as its site. Fixing it in
+share-sync.ts instead would need a second guess of "whose sync was that" outside the one function that knows.
+
+### P2 | CLASS=layout-width | scripts/check-share-follow.ts:1283
+FIXED in 2e06921. The screens case now loops `[360, 390, 768, 1024, 1280, 1440]` and its name says 1440. This was a
+coverage gap, not a layout bug: the 1440 pass is `ok` at bf969bb product code too (sf-red-head2), so no red run exists
+for it. The red proof is the verify's own repro: `grep -n 1440 scripts/check-share-follow.ts` finds nothing at bf969bb
+and finds the loop at 2e06921.
+
+### P2 | CLASS=state-machine | src/share-sync.ts:418-427 (`tail`, requestFollow) and src/setlist-builder.tsx:541-557
+FIXED in 2e06921. Proof: check:share-follow "a write that never answers ends the share as offline, the next share does
+not wait on it, and the stalled run sends nothing more". At bf969bb it FAILs with "the share with a stalled write still
+waits after 3 s" (sf-red-head2 line 15). At 2e06921 it is `ok` (sf-green-fix line 15).
+Fix: `runFor` races each queued run, backup included, against a limit (`RUN_LIMIT_MS` 20 s, `runLimitMs` in deps for
+the case). A run past the limit ends as `offline`, publishes busy false and frees `tail`. Its follow runs with an
+`account` that reads null from then on, so it stops before its next write even if the stalled reply comes later. The
+builder needs no change: `share()` gets `offline` back, clears `sharingRef` and shows "Can't reach the server. Check
+your connection and try again." A Share after Cancel and reopen queues behind at most one limit.
+Left as is: a write already on the wire when the limit fires can still land. The next run reads the band fresh, so
+it sees that write if it landed before the read. That is the same window as the "a lost reply and retry make one row"
+case. `api()` itself still has no timeout (pre-existing, src/sign-in-methods.ts:37, outside this PR).
+
+### Make this bug impossible
+Structure (level 1). One function owns each rule. `syncBackup` is the only place that hands out a backup result, and
+it now refuses to hand one account another account's sync. `runFor` is the only place a queued run starts, and it
+bounds every run. CHECK, CLASS and WHY are in FIX-PROOF.txt. The two state-machine cases FAIL at bf969bb and pass at
+2e06921.
+
+### Principles applied
+- Fix Root Causes: the account check went into `syncBackup`, where another account's result was handed out, not into
+  a second guard in `runFor`.
+- Test Behavior, Not Implementation: both new cases assert what the band holds and what the share returns, not
+  internal flags.
+- Laziness Protocol: no builder change. The bounded run already gives the builder an `offline` result and its
+  existing retry words.
+
+### QUESTIONS
+1. src/backup.ts changed, and check:backup, check:account-library and check:library-consistency also call
+   `syncBackup`. Per this round's brief, only `npm run build` and check:share-follow were rerun here. The merge gate's
+   full suite covers the rest. The change only touches the case where a sync is running for another account.
+2. Not rerun this session: check:setlist-builder and check:band-library. This round did not change their files.
+
 ## Evidence table (proofs: check:share-follow)
 
 | Objective | One proof | Result |
@@ -480,3 +544,6 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: al-green, cp-green, ms-p2 (exit=0 each) |
 | briefed checks | `npm run build`, check:share-follow, check:setlist-builder, check:band-library | build-p2, sf-green-p2, sb-p2, bl-p2: exit=0 each |
 | fix 3: second phone, backup first (EC-129) | "a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)" | FAIL alone under the mutant, `await resyncNow()` dropped (sf3-mut, exit=1, Part 1 ok=15 FAIL=1); `ok` on 104d7b7 (sf3-green, exit=0, ok=30 FAIL=0) |
+| PR #211 fix: account switch mid-backup | "on a shared phone, the owner signs in while the last account's backup is still on its way, and the band keeps its rows" | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0, ok=32 FAIL=0) |
+| PR #211 fix: stalled call frees the queue | "a write that never answers ends the share as offline, the next share does not wait on it, and the stalled run sends nothing more" | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0) |
+| PR #211 fix: 1440 width | "share screens fit at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, with 44 px named controls" | `ok` in sf-red-head2 and sf-green-fix (coverage gap only); build-fix exit=0 |

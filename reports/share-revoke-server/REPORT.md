@@ -249,8 +249,10 @@ runs/My-Lead-Sheet_mlsb-ux-share-revoke-server-fix-deep_20261209-210835/tool-log
    src/chat.css), `q: [width-mutant3] exit=1` (20261209-212616-1719-width-mutant3.log line 28: "the stopped
    60-character setlist card sits inside the screen at 360 px day", right 414 > view 360). src/chat.css was reverted.
    The `textRight` assertion (fe050a8, kept by 4410cfb) measures where the name's text ends with a Range. On
-   width-mutant3 the title-box assertion passed (titleRight 402 <= card right 414) while the text ran on to 501.5 px,
-   87 px past the card, and `textRight` caught it. It is the only assertion that sees where the name ends.
+   width-mutant3 the measurement logged by the failing assertion (line 809, "sits inside the screen") shows
+   titleRight 402 <= card right 414, so the title-box test would pass, while textRight is 501.5, 87 px past the card.
+   That run stopped at line 809, so `textRight` (line 811) has not fired by itself in any run. It is the only
+   assertion that compares where the name's text ends against the card.
 
 Checks after the fix (each through q, one at a time):
 - `q: [green2] exit=0` check:share-revoke-friend at f0f4e37. The final check (4410cfb) equals fe050a8's content

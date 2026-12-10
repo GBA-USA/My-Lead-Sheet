@@ -138,9 +138,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!window.location.hash) {
-      history.replaceState(null, "", "#/songs");
-    }
+    if (!window.location.hash) history.replaceState(null, "", "#/songs");
     const onHash = () => setHash(window.location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -154,8 +152,7 @@ export function App() {
   const onStage = gigRoute !== null;
   const liveRoute = route.name === "live" || route.name === "band-live";
   const showTabs = !["live", "band-live", "gig", "messages", "room", "missing"].includes(route.name);
-  const tab: TabName =
-    route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
+  const tab: TabName = route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
   useShareFollow(owner ?? null, stored, route.name === "setlists", runBackup);
   const entering = usePreviewEntry(tab === "bands" || invite !== null, owner, checking, onAccount);
   const holding = entering && tab === "bands";

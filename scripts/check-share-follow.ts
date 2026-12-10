@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, type Plugin } from "esbuild";
 import type { SongContent } from "../src/band-library-model.ts";
-import { startApi } from "./api-session.ts";
+import { Phone as ApiPhone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
@@ -66,9 +67,9 @@ const stubWorkers: Plugin = {
   },
 };
 
-async function bundle<T>(contents: string, platform: "browser" | "node"): Promise<T> {
+async function bundle<T>(contents: string, platform: "browser" | "node", dir = root): Promise<T> {
   const bundled = await build({
-    stdin: { contents, resolveDir: root, loader: "ts" },
+    stdin: { contents, resolveDir: dir, loader: "ts" },
     bundle: true,
     write: false,
     format: "esm",
@@ -797,10 +798,13 @@ await check("a refused write is sent once a run, not once a round", async () => 
 });
 
 type Storage = {
+  BACKUP_KEY: string;
+  LIBRARY_KEY: string;
+  SETLIST_ROW: string;
   addOwnSetlist(setlist: { name: string; songIds: number[] }): number | null;
   removeOwnSetlist(id: number): boolean;
-  takeOwnIds(songIds: number[], setlistIds: number[]): void;
-  loadLibrary(): { setlists: { id: number; name: string }[] };
+  saveOwnSetlist(id: number, name: string, refs: string[]): boolean;
+  loadLibrary(): { setlists: { id: number; name: string; songRefs: string[] }[] };
 };
 const storage = await bundle<Storage>(`export * from "./src/storage.ts";`, "browser");
 
@@ -809,10 +813,15 @@ await check("a deleted setlist's id never goes to a new setlist", () => {
   const a = storage.addOwnSetlist({ name: "Friday Set", songIds: [1] })!;
   const b = storage.addOwnSetlist({ name: "Encore", songIds: [1] })!;
   assert.ok(a > 0 && b > a, `two ids (${a}, ${b})`);
+  // A setlist reaches a band only after a backup sent it, so the account's backup state names it. A deleted row stays named.
+  const synced: Record<string, [number, string]> = { [`${storage.SETLIST_ROW}.${a}`]: [1, "a"], [`${storage.SETLIST_ROW}.${b}`]: [2, "b"] };
+  const backup = () => localStorage.setItem(storage.BACKUP_KEY, js({ account: OWNER, pulled: 3, synced, at: null }));
+  backup();
   assert.ok(storage.removeOwnSetlist(b), "Encore is deleted");
   const c = storage.addOwnSetlist({ name: "Wedding (private)", songIds: [1] })!;
   assert.ok(c > b, `the new setlist gets a fresh id, not Encore's (${b} then ${c})`);
-  storage.takeOwnIds([], [c + 5]);
+  synced[`${storage.SETLIST_ROW}.${c + 5}`] = [3, "gone"];
+  backup();
   const d = storage.addOwnSetlist({ name: "Sunday", songIds: [1] })!;
   assert.ok(d > c + 5, `a setlist id a backup reply names stays taken (${c + 5} then ${d})`);
   localStorage.clear();
@@ -834,6 +843,88 @@ await check("a library saved before lastSetlistId still loads, and the next id i
   const next = storage.addOwnSetlist({ name: "New Set", songIds: [1] })!;
   assert.equal(next, 8, "the next setlist id follows the highest stored one");
   localStorage.clear();
+});
+
+/** The build before shared refs (fe8bf11): it picks a new setlist id from the setlists it holds, so it reuses a deleted newest one. */
+const OLD_BUILD = "fe8bf116e4803f131acb7882c07b896766ab0c25";
+
+await check("an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it", async () => {
+  type App = Storage & { backupOn(account: string): void; syncBackup(): Promise<{ ok: boolean }> };
+  const app = await bundle<App>(`export * from "./src/backup.ts"; export * from "./src/storage.ts";`, "browser");
+  const tree = mkdtempSync(join(tmpdir(), "share-follow-old-build-"));
+  let old: Storage;
+  try {
+    execFileSync("tar", ["-x"], { cwd: tree, input: execFileSync("git", ["archive", "--format=tar", OLD_BUILD, "src", "data"], { cwd: root, maxBuffer: 1 << 28 }) });
+    old = await bundle<Storage>(`export * from "./src/storage.ts";`, "browser", tree);
+  } finally {
+    rmSync(tree, { recursive: true, force: true });
+  }
+  const { worker, base } = await startApi();
+  const realFetch = globalThis.fetch;
+  const ownStore = localStorage;
+  const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  /** Puts this phone's storage, cookie and user agent in place, as account-library's Device does. */
+  const phoneOn = (device: ApiPhone, store: MemoryStorage, agent: string) => () => {
+    Object.assign(globalThis, { localStorage: store });
+    Object.defineProperty(globalThis, "navigator", { value: { userAgent: agent }, configurable: true });
+    globalThis.fetch = (path, init) =>
+      realFetch(new URL(String(path), base), { ...init, headers: { ...(init?.headers as Record<string, string>), origin: TEST_ORIGIN, ...(device.cookie ? { cookie: device.cookie } : {}) } });
+  };
+  const setlistRow = async (device: ApiPhone, id: number) => {
+    const reply = await device.call("/api/backup", { since: 0, changes: [] }, { "x-song-shape": "chordpro" });
+    const rows = (reply.body as { rows?: { key: string; value: string | null }[] }).rows ?? [];
+    return rows.find((row) => row.key === `${app.SETLIST_ROW}.${id}`)?.value ?? null;
+  };
+  try {
+    const phoneA = new ApiPhone(base);
+    const onA = phoneOn(phoneA, new MemoryStorage(), "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)");
+    onA();
+    app.loadLibrary();
+    const oldId = app.addOwnSetlist({ name: "Newest Old Set", songIds: [1, 2] })!;
+    const userId = (await phoneA.createAccount("Sam Rivera")).body.account.userId as string;
+    onA();
+    app.backupOn(userId);
+    assert.ok((await app.syncBackup()).ok, "phone A backs up Newest Old Set");
+
+    const phoneB = new ApiPhone(base, phoneA.authenticator);
+    const onB = phoneOn(phoneB, new MemoryStorage(), "Mozilla/5.0 (Linux; Android 15; Pixel 9)");
+    onB();
+    app.loadLibrary();
+    assert.equal((await phoneB.signIn()).status, 200, "phone B signs in to the same account");
+    onB();
+    app.backupOn(userId);
+    assert.ok((await app.syncBackup()).ok, "phone B syncs");
+    assert.ok(app.loadLibrary().setlists.some((setlist) => setlist.id === oldId && setlist.name === "Newest Old Set"), "phone B has Newest Old Set");
+
+    onA();
+    assert.ok(app.removeOwnSetlist(oldId), "phone A deletes Newest Old Set");
+    assert.ok((await app.syncBackup()).ok, "phone A backs up the delete");
+    assert.equal(old.addOwnSetlist({ name: "Fresh Replacement", songIds: [3, 4] }), oldId, "the old-shape phone reuses the deleted newest id once");
+    assert.ok((await app.syncBackup()).ok, "phone A backs up Fresh Replacement");
+
+    onB();
+    assert.ok((await app.syncBackup()).ok, "phone B takes the reused id");
+    const bLibrary = app.loadLibrary();
+    assert.equal(bLibrary.setlists.some((setlist) => setlist.name === "Newest Old Set"), false, "phone B has nothing of Newest Old Set");
+    const fresh = bLibrary.setlists.find((setlist) => setlist.id === oldId);
+    assert.deepEqual([fresh?.name, fresh?.songRefs], ["Fresh Replacement", ["local/3", "local/4"]], `phone B holds Fresh Replacement and its songs under ${oldId}`);
+    assert.ok(app.saveOwnSetlist(oldId, "Fresh Replacement (B)", ["local/4", "local/3"]), "phone B edits it");
+    assert.ok((await app.syncBackup()).ok, "phone B backs up over the reused id");
+
+    onA();
+    assert.ok((await app.syncBackup()).ok, "phone A syncs");
+    const aLibrary = app.loadLibrary();
+    const aFresh = aLibrary.setlists.find((setlist) => setlist.id === oldId);
+    assert.deepEqual([aFresh?.name, aFresh?.songRefs], ["Fresh Replacement (B)", ["local/4", "local/3"]], "phone A gets phone B's edit");
+    assert.equal(aLibrary.setlists.some((setlist) => setlist.name === "Newest Old Set"), false, "phone A has nothing of Newest Old Set");
+    const row = await setlistRow(phoneA, oldId);
+    assert.equal(row === null ? null : JSON.parse(row).item.name, "Fresh Replacement (B)", "the account's row holds phone B's edit");
+  } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(globalThis, { localStorage: ownStore });
+    if (agentWas) Object.defineProperty(globalThis, "navigator", agentWas);
+    await worker.dispose();
+  }
 });
 
 // ---------------------------------------------------------------- Part 2: the app in the browser

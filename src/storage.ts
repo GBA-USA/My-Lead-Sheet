@@ -241,8 +241,6 @@ interface StoredLibrary extends Omit<LibraryFile, "songs" | "setlists"> {
   seedPrints: { songs: SeedPrints; setlists: SeedPrints };
   /** The highest song id this library has ever held. A deleted song's id stays taken, so nothing keyed by it (a send, a band copy) passes to a new song. */
   lastSongId: number;
-  /** The same for setlists, so a band share keyed by a deleted setlist's id never passes to a new setlist. */
-  lastSetlistId: number;
 }
 
 function fingerprint(item: unknown): string {
@@ -277,7 +275,7 @@ function parseStored(raw: string | null): Partial<StoredLibrary> | null {
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<StoredLibrary>;
     if (!Array.isArray(record.songs) || !Array.isArray(record.setlists)) return null;
-    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodRefs), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined, lastSetlistId: Number.isSafeInteger(record.lastSetlistId) ? record.lastSetlistId : undefined };
+    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodRefs), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
   } catch {
     return null;
   }
@@ -301,8 +299,7 @@ function storedLibrary(stored: Partial<StoredLibrary> | null): StoredLibrary {
   const songs = mergeSeed<StoredSong>(seed.songs, stored?.songs ?? [], stored?.seedPrints?.songs);
   const setlists = mergeSeed<StoredSetlist>(seed.setlists, stored?.setlists ?? [], stored?.seedPrints?.setlists);
   const lastSongId = Math.max(stored?.lastSongId ?? 0, ...songs.items.map((song) => song.id));
-  const lastSetlistId = Math.max(stored?.lastSetlistId ?? 0, ...setlists.items.map((setlist) => setlist.id));
-  return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId, lastSetlistId };
+  return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId };
 }
 
 const takenTag = (key: string, value: string) => `${key}:${valuePrint(value)}`;
@@ -646,18 +643,33 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
   return JSON.stringify(storedLibrary(library));
 }
 
-/** A song or setlist id past every one the stored library ever held or `taken` holds. */
+/**
+ * A song or setlist id past every one the stored library uses or `taken` holds, past every song id it ever held, and past
+ * every setlist id the account's backup names. A deleted setlist's row stays named there, and a band copy or another phone
+ * may still hold its id, so a new setlist never takes it. With no backup the id is free again, as in the build before.
+ */
 export function freeOwnId(raw: string | null, key: typeof SONG_ROW | typeof SETLIST_ROW, taken: number[]): number {
   const library = storedLibrary(parseStored(raw));
-  return Math.max(0, key === SONG_ROW ? library.lastSongId : library.lastSetlistId, ...taken) + 1;
+  const used = key === SONG_ROW ? [library.lastSongId] : [...library.setlists.map((setlist) => setlist.id), ...backedUpIds(SETLIST_ROW)];
+  return Math.max(0, ...used, ...taken) + 1;
 }
 
-/** Keeps every song and setlist id a backup reply names taken, a deleted one's too, though this phone never held it. Throws when the browser refuses the write, like the rest of a sync's writes. */
-export function takeOwnIds(songIds: number[], setlistIds: number[]) {
+/** Ids under `prefix` this phone's backup state has synced with the account, deleted rows too. */
+function backedUpIds(prefix: string): number[] {
+  try {
+    const synced: unknown = (JSON.parse(readRaw(BACKUP_KEY) ?? "{}") as { synced?: unknown }).synced;
+    if (!synced || typeof synced !== "object") return [];
+    return Object.keys(synced).flatMap((key) => (key.startsWith(`${prefix}.`) ? [Number(key.slice(prefix.length + 1))] : [])).filter(Number.isSafeInteger);
+  } catch {
+    return [];
+  }
+}
+
+/** Keeps every song id a backup reply names taken, a deleted song's too, though this phone never held it. Throws when the browser refuses the write, like the rest of a sync's writes. */
+export function takeSongIds(ids: number[]) {
   const library = storedLibrary(parseStored(localStorage.getItem(LIBRARY_KEY)));
-  const lastSongId = Math.max(library.lastSongId, ...songIds);
-  const lastSetlistId = Math.max(library.lastSetlistId, ...setlistIds);
-  if (lastSongId > library.lastSongId || lastSetlistId > library.lastSetlistId) localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...library, lastSongId, lastSetlistId }));
+  const lastSongId = Math.max(library.lastSongId, ...ids);
+  if (lastSongId > library.lastSongId) localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...library, lastSongId }));
 }
 
 /** False when the song has no title, the browser refused the write or the song isn't one this phone can show. */

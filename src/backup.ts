@@ -18,7 +18,7 @@ import {
   setlistWithSongMoved,
   storageChanged,
   takeInOldLibrary,
-  takeOwnIds,
+  takeSongIds,
   valuePrint,
   withOwnLibraryItems,
   type LeftBy,
@@ -394,7 +394,7 @@ function apply(state: State, sent: Map<string, Value>, reply: Reply, changed: Se
   state.pulled = Math.max(state.pulled, reply.rev);
   if (stillOn(state)) {
     writeLocal(writes, state.account);
-    takeOwnIds(taken[SONG_ROW], taken[SETLIST_ROW]);
+    takeSongIds(taken[SONG_ROW]);
   }
   return conflicts;
 }

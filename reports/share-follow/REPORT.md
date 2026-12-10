@@ -232,7 +232,66 @@ CHROME = Edge (laptop). The check is the one at HEAD in every run.
   then `q: [sb2] exit=0` "all passed" (20261210-085404-1099-sb2.log). A grep of scripts/ for reuse, freeOwnId,
   takeSongIds and lastSetlistId finds no other check that pins setlist ids.
 
+## Fix pass 2 (CI Deep verify FAIL at c004100, babysitter retry 2 of 2)
+
+Deep verify run 48562676756 failed three checks this branch broke, and the judge raised P0 on the B16 re-pin.
+Each failure was reproduced on the head before any product change (logs in
+`C:\Users\order\cooks\runs\My-Lead-Sheet_share-follow_20261210-091907\tool-logs\`):
+
+| failure (CI log) | reproduced before the fix | cause | fix |
+|---|---|---|---|
+| check:metronome-start `G1 guard: src/App.tsx has no more lines than on the base commit` (463 vs 460) | line count on c004100: `now 463 base e9b94d1 460` | the feature added 3 lines to App.tsx (import, `return result`, the hook call) | two behavior-identical joins in App.tsx: the braced `if (!window.location.hash) { ... }` became one line, and `const tab: TabName =` joins its next line. 460 lines, as in 42e1eb9's fix of the same guard |
+| check:chordpro-phone P1 and P17 (`leadSheetsLibraryV2 holds the old library byte for byte`) | `q: [cp-red] exit=1`, 2 FAIL (20261210-092333-1595-cp-red.log) | fix pass 1's `lastSetlistId` was always written, so opening an old library rewrote its text | `lastSetlistId` removed (below) |
+| check:account-library `500 seeds: own-only text is the same` | `q: [al-red] exit=1`, 1 FAIL at `seed 1: step open` (20261210-092312-1562-al-red.log) | the same field; and the case pins every stored byte and every returned id to fe8bf11, which reuses a deleted newest setlist id | `lastSetlistId` removed (below) |
+
+**Why `lastSetlistId` had to go, not just be written less often.** I first tried writing the field only when a deleted
+setlist sits past every one still held. That cleared `step open`, but `q: [al-try1] exit=1` (20261210-092431-141-al-try1.log)
+then failed at `seed 2: step 20:5` (a setlist delete). check:account-library compares every localStorage key with the
+build before refs (fe8bf11), and that build has no record of a deleted setlist id. So in a library with no backup, any
+stored record of a deleted id breaks that check, and I may not edit it.
+
+**The fix.** Fix pass 1's storage.ts and backup.ts changes are reverted to base (backup.ts now has no diff at all).
+`freeOwnId` (src/storage.ts) also counts as taken every setlist id the account's backup state names
+(`leadSheetsBackupV2` `synced`). That is existing data: a synced row stays named there after its delete, because the
+row is kept as a tombstone, and a pull from rev 0 after an account switch names the tombstones again. Nothing new is
+stored. A setlist reaches a band only after a backup sent it, because the follow runs a full backup before it plans, so
+every id a band row can carry is named there. A phone with no backup (the account-library seeds, a signed-out phone)
+reuses ids exactly as fe8bf11 did, and nothing anywhere can name those ids.
+
+**B16 (judge P0).** The CoS approved the B16 re-pin for the owner on Dec 10, 2026 (QUESTIONS 4). B16 keeps the
+`notEqual`, byte-identical to c004100. The coverage that re-pin removed, Phone B receiving a deleted-then-reused id and
+backing up over it, is restored as a new case in check:share-follow (below).
+
+**New and changed cases in scripts/check-share-follow.ts (an owned file).**
+- New: "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it". It runs on the
+  real Worker (`startApi`) with two phones on one account (passkeys, like check:account-library's `Device`). Phone A
+  makes Newest Old Set and backs up, Phone B syncs it, Phone A deletes it and backs up. Then the real fe8bf11
+  `storage.ts` (from `git archive`, the same tree check:account-library uses; it holds no `lastSetlistId`) reuses the
+  deleted id once for Fresh Replacement, and Phone A backs up. Phone B syncs: it holds Fresh Replacement and its songs
+  under that id, with nothing of Newest Old Set. It renames and reorders it and backs up over it, and Phone A and the
+  account's row then hold Phone B's edit. This path was always correct, so it passes on base storage as well
+  (sf-red2 `ok`). Its red is a mutant (Fix pass 2 proofs).
+- Changed: "a deleted setlist's id never goes to a new setlist" (fix pass 1's case at :807). Its name and every assert
+  are unchanged. It now writes the backup state a real sync leaves (Friday Set and Encore synced), and a row named only by
+  a backup reply is added to `synced`, not passed to the removed `takeOwnIds`. As fix pass 1 wrote it, with no backup
+  at all, it pinned exactly what check:account-library forbids (al-try1 above), so both could not pass. I list this
+  under DEVIATIONS.
+
+Known limit, narrower than fix pass 1's: a setlist shared from Bands > Setlists, then deleted offline before any backup
+sent it, then replaced offline. The next new setlist can take its id. The window closes at the next backup: the app
+backs up at open, every `BACKUP_EVERY_MS` and on every return to the app.
+
+### Fix pass 2 proofs
+
+Pending; filled in after the proof runs (below this line in the next commit).
+
 ## DEVIATIONS
+
+- Fix pass 2: src/storage.ts (not owned) keeps one change, `freeOwnId` plus its helper `backedUpIds`, which reads the
+  backup state's `synced` keys. src/backup.ts is back to base. Fix pass 1's `lastSetlistId` and `takeOwnIds` are gone.
+- Fix pass 2 changes fix pass 1's own case "a deleted setlist's id never goes to a new setlist" (scripts/check-share-follow.ts,
+  owned) to run with a backup state. As written, it contradicts check:account-library, an unnamed existing check that
+  pins fe8bf11's id reuse in a library with no backup. Proof: al-try1 fails at a setlist delete. Name and asserts are kept.
 
 - Fix pass 1 edits src/storage.ts and src/backup.ts, which are not in the brief's Owned files. The root cause of the
   id-reuse finding lives there (`freeOwnId`), and the planner cannot tell a reused id apart, because a Setlist has no
@@ -274,7 +333,8 @@ CHROME = Edge (laptop). The check is the one at HEAD in every run.
    With the patch applied, `npm run check:band-library` exits 0 (log 20261210-082353-246-bl-wording.log,
    `q: [bl-wording] exit=0`, "check:band-library passed"). I did not commit it, because it edits an existing check
    the brief does not own.
-2. RESOLVED in fix pass 1 by `lastSetlistId` in src/storage.ts (see Fix pass 1). The original note follows.
+2. RESOLVED in fix pass 1, and fixed again in fix pass 2: the backup state's `synced` setlist ids are taken (see
+   Fix pass 2; fix pass 1's `lastSetlistId` broke check:account-library and check:chordpro-phone). The original note follows.
    Known limit: own setlist ids can be reused (`freeOwnId` takes max+1). Delete a shared setlist while offline, then
    make a new setlist before reconnecting. The new one can take the old id, and with it the band row. Online, the
    delete unshares within about 1 s, so the window is the offline gap only. A fix needs a stored key (REJECTED by the
@@ -286,6 +346,10 @@ CHROME = Edge (laptop). The check is the one at HEAD in every run.
    would then fail. B16 still covers what it was for: a delete plus a new setlist reach Phone B with nothing of the old
    one. A phone with the old saved shape (no `lastSetlistId`) can still reuse the id once, so the backup's tombstone path
    for a reused id still matters.
+   APPROVED: the CoS approved the B16 re-pin for the owner on Dec 10, 2026. "B16 pinned the id-reuse bug that finding 1
+   fixed, so keep the notEqual." (babysitter retry, Terry t730u). B16 is unchanged in fix pass 2. The coverage it lost
+   is the new check:share-follow case "an old-shape phone reuses a deleted setlist id once, and phone B takes it and
+   backs up over it" (Fix pass 2).
 
 ## Edge cases
 
@@ -305,3 +369,6 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | fix 1: Bands sentence true | "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f (sf-red) |
 | fix 1: signed out, no band, offline, Setlists open | the four test-only cases | `ok` in sf-green2 (exit=0); each fails alone under its mutant (mut-a, mut-b, mut-c, mut-d, exit=1 each) |
 | fix 1: refused write once | "a refused write is sent once a run, not once a round" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f, 3 sends (sf-red) |
+| fix 2: no id reuse once backed up | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | FAIL on base storage (sf-red2, exit=1, both by name); green: pending |
+| fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 (a path that was never broken); mutant: pending |
+| fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: pending |

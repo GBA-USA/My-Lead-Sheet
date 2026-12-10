@@ -361,7 +361,24 @@ product code changes.
 ### Self-check fix 3 proofs
 
 Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-share-follow-self-fix1_20261210-100132\tool-logs\`.
-Results follow below.
+The full `npm run verify` was not run (runner rule). CI Deep verify is the gate. Only the check file changed, so no
+other check's input moved.
+
+- Red under the brief's mutant. Fix pass 2 ran its mutant in the worktree, and so does this one, because a scratch
+  tree has no `.git` and the old-shape case's `git archive` needs it. The edit script printed `matches 1` and `applied`.
+  `git diff -U0 src/share-sync.ts` showed the single changed line,
+  `-    const synced = await resyncNow();` / `+    const synced = undefined as { ok: boolean; problem?: string } | void;`.
+  `q: [sf3-mut] exit=1` (20261210-100740-1477-sf3-mut.log, run with CHROME unset to a path, so Part 2 stops at launch
+  after Part 1). Part 1 shows 15 `ok` and one FAIL, the new case only:
+  `FAIL a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129): the
+  band's rows are as phone A left them`. The diff shows the band emptied: actual `setlists: [], songs: []`, expected
+  Porch Night and both its songs. Phone B's fresh library is empty, so even built-in song 1 looked deleted. Then
+  `git checkout -- src/share-sync.ts`, and `git status --short` was empty.
+- Green on 104d7b7 (code as e890b8b), with Edge: `q: [sf3-green] exit=0` (npm run check:share-follow,
+  20261210-100802-1139-sf3-green.log). 30 `ok`, 0 `FAIL`, "all share-follow checks passed". The renamed case and the
+  old-shape-phone case, which now uses `phoneOnAt`, pass too.
+- Dev runs sf-dev1 and sf-dev2 were harness setup, not proofs. They show React's scheduler reading `window` after
+  unmount, and React DOM needing `window.HTMLIFrameElement`. Both were fixed in the case before commit.
 
 ## DEVIATIONS
 
@@ -462,4 +479,4 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 and sf-green-p2 (a path that was never broken); FAIL alone under the mutant, shown applied first (mut-reuse4, mut-reuse5: exit=1, ok=28 FAIL=1) |
 | fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: al-green, cp-green, ms-p2 (exit=0 each) |
 | briefed checks | `npm run build`, check:share-follow, check:setlist-builder, check:band-library | build-p2, sf-green-p2, sb-p2, bl-p2: exit=0 each |
-| fix 3: second phone, backup first (EC-129) | "a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)" | see "Self-check fix 3 proofs": red under the mutant (sf3-mut), `ok` on e890b8b (sf3-green) |
+| fix 3: second phone, backup first (EC-129) | "a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)" | FAIL alone under the mutant, `await resyncNow()` dropped (sf3-mut, exit=1, Part 1 ok=15 FAIL=1); `ok` on 104d7b7 (sf3-green, exit=0, ok=30 FAIL=0) |

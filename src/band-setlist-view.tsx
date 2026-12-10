@@ -3,7 +3,7 @@ import { plural, titleOf } from "./band-library";
 import { bandSongRef, songFromSent, type BandLibrary, type BandSetlist, type BandSong } from "./band-library-model";
 import type { GigPack } from "./gig-pack";
 import type { GigView } from "./gig-plan-model";
-import { getFromPhone, heldFor, onPhoneChange, phoneGeneration } from "./phone-db";
+import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
 import { bandLiveHref, type Route } from "./route";
 import { setlistRuntimeLabel } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
@@ -15,7 +15,8 @@ type HeldSetlist = { name: string; songIds: string[] };
 
 /**
  * The band setlists this page load has seen, keyed `userId/bandId/setlistId`, so Live on one runs from this phone with
- * no signal, and another account on the phone never reads them. Gone on reload.
+ * no signal, and another account on the phone never reads them. Gone on reload; after one, Live reads the setlist
+ * Setlists saved on the phone (`sharedSetlists`).
  */
 const heldSetlists = new Map<string, HeldSetlist>();
 
@@ -34,7 +35,32 @@ export type BandPlay = { ready: boolean; live: boolean; song?: Song; setlist?: H
 
 export function useBandPlay(route: Route, userId: string | null): BandPlay {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const setlist = route.name === "band-live" && userId ? heldSetlists.get(`${userId}/${route.bandId}/${route.setlistId}`) : undefined;
+  const setKey = route.name === "band-live" && userId ? `${userId}/${route.bandId}/${route.setlistId}` : null;
+  const memory = setKey ? heldSetlists.get(setKey) : undefined;
+  const inMemory = memory !== undefined;
+  const liveBand = route.name === "band-live" ? route.bandId : null;
+  const liveSetlist = route.name === "band-live" ? route.setlistId : null;
+  const [saved, setSaved] = useState<{ key: string; setlist?: HeldSetlist } | null>(null);
+
+  // `saved` counts only while its key is `setKey`, so a route with no saved read needs no reset.
+  useEffect(() => {
+    if (!setKey || !userId || !liveBand || !liveSetlist || inMemory) return;
+    let live = true;
+    const [bandId, setlistId] = [liveBand, liveSetlist];
+    sharedSetlistsOnPhone(userId).then(
+      (rows) => {
+        const row = rows.find((item) => item.bandId === bandId && item.setlist.setlistId === setlistId);
+        return live && setSaved({ key: setKey, setlist: row && { name: row.setlist.name, songIds: row.setlist.songIds } });
+      },
+      () => live && setSaved({ key: setKey }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [setKey, userId, liveBand, liveSetlist, inMemory, generation]);
+
+  const looking = setKey !== null && !memory && saved?.key !== setKey;
+  const setlist = memory ?? (saved?.key === setKey ? saved?.setlist : undefined);
   const index = route.name === "band-live" && setlist ? Math.min(Math.max(route.index, 0), Math.max(setlist.songIds.length - 1, 0)) : 0;
   const bandId = route.name === "band-song" || route.name === "band-live" ? route.bandId : null;
   const songId = route.name === "band-song" ? route.songId : setlist?.songIds[index];
@@ -57,7 +83,7 @@ export function useBandPlay(route: Route, userId: string | null): BandPlay {
 
   const live = route.name === "band-live";
   if (!bandId) return { ready: false, live, index };
-  if (!key || !userId) return { ready: true, live, setlist, index };
+  if (!key || !userId) return { ready: !looking, live, setlist, index };
   return { ready: found?.key === key, live, song: found?.key === key ? found.song : undefined, setlist, index };
 }
 
@@ -69,6 +95,17 @@ export function BandPlayMissing({ play, back }: { play: BandPlay; back: string }
       <p>{play.live && !play.setlist ? "Open this setlist from the band page." : "That song isn't on this phone."}</p>
       <a href={back}>Back to the band</a>
     </div>
+  );
+}
+
+/** One song of a read-only setlist: its facts, or `missing` when this phone holds no copy of it. */
+export function SetlistSongLine({ song, missing = titleOf(undefined) }: { song?: Pick<BandSong, "song">; missing?: string }) {
+  return song ? (
+    <span className="song-row-lines">
+      <SongRowText song={song.song} facts titleClass="band-library-name" />
+    </span>
+  ) : (
+    <span className="band-library-name">{missing}</span>
   );
 }
 
@@ -95,7 +132,7 @@ export function BandSetlistView({
   bandId: string;
   bandName: string;
   setlist: BandSetlist;
-  songs: BandSong[];
+  songs: Pick<BandSong, "songId" | "song">[];
   packs: Record<string, GigPack>;
   gig: GigView | undefined;
   busy: boolean;
@@ -137,13 +174,7 @@ export function BandSetlistView({
             const song = byId.get(songId);
             return (
               <li key={songId}>
-                {song ? (
-                  <span className="song-row-lines">
-                    <SongRowText song={song.song} facts titleClass="band-library-name" />
-                  </span>
-                ) : (
-                  <span className="band-library-name">{titleOf(undefined)}</span>
-                )}
+                <SetlistSongLine song={song} />
                 {onPhone.has(songId) ? (
                   <small>Downloaded ✓</small>
                 ) : gig ? (

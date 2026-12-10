@@ -33,6 +33,7 @@ const CASES = [
   "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step",
   "S11 package.json keeps the verify order of every check the PR base 99920ad had",
   "S12 Shared with me's code blocked: the section says it couldn't load, Mine still works, and it loads once the signal is back",
+  "S13 a search finds a friend's setlist by who sent it, when its name does not hold that name",
 ] as const;
 
 let failed = 0;
@@ -169,7 +170,12 @@ try {
     }))`);
   const sharedReady = `!!document.querySelector(".shared-setlists[data-ready=true]")`;
   const waitShared = async (names: string[], what: string) => {
-    await app.until(`${sharedReady} && ${js(names)}.join("|") === [...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`, what, 15000);
+    try {
+      await app.until(`${sharedReady} && ${js(names)}.join("|") === [...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`, what, 15000);
+    } catch (error) {
+      const seen = await s.evaluate<string>(`JSON.stringify({ ready: ${sharedReady}, rows: ${sharedNames}, note: document.querySelector(".shared-setlists-note")?.textContent ?? "" })`);
+      throw new Error(`${error instanceof Error ? error.message : String(error)}; saw ${seen}`);
+    }
   };
   /** Types into the Setlists search box as a player does. */
   const typeQuery = (q: string) =>
@@ -559,6 +565,26 @@ try {
       await waitShared(SAM_ROWS, "Shared with me loads after the block lifts");
       assert.equal(await s.evaluate<string>(alert), "", "the alert is gone");
       assert.equal(await s.evaluate<boolean>("window.__noReload === true"), true, "the page never reloaded");
+
+      // The signal drops again once the code is in: opening a row still shows the real view, never the stand-in note, and
+      // Back and Escape both return to the list. The section's stand-in above is the only failure state a player can reach.
+      await s.send("Network.setBlockedURLs", { urls: ["*/assets/shared-setlists-*"] });
+      const standIn = `(() => {
+        const open = document.querySelector(".shared-setlist-open");
+        return !!open?.querySelector("[role=alert], [role=status]") && /Opening this setlist|couldn't load/.test(open.textContent);
+      })()`;
+      for (const leave of ["Back", "Escape"]) {
+        await tapAt(rowSelector("Bay Set"), "mouse");
+        await app.until(openView, `the Bay Set view opens with the code blocked (${leave})`);
+        assert.equal(await s.evaluate<boolean>(standIn), false, `no Opening or couldn't-load note in the open view (${leave})`);
+        if (leave === "Back") await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+        else {
+          await s.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+          await s.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+        }
+        await app.until(`!document.querySelector(".shared-setlist-open") && document.activeElement?.matches(${js(rowSelector("Bay Set"))})`, `${leave} returns to the list with focus on the row`);
+      }
+      assert.equal(await s.evaluate<boolean>("window.__noReload === true"), true, "the page never reloaded while blocked");
     } finally {
       await s.send("Network.setBlockedURLs", { urls: [] });
       await s.send("Network.setBypassServiceWorker", { bypass: false });
@@ -753,25 +779,6 @@ try {
     await app.until(friendView, "the Dana Set view again");
     await app.click("Live", `document.querySelector(".shared-setlist-open")`);
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Fire Away"`, "Live on Fire Away, song 1", 15000);
-
-    // A search finds a friend's setlist by who sent it, even when its name does not hold that name.
-    await s.evaluate(`(() => {
-      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
-      lib.setlists = [...(lib.setlists || []).filter((each) => each.id !== 910), { id: 910, name: "Encore Copy", songIds: [], copy: { id: "copy-robin-910", canSendOn: true, from: { name: "Robin" } } }];
-      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
-    })()`);
-    try {
-      await reloadAt("#/setlists");
-      await app.until(`${sharedReady} && ${sharedNames}.includes("Encore Copy")`, "Encore Copy from Robin in Shared with me", 15000);
-      await typeQuery("robin");
-      await app.until(`${sharedNames} === "Encore Copy"`, "search robin -> Encore Copy, by its sender only", 8000);
-    } finally {
-      await s.evaluate(`(() => {
-        const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
-        lib.setlists = (lib.setlists || []).filter((each) => each.id !== 910);
-        localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
-      })()`);
-    }
   });
 
   // ---------------------------------------------------------------------------------------------- S9
@@ -808,6 +815,26 @@ try {
     const keys = (await store("sharedSetlists")).keys;
     assert.equal(new Set(keys).size, keys.length, `store keys unique (${js(keys)})`);
     assert.equal(keys.filter((key) => key.startsWith(`${otherId}/`)).length, 2, `two Night Owls rows held (${js(keys)})`);
+  });
+
+  // ---------------------------------------------------------------------------------------------- S13
+  await check("S13 a search finds a friend's setlist by who sent it, when its name does not hold that name", async () => {
+    // Runs last, so nothing has to take the copy off again: a removal written straight to the phone races Bea's backup
+    // sync, which put it back (S9 once saw Owl Set|Dana Set|Encore Copy). "dana" cannot prove the sender field, since
+    // the name Dana Copy Set holds it. The copy is written from a settled Setlists tab, as S8 writes Dana Set.
+    await goSetlists();
+    await waitShared(["Late Set", "Owl Set", "Dana Set"], "Bea's rows before the Robin copy");
+    await s.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+      lib.setlists = [...(lib.setlists || []).filter((each) => each.id !== 910), { id: 910, name: "Encore Copy", songIds: [], copy: { id: "copy-robin-910", canSendOn: true, from: { name: "Robin" } } }];
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    await reloadAt("#/setlists");
+    const kept = await s.evaluate<boolean>(`(JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}").setlists || []).some((each) => each.id === 910)`);
+    assert.ok(kept, "the Robin copy is still on the phone after the reload");
+    await app.until(`${sharedReady} && ${sharedNames}.includes("Encore Copy")`, "Encore Copy from Robin in Shared with me", 15000);
+    await typeQuery("robin");
+    await app.until(`${sharedNames} === "Encore Copy"`, "search robin -> Encore Copy, by its sender only", 8000);
   });
 
   assert.deepEqual((await app.errors()).filter((e) => !/Failed to fetch|NetworkError|offline/i.test(e)), [], "no page errors");

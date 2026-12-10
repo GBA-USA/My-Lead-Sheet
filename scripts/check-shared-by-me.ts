@@ -1,0 +1,534 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { SongContent } from "../src/band-library-model.ts";
+import type { ChatMessage } from "../src/chat-model.ts";
+import { passwordKey } from "../src/password.ts";
+import { startApi } from "./api-session.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { openSite } from "./chrome.ts";
+
+/**
+ * check:shared-by-me — "Shared by me" sheet on Setlists: lists band songs, band setlists, friend songs and copy codes
+ * the signed-in player still shares, with whom, and Stop sharing behind a confirmation. Real Worker (Miniflare) and
+ * headless Edge/Chrome.
+ */
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Reply = { status: number; body: Record<string, any> };
+type Player = Awaited<ReturnType<typeof passwordPlayer>>;
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const js = (value: unknown) => JSON.stringify(value);
+const newId = () => crypto.randomUUID().replace(/-/g, "");
+const PASSWORD = "violet tram 42 lantern";
+
+const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
+const { id: seedId, ...baseSong } = seed.songs[0];
+void seedId;
+const chart = (title: string, lyric: string): SongContent => ({
+  ...baseSong,
+  title,
+  artist: "Sam Rivera",
+  body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }],
+});
+
+let failed = 0;
+async function check(name: string, run: () => Promise<void>) {
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  }
+}
+
+function ok(reply: Reply, what: string) {
+  assert.equal(reply.status, 200, `${what} (${js(reply.body)})`);
+  return reply.body;
+}
+
+let apiBase = "";
+const site = await openSite(root, "check-shared-by-me", () => apiBase);
+const origin = site.origin.replace("127.0.0.1", "localhost");
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+apiBase = base;
+
+try {
+  const app = await appPage(site);
+
+  const size = async (width: number, height = 844) => {
+    await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 1024 });
+    await site.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+  };
+  await size(390);
+
+  const reloadAt = async (hash: string) => {
+    await site.evaluate(`window.__beforeReload = true; location.hash = ${js(hash)}; location.reload()`);
+    await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header [aria-label=Settings]")`, `the app after reload at ${hash}`, 20000);
+  };
+
+  const goSetlists = async () => {
+    if ((await site.evaluate<string>("location.hash")) === "#/setlists") {
+      await site.evaluate(`location.hash = "#/songs"`);
+      await app.until(`!!document.querySelector(".song-list")`, "My Songs", 15000);
+    }
+    await site.evaluate(`location.hash = "#/setlists"`);
+    await app.until(`location.hash === "#/setlists" && !!document.querySelector(".setlists-actions")`, "the Setlists tab", 15000);
+  };
+
+  const signOutBrowser = async () => {
+    await site.evaluate(`(async () => {
+      await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => {});
+      localStorage.removeItem("leadSheetsSignedIn");
+      localStorage.removeItem("leadSheetsPhoneOwner");
+      await new Promise((done) => { const r = indexedDB.deleteDatabase("mls-phone"); r.onsuccess = r.onerror = r.onblocked = () => done(); });
+    })()`);
+    await reloadAt("#/songs");
+  };
+
+  const signInAs = async (player: Player, hash = "#/setlists") => {
+    await signOutBrowser();
+    const saltRes = ok(
+      await site.evaluate<Reply>(
+        `fetch("/api/auth/password/salt", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ handle: player.handle }))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+      ),
+      `salt for ${player.name}`,
+    );
+    const key = await passwordKey(PASSWORD, saltRes.salt as string);
+    const loginRes = ok(
+      await site.evaluate<Reply>(
+        `fetch("/api/auth/password/sign-in", { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js({ handle: player.handle, key }))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+      ),
+      `sign in ${player.name}`,
+    );
+    assert.equal(loginRes.account.userId, player.userId, `signed in as ${player.name}`);
+    await site.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(player.userId)})`);
+    await reloadAt(hash);
+    if (hash === "#/setlists") await app.until(`!!document.querySelector(".setlists-actions")`, `${player.name} on Setlists`, 15000);
+  };
+
+  const tapAt = async (x: number, y: number, how: "mouse" | "touch") => {
+    if (how === "mouse") {
+      for (const type of ["mousePressed", "mouseReleased"])
+        await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    } else {
+      await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+    await settle(150);
+  };
+
+  const tapElement = async (selector: string, how: "mouse" | "touch") => {
+    const box = await site.evaluate<{ x: number; y: number } | null>(`(() => {
+      const el = document.querySelector(${js(selector)});
+      if (!el) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    assert.ok(box, `${selector} to tap`);
+    await tapAt(box.x, box.y, how);
+  };
+
+  type ListedRow = { title: string; kind: string; withText: string; hasStop: boolean };
+  const listedRows = () =>
+    site.evaluate<ListedRow[]>(`[...document.querySelectorAll(".shared-by-me-sheet .shared-by-me-row")].map((row) => ({
+      title: row.querySelector(".shared-by-me-title")?.textContent.trim() ?? "",
+      kind: row.querySelector(".shared-by-me-kind")?.textContent.trim() ?? "",
+      withText: row.querySelector(".shared-by-me-with")?.textContent.trim() ?? "",
+      hasStop: [...row.querySelectorAll("button")].some((b) => b.textContent.trim() === "Stop sharing"),
+    }))`);
+
+  const clickRowStop = async (title: string) => {
+    const clicked = await site.evaluate<boolean>(`(() => {
+      const row = [...document.querySelectorAll(".shared-by-me-sheet .shared-by-me-row")].find((r) => r.querySelector(".shared-by-me-title")?.textContent.trim() === ${js(title)});
+      const btn = row && [...row.querySelectorAll("button")].find((b) => b.textContent.trim() === "Stop sharing" && !b.disabled);
+      btn?.click();
+      return !!btn;
+    })()`);
+    assert.ok(clicked, `Stop sharing button on ${title}`);
+    await settle(150);
+  };
+
+  const openSharedByMe = async () => {
+    await app.click("Shared by me", `document.querySelector(".setlists-actions")`);
+    await app.until(`!!document.querySelector(".shared-by-me-sheet[role=dialog]")`, "the Shared by me sheet", 15000);
+  };
+
+  // Boot the app signed out first.
+  await site.send("Page.navigate", { url: `${origin}/#/songs` });
+  await app.library();
+
+  await check("signed out shows no button", async () => {
+    await goSetlists();
+    await settle(300);
+    const seen = await site.evaluate<{ hasBtn: boolean; hasSheet: boolean }>(`({
+      hasBtn: [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Shared by me"),
+      hasSheet: !!document.querySelector(".shared-by-me-sheet"),
+    })`);
+    assert.equal(seen.hasBtn, false, "no Shared by me button while signed out");
+    assert.equal(seen.hasSheet, false, "no Shared by me sheet while signed out");
+  });
+
+  // Create two accounts: Sam (sharer) and Mike (bandmate + friend).
+  const sam = await passwordPlayer(base, origin, "Sam Rivera", "samrivera");
+  const mike = await passwordPlayer(base, origin, "Mike", "mikekeys");
+
+  await check("empty state shows You share nothing yet.", async () => {
+    await signInAs(sam, "#/setlists");
+    await openSharedByMe();
+    await app.until(
+      `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && document.querySelector(".shared-by-me-sheet")?.textContent.includes("You share nothing yet.")`,
+      "the empty state text",
+      15000,
+    );
+    const text = await app.text(".shared-by-me-sheet");
+    assert.ok(text.includes("You share nothing yet."), `empty state says You share nothing yet. (${js(text)})`);
+    assert.equal((await listedRows()).length, 0, "no rows when sharing nothing");
+    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes via Close button", 8000);
+  });
+
+  // Set up band + friend + shares owned by Sam.
+  const bandId = ok(await sam.call("/api/bands/create", { name: "The Band" }), "Sam creates The Band").bandId as string;
+  const invite = ok(await sam.call("/api/codes", { kind: "band", bandId }), "Sam creates band invite").code as string;
+  ok(await mike.call("/api/bands/join", { code: invite }), "Mike joins The Band");
+  ok(await sam.call("/api/friends/request", { handle: mike.handle }), "Sam requests Mike");
+  ok(await mike.call("/api/friends/accept", { userId: sam.userId }), "Mike accepts Sam");
+
+  const bandSong = ok(
+    await sam.call("/api/bands/library/share-song", { bandId, song: chart("Band Anthem", "Play it loud together"), choice: "public", localId: null }),
+    "Sam shares Band Anthem",
+  ).songId as string;
+  const porchJam = ok(
+    await sam.call("/api/bands/library/share-song", { bandId, song: chart("Porch Jam", "Out on the porch tonight"), choice: "public", localId: null }),
+    "Sam shares Porch Jam",
+  ).songId as string;
+  const fridaySet = ok(
+    await sam.call("/api/bands/library/share-setlist", { bandId, name: "Friday Set", songIds: [bandSong], tags: [], choice: "public", localId: null }),
+    "Sam shares Friday Set",
+  ).setlistId as string;
+  void fridaySet;
+  void porchJam;
+
+  const friendShareId = newId();
+  ok(
+    await sam.call("/api/chat/send-song", {
+      userId: mike.userId,
+      msgId: newId(),
+      shareId: friendShareId,
+      song: chart("Lantern Hill", "Up the lantern hill tonight"),
+      versions: [],
+      data: null,
+      choice: "public",
+      updateOf: null,
+    }),
+    "Sam sends Mike Lantern Hill",
+  );
+  const dmRoomId = ok(await mike.call("/api/chat/dm", { userId: sam.userId }), "DM room").roomId as string;
+
+  const roadCode = ok(
+    await sam.call("/api/codes", {
+      kind: "my-setlist",
+      choice: "public",
+      name: "Road Set",
+      songs: [{ song: chart("Road Song", "Down the open road"), copyId: null }],
+      setlistCopyId: null,
+    }),
+    "Sam creates Road Set copy code",
+  ).code as string;
+  ok(await mike.call("/api/chat/setlist-code", { code: roadCode }), "Mike scans Road Set copy code");
+  const roadCard = (ok(await mike.call("/api/chat/open", { roomId: dmRoomId }), "Mike DM thread").messages as ChatMessage[]).find((m) => m.kind === "setlist");
+  assert.ok(roadCard, "Mike holds Road Set card");
+  const roadCopyId = JSON.parse(roadCard!.text).copyId as string;
+
+  await check("band and friend shares are listed", async () => {
+    await goSetlists();
+    await openSharedByMe();
+    await app.until(
+      `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && document.querySelectorAll(".shared-by-me-row").length === 5`,
+      "all 5 shared rows to appear",
+      15000,
+    );
+    const rows = await listedRows();
+    const byTitle = new Map(rows.map((r) => [r.title, r]));
+    assert.deepEqual(byTitle.get("Friday Set"), { title: "Friday Set", kind: "Setlist", withText: "with The Band", hasStop: true }, "band setlist row");
+    assert.deepEqual(byTitle.get("Band Anthem"), { title: "Band Anthem", kind: "Song", withText: "with The Band", hasStop: true }, "band song row");
+    assert.deepEqual(byTitle.get("Porch Jam"), { title: "Porch Jam", kind: "Song", withText: "with The Band", hasStop: true }, "standalone band song row");
+    assert.deepEqual(byTitle.get("Lantern Hill"), { title: "Lantern Hill", kind: "Song", withText: "with Mike", hasStop: true }, "friend song row");
+    assert.equal(byTitle.get("Road Set")?.kind, "Setlist", "copy code setlist kind");
+    assert.equal(byTitle.get("Road Set")?.hasStop, true, "copy code has Stop sharing");
+    assert.deepEqual(await app.errors(), [], "no page errors");
+  });
+
+  await check("Cancel keeps the share", async () => {
+    await clickRowStop("Friday Set");
+    await app.until(`document.querySelector(".shared-by-me-ask")?.textContent.includes("Stop sharing Friday Set with The Band?")`, "band confirm prompt", 8000);
+    const ask = await app.text(".shared-by-me-ask");
+    assert.equal(ask.trim(), "Stop sharing Friday Set with The Band?", `exact confirm wording (${js(ask)})`);
+    const confirmBtns = await site.evaluate<{ name: string; w: number; h: number }[]>(
+      `[...document.querySelectorAll(".shared-by-me-confirm-actions button")].map((b) => ({ name: b.textContent.trim(), w: b.getBoundingClientRect().width, h: b.getBoundingClientRect().height }))`,
+    );
+    assert.deepEqual(confirmBtns.map((b) => b.name), ["Yes, stop", "Cancel"], "Yes, stop and Cancel buttons");
+    for (const btn of confirmBtns) assert.ok(btn.w >= 44 && btn.h >= 44, `${btn.name} is ${btn.w}x${btn.h}`);
+
+    await app.click("Cancel", `document.querySelector(".shared-by-me-sheet")`);
+    await app.until(`!document.querySelector(".shared-by-me-confirm")`, "confirm closes on Cancel", 8000);
+    assert.ok((await listedRows()).some((r) => r.title === "Friday Set"), "Friday Set stays in the sheet");
+    const lib = ok(await mike.call("/api/bands/library", { bandId }), "Mike reads band library");
+    assert.ok((lib.setlists as { name: string }[]).some((s) => s.name === "Friday Set"), "Friday Set still in The Band for Mike");
+
+    // Also Cancel on the friend share.
+    await clickRowStop("Lantern Hill");
+    await app.until(`document.querySelector(".shared-by-me-ask")?.textContent.includes("Stop sharing Lantern Hill with Mike?")`, "friend confirm prompt", 8000);
+    assert.equal((await app.text(".shared-by-me-ask")).trim(), "Stop sharing Lantern Hill with Mike?", "exact friend confirm wording");
+    await app.click("Cancel", `document.querySelector(".shared-by-me-sheet")`);
+    await app.until(`!document.querySelector(".shared-by-me-confirm")`, "friend confirm closes", 8000);
+    assert.ok((await listedRows()).some((r) => r.title === "Lantern Hill"), "Lantern Hill stays in the sheet");
+    const card = (ok(await mike.call("/api/chat/open", { roomId: dmRoomId }), "Mike DM").messages as ChatMessage[]).find((m) => m.ref === friendShareId);
+    assert.ok(card?.text.includes("Up the lantern hill tonight"), "Mike's DM card still holds Lantern Hill");
+  });
+
+  await check("server error keeps the row", async () => {
+    // 1. 500 on stop sharing keeps the row, shows plain words error + Try again, and Try again succeeds once server recovers.
+    await site.evaluate(`(() => {
+      window.__realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        const url = String(input?.url ?? input);
+        if (url.includes("/api/chat/unsend-song")) {
+          return Promise.resolve(new Response(JSON.stringify({ error: "server-error" }), { status: 500, headers: { "content-type": "application/json" } }));
+        }
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    try {
+      await clickRowStop("Lantern Hill");
+      await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
+      await app.until(`!!document.querySelector(".shared-by-me-sheet [role=alert]")`, "error banner on 500", 8000);
+      const errText = (await app.text(".shared-by-me-sheet [role=alert]")).trim();
+      assert.ok(errText.length > 0 && !/500|server-error|ApiError/i.test(errText), `plain words error (${js(errText)})`);
+      assert.ok((await listedRows()).some((r) => r.title === "Lantern Hill"), "Lantern Hill row is kept on 500");
+      const retryBox = await site.evaluate<{ w: number; h: number } | null>(`(() => {
+        const btn = [...document.querySelectorAll(".shared-by-me-sheet button")].find((b) => b.textContent.trim() === "Try again");
+        if (!btn) return null;
+        const r = btn.getBoundingClientRect();
+        return { w: r.width, h: r.height };
+      })()`);
+      assert.ok(retryBox && retryBox.w >= 44 && retryBox.h >= 44, `Try again button is 44px (${js(retryBox)})`);
+    } finally {
+      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+    }
+
+    await app.click("Try again", `document.querySelector(".shared-by-me-sheet")`);
+    await app.until(`![...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Lantern Hill")`, "Lantern Hill leaves after Try again", 15000);
+    assert.equal(await app.text(".shared-by-me-sheet [role=alert]"), "", "error clears on success");
+    const stoppedCard = (ok(await mike.call("/api/chat/open", { roomId: dmRoomId }), "Mike DM after stop").messages as ChatMessage[]).find((m) => m.ref === friendShareId);
+    assert.deepEqual(stoppedCard && JSON.parse(stoppedCard.text), { stopped: true, shareId: friendShareId, title: "Lantern Hill" }, "Mike's card is stopped");
+
+    // 2. 500 on /api/shares/mine load shows plain words error + Try again, and recovers.
+    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
+    await site.evaluate(`(() => {
+      window.__realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        const url = String(input?.url ?? input);
+        if (url.includes("/api/shares/mine")) {
+          return Promise.resolve(new Response(JSON.stringify({ error: "server-error" }), { status: 500, headers: { "content-type": "application/json" } }));
+        }
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    try {
+      await openSharedByMe();
+      await app.until(`!!document.querySelector(".shared-by-me-sheet [role=alert]")`, "load error banner on 500", 8000);
+      const loadErr = (await app.text(".shared-by-me-sheet [role=alert]")).trim();
+      assert.ok(loadErr.length > 0 && !/500|server-error|ApiError/i.test(loadErr), `plain words load error (${js(loadErr)})`);
+    } finally {
+      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+    }
+    await app.click("Try again", `document.querySelector(".shared-by-me-sheet")`);
+    await app.until(
+      `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && [...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Friday Set")`,
+      "list loads after Try again",
+      15000,
+    );
+  });
+
+  await check("Escape and outside tap close the sheet", async () => {
+    // Escape closes and returns focus to the Shared by me button.
+    await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes on Escape", 8000);
+    await app.until(`document.activeElement?.textContent?.trim() === "Shared by me"`, "focus returns to Shared by me button", 5000);
+
+    // Outside tap with mouse closes.
+    await openSharedByMe();
+    await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "sheet ready for mouse backdrop tap", 15000);
+    const outsidePoint = async () =>
+      site.evaluate<{ x: number; y: number }>(`(() => {
+        const sheet = document.querySelector(".shared-by-me-sheet").getBoundingClientRect();
+        return { x: Math.max(8, Math.round(innerWidth / 2)), y: Math.max(8, Math.round(sheet.top / 2)) };
+      })()`);
+    const p1 = await outsidePoint();
+    await tapAt(p1.x, p1.y, "mouse");
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes on outside mouse tap", 8000);
+
+    // Outside tap with touch closes.
+    await openSharedByMe();
+    await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "sheet ready for touch backdrop tap", 15000);
+    const p2 = await outsidePoint();
+    await tapAt(p2.x, p2.y, "touch");
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes on outside touch tap", 8000);
+  });
+
+  // Add one 60-character title to verify wrapping on narrow screens.
+  const longTitle = "Midnight".repeat(7) + "Song";
+  ok(
+    await sam.call("/api/bands/library/share-song", { bandId, song: chart(longTitle, "Wrap this title cleanly"), choice: "public", localId: null }),
+    "Sam shares long-title song",
+  );
+
+  await check("screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named buttons", async () => {
+    const themeBgs = new Map<string, string>();
+    try {
+      for (const theme of ["day", "stage"] as const) {
+        await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        for (const [width, height] of [
+          [360, 780],
+          [390, 844],
+          [768, 1024],
+          [1024, 768],
+          [1280, 800],
+        ] as const) {
+          const at = `${width}px ${theme}`;
+          const how: "touch" | "mouse" = width < 1024 ? "touch" : "mouse";
+          await size(width, height);
+          const trigger = await site.evaluate<{ over: number; w: number; h: number; name: string; right: number }>(`(() => {
+            const btn = document.querySelector(".shared-by-me-btn");
+            const r = btn.getBoundingClientRect();
+            return { over: document.documentElement.scrollWidth - innerWidth, w: r.width, h: r.height, name: btn.getAttribute("aria-label") || btn.textContent.trim(), right: r.right };
+          })()`);
+          assert.ok(trigger.over <= 0, `${at}: no sideways scroll before opening (${trigger.over}px)`);
+          assert.ok(trigger.w >= 44 && trigger.h >= 44 && trigger.name === "Shared by me", `${at}: trigger button (${js(trigger)})`);
+          assert.ok(trigger.right <= width + 0.5, `${at}: trigger fits within ${width}px`);
+
+          await tapElement(".shared-by-me-btn", how);
+          await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, `sheet ready at ${at}`, 15000);
+          const layout = await site.evaluate<{
+            over: number;
+            sheet: { left: number; right: number; top: number; bottom: number; bg: string; color: string };
+            buttons: { name: string; w: number; h: number; right: number }[];
+          }>(`(() => {
+            const sheet = document.querySelector(".shared-by-me-sheet");
+            const sr = sheet.getBoundingClientRect();
+            const css = getComputedStyle(sheet);
+            const buttons = [...sheet.querySelectorAll("button")].map((b) => {
+              const r = b.getBoundingClientRect();
+              return { name: b.getAttribute("aria-label") || b.textContent.trim(), w: r.width, h: r.height, right: r.right };
+            });
+            return {
+              over: document.documentElement.scrollWidth - innerWidth,
+              sheet: { left: sr.left, right: sr.right, top: sr.top, bottom: sr.bottom, bg: css.backgroundColor, color: css.color },
+              buttons,
+            };
+          })()`);
+          assert.ok(layout.over <= 0, `${at}: no sideways scroll with sheet open (${layout.over}px)`);
+          assert.ok(layout.sheet.left >= -0.5 && layout.sheet.right <= width + 0.5, `${at}: sheet fits horizontally (${js(layout.sheet)})`);
+          assert.ok(layout.sheet.top >= -0.5 && layout.sheet.bottom <= height + 1, `${at}: sheet fits vertically (${js(layout.sheet)})`);
+          assert.ok(layout.buttons.length >= 2, `${at}: sheet has Close and Stop sharing buttons`);
+          for (const btn of layout.buttons) {
+            assert.ok(btn.w >= 44 && btn.h >= 44, `${at}: button ${btn.name} is ${btn.w}x${btn.h}`);
+            assert.ok(btn.name.length > 0, `${at}: button has accessible name`);
+            assert.ok(btn.right <= layout.sheet.right + 1, `${at}: button ${btn.name} stays inside sheet`);
+          }
+          if (width === 390) themeBgs.set(theme, `${layout.sheet.bg}|${layout.sheet.color}`);
+
+          // Verify confirmation buttons at 360px too.
+          if (width === 360) {
+            await clickRowStop("Friday Set");
+            await app.until(`!!document.querySelector(".shared-by-me-confirm")`, `confirm at ${at}`, 5000);
+            const cBtns = await site.evaluate<{ name: string; w: number; h: number; right: number; sheetRight: number }[]>(`(() => {
+              const sheetRight = document.querySelector(".shared-by-me-sheet").getBoundingClientRect().right;
+              return [...document.querySelectorAll(".shared-by-me-confirm button")].map((b) => {
+                const r = b.getBoundingClientRect();
+                return { name: b.getAttribute("aria-label") || b.textContent.trim(), w: r.width, h: r.height, right: r.right, sheetRight };
+              });
+            })()`);
+            for (const btn of cBtns) {
+              assert.ok(btn.w >= 44 && btn.h >= 44 && btn.right <= btn.sheetRight + 1, `${at}: confirm ${btn.name} (${js(btn)})`);
+            }
+            await app.click("Cancel", `document.querySelector(".shared-by-me-sheet")`);
+          }
+
+          await tapElement(".shared-by-me-sheet [aria-label=Close]", how);
+          await app.until(`!document.querySelector(".shared-by-me-sheet")`, `sheet closed at ${at}`, 8000);
+        }
+      }
+      assert.notEqual(themeBgs.get("day"), themeBgs.get("stage"), `day and stage themes differ (${js([...themeBgs])})`);
+    } finally {
+      await site.evaluate(`document.documentElement.dataset.theme = "stage"`);
+      await size(390);
+    }
+  });
+
+  await check("Stop sharing removes it on both phones", async () => {
+    // 1. On Mike's phone, Friday Set is in Shared with me.
+    await signInAs(mike, "#/setlists");
+    await app.until(
+      `document.querySelector(".shared-setlists")?.dataset.ready === "true" && [...document.querySelectorAll(".shared-setlist-row .song-title")].some((el) => el.textContent.trim() === "Friday Set")`,
+      "Mike sees Friday Set in Shared with me",
+      15000,
+    );
+
+    // 2. On Sam's phone, Sam stops sharing Friday Set from Shared by me.
+    await signInAs(sam, "#/setlists");
+    await openSharedByMe();
+    await app.until(
+      `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && [...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Friday Set")`,
+      "Sam sees Friday Set in Shared by me",
+      15000,
+    );
+    await site.evaluate("window.__noReload = true");
+    await clickRowStop("Friday Set");
+    await app.until(`document.querySelector(".shared-by-me-ask")?.textContent.trim() === "Stop sharing Friday Set with The Band?"`, "Friday Set confirm", 5000);
+    await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
+    await app.until(`![...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Friday Set")`, "Friday Set leaves Sam's list at once", 15000);
+    assert.equal(await site.evaluate<boolean>("window.__noReload === true"), true, "removed without reloading Sam's page");
+
+    // Stop remaining shares (Porch Jam, longTitle, Road Set) so empty state returns.
+    for (const remaining of ["Porch Jam", longTitle, "Road Set"]) {
+      await clickRowStop(remaining);
+      await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
+      await app.until(
+        `![...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === ${js(remaining)})`,
+        `${remaining} leaves Sam's list`,
+        15000,
+      );
+    }
+    await app.until(`document.querySelector(".shared-by-me-sheet")?.textContent.includes("You share nothing yet.")`, "empty state after stopping all shares", 10000);
+    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
+
+    // 3. On Mike's phone, Friday Set has left Shared with me, and Road Set copy code is gone.
+    await signInAs(mike, "#/setlists");
+    await app.until(`document.querySelector(".shared-setlists")?.dataset.ready === "true"`, "Mike's Shared with me ready", 15000);
+    await settle(600);
+    const mikeShared = await site.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim())`);
+    assert.ok(!mikeShared.includes("Friday Set"), `Friday Set left Mike's Shared with me (${js(mikeShared)})`);
+    const mikeLib = ok(await mike.call("/api/bands/library", { bandId }), "Mike reads The Band library");
+    assert.deepEqual(mikeLib.setlists, [], "no band setlists left on server");
+    assert.deepEqual(mikeLib.songs, [], "no band songs left on server");
+    const liveRes = ok(await mike.call("/api/shares/live", { ids: [roadCopyId] }), "Mike checks Road Set copy");
+    assert.deepEqual(liveRes.gone, [roadCopyId], "Road Set copy code is gone for Mike");
+    assert.deepEqual(await app.errors(), [], "no page errors");
+  });
+} finally {
+  await site.close();
+  await worker.dispose();
+}
+
+console.log(failed ? `check:shared-by-me: ${failed} failed` : "check:shared-by-me passed");
+process.exit(failed ? 1 : 0);

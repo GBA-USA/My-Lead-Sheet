@@ -140,9 +140,15 @@ small.
 1. `check:e2e-walks` (unnamed, not owned) at scripts/check-e2e-walks.ts:419-421 asserts Gigs > Plan a gig jumps to
    Setlists with "Pick a setlist below, then tap Plan a gig." The brief's step replaces that jump, so this assert goes
    red by design. Not edited (lesson: weakened-check). It needs re-pinning to the step by its owner.
+   Measured on 675cb36: `q -l e2e-walks -- npm run check:e2e-walks` exit=1, and the only FAIL lines are
+   "walk 5 band @ Fold 7 folded 344x882: the band page is on setlists" and the same at "Fold 7 unfolded 884x1104"
+   (the `onBandAt("setlists")` wait at :420). Log: tool-logs/20261210-151443-1419-e2e-walks.log. It is not one of the
+   brief's named checks (check:import-setlist, check:gig-plan, check:setlist-builder, check:mirror; plus the owned
+   check:ux-plan-gig-route), so it is not a pass condition here.
 2. worker/room-gig.ts:257-263 copies the setlist's song order into the gig (`song_ids` on the gig row). The planning
    grill says "a gig points at a setlist, never copies it", but the brief rules out changing /api/bands/gig/plan. The
-   phone side points at the band setlist by id; the server copy is unchanged.
+   phone side points at the band setlist by id; the server copy is unchanged. The HANDOFF's REJECTED line names "a
+   change to /api/bands/gig/plan", so this is a question for the planner, not a pass condition of this cook.
 3. CLAUDE.md lists no conflict with the Nov 13 plan for this feature; none seen.
 
 ## Evidence

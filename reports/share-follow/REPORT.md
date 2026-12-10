@@ -146,6 +146,28 @@ package.json (+1), reports/share-follow/EDGE-CASES-row.md, FIX-PROOF.txt, REPORT
 src/App.tsx (+3), src/setlist-builder.tsx, src/share-sync.ts (new). src/band-library.tsx is owned but untouched (see
 QUESTIONS 1). No Worker, storage, CSS or existing check file changed.
 
+## Brief pass conditions, one by one (text from brief-system.md)
+
+| brief text | proof |
+|---|---|
+| DONE MEANS: each evidence row passes | the evidence table at the end; sf6, sf7, sf8 exit=0, 19 `ok` and 0 `FAIL` in sf8 |
+| DONE MEANS: REPORT.md starts with this HANDOFF, ends with the evidence table | the HANDOFF block matches the brief's line for line (blank lines aside); the evidence table is the last section |
+| Commit 1 = new cases, red by name; then green 3 runs | 9e8ade0 red (18 FAIL, exit=1); sf6-sf8 green |
+| What the player sees: Share with a band, pick a band, Private or Public once, "Shared with The Band" | sf8 "builder shares a setlist with a band" (taps Porch Band, Public, Share; waits for "Shared with Porch Band"; Terry sees `sharedAs` public) |
+| Edits in Mine reach bandmates with no extra step | sf8 "bandmate sees the owner's new order" (reorder and add in the builder, no share tap; Terry sees the new order) |
+| A setlist with a song from another band says why | sf8 "a setlist with a song from another band says why in the builder" |
+| Design: pure planner, steps share-song/edit-song/share-setlist/edit-setlist/unshare; runner via api(), 3 rounds, backoff, 409 reloads and plans again | src/share-sync.ts `planShare`, `ROUNDS = 3`, `BACKOFF_MS = [0, 400, 1200]`, `status === 409`; sf8 "a stale base hears changed and the next round converges" |
+| Runs after a save, when Setlists opens, when the app comes online; same input twice sends nothing | `useShareFollow` (800 ms after a library change, `setlistsOpen`, `online`); sf8 "a shared setlist reaches the band, and the same input twice sends nothing", "an offline edit in the builder follows after reconnect" |
+| A band row whose own setlist or song is gone is unshared | sf8 "a deleted setlist and a deleted song leave the band (planner)", "deleted setlist leaves the band" |
+| Screens 360/390, 768/1024 (Fold unfolded), 1280; light/dark; touch/mouse | sf8 screens case loops widths [360, 390, 768, 1024, 1280] (`mobile: width < 1024`) x day/stage, asserts fit, 44 px and theme difference at each; "touch and mouse taps open the share view" |
+| Owned files | `git diff --name-status`: package.json M, App.tsx M, setlist-builder.tsx M, share-sync.ts A, check-share-follow.ts A, reports A; band-library.tsx untouched (QUESTIONS 1) |
+| Rules: never push/deploy; no edit to an existing check; check:setlist-builder and check:band-library exit 0 | no remote branch for cook/share-follow; scripts/ diff is only `A scripts/check-share-follow.ts`; sb3 and bl2 exit=0 |
+
+Two failed python edits from session 1 (`src/setlist-builder.tsx` exit 1, `src/App.tsx` exit 2) were checked
+against HEAD. Every replacement is in HEAD except the shares list and share-view class names, which HANDOFF-s1.md:43-45
+records as deliberate (reuse band-library.css, no new CSS), and the :126 wording (QUESTIONS 1). The App.tsx exit 2 was a
+`tsc` unused import in the same command (log 20261210-075746-1865-tsc.log), clean 8 s later (075754 log, empty).
+
 ## Coverage of the brief's required tests
 
 | brief test | case in check:share-follow |
@@ -175,10 +197,16 @@ QUESTIONS 1). No Worker, storage, CSS or existing check file changed.
 
 ## QUESTIONS
 
-1. band-library.tsx:126 wording. The brief wants "The band gets a copy. Changes you make in Mine reach it too." To
-   make that change, check:band-library:226 must be re-pinned to the new sentence, a one-line edit the owner of that
-   check needs to approve. Until then, the band-library share sheet still says changes won't follow. That is now wrong
-   for a setlist shared from the builder, and still true for a song shared from Bands.
+1. band-library.tsx:126 wording (owner decision needed). The brief wants "The band gets a copy. Changes you make in
+   Mine reach it too." scripts/check-band-library.ts:226 asserts the old sentence "The band gets a copy. Your later
+   changes won't change it." word for word, in the scenario where a song from Mine is shared through Bands > Songs.
+   The brief's Rules say "No edit to an existing check; check:setlist-builder and check:band-library exit 0". That
+   check is not in Owned files, so the weakened-check lesson says not to edit it but to list it here. Both can't hold, so
+   the wording is unchanged. Owned files lists :126 as a file I may touch; DONE MEANS does not list it.
+   The old sentence is now FALSE for every share made from Bands, not only for builder shares. Bands sends the own id
+   (src/band-library.tsx:245 `localId: song.id`, :266 `localId: picked.setlist.id`), and the follow edits every band
+   row of the owner's that carries a localId whose own item still exists. The fix is two lines, made together: the
+   sentence at band-library.tsx:126 and the regex at check-band-library.ts:226.
 2. Known limit: own setlist ids can be reused (`freeOwnId` takes max+1). Delete a shared setlist while offline, then
    make a new setlist before reconnecting. The new one can take the old id, and with it the band row. Online, the
    delete unshares within about 1 s, so the window is the offline gap only. A fix needs a stored key (REJECTED by the

@@ -1,3 +1,3 @@
 CHECK=check:shared-setlists
 CLASS=other
-WHY=New case S11 fails when package.json's check:* keys leave the PR base 99920ad's order (the order scripts/verify.sh runs them), and S7 now fails unless it ran all six widths 360/390/768/1024/1280/1440; both cases are red at af64b08 (exit=1, S7 and S11 FAIL) and green at the fix (exit=0, 12 ok).
+WHY=Test-gap findings with the product unchanged (git diff d5effc3 -- src is empty), so the red proof is reports/setlists-two-sections/fix3-mutate.mjs, not the head: the new S1 search steps (terry, low tides, zzzz), S13 (robin, sender only) and S12 (blocked chunk alert, then a blocked open with Back and Escape) kill all 6 product mutants (q: [fix3-mutate-6] exit=0, "6 of 6 mutations killed"), and check:shared-setlists is green at the fix with 14 ok.

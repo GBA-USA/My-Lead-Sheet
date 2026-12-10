@@ -9,6 +9,40 @@ NEEDS TERRY: none
 Decisions locked (planning grill): Mine and Shared with me, labeled with who shared; existing band setlists move into Shared with me; shared is read-only.
 Context budget: 200K
 
+## Fix round 4, deep (PR #207 laptop check, Dec 9, 2026)
+
+Goal: close the two P2 test gaps from the deep verify at d5effc3 in scripts/check-shared-setlists.ts, and prove each new step goes red on a product mutant. Product code is unchanged (CoS: "no product changes"). `git diff d5effc3 HEAD -- src` is empty.
+
+Departure from F2's wording: the open view's stand-in (`SharedOpenNote`, src/library-lists.tsx:383) cannot be reached by a player, so no case asserts its words. The rows and their tap live inside the `shared-setlists` chunk. With the chunk blocked, no row renders (S12 asserts 0 rows), so nothing can set `opened` (library-lists.tsx:411, :431). Once the chunk has loaded, it stays loaded. `attempt.loaded` keeps the try (src/lazy-sheet.tsx:46), and a second `import()` of a loaded module comes from the browser's module map, not the network. Measured: S12 now blocks the chunk again after it loads, then opens Bay Set. The real view shows with no "Opening this setlist…" or couldn't-load note, and Back and Escape each return to the list with focus on the row. `SharedOpenNote` is dead code, left in place under "no product changes". Deleting it is a one-line follow-up for the owner.
+
+- F1 (search): S1 types into `input.search-box`. "terry" gives Bay Set (sharer), "low tides" gives Bay Set|Sam Set (band), "dana" gives Dana Copy Set, "zzzz" gives "No shared setlists match.", and clearing the box gives all 3 rows. "dana" cannot prove the friend-sender field, because the name "Dana Copy Set" holds "dana". So new case S13 seeds Encore Copy from Robin and checks that "robin" finds only it.
+- F2 (chunk): new case S12 blocks `*/assets/shared-setlists-*` with CDP `Network.setBlockedURLs` and `setBypassServiceWorker`, as check:setlist-builder does, then reloads. It asserts the alert reads exactly "Shared with me couldn't load. Check your connection and try again.", both headings show, there are 0 rows, and Porch Set and + New setlist are still in Mine. After the block lifts, leaving the tab and coming back shows Sam's 3 rows with no alert and no page reload. Then it runs the blocked open, Back and Escape step described above.
+- A flake I found and fixed in my own step: the last session put the "robin" probe at the end of S8 and removed Encore Copy in `finally` by writing localStorage directly. Bea's backup sync put the row back, and the S9 diagnostic saw `Owl Set|Dana Set|Encore Copy` (log 20261209-211531-156-check-shared-s9rerun.log). The probe now lives in S13, the last case that uses Bea, so nothing has to remove the row. `waitShared` now names the rows it saw when it times out. That only adds detail to the error message.
+- Seen once, not changed: S2 "the songs in order" failed in 1 of 7 runs (the s9rerun log above). S2 reads the view's songs once, right after the view appears. It is code from the original PR and runs before every case this round touched. Re-timing an existing assert is out of scope. If it recurs, wait for the song list before the snapshot.
+- No existing case, assertion or timeout was removed or loosened. S8's own steps are as they were at d5effc3. Only the probe this round added moved to S13.
+- Red proof: reports/setlists-two-sections/fix3-mutate.mjs applies 6 product mutants one at a time, runs check:shared-setlists, and restores each file byte for byte. Result `q: [fix3-mutate-6] exit=0`, "6 of 6 mutations killed", "every file restored byte for byte" (log 20261209-212049-1406-fix3-mutate-6.log). M1 drops the band name, killed by S1 at "search low tides". M2 drops the sharer, killed by S1 at "search terry". M3 drops the friend's name, killed by S13 at "search robin". M4 removes the no-match words, killed by S1 at "search zzzz". M5 removes the couldn't-load alert, killed by S12 at "the section's couldn't-load alert". M6 renders the open view as its stand-in note, killed by S12 at "no Opening or couldn't-load note in the open view (Back)". An earlier chain at 99566cf, before S13 and M6, killed M1-M5 too (20261209-205428-998-fix3-mutate.log).
+- The cases are green at d5effc3's product code too, because the product was already right. So the runner's head-vs-fix CHECK cannot go red, and the mutants are the red proof (FIX-PROOF.txt says so).
+- EDGE-CASES: row EC-120 is in EDGE-CASES-row.md only. The path jail blocks writing cooks/EDGE-CASES.md.
+- Not run, by the brief: the full suite and `npm run verify`. The browser was Edge (CHROME = msedge.exe).
+
+### Fix round 4 checks (exit codes from `q`, logs in runs\My-Lead-Sheet_mlsb-ux-setlists-two-sections-fix-deep_20261209-204702\tool-logs)
+
+| Command | Exit | Log |
+| --- | --- | --- |
+| `npm run check:shared-setlists` at 99566cf (S1 search, S8 robin, S12 alert) | 0, 13 ok | 20261209-205239-1550-check-shared.log |
+| `node reports/setlists-two-sections/fix3-mutate.mjs` at 99566cf (M1-M5) | 5 of 5 killed | 20261209-205428-998-fix3-mutate.log |
+| `npm run check:shared-setlists` with the S12 open step, robin still in S8 | 1 (S8 robin seed, S9 extra row) | 20261209-210619-1917-check-shared.log |
+| same, rerun once (CLAUDE.md rule 5) | 0 | 20261209-210858-1141-check-shared-rerun.log |
+| same, robin seeded from a settled tab, run 1 of 2 | 0 | 20261209-211136-1414-check-shared-s8fix1.log |
+| same, run 2 of 2 | 1 (S9) | 20261209-211257-1451-check-shared-s8fix2.log |
+| same, with `waitShared` diagnostics | 1 (S9 saw Owl Set\|Dana Set\|Encore Copy; S2 once) | 20261209-211531-156-check-shared-s9rerun.log |
+| `npm run check:shared-setlists`, robin moved to S13 | 0, 14 ok | 20261209-211912-2064-check-shared-s13.log |
+| `node reports/setlists-two-sections/fix3-mutate.mjs` at 92c922c (M1-M6) | 0, 6 of 6 killed | 20261209-212049-1406-fix3-mutate-6.log |
+| `npm run build` | 0 | 20261209-213431-2049-build.log |
+| `npm run check:shared-setlists` at 92c922c (after commit) | 0, 14 ok | 20261209-213551-2126-check-shared-final.log |
+| `npm run check:setlist-builder` (cook lesson) | 0 | 20261209-213859-2194-setlist-builder.log |
+| `npm run check:metronome-icon` (cook lesson) | 0 | 20261209-214309-2321-metronome-icon.log |
+
 ## Fix round 3 (PR #207 laptop check, Dec 9, 2026)
 
 Goal: answer the two findings from the laptop deep verify at af64b08 with tests first, and change nothing else.

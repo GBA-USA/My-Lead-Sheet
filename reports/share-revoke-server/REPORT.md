@@ -213,8 +213,9 @@ Not fixed (nits, not in the failing list):
 
 ## Deep fix (laptop verify FAIL at 312806e: three P2)
 
-Commits: 62244bf (cases only, red at 312806e), f0f4e37 (the fix), 82d1ba6 (drops a wip assertion so the check
-is back to its f0f4e37 content), then this paperwork commit. Logs are in
+Commits: 62244bf (cases only, red at 312806e), f0f4e37 (the fix), fe050a8 (EC-120 row and an added `textRight`
+width assertion), 82d1ba6 (dropped `textRight`; a mistake), 4410cfb (reverts 82d1ba6, so `textRight` stays as a
+check-only strengthening), cf6e2e8 and the paperwork commit after 4410cfb. Logs are in
 runs/My-Lead-Sheet_mlsb-ux-share-revoke-server-fix-deep_20261209-210835/tool-logs.
 
 1. P2 state-machine, `worker/room-library.ts` guardContent: FIXED in f0f4e37.
@@ -247,11 +248,14 @@ runs/My-Lead-Sheet_mlsb-ux-share-revoke-server-fix-deep_20261209-210835/tool-log
    Proof that the case can fail: with `.chat-bubble` `overflow-wrap: anywhere` set to `normal` (one line of
    src/chat.css), `q: [width-mutant3] exit=1` (20261209-212616-1719-width-mutant3.log line 28: "the stopped
    60-character setlist card sits inside the screen at 360 px day", right 414 > view 360). src/chat.css was reverted.
-   A wip `textRight` assertion (fe050a8) was dropped in 82d1ba6, because the existing assertion already fails on
-   that mutant.
+   The `textRight` assertion (fe050a8, kept by 4410cfb) measures where the name's text ends with a Range. On
+   width-mutant3 the title-box assertion passed (titleRight 402 <= card right 414) while the text ran on to 501.5 px,
+   87 px past the card, and `textRight` caught it. It is the only assertion that sees where the name ends.
 
 Checks after the fix (each through q, one at a time):
-- `q: [green2] exit=0` check:share-revoke-friend at f0f4e37. The check content at 82d1ba6 is identical to f0f4e37.
+- `q: [green2] exit=0` check:share-revoke-friend at f0f4e37. The final check (4410cfb) equals fe050a8's content
+  (f0f4e37 plus `textRight`; `git diff fe050a8 4410cfb -- scripts/` is empty), green in
+  `q: [share-revoke-friend] exit=0` (20261209-212229-1485-share-revoke-friend.log).
   The first green run (211439) also timed out once waiting for the phone's service worker. That did not happen in the
   next 3 runs (green2, width-mutant2, share-revoke-friend 212229).
 - `q: [band-library] exit=0`, `q: [band-song-dupes] exit=0` (guardContent drives band share-song).
@@ -260,10 +264,13 @@ Checks after the fix (each through q, one at a time):
 Lesson proofs:
 - metronome-icon: `q: [metronome] exit=0` (20261209-212954-1897-metronome.log).
 - setlist-builder: `q: [setlist-builder] exit=0` (20261209-213501-2082-setlist-builder.log).
-- weakened-check: no case or assertion was removed, skipped, loosened or re-timed. 62244bf only adds lines.
-  82d1ba6 removes only the wip assertion fe050a8 added in this round, so the check equals f0f4e37 (`git diff f0f4e37
-  82d1ba6 -- scripts/` is empty).
-- paperwork: EC-120 row in EDGE-CASES-row.md ("Deep fix row"). FIX-PROOF.txt has a deep-fix block.
+- weakened-check: no case or assertion was removed, skipped, loosened or re-timed. 82d1ba6 removed `textRight`,
+  and 4410cfb reverts it. In `git diff 312806e 4410cfb -- scripts/check-share-revoke-friend.ts` the only `-` lines
+  are the old Lantern Hill width block, which moved into a loop over two cards. Its four assertions (inside the
+  screen, no sideways scroll, "No longer shared" shows, no button) are all still there with the same tests, at
+  check lines 809, 812, 813 and 814. Lines 810 and 811 are new.
+- paperwork: EC-120 row in EDGE-CASES-row.md ("Deep fix row"). FIX-PROOF.txt is one deep-fix block (CLASS=state-machine). The
+  runner keeps the last CHECK/CLASS/WHY line it reads, so a trailing second block would have set the round's class.
 - state-machine: the two-lineage case runs both orders (stopped copy first, live copy first) and the transition
   after the second stop (go on -> refused).
 - cap-after-build: the cases (62244bf) and the fix (f0f4e37) were committed before the proof runs and this paperwork.
@@ -286,4 +293,4 @@ Lesson proofs:
 | fix 2 P2: failed source stays unknown | "a source room that fails leaves its ids unknown, and mine counts it skipped" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |
 | deep P2: a chart held through two lineages | "a chart held through a stopped and a live Public share goes on, in either order, until both stop" | FAIL at 312806e (red-at-head); ok at f0f4e37 (green2) |
 | deep P2: band screen words for share-stopped | "the band screen says why a stopped share can't go into the band" | FAIL at 312806e (red-at-head); ok at f0f4e37 (green2) |
-| deep P2: stopped 60-character setlist card width | "the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark" | ok at 312806e and f0f4e37 (coverage); red under width-mutant3 |
+| deep P2: stopped 60-character setlist card width | "the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark" | ok at 312806e and f0f4e37 (coverage); ok at fe050a8 content (= 4410cfb); red under width-mutant3 |

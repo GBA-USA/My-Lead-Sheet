@@ -685,6 +685,56 @@ try {
     }
   });
 
+  await check("an older load that answers after a stop does not bring the row back", async () => {
+    // Load 1 lists Race Song with a room unchecked; Try again sends load 2, held; Race Song is stopped while it is out.
+    // Load 2 then answers with Race Song still in it: that reply is older than the stop and must not list it again.
+    const RACE = "Race Song";
+    const raceRow = { bandId, bandName: "The Band", kind: "song", id: "race-song", title: RACE, sharedAt: 5 };
+    await site.evaluate(`(() => {
+      window.__mineCalls = 0;
+      window.__unshareCalls = 0;
+      window.__realFetch = window.fetch;
+      const answer = (body) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+      window.fetch = function (input, init) {
+        const url = String(input?.url ?? input);
+        if (url.includes("/api/shares/mine")) {
+          window.__mineCalls += 1;
+          if (window.__mineCalls === 1) return Promise.resolve(answer({ band: [${js(raceRow)}], friends: [], codes: [], skipped: 1 }));
+          if (window.__mineCalls === 2) {
+            return new Promise((resolve) => { window.__releaseMine = () => resolve(answer({ band: [${js(raceRow)}], friends: [], codes: [], skipped: 0 })); });
+          }
+          return Promise.resolve(answer({ band: [], friends: [], codes: [], skipped: 0 }));
+        }
+        if (url.includes("/api/bands/library/unshare-song")) {
+          window.__unshareCalls += 1;
+          return Promise.resolve(answer({ ok: true }));
+        }
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    try {
+      await openWithRow(RACE);
+      await app.click("Try again", `document.querySelector(".shared-by-me-sheet")`);
+      await app.until(`typeof window.__releaseMine === "function"`, "the second load is out", 5000);
+      await clickRowStop(RACE);
+      await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
+      await app.until(`![...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === ${js(RACE)})`, "Race Song leaves at once", 8000);
+      await site.evaluate("window.__releaseMine()");
+      await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "the sheet is ready after the late reply", 8000);
+      await settle(400);
+      const after = await site.evaluate<{ titles: string[]; unshares: number; empty: boolean }>(`({
+        titles: [...document.querySelectorAll(".shared-by-me-title")].map((el) => el.textContent.trim()),
+        unshares: window.__unshareCalls,
+        empty: document.querySelector(".shared-by-me-sheet").textContent.includes("You share nothing yet."),
+      })`);
+      assert.deepEqual(after, { titles: [], unshares: 1, empty: true }, "the late reply does not bring Race Song back");
+      assert.deepEqual(await app.errors(), [], "no page errors on a late reply");
+    } finally {
+      await site.evaluate(`window.__releaseMine?.(); delete window.__releaseMine; if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+      await closeSheet();
+    }
+  });
+
   await check("Stop sharing removes it on both phones", async () => {
     // 1. On Mike's phone, Friday Set is in Shared with me.
     await signInAs(mike, "#/setlists");

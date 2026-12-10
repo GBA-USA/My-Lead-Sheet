@@ -218,6 +218,8 @@ src/App.tsx, src/library-lists.tsx, src/saved-links.ts (new), src/send-song.tsx,
 Every file is in the brief's Owned files list. No other file is touched, and song-row.tsx (owned) was not needed.
 Fix round 1 adds the files its findings name: src/shared-setlists.ts, scripts/check-search.ts, check-share-revoke-friend.ts, check-ux-band-page.ts,
 check-chordpro-phone.ts, check-band-library.ts, and this `reports/share-revoke-phone/` folder.
+Fix round 2: src/App.tsx leaves the diff (byte-identical to the base again). VERIFY.md joins it because the retry brief said to commit the runner's
+judge verdict; it is the runner's file, not product code. No other file is added.
 
 ## Fix round 1 proofs (all through `q`, logs in the fix-round run folder's tool-logs)
 
@@ -248,6 +250,52 @@ setlist-code.tsx 61 → 61.
 
 Edge on Windows: every browser run here used Edge (`CHROME` = msedge.exe) with the mute import, no path shim needed. The box gate uses Chrome on Linux.
 
+## Fix round 2 (babysitter retry 2 of 2: Deep verify red at 826e854, CoS P2 + P3 nits)
+
+Run folder: `C:\Users\order\cooks\runs\My-Lead-Sheet_share-revoke-phone_20261210-014700\tool-logs`. One session. poteto-mode: the Skill tool refused it again
+("disable-model-invocation"); worked the brief without it. Every browser run used Edge on Windows with the mute import; CI uses Chrome on Linux.
+Order: VERIFY.md committed first (8d82eca, the judge verdict the runner left uncommitted), then cases (47b003b, red by name), then the fix (a8bee85),
+then the cross-tab case (4d44842, red), then its fix, then this paperwork, then proofs.
+
+CI Deep verify run 48487787032 (logs fetched read-only with `gh run download`, nothing rerun or pushed):
+
+| CI red | Cause (from the shard log) | Ours? | Fix |
+|---|---|---|---|
+| check:metronome-start G1 | "src/App.tsx has 462 lines, the base c5ecf84 has 460": the hook import and call | yes | `useSavedLinks` is called by `SongList` and `SetlistList` (library-lists.tsx), the two screens it guards. `git diff origin/mls-int-20261113 -- src/App.tsx` is empty. |
+| check:theme-river-chip C4 | "the 5 facts callers are the base's lines: 6": the read-only builder row repeated `<SongRowText song={song} facts />` | yes | setlist-builder.tsx: the read-only row and the edit row share one `text` span, so setlist-builder has the base's two facts callers |
+| check:guest | "a guest who opened the band chat by its own link ..." timed out: the alert read the generic "This pass has ended." before the band's reason | no | none. Our code never runs there (no saved links, not My Songs or Setlists). One rerun at 8d82eca: `q: [rerun-guest-8d82eca] exit=0`, that case ok (log 20261210-014854-188-...). int is green on CI. |
+| check:lyric-edit L1 | "a 30 px vertical swipe did not scroll the sheet ... page heard the first move 119 ms after the start": a driver timing case | no | none. One rerun at 8d82eca: `q: [rerun-lyric-edit-8d82eca] exit=0`, 26 ok, L1 ok (log 20261210-015241-311-...). Its later second site may have built with a8bee85's saved-links.ts, which lyric-edit never reaches. |
+
+Per CLAUDE.md rule 5, guest and lyric-edit are called flakes only after the one rerun that tells them apart; CI on the new head is the real gate.
+
+| Finding | Case (scripts/check-saved-links.ts) | Red | Fix |
+|---|---|---|---|
+| P2 state-machine: route checked only at prune start; a slow reply removes the open song | unit "a reply after leaving My Songs and Setlists removes nothing" (route moves inside `ask`, 250 links so 2 calls: stops after call 1); screen "a slow live reply after leaving My Songs removes nothing" (holds the `/api/shares/live` reply in the page, opens Night Train's page, releases) | both FAIL by name at 47b003b: `q: [red-saved-links-47b003b] exit=1`, every other case ok (log 20261210-015222-266-...) | a8bee85 `src/saved-links.ts`: `PruneDeps.route` (default `shownRoute`, the address read as App reads it: `parseHash(screenHash(location.hash)).name`, null with no page). Account and route are re-checked after every await and right before `removeSavedLinks`; off My Songs and Setlists the outcome is `away`, nothing is written, the stop is asked again at the next open. `requestPrune` reruns with the newest request's deps. The hook's account getter reads null once its list closes, so a call a closed list started writes nothing either. |
+| P3 :105 doc comment overclaimed | n/a | n/a | rewritten for what the code now does (a8bee85) |
+| P3 PRE-EXISTING storage.ts:504 cross-tab | screen "a library write in another tab shows here with no reload" (writes the V2 key, fires `storage`, adds then removes a song) | FAIL at 4d44842 (see proofs) | `src/storage.ts` listener: another tab's `leadSheetsLibraryV2` write calls `storageChanged()`. A re-read writes back only a normalized change, so tabs cannot echo forever. |
+| P3 back-button to a removed song shows the generic text | none | n/a | not fixed: naming the friend there needs the phone to remember removed ids, a new stored key, which the brief REJECTED |
+| P3 PRE-EXISTING VERIFY.md dirty | none | n/a | committed as the retry brief asked (8d82eca) |
+
+### Fix round 2 proofs (all through `q`, logs in this round's tool-logs)
+
+| Command | Head | Result | Log |
+|---|---|---|---|
+| `npm run check:guest` (CI rerun) | 8d82eca | `q: [rerun-guest-8d82eca] exit=0`, 0 FAIL | 20261210-014854-188-rerun-guest-8d82eca.log |
+| `npm run check:lyric-edit` (CI rerun) | 8d82eca | `q: [rerun-lyric-edit-8d82eca] exit=0`, 26 ok, 0 FAIL | 20261210-015241-311-rerun-lyric-edit-8d82eca.log |
+| `npm run check:saved-links` (red) | 47b003b | `q: [red-saved-links-47b003b] exit=1`, 23 ok, 2 FAIL: the two P2 cases | 20261210-015222-266-red-saved-links-47b003b.log |
+| `npx tsc --noEmit -p .` | a8bee85 tree | `q: [tsc-fix2] exit=0` | 20261210-015530-375-tsc-fix2.log |
+| `npm run check:saved-links` | 4d44842 | `q: [saved-links-4d44842] exit=1`, 25 ok (both P2 cases ok), 1 FAIL: the cross-tab case, red as its step needs | 20261210-015551-1601-saved-links-4d44842.log |
+| `npm run check:theme-river-chip` | 4d44842 | `q: [theme-river-chip-4d44842] exit=0`, "ok C4 the 5 facts callers are the base's lines: 5" | 20261210-015639-1659-theme-river-chip-4d44842.log |
+| `npm run check:metronome-start` | 4d44842 | "ok G1 guard: src/App.tsx has no more lines than on the base commit" (exit in the final table) | ...metronome-start-4d44842.log |
+| `npx tsc --noEmit -p .` | 4c55622 | `q: [tsc-fix2b] exit=0` | 20261210-015716-1725-tsc-fix2b.log |
+| `npx eslint` saved-links.ts, check-saved-links.ts, library-lists.tsx, setlist-builder.tsx, storage.ts | 4c55622 | 0 findings in the two new files; library-lists 1e, setlist-builder 7e/2w, storage 11e, the same as the base (Lint table) | 20261210-015730-1758-eslint-fix2.log |
+| `npx prettier --check src/saved-links.ts scripts/check-saved-links.ts` | 4c55622 | `q: [prettier-fix2] exit=0` | 20261210-015735-1789-prettier-fix2.log |
+
+Final proofs at the paperwork commit are in the next table (written after the runs).
+
+**Rule flips this round:** none. No existing check file was edited; check-saved-links.ts (mine) gained three cases and two type lines, and no
+case written before was changed.
+
 ## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 green runs at 654ca5b/a2d7281)
 
 | Objective | One proof | Result |
@@ -261,3 +309,6 @@ Edge on Windows: every browser run here used Edge (`CHROME` = msedge.exe) with t
 | fix1: update keeps a copy | "taking an update keeps an older copy editable" | ok ×3 (red at 474a621) |
 | fix1: sender line | "the sender's line says a link went" | ok ×3 (red at 474a621) |
 | fix1: P1 checks green | check:search, check:share-revoke-friend, check:ux-band-page, check:chordpro-phone, check:band-library | exit=0 each, 0 FAIL (red at 10b325d) |
+| fix2: slow reply keeps the open song | "a slow live reply after leaving My Songs removes nothing" + unit "a reply after leaving My Songs and Setlists removes nothing" | FIX2_GREEN (red at 47b003b) |
+| fix2: another tab's write shows | "a library write in another tab shows here with no reload" | FIX2_GREEN (red at 4d44842) |
+| fix2: CI guards | check:metronome-start G1, check:theme-river-chip C4 | FIX2_GUARDS (red on CI at 826e854) |

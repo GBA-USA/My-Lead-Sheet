@@ -74,6 +74,8 @@ did not touch them. Neither check mentions `library-lists`, `shared-by-me` or th
 - Size: 844 inserted lines against the Neon "under 800" rule; 605 of them are the check. The product code is 241 lines.
   Self-check fix pass 1 adds four cases (about 150 lines) and 4 product lines, so the total is now about 1,000.
   Corrective retry 2 adds one case (about 50 lines) and 8 product lines, and cuts about 40 lines from this report.
+  The brief puts "under 800 changed lines" under the Neon rules; this retry ran as Opus. It cannot be met now without
+  cutting cases from the check, which the retry forbids ("Do not edit tests written first"). The product code is 250 lines.
 - Copy codes show as rows "with anyone who has the code" because `/api/shares/mine` returns them. The brief's examples
   name only bands and friends.
 - Checks ran on Windows with headless Edge (`CHROME` = msedge.exe), not Chrome on Linux. CI Deep verify is the gate.
@@ -109,6 +111,13 @@ did not touch them. Neither check mentions `library-lists`, `shared-by-me` or th
   - settings-panel at head passes 2 of 2 locally (`head-settings-panel` exit=0, then 34 ok). Base passes P3, P9 and P11.
     Its only FAIL, R1, comes from the scratch repo lacking commit c37ec28, which R1 reads from git.
   - The sheet's CSS has only `.shared-by-me-*` selectors, and `src/library-lists.tsx` touches only the Setlists list.
+  - Why M4 flips: `.metronome-pill` has `transition: background-color 150ms` (`src/song-controls.css:331-333`), and M4
+    reads its colors 60 ms after the theme switch. Whether a frame ran in that gap decides the ratio. M4 runs on
+    `#/song/<id>`. This branch's sheet code and CSS load only when the sheet first opens (`React.lazy` in
+    `src/lazy-sheet.tsx:11-23`), so none of it is on that page.
+  - CI history: of the last 40 failed Deep verify runs, `check:settings-panel` also failed on `fix/band-song-dupes`
+    (twice, d5d9833) and `cook/band-bar-revert` (e31e451). `check:metronome-icon` failed elsewhere only on its own branch.
+  - No CI run exists at this head, because CI runs only after a push and this cook may not push.
   Suggest one CI rerun. If M4 stays red there, its 60 ms wait is the thing to fix (in its own cook, since that check is not owned here).
 - VERIFY.md is in the diff because the corrective brief says "Commit VERIFY.md (left uncommitted)".
 

@@ -504,7 +504,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("storage", (event) => {
     if (event.key === OLD_LIBRARY_KEY || event.key === null) {
       if (takeInOldLibrary()) storageChanged();
-    }
+    } else if (event.key === LIBRARY_KEY) storageChanged(); // another tab's save or prune shows here too
   });
 }
 

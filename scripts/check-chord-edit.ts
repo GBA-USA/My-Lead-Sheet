@@ -2165,7 +2165,10 @@ try {
         expect(sweep.missed.length === 0, `@${width}px pill's left edge lost ${sweep.missed.length}/60 hit tests to the chart: ${sweep.missed.slice(0, 3).join(", ")}`);
         if (sweep.tapTop === null) continue;
 
-        // A real tap on the left edge where a row lies under it steps the metronome (both -> off) like a tap on the icon.
+        // A real tap on the left edge where a row lies under it steps the metronome (both -> beat dot only).
+        // metronome-toggle fix pass 2 (Dec 10, CoS note on Terry t730u) re-pins only the state this tap lands at, once
+        // "off": the pill now steps sound only, sound and beat dot, beat dot only and never off, and the icon alone
+        // turns it off. The hit tests above and the tap itself are unchanged.
         await site.evaluate(`document.getElementById("sheet-scroll").scrollTop = ${sweep.tapTop}`);
         await settle(120);
         const edge = await site.evaluate<{ x: number; y: number }>(`(() => {
@@ -2183,7 +2186,7 @@ try {
           poll();
         })`);
         summary.push(`${width}px edge tap -> ${after}`);
-        expect(after === "off", `@${width}px tap on the pill's left edge at scrollTop ${sweep.tapTop} left the metronome at ${js(after)}, want "off"`);
+        expect(after === "dot", `@${width}px tap on the pill's left edge at scrollTop ${sweep.tapTop} left the metronome at ${js(after)}, want "dot"`);
       }
       console.log(`     C19 ${summary.join("; ")}`);
     } finally {

@@ -15,7 +15,7 @@ import { iconState, openMetronomeSheet, setMetronome } from "./metronome-page.ts
  * pass condition, named by it. The cases fix this contract.
  *
  * The metronome icon `.controls .metronome-pill` holds no word while the metronome is off and "<bpm> bpm" while it
- * plays. A tap steps it off, sound only, beat dot only, sound and beat dot (`data-state` off, sound, dot, both). A hold
+ * plays. A tap turns it on, at the last mode, or off (`data-state` off, sound, dot, both). A hold
  * opens a bottom sheet `[role=dialog]` titled "Metronome" (✕ `[aria-label=Close]`, Escape, or a tap on the backdrop
  * closes it). The sheet holds "Slower metronome" and "Faster metronome" and the bpm field "Metronome speed in bpm".
  * Sound and Dot are the Metronome sound and Beat dot switches under `.settings`, and the sheet repeats neither. The
@@ -23,13 +23,14 @@ import { iconState, openMetronomeSheet, setMetronome } from "./metronome-page.ts
  *
  * While the metronome plays, the card `article.sheet` holds the tappable pill `.beat-pill` around the beat dot. Its
  * `aria-label` starts with the state: "Metronome: sound and beat dot", "Metronome: sound only" or "Metronome: beat dot
- * only". A tap on it steps as the icon does, and off takes it away. With Dot on the
+ * only". A tap on it steps sound only, sound and beat dot, beat dot only, round again, never off (metronome-toggle,
+ * Dec 10); the icon's tap turns it on, at the last mode, or off, and off takes the pill away. With Dot on the
  * pill holds `.beat-dot` (`data-beat` on/off with the beat); with Dot off there is no `.beat-dot`. The dot is the
  * `--battery-ok` color at 21 to 100%, `--battery-low` at 20% or less, and its normal red where `navigator.getBattery`
  * is missing. At low battery in cb-rg, cb-by and contrast a glyph shows beside the dot inside the pill.
  *
- * Sound and Dot are `sound` and `indicator` in `leadSheetsMetronome`, this phone's own settings. A tap on the icon or
- * the pill on a song stores neither.
+ * Sound and Dot are `sound` and `indicator` in `leadSheetsMetronome`, this phone's own settings. A tap on the icon on a
+ * song stores neither; a tap on the pill saves its mode as the two, the last mode the icon turns back on at.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -353,9 +354,15 @@ try {
     assert.ok(await setMetronome(phone.site, "dot"), "the icon taps to beat dot only");
     assert.equal(await phone.beatState(), "dot", `the pill shows beat dot only (${await phone.beatLabel()})`);
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "both", `a tap on the pill moves on to sound and beat dot (${await phone.beatLabel()})`);
-    assert.deepEqual(await phone.storedPair(), PREFS.dot, "the pill's tap on a song stores nothing: Settings' Sound off is all that is stored");
+    // metronome-toggle (Dec 10) re-pins these two: the pill steps beat dot only to sound only, and saves it as Sound and Dot.
+    assert.equal(await phone.beatState(), "sound", `a tap on the pill moves on to sound only (${await phone.beatLabel()})`);
+    assert.deepEqual(await phone.storedPair(), PREFS.sound, "the pill's tap on a song saves its mode as Settings' Sound and Dot");
     await phone.toSettings();
+    assert.equal(await phone.pressed(SETTINGS, "Sound"), "On", "Settings reads the pill's Sound on");
+    assert.equal(await phone.pressed(SETTINGS, "Dot"), "Off", "Settings reads the pill's Dot off");
+    await phone.choose(SETTINGS, "Sound", "Off");
+    await phone.choose(SETTINGS, "Dot", "On");
+    assert.deepEqual(await phone.storedPair(), PREFS.dot, "Settings writes the same pair the pill saved");
     await phone.choose(SETTINGS, "Sound", "On");
     await phone.choose(SETTINGS, "Dot", "Off");
     assert.equal(await phone.pressed(SETTINGS, "Sound"), "On", "Settings shows its Sound on");
@@ -629,17 +636,17 @@ try {
     assert.equal(off.pill, "none", "at off the clock stops, so the pill is gone");
   });
 
-  await check("tapping the pill around the metronome dot advances from the current state through sound only, then beat dot only, then sound and beat dot, then off, which takes the pill away", async () => {
-    // COS-112: the icon turns on at Settings' pair, and from sound and beat dot the pill only reaches off, so the
-    // stored pair is sound only for a walk that starts at sound only.
+  // metronome-toggle (Dec 10, Brian via Carl) re-pins this case, once "...then sound and beat dot, then off, which takes
+  // the pill away": the pill steps sound only, sound and beat dot, beat dot only, round again, never off, and saves each.
+  await check("tapping the pill around the metronome dot advances from the current state through sound only, then sound and beat dot, then beat dot only, then sound only again, never off, and saves each as Sound and Dot", async () => {
     await phone.fresh(`#/song/${SONG}`, `localStorage.setItem(${js(PREFS_KEY)}, ${js(js(PREFS.sound))})`);
     assert.ok(await setMetronome(phone.site, "sound"), "the icon taps to sound only");
-    const order: State[] = ["sound", "dot", "both", "off"];
+    const order: State[] = ["sound", "both", "dot", "sound"];
     for (const [index, state] of order.entries()) {
       if (index > 0) await phone.tapOn(BEAT_PILL);
-      assert.equal(await phone.beatState(), state === "off" ? "none" : state, `tap ${index}: the pill shows ${STATES[state]} (${await phone.beatLabel()})`);
+      assert.equal(await phone.beatState(), state, `tap ${index}: the pill shows ${STATES[state]} (${await phone.beatLabel()})`);
       assert.equal(await iconState(phone.site), state, `tap ${index}: the icon shows ${STATES[state]}`);
-      assert.deepEqual(await phone.storedPair(), PREFS.sound, `tap ${index}: a tap leaves the stored settings as they were`);
+      assert.deepEqual(await phone.storedPair(), PREFS[state], `tap ${index}: the pill's mode is saved as Sound and Dot`);
       assert.equal(await phone.evaluate<boolean>(`!!document.querySelector("article.sheet .beat-dot")`), PREFS[state].indicator, `tap ${index}: the beat dot shows only with Dot on`);
     }
     await phone.fresh("#/settings");
@@ -648,7 +655,7 @@ try {
     assert.ok(await setMetronome(phone.site, "sound"), "the icon taps to sound only");
     assert.equal(await phone.beatState(), "sound", "the pill shows sound only");
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "dot", "a tap moves on from sound only to beat dot only: Settings' Dot off takes no step away");
+    assert.equal(await phone.beatState(), "both", "a tap moves on from sound only to sound and beat dot: Settings' Dot off takes no step away");
   });
 
   await check("in Band mode, a member turning Sound off while the leader has Sound on changes nothing on the leader's phone or on any other member's phone", async () => {
@@ -697,12 +704,16 @@ try {
     assert.ok(await setMetronome(phone.site, "dot"), "the member's icon taps to beat dot only in Band mode");
     assert.equal(await phone.beatState(), "dot", "the member's pill shows beat dot only in Band mode");
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "both", "the member's pill cycles in Band mode as it does alone");
+    // metronome-toggle fix pass 2 (Dec 10, CoS note on Terry t730u: this check must exit 0) re-pins three asserts here
+    // and the leader's below, the ones the DECIDED design forces: the pill steps beat dot only to sound only and never
+    // off, and each pill tap saves its pair, so the member's own pair is what the member's own pill and Dot switch made.
+    // The case's claim, nothing reaches the leader's phone, is unchanged.
+    assert.equal(await phone.beatState(), "sound", "the member's pill cycles in Band mode as it does alone");
     await phone.toSettings();
     await phone.choose(SETTINGS, "Dot", "On");
     await onBandSong(phone);
     assert.ok(await setMetronome(phone.site, "both"), "the member's icon taps to sound and beat dot");
-    assert.deepEqual(await phone.storedPair(), PREFS.dot, "the member's phone keeps the member's own settings");
+    assert.deepEqual(await phone.storedPair(), PREFS.both, "the member's phone keeps the member's own settings");
 
     const leaderNow = await leader.watch(2000);
     assert.deepEqual(await leader.storedPair(), leaderBefore, "the leader's stored Sound and Dot did not change");
@@ -718,7 +729,7 @@ try {
     await leader.tap("Faster metronome", METRO);
     await leader.closeSheet();
     await leader.tapOn(BEAT_PILL);
-    assert.equal(await iconState(leader.site), "off", "the leader's own pill cycles");
+    assert.equal(await iconState(leader.site), "dot", "the leader's own pill cycles");
     await leader.toSettings();
     await leader.choose(SETTINGS, "Dot", "Off");
     await sleep(1000);
@@ -726,6 +737,79 @@ try {
     assert.equal(await phone.beatState(), "both", "the member's pill still shows the member's sound and beat dot");
     const leaderCarried = (await leader.sent()).slice(leaderSentBefore).filter((each) => /sound|indicator|leadSheetsMetronome/i.test(each.body));
     assert.deepEqual(leaderCarried, [], "no request from the leader's phone carries Sound or Dot");
+  });
+
+  // metronome-toggle (Dec 10): the case above is left as it was on the base; this one proves the same isolation under
+  // the three-mode pill, whose taps save Sound and Dot on the phone that taps.
+  await check("in Band mode with the three-mode pill, a member's Sound off and pill taps stay on the member's phone, and the leader's pill taps on the leader's: each phone's own Sound off survives until its own pill tap, and no request carries Sound or Dot", async () => {
+    // Fresh phones for both: a phone that signed up once already holds Chrome's one internal authenticator.
+    const leaderSite = await openSite(root, "check-ux-metronome-sheet-leader-pill", undefined, flags);
+    sites.push(leaderSite);
+    const leader = await phoneOn(leaderSite, origin);
+    const pillSite = await openSite(root, "check-ux-metronome-sheet-member-pill", undefined, flags);
+    sites.push(pillSite);
+    const member = await phoneOn(pillSite, origin);
+    const phones: [string, Phone, Site][] = [
+      ["Lia Leader", leader, leaderSite],
+      ["Max Member", member, pillSite],
+    ];
+    for (const [name, each, site] of phones) {
+      await site.send("Page.navigate", { url: `${origin}/#/songs` });
+      await each.until(`document.readyState === "complete"`, "the page");
+      await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
+      await site.send("Page.reload");
+      const app = await appPage(site);
+      await app.library();
+      await app.signUp(name);
+    }
+    const call = (who: Phone, path: string, body: object) =>
+      who.evaluate<{ status: number; body: Record<string, any> }>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+    const made = await call(leader, "/api/bands/create", { name: "The Pill Notes" });
+    assert.equal(made.status, 200, `the leader makes a band (${js(made.body)})`);
+    const bandId = made.body.bandId as string;
+    const { id: _id, ...content } = seed.songs.find((song) => song.id === SONG)!;
+    const shared = await call(leader, "/api/bands/library/share-song", { bandId, song: content, choice: "public", localId: null });
+    assert.equal(shared.status, 200, `the leader shares the song into the band (${js(shared.body)})`);
+    const invite = (await call(leader, "/api/codes", { kind: "band", bandId })).body.code as string;
+    assert.equal((await call(member, "/api/bands/join", { code: invite })).status, 200, "the member joins");
+    const bandSong = `#/band/${bandId}/song/${shared.body.songId}`;
+    const onBandSong = async (who: Phone) => {
+      await who.go(`#/band/${bandId}`, "the band page", `!!document.querySelector(${js(`.band-page[data-band="${bandId}"]`)}) && !document.querySelector(".band-page").textContent.includes("Loading")`);
+      await who.go(bandSong, "the band song", `!!document.querySelector("article.sheet") && !!document.querySelector(${js(PILL)})`);
+    };
+    for (const who of [leader, member]) {
+      await onBandSong(who);
+      await who.setPlaying(true);
+      assert.equal(await who.beatState(), "both", "each phone taps to sound and dot");
+    }
+
+    const memberSentBefore = (await member.sent()).length;
+    const leaderSentBefore = (await leader.sent()).length;
+    const leaderBefore = await leader.storedPair();
+    await member.toSettings();
+    await member.choose(SETTINGS, "Sound", "Off");
+    await onBandSong(member);
+    assert.ok(await setMetronome(member.site, "dot"), "the member's icon turns on at beat dot only, the member's own Sound off");
+    assert.deepEqual(await member.storedPair(), PREFS.dot, "the member's own Sound off survives on the member's phone");
+    await member.tapOn(BEAT_PILL);
+    assert.equal(await member.beatState(), "sound", "the member's pill steps beat dot only to sound only in Band mode as it does alone");
+    assert.deepEqual(await member.storedPair(), PREFS.sound, "the member's own pill tap saves its mode on the member's phone");
+
+    const leaderNow = await leader.watch(2000);
+    assert.deepEqual(await leader.storedPair(), leaderBefore, "the member's Sound off and pill tap leave the leader's stored Sound and Dot alone");
+    assert.equal(await leader.beatState(), "both", "the leader's pill still shows sound and beat dot");
+    assert.ok(leaderNow.clicks >= 2 && leaderNow.flashes >= 2, `the leader's click and dot keep going (${js(leaderNow)})`);
+
+    const memberBefore = await member.storedPair();
+    await leader.tapOn(BEAT_PILL);
+    assert.equal(await iconState(leader.site), "dot", "the leader's own pill steps sound and beat dot to beat dot only");
+    assert.deepEqual(await leader.storedPair(), PREFS.dot, "the leader's own pill tap saves on the leader's phone");
+    await sleep(1000);
+    assert.deepEqual(await member.storedPair(), memberBefore, "the leader's pill tap leaves the member's settings alone");
+    assert.equal(await member.beatState(), "sound", "the member's pill still shows the member's sound only");
+
+    const carried = [...(await member.sent()).slice(memberSentBefore), ...(await leader.sent()).slice(leaderSentBefore)].filter((each) => /sound|indicator|leadSheetsMetronome/i.test(each.body));
+    assert.deepEqual(carried, [], "no request from either phone carries Sound or Dot, so no band, gig or other member's phone can get them");
   });
 } finally {
   for (const site of sites) await site.close();

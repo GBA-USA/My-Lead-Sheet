@@ -26,6 +26,9 @@ Three sessions (two context-budget handoffs). Logs are in
 | e93affa | Three wrong asserts in the new check, fixed (see "Changes to the new check"). No existing check touched. |
 | 2be1599 | Lint delta to zero: the new files take prettier and lose 9 ESLint errors and 1 warning (no `any`, no unused import, no ref read in render, no unneeded memo dependency). The follow hook's behaviour is unchanged. |
 | (this) | reports/share-follow: REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
+| 6ee0b1e..c004100 | Fix pass 1 and its proofs (see Fix pass 1). |
+| d02b832 | Fix pass 2: CI Deep verify fixes (storage.ts backup-held ids, App.tsx at 460 lines), the new B16-coverage case, VERIFY.md. |
+| (next) | Fix pass 2 proofs in this report. |
 
 ## What the player sees
 
@@ -147,6 +150,9 @@ src/App.tsx (+3), src/setlist-builder.tsx, src/share-sync.ts (new). src/band-lib
 QUESTIONS 1). No Worker, storage, CSS or existing check file changed. Fix pass 1 then adds src/storage.ts,
 src/backup.ts, src/band-library.tsx (one sentence), scripts/check-band-library.ts (one assert) and
 scripts/check-setlist-builder.ts (B16, one assert and its comment); see DEVIATIONS.
+After fix pass 2 the list is 14 files: src/backup.ts is gone (back to base), src/storage.ts is +17/-2 (`freeOwnId` and
+`backedUpIds` only), src/App.tsx is +5/-5 and 460 lines (the base count), and VERIFY.md (the judge verdict, committed as the retry
+asks) is added. The B16 and check-band-library lines are byte-identical to c004100 (`git diff c004100 HEAD` on both is empty).
 
 ## Brief pass conditions, one by one (text from brief-system.md)
 
@@ -283,7 +289,28 @@ backs up at open, every `BACKUP_EVERY_MS` and on every return to the app.
 
 ### Fix pass 2 proofs
 
-Pending; filled in after the proof runs (below this line in the next commit).
+All runs are on d02b832 (code identical to this commit), with CHROME = Edge (laptop) and logs in
+`C:\Users\order\cooks\runs\My-Lead-Sheet_share-follow_20261210-091907\tool-logs\`. The full `npm run verify` was not
+run (runner rule); CI Deep verify is the gate.
+
+- Red before the fix: `q: [al-red] exit=1`, `q: [cp-red] exit=1` (on c004100's product code), App.tsx `now 463 base e9b94d1 460`;
+  `q: [sf-red2] exit=1` on base storage with this pass's check, exactly 2 FAIL:
+  `FAIL a deleted setlist's id never goes to a new setlist: the new setlist gets a fresh id, not Encore's (4 then 4)` and
+  `FAIL a setlist made offline after deleting a shared one never reaches the band (id reuse): Terry never sees Wedding (private)`.
+- Green after: `q: [al-green] exit=0` (check:account-library), `q: [cp-green] exit=0` (check:chordpro-phone),
+  `q: [ms-p2] exit=0` (check:metronome-start, `ok   G1 guard`), `q: [sf-green-p2] exit=0` (check:share-follow, 29 `ok`,
+  0 `FAIL`, "all share-follow checks passed"), `q: [sb-p2] exit=0` (check:setlist-builder, `ok   B16 delete, then a new
+  one`, "all passed"), `q: [bl-p2] exit=0` (check:band-library), `q: [storage-p2] exit=0`, `q: [backup-p2] exit=0`,
+  `q: [build-p2] exit=0` (`npm run build`). There is no `lint` script in package.json (only `lint:report`).
+- Mutant for the new B16-coverage case (src/backup.ts `pending`, restored with `git checkout` after): a key the
+  account holds as deleted is never sent again,
+  `if (value !== null && state.synced[key]?.[1] === print(null)) continue;`. `q: [mut-reuse4] exit=1`, 28 `ok`, and one
+  FAIL, the new case only: `FAIL an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up
+  over it: phone B holds Fresh Replacement and its songs under 3`. Three earlier mutant runs do not count.
+  `mut-reuse` (exit=0) never applied: a CRLF line-ending mismatch made the edit script stop. `mut-reuse2` (exit=0) dropped
+  a tombstoned key on Phone B's pull, but in this order, as in B16, Phone B never holds that tombstone, so it was the
+  wrong mutant. `mut-reuse3` (exit=1) was too broad: it also blocked first uploads and failed early, at "phone B has
+  Newest Old Set".
 
 ## DEVIATIONS
 
@@ -369,6 +396,7 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | fix 1: Bands sentence true | "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f (sf-red) |
 | fix 1: signed out, no band, offline, Setlists open | the four test-only cases | `ok` in sf-green2 (exit=0); each fails alone under its mutant (mut-a, mut-b, mut-c, mut-d, exit=1 each) |
 | fix 1: refused write once | "a refused write is sent once a run, not once a round" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f, 3 sends (sf-red) |
-| fix 2: no id reuse once backed up | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | FAIL on base storage (sf-red2, exit=1, both by name); green: pending |
-| fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 (a path that was never broken); mutant: pending |
-| fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: pending |
+| fix 2: no id reuse once backed up | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | FAIL on base storage (sf-red2, exit=1, both by name); `ok` in sf-green-p2 (exit=0) |
+| fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 and sf-green-p2 (a path that was never broken); FAIL alone under mutant mut-reuse4 (exit=1) |
+| fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: al-green, cp-green, ms-p2 (exit=0 each) |
+| briefed checks | `npm run build`, check:share-follow, check:setlist-builder, check:band-library | build-p2, sf-green-p2, sb-p2, bl-p2: exit=0 each |

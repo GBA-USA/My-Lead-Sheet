@@ -474,6 +474,73 @@ try {
     }
   });
 
+  await check("double tap on Yes, stop sends one request", async () => {
+    await goSetlists();
+    await openSharedByMe();
+    await app.until(
+      `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && [...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Porch Jam")`,
+      "Porch Jam in Shared by me",
+      15000,
+    );
+    await site.evaluate(`(() => {
+      window.__stopCalls = 0;
+      window.__realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (String(input?.url ?? input).includes("/api/bands/library/unshare-song")) window.__stopCalls += 1;
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    try {
+      await clickRowStop("Porch Jam");
+      // Two taps before React paints the busy state: the second must not send a second request or show an error.
+      await site.evaluate(`(() => { const yes = document.querySelector(".shared-by-me-yes"); yes.click(); yes.click(); })()`);
+      await app.until(`![...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Porch Jam")`, "Porch Jam leaves after a double tap", 15000);
+      await settle(600);
+      assert.equal(await site.evaluate<number>("window.__stopCalls"), 1, "one unshare request for a double tap");
+      assert.equal(await app.text(".shared-by-me-sheet [role=alert]"), "", "no error after a double tap");
+    } finally {
+      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+    }
+    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
+  });
+
+  await check("an older server reply without codes or skipped still lists", async () => {
+    // A Worker from before copy codes answered only { band, friends }.
+    const oldReply = {
+      band: [{ bandId, bandName: "The Band", kind: "song", id: "old-band-song", title: "Old Shape Song", sharedAt: 2 }],
+      friends: [{ userId: mike.userId, name: "Mike", shareId: "old-friend-share", title: "Old Friend Song", sentAt: 1 }],
+    };
+    await site.evaluate(`(() => {
+      window.__realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (String(input?.url ?? input).includes("/api/shares/mine")) {
+          return Promise.resolve(new Response(${js(js(oldReply))}, { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    try {
+      await openSharedByMe();
+      await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "old-shape sheet ready", 15000);
+      const oldRows = await listedRows();
+      assert.deepEqual(
+        oldRows,
+        [
+          { title: "Old Shape Song", kind: "Song", withText: "with The Band", hasStop: true },
+          { title: "Old Friend Song", kind: "Song", withText: "with Mike", hasStop: true },
+        ],
+        `old-shape rows (${js(oldRows)}; ${js(await app.text(".shared-by-me-sheet"))})`,
+      );
+      assert.ok(!(await app.text(".shared-by-me-sheet")).includes("You share nothing yet."), "no empty state beside rows");
+      assert.deepEqual(await app.errors(), [], "no page errors on an old-shape reply");
+    } finally {
+      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+    }
+    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
+  });
+
   await check("Stop sharing removes it on both phones", async () => {
     // 1. On Mike's phone, Friday Set is in Shared with me.
     await signInAs(mike, "#/setlists");
@@ -485,6 +552,9 @@ try {
 
     // 2. On Sam's phone, Sam stops sharing Friday Set from Shared by me.
     await signInAs(sam, "#/setlists");
+    // Sam's own Shared with me lists the band's setlists too: the second screen on Sam's phone.
+    const samSharedHas = `[...document.querySelectorAll(".shared-setlist-row .song-title")].some((el) => el.textContent.trim() === "Friday Set")`;
+    await app.until(`document.querySelector(".shared-setlists")?.dataset.ready === "true" && ${samSharedHas}`, "Sam sees Friday Set in his Shared with me", 15000);
     await openSharedByMe();
     await app.until(
       `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && [...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Friday Set")`,
@@ -496,10 +566,11 @@ try {
     await app.until(`document.querySelector(".shared-by-me-ask")?.textContent.trim() === "Stop sharing Friday Set with The Band?"`, "Friday Set confirm", 5000);
     await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
     await app.until(`![...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === "Friday Set")`, "Friday Set leaves Sam's list at once", 15000);
+    await app.until(`!${samSharedHas}`, "Friday Set leaves Sam's own Shared with me without a reload", 15000);
     assert.equal(await site.evaluate<boolean>("window.__noReload === true"), true, "removed without reloading Sam's page");
 
-    // Stop remaining shares (Porch Jam, longTitle, Road Set) so empty state returns.
-    for (const remaining of ["Porch Jam", longTitle, "Road Set"]) {
+    // Stop remaining shares (longTitle, Road Set; Porch Jam went in the double-tap case) so empty state returns.
+    for (const remaining of [longTitle, "Road Set"]) {
       await clickRowStop(remaining);
       await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
       await app.until(

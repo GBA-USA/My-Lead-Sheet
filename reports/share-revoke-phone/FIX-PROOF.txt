@@ -1,0 +1,3 @@
+CHECK=check:saved-links
+CLASS=state-machine
+WHY=The storage listener is the one owner of "another tab wrote this library" and loadLibrary never writes that value back, and the check:saved-links case "a tab on another build that rewrites the library gets no write back, so the two tabs settle" fails at 570505f (echoes 20, the cap, kept false) and passes at fc8ba66 (ok in 3 of 3 runs).

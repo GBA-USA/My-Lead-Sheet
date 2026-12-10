@@ -322,7 +322,7 @@ try {
     }
     await openBlueSongs();
     await app.until(`!!${bandRow("ZACH WILLIAMS")} && !!${bandRow("The Other Chain Gang")}`, "both Chain Breaker rows");
-    assert.ok(!(await site.evaluate<boolean>(`[...document.querySelectorAll(".band-library-songs button")].some((b) => b.textContent.trim() === "Add to My Songs")`)), "a band song row has no Add to My Songs");
+    assert.ok(!(await site.evaluate<boolean>(`[...document.querySelectorAll(".band-library-songs button")].some((b) => b.textContent.trim() === "Save link")`)), "a band song row has no Save link");
     const me = await site.evaluate<{ userId: string; handle: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
     assert.equal((await terry.call("/api/friends/request", { handle: me.handle })).status, 200, "Terry asks Sam to be friends");
     assert.equal((await appCalls("/api/friends/accept", { userId: terry.userId })).status, 200, "Sam accepts");
@@ -333,7 +333,7 @@ try {
     await openTerrysDm();
     await app.until(`!!${dmCard("The Other Chain Gang")}?.querySelector("button")`, "The Other Chain Gang's card", 15000);
     const before = await myCount();
-    await app.click("Add to My Songs", dmCard("The Other Chain Gang"));
+    await app.click("Save link", dmCard("The Other Chain Gang"));
     await app.until(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.length === ${before + 1}`, "the song by a different artist added", 15000);
     assert.ok(!(await site.evaluate<string>(`document.querySelector(".room").textContent`)).includes("You already have"), "with no duplicate prompt");
   });
@@ -341,7 +341,7 @@ try {
   await check("the duplicate guard offers Open it when adding a song you already have, and adds nothing until the player chooses", async () => {
     await app.until(`!!${dmCard("ZACH WILLIAMS")}?.querySelector("button")`, "the ZACH WILLIAMS card's Add button", 15000);
     const before = await myCount();
-    await app.click("Add to My Songs", dmCard("ZACH WILLIAMS"));
+    await app.click("Save link", dmCard("ZACH WILLIAMS"));
     await app.until(`${dmCard("ZACH WILLIAMS")}?.textContent.includes("You already have Chain Breaker · Open it?")`, "the duplicate prompt on the card");
     await settle(500);
     assert.equal(await myCount(), before, "nothing is added before the player chooses");

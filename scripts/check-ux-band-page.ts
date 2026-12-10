@@ -207,11 +207,11 @@ try {
     await app.click("Cancel", page(lowTides.bandId));
   });
 
-  await check("a band song has no Add to My Songs, opens locked with no Save or Send, and a direct copy-song is 403 band-only", async () => {
+  await check("a band song has no Save link, opens locked with no Save or Send, and a direct copy-song is 403 band-only", async () => {
     await openBand(lowTides.bandId, "The Low Tides");
     await section(lowTides.bandId, "Songs");
     await app.until(`${page(lowTides.bandId)}.querySelectorAll(".band-library-songs li").length === 3`, "the three band songs");
-    assert.ok(!(await buttonsIn(page(lowTides.bandId))).includes("Add to My Songs"), "no Add to My Songs on the band page");
+    assert.ok(!(await buttonsIn(page(lowTides.bandId))).includes("Save link"), "no Save link on the band page");
     const before = await site.evaluate<number>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? '{"songs":[]}').songs.length`);
     await tapRow(lowTides.bandId, "songs", "Harbor Lights");
     await app.until(`location.hash === ${js(`#/band/${lowTides.bandId}/song/${friday.songIds[1]}`)}`, "the band song's hash");
@@ -445,8 +445,8 @@ try {
     await site.evaluate(`[...document.querySelectorAll(".messages .chat-row")].find((b) => b.querySelector(".chat-row-title")?.textContent === "Terry Bass").click()`);
     for (const title of ["Porch Light", "Back Steps"]) {
       const card = `[...document.querySelectorAll(".room li")].find((li) => li.textContent.includes(${js(title)}))`;
-      await app.until(`!!${card} && [...${card}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Add to My Songs")`, `${title}'s card`, 15000);
-      await app.click("Add to My Songs", card);
+      await app.until(`!!${card} && [...${card}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save link")`, `${title}'s card`, 15000);
+      await app.click("Save link", card);
       await app.until(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.some((s) => s.title === ${js(title)} || (typeof s.chordpro === "string" && s.chordpro.includes("{title: " + ${js(title)} + "}")))`, `${title} in My Songs`);
     }
     await site.evaluate(`location.hash = "#/songs"`);

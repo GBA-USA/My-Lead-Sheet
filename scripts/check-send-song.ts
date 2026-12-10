@@ -26,7 +26,7 @@ import { openSite } from "./chrome.ts";
  *
  * On the phone: "Send to a friend…" is a menu item in one of the ••• menus on an own song's page. The sheet lists
  * friends as buttons, each timing version as a labelled tick, Private and Public, and Send, which stays off until
- * Private or Public is picked. A song card in the DM has "Add to My Songs"; an update card has "Keep mine",
+ * Private or Public is picked. A song card in the DM has "Save link"; an update card has "Keep mine",
  * "Take <sender>'s" and "Keep both". A copy added from a friend carries `copy.from.name` and, when Private, shows
  * the lock and no Send, Share or Show code.
  */
@@ -266,9 +266,9 @@ try {
     landed(await terry.call("/api/chat/send-song", sent), sent, "Terry sends Sam Back Porch Blues as Private");
     await reset();
     await openDm("Terry");
-    await app.until(`[...document.querySelectorAll(".room button")].some((b) => b.textContent.trim() === "Add to My Songs")`, "the song card with Add to My Songs", 15000);
+    await app.until(`[...document.querySelectorAll(".room button")].some((b) => b.textContent.trim() === "Save link")`, "the song card with Save link", 15000);
     await app.shot(shots && `${shots}/send-song-card.png`);
-    await tap("Add to My Songs", "document.querySelector('.room')");
+    await tap("Save link", "document.querySelector('.room')");
     const row = await eventually(() => stored().then((songs) => songs.find((song) => song.title === privateSong.title)), (song) => !!song, "the copy in My Songs");
     assert.deepEqual([row!.copy?.canSendOn, row!.copy?.from?.name], [false, "Terry"], "the copy is marked Private and from Terry");
     await reset();
@@ -286,13 +286,13 @@ try {
   const openRoad = chart("Open Road", "Terry", "Miles to go before the show");
   const openRoadEdited = chart("Open Road", "Terry", "Miles to go, then one more show");
   const firstSend = sendBody(sam, openRoad, { choice: "public" });
-  await check("Add to My Songs makes a copy marked From Terry that stays after Terry edits the original", async () => {
+  await check("Save link makes a copy marked From Terry that stays after Terry edits the original", async () => {
     landed(await terry.call("/api/chat/send-song", firstSend), firstSend, "Terry sends Sam Open Road as Public");
     await reset();
     await openDm("Terry");
-    await app.until(`[...document.querySelectorAll(".room button")].filter((b) => b.textContent.trim() === "Add to My Songs").length >= 1`, "Open Road's card", 15000);
-    const added = await site.evaluate<boolean>(`(() => { const b = [...document.querySelectorAll(".room button")].find((b) => b.textContent.trim() === "Add to My Songs" && b.closest("li")?.textContent.includes("Open Road")); b?.click(); return !!b; })()`);
-    assert.ok(added, "Add to My Songs on Open Road's card (the card sits in its message's li)");
+    await app.until(`[...document.querySelectorAll(".room button")].filter((b) => b.textContent.trim() === "Save link").length >= 1`, "Open Road's card", 15000);
+    const added = await site.evaluate<boolean>(`(() => { const b = [...document.querySelectorAll(".room button")].find((b) => b.textContent.trim() === "Save link" && b.closest("li")?.textContent.includes("Open Road")); b?.click(); return !!b; })()`);
+    assert.ok(added, "Save link on Open Road's card (the card sits in its message's li)");
     const row = await eventually(() => stored().then((songs) => songs.find((song) => song.title === "Open Road")), (song) => !!song, "Open Road in My Songs");
     assert.deepEqual([row!.copy?.from?.name, lyricOf(row!), row!.copy?.canSendOn], ["Terry", lyricOf(openRoad), true], "the copy says From Terry, holds the chart Terry sent, and may be passed on");
     const update = sendBody(sam, openRoadEdited, { choice: "public", updateOf: firstSend.shareId });

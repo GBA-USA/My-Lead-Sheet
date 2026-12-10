@@ -31,7 +31,7 @@ import { openSite } from "./chrome.ts";
  * in. A band's tabs are Songs, Setlists, Chat, Gigs, Members. A band setlist row is `[data-setlist=<id>]`, has Show
  * code or "Add a song first", and the row a code landed on has `aria-current="true"`. A personal setlist has Show
  * code, which opens `.setlist-code-sheet` with one ticked box per song, Private and Public, then Show code. A DM card
- * is `.setlist-card` with Add to My Songs, then "In your Setlists".
+ * is `.setlist-card` with Save link, then "Saved".
  */
 
 type Reply = { status: number; body: Record<string, any> };
@@ -358,10 +358,10 @@ try {
       await app.until(`!!document.querySelector(".room .setlist-card")`, "the setlist card in Sam's DM", 15000);
       if (round === 1) {
         assert.match(await sheetText(".room .setlist-card"), /Secret set/, "the card names the setlist");
-        await app.click("Add to My Songs", `document.querySelector(".room .setlist-card")`);
+        await app.click("Save link", `document.querySelector(".room .setlist-card")`);
         await app.shot(shots && `${shots}/setlist-card.png`);
       }
-      await app.until(`document.querySelector(".room .setlist-card")?.textContent.includes("In your Setlists")`, "the card saying it is in Sam's Setlists");
+      await app.until(`document.querySelector(".room .setlist-card")?.lastElementChild?.textContent === "Saved"`, "the card to read Saved");
       await closeSheets();
     }
     await site.evaluate(`location.hash = "#/setlists"`);

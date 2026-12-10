@@ -1155,18 +1155,18 @@ try {
     );
     assert.ok(!(await ui.text(".room")).includes("A song this app can't show"), "neither card fails to show");
 
-    // Click Add to My Songs on both cards
+    // Click Save link on both cards
     for (const title of ["Old Card Tune", "Text Card Tune"]) {
       const clicked = await s.evaluate<boolean>(`(() => {
         const card = [...document.querySelectorAll(".song-card")].find((el) => el.textContent.includes(${js(title)}));
-        const btn = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Add to My Songs");
+        const btn = [...(card?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Save link");
         btn?.click();
         return !!btn;
       })()`);
-      assert.ok(clicked, `clicked Add to My Songs for ${title}`);
+      assert.ok(clicked, `clicked Save link for ${title}`);
       await ui.until(
-        `[...document.querySelectorAll(".song-card")].find((el) => el.textContent.includes(${js(title)}))?.textContent.includes("In My Songs")`,
-        `${title} marked In My Songs`,
+        `[...document.querySelectorAll(".song-card")].find((el) => el.textContent.includes(${js(title)}))?.lastElementChild?.textContent === "Saved"`,
+        `${title} marked Saved`,
       );
     }
 
@@ -1520,7 +1520,7 @@ try {
     }
   });
 
-  // P16: Scanner taps Add to My Songs on a setlist card (both text and old-JSON SQLite rows) + duplicate prompt
+  // P16: Scanner taps Save link on a setlist card (both text and old-JSON SQLite rows) + duplicate prompt
   await check("P16: scanner adds setlist copy code (text and old-JSON rows) stored as text with copy marks, and sees duplicate prompt when already held", async () => {
     const { site: s } = needSite();
     const ui = appUi!;
@@ -1620,17 +1620,17 @@ try {
     };
 
     // Add text setlist copy
-    await clickCardBtn("P16 Text Set", "Add to My Songs");
+    await clickCardBtn("P16 Text Set", "Save link");
     await ui.until(
-      `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Text Set"))?.textContent.includes("In your Setlists")`,
+      `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Text Set"))?.lastElementChild?.textContent === "Saved"`,
       "P16 Text Set added",
       15000,
     );
 
     // Add legacy setlist copy
-    await clickCardBtn("P16 Legacy Set", "Add to My Songs");
+    await clickCardBtn("P16 Legacy Set", "Save link");
     await ui.until(
-      `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Legacy Set"))?.textContent.includes("In your Setlists")`,
+      `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Legacy Set"))?.lastElementChild?.textContent === "Saved"`,
       "P16 Legacy Set added",
       15000,
     );
@@ -1651,7 +1651,7 @@ try {
     assert.deepEqual(setLegacy?.songIds, [rowGamma.id], "P16 Legacy Set holds Gamma");
 
     // Duplicate prompt on P16 Dup Set (already have Copy Tune Alpha)
-    await clickCardBtn("P16 Dup Set", "Add to My Songs");
+    await clickCardBtn("P16 Dup Set", "Save link");
     await ui.until(
       `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Dup Set"))?.textContent.includes("You already have")`,
       "You already have prompt shown for duplicate song",
@@ -1659,7 +1659,7 @@ try {
     );
     await clickCardBtn("P16 Dup Set", "Add anyway");
     await ui.until(
-      `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Dup Set"))?.textContent.includes("In your Setlists")`,
+      `[...document.querySelectorAll(".setlist-card")].find((el) => el.textContent.includes("P16 Dup Set"))?.lastElementChild?.textContent === "Saved"`,
       "P16 Dup Set added after Add anyway",
       15000,
     );

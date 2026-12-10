@@ -8,6 +8,7 @@ import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
 import { SEND_MESSAGES } from "./send-song";
 import { stoppedCardIn } from "./send-song-model";
+import { linkMark } from "./saved-links";
 import { useEscape, useStored } from "./hooks";
 import { MAX_CODE_SONGS, setlistCardIn, type CodeOffer, type SetlistCard as Card, type SetlistCopy } from "./setlist-code-model";
 import type { ShareChoice } from "./share-rule";
@@ -133,7 +134,7 @@ export function MySetlistCodeSheet({ setlist, onSignedOut, onClose }: { setlist:
         />
       ) : (
         <>
-          <p className="account-note">A friend who scans this gets a copy of the songs you tick.</p>
+          <p className="account-note">A friend who scans this gets a read-only link to the songs you tick. You can stop sharing it any time.</p>
           <ul className="friends-list setlist-code-songs">
             {songs.map((song) => (
               <li key={song.ref}>
@@ -201,11 +202,11 @@ export function SetlistCopySheet({ code, onChat, onSignedOut, onClose }: { code:
   );
 }
 
-/** Keeps a setlist copy in My Songs and Setlists. A song or setlist already kept under its copy id is not kept twice. */
+/** Keeps a setlist copy in My Songs and Setlists as read-only saved links. A song or setlist already kept under its copy id is not kept twice. */
 function keepCopy(card: Card, copy: SetlistCopy, from: string): boolean {
   const library = loadLibrary();
   if (library.setlists.some((setlist) => setlist.copy?.id === card.copyId)) return true;
-  const mark = (id: string) => ({ id, canSendOn: copy.reshareable, from: { name: from } });
+  const mark = (id: string) => linkMark({ id, canSendOn: copy.reshareable, from: { name: from } });
   const songIds: number[] = [];
   for (const item of copy.songs) {
     const id = library.songs.find((song) => song.copy?.id === item.copyId)?.id ?? addOwnSong({ ...item.song, copy: mark(item.copyId) });
@@ -215,7 +216,7 @@ function keepCopy(card: Card, copy: SetlistCopy, from: string): boolean {
   return addOwnSetlist({ name: copy.name, songIds, copy: mark(card.copyId) }) !== null;
 }
 
-/** A setlist copy in a DM. The friend who scanned the code gets the card and Add to My Songs; the owner sees a line saying what went. */
+/** A setlist copy in a DM. The friend who scanned the code gets the card and Save link; the owner sees a line saying what went. */
 export function SetlistCard({ message, me }: { message: ChatMessage; me: string }) {
   const card = setlistCardIn(message.text);
   const [library] = useStored(loadLibrary);
@@ -232,7 +233,7 @@ export function SetlistCard({ message, me }: { message: ChatMessage; me: string 
     );
   }
   if (!card) return <span className="chat-bubble">📋 A setlist</span>;
-  if (message.fromId === me) return <span className="chat-bubble">📋 Shared a copy of {card.name} ({card.titles.length === 1 ? "1 song" : `${card.titles.length} songs`})</span>;
+  if (message.fromId === me) return <span className="chat-bubble">📋 Shared a link to {card.name} ({card.titles.length === 1 ? "1 song" : `${card.titles.length} songs`})</span>;
   const held = library.setlists.some((setlist) => setlist.copy?.id === card.copyId);
 
   const keep = (copy: SetlistCopy) => {
@@ -268,14 +269,14 @@ export function SetlistCard({ message, me }: { message: ChatMessage; me: string 
       </span>
       <small>{card.titles.join(", ")}</small>
       {held ? (
-        <small>In your Setlists</small>
+        <small>Saved</small>
       ) : note ? (
         <small role="status">{note}</small>
       ) : asking ? (
         <YouHaveIt have={asking.have} onAdd={() => keep(asking.copy)} />
       ) : (
         <button type="button" className="account-secondary" disabled={busy} onClick={add}>
-          Add to My Songs
+          Save link
         </button>
       )}
     </span>

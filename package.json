@@ -91,6 +91,7 @@
                     "check:screens":  "node --experimental-strip-types scripts/check-screens.ts",
                     "check:scroll-sync":  "node --experimental-strip-types scripts/check-scroll-sync.ts",
                     "check:search":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-search.ts",
+                    "check:saved-links":  "tsc -p worker && node --experimental-strip-types scripts/check-saved-links.ts",
                     "check:send-song":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-send-song.ts",
                     "check:setlist-builder":  "tsc -p worker && node --experimental-strip-types scripts/check-setlist-builder.ts",
                     "check:setlist-code":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-setlist-code.ts",

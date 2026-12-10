@@ -16,7 +16,7 @@ import {
   type SharedSetlist,
 } from "./phone-db";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
-import { songByRef } from "./storage";
+import { isSavedLink, songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
 
 /*
@@ -48,6 +48,7 @@ const WORDS = {
   noMatch: "No shared setlists match.",
   offline: "No signal. These are the shared setlists saved on this phone.",
   friendCopy: "Your copy is under Mine, where you can change it.",
+  savedLink: (name: string) => `A read-only link. It stays under Mine until ${name} stops sharing it.`,
   missing: "Missing from this library",
 };
 
@@ -129,7 +130,7 @@ function SharedSetlists({
   );
 }
 
-/** A friend's setlist: read-only, with Live. The copy under Mine is the one that changes. */
+/** A friend's setlist: read-only, with Live. An older copy under Mine can change; a saved link is read-only there too. */
 function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[]; onBack: () => void }) {
   useEscape(onBack);
   const count = setlist.songRefs.length;
@@ -141,7 +142,7 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
       { className: "band-setlist-view" },
       h("div", { className: "band-setlist-top" }, h("h3", null, setlist.name)),
       h("p", { className: "account-note" }, `${plural(count, "song")} · From ${fromName(setlist)}`),
-      h("p", { className: "account-note" }, WORDS.friendCopy),
+      h("p", { className: "account-note" }, isSavedLink(setlist) ? WORDS.savedLink(fromName(setlist)) : WORDS.friendCopy),
       h(SetlistRuntimeTotal, { refs: setlist.songRefs, songs }),
       count === 0
         ? h("p", { className: "account-note" }, "No songs in this setlist yet.")

@@ -269,7 +269,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await fitsPhone("the band's Songs");
   pass("band Songs: who shared it, a lock on Private shares, search and sort");
 
-  assert.equal(await site.evaluate<boolean>(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Add to My Songs")`), false, "no band song row has Add to My Songs");
+  assert.equal(await site.evaluate<boolean>(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Save link")`), false, "no band song row has Save link");
   const porch = songIn(await library(mike, bandId), "Back Porch Blues");
   const tried = await site.evaluate<{ status: number; body: Record<string, unknown> }>(
     `fetch("/api/bands/library/copy-song", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ bandId, songId: porch.songId }))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
@@ -280,7 +280,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
     0,
     "nothing of it is in My Songs",
   );
-  pass("a band song has no Add to My Songs and a direct copy-song is 403 band-only");
+  pass("a band song has no Save link and a direct copy-song is 403 band-only");
 
   await app.openBands();
   await view("list");

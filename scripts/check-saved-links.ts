@@ -23,7 +23,10 @@ import { openSite } from "./chrome.ts";
 
 type Reply = { status: number; body: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Mark = { id: string; canSendOn: boolean; from?: { name: string }; link?: unknown };
-type Library = { songs: { id: number; title: string; ref: string; copy?: Mark }[]; setlists: { id: number; name: string; songRefs: string[]; copy?: Mark }[] };
+type Library = {
+  songs: { id: number; title: string; ref: string; copy?: Mark }[];
+  setlists: { id: number; name: string; songRefs: string[]; copy?: Mark }[];
+};
 type Outcome = "signed-out" | "none-held" | "offline" | "failed" | "switched" | "kept" | "removed";
 type Deps = { ask?: (ids: string[]) => Promise<unknown>; online?: () => boolean; account?: () => string | null };
 type Unit = {
@@ -122,7 +125,10 @@ const linkMark = (id: string, name = "Terry"): Mark => ({ id, canSendOn: true, f
 const isLink = (copy: Mark | undefined) => copy?.link === true && copy.from !== undefined;
 
 /** A fresh phone: the seed library written, signed in as `account`, then `change` applied to the stored text. */
-function phone(change: (stored: { songs: Record<string, unknown>[]; setlists: Record<string, unknown>[]; seedPrints: unknown }) => void, account: string | null = ACCOUNT) {
+function phone(
+  change: (stored: { songs: Record<string, unknown>[]; setlists: Record<string, unknown>[]; seedPrints: unknown }) => void,
+  account: string | null = ACCOUNT,
+) {
   const u = need();
   memory.clear();
   if (account) memory.setItem(u.BACKUP_KEY, js({ account }));
@@ -170,11 +176,32 @@ if (unit) {
       for (let i = pick(4); i > 0; i -= 1) {
         const ids = Array.from({ length: pick(5) }, any);
         const band = pick(3) === 0;
-        stored.setlists.push({ id: setlistId++, name: `Own ${i}`, songIds: ids, ...(band ? { refs: [...ids.map((id) => `local/${id}`), "room9/song9"] } : {}) });
+        stored.setlists.push({
+          id: setlistId++,
+          name: `Own ${i}`,
+          songIds: ids,
+          ...(band ? { refs: [...ids.map((id) => `local/${id}`), "room9/song9"] } : {}),
+        });
       }
-      for (let i = pick(3); i > 0; i -= 1) stored.setlists.push({ id: setlistId++, name: `Link ${i}`, songIds: Array.from({ length: pick(3) }, any), copy: linkMark(pool[pick(pool.length)]) });
-      if (pick(2) === 0) stored.setlists.push({ id: setlistId++, name: "Old copy", songIds: Array.from({ length: pick(3) }, any), copy: { id: pool[pick(pool.length)], canSendOn: true, from: { name: "Dana" } } });
-      if (pick(2) === 0) stored.setlists[0] = { ...stored.setlists[0], songIds: [...(stored.setlists[0].songIds as number[]), ...Array.from({ length: 1 + pick(3) }, any)] };
+      for (let i = pick(3); i > 0; i -= 1)
+        stored.setlists.push({
+          id: setlistId++,
+          name: `Link ${i}`,
+          songIds: Array.from({ length: pick(3) }, any),
+          copy: linkMark(pool[pick(pool.length)]),
+        });
+      if (pick(2) === 0)
+        stored.setlists.push({
+          id: setlistId,
+          name: "Old copy",
+          songIds: Array.from({ length: pick(3) }, any),
+          copy: { id: pool[pick(pool.length)], canSendOn: true, from: { name: "Dana" } },
+        });
+      if (pick(2) === 0)
+        stored.setlists[0] = {
+          ...stored.setlists[0],
+          songIds: [...(stored.setlists[0].songIds as number[]), ...Array.from({ length: 1 + pick(3) }, any)],
+        };
       for (const id of songIds) if (pick(2) === 0) keyed.push(id);
     });
     for (const id of keyed) memory.setItem(`${u.SONG_SETTING_KEYS[seed % u.SONG_SETTING_KEYS.length]}.${id}`, `"kept-${id}"`);
@@ -211,12 +238,18 @@ if (unit) {
       );
       assert.deepEqual(
         after.setlists,
-        before.setlists.filter((setlist) => !removedSetlists.includes(setlist)).map((setlist) => ({ ...setlist, songRefs: setlist.songRefs.filter((ref) => !goneRefs.has(ref)) })),
+        before.setlists
+          .filter((setlist) => !removedSetlists.includes(setlist))
+          .map((setlist) => ({ ...setlist, songRefs: setlist.songRefs.filter((ref) => !goneRefs.has(ref)) })),
         "every other setlist keeps its name and order and loses only the removed songs' rows",
       );
       for (const id of keyed) {
         const key = `${u.SONG_SETTING_KEYS[seed % u.SONG_SETTING_KEYS.length]}.${id}`;
-        assert.equal(memory.getItem(key) === null, removedSongs.some((song) => song.id === id), `${key} goes only with its removed song`);
+        assert.equal(
+          memory.getItem(key) === null,
+          removedSongs.some((song) => song.id === id),
+          `${key} goes only with its removed song`,
+        );
       }
     } catch (error) {
       loop.problems.push(`${where}: ${(error as Error).message}`);
@@ -242,7 +275,8 @@ function mixed(links = 3) {
     stored.songs.push({ id: 600, chordpro: chordpro("Own Song") });
     stored.songs.push({ id: 601, copy: { id: "shareA", canSendOn: true }, chordpro: chordpro("Band Copy") });
     stored.songs.push({ id: 602, copy: { id: "shareA", canSendOn: true, from: { name: "Dana" } }, chordpro: chordpro("Old Copy") });
-    for (let i = 0; i < links; i += 1) stored.songs.push({ id: 610 + i, copy: linkMark(i === 0 ? "shareA" : `link${i}`), chordpro: chordpro(`Link ${i}`) });
+    for (let i = 0; i < links; i += 1)
+      stored.songs.push({ id: 610 + i, copy: linkMark(i === 0 ? "shareA" : `link${i}`), chordpro: chordpro(`Link ${i}`) });
     stored.setlists.push({ id: 400, name: "Gig", songIds: [1, 600, 601, 602, ...Array.from({ length: links }, (_, i) => 610 + i)] });
   });
 }
@@ -266,7 +300,11 @@ await check("old saved shapes load and are never removed", async () => {
   assert.equal(u.removeSavedLinks(new Set(["legacyCopy", "cpCopy", "yesCopy", "danaSet"])), null, "naming their ids gone removes nothing");
   assert.equal(memory.getItem(u.LIBRARY_KEY), raw, "and leaves the stored text as it was");
   let asked = 0;
-  const outcome = await u.pruneSavedLinks({ account: () => ACCOUNT, online: () => true, ask: async () => (asked += 1, { live: [], gone: ["cpCopy"], unknown: [] }) });
+  const outcome = await u.pruneSavedLinks({
+    account: () => ACCOUNT,
+    online: () => true,
+    ask: async () => ((asked += 1), { live: [], gone: ["cpCopy"], unknown: [] }),
+  });
   assert.deepEqual([outcome, asked], ["none-held", 0], "a prune asks the server nothing");
 });
 
@@ -274,7 +312,11 @@ await check("no signal removes nothing", async () => {
   const u = need();
   const raw = mixed();
   let asked = 0;
-  const outcome = await u.pruneSavedLinks({ account: () => ACCOUNT, online: () => false, ask: async (ids) => (asked += 1, { live: [], gone: ids, unknown: [] }) });
+  const outcome = await u.pruneSavedLinks({
+    account: () => ACCOUNT,
+    online: () => false,
+    ask: async (ids) => ((asked += 1), { live: [], gone: ids, unknown: [] }),
+  });
   assert.deepEqual([outcome, asked], ["offline", 0], "offline asks nothing");
   assert.equal(memory.getItem(u.LIBRARY_KEY), raw, "and removes nothing");
 });
@@ -323,7 +365,11 @@ await check("an own song is never removed", async () => {
   const has = (id: number) => library.songs.some((song) => song.id === id);
   assert.deepEqual([has(600), has(601), has(602)], [true, true, true], "the own song, the band copy and the old copy with the same share id stay");
   assert.deepEqual([has(610), has(611), has(612)], [false, false, true], "links shareA and link1 go; link2, named live too, stays");
-  assert.deepEqual(library.setlists.find((setlist) => setlist.id === 400)?.songRefs, ["local/1", "local/600", "local/601", "local/602", "local/612"], "the Gig setlist keeps every other row in order");
+  assert.deepEqual(
+    library.setlists.find((setlist) => setlist.id === 400)?.songRefs,
+    ["local/1", "local/600", "local/601", "local/602", "local/612"],
+    "the Gig setlist keeps every other row in order",
+  );
 });
 
 await check("a double request runs one call, then one rerun", async () => {
@@ -373,9 +419,17 @@ await check("signed out asks nothing", async () => {
   const u = need();
   mixed();
   let asked = 0;
-  assert.equal(await u.pruneSavedLinks({ account: () => null, online: () => true, ask: async () => (asked += 1, null) }), "signed-out", "no account reads signed-out");
+  assert.equal(
+    await u.pruneSavedLinks({ account: () => null, online: () => true, ask: async () => ((asked += 1), null) }),
+    "signed-out",
+    "no account reads signed-out",
+  );
   memory.removeItem(u.BACKUP_KEY);
-  assert.equal(await u.pruneSavedLinks({ online: () => true, ask: async () => (asked += 1, null) }), "signed-out", "and by default the backup account decides");
+  assert.equal(
+    await u.pruneSavedLinks({ online: () => true, ask: async () => ((asked += 1), null) }),
+    "signed-out",
+    "and by default the backup account decides",
+  );
   assert.equal(asked, 0, "the server is never asked");
 });
 
@@ -405,33 +459,46 @@ const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
 apiBase = base;
 
-const chart = (title: string, lyric: string): SongContent => ({
-  title,
-  artist: "Terry",
-  keyLabel: "G",
-  keyRoot: "G",
-  keyMode: "major",
-  keyNote: "",
-  tempo: 100,
-  tempoNote: "",
-  timeSignature: "4/4",
-  officialRuntimeSec: null,
-  feel: "",
-  sourceNote: "",
-  atAGlance: "",
-  howToPlay: "",
-  practiceTip: "",
-  body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }],
-} as unknown as SongContent);
+const chart = (title: string, lyric: string): SongContent =>
+  ({
+    title,
+    artist: "Terry",
+    keyLabel: "G",
+    keyRoot: "G",
+    keyMode: "major",
+    keyNote: "",
+    tempo: 100,
+    tempoNote: "",
+    timeSignature: "4/4",
+    officialRuntimeSec: null,
+    feel: "",
+    sourceNote: "",
+    atAGlance: "",
+    howToPlay: "",
+    practiceTip: "",
+    body: [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: lyric }] }],
+  }) as unknown as SongContent;
 
 try {
   const app = await appPage(site);
   const appCalls = (path: string, body: object) =>
-    site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
-  const me = () => site.evaluate<{ account?: { userId: string; handle: string } }>(`fetch("/api/me").then((r) => r.json())`).then((reply) => reply.account);
+    site.evaluate<Reply>(
+      `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
+  const me = () =>
+    site.evaluate<{ account?: { userId: string; handle: string } }>(`fetch("/api/me").then((r) => r.json())`).then((reply) => reply.account);
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const sendSong = async (title: string, lyric: string, to: string) => {
-    const body = { userId: to, msgId: newId(), shareId: newId(), song: chart(title, lyric), versions: [], data: null, choice: "public", updateOf: null };
+    const body = {
+      userId: to,
+      msgId: newId(),
+      shareId: newId(),
+      song: chart(title, lyric),
+      versions: [],
+      data: null,
+      choice: "public",
+      updateOf: null,
+    };
     ok(await terry.call("/api/chat/send-song", body), `Terry sends ${title}`);
     return body.shareId;
   };
@@ -440,7 +507,10 @@ try {
 
   /** The stored library, titles read from each song's ChordPro. */
   const stored = () =>
-    site.evaluate<{ songs: { id: number; title: string; copy?: Mark }[]; setlists: { id: number; name: string; songIds: number[]; refs?: string[]; copy?: Mark }[] }>(`(() => {
+    site.evaluate<{
+      songs: { id: number; title: string; copy?: Mark }[];
+      setlists: { id: number; name: string; songIds: number[]; refs?: string[]; copy?: Mark }[];
+    }>(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}");
       const title = (s) => typeof s.chordpro === "string" ? (/\\{(?:title|t):\\s*([^}]*)\\}/.exec(s.chordpro)?.[1] ?? "").trim() : s.title;
       return { songs: (lib.songs ?? []).map((s) => ({ id: s.id, title: title(s), copy: s.copy })), setlists: lib.setlists ?? [] };
@@ -450,8 +520,14 @@ try {
   const openDm = async () => {
     await app.openMenu();
     await app.pick("Messages");
-    await until(`location.hash === "#/messages" && !!document.querySelector(".messages") && !document.querySelector(".messages").textContent.includes("Loading")`, "the Messages list", 15000);
-    const found = await site.evaluate<boolean>(`(() => { const row = [...document.querySelectorAll(".messages .chat-row")].find((b) => b.querySelector(".chat-row-title")?.textContent === "Terry Bass"); row?.click(); return !!row; })()`);
+    await until(
+      `location.hash === "#/messages" && !!document.querySelector(".messages") && !document.querySelector(".messages").textContent.includes("Loading")`,
+      "the Messages list",
+      15000,
+    );
+    const found = await site.evaluate<boolean>(
+      `(() => { const row = [...document.querySelectorAll(".messages .chat-row")].find((b) => b.querySelector(".chat-row-title")?.textContent === "Terry Bass"); row?.click(); return !!row; })()`,
+    );
     assert.ok(found, "a Terry Bass row on the Messages list");
     await until(`location.hash.startsWith("#/messages/") && !!document.querySelector(".room .chat-composer")`, "the Terry Bass thread");
   };
@@ -465,7 +541,8 @@ try {
       const r = el.getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, name: (el.getAttribute("aria-label") || el.textContent || "").trim() };
     })()`);
-  const cardButton = (title: string, label: string) => `[...(${cardSel(title)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(label)})`;
+  const cardButton = (title: string, label: string) =>
+    `[...(${cardSel(title)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(label)})`;
   const touchTap = async (x: number, y: number) => {
     await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
     await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
@@ -474,7 +551,8 @@ try {
     await settle();
   };
   const mouseClick = async (x: number, y: number) => {
-    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+      await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     await settle();
   };
   const hitBox = (seen: { w: number; h: number; name: string } | null, label: string) => {
@@ -485,12 +563,18 @@ try {
   const songMenus = async () => {
     const found: Record<string, string[]> = {};
     for (const label of ["More", "Song actions"]) {
-      const opened = await site.evaluate<boolean>(`(() => { const b = document.querySelector('[aria-label=${js(label)}]'); b?.click(); return !!b; })()`);
+      const opened = await site.evaluate<boolean>(
+        `(() => { const b = document.querySelector('[aria-label=${js(label)}]'); b?.click(); return !!b; })()`,
+      );
       if (!opened) continue;
       await until(`!!document.querySelector("[role=menu]")`, `the ${label} menu`);
       // The More menu always lists Edit and Delete; for a song you did not make they are disabled under a note.
-      found[label] = await site.evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role=menuitem]")].filter((b) => !b.disabled).map((b) => b.textContent.trim())`);
-      found[`${label} note`] = await site.evaluate<string[]>(`[...document.querySelectorAll("[role=menu] .menu-note")].map((p) => p.textContent.trim())`);
+      found[label] = await site.evaluate<string[]>(
+        `[...document.querySelectorAll("[role=menu] [role=menuitem]")].filter((b) => !b.disabled).map((b) => b.textContent.trim())`,
+      );
+      found[`${label} note`] = await site.evaluate<string[]>(
+        `[...document.querySelectorAll("[role=menu] .menu-note")].map((p) => p.textContent.trim())`,
+      );
       await app.closeMenu();
     }
     return found;
@@ -501,16 +585,24 @@ try {
     await settle();
   };
   const openSetlists = async () => {
-    await site.evaluate(`[...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === "Setlists")?.click() ?? (location.hash = "#/setlists")`);
+    await site.evaluate(
+      `[...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === "Setlists")?.click() ?? (location.hash = "#/setlists")`,
+    );
     await until(`location.hash === "#/setlists" && !!document.querySelector(".setlists-new-btn")`, "the Setlists tab");
   };
   const openBuilder = async (name: string) => {
-    const opened = await site.evaluate<boolean>(`(() => { const b = [...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === ${js(name)}); b?.click(); return !!b; })()`);
+    const opened = await site.evaluate<boolean>(
+      `(() => { const b = [...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === ${js(name)}); b?.click(); return !!b; })()`,
+    );
     assert.ok(opened, `a ${name} row in Mine`);
     await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === ${js(name)}`, `the ${name} builder`);
   };
-  const mineRows = (name: string) => site.evaluate<string[]>(`[...document.querySelectorAll(".setlists-mine .setlist")].find((s) => s.getAttribute("aria-label") === ${js(name)})?.querySelectorAll(".setlist-row") ? [...[...document.querySelectorAll(".setlists-mine .setlist")].find((s) => s.getAttribute("aria-label") === ${js(name)}).querySelectorAll(".setlist-row")].map((r) => r.textContent) : null`);
-  const builderRows = () => site.evaluate<string[]>(`[...document.querySelectorAll(".setlist-builder .setlist-builder-row")].map((r) => r.textContent)`);
+  const mineRows = (name: string) =>
+    site.evaluate<string[]>(
+      `[...document.querySelectorAll(".setlists-mine .setlist")].find((s) => s.getAttribute("aria-label") === ${js(name)})?.querySelectorAll(".setlist-row") ? [...[...document.querySelectorAll(".setlists-mine .setlist")].find((s) => s.getAttribute("aria-label") === ${js(name)}).querySelectorAll(".setlist-row")].map((r) => r.textContent) : null`,
+    );
+  const builderRows = () =>
+    site.evaluate<string[]>(`[...document.querySelectorAll(".setlist-builder .setlist-builder-row")].map((r) => r.textContent)`);
   const nudge = () => site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
 
   // Sam signs up in the browser, and Terry is Sam's friend.
@@ -556,13 +648,26 @@ try {
     const song = await songNamed("Lantern Hill");
     assert.ok(song, "Lantern Hill is on the phone");
     lanternId = song!.id;
-    assert.deepEqual(song!.copy, { id: lantern, canSendOn: true, from: { name: "Terry Bass" }, link: true }, "stored as a saved link to Terry's share, not a plain copy");
+    assert.deepEqual(
+      song!.copy,
+      { id: lantern, canSendOn: true, from: { name: "Terry Bass" }, link: true },
+      "stored as a saved link to Terry's share, not a plain copy",
+    );
     await site.evaluate(`location.hash = "#/songs"`);
-    await until(`[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Lantern Hill") && r.textContent.includes("From Terry Bass"))`, "My Songs to show Lantern Hill From Terry Bass");
+    await until(
+      `[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Lantern Hill") && r.textContent.includes("From Terry Bass"))`,
+      "My Songs to show Lantern Hill From Terry Bass",
+    );
     await site.evaluate(`location.hash = "#/song/${lanternId}"`);
     await until(`!!document.querySelector('[aria-label="Song actions"], [aria-label="More"]')`, "Lantern Hill's page");
     const menus = await songMenus();
-    assert.deepEqual(Object.values(menus).flat().filter((item) => /^(Edit|Delete|Rename)$/.test(item)), [], `a saved link has no enabled Edit or Delete (${js(menus)})`);
+    assert.deepEqual(
+      Object.values(menus)
+        .flat()
+        .filter((item) => /^(Edit|Delete|Rename)$/.test(item)),
+      [],
+      `a saved link has no enabled Edit or Delete (${js(menus)})`,
+    );
     assert.ok(Object.values(menus).flat().includes("Only songs you made can be edited."), `the menu says why (${js(menus)})`);
   });
 
@@ -571,28 +676,45 @@ try {
     await until(`!!document.querySelector('[aria-label="Song actions"], [aria-label="More"]')`, "song 1's page");
     let started = false;
     for (const label of ["More", "Song actions"]) {
-      const opened = await site.evaluate<boolean>(`(() => { const b = document.querySelector('[aria-label=${js(label)}]'); b?.click(); return !!b; })()`);
+      const opened = await site.evaluate<boolean>(
+        `(() => { const b = document.querySelector('[aria-label=${js(label)}]'); b?.click(); return !!b; })()`,
+      );
       if (!opened) continue;
       await until(`!!document.querySelector("[role=menu]")`, `the ${label} menu`);
-      started = await site.evaluate<boolean>(`(() => { const b = [...document.querySelectorAll("[role=menu] [role=menuitem]")].find((b) => b.textContent.trim() === "Send to a friend…"); b?.click(); return !!b; })()`);
+      started = await site.evaluate<boolean>(
+        `(() => { const b = [...document.querySelectorAll("[role=menu] [role=menuitem]")].find((b) => b.textContent.trim() === "Send to a friend…"); b?.click(); return !!b; })()`,
+      );
       if (started) break;
       await app.closeMenu();
     }
     assert.ok(started, "Send to a friend… on song 1");
     await until(`[...document.querySelectorAll("[role=dialog] button")].some((b) => b.textContent.includes("Terry Bass"))`, "the friend list", 15000);
     await site.evaluate(`[...document.querySelectorAll("[role=dialog] button")].find((b) => b.textContent.includes("Terry Bass")).click()`);
-    await until(`[...document.querySelectorAll("[role=dialog] .account-note")].some((p) => p.textContent.includes("read-only link"))`, "the send sheet's note", 15000);
-    const note = await site.evaluate<string>(`[...document.querySelectorAll("[role=dialog] .account-note")].find((p) => p.textContent.includes("read-only link")).textContent`);
+    await until(
+      `[...document.querySelectorAll("[role=dialog] .account-note")].some((p) => p.textContent.includes("read-only link"))`,
+      "the send sheet's note",
+      15000,
+    );
+    const note = await site.evaluate<string>(
+      `[...document.querySelectorAll("[role=dialog] .account-note")].find((p) => p.textContent.includes("read-only link")).textContent`,
+    );
     assert.equal(note, "Terry Bass gets a read-only link. You can stop sharing it any time.", "the send sheet says what Terry gets");
     await escape();
     await site.evaluate(`location.hash = "#/songs"`);
     await openSetlists();
     await openBuilder("Dana Set");
-    const code = await site.evaluate<boolean>(`(() => { const b = [...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === "Show code"); b?.click(); return !!b; })()`);
+    const code = await site.evaluate<boolean>(
+      `(() => { const b = [...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === "Show code"); b?.click(); return !!b; })()`,
+    );
     assert.ok(code, "Show code on an own setlist");
     await until(`!!document.querySelector(".setlist-code-sheet")`, "the code sheet");
-    const words = await site.evaluate<string>(`[...document.querySelectorAll(".setlist-code-sheet .account-note")].map((p) => p.textContent).join(" | ")`);
-    assert.ok(words.includes("A friend who scans this gets a read-only link to the songs you tick. You can stop sharing it any time."), `the code sheet says read-only link (${words})`);
+    const words = await site.evaluate<string>(
+      `[...document.querySelectorAll(".setlist-code-sheet .account-note")].map((p) => p.textContent).join(" | ")`,
+    );
+    assert.ok(
+      words.includes("A friend who scans this gets a read-only link to the songs you tick. You can stop sharing it any time."),
+      `the code sheet says read-only link (${words})`,
+    );
     await escape();
   });
 
@@ -622,7 +744,14 @@ try {
     const porch = library.setlists.find((setlist) => setlist.name === "Porch Set");
     assert.ok(porch && porch.copy?.link === true && porch.copy.from?.name === "Terry Bass", `the setlist is a saved link (${js(porch)})`);
     const songs = library.songs.filter((song) => ["Porch Swing", "Porch Lamp"].includes(song.title));
-    assert.deepEqual(songs.map((song) => [song.title, song.copy?.link]), [["Porch Swing", true], ["Porch Lamp", true]], "and so is each of its songs");
+    assert.deepEqual(
+      songs.map((song) => [song.title, song.copy?.link]),
+      [
+        ["Porch Swing", true],
+        ["Porch Lamp", true],
+      ],
+      "and so is each of its songs",
+    );
     await site.evaluate(`location.hash = "#/songs"`);
     await openSetlists();
     await openBuilder("Porch Set");
@@ -678,7 +807,10 @@ try {
         const sheet = await site.evaluate<{ left: number; right: number; page: number; view: number; head: number }>(
           `(() => { const s = document.querySelector(".setlist-builder"); const r = s.getBoundingClientRect(); const h = s.querySelector("h2").getBoundingClientRect(); return { left: r.left, right: r.right, page: document.documentElement.scrollWidth, view: innerWidth, head: h.right - r.right }; })()`,
         );
-        assert.ok(sheet.left >= 0 && sheet.right <= sheet.view + 0.5 && sheet.page <= sheet.view && sheet.head <= 0.5, `the read-only setlist fits at ${where} (${js(sheet)})`);
+        assert.ok(
+          sheet.left >= 0 && sheet.right <= sheet.view + 0.5 && sheet.page <= sheet.view && sheet.head <= 0.5,
+          `the read-only setlist fits at ${where} (${js(sheet)})`,
+        );
         await app.shot(shots && `${shots}/read-only-setlist-${width}-${theme === "day" ? "light" : "dark"}.png`);
         await escape();
         await openDm();
@@ -703,7 +835,10 @@ try {
   await check("no signal and a failed live call keep the link", async () => {
     await openSetlists();
     await openBuilder("Gig");
-    assert.ok((await builderRows()).some((row) => row.includes("Lantern Hill")), "Gig's builder lists Lantern Hill");
+    assert.ok(
+      (await builderRows()).some((row) => row.includes("Lantern Hill")),
+      "Gig's builder lists Lantern Hill",
+    );
     await site.evaluate("window.__sameScreen = true");
     ok(await terry.call("/api/chat/unsend-song", { userId: sam!.userId, shareId: lantern }), "Terry stops sharing Lantern Hill");
     await site.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -719,25 +854,44 @@ try {
     await nudge();
     await until(`window.__liveCalls > ${callsBefore}`, "a live call once the signal is back");
     await settle(1000);
-    assert.ok((await songNamed("Lantern Hill")) && (await builderRows()).some((row) => row.includes("Lantern Hill")), "a 500 from /api/shares/live removes nothing");
+    assert.ok(
+      (await songNamed("Lantern Hill")) && (await builderRows()).some((row) => row.includes("Lantern Hill")),
+      "a 500 from /api/shares/live removes nothing",
+    );
   });
 
   await check("stopped share leaves both screens", async () => {
     await site.evaluate("window.__liveFail = false");
     await nudge();
-    await until(`![...document.querySelectorAll(".setlist-builder .setlist-builder-row")].some((r) => r.textContent.includes("Lantern Hill"))`, "Gig's builder to drop Lantern Hill", 15000);
+    await until(
+      `![...document.querySelectorAll(".setlist-builder .setlist-builder-row")].some((r) => r.textContent.includes("Lantern Hill"))`,
+      "Gig's builder to drop Lantern Hill",
+      15000,
+    );
     assert.ok((await builderRows()).length === 1, "the builder keeps song 1");
     const mine = await mineRows("Gig");
-    assert.ok(mine && mine.length === 1 && !mine.some((row) => row.includes("Lantern Hill")), `the Gig row under the sheet drops it too (${js(mine)})`);
+    assert.ok(
+      mine && mine.length === 1 && !mine.some((row) => row.includes("Lantern Hill")),
+      `the Gig row under the sheet drops it too (${js(mine)})`,
+    );
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "with no reload");
     await escape();
     await site.evaluate(`[...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === "My Songs").click()`);
     await until(`location.hash === "#/songs" && document.querySelectorAll(".song-row").length > 0`, "My Songs");
-    assert.ok(!(await site.evaluate<boolean>(`[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Lantern Hill"))`)), "Lantern Hill is gone from My Songs");
+    assert.ok(
+      !(await site.evaluate<boolean>(`[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Lantern Hill"))`)),
+      "Lantern Hill is gone from My Songs",
+    );
     const library = await stored();
     assert.deepEqual(library.setlists.find((setlist) => setlist.id === gigId)?.songIds, [1], "Gig holds song 1 only");
-    assert.ok(library.songs.some((song) => song.id === 900) && library.songs.some((song) => song.title === "Porch Swing"), "the old copy and the live Porch Set links stay");
-    assert.ok(library.setlists.some((setlist) => setlist.name === "Porch Set" && setlist.copy?.link === true), "the Porch Set link is still stored before Terry stops it");
+    assert.ok(
+      library.songs.some((song) => song.id === 900) && library.songs.some((song) => song.title === "Porch Swing"),
+      "the old copy and the live Porch Set links stay",
+    );
+    assert.ok(
+      library.setlists.some((setlist) => setlist.name === "Porch Set" && setlist.copy?.link === true),
+      "the Porch Set link is still stored before Terry stops it",
+    );
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "still with no reload");
   });
 
@@ -746,12 +900,27 @@ try {
     assert.ok(card, "Terry's side holds the Porch Set card");
     ok(await terry.call("/api/chat/unsend-setlist", { shareId: (card!.ref ?? "").split("/")[0] }), "Terry stops the Porch Set code");
     await openSetlists();
-    await until(`![...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Set")`, "Porch Set to leave Setlists", 15000);
+    await until(
+      `![...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Set")`,
+      "Porch Set to leave Setlists",
+      15000,
+    );
     const library = await stored();
-    assert.deepEqual(library.songs.filter((song) => ["Porch Swing", "Porch Lamp"].includes(song.title)), [], "its songs leave My Songs");
-    assert.ok(library.setlists.some((setlist) => setlist.name === "Dana Set") && library.songs.some((song) => song.id === 900), "the old Dana copy is never removed");
+    assert.deepEqual(
+      library.songs.filter((song) => ["Porch Swing", "Porch Lamp"].includes(song.title)),
+      [],
+      "its songs leave My Songs",
+    );
+    assert.ok(
+      library.setlists.some((setlist) => setlist.name === "Dana Set") && library.songs.some((song) => song.id === 900),
+      "the old Dana copy is never removed",
+    );
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "with no reload");
-    assert.deepEqual(refusal(await terry.call("/api/chat/unsend-song", { userId: sam!.userId, shareId: lantern })).slice(0, 1), [200], "a repeat stop answers ok");
+    assert.deepEqual(
+      refusal(await terry.call("/api/chat/unsend-song", { userId: sam!.userId, shareId: lantern })).slice(0, 1),
+      [200],
+      "a repeat stop answers ok",
+    );
   });
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));

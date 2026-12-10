@@ -693,23 +693,23 @@ export function SetlistBuilder({
                 <p className="account-note">{MESSAGES.readOnly}</p>
               </div>
             ) : (
-            <div className="setlist-builder-name-wrap">
-              <input
-                ref={nameInputRef}
-                type="text"
-                className="account-input setlist-builder-name"
-                aria-label={MESSAGES.nameLabel}
-                placeholder={MESSAGES.namePlaceholder}
-                maxLength={MAX_SETLIST_NAME}
-                value={nameDraft}
-                onChange={(event) => {
-                  setNameDraft(event.target.value);
-                  if (error) setError("");
-                }}
-                onBlur={onNameBlur}
-                onKeyDown={onNameKeyDown}
-              />
-            </div>
+              <div className="setlist-builder-name-wrap">
+                <input
+                  ref={nameInputRef}
+                  type="text"
+                  className="account-input setlist-builder-name"
+                  aria-label={MESSAGES.nameLabel}
+                  placeholder={MESSAGES.namePlaceholder}
+                  maxLength={MAX_SETLIST_NAME}
+                  value={nameDraft}
+                  onChange={(event) => {
+                    setNameDraft(event.target.value);
+                    if (error) setError("");
+                  }}
+                  onBlur={onNameBlur}
+                  onKeyDown={onNameKeyDown}
+                />
+              </div>
             )}
 
             {setlist.songRefs.length === 0 ? (
@@ -768,19 +768,19 @@ export function SetlistBuilder({
 
             <div className="setlist-builder-footer">
               {readOnly ? null : (
-              <button
-                type="button"
-                className="account-primary"
-                onClick={() => {
-                  setError("");
-                  setPickedOrder([]);
-                  setPickerQuery("");
-                  addingRef.current = false;
-                  setView("picker");
-                }}
-              >
-                {MESSAGES.addSongs}
-              </button>
+                <button
+                  type="button"
+                  className="account-primary"
+                  onClick={() => {
+                    setError("");
+                    setPickedOrder([]);
+                    setPickerQuery("");
+                    addingRef.current = false;
+                    setView("picker");
+                  }}
+                >
+                  {MESSAGES.addSongs}
+                </button>
               )}
               {onShowCode ? (
                 <CodeOfferButton

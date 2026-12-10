@@ -779,7 +779,10 @@ export function removeOwnSong(id: number): boolean {
 /** Clears a removed song's per-song settings, drafts and text size. */
 function removeSongKeys(id: number) {
   const drafts = [`${SONG_DRAFT_KEY}.${id}`, `${EDIT_DRAFT_KEY}.${id}`];
-  const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => drafts.some((draft) => key === draft || key.startsWith(`${draft}.`)))];
+  const keys = [
+    ...SONG_SETTING_KEYS.map((key) => `${key}.${id}`),
+    ...storedKeys().filter((key) => drafts.some((draft) => key === draft || key.startsWith(`${draft}.`))),
+  ];
   for (const key of keys) removeRaw(key);
   removeSongTextSize(String(id));
 }
@@ -807,13 +810,17 @@ export function withoutSavedLinks(raw: string | null, gone: ReadonlySet<string>)
   const songIds = library.songs.filter((song) => goneLink(song) && own.has(`${SONG_ROW}.${song.id}`)).map((song) => song.id);
   const setlistIds = library.setlists.filter((setlist) => goneLink(setlist) && own.has(`${SETLIST_ROW}.${setlist.id}`)).map((setlist) => setlist.id);
   if (songIds.length === 0 && setlistIds.length === 0) return null;
-  const changes = new Map<string, string | null>([...songIds.map((id) => [`${SONG_ROW}.${id}`, null] as const), ...setlistIds.map((id) => [`${SETLIST_ROW}.${id}`, null] as const)]);
+  const changes = new Map<string, string | null>([
+    ...songIds.map((id) => [`${SONG_ROW}.${id}`, null] as const),
+    ...setlistIds.map((id) => [`${SETLIST_ROW}.${id}`, null] as const),
+  ]);
   const goneRefs = new Set(songIds.map(localRef));
   for (const [key, value] of own) {
     if (!key.startsWith(`${SETLIST_ROW}.`) || changes.has(key)) continue;
     const entry = JSON.parse(value) as OwnEntry<StoredSetlist>;
     const refs = setlistRefs(entry.item);
-    if (refs.some((ref) => goneRefs.has(ref))) changes.set(key, JSON.stringify({ ...entry, item: withRefs(entry.item, refs.filter((ref) => !goneRefs.has(ref))) }));
+    const kept = refs.filter((ref) => !goneRefs.has(ref));
+    if (kept.length < refs.length) changes.set(key, JSON.stringify({ ...entry, item: withRefs(entry.item, kept) }));
   }
   return { text: withOwnLibraryItems(raw, changes), songIds, setlistIds };
 }

@@ -506,6 +506,9 @@ your connection and try again." A Share after Cancel and reopen queues behind at
 Left as is: a write already on the wire when the limit fires can still land. The next run reads the band fresh, so
 it sees that write if it landed before the read. That is the same window as the "a lost reply and retry make one row"
 case. `api()` itself still has no timeout (pre-existing, src/sign-in-methods.ts:37, outside this PR).
+**Corrected in the deep fix below:** that sentence was wrong. A lost reply ends after the server answered, so the
+next read sees the row. A write still on the wire lands after the next read, so the next run sent the same
+share-setlist again and the band kept two copies (the verify's probe-stall-dup). The deep fix closes it.
 
 ### Make this bug impossible
 Structure (level 1). One function owns each rule. `syncBackup` is the only place that hands out a backup result, and
@@ -527,6 +530,77 @@ bounds every run. CHECK, CLASS and WHY are in FIX-PROOF.txt. The two state-machi
    full suite covers the rest. The change only touches the case where a sync is running for another account.
 2. Not rerun this session: check:setlist-builder and check:band-library. This round did not change their files.
 
+## Deep fix: PR #211 focused re-check (VERDICT FAIL at f523c57)
+
+Goal: a share run that times out must not let the next run send its write again. Fix commit: 6fb026e (src/share-sync.ts
+and the stall case in scripts/check-share-follow.ts). Logs are in
+`runs/My-Lead-Sheet_mlsb-ux-share-follow-fix-deep_20261210-121626/tool-logs/`. CHROME = Edge (laptop).
+
+### P2 | CLASS=state-machine | src/share-sync.ts:408-414 (run limit) with scripts/check-share-follow.ts:647
+FIXED in 6fb026e. Proof: check:share-follow "a write that never answers ends the share as offline, the next share never
+writes over it (setlist or chordless song), and the band keeps one copy once it lands".
+
+Order of work: the case first, with product code at f523c57.
+- Red, both routes in the loop: `q: [sf4-red] exit=1` (20261210-122139-5921-sf4-red.log). Line 15 FAILs on
+  "/share-setlist: the next share waits for the write on its way, not over it ({"outcome":"done",...". The second
+  share sent the setlist while the first one's write was still held. 1 failed, all others ok.
+- Red, the chordless song route alone (loop cut to `["/share-song"]` for this run, then restored and checked with
+  grep): `q: [sf4-red-song] exit=1` (20261210-122358-5987-sf4-red-song.log). Line 15 FAILs on "/share-song: the next
+  share waits for the write on its way, not over it ({"outcome":"done",...". 1 failed.
+- Green on 6fb026e: `q: [sf4-green] exit=0` (20261210-122656-6082-sf4-green.log). 32 ok, 0 FAIL, line 15 `ok`.
+- Build: `q: [build] exit=0` (20261210-122618-6053-build.log).
+- check:setlist-builder covers the other importer of share-sync.ts (src/setlist-builder.tsx):
+  `q: [setlist-builder] exit=0` (20261210-122918-6161-setlist-builder.log), "all passed".
+
+Root cause: the run limit (2e06921) ended the run but not its write. Nothing outside the timed-out run knew that a
+write was still on its way, so the next run planned against a band that did not hold it yet.
+Fix: `send()`'s one `write` helper records each band call in a module set `onWire` ({ owner, call }), apart from the
+run that sent it. `call.then(off, off)` removes it on either settle path, so a rejected call never leaves an unhandled
+rejection. In `runFor`, the run awaits `Promise.allSettled` of this owner's calls on the wire after the backup and
+before `follow`'s first read. That wait sits inside the race against `RUN_LIMIT_MS`, so the screen still frees at the
+limit and the queue (`tail`) never waits on it. Previous finding 3 holds: the case still asserts every share returns
+within 3 s. No Worker change, as the CoS note asked.
+
+Changed asserts in the stall case (weakened-check rule). The brief and the CoS note name this case at :647, and the fix
+forces each change below.
+- The stall now holds `/share-setlist`, then a chordless `/share-song` (song 1 set to `BODIES[0]`, so the server cannot
+  fold the second copy by print). It used to hold only a chorded `/share-song`, which the server folds, so the case
+  could not see the duplicate.
+- `second.outcome` was `"done"`. It is now `"offline"`, with `runLimitMs: 200`, plus `second.sent === 0`. The fix makes
+  the next share wait for the held write, which is the behavior the finding asks for. "Does not wait on it" was the old
+  name's promise and is the bug. The bounded return stays (`within` 3 s), so the screen is never held.
+- "the next share made the band setlist" (setlists 1 while held) is now "no band setlist yet" (setlists 0 while held).
+- "the stalled run sends nothing once its reply comes back" (setlists 1 after release) is now stronger. A third share
+  after the write lands gives `done`, the band holds 1 setlist, the stored song local ids are exactly [1, 2, 3], and
+  `planShare` on the band as read plans nothing more.
+- The old assert "first is offline within 3 s" is kept, and "the held write was sent" (`stalls >= 1`) is added.
+- The case name changed to say what it now proves. The EC-129 row and the evidence table use the new name.
+
+Residuals (not fixed here):
+- A write that never settles keeps this owner's later shares `offline` until the browser errors that call or the page
+  reloads. Before this fix the same case gave a duplicate band row. Now it gives a clear retry message.
+  `api()` has no per-call timeout (pre-existing, src/sign-in-methods.ts:37).
+- `onWire` lives in one page. A reload or a second phone inside that window can still send the same share-setlist
+  again. Closing that needs a Worker idempotency id for share-setlist, like share-song's `shareId`, and the CoS note
+  excluded Worker changes.
+
+### Make this bug impossible
+Structure (level 1). `send()`'s `write` is the only place a band write starts, and it is now the only place that
+records one. `runFor` is the only place a run starts, and every run waits there for this owner's writes still on the
+wire. No path can plan against the band while one of its own writes is unsettled. CHECK, CLASS and WHY are in
+FIX-PROOF.txt.
+
+### Principles applied
+- Fix Root Causes: the wait goes where the next run first reads the band. It is not a dedupe of band rows after the
+  fact, and not a content match (CLAUDE.md rule 5).
+- Make Operations Idempotent: the retry now converges to one band row because it waits for the write it would repeat.
+- Test Behavior, Not Implementation: the case asserts what the band stores and what each share returns, not `onWire`.
+- Laziness Protocol: one set, one await, no Worker or builder change.
+
+### QUESTIONS
+None. Only check:share-follow (named by the finding), check:setlist-builder (covers the other importer of the changed
+file) and the build were rerun, as the brief asks.
+
 ## Evidence table (proofs: check:share-follow)
 
 | Objective | One proof | Result |
@@ -545,5 +619,6 @@ bounds every run. CHECK, CLASS and WHY are in FIX-PROOF.txt. The two state-machi
 | briefed checks | `npm run build`, check:share-follow, check:setlist-builder, check:band-library | build-p2, sf-green-p2, sb-p2, bl-p2: exit=0 each |
 | fix 3: second phone, backup first (EC-129) | "a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)" | FAIL alone under the mutant, `await resyncNow()` dropped (sf3-mut, exit=1, Part 1 ok=15 FAIL=1); `ok` on 104d7b7 (sf3-green, exit=0, ok=30 FAIL=0) |
 | PR #211 fix: account switch mid-backup | "on a shared phone, the owner signs in while the last account's backup is still on its way, and the band keeps its rows" | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0, ok=32 FAIL=0) |
-| PR #211 fix: stalled call frees the queue | "a write that never answers ends the share as offline, the next share does not wait on it, and the stalled run sends nothing more" | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0) |
+| PR #211 fix: stalled call frees the queue | "a write that never answers ends the share as offline, the next share does not wait on it, and the stalled run sends nothing more" (renamed in 6fb026e, see next row) | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0) |
+| PR #211 deep fix: no write over a write on the wire | "a write that never answers ends the share as offline, the next share never writes over it (setlist or chordless song), and the band keeps one copy once it lands" | FAIL at f523c57 for /share-setlist (sf4-red, exit=1) and for the chordless /share-song (sf4-red-song, exit=1); `ok` on 6fb026e (sf4-green, exit=0, ok=32 FAIL=0); check:setlist-builder exit=0; build exit=0 |
 | PR #211 fix: 1440 width | "share screens fit at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, with 44 px named controls" | `ok` in sf-red-head2 and sf-green-fix (coverage gap only); build-fix exit=0 |

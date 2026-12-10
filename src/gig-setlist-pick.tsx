@@ -7,7 +7,7 @@ import { lazySheet } from "./lazy-sheet";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { BLOCKED_WORDS, requestFollow, shareBlock, type FollowResult } from "./share-sync";
 import type { ShareChoice } from "./share-rule";
-import { api } from "./sign-in-methods";
+import { ApiError, api } from "./sign-in-methods";
 import {
   backupAccount,
   isBuiltInSetlist,
@@ -27,7 +27,8 @@ import "./band-library.css";
  * setlist; "Mine" lists this account's own setlists on the phone that are not in the band yet; "Create a new setlist"
  * opens the setlist builder, which stores the new setlist under Setlists. A band row is the pick at once. A Mine row asks
  * once, Private or Public, shares it through share-sync's `requestFollow` (the builder's own share), then is the pick by
- * the band row that share made. The gig always points at a band setlist; nothing here copies one.
+ * the band row that share made. The gig always points at a band setlist; nothing here copies one. Once a share has
+ * landed, a retry only reads the band's library again: the share is never sent twice.
  */
 
 type GroupRow = Pick<BandSetlist, "setlistId" | "sharedBy"> & { localId?: number | null };
@@ -85,6 +86,10 @@ const WORDS = {
   refused: "The band didn't take the share. Try again later.",
   signedOut: "Sign in again to share.",
   switched: "You switched accounts. Nothing was shared.",
+  landed: (name: string, band: string) => `${name} is shared with ${band}.`,
+  unread: "The band's setlists didn't load. Check your connection and tap Try again.",
+  unreadSignedOut: "Sign in again to plan from it.",
+  retry: "Try again",
   notLoaded: "The setlist builder couldn't load. Check your connection and try again.",
   opening: "Opening the setlist builder…",
   close: "Close",
@@ -171,6 +176,8 @@ export function GigSetlistPick({
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
   const sharingRef = useRef(false);
+  /** Own setlist ids this step has shared into the band. The `library` prop predates the share, so Mine still lists them. */
+  const [landed, setLanded] = useState<readonly number[]>([]);
 
   const { band, mine } = setlistGroups({ me, bandSetlists: library.setlists, own: own.setlists, foreign: leftSetlistIds() });
   const asked = mode.name === "ask" ? (mine.find((item) => item.id === mode.id) ?? null) : null;
@@ -189,30 +196,45 @@ export function GigSetlistPick({
     setPicked(null);
     setMode({ name: "list" });
   };
+  useEscape(() => {
+    if (mode.name === "ask") cancel();
+  });
 
-  /** One share at a time: the guard is set before the first wait, so a double tap sends one. The gig waits for the band's row. */
-  const share = async (setlist: Setlist, choice: ShareChoice) => {
+  /** One share or read at a time: the guard is set before the first wait, so a double tap sends one. Words when it fails. */
+  const run = async (work: () => Promise<string | null>) => {
     if (sharingRef.current) return;
     sharingRef.current = true;
     setSharing(true);
     setError("");
-    let words: string = WORDS.refused;
-    try {
-      const result = await requestFollow(me, { setlistId: setlist.id, bandId, choice });
-      if (result.shared[setlist.id]?.some((item) => item.bandId === bandId)) {
-        const raw = await api<WireBandLibrary>("/api/bands/library", { bandId });
-        const fresh: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
-        const row = fresh.setlists.find((item) => item.sharedBy === me && item.localId === setlist.id);
-        if (row) return onPicked(row.setlistId, fresh);
-      } else words = SHARE_WORDS[result.outcome] ?? WORDS.refused;
-    } catch {
-      words = WORDS.offline;
-    } finally {
+    const words = await work().finally(() => {
       sharingRef.current = false;
       setSharing(false);
-    }
-    setError(words);
+    });
+    if (words) setError(words);
   };
+
+  /** Reads the band's library fresh and plans from the row this setlist's share made. */
+  const openShared = async (setlist: Setlist): Promise<string | null> => {
+    try {
+      const raw = await api<WireBandLibrary>("/api/bands/library", { bandId });
+      const fresh: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
+      const row = fresh.setlists.find((item) => item.sharedBy === me && item.localId === setlist.id);
+      if (!row) return WORDS.refused;
+      onPicked(row.setlistId, fresh);
+      return null;
+    } catch (error) {
+      return error instanceof ApiError && error.status === 401 ? WORDS.unreadSignedOut : WORDS.unread;
+    }
+  };
+
+  /** requestFollow never throws; the gig waits for the band's row. */
+  const share = (setlist: Setlist, choice: ShareChoice) =>
+    run(async () => {
+      const result = await requestFollow(me, { setlistId: setlist.id, bandId, choice });
+      if (!result.shared[setlist.id]?.some((item) => item.bandId === bandId)) return SHARE_WORDS[result.outcome] ?? WORDS.refused;
+      setLanded((ids) => [...ids, setlist.id]);
+      return openShared(setlist);
+    });
 
   const closeBuilder = () => {
     const made = mode.name === "build" && mode.target.kind === "edit" ? mode.target.id : null;
@@ -257,7 +279,14 @@ export function GigSetlistPick({
       ) : null}
       {asked ? (
         <div className="gig-setlist-ask band-library-share">
-          {block ? (
+          {landed.includes(asked.id) ? (
+            <>
+              <p className="codes-words">{WORDS.landed(asked.name, bandName)}</p>
+              <button type="button" className="band-library-choice" disabled={sharing} onClick={() => void run(() => openShared(asked))}>
+                {WORDS.retry}
+              </button>
+            </>
+          ) : block ? (
             <p className="account-error" role="alert">
               {WORDS.blocked(asked.name, BLOCKED_WORDS[block])}
             </p>

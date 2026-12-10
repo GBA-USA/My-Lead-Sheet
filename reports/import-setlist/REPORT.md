@@ -151,6 +151,56 @@ small.
    change to /api/bands/gig/plan", so this is a question for the planner, not a pass condition of this cook.
 3. CLAUDE.md lists no conflict with the Nov 13 plan for this feature; none seen.
 
+## Self-check fix pass 1 (P2 state-machine, src/gig-setlist-pick.tsx:207)
+
+Goal: every error branch of the Setlist step has a case, and a share that landed is never sent again when only the
+read after it failed.
+
+Finding: check:import-setlist covered only a 503 share. Untested: (a) `shareBlock`, (b) the offline / signed-out /
+switched share words, (c) the `catch` after the share. In (c) the share has landed, then the step's fresh
+`/api/bands/library` read fails. The step said "Can't reach the server" though the band had the setlist, a 401
+read gave the offline words, Mine still offered the row (the `library` prop predates the share), and Public ran
+`requestFollow` again.
+
+Fix (src/gig-setlist-pick.tsx only):
+- Data shape first: `landed`, the own setlist ids this step has shared into the band. A landed setlist's question shows
+  "<name> is shared with <band>." and one "Try again" (same 44 px `band-library-choice` box), not Private / Public, so
+  a retry, or the stale Mine row tapped again, only reads the band library. It never runs a second share.
+- `openShared` is the one read: a 401 shows "Sign in again to plan from it.", any other failure "The band's setlists
+  didn't load. Check your connection and tap Try again." `run` holds the one-at-a-time guard for both share and read.
+- Escape leaves the question, as Cancel does (P3 nit at :259). The handler does nothing outside the question, so the
+  builder's own Escape is unchanged.
+
+New cases in scripts/check-import-setlist.ts (an owned file, no existing assert changed; the stub gained
+`__shareFails`, `__armRead` and a follow-run count, and the two lines it replaced are the stub's own setup):
+1. "a setlist the band can't take says why and asks nothing": Mixed set (a Low Tides song) shows the exact BLOCKED words,
+   only Cancel, sends nothing, and Escape closes the question.
+2. "an offline or signed-out share says so and plans nothing": exact offline words, then exact "Sign in again to share.",
+   no plan request, no band row; once the server answers, Public plans with one band row.
+3. and 4. "a share that lands, then its read fails (offline | signed-out) ...": the stub refuses only the step's own read
+   (a follow reads `/api/bands` and then one library per band, and those pass). Asserts the share landed (one band row),
+   the right words for each failure, "<name> is shared with The Blue Notes.", Try again with no Private / Public (also after
+   Cancel and a second tap on the stale Mine row), a named 44 px Try again, then Try again plans the gig with one
+   share-setlist request in all, no second follow run, one band row, and the route names that row.
+
+`switched` is not driven in Chrome: an account switch passes through signed out, which unmounts the step. requestFollow's
+switched outcome is pinned in check:share-follow (:570). The step maps it with the same table as offline and signed-out,
+which M1 below proves is tested.
+
+Proof: `node reports/import-setlist/proof/mutate.mjs RED M1 M2 M3 M4 M5` swaps in the pre-fix file (RED, a7f586b) or
+one mutant, rebuilds, runs the check, and puts the file back. Results are in the evidence rows below.
+
+Not done, with reasons:
+- P3 plan-gig.tsx:163 (`opening` is computed before the pick): the old flow did the same, and the finding calls it no
+  regression. Left alone so this pass stays inside the one finding.
+- P3 check:e2e-walks: still QUESTIONS 1. Not edited, per the weakened-check lesson.
+
+Cook lessons in this pass: weakened-check (no case removed or loosened; `git diff a7f586b -- scripts/check-import-setlist.ts`
+removes only the two stub setup lines it widens). State-machine (the bad transitions are now cases: share fails, share lands
+then the read fails, retry, Cancel and tap the stale row again, double tap still one request). Stale-ui (the stale Mine row
+leads to Try again, never a second share). Hit-target (Try again is a named 44 px box, asserted). Data-shape (Mixed set is
+stored with `refs`, the shape the phone writes for a band song, and loads).
+
 ## Evidence
 
 | Objective | One proof | Result |
@@ -159,3 +209,6 @@ small.
 | mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3 (each exit=0) |
 | new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3 (each exit=0) |
 | failure kind | "failed share makes no gig" | ok in final-import1, 2, 3 (each exit=0) |
+| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | PENDING |
+| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | PENDING |
+| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | PENDING |

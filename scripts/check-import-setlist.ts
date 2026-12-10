@@ -186,15 +186,40 @@ try {
   await site.send("Network.enable");
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
-      window.__calls = { plan: 0, shareSetlist: 0 };
+      window.__calls = { plan: 0, shareSetlist: 0, follows: 0, readsFailed: 0 };
       window.__failShare = false;
+      // "offline" (no answer) or "signed-out" (401): how the next share-setlist, or the step's own library read, fails.
+      window.__shareFails = null;
+      window.__readFails = null;
+      // A follow reads /api/bands, then each band's library once; any other library read is the step's own.
+      let followReads = 0;
+      window.__armRead = (how) => { followReads = 0; window.__readFails = how; };
+      const refuse = (how) => how === "offline"
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : new Response(JSON.stringify({ error: "signed-out" }), { status: 401, headers: { "content-type": "application/json" } });
       const fetchNext = window.fetch;
       window.fetch = async (input, init) => {
         const url = String(input?.url ?? input);
+        const path = new URL(url, location.href).pathname;
         if (url.includes("/api/bands/gig/plan")) window.__calls.plan += 1;
         if (url.includes("/api/bands/library/share-setlist")) {
           window.__calls.shareSetlist += 1;
           if (window.__failShare) return new Response(JSON.stringify({ error: "failed" }), { status: 503, headers: { "content-type": "application/json" } });
+          if (window.__shareFails) return refuse(window.__shareFails);
+        }
+        if (path === "/api/bands") {
+          window.__calls.follows += 1;
+          const reply = await fetchNext(input, init);
+          const body = await reply.clone().json().catch(() => ({}));
+          followReads = Array.isArray(body.bands) ? body.bands.length : 0;
+          return reply;
+        }
+        if (path === "/api/bands/library") {
+          if (followReads > 0) followReads -= 1;
+          else if (window.__readFails) {
+            window.__calls.readsFailed += 1;
+            return refuse(window.__readFails);
+          }
         }
         return fetchNext(input, init);
       };
@@ -204,7 +229,7 @@ try {
     site.evaluate<Reply>(
       `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
     );
-  const calls = () => site.evaluate<{ plan: number; shareSetlist: number }>("({ ...window.__calls })");
+  const calls = () => site.evaluate<{ plan: number; shareSetlist: number; follows: number; readsFailed: number }>("({ ...window.__calls })");
   const hash = () => site.evaluate<string>("location.hash");
   const page = (bandId: string, view = "band") => `document.querySelector(${js(`.band-page[data-band="${bandId}"][data-view="${view}"]`)})`;
   const onPage = (bandId: string, view = "band") =>
@@ -506,6 +531,128 @@ try {
     await cancelForm(blue.bandId);
     assert.equal((await gigsOf(terry, blue.bandId)).length, gigsBefore, "Cancel plans nothing");
   });
+
+  // More own setlists for the error branches, stored as the phone stores them now. Mixed set holds a song from The Low
+  // Tides, so The Blue Notes can't take it (share-sync shareBlock "other-band").
+  const tidesSong = (await bandLibrary(terry, tides.bandId)).songs[0].songId;
+  const ERRORS = [
+    { name: "Gate set", songIds: [seed.songs[11].id] },
+    { name: "Dock set", songIds: [seed.songs[12].id] },
+    { name: "Pier set", songIds: [seed.songs[13].id] },
+    { name: "Mixed set", songIds: [seed.songs[0].id], refs: [`local/${seed.songs[0].id}`, `${tides.bandId}/${tidesSong}`] },
+  ];
+  await site.evaluate(`(() => {
+    const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
+    for (const own of ${js(ERRORS)}) lib.setlists.push({ id: Math.max(900, ...lib.setlists.map((s) => s.id)) + 1, ...own });
+    localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+  })()`);
+  await site.send("Page.reload");
+  await app.library();
+  const bandRows = async (name: string) => (await bandLibrary(terry, blue.bandId)).setlists.filter((row) => row.name === name).length;
+  const ask = (bandId: string) => `${step(bandId)}.querySelector(".gig-setlist-ask")`;
+  const askButtons = (bandId: string) =>
+    site.evaluate<string[]>(`[...(${step(bandId)}?.querySelectorAll(".gig-setlist-ask button") ?? [])].map((b) => b.textContent.trim())`);
+  const askFor = (bandId: string, name: string) =>
+    app.until(`(${step(bandId)}?.querySelector(".gig-setlist-ask")?.textContent ?? "").includes(${js(name)})`, `the question for ${name}`);
+  const wordsAfter = async (bandId: string) => {
+    await app.until(`!!${step(bandId)}?.querySelector("[role=alert]")`, "the words after a failed share", 30000);
+    return alertText(bandId);
+  };
+
+  await check("a setlist the band can't take says why and asks nothing", async () => {
+    await planFromGigs(blue.bandId);
+    const before = await calls();
+    await tapRow(blue.bandId, "mine", "Mixed set");
+    await askFor(blue.bandId, "Mixed set");
+    assert.equal(
+      await alertText(blue.bandId),
+      "Mixed set can't be shared: it has a song from another band. Remove that song to share it.",
+      "the step says why, in plain words",
+    );
+    assert.deepEqual(await askButtons(blue.bandId), ["Cancel"], "no Private or Public, only Cancel");
+    assert.equal((await calls()).shareSetlist, before.shareSetlist, "nothing is sent");
+    // Escape leaves the question, as Cancel does.
+    await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await app.until(`!${ask(blue.bandId)}`, "Escape to close the question");
+    assert.deepEqual((await shown(blue.bandId)).picked, [], "nothing is picked");
+    assert.equal(await hasForm(blue.bandId), false, "no form");
+    assert.equal(await bandRows("Mixed set"), 0, "the band has no Mixed set");
+  });
+
+  await check("an offline or signed-out share says so and plans nothing", async () => {
+    await planFromGigs(blue.bandId);
+    const before = await calls();
+    await tapRow(blue.bandId, "mine", "Gate set");
+    await askFor(blue.bandId, "Gate set");
+    try {
+      await site.evaluate(`window.__shareFails = "offline"`);
+      await app.click("Public", ask(blue.bandId));
+      assert.equal(await wordsAfter(blue.bandId), "Can't reach the server. Check your connection and try again.", "offline words");
+      await site.evaluate(`window.__shareFails = "signed-out"`);
+      await app.click("Public", ask(blue.bandId));
+      await app.until(
+        `${step(blue.bandId)}?.querySelector("[role=alert]")?.textContent.trim() === "Sign in again to share."`,
+        "the signed-out words",
+        30000,
+      );
+      assert.equal(await hasForm(blue.bandId), false, "no form");
+      assert.equal((await calls()).plan, before.plan, "no plan request left the phone");
+      assert.equal(await bandRows("Gate set"), 0, "the band has no Gate set");
+      assert.ok((await shown(blue.bandId)).mine.includes("Gate set"), "Gate set is still in Mine");
+    } finally {
+      await site.evaluate(`window.__shareFails = null`);
+    }
+    await app.click("Public", ask(blue.bandId));
+    await atForm(blue.bandId, "Gate set");
+    assert.equal(await bandRows("Gate set"), 1, "once the server answers, the band has Gate set once");
+    await cancelForm(blue.bandId);
+  });
+
+  for (const [how, name, words] of [
+    ["offline", "Dock set", "The band's setlists didn't load. Check your connection and tap Try again."],
+    ["signed-out", "Pier set", "Sign in again to plan from it."],
+  ] as const) {
+    await check(`a share that lands, then its read fails (${how}): the step says it is shared, and Try again plans without a second share`, async () => {
+      await planFromGigs(blue.bandId);
+      const before = await calls();
+      await tapRow(blue.bandId, "mine", name);
+      await askFor(blue.bandId, name);
+      try {
+        await site.evaluate(`window.__armRead(${js(how)})`);
+        await app.click("Private", ask(blue.bandId));
+        assert.equal(await wordsAfter(blue.bandId), words, `the ${how} words`);
+        assert.ok((await calls()).readsFailed > before.readsFailed, "the step's own read failed (the stub refused it)");
+        assert.equal(await bandRows(name), 1, `the share landed: the band has ${name}`);
+        assert.ok(
+          (await askShown(blue.bandId)).startsWith(`${name} is shared with The Blue Notes.`),
+          `the step says ${name} is shared (${await askShown(blue.bandId)})`,
+        );
+        assert.deepEqual(await askButtons(blue.bandId), ["Try again", "Cancel"], "Try again, not Private or Public again");
+        const box = await site.evaluate<{ height: number; name: string }>(
+          `(() => { const b = [...${ask(blue.bandId)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Try again"); const r = b.getBoundingClientRect(); return { height: r.height, name: b.textContent.trim() }; })()`,
+        );
+        assert.ok(box.height >= 44 && box.name, `Try again is a named 44 px box (${js(box)})`);
+        // Cancel, then the stale Mine row again: still no second question, the same Try again.
+        await app.click("Cancel", ask(blue.bandId));
+        await tapRow(blue.bandId, "mine", name);
+        await askFor(blue.bandId, name);
+        assert.deepEqual(await askButtons(blue.bandId), ["Try again", "Cancel"], "the Mine row again asks no second share");
+      } finally {
+        await site.evaluate(`window.__armRead(null)`);
+      }
+      const atRetry = await calls();
+      await app.click("Try again", ask(blue.bandId));
+      await atForm(blue.bandId, name);
+      const after = await calls();
+      assert.equal(after.shareSetlist - before.shareSetlist, 1, "one share request in all");
+      assert.equal(after.follows, atRetry.follows, "Try again runs no second share run");
+      assert.equal(await bandRows(name), 1, `the band has ${name} once`);
+      const row = await bandSetlist(terry, blue.bandId, name);
+      assert.ok((await hash()).endsWith(`?setlist=${row!.setlistId}`), "the plan points at the band's row");
+      await cancelForm(blue.bandId);
+    });
+  }
 
   await check("an empty name is refused and stores nothing", async () => {
     await planFromGigs(blue.bandId);

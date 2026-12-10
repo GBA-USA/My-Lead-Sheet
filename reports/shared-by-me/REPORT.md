@@ -121,12 +121,20 @@ did not touch them. Neither check mentions `library-lists`, `shared-by-me` or th
   - Resume session (same code as aaf12f0): the full `npm run check:metronome-icon` at head FAILed once on M24 only
     (finger hold 1249 ms against the 1000 ms limit; the untouched base failed M24 the same way at 1151 ms in
     `base-metronome-icon2`). M4 was ok. The one rerun passed: `q: [s2-head-metronome-icon-rerun] exit=0`,
-    `check:metronome-icon passed`, M4 ok, M24 721/518 ms.
+    `check:metronome-icon passed`, M4 ok, M24 721/518 ms. A third run passed too: `q: [s2-head-metronome-icon-3] exit=0`,
+    M4 ok, M24 707/509 ms. That makes 2 passes in a row at head.
   - Lint: package.json has no `lint` script (`npm run lint`: `Missing script: "lint"`). `lint:report` exits 0 with
     1 error and 5 Prettier diffs. The error is `src/library-lists.tsx` react-hooks/set-state-in-effect, and the base copy
     has the same error at line 132 (this branch adds one import line above it). `library-lists.tsx` and `package.json`
     already fail Prettier at base, and so does the brief's pattern file `src/friends.tsx`. The corrective brief says
-    "No other changes", so I left the three new files unformatted.
+    "No other changes", so I left the three new files unformatted. House style is not Prettier: 111 of the 170
+    top-level `src/` files this branch does not touch fail `prettier --check`.
+  - Every file in the diff is required by a brief line: the owned files (src/shared-by-me.tsx, .css, src/library-lists.tsx,
+    scripts/check-shared-by-me.ts, package.json one line), "Commit VERIFY.md (left uncommitted)", and "Write REPORT.md and
+    FIX-PROOF.txt under reports/shared-by-me/" plus "EDGE-CASES-row.md". The 800-line rule is listed under "Neon:".
+    This run is Opus, and the product code is 251 changed lines (plus 799 check lines and 186 lines of paperwork).
+  - Owner steps outside this cook: a CI rerun needs a push (forbidden), and the EC-126..128 paste goes into
+    cooks/EDGE-CASES.md, outside the write jail. The brief asks only for the row file.
   Suggest one CI rerun. If M4 stays red there, its 60 ms wait is the thing to fix (in its own cook, since that check is not owned here).
 - VERIFY.md is in the diff because the corrective brief says "Commit VERIFY.md (left uncommitted)".
 
@@ -167,5 +175,5 @@ Self-check fix pass 1 uses `%TEMP%\sbm-mutate2.mjs` (M4 to M7) the same way, on 
 | fix2 build | `npm run build` at d19cc5e | `q: [build-fix2] exit=0` (20261210-064550-41-build-fix2.log) |
 | fix2 green after | `npm run check:shared-by-me` at d19cc5e | `q: [after-fix2] exit=0`, 15 ok, `check:shared-by-me passed` (20261210-064601-491-after-fix2.log) |
 | deep-verify settings-panel | `npm run check:settings-panel` at head code | `q: [head-settings-panel] exit=0`, 34 ok (20261210-064712-416-head-settings-panel.log) |
-| deep-verify metronome-icon | `npm run check:metronome-icon` at head code, resume session | first run FAIL M24 only (1249 ms, base flakes the same); rerun `q: [s2-head-metronome-icon-rerun] exit=0`, `check:metronome-icon passed` (20261210-071327-220-s2-head-metronome-icon-rerun.log) |
+| deep-verify metronome-icon | `npm run check:metronome-icon` at head code, resume session | first run FAIL M24 only (1249 ms, base flakes the same); then two passes in a row: `q: [s2-head-metronome-icon-rerun] exit=0` and `q: [s2-head-metronome-icon-3] exit=0`, M4 ok in both (20261210-071327-220-…-rerun.log, 20261210-071658-860-…-3.log) |
 | fix2 no check weakened | `git diff 0b60062 HEAD -- scripts/check-shared-by-me.ts` | 0 removed lines |

@@ -32,6 +32,7 @@ const CASES = [
   "S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once",
   "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step",
   "S11 package.json keeps the verify order of every check the PR base 99920ad had",
+  "S12 Shared with me's code blocked: the section says it couldn't load, Mine still works, and it loads once the signal is back",
 ] as const;
 
 let failed = 0;
@@ -170,6 +171,10 @@ try {
   const waitShared = async (names: string[], what: string) => {
     await app.until(`${sharedReady} && ${js(names)}.join("|") === [...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`, what, 15000);
   };
+  /** Types into the Setlists search box as a player does. */
+  const typeQuery = (q: string) =>
+    s.evaluate(`(() => { const box = document.querySelector("input.search-box"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(box, ${js(q)}); box.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  const sharedNames = `[...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim()).join("|")`;
   // Sam's Shared with me: The Low Tides' two setlists, then the friend copy Dana sent ("From Dana"), which stays in Mine too.
   const SAM_ROWS = ["Bay Set", "Sam Set", "Dana Copy Set"];
   const store = (name: string) =>
@@ -476,6 +481,16 @@ try {
     assert.equal(mine.from, "From Dana", "a friend's copy in Mine says who it came from");
     assert.equal(mine.sharedInMine, false, "band setlists are not in Mine");
     assert.equal(mine.editInShared, 0, "Shared with me has no builder button, name box or editable section");
+
+    // The search box filters Shared with me too: by setlist name, band, and who shared it.
+    for (const [q, want] of [["terry", "Bay Set"], ["low tides", "Bay Set|Sam Set"], ["dana", "Dana Copy Set"]] as const) {
+      await typeQuery(q);
+      await app.until(`${sharedNames} === ${js(want)}`, `search ${q} -> ${want}`, 8000);
+    }
+    await typeQuery("zzzz");
+    await app.until(`document.querySelector(".shared-setlists .search-empty")?.textContent.trim() === "No shared setlists match." && ${sharedNames} === ""`, "search zzzz -> No shared setlists match.", 8000);
+    await typeQuery("");
+    await app.until(`${sharedNames} === "Bay Set|Sam Set|Dana Copy Set"`, "a cleared search shows every shared row", 8000);
   });
 
   // ---------------------------------------------------------------------------------------------- S2
@@ -514,6 +529,41 @@ try {
     await app.until(openView, "the view again");
     await app.click("Back", `document.querySelector(".shared-setlist-open")`);
     await app.until(`!document.querySelector(".shared-setlist-open") && document.activeElement?.matches(${js(rowSelector("Bay Set"))})`, "Back returns to the list with focus on the row");
+  });
+
+  // ---------------------------------------------------------------------------------------------- S12
+  await check("S12 Shared with me's code blocked: the section says it couldn't load, Mine still works, and it loads once the signal is back", async () => {
+    // The rows and their tap live in the shared-setlists chunk, so with it blocked there is no row to open: the open view's
+    // stand-in (SharedOpenNote) cannot show. Once the chunk loads it stays loaded for the page, so a later open never waits.
+    const alert = `(document.querySelector(".shared-setlists [role=alert]")?.textContent.trim() ?? "")`;
+    await s.send("Network.enable");
+    await s.send("Network.setBypassServiceWorker", { bypass: true });
+    await s.send("Network.setBlockedURLs", { urls: ["*/assets/shared-setlists-*"] });
+    try {
+      await reloadAt("#/setlists");
+      await app.until(`${alert} === "Shared with me couldn't load. Check your connection and try again."`, "the section's couldn't-load alert", 20000);
+      const seen = await s.evaluate<{ heads: string[]; rows: number; mine: boolean; newBtn: boolean }>(`({
+        heads: [...document.querySelectorAll(".setlists-part-head")].map((el) => el.textContent.trim()),
+        rows: document.querySelectorAll(".shared-setlist-row").length,
+        mine: !!document.querySelector('.setlists-mine section.setlist[aria-label="Porch Set"]'),
+        newBtn: [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New setlist"),
+      })`);
+      assert.deepEqual(seen.heads, ["Mine", "Shared with me"], "both headings still show");
+      assert.equal(seen.rows, 0, "no shared row, so nothing to open while the code is missing");
+      assert.ok(seen.mine && seen.newBtn, `Mine still holds Porch Set and + New setlist (${js(seen)})`);
+
+      // The signal comes back: leaving the tab and coming back loads the section, with no reload.
+      await s.send("Network.setBlockedURLs", { urls: [] });
+      await s.evaluate(`window.__noReload = true`);
+      await goSetlists();
+      await waitShared(SAM_ROWS, "Shared with me loads after the block lifts");
+      assert.equal(await s.evaluate<string>(alert), "", "the alert is gone");
+      assert.equal(await s.evaluate<boolean>("window.__noReload === true"), true, "the page never reloaded");
+    } finally {
+      await s.send("Network.setBlockedURLs", { urls: [] });
+      await s.send("Network.setBypassServiceWorker", { bypass: false });
+      await s.send("Network.disable");
+    }
   });
 
   // ---------------------------------------------------------------------------------------------- S7
@@ -703,6 +753,25 @@ try {
     await app.until(friendView, "the Dana Set view again");
     await app.click("Live", `document.querySelector(".shared-setlist-open")`);
     await app.until(`document.querySelector(".sheet .sheet-name")?.textContent.trim() === "Fire Away"`, "Live on Fire Away, song 1", 15000);
+
+    // A search finds a friend's setlist by who sent it, even when its name does not hold that name.
+    await s.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+      lib.setlists = [...(lib.setlists || []).filter((each) => each.id !== 910), { id: 910, name: "Encore Copy", songIds: [], copy: { id: "copy-robin-910", canSendOn: true, from: { name: "Robin" } } }];
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    try {
+      await reloadAt("#/setlists");
+      await app.until(`${sharedReady} && ${sharedNames}.includes("Encore Copy")`, "Encore Copy from Robin in Shared with me", 15000);
+      await typeQuery("robin");
+      await app.until(`${sharedNames} === "Encore Copy"`, "search robin -> Encore Copy, by its sender only", 8000);
+    } finally {
+      await s.evaluate(`(() => {
+        const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+        lib.setlists = (lib.setlists || []).filter((each) => each.id !== 910);
+        localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+      })()`);
+    }
   });
 
   // ---------------------------------------------------------------------------------------------- S9

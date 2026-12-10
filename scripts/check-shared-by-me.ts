@@ -499,10 +499,11 @@ try {
       assert.equal(await site.evaluate<number>("window.__stopCalls"), 1, "one unshare request for a double tap");
       assert.equal(await app.text(".shared-by-me-sheet [role=alert]"), "", "no error after a double tap");
     } finally {
+      // Close even on a failure, so the next case opens a fresh sheet.
       await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+      await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+      await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
     }
-    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
-    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
   });
 
   await check("an older server reply without codes or skipped still lists", async () => {
@@ -536,9 +537,9 @@ try {
       assert.deepEqual(await app.errors(), [], "no page errors on an old-shape reply");
     } finally {
       await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+      await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+      await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
     }
-    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
-    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
   });
 
   await check("Stop sharing removes it on both phones", async () => {

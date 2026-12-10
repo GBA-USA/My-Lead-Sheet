@@ -247,8 +247,9 @@ Fix (src/plan-gig.tsx load effect): the screen also asks /api/me and builds noth
 signed-in account is not `me`; the app then opens it again for the right account (PlanGigScreen is keyed by owner).
 No answer (offline) keeps `me`, so the offline Try again path is unchanged.
 
-GREEN: build exit=0 (20261210-163018-1588-fix2-build.log); check:import-setlist exit=0, 20 ok
-(20261210-163027-1618-fix2-green1.log). More runs are in the Evidence table.
+GREEN: build exit=0 (20261210-163018-1588-fix2-build.log); check:import-setlist exit=0, 18 ok
+(20261210-163027-1618-fix2-green1.log). (s1 wrote "20 ok" here and in the runs table; `grep -c '^ok'` on these logs
+reads 18, one per case, so s2 corrected the count.) More runs are in the Evidence table.
 
 ### check:e2e-walks and check:ux-band-page: not fixable in product code (QUESTIONS 1)
 
@@ -263,26 +264,56 @@ them to the step. This is the "cannot fix with a small focused change" stop the 
 VERIFY.md: the judge's verdict on 17ffcb6 (PASS) was left modified in the worktree. It is not a brief file, so it
 was copied to %TEMP%\import-setlist-VERIFY-17ffcb6.md and restored to HEAD, so the commit carries only owned files.
 
-## Evidence
+## Retry s2 (runner T5: VERIFY_FAIL check:mirror exit 1 at 86e11d7)
 
-| Objective | One proof | Result |
+pstack:poteto-mode: refused again by the Skill tool (`disable-model-invocation`); worked without it.
+
+What the runner saw (run folder `My-Lead-Sheet_import-setlist_20261210-160208`, `verify-check_mirror.out`): 42 ok and
+1 FAIL, `1. Next lands at one at within 1 ms in the log on three tabs`, AssertionError "each tab's band clock is within
+8 ms of the leader's (16.53 ms)" at scripts/check-mirror.ts:299. `verify-check_mirror.err` is empty.
+
+This differs from the CoS note. The note says check:mirror fails here because it spawns `/usr/bin/google-chrome`. It did
+not: Edge started (CHROME is set to msedge.exe in the runner's shell, scripts/chrome.ts:10), 42 cases passed, and the
+one FAIL is a clock-sync measure. That assert compares three Edge tabs' band clocks at the flip after the leader's Next;
+16.53 ms is about one 60 Hz frame. Case 1 drives the live-session clock (count-in, goTo) through the test hook `tap`
+on three tabs. It never opens the band page, Plan a gig or the Setlist step (the only band-page hash in the check is a
+later case, :1134). The 10-file diff touches none of the live-session or clock code.
+
+Other runner facts: the runner's checks ran one after another (verify-*.out mtimes 16:48:56 build, 16:50:01
+import-setlist, 16:50:27 ux-plan-gig-route, 16:50:49 gig-plan, 16:53:03 setlist-builder, 16:55:07 mirror), so they did
+not overlap each other; other cooks may have loaded the laptop. The earlier runner round (`..._143009`, head 675cb36)
+read check:mirror 43 ok, 0 FAIL, and s1's own runs read exit=0 twice (final-mirror, p2-mirror).
+
+No product or check change this round: the failure is not in this cook's code, and check-mirror.ts is not owned
+(weakened-check lesson: not edited, not loosened). CLAUDE.md repeat mistake 5: the s2 rerun below is the one rerun
+that tells a flake from a regression.
+
+Corrections to s1's paperwork: check:import-setlist prints 18 ok lines (17 `check(` cases plus "no page errors"),
+not 20 (`grep -c '^ok'` on p2-import-setlist and the runner's verify-check_import-setlist.out both read 18).
+
+FIX-PROOF.txt is unchanged (it is fix 2's proof, check:import-setlist). This round has no fix to prove before/after.
+
+s2 runs (Edge on Windows, the launcher's NODE_OPTIONS mute import, serial, run folder
+`My-Lead-Sheet_import-setlist-s2_20261210-165631/tool-logs`; HEAD 86e11d7, src unchanged since):
+
+| Run | Log | Exit |
 |---|---|---|
-| step shows | "Plan a gig opens the Setlist step" | ok in final-import1, 2, 3 (each exit=0) |
-| mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3 (each exit=0) |
-| new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3 (each exit=0) |
-| failure kind | "failed share makes no gig" | ok in final-import1, 2, 3 (each exit=0) |
-| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
-| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
-| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
-| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2 (each exit=0, 20 ok) |
+| npm run build | 20261210-165724-52-s2-build.log | exit=0 |
+| check:import-setlist | 20261210-165732-81-s2-import-setlist.log | exit=0, 18 ok |
+| check:ux-plan-gig-route | 20261210-165833-112-s2-ux-plan-gig-route.log | exit=0 |
+| check:gig-plan | PENDING | PENDING |
+| check:setlist-builder | PENDING | PENDING |
+| check:mirror | PENDING | PENDING |
+
+## Runs
 
 Fix 2 runs at 6c0017b (Edge on Windows, run folder tool-logs; serial):
 
 | Run | Log | Exit |
 |---|---|---|
 | npm run build | 20261210-163243-1094-p2-build.log | exit=0 |
-| check:import-setlist 1 | 20261210-163251-1129-p2-import-setlist.log | exit=0, 20 ok |
-| check:import-setlist 2 | 20261210-163353-1174-p2-import-setlist.log | exit=0, 20 ok |
+| check:import-setlist 1 | 20261210-163251-1129-p2-import-setlist.log | exit=0, 18 ok |
+| check:import-setlist 2 | 20261210-163353-1174-p2-import-setlist.log | exit=0, 18 ok |
 | check:ux-plan-gig-route | 20261210-163456-1219-p2-ux-plan-gig-route.log | exit=0 |
 | check:gig-plan | 20261210-163525-1256-p2-gig-plan.log | exit=0 |
 | check:setlist-builder | 20261210-163547-1291-p2-setlist-builder.log | exit=0 |
@@ -303,3 +334,16 @@ Fix 1 runs (logs in the run folder's tool-logs; build 20261210-153856-1968-build
 The first mutate run built M2 and M5 as written in the handoff and got build exit=2 each: the build type-checks, and those
 mutants left `shareBlock` or `setLanded` unused. They were rewritten to keep each name in use (`shareBlock(...) && null`,
 `setLanded((ids) => ids)`) and rerun alone. After both runs `git status` showed src/gig-setlist-pick.tsx unchanged.
+
+## Evidence
+
+| Objective | One proof | Result |
+|---|---|---|
+| step shows | "Plan a gig opens the Setlist step" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| failure kind | "failed share makes no gig" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
+| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
+| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
+| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2, s2-import-setlist (each exit=0, 18 ok) |

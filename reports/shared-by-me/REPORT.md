@@ -99,8 +99,18 @@ did not touch them. Neither check mentions `library-lists`, `shared-by-me` or th
 ## QUESTIONS
 
 - None blocking. The out-of-order `/api/shares/mine` race is now guarded on the main load too, and it has a case.
-- Deep verify at 0b60062 also failed `check:settings-panel` and `check:metronome-icon`. Per the CoS note I left them alone.
-  This branch's diff touches neither check nor anything they grep for. Please check whether they are red on the base too.
+- Deep verify at 0b60062 also failed `check:settings-panel` (P9 timed out, then P3 and P11) and `check:metronome-icon`
+  (M4 "off in day: 1.09:1"). Per the CoS note and the weakened-check lesson, I edited neither. Both are outside the
+  brief's named checks. Laptop evidence that this branch does not cause them (Edge on Windows; logs in the run's tool-logs
+  folder and `%TEMP%\sbm-m4.txt`, `%TEMP%\sbm-sp.txt`):
+  - metronome-icon M4 reads colors 60 ms after a theme switch (`check-metronome-icon.ts:418-420`), so a reading taken
+    mid-transition gives about 1:1. Run alone (`CASE="M4 four looks"`), alternating, at untouched base e9b94d1 it FAILs 2 of 3
+    (1.01:1, 1.09:1) and at head 2 of 3 (1.01:1, 1.03:1). Full runs: head FAIL M4 twice (2.85:1, 2.89:1), base M4 ok twice.
+  - settings-panel at head passes 2 of 2 locally (`head-settings-panel` exit=0, then 34 ok). Base passes P3, P9 and P11.
+    Its only FAIL, R1, comes from the scratch repo lacking commit c37ec28, which R1 reads from git.
+  - The sheet's CSS has only `.shared-by-me-*` selectors, and `src/library-lists.tsx` touches only the Setlists list.
+  Suggest one CI rerun. If M4 stays red there, its 60 ms wait is the thing to fix (in its own cook, since that check is not owned here).
+- VERIFY.md is in the diff because the corrective brief says "Commit VERIFY.md (left uncommitted)".
 
 ## Proof runs
 

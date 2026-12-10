@@ -315,6 +315,24 @@ try {
     assert.deepEqual(refusal(await appCalls("/api/bands/gig/plan", { bandId: tides.bandId, setlistId: tidesSet, gigId: gigId(), name: "Sneaky", date: dayFromNow(4) })), [403, "not-allowed"], "the server refuses a member's plan");
   });
 
+  await check("Gigs' Plan a gig opens the Setlist step, and a band setlist there opens the form from it (import-setlist)", async () => {
+    await openBand(blue.bandId);
+    await section(blue.bandId, "Gigs");
+    await app.click("Plan a gig", page(blue.bandId));
+    await atPlan(blue.bandId);
+    const pick = `${plan(blue.bandId)}?.querySelector(".gig-setlist-pick")`;
+    await app.until(`!!${pick}?.querySelector('[data-group="band"] li')`, "the Setlist step's band setlists", 15000);
+    assert.equal(await site.evaluate<boolean>(`!!${plan(blue.bandId)}.querySelector("form")`), false, "no form before a setlist is picked");
+    const names = await site.evaluate<string[]>(`[...${pick}.querySelectorAll('[data-group="band"] li .band-library-name')].map((el) => el.textContent.trim())`);
+    assert.deepEqual([...names].sort(), ["Friday set", "Late set", "Sunday set"], "every band setlist is offered");
+    const tapped = await site.evaluate<boolean>(`(() => { const b = [...${pick}.querySelectorAll('[data-group="band"] li button')].find((b) => b.textContent.includes("Friday set")); b?.click(); return !!b; })()`);
+    assert.ok(tapped, "a Friday set row to tap");
+    await app.until(`!!${plan(blue.bandId)}?.querySelector("form") && ${plan(blue.bandId)}.textContent.includes("From Friday set")`, "the form from Friday set", 15000);
+    assert.ok((await hash()).endsWith(`?setlist=${fridaySet}`), `the route names Friday set (${await hash()})`);
+    await app.click("Cancel", plan(blue.bandId));
+    await onPage(blue.bandId);
+  });
+
   await check("the form's controls are 48 px at 390 and the date field is native", async () => {
     await openBand(blue.bandId);
     await tapPlanOnCard(blue.bandId);

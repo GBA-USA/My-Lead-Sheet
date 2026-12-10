@@ -35,6 +35,8 @@ type Unit = {
   savedLinkIds(library: Library): string[];
   pruneSavedLinks(deps?: Deps): Promise<Outcome>;
   requestPrune(deps?: Deps): Promise<Outcome>;
+  ownLibraryItems(raw: string | null): Map<string, string>;
+  withOwnLibraryItems(raw: string | null, changes: Map<string, string | null>): string;
   LIVE_BATCH: number;
   LIBRARY_KEY: string;
   BACKUP_KEY: string;
@@ -97,7 +99,7 @@ try {
     stdin: {
       contents: [
         `export { pruneSavedLinks, requestPrune, savedLinkIds, LIVE_BATCH } from "./src/saved-links.ts";`,
-        `export { loadLibrary, removeSavedLinks, LIBRARY_KEY, BACKUP_KEY } from "./src/storage.ts";`,
+        `export { loadLibrary, removeSavedLinks, ownLibraryItems, withOwnLibraryItems, LIBRARY_KEY, BACKUP_KEY } from "./src/storage.ts";`,
         `export { SONG_SETTING_KEYS } from "./src/backup-keys.ts";`,
       ].join("\n"),
       resolveDir: root,
@@ -451,6 +453,39 @@ await check("450 links ask in 3 calls of 200 at most", async () => {
   assert.deepEqual([outcome, sizes, seen.size], ["kept", [200, 200, 50], 450], "each link is asked once");
 });
 
+await check("a saved link restores on a second phone as a saved link", async () => {
+  const u = need();
+  const first = phone((stored) => {
+    stored.songs.push({ id: 960, copy: linkMark("restoreSong"), chordpro: chordpro("Restore Me") });
+    stored.songs.push({ id: 961, copy: { id: "restoreOld", canSendOn: true, from: { name: "Dana" } }, chordpro: chordpro("Old Restore") });
+    stored.setlists.push({ id: 460, name: "Restore Set", songIds: [960, 961], copy: linkMark("restoreSet") });
+  });
+  // The second phone: fresh seed library, same account, then the backup's library items written the way backup.ts restores them.
+  const items = u.ownLibraryItems(first);
+  memory.clear();
+  memory.setItem(u.BACKUP_KEY, js({ account: ACCOUNT }));
+  u.loadLibrary();
+  memory.setItem(u.LIBRARY_KEY, u.withOwnLibraryItems(memory.getItem(u.LIBRARY_KEY), items));
+  const library = u.loadLibrary();
+  assert.deepEqual(u.savedLinkIds(library).sort(), ["restoreSet", "restoreSong"], "the song and setlist links come back as saved links");
+  assert.deepEqual(
+    library.songs.find((song) => song.id === 961)?.copy,
+    { id: "restoreOld", canSendOn: true, from: { name: "Dana" } },
+    "and the older copy comes back as a plain copy",
+  );
+  const outcome = await u.pruneSavedLinks({
+    account: () => ACCOUNT,
+    online: () => true,
+    ask: async (ids) => ({ live: [], gone: ids, unknown: [] }),
+  });
+  const after = u.loadLibrary();
+  assert.deepEqual(
+    [outcome, after.songs.some((song) => song.id === 960), after.setlists.some((setlist) => setlist.id === 460), after.songs.some((song) => song.id === 961)],
+    ["removed", false, false, true],
+    "so a stop removes them on the second phone too, and never the older copy",
+  );
+});
+
 // ---------------------------------------------------------------- Part 2: the app in the browser
 
 let apiBase = "";
@@ -488,7 +523,7 @@ try {
   const me = () =>
     site.evaluate<{ account?: { userId: string; handle: string } }>(`fetch("/api/me").then((r) => r.json())`).then((reply) => reply.account);
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
-  const sendSong = async (title: string, lyric: string, to: string) => {
+  const sendSong = async (title: string, lyric: string, to: string, updateOf: string | null = null) => {
     const body = {
       userId: to,
       msgId: newId(),
@@ -497,7 +532,7 @@ try {
       versions: [],
       data: null,
       choice: "public",
-      updateOf: null,
+      updateOf,
     };
     ok(await terry.call("/api/chat/send-song", body), `Terry sends ${title}`);
     return body.shareId;
@@ -785,6 +820,43 @@ try {
     await escape();
   });
 
+  await check("Shared with me says a saved link is read-only", async () => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    await openSetlists();
+    const notes = async (name: string) => {
+      await until(`!!document.querySelector('.shared-setlist-row[data-name=${js(name)}]')`, `${name} under Shared with me`, 15000);
+      await site.evaluate(`document.querySelector('.shared-setlist-row[data-name=${js(name)}]').click()`);
+      await until(`document.querySelector(".shared-setlist-open h3")?.textContent.trim() === ${js(name)}`, `${name} open read-only`);
+      const words = await site.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-open .account-note")].map((p) => p.textContent.trim())`);
+      await escape();
+      await until(`!document.querySelector(".shared-setlist-open")`, `${name} to close`);
+      return words;
+    };
+    const porch = await notes("Porch Set");
+    assert.ok(porch.includes("A read-only link. It stays under Mine until Terry Bass stops sharing it."), `Porch Set says it is a read-only link (${js(porch)})`);
+    assert.ok(!porch.some((line) => line.includes("change it")), `and never that it can be changed (${js(porch)})`);
+    const dana = await notes("Dana Set");
+    assert.ok(dana.includes("Your copy is under Mine, where you can change it."), `an older copy still says it can be changed (${js(dana)})`);
+  });
+
+  await check("the sender's line says a link went", async () => {
+    const samCode = ok(
+      await appCalls("/api/codes", {
+        kind: "my-setlist",
+        choice: "public",
+        name: "Sam Set",
+        songs: [{ song: chart("Sam Song", "Sam sings the song"), copyId: null }],
+        setlistCopyId: null,
+      }),
+      "Sam makes a copy code",
+    ).code as string;
+    ok(await terry.call("/api/chat/setlist-code", { code: samCode }), "Terry scans Sam's code");
+    await openDm();
+    const line = `[...document.querySelectorAll(".room .chat-bubble")].find((b) => b.textContent.includes("Sam Set"))`;
+    await until(`!!(${line})`, "Sam's own Sam Set line", 15000);
+    assert.equal(await site.evaluate<string>(`${line}.textContent`), "📋 Shared a link to Sam Set (1 song)", "Sam's own line says a link went");
+  });
+
   await check("the card and the read-only setlist fit at 360 to 1280 px in light and dark", async () => {
     await sendSong("Harbor Light", "Down by the harbor light", sam!.userId);
     for (const width of [360, 390, 768, 1024, 1280]) {
@@ -821,16 +893,38 @@ try {
 
   // An own setlist, Gig, holding built-in song 1 and the Lantern Hill link, stored before Terry stops sharing.
   // Gig takes the next free id: a hard-coded one can match the Porch Set's, and one of two rows with an id is dropped.
-  const gigId = await site.evaluate<number>(`(() => {
+  // Old Barn is a copy of a Terry send kept before saved links (no `link`), under the next free song id.
+  const oldBarn = await sendSong("Old Barn", "Out by the old barn", sam!.userId);
+  const { gigId, barnId } = await site.evaluate<{ gigId: number; barnId: number }>(`(() => {
     const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
-    const id = Math.max(900, ...lib.setlists.map((setlist) => setlist.id)) + 1;
-    lib.setlists.push({ id, name: "Gig", songIds: [1, ${lanternId}] });
+    const gigId = Math.max(900, ...lib.setlists.map((setlist) => setlist.id)) + 1;
+    lib.setlists.push({ id: gigId, name: "Gig", songIds: [1, ${lanternId}] });
+    const barnId = Math.max(900, ...lib.songs.map((song) => song.id)) + 1;
+    lib.songs.push({ id: barnId, copy: { id: ${js(oldBarn)}, canSendOn: true, from: { name: "Terry Bass" } }, chordpro: ${js(chordpro("Old Barn", "Terry"))} });
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
-    return id;
+    return { gigId, barnId };
   })()`);
   await site.evaluate(`location.hash = "#/setlists"`);
   await site.send("Page.reload");
   await app.library();
+
+  await check("taking an update keeps an older copy editable", async () => {
+    const update = await sendSong("Old Barn", "Out by the old barn, second verse", sam!.userId, oldBarn);
+    await openDm();
+    const card = `[...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes("Old Barn") && c.textContent.includes("sent an update"))`;
+    const take = `[...(${card}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Take Terry Bass's")`;
+    await until(`!!(${take})`, "the Old Barn update with Take Terry Bass's", 15000);
+    const seen = await box(take);
+    hitBox(seen, "Take Terry Bass's");
+    await mouseClick(seen!.x, seen!.y);
+    await until(
+      `JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.some((s) => s.id === ${barnId} && s.copy?.id === ${js(update)})`,
+      "Old Barn to take the update in place",
+      15000,
+    );
+    const barn = (await stored()).songs.find((song) => song.id === barnId);
+    assert.deepEqual(barn?.copy, { id: update, canSendOn: true, from: { name: "Terry Bass" } }, "the older copy stays a plain copy, not a saved link");
+  });
 
   await check("no signal and a failed live call keep the link", async () => {
     await openSetlists();
@@ -895,10 +989,57 @@ try {
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "still with no reload");
   });
 
-  await check("a stopped copy code takes the setlist and its songs at the next open", async () => {
+  let porchStopped = false;
+  const stopPorch = async () => {
     const card = (await thread(samDm)).find((m) => m.kind === "setlist" && m.text.includes("Porch Set"));
     assert.ok(card, "Terry's side holds the Porch Set card");
     ok(await terry.call("/api/chat/unsend-setlist", { shareId: (card!.ref ?? "").split("/")[0] }), "Terry stops the Porch Set code");
+    porchStopped = true;
+  };
+  const wake = async () => {
+    await nudge();
+    await site.evaluate(`window.dispatchEvent(new Event("online"))`);
+    await settle(1500);
+  };
+  const pageText = () => site.evaluate<string>(`document.querySelector("main")?.textContent ?? document.body.textContent`);
+
+  await check("a stop leaves the open song page and Live alone until the next open", async () => {
+    const night = await sendSong("Night Train", "Riding the night train home", sam!.userId);
+    await openDm();
+    await until(`!!(${cardButton("Night Train", "Save link")})`, "Night Train's card with Save link", 15000);
+    const seen = await box(cardButton("Night Train", "Save link"));
+    await mouseClick(seen!.x, seen!.y);
+    await until(`${cardSel("Night Train")}?.lastElementChild?.textContent === "Saved"`, "Night Train's card to read Saved");
+    const nightId = (await songNamed("Night Train"))!.id;
+    await site.evaluate(`location.hash = "#/song/${nightId}"`);
+    await until(`document.body.textContent.includes("Riding the night train home")`, "Night Train's page");
+    ok(await terry.call("/api/chat/unsend-song", { userId: sam!.userId, shareId: night }), "Terry stops sharing Night Train");
+    await wake();
+    let text = await pageText();
+    assert.ok(
+      text.includes("Riding the night train home") && !text.includes("isn't in this library"),
+      `the song page stays while it is open (${text.slice(0, 160)})`,
+    );
+    assert.ok(await songNamed("Night Train"), "and the phone still holds Night Train");
+
+    const porchId = (await stored()).setlists.find((setlist) => setlist.name === "Porch Set")!.id;
+    await site.evaluate(`location.hash = "#/live/${porchId}/0"`);
+    await until(`document.body.textContent.includes("Swinging on the porch")`, "Live on Porch Set");
+    await stopPorch();
+    await wake();
+    text = await pageText();
+    assert.ok(
+      text.includes("Swinging on the porch") && !text.includes("isn't in this library"),
+      `Live stays mid-set (${text.slice(0, 160)})`,
+    );
+    assert.ok(
+      (await stored()).setlists.some((setlist) => setlist.name === "Porch Set"),
+      "and the phone still holds Porch Set until the next open",
+    );
+  });
+
+  await check("a stopped copy code takes the setlist and its songs at the next open", async () => {
+    if (!porchStopped) await stopPorch();
     await openSetlists();
     await until(
       `![...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === "Porch Set")`,
@@ -911,6 +1052,7 @@ try {
       [],
       "its songs leave My Songs",
     );
+    assert.ok(!library.songs.some((song) => song.title === "Night Train"), "and so does Night Train, at the same open");
     assert.ok(
       library.setlists.some((setlist) => setlist.name === "Dana Set") && library.songs.some((song) => song.id === 900),
       "the old Dana copy is never removed",

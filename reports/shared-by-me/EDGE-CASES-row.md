@@ -1,0 +1,6 @@
+# Ready-to-paste EDGE-CASES row (shared-by-me)
+
+The PATH JAIL lets this cook write only the worktree, temp and `cooks\reports`, so it cannot append to `cooks/EDGE-CASES.md`.
+The pending row files claim up to EC-125 (share-revoke-phone fix round 4). Paste this as EC-126 or the next free id. Grep the pending row files before pasting.
+
+| EC-126 | A confirm button that is disabled through React state is not a guard against a double tap. `busy` disables "Yes, stop" only after React re-renders, so two taps that land before that paint both call `stopItem` and send two unshare requests. The second one is refused (the share is already gone) and can show an error for a stop that worked. | shared-by-me escalated retry (Dec 10, 2026); red in check2 (20261210-060509-141-check2.log: one unshare request for a double tap), fixed in 7843de6 | check:shared-by-me "double tap on Yes, stop sends one request": count `/api/bands/library/unshare-song` fetches, click "Yes, stop" twice in one task, require 1 request, the row gone and no alert | Guard every one-shot server action (stop, send, delete, join) with a ref that is set before the first await, not only with a `disabled` state. Test it with two clicks in the same task. |

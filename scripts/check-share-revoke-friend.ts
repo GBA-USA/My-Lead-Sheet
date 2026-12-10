@@ -16,6 +16,7 @@ import { openSite } from "./chrome.ts";
  * `POST /api/chat/unsend-song { userId, shareId }`: `userId` is the friend the song went to, `shareId` the card's share.
  * Only the card's author may stop it (`403 not-yours` for the friend, `404 not-found` for anyone outside the DM). The
  * card's text becomes `{ stopped: true, shareId, title }`: the title and no chart. A second call answers `{ ok: true }`.
+ * A card and its updates (`updateOf`) are one share: stopping any of them stops them all.
  * `POST /api/chat/unsend-setlist { shareId }`: the `sent_…` id of the caller's own copy code. Only its owner may stop it.
  * `POST /api/shares/live { ids }` (200 at most): `{ live, gone, unknown }`, the caller's copy ids sorted by their source.
  * `POST /api/shares/mine`: `{ band, friends, codes, skipped }`, what the caller shares and still shares.
@@ -45,7 +46,19 @@ const modelBundle = await build({
   logLevel: "silent",
 });
 const model = (await import(`data:text/javascript;base64,${Buffer.from(modelBundle.outputFiles[0].text).toString("base64")}`)) as {
-  songMessageIn(text: string): unknown;
+  songMessageIn(text: string): { song: SongContent } | null;
+};
+const chatBundle = await build({
+  entryPoints: [join(root, "worker/room-chat.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "neutral",
+  logLevel: "silent",
+  external: ["cloudflare:*"],
+});
+const chat = (await import(`data:text/javascript;base64,${Buffer.from(chatBundle.outputFiles[0].text).toString("base64")}`)) as {
+  cardTitle(text: string): string;
 };
 
 const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
@@ -113,9 +126,9 @@ try {
   await friends(terry, mike);
   await friends(terry, ann);
 
-  const sendSong = (from: Player, to: { userId: string }, song: SongContent, choice = "public") => {
-    const body = { userId: to.userId, msgId: newId(), shareId: newId(), song, versions: [], data: null, choice };
-    return from.call("/api/chat/send-song", body).then((reply) => ({ reply, shareId: body.shareId }));
+  const sendSong = (from: Player, to: { userId: string }, song: SongContent | { chordpro: string }, choice = "public", updateOf: string | null = null, headers: Record<string, string> = {}) => {
+    const body = { userId: to.userId, msgId: newId(), shareId: newId(), song, versions: [], data: null, choice, updateOf };
+    return from.call("/api/chat/send-song", body, headers).then((reply) => ({ reply, shareId: body.shareId }));
   };
   const unsendSong = (who: Phone, userId: string, shareId: string) => who.call("/api/chat/unsend-song", { userId, shareId });
   const unsendSetlist = (who: Phone, shareId: string) => who.call("/api/chat/unsend-setlist", { shareId });
@@ -351,6 +364,90 @@ try {
       old.map((m) => m.seq),
       "and a new build reads the same thread",
     );
+  });
+
+  await check("the stopped title reads either card shape the way the phone does", async () => {
+    const chordpro = "{title: Chordy Tune}\n{artist: Terry}\n\n{start_of_verse: Verse 1}\n[G]Up the [C]chordy road\n{end_of_verse}\n";
+    const shapes: [string, object][] = [
+      ["ChordPro", { chordpro }],
+      ["the old object", chart("Object Tune", "Old object road")],
+      ["ChordPro text beside an old title", { ...chart("Stale Object Title", "Old object road"), chordpro }],
+    ];
+    for (const [shape, song] of shapes) {
+      const text = js({ song, versions: [], data: null, shareId: newId(), updateOf: null, sharedAs: "public", reshareable: true });
+      const phone = model.songMessageIn(text)?.song.title;
+      assert.ok(phone, `the phone reads a title from ${shape}`);
+      assert.equal(chat.cardTitle(text), phone, `the Worker's card title for ${shape} is the one the phone shows`);
+    }
+  });
+
+  await check("a ChordPro card from the current app is listed and stopped under its title", async () => {
+    const chordpro = "{title: Chordy Tune}\n{artist: Terry}\n\n{start_of_verse: Verse 1}\n[G]Up the [C]chordy road\n{end_of_verse}\n";
+    const sent = await sendSong(terry, mike, { chordpro }, "public", null, { "X-Song-Shape": "chordpro" });
+    ok(sent.reply, "Terry's current app sends Mike Chordy Tune");
+    const card = await cardFor(mike, terryMike, sent.shareId);
+    assert.equal(typeof JSON.parse(card!.text).song.chordpro, "string", "the card holds the ChordPro shape");
+    assert.equal(JSON.parse(card!.text).song.title, undefined, "and no old title field");
+    const listed = (ok(await mine(terry), "Terry's list").friends as { shareId: string; title: string }[]).find((item) => item.shareId === sent.shareId);
+    assert.equal(listed?.title, "Chordy Tune", "mine lists it under the ChordPro title");
+    ok(await unsendSong(terry, mike.userId, sent.shareId), "Terry stops Chordy Tune");
+    assert.deepEqual(JSON.parse((await cardFor(mike, terryMike, sent.shareId))!.text), { stopped: true, shareId: sent.shareId, title: "Chordy Tune" }, "the stopped card keeps the ChordPro title");
+  });
+
+  /** A room socket like an open phone holds: every card the Room pushes, in order. */
+  async function listen(who: Player, roomId: string) {
+    const ws = new WebSocket(who.socketUrl(roomId), { headers: { origin, cookie: who.cookie } } as unknown as string[]);
+    const pushed: ChatMessage[] = [];
+    const hello = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(resolve, 10000, false);
+      ws.addEventListener("message", (event) => {
+        const data = JSON.parse(String(event.data)) as { kind: string; message?: ChatMessage };
+        if (data.kind === "hello") (clearTimeout(timer), resolve(true));
+        if (data.kind === "message" && data.message) pushed.push(data.message);
+      });
+      ws.addEventListener("close", () => (clearTimeout(timer), resolve(false)));
+    });
+    assert.ok(await hello, "Mike's phone holds the thread open");
+    return { pushed, close: () => ws.close() };
+  }
+
+  await check("stopping any card of an update chain stops every card in it", async () => {
+    for (const [stop, at] of [
+      ["the original", 0],
+      ["the middle update", 1],
+      ["the latest update", 2],
+    ] as const) {
+      const ids: string[] = [];
+      for (const [i, lyric] of ["The tide comes in", "The tide goes out", "The tide turns"].entries()) {
+        const sent = await sendSong(terry, mike, chart(`Tide ${at}`, lyric), "public", ids[i - 1] ?? null);
+        ok(sent.reply, `Terry sends Mike Tide ${at}, card ${i + 1}`);
+        ids.push(sent.shareId);
+      }
+      assert.deepEqual(ok(await live(mike, ids), "Mike asks about his three copies").live, ids, "all three copies are live first");
+      const phone = await listen(mike, terryMike);
+      try {
+        ok(await unsendSong(terry, mike.userId, ids[at]), `Terry stops ${stop}`);
+        for (const [i, shareId] of ids.entries()) {
+          const card = await cardFor(mike, terryMike, shareId);
+          assert.deepEqual(JSON.parse(card!.text), { stopped: true, shareId, title: `Tide ${at}` }, `stopping ${stop} stops card ${i + 1}, title only`);
+        }
+        const answer = ok(await live(mike, ids), "Mike asks again");
+        assert.deepEqual([answer.live, answer.gone], [[], ids], `after stopping ${stop} no copy of the chain answers live`);
+        const listed = (ok(await mine(terry), "Terry's list").friends as { shareId: string }[]).map((item) => item.shareId);
+        assert.ok(!ids.some((id) => listed.includes(id)), `after stopping ${stop} none of the chain is on Terry's list`);
+        const until = Date.now() + 5000;
+        while (Date.now() < until && !ids.every((id) => phone.pushed.some((m) => m.ref === id))) await settle(50);
+        assert.deepEqual(
+          ids.map((id) => phone.pushed.some((m) => m.ref === id && JSON.parse(m.text).stopped === true)),
+          [true, true, true],
+          `Mike's open thread is sent every card stopping ${stop} stopped`,
+        );
+      } finally {
+        phone.close();
+      }
+    }
+    const other = await cardFor(mike, terryMike, sentB.shareId);
+    assert.ok(other?.text.includes("Down by the harbor light"), "Harbor Light, not in the chain, keeps its chart");
   });
 
   // The phone: Sam signs up in the browser and is Terry's friend.

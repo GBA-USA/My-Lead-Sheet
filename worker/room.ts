@@ -228,9 +228,32 @@ export class Room extends DurableObject<Env> {
     return this.broadcast(chatRoom.post(this.band, author, msgId, text, now, card));
   }
 
+  /** Stops the author's song card and its update chain. Each card this call stopped goes to every phone on the room's socket, so an open thread reads it at once. */
+  chatUnsendSong(userId: string, shareId: string) {
+    const { message, stopped } = chatRoom.unsendSong(this.band, userId, shareId);
+    for (const card of stopped) this.toReaders(card);
+    return message;
+  }
+
+  chatStopSetlist(authorId: string, ref: string) {
+    for (const card of chatRoom.stopSetlist(this.band, authorId, ref)) this.toReaders(card);
+  }
+
+  liveSongCards(authorId: string, refs: string[]) {
+    return chatRoom.liveSongCards(this.band, authorId, refs);
+  }
+
+  sentSongCards(userId: string) {
+    return chatRoom.sentSongCards(this.band, userId);
+  }
+
   private broadcast(posted: Posted) {
-    if (posted.stored) for (const ws of this.ctx.getWebSockets()) if (readsChat(this.ctx.storage.sql, this.userOf(ws))) send(ws, { kind: "message", message: posted.message });
+    if (posted.stored) this.toReaders(posted.message);
     return posted;
+  }
+
+  private toReaders(message: ChatMessage) {
+    for (const ws of this.ctx.getWebSockets()) if (readsChat(this.ctx.storage.sql, this.userOf(ws))) send(ws, { kind: "message", message });
   }
 
   planGig(planner: Person, fields: GigFields, now: number) {
@@ -408,6 +431,26 @@ export class Room extends DurableObject<Env> {
 
   heldChain(copyId: string) {
     return selfCopies.held(this.ctx.storage.sql, copyId);
+  }
+
+  bandSharedBy(userId: string) {
+    return bandLibrary.sharedBy(this.band, userId);
+  }
+
+  copySources(ids: string[]) {
+    return selfCopies.sourcesOf(this.ctx.storage.sql, ids);
+  }
+
+  liveSetlistSends(shareIds: string[]) {
+    return selfCopies.liveSends(this.ctx.storage.sql, shareIds);
+  }
+
+  setlistSends() {
+    return selfCopies.sends(this.ctx.storage.sql);
+  }
+
+  stopSetlistSend(userId: string, shareId: string) {
+    selfCopies.stopSend(this.ctx.storage.sql, userId, shareId);
   }
 
   private socketId = (ws: WebSocket) => this.ctx.getTags(ws)[0];

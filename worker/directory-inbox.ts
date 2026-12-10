@@ -10,6 +10,7 @@ import { fromRoom, Refused } from "./refused";
 import type { Card, Posted } from "./room-chat";
 import { liveCode } from "./codes";
 import { choiceIn, guardContent, printOf, receivedCopy, record, selfRoom, setlistCopyFor, songForCaller, songIn } from "./room-library";
+import { SENT_ID } from "./shares";
 
 const ROOM_ID = /^(band|dm)_[A-Za-z0-9_-]{22}$/;
 const MSG_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -133,6 +134,21 @@ function songSendIn(body: Record<string, unknown>): SongSend {
 }
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+
+/** The DM room these two already share, or undefined. Never makes one. */
+export const dmRoomOf = (sql: SqlStorage, a: string, b: string) => sql.exec<{ room_id: string }>(`SELECT room_id FROM dm_index WHERE pair_key = ?`, pairKey(a, b)).toArray()[0]?.room_id;
+
+/** The caller's DM rooms as their Messages list holds them, newest first, each with the other person's id. */
+export function dmRoomsOf(sql: SqlStorage, userId: string): { roomId: string; otherId: string }[] {
+  return sql
+    .exec<{ room_id: string; pair_key: string }>(`SELECT i.room_id, d.pair_key FROM inbox i JOIN dm_index d ON d.room_id = i.room_id WHERE i.user_id = ? AND i.kind = 'dm' ORDER BY i.last_at DESC, i.room_id`, userId)
+    .toArray()
+    .flatMap((row) => {
+      const pair = row.pair_key.split(":");
+      const otherId = pair.find((id) => id !== userId);
+      return pair.includes(userId) && otherId !== undefined ? [{ roomId: row.room_id, otherId }] : [];
+    });
+}
 
 /** The person `userId` in the request names, who must have an account and not be the caller. */
 function otherIn(c: Context, me: User): User {
@@ -283,8 +299,9 @@ export const CHAT_ROUTES: Record<string, Route> = {
     if (typeof c.body.copyId !== "string" || c.body.copyId.length > 64) throw new Refused("bad-request");
     const me = signedIn(c);
     const [mine, code] = await fromRoom(selfRoom(c, me.user_id).heldChain(c.body.copyId));
-    const sent = mine.ownerId === me.user_id && code ? await fromRoom(selfRoom(c, code.ownerId).setlistSend(code.id)) : null;
-    if (!sent) throw new Refused("not-found", 404);
+    if (mine.ownerId !== me.user_id || !code) throw new Refused("not-found", 404);
+    const sent = await fromRoom(selfRoom(c, code.ownerId).setlistSend(code.id));
+    if (!sent) throw SENT_ID.test(code.id) ? new Refused("code-stopped", 410) : new Refused("not-found", 404);
     const copy = setlistCopyFor(sent, me.user_id);
     if (copy.setlist[0].id !== mine.id) throw new Refused("not-found", 404);
     const chordpro = wantsChordPro(c.request);

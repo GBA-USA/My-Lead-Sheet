@@ -7,6 +7,7 @@ import { ShowCode } from "./codes";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
 import { SEND_MESSAGES } from "./send-song";
+import { stoppedCardIn } from "./send-song-model";
 import { useEscape, useStored } from "./hooks";
 import { MAX_CODE_SONGS, setlistCardIn, type CodeOffer, type SetlistCard as Card, type SetlistCopy } from "./setlist-code-model";
 import type { ShareChoice } from "./share-rule";
@@ -221,6 +222,15 @@ export function SetlistCard({ message, me }: { message: ChatMessage; me: string 
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState<{ copy: SetlistCopy; have: Song } | null>(null);
+  const stopped = card ? null : stoppedCardIn(message.text);
+  if (stopped) {
+    return (
+      <span className="chat-bubble song-card setlist-card song-card-stopped">
+        <span className="song-card-title">📋 {stopped.title || "A setlist"}</span>
+        <small>No longer shared</small>
+      </span>
+    );
+  }
   if (!card) return <span className="chat-bubble">📋 A setlist</span>;
   if (message.fromId === me) return <span className="chat-bubble">📋 Shared a copy of {card.name} ({card.titles.length === 1 ? "1 song" : `${card.titles.length} songs`})</span>;
   const held = library.setlists.some((setlist) => setlist.copy?.id === card.copyId);

@@ -96,6 +96,7 @@
                     "check:setlist-code":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-setlist-code.ts",
                     "check:settings-panel":  "tsc -p worker && node --experimental-strip-types scripts/check-settings-panel.ts",
                     "check:settle":  "node --experimental-strip-types scripts/check-settle.ts",
+                    "check:share-revoke-friend":  "tsc -p worker && node --experimental-strip-types scripts/check-share-revoke-friend.ts",
                     "check:share":  "node --experimental-strip-types scripts/check-share.ts",
                     "check:shared-setlists":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-shared-setlists.ts",
                     "check:share-revoke":  "tsc -p worker && node --experimental-strip-types scripts/check-share-revoke.ts",

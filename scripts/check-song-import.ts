@@ -916,8 +916,8 @@ const SCREEN_CASES = {
   P4: "perf 4. 200 imported songs on top of 100 are stored, and the stored size is reported",
 } as const;
 
-/** The main script at the branch point fcffb43, gzipped, measured on the laptop before this cook's first edit. */
-const MAIN_BASELINE_KB = 227.3;
+/** The main script on mls-int-20261113 at c14aa37 (Dec 9, 2026), gzipped: 242.25 KB on the laptop. Re-pinned by CoS: the first baseline (227.3 KB at fcffb43, before song import) had turned into a cap on the whole app that later features filled; the 15 KB budget counts from here. */
+const MAIN_BASELINE_KB = 242.3;
 
 await check(SCREEN_CASES.P1, async () => {
   const out = mkdtempSync(join(tmpdir(), "check-song-import-size-"));

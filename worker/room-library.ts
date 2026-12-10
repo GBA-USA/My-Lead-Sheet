@@ -11,6 +11,7 @@ import { selfRoomId } from "./room-backup";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, shutOut, type RoomStore } from "./room-members";
 import { checkSend, lineage, type ShareChoice, type StoredShare } from "./share-guard";
+import { copyStates } from "./shares";
 
 type Shared = { share_id: string; shared_by: string; local_id: number | null; shared_at: number; updated_by: string; updated_at: number; rev: number };
 type SongRow = Shared & { song_id: string; song: string; print: string; sent_id: string | null };
@@ -359,6 +360,21 @@ export const bandLibrary = {
     }
   },
 
+  /** What the caller shared into this band and still shares, as the library shows it (a hidden duplicate is not listed). */
+  sharedBy(band: RoomStore, userId: string): BandShares {
+    const { meta } = inRoom(band.sql, userId);
+    const songs = shownSongs(band.sql.exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ?`, userId).toArray()).rows;
+    const setlists = band.sql.exec<SetlistRow>(`SELECT * FROM band_setlists WHERE shared_by = ? ORDER BY shared_at, setlist_id`, userId).toArray();
+    const choice = (row: Shared) => storeOf(band.sql)(row.share_id)?.choice ?? "private";
+    return {
+      bandName: meta.name,
+      items: [
+        ...songs.map((row) => ({ kind: "song" as const, id: row.song_id, title: storedSong(row.song).title, sharedAt: row.shared_at, sharedAs: choice(row) })),
+        ...setlists.map((row) => ({ kind: "setlist" as const, id: row.setlist_id, title: row.name, sharedAt: row.shared_at, sharedAs: choice(row) })),
+      ],
+    };
+  },
+
   /** What a member holds of a band setlist, so a code for it follows the same rule as passing it on. */
   setlistHolding(band: RoomStore, userId: string, setlistId: string): Chain {
     inRoom(band.sql, userId);
@@ -396,6 +412,12 @@ export const bandLibrary = {
       .map((row) => holding(band.sql, row, userId));
   },
 };
+
+/** A band item its sharer still shares there (`POST /api/shares/mine`). */
+export type BandShares = { bandName: string; items: { kind: "song" | "setlist"; id: string; title: string; sharedAt: number; sharedAs: ShareChoice }[] };
+
+/** A copy code its owner still shares (`POST /api/shares/mine`). */
+export type SentCode = { shareId: string; name: string; createdAt: number; songs: number };
 
 /** The friend's copy of a song sent in a DM: a node under what the sender holds, or under the sender's own original. */
 export function receivedCopy(shareId: string, friendId: string, senderId: string, from: Chain | null, choice: ShareChoice): { chain: Chain; reshareable: boolean } {
@@ -461,6 +483,46 @@ export const selfCopies = {
     const chain = lineage(storeOf(sql), copyId);
     if (!chain) throw refused("not-found");
     return chain;
+  },
+
+  /** Each id's copy here and the share it was made from, or null for an id this room holds no copy of. Reads only. */
+  sourcesOf(sql: SqlStorage, ids: string[]): Record<string, { copy: StoredShare; source: StoredShare } | null> {
+    const store = storeOf(sql);
+    return Object.fromEntries(
+      ids.map((id) => {
+        const copy = store(id);
+        const source = copy?.parentId ? store(copy.parentId) : undefined;
+        return [id, copy && source ? { copy, source } : null];
+      }),
+    );
+  },
+
+  /** Which of these copy codes this room still holds a setlist send for. */
+  liveSends(sql: SqlStorage, shareIds: string[]): string[] {
+    return sql
+      .exec<{ share_id: string }>(`SELECT share_id FROM setlist_sends WHERE share_id IN (SELECT value FROM json_each(?))`, JSON.stringify(shareIds))
+      .toArray()
+      .map((row) => row.share_id);
+  },
+
+  /** The owner's copy codes still shared, oldest first. */
+  sends(sql: SqlStorage): SentCode[] {
+    return sql
+      .exec<{ share_id: string; name: string; songs: string; created_at: number }>(`SELECT share_id, name, songs, created_at FROM setlist_sends ORDER BY created_at, share_id`)
+      .toArray()
+      .map((row) => ({ shareId: row.share_id, name: row.name, createdAt: row.created_at, songs: (JSON.parse(row.songs) as unknown[]).length }));
+  },
+
+  /**
+   * The owner stops a copy code: its setlist send goes, so no scan or Add to My Songs gets the charts again. Its share
+   * rows stay for lineage. Only the owner's own share row lets the stop through; a scanner holds the row under the
+   * owner's id (`not-yours`), and anyone else holds none (`not-found`). One already stopped answers the same.
+   */
+  stopSend(sql: SqlStorage, userId: string, shareId: string) {
+    const share = storeOf(sql)(shareId);
+    if (!share) throw refused("not-found");
+    if (share.ownerId !== userId) throw refused("not-yours");
+    sql.exec(`DELETE FROM setlist_sends WHERE share_id = ?`, shareId);
   },
 
   /** The named copy with the chart it was made of, the copies showing this chart, and every share id the caller's copies came through. */
@@ -646,20 +708,32 @@ async function isCommon(print: string) {
  * and the band songs they shared or took a copy from that show it must include one that allows it; a chart the caller
  * holds none of is their own original. A named copy sent with another chart vouches for nothing more, so every band song
  * the caller can see with that chart counts. A built-in or empty chart is only ever judged by a named copy. Returns the
- * chain the new copy comes from, or null for the caller's own original.
+ * chain the new copy comes from, or null for the caller's own original. A copy whose source stopped sharing it
+ * (`copyStates` gone) is not passed on, by its id or by its chart: `410 share-stopped`. By its chart, that holds only
+ * when every allowing copy of it is gone; a live or unknown one carries the send.
  */
 export async function guardContent(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain | null> {
+  const chains = await lineageAllows(c, userId, print, choice, copyId, except);
+  const asked = chains.flatMap(([copy, source]) => (copy.ownerId === userId && source ? [{ id: copy.id, source }] : []));
+  const states = asked.length > 0 ? await copyStates(c, userId, asked) : new Map<string, string>();
+  const from = chains.find(([copy]) => states.get(copy.id) !== "gone");
+  if (chains.length > 0 && !from) throw new Refused("share-stopped", 410);
+  return from ?? null;
+}
+
+/** The chains the send may come from, in row order: the named copy alone, or every held chain that allows it. Empty for an original. */
+async function lineageAllows(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain[]> {
   const mine = await fromRoom(selfRoom(c, userId).copyChains(copyId, print));
-  const verdict = (chain: Chain) => allowed(chain, userId, choice);
   if (copyId !== null && !mine.named) throw new Refused("not_found", 404);
   if (mine.named) mustAllow(mine.named.chain, userId, choice);
-  if (mine.named?.print === print || (await isCommon(print))) return mine.named?.chain ?? null;
+  const named = mine.named ? [mine.named.chain] : [];
+  if (mine.named?.print === print || (await isCommon(print))) return named;
   const takenFrom = mine.named ? null : mine.takenFrom;
   const inBands = await Promise.all([...bandIdsOf(c.sql, userId), ...guestBandIdsOf(c.sql, userId)].map((bandId) => fromRoom(roomOf(c, bandId).heldByPrint(userId, print, except, takenFrom))));
   const held = [...mine.byPrint, ...inBands.flat()];
-  const allowing = held.find((chain) => verdict(chain).ok);
-  if (held.length > 0 && !allowing) mustAllow(held[0], userId, choice);
-  return mine.named?.chain ?? allowing ?? null;
+  const allowing = held.filter((chain) => allowed(chain, userId, choice).ok);
+  if (held.length > 0 && allowing.length === 0) mustAllow(held[0], userId, choice);
+  return mine.named ? named : allowing;
 }
 
 /** A band setlist code is for a member who may pass the setlist on, so a Private one stays with whoever shared it. */

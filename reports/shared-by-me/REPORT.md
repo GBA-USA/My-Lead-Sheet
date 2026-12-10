@@ -7,7 +7,7 @@ DONE MEANS: each evidence row passes; the report starts with this HANDOFF, ends 
 SOURCE: fe8bf116: src/library-lists.tsx:230-234, :297-306; src/friends.tsx (sheet pattern); worker/shares.ts routes from cook 4.
 NEEDS TERRY: none (paste EC-126 from EDGE-CASES-row.md into cooks/EDGE-CASES.md; the jail blocks it here)
 Decisions locked (planning grill): Stop sharing is in a "Shared by me" list and in the hold menu; only the owner stops sharing.
-Status (escalated retry, Opus 5.5, Dec 10 2026): DONE. Head 7843de6 + paperwork commit on cook/shared-by-me. Not pushed.
+Status (escalated retry, Opus 5.5, Dec 10 2026): DONE. Code 7843de6, check hygiene 56f4583, paperwork after, on cook/shared-by-me. Not pushed.
 
 # shared-by-me: REPORT
 
@@ -90,5 +90,12 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 | close + 44 px | "Escape and outside tap close the sheet", "screens: ..." | ok (check3, exit=0) |
 | double tap | "double tap on Yes, stop sends one request" | red check2 exit=1, green check3 exit=0 |
 | old shape | "an older server reply without codes or skipped still lists" | ok (check3, exit=0) |
-| red at tests-first | whole check at 6ced902 | pending proof run |
-| mutations | stale-ui and data-shape cases | pending proof run |
+| red at tests-first | this head's check run on a `git archive 6ced902` scratch tree | `q: [red-at-6ced902] exit=1`, 9 FAIL by name (all but "signed out shows no button", which holds with no button at all) |
+| stale-ui mutation | M1: drop `onBandChanged={shared.refresh}` | `q: [mut-M1] exit=1`, only "Stop sharing removes it on both phones" FAILs (Friday Set stays in Sam's own Shared with me) |
+| data-shape mutation | M2: `(reply.codes ?? [])` -> `reply.codes` | `q: [mut-M2] exit=1`, only "an older server reply without codes or skipped still lists" FAILs |
+| state-machine mutation | M3: drop `if (stoppingRef.current) return;` | `q: [mut-M3b] exit=1`, only "double tap on Yes, stop sends one request" FAILs |
+| final head | `npm run build`, `npm run check:shared-by-me` at the final head | see the last tool run in the transcript (exit 0 / exit 0) |
+
+Mutation runs use `%TEMP%\sbm-mutate.mjs` on a `git archive HEAD` scratch tree with a junctioned `node_modules`; logs
+are in the run's `tool-logs` folder. The first M3 run (`mut-M3`) also failed the old-shape case, because a failed case
+left the sheet open; 56f4583 moves each case's close into `finally`, and `mut-M3b` shows the cases are now independent.

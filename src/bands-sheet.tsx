@@ -23,6 +23,7 @@ export const MESSAGES: Record<string, string> = {
   ...BAND_MESSAGES,
   "not-in-band": SETLIST_CODE_MESSAGES["not-in-band"],
   "not-a-setlist-code": SETLIST_CODE_MESSAGES["not-a-setlist-code"],
+  "share-stopped": SETLIST_CODE_MESSAGES["share-stopped"],
 };
 
 export const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status >= 500);

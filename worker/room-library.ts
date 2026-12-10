@@ -709,28 +709,31 @@ async function isCommon(print: string) {
  * holds none of is their own original. A named copy sent with another chart vouches for nothing more, so every band song
  * the caller can see with that chart counts. A built-in or empty chart is only ever judged by a named copy. Returns the
  * chain the new copy comes from, or null for the caller's own original. A copy whose source stopped sharing it
- * (`copyStates` gone) is not passed on, by its id or by its chart: `410 share-stopped`. A source that can't be asked
- * (unknown) does not block the send.
+ * (`copyStates` gone) is not passed on, by its id or by its chart: `410 share-stopped`. By its chart, that holds only
+ * when every allowing copy of it is gone; a live or unknown one carries the send.
  */
 export async function guardContent(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain | null> {
-  const from = await lineageAllows(c, userId, print, choice, copyId, except);
-  const [copy, source] = from ?? [];
-  if (copy?.ownerId === userId && source && (await copyStates(c, userId, [{ id: copy.id, source }])).get(copy.id) === "gone") throw new Refused("share-stopped", 410);
-  return from;
+  const chains = await lineageAllows(c, userId, print, choice, copyId, except);
+  const asked = chains.flatMap(([copy, source]) => (copy.ownerId === userId && source ? [{ id: copy.id, source }] : []));
+  const states = asked.length > 0 ? await copyStates(c, userId, asked) : new Map<string, string>();
+  const from = chains.find(([copy]) => states.get(copy.id) !== "gone");
+  if (chains.length > 0 && !from) throw new Refused("share-stopped", 410);
+  return from ?? null;
 }
 
-async function lineageAllows(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain | null> {
+/** The chains the send may come from, in row order: the named copy alone, or every held chain that allows it. Empty for an original. */
+async function lineageAllows(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain[]> {
   const mine = await fromRoom(selfRoom(c, userId).copyChains(copyId, print));
-  const verdict = (chain: Chain) => allowed(chain, userId, choice);
   if (copyId !== null && !mine.named) throw new Refused("not_found", 404);
   if (mine.named) mustAllow(mine.named.chain, userId, choice);
-  if (mine.named?.print === print || (await isCommon(print))) return mine.named?.chain ?? null;
+  const named = mine.named ? [mine.named.chain] : [];
+  if (mine.named?.print === print || (await isCommon(print))) return named;
   const takenFrom = mine.named ? null : mine.takenFrom;
   const inBands = await Promise.all([...bandIdsOf(c.sql, userId), ...guestBandIdsOf(c.sql, userId)].map((bandId) => fromRoom(roomOf(c, bandId).heldByPrint(userId, print, except, takenFrom))));
   const held = [...mine.byPrint, ...inBands.flat()];
-  const allowing = held.find((chain) => verdict(chain).ok);
-  if (held.length > 0 && !allowing) mustAllow(held[0], userId, choice);
-  return mine.named?.chain ?? allowing ?? null;
+  const allowing = held.filter((chain) => allowed(chain, userId, choice).ok);
+  if (held.length > 0 && allowing.length === 0) mustAllow(held[0], userId, choice);
+  return mine.named ? named : allowing;
 }
 
 /** A band setlist code is for a member who may pass the setlist on, so a Private one stays with whoever shared it. */

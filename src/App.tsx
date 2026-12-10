@@ -16,7 +16,6 @@ import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet";
 import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";
 import { useSendSong } from "./send-song";
-import { useSavedLinks } from "./saved-links";
 import { initialMetronomeBpm } from "./metronome";
 import { MessagesScreen } from "./messages";
 import { MissingPage } from "./missing-page";
@@ -148,7 +147,6 @@ export function App() {
   const under = screenHash(hash);
   const route = parseHash(under);
   const inbox = useInbox(owner ?? null, route.name, () => setAccount(null));
-  useSavedLinks(owner, route.name);
   const bandRoute = route.name === "band-song" || route.name === "band-live";
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;

@@ -10,6 +10,7 @@ import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
 import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
+import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
 import { songHref, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
@@ -122,6 +123,7 @@ export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; us
   const [chips, setChips] = useState(NO_CHIPS);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
   const [open, setOpen] = useState<CachedBandSong | null>(null);
+  useSavedLinks(userId);
   const searching = query !== "" || chips.key !== null || chips.band !== null || chips.timed;
 
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
@@ -409,6 +411,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  useSavedLinks(userId);
   const newBtnRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();

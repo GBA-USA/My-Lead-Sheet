@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { parseHash, screenHash } from "./route";
 import { api } from "./sign-in-methods";
 import { backupAccount, isSavedLink, loadLibrary, removeSavedLinks, type LinkMark } from "./storage";
 import type { CopyMark, Library } from "./types";
@@ -36,26 +37,44 @@ export function goneIn(reply: unknown, asked: readonly string[]): string[] | nul
   return [...new Set(gone)].filter((id) => ask.has(id) && !alive.has(id));
 }
 
-export type PruneOutcome = "signed-out" | "none-held" | "offline" | "failed" | "switched" | "kept" | "removed";
+export type PruneOutcome = "signed-out" | "none-held" | "offline" | "failed" | "switched" | "away" | "kept" | "removed";
+
+/** The only screens a prune may change: the lists that own saved links. */
+const OPENS = new Set(["songs", "setlists"]);
+
+/** The route on screen, read from the address when asked (as App reads it), or null with no page. */
+export const shownRoute = (): string | null => (typeof location === "undefined" ? null : parseHash(screenHash(location.hash)).name);
 
 export type PruneDeps = {
   ask?: (ids: string[]) => Promise<unknown>;
   online?: () => boolean;
   /** The signed-in account, or null signed out. */
   account?: () => string | null;
+  /** The route on screen, or null with no page to guard (a Node check). */
+  route?: () => string | null;
 };
 
 /**
  * Asks the server which saved links are still shared and removes the gone ones. All or nothing: a batch that fails or
- * answers any other shape, no signal, or an account change before the write removes nothing.
+ * answers any other shape, no signal, an account change, or a route off My Songs and Setlists removes nothing. Account
+ * and route are read again after every reply, so a slow reply that lands on a song page, Live or a gig writes nothing;
+ * the stop is asked again at the next open.
  */
 export async function pruneSavedLinks({
   ask = (ids) => api("/api/shares/live", { ids }),
   online = () => typeof navigator === "undefined" || navigator.onLine !== false,
   account = backupAccount,
+  route = shownRoute,
 }: PruneDeps = {}): Promise<PruneOutcome> {
   const who = account();
   if (who === null) return "signed-out";
+  const moved = (): PruneOutcome | null => {
+    if (account() !== who) return "switched";
+    const at = route();
+    return at === null || OPENS.has(at) ? null : "away";
+  };
+  const before = moved();
+  if (before) return before;
   const ids = savedLinkIds(loadLibrary());
   if (ids.length === 0) return "none-held";
   if (!online()) return "offline";
@@ -65,21 +84,29 @@ export async function pruneSavedLinks({
       const batch = ids.slice(at, at + LIVE_BATCH);
       const found = goneIn(await ask(batch), batch);
       if (found === null) return "failed";
+      const after = moved();
+      if (after) return after;
       for (const id of found) gone.add(id);
     }
   } catch {
     return "failed";
   }
-  if (account() !== who) return "switched";
+  const now = moved();
+  if (now) return now;
   if (gone.size === 0) return "kept";
   return removeSavedLinks(gone) ? "removed" : "kept";
 }
 
 let running: Promise<PruneOutcome> | null = null;
 let again = false;
+let latest: PruneDeps | undefined;
 
-/** One prune at a time: a request while one runs joins it and asks for one more run after it, however many arrive. */
+/**
+ * One prune at a time: a request while one runs joins it and asks for one more run after it, however many arrive.
+ * The rerun uses the newest request's deps, so the list that opened mid-call is the one that decides.
+ */
 export function requestPrune(deps?: PruneDeps): Promise<PruneOutcome> {
+  latest = deps;
   if (running) {
     again = true;
     return running;
@@ -88,7 +115,7 @@ export function requestPrune(deps?: PruneDeps): Promise<PruneOutcome> {
     let outcome: PruneOutcome;
     do {
       again = false;
-      outcome = await pruneSavedLinks(deps).catch((): PruneOutcome => "failed");
+      outcome = await pruneSavedLinks(latest).catch((): PruneOutcome => "failed");
     } while (again);
     return outcome;
   };
@@ -98,31 +125,27 @@ export function requestPrune(deps?: PruneDeps): Promise<PruneOutcome> {
   return running;
 }
 
-const OPENS = new Set(["songs", "setlists"]);
-
 /**
- * Prunes saved links while `owner` is signed in and My Songs or Setlists is on screen: on opening either, and there
- * when the app comes back to the front or back online. A song page, Live or a gig never loses what it shows mid-use;
- * the stop lands at the next open of My Songs or Setlists.
+ * Prunes saved links while `owner` is signed in and the calling list (My Songs or Setlists) is on screen: once when it
+ * opens, and again when the app comes back to the front or back online. A reply that lands after the player left both
+ * lists writes nothing (see `pruneSavedLinks`), so a song page, Live or a gig keeps what it shows however slow the
+ * network; the stop lands at the next open of My Songs or Setlists.
  */
-export function useSavedLinks(owner: string | null | undefined, routeName: string) {
-  const current = useRef(owner ?? null);
-  const route = useRef(routeName);
+export function useSavedLinks(owner: string | null) {
+  const current = useRef<string | null>(null);
   useEffect(() => {
-    current.current = owner ?? null;
-    route.current = routeName;
-  }, [owner, routeName]);
-  useEffect(() => {
-    if (owner && OPENS.has(routeName)) void requestPrune({ account: () => current.current });
-  }, [owner, routeName]);
-  useEffect(() => {
+    current.current = owner;
     if (!owner) return;
+    // Once this list closes, a call it started reads as an account change and writes nothing.
+    const deps: PruneDeps = { account: () => current.current };
     const prune = () => {
-      if (document.visibilityState !== "hidden" && OPENS.has(route.current)) void requestPrune({ account: () => current.current });
+      if (document.visibilityState !== "hidden") void requestPrune(deps);
     };
+    void requestPrune(deps);
     document.addEventListener("visibilitychange", prune);
     window.addEventListener("online", prune);
     return () => {
+      current.current = null;
       document.removeEventListener("visibilitychange", prune);
       window.removeEventListener("online", prune);
     };

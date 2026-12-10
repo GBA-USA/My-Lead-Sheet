@@ -715,12 +715,15 @@ export function SetlistBuilder({
                   const song = songByRef(songs, item.ref);
                   const isDragged = drag.kind === "dragging" && drag.index === item.origIndex;
                   const songLabel = song?.title ?? MESSAGES.missingSong;
+                  const text = (
+                    <span className="setlist-builder-song">
+                      {song ? <SongRowText song={song} facts /> : <span className="song-artist">{MESSAGES.missingSong}</span>}
+                    </span>
+                  );
                   if (readOnly)
                     return (
                       <li key={`${item.origIndex}-${item.ref}`} data-builder-row="" className="setlist-builder-row">
-                        <span className="setlist-builder-song">
-                          {song ? <SongRowText song={song} facts /> : <span className="song-artist">{MESSAGES.missingSong}</span>}
-                        </span>
+                        {text}
                       </li>
                     );
                   return (
@@ -740,9 +743,7 @@ export function SetlistBuilder({
                       >
                         <GripMark />
                       </button>
-                      <span className="setlist-builder-song">
-                        {song ? <SongRowText song={song} facts /> : <span className="song-artist">{MESSAGES.missingSong}</span>}
-                      </span>
+                      {text}
                       <button
                         type="button"
                         className="setlist-builder-remove"

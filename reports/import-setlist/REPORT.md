@@ -159,6 +159,11 @@ small.
    phone side points at the band setlist by id; the server copy is unchanged. The HANDOFF's REJECTED line names "a
    change to /api/bands/gig/plan", so this is a question for the planner, not a pass condition of this cook.
 3. CLAUDE.md lists no conflict with the Nov 13 plan for this feature; none seen.
+4. (s2) check:mirror case 1, scripts/check-mirror.ts:299, wants each tab's band clock within 8 ms of the leader's.
+   On this laptop under load (other sessions' Edge, CPU ~80%) it fails with base src as well as head src (base 3 of 4
+   runs, head 4 of 6, 9 to 42 ms), and passes on both under 2 ms when the box is quiet. The runner's T5 was this
+   assert (16.53 ms), not a Chrome launch failure. The check is not owned and was not edited. Its owner may want the
+   runner to hold it for a quiet box or measure it differently; see "Retry s2".
 
 ## Self-check fix pass 1 (P2 state-machine, src/gig-setlist-pick.tsx:207)
 
@@ -301,9 +306,28 @@ s2 runs (Edge on Windows, the launcher's NODE_OPTIONS mute import, serial, run f
 | npm run build | 20261210-165724-52-s2-build.log | exit=0 |
 | check:import-setlist | 20261210-165732-81-s2-import-setlist.log | exit=0, 18 ok |
 | check:ux-plan-gig-route | 20261210-165833-112-s2-ux-plan-gig-route.log | exit=0 |
-| check:gig-plan | PENDING | PENDING |
-| check:setlist-builder | PENDING | PENDING |
-| check:mirror | PENDING | PENDING |
+| check:gig-plan | 20261210-165900-161-s2-gig-plan.log | exit=0 |
+| check:setlist-builder | 20261210-165924-211-s2-setlist-builder.log | exit=0 |
+| check:mirror (CPU 80%, 13 Edge from other sessions) | 20261210-170138-284-s2-mirror.log | exit=1, 42 ok, the same one FAIL as the runner (:299, 9.20 ms) |
+| check:mirror (quiet box, CPU 9%) | 20261210-171702-1889-s2-quiet1-mirror.log | exit=0, 43 ok, 0 FAIL; clock error 0.00, 0.15, -1.87 ms |
+
+The s2 mirror fail repeated the runner's, so base and head were run against each other in this folder
+(`.verify-logs/s2/interleave.sh`, gitignored: swaps in origin/mls-int-20261113's src/band-page.tsx and src/plan-gig.tsx,
+runs check:mirror, restores both from HEAD; `git status` was clean after each loop). Every FAIL is the same assert,
+:299 "each tab's band clock is within 8 ms of the leader's"; every run had all 42 other cases ok:
+
+| Run (order) | Base src (no Setlist step) | Head src |
+|---|---|---|
+| 1, loaded | exit=1, 29.64 ms (s2-ab-base1) | exit=1, 31.37 ms (s2-ab-head1) |
+| 2, loaded | exit=1, 22.71 ms (s2-ab-base2) | exit=1, 37.63 ms (s2-ab-head2) |
+| 3, loaded | exit=0, 43 ok; -0.10, 0.18, 1.28 ms (s2-ab-base3) | exit=1, 42.09 ms (s2-ab-head3) |
+| quiet, CPU 9-14% | exit=1, 16.81 ms (s2-ab-baseq2) | exit=0, 43 ok; -0.10, -0.17, 0.82 ms (s2-ab-headq2) |
+
+Base passed 1 of 4 and head 2 of 6 (s2-mirror, head1-3, quiet1, headq2). On a pass both read under 2 ms. So the
+assert is load-sensitive on this laptop with the cook's diff in or out, and check:mirror at head exits 0 when the box
+is quiet (quiet1, headq2). This is a measurement, not a re-time: check-mirror.ts is untouched (`git diff
+origin/mls-int-20261113...HEAD -- scripts/check-mirror.ts` is empty). QUESTIONS 4 asks its owner about the 8 ms bound
+under load.
 
 ## Runs
 

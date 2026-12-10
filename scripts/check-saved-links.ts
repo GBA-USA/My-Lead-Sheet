@@ -482,14 +482,15 @@ try {
     assert.ok(seen.w >= 44 && seen.h >= 44, `${label} has a 44 px hit box (${js(seen)})`);
     assert.equal(seen.name, label, `${label} has an accessible name`);
   };
-  const menuItems = () => app.texts("[role=menu] [role=menuitem]");
   const songMenus = async () => {
     const found: Record<string, string[]> = {};
     for (const label of ["More", "Song actions"]) {
       const opened = await site.evaluate<boolean>(`(() => { const b = document.querySelector('[aria-label=${js(label)}]'); b?.click(); return !!b; })()`);
       if (!opened) continue;
       await until(`!!document.querySelector("[role=menu]")`, `the ${label} menu`);
-      found[label] = await menuItems();
+      // The More menu always lists Edit and Delete; for a song you did not make they are disabled under a note.
+      found[label] = await site.evaluate<string[]>(`[...document.querySelectorAll("[role=menu] [role=menuitem]")].filter((b) => !b.disabled).map((b) => b.textContent.trim())`);
+      found[`${label} note`] = await site.evaluate<string[]>(`[...document.querySelectorAll("[role=menu] .menu-note")].map((p) => p.textContent.trim())`);
       await app.closeMenu();
     }
     return found;
@@ -561,7 +562,8 @@ try {
     await site.evaluate(`location.hash = "#/song/${lanternId}"`);
     await until(`!!document.querySelector('[aria-label="Song actions"], [aria-label="More"]')`, "Lantern Hill's page");
     const menus = await songMenus();
-    assert.deepEqual(Object.values(menus).flat().filter((item) => /^(Edit|Delete|Rename)/.test(item)), [], `a saved link has no Edit or Delete (${js(menus)})`);
+    assert.deepEqual(Object.values(menus).flat().filter((item) => /^(Edit|Delete|Rename)$/.test(item)), [], `a saved link has no enabled Edit or Delete (${js(menus)})`);
+    assert.ok(Object.values(menus).flat().includes("Only songs you made can be edited."), `the menu says why (${js(menus)})`);
   });
 
   await check("the send sheet and the code sheet say read-only link", async () => {
@@ -686,10 +688,13 @@ try {
   });
 
   // An own setlist, Gig, holding built-in song 1 and the Lantern Hill link, stored before Terry stops sharing.
-  await site.evaluate(`(() => {
+  // Gig takes the next free id: a hard-coded one can match the Porch Set's, and one of two rows with an id is dropped.
+  const gigId = await site.evaluate<number>(`(() => {
     const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
-    lib.setlists.push({ id: 901, name: "Gig", songIds: [1, ${lanternId}] });
+    const id = Math.max(900, ...lib.setlists.map((setlist) => setlist.id)) + 1;
+    lib.setlists.push({ id, name: "Gig", songIds: [1, ${lanternId}] });
     localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    return id;
   })()`);
   await site.evaluate(`location.hash = "#/setlists"`);
   await site.send("Page.reload");
@@ -730,8 +735,9 @@ try {
     await until(`location.hash === "#/songs" && document.querySelectorAll(".song-row").length > 0`, "My Songs");
     assert.ok(!(await site.evaluate<boolean>(`[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Lantern Hill"))`)), "Lantern Hill is gone from My Songs");
     const library = await stored();
-    assert.deepEqual(library.setlists.find((setlist) => setlist.id === 901)?.songIds, [1], "Gig holds song 1 only");
+    assert.deepEqual(library.setlists.find((setlist) => setlist.id === gigId)?.songIds, [1], "Gig holds song 1 only");
     assert.ok(library.songs.some((song) => song.id === 900) && library.songs.some((song) => song.title === "Porch Swing"), "the old copy and the live Porch Set links stay");
+    assert.ok(library.setlists.some((setlist) => setlist.name === "Porch Set" && setlist.copy?.link === true), "the Porch Set link is still stored before Terry stops it");
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "still with no reload");
   });
 

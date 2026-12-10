@@ -63,8 +63,8 @@ one test case, made the lint delta zero, and wrote this report.
   The branch delta is zero. ESLint on each changed file at base and at HEAD gives the same counts:
   `src/send-song.tsx` 3e/2w both, `worker/directory-inbox.ts` 2e/0w both, every other file 0/0. Those lines all
   come from 15e41c4c (Nov 16). The 9 files that differ from Prettier also differ at base. The two new files are lint- and Prettier-clean.
-- **Out of scope, follow-up:** a send that names a stopped copy id is not refused yet. Onward Public copies are not
-  recalled (brief REJECTED). The friend's self-room share rows and `song_copies` stay for lineage, and a Private chart still fails closed.
+- **Onward sends:** since fix pass 2, a send of a stopped copy is refused, by its id or by its chart (`410 share-stopped`).
+  Onward Public copies made before the stop are not recalled (brief REJECTED). The friend's self-room share rows and `song_copies` stay for lineage, and a Private chart still fails closed.
 - No EDGE-CASES.md row was briefed. If one is wanted, it would read: "Sender stops a song card while the friend's phone is
   offline. On reconnect `chat/open` with `after` returns the stopped marker under the same seq, so the card the phone held turns into No longer shared."
 - Hit-target lesson: the stopped card has no tappable control (the case asserts 0 buttons/links), so there is no 44 px target to measure.
@@ -152,6 +152,64 @@ Proofs:
 | M9 | `updateChain` does not follow `updateOf` (`chain.add(next)` becomes `void next`) | stopping any card of an update chain stops every card in it ("stopping the original stops card 2") |
 | M10 | `chatUnsendSong` sends only the named card to the sockets | stopping any card of an update chain… ("Mike's open thread is sent every card stopping the original stopped") |
 
+## Fix pass 2 (laptop verify VERDICT FAIL at de72b46: five P2)
+
+Three sessions (two context-budget handoffs). Logs are in
+`runs/My-Lead-Sheet_mlsb-ux-share-revoke-server-fix_20261209-202142/tool-logs`.
+
+| Commit | What |
+|---|---|
+| eba2646, 4ab8e01 | Tests first: 5 new or changed cases in `scripts/check-share-revoke-friend.ts`, plus 1440 px in the width case. No product change. |
+| f51a1c7 | The fix (worker/shares.ts, room-library.ts, directory-inbox.ts, room-chat.ts, room.ts; src/send-song-model.ts, send-song.tsx, setlist-code.tsx). |
+
+Red at 4ab8e01 (de72b46 plus tests only): `q: [red-head] exit=1`, 16 ok and 5 FAIL, log 20261209-202921-1045-red-head.log.
+Green at f51a1c7: `q: [green] exit=0`, 21 ok and 0 FAIL, log 20261209-203434-165-green.log.
+
+The five items:
+- **P2 stale-ui, setlist card after a stopped copy code: FIXED in f51a1c7.** Add on a stopped code now answers
+  `410 code-stopped`, which the phone shows as CODE_REFUSED ("This code was stopped..."), not `404 not-found`.
+  `unsend-setlist` also marks the owner's DM setlist cards stopped (`chatStopSetlist`, the same marker `unsendSong`
+  writes) and sends them to open phones, and `SetlistCard` reads "No longer shared" with no chart and no button for both
+  people. Proof: "only the code's owner stops a setlist code, and a stopped code gives nothing more" (red line 13:
+  `Mike's card no longer opens the charts, and says the code was stopped`) and the phone case "a stopped copy code's
+  setlist card reads No longer shared in the open thread" (red line 69: timed out). Both ok in green. That case's old
+  `[404,"not-found"]` became `[410,"code-stopped"]`. This is the contract change the finding asked for, not a loosening:
+  the case asserts more than before (the marker text on both cards, and the marker on reconnect).
+  The fan-out covers the owner's 100 newest DMs (`MAX_ROOMS`, `allSettled`). A card past that cap keeps its text, but Add
+  still gets 410 and the kind message.
+- **P2 state-machine, a stopped copy sent on: FIXED in f51a1c7.** `guardContent` is the one gate every send passes
+  (DM send-song, my-setlist copy code, band share and edit). It now asks `copyStates`, the same rule `/api/shares/live`
+  answers with, and refuses a gone copy with `410 share-stopped`, by its copy id or by its chart. Proof: "a stopped copy
+  cannot be sent on, by its copy id or by its chart" (red line 23: `Mike sends Ann the stopped Lantern Hill by its chart`).
+  It checks all four paths, and also that Ann holds no live copy and that a live copy still sends (control). A source
+  room that can't be asked (`unknown`) does not block a send, so a slow room never refuses an honest share.
+- **P2 data-shape, an update chain listed N times on mine: FIXED in f51a1c7.** `sentSongCards` gives one entry per
+  `updateChain`: the latest card's `shareId`, title, sentAt and sharedAs, plus `shareIds` (every card, oldest first).
+  Proof: "an update chain is one entry on mine, named by its latest card" (red line 33).
+- **P2 layout-width, no 1440 px: FIXED in 4ab8e01 (coverage).** The width case is now "the stopped card fits at 360,
+  390, 768, 1024, 1280 and 1440 px in light and dark". It passed at the red head too, since no product bug was behind it.
+  ok in green.
+- **P2 other, ask() and skipped untested: FIXED in f51a1c7.** `ask` and a new `mineReply` are exported pure functions,
+  and the check bundles worker/shares.ts and calls them. A rejected source room leaves its ids `unknown` (never `gone`),
+  and a rejected room or codes lookup is counted in `skipped`. Proof: "a source room that fails leaves its ids unknown,
+  and mine counts it skipped" (red line 62: `shares.ask is not a function`). No API path makes a Room RPC fail in a
+  real Worker, so this is tested at the unit.
+
+Other checks at f51a1c7: `q: [build] exit=0`, `q: [tsc-worker] exit=0`, `q: [setlist-code] exit=0`,
+`q: [send-song] exit=0`, `q: [share-revoke] exit=0` (guardContent changed).
+Lesson checks: `q: [metronome-icon] exit=0`, `q: [setlist-builder] exit=0`.
+Not weakened: no case was removed, skipped or re-timed. The one changed expectation is the 404→410 above.
+
+Not fixed (nits, not in the failing list):
+- P3: an update whose `updateOf` names a stopped card is accepted. This is the stop UI's job (cook 6), which must clear `rememberSent`.
+- P3: reconnect resends up to `MAX_THREAD_PAGE` stopped cards. Kept from fix pass 1.
+- P3: the `SHARE_ID` regex is copied from worker/directory-inbox.ts. Left as it is, since moving it is a refactor outside the five items.
+- P3: `mine` items per room are not capped, the same as the band library listing.
+- P3 PRE-EXISTING: CLAUDE.md calls a my-setlist minter obsolete, but worker/codes.ts mints it. This is for CoS (CLAUDE.md disagrees with the code).
+- P3 PRE-EXISTING: the stale VERIFY.md verdict.
+- `src/band-library.tsx` `LIBRARY_MESSAGES` has no `share-stopped` words, so a band share of a stopped copy shows the
+  generic message there. band-library.tsx is outside this PR's files. Follow-up: one line.
+
 ## Evidence (proofs: check:share-revoke-friend)
 
 | Objective | One proof | Result |
@@ -163,3 +221,8 @@ Proofs:
 | fix 1 P1: title as the phone reads it | "the stopped title reads either card shape the way the phone does" | FAIL at 64af843 (red-head); ok at d3539c6 (green); red under M8 |
 | fix 1 P2: whole update chain stops | "stopping any card of an update chain stops every card in it" | FAIL at 64af843 (red-head); ok at d3539c6 (green); red under M9 and M10 |
 | fix 1 P2: ChordPro card covered | "a ChordPro card from the current app is listed and stopped under its title" | ok at d3539c6 (green); red under M8 |
+| fix 2 P2: stopped copy code, setlist card | "only the code's owner stops a setlist code..." and "a stopped copy code's setlist card reads No longer shared in the open thread" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |
+| fix 2 P2: no send-on after a stop | "a stopped copy cannot be sent on, by its copy id or by its chart" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |
+| fix 2 P2: chain is one entry on mine | "an update chain is one entry on mine, named by its latest card" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |
+| fix 2 P2: 1440 px | "the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark" | ok at 4ab8e01 and f51a1c7 (coverage) |
+| fix 2 P2: failed source stays unknown | "a source room that fails leaves its ids unknown, and mine counts it skipped" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |

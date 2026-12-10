@@ -820,7 +820,7 @@ try {
   // ---------------------------------------------------------------------------------------------- S13
   await check("S13 a search finds a friend's setlist by who sent it, when its name does not hold that name", async () => {
     // Runs last, so nothing has to take the copy off again: a removal written straight to the phone races Bea's backup
-    // sync, which put it back (S9 once saw Owl Set|Dana Set|Encore Copy). "dana" cannot prove the sender field, since
+    // sync, which likely put it back (S9 once saw Owl Set|Dana Set|Encore Copy). "dana" cannot prove the sender field, since
     // the name Dana Copy Set holds it. The copy is written from a settled Setlists tab, as S8 writes Dana Set.
     await goSetlists();
     await waitShared(["Late Set", "Owl Set", "Dana Set"], "Bea's rows before the Robin copy");

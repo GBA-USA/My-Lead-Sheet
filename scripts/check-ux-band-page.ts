@@ -193,7 +193,8 @@ try {
     await app.until(`(${page(trio)}.querySelector(".next-gig")?.textContent ?? "").includes("No gig planned.")`, "No gig planned for the admin");
     assert.ok((await buttonsIn(`${page(trio)}.querySelector(".next-gig")`)).includes("Plan gig"), "the admin has Plan gig");
     await app.click("Plan gig", `${page(trio)}.querySelector(".next-gig")`);
-    await app.until(`${page(trio)}.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === "Setlists"`, "Plan gig leading to the band's setlists");
+    // import-setlist (Dec 10, 2026): Plan gig now opens the plan route on its Setlist step, not the Setlists tab.
+    await app.until(`location.hash.startsWith(${js(`#/band/${trio}/plan/`)}) && !!document.querySelector(".plan-gig .gig-setlist-pick")`, "Plan gig leading to the gig's Setlist step");
   });
 
   await check("Band songs stay here shows and Add songs opens the My Songs picker", async () => {

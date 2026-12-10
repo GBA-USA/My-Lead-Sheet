@@ -149,6 +149,12 @@ in `C:\Users\order\cooks\reports\share-revoke-phone\`.
    so no `leadSheetsLibraryV2` write from another tab (a new song, a rename, a prune) re-renders this tab. The other tab's own prune runs at its next open of My Songs or Setlists.
    A fix belongs to the storage owner for every V2 write, not to this cook.
 5. Visual nit: in the read-only sheet the "From Terry Bass" line sits a few px further in than the read-only note under it (`shots/read-only-setlist-360-dark.png`). The padding comes from a CSS class I did not own, so I left it.
+7. **(Fix round 2.) check:guest "a guest who opened the band chat by its own link ..."** failed on CI at 826e854 and in 2 of 4 laptop runs of this
+   branch, against 0 of 2 on the base here. I found no path from this branch to it (see "Fix round 2"). If CI Deep verify on the new head fails it
+   again, the next step is a page-side log of socket greet versus revoke time in a scratch copy of the check, not an edit to the check. Should the
+   check wait for the socket's hello before revoking? That is the check owner's call.
+8. **(Fix round 2.) check:metronome-start A3/A10/A11** time out on this laptop at 45cf140 and also with the cross-tab listener removed (control run).
+   G1, the CI failure, is ok in every run.
 6. The HANDOFF names the paperwork folder `reports/share-revoke-phone/`, and the runner jail allows `cooks\reports`, so this report is at `C:\Users\order\cooks\reports\share-revoke-phone\` (not in the repo).
 
 ## Cook lessons, proved
@@ -291,12 +297,44 @@ Per CLAUDE.md rule 5, guest and lyric-edit are called flakes only after the one 
 | `npx eslint` saved-links.ts, check-saved-links.ts, library-lists.tsx, setlist-builder.tsx, storage.ts | 4c55622 | 0 findings in the two new files; library-lists 1e, setlist-builder 7e/2w, storage 11e, the same as the base (Lint table) | 20261210-015730-1758-eslint-fix2.log |
 | `npx prettier --check src/saved-links.ts scripts/check-saved-links.ts` | 4c55622 | `q: [prettier-fix2] exit=0` | 20261210-015735-1789-prettier-fix2.log |
 
-Final proofs at the paperwork commit are in the next table (written after the runs).
+Final proofs at the paperwork commit 45cf140 (one serial chain, `q` exit lines quoted; logs `20261210-0159..`-`0219..-final-*-45cf140.log`):
+
+| Command | Result |
+|---|---|
+| `npm run build` | `q: [final-build-45cf140] exit=0` |
+| `npm run check:saved-links` run 1 | `q: [final-saved-links-a-45cf140] exit=0`, 26 ok, 0 FAIL |
+| `npm run check:saved-links` run 2 | `q: [final-saved-links-b-45cf140] exit=0`, 26 ok, 0 FAIL |
+| `npm run check:saved-links` run 3 | `q: [final-saved-links-c-45cf140] exit=0`, 26 ok, 0 FAIL |
+| `npm run check:send-song` | `q: [final-send-song-45cf140] exit=0`, 11 ok, 0 FAIL |
+| `npm run check:setlist-code` | `q: [final-setlist-code-45cf140] exit=0`, 11 ok, 0 FAIL |
+| `npm run check:setlist-builder` | `q: [final-setlist-builder-45cf140] exit=0`, 50 ok, 0 FAIL |
+| `npm run check:theme-river-chip` | `q: [final-theme-river-chip-45cf140] exit=0`, 137 ok, 0 FAIL (C4 reads 5) |
+| `npm run check:lyric-edit` | `q: [final-lyric-edit-45cf140] exit=0`, 26 ok, 0 FAIL |
+| `npm run check:metronome-start` | `q: [final-metronome-start-45cf140] exit=1`: G1 ok; A3, A10, A11 FAIL (timeouts waiting for a reload or a count-in) |
+| same, rerun | `q: [rerun-metronome-start-45cf140] exit=1`: G1, A10, A11 ok; A3 FAIL ("timed out waiting for the count-in sent") |
+| same, control: storage.ts set back to 4d44842 (no cross-tab listener), rest of the tree 45cf140 | `q: [control-metronome-start-storage-at-4d44842] exit=1`: A3 and A11 FAIL the same way (log 20261210-022628-152-...). The tree was restored with `git checkout -- src/storage.ts`. |
+| `npm run check:guest` | `q: [final-guest-45cf140] exit=1`, 32 ok, 2 FAIL: the CI case ("taken to Messages with the band's words") and "posts in Band chat after the pass ... was revoked" |
+| same, rerun | `q: [rerun-guest-45cf140] exit=1`, 33 ok, 1 FAIL: the CI case only (log 20261210-023124-1700-...) |
+| control: base c5ecf84 in a temp scratch worktree | `q: [control-guest-base-c5ecf84] exit=0`, 34 ok (log 20261210-023728-241-...) |
+| control: base again, then 45cf140 again, back to back | `q: [control-guest-base-c5ecf84-b] exit=0`, 34 ok; `q: [rerun-guest-45cf140-b] exit=0`, 34 ok, the CI case ok (logs 20261210-024213-410-..., 20261210-024601-450-...) |
+
+**check:guest "taken to Messages with the band's words".** Tally on this branch: ok at 8d82eca and at 45cf140 (run b); FAIL on CI at 826e854 and twice at
+45cf140 (both late in long serial chains). Base: ok 2 of 2 here, green on CI. The case navigates straight to `#/messages`, where no saved-links code runs
+(no list mounted), and this branch changes no Worker, chat or socket code. When it fails the phone shows the generic "This pass has ended.", which
+`src/chat.tsx:199-203` gives when the chat socket was not yet greeted at revoke time: a refused reconnect falls back to `read()` and the generic `guest`
+reason. The check revokes as soon as Mike's post shows, and that post comes over HTTP (`fetchNew`), not the socket, so revoke can beat the socket's
+hello. That is my reading, not proven; see QUESTIONS 7. The check file is unowned and unedited.
+
+**metronome-start and guest on this laptop.** G1, the guard CI failed on, is ok in every run. A3, A10 and A11 time out waiting for a page reload or a
+websocket count-in after a 900 ms hold, in gig code this branch does not touch. The control run proves the cross-tab listener (the only product change
+after the green 4d44842 run) is not the cause: without it, A3 and A11 fail the same way. Each `openSite` phone is its own Edge with its own profile and
+port, so a `storage` event cannot reach it anyway. The laptop ran these under load (two Edge phones plus a Worker); at 4d44842 the same check was green
+(`q: [metronome-start-4d44842] exit=0`, 24 ok). CI Deep verify on Linux is the gate for both; neither check file was edited.
 
 **Rule flips this round:** none. No existing check file was edited; check-saved-links.ts (mine) gained three cases and two type lines, and no
 case written before was changed.
 
-## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 green runs at 654ca5b/a2d7281)
+## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 at 654ca5b/a2d7281; fix round 2: 3 at 45cf140)
 
 | Objective | One proof | Result |
 |---|---|---|
@@ -309,6 +347,7 @@ case written before was changed.
 | fix1: update keeps a copy | "taking an update keeps an older copy editable" | ok ×3 (red at 474a621) |
 | fix1: sender line | "the sender's line says a link went" | ok ×3 (red at 474a621) |
 | fix1: P1 checks green | check:search, check:share-revoke-friend, check:ux-band-page, check:chordpro-phone, check:band-library | exit=0 each, 0 FAIL (red at 10b325d) |
-| fix2: slow reply keeps the open song | "a slow live reply after leaving My Songs removes nothing" + unit "a reply after leaving My Songs and Setlists removes nothing" | FIX2_GREEN (red at 47b003b) |
-| fix2: another tab's write shows | "a library write in another tab shows here with no reload" | FIX2_GREEN (red at 4d44842) |
-| fix2: CI guards | check:metronome-start G1, check:theme-river-chip C4 | FIX2_GUARDS (red on CI at 826e854) |
+| fix2: slow reply keeps the open song | "a slow live reply after leaving My Songs removes nothing" + unit "a reply after leaving My Songs and Setlists removes nothing" | ok ×3 at 45cf140, plus ok at 4d44842 (red at 47b003b) |
+| fix2: another tab's write shows | "a library write in another tab shows here with no reload" | ok ×3 at 45cf140 (red at 4d44842) |
+| fix2: CI guards | check:metronome-start G1, check:theme-river-chip C4 | G1 ok in all 4 laptop runs; C4 "5" ok, check:theme-river-chip exit=0 at 4d44842 and 45cf140 (red on CI at 826e854) |
+| link, not copy / revoke removes / safe prune / read-only setlist (fix2 head) | the four brief proofs above | ok ×3 at 45cf140 (final-saved-links-a/-b/-c) |

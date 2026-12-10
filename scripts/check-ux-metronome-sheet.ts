@@ -737,7 +737,7 @@ try {
 
   // metronome-toggle (Dec 10): the case above is left as it was on the base; this one proves the same isolation under
   // the three-mode pill, whose taps save Sound and Dot on the phone that taps.
-  await check("in Band mode with the three-mode pill, a member's Sound off and pill taps stay on the member's member, and the leader's pill taps on the leader's: each phone's own Sound off survives until its own pill tap, and no request carries Sound or Dot", async () => {
+  await check("in Band mode with the three-mode pill, a member's Sound off and pill taps stay on the member's phone, and the leader's pill taps on the leader's: each phone's own Sound off survives until its own pill tap, and no request carries Sound or Dot", async () => {
     // Fresh phones for both: a phone that signed up once already holds Chrome's one internal authenticator.
     const leaderSite = await openSite(root, "check-ux-metronome-sheet-leader-pill", undefined, flags);
     sites.push(leaderSite);

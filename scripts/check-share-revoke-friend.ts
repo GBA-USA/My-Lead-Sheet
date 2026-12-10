@@ -60,6 +60,24 @@ const chatBundle = await build({
 const chat = (await import(`data:text/javascript;base64,${Buffer.from(chatBundle.outputFiles[0].text).toString("base64")}`)) as {
   cardTitle(text: string): string;
 };
+type ShareState = "live" | "gone" | "unknown";
+const sharesBundle = await build({
+  entryPoints: [join(root, "worker/shares.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "neutral",
+  logLevel: "silent",
+  external: ["cloudflare:*", "node:*"],
+});
+const shares = (await import(`data:text/javascript;base64,${Buffer.from(sharesBundle.outputFiles[0].text).toString("base64")}`)) as {
+  ask(states: Map<string, ShareState>, ids: string[], sharing: () => Promise<string[]>): Promise<void>;
+  mineReply(
+    roomCount: number,
+    answers: PromiseSettledResult<{ band: unknown[]; friends: unknown[] }>[],
+    codes: PromiseSettledResult<unknown[]>,
+  ): { band: unknown[]; friends: unknown[]; codes: unknown[]; skipped: number };
+};
 
 const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 const content = (song: SongContent & { id: number }): SongContent => {
@@ -337,13 +355,29 @@ try {
 
   await check("only the code's owner stops a setlist code, and a stopped code gives nothing more", async () => {
     assert.deepEqual(refusal(await unsendSetlist(mike, sentId)), [403, "not-yours"], "Mike can't stop it");
+    const held = await thread(mike, terryMike);
+    const last = Math.max(...held.map((m) => m.seq));
     assert.equal(ok(await unsendSetlist(terry, sentId), "Terry stops the Porch Set code").ok, true, "the owner's stop answers ok");
     assert.equal(ok(await unsendSetlist(terry, sentId), "Terry stops it again").ok, true, "and a second stop answers ok");
     assert.deepEqual(
       refusal(await mike.call("/api/chat/setlist-copy", { copyId: setlistCopyId })),
-      [404, "not-found"],
-      "Mike's card no longer opens the charts",
+      [410, "code-stopped"],
+      "Mike's card no longer opens the charts, and says the code was stopped",
     );
+    const marker = { stopped: true, shareId: setlistCopyId, title: "Porch Set" };
+    for (const [who, name] of [
+      [mike, "Mike"],
+      [terry, "Terry"],
+    ] as const) {
+      const card = (await thread(who, terryMike)).find((m) => m.kind === "setlist" && m.ref === setlistCopyId);
+      assert.deepEqual(card && JSON.parse(card.text), marker, `${name}'s setlist card reads stopped, with the name only`);
+      assert.ok(!card!.text.includes("Porch Swing"), `${name}'s stopped card lists no songs`);
+    }
+    const gap = ok(await mike.call("/api/chat/open", { roomId: terryMike, after: last }), "Mike's phone reconnects past its last message")
+      .messages as ChatMessage[];
+    const pushed = gap.find((m) => m.ref === setlistCopyId);
+    assert.deepEqual(pushed && JSON.parse(pushed.text), marker, "a phone that was away gets the stopped setlist card on reconnect");
+    assert.equal(pushed!.seq, setlistCard!.seq, "under the card's own seq, so it replaces the card the phone held");
     assert.equal((await ann.call("/api/chat/setlist-code", { code })).status, 410, "a new scan of the code is refused");
     const answer = ok(await live(mike, [setlistCopyId, songCopyId, sentB.shareId]), "Mike asks again");
     assert.deepEqual(
@@ -352,6 +386,82 @@ try {
       "the Porch Set copies are gone, Harbor Light is live",
     );
     assert.deepEqual(ok(await mine(terry), "Terry's list").codes, [], "and the code is off Terry's list");
+  });
+
+  await check("a stopped copy cannot be sent on, by its copy id or by its chart", async () => {
+    await friends(mike, ann);
+    const refused = (reply: Reply, what: string) => assert.deepEqual(refusal(reply), [410, "share-stopped"], what);
+    const toAnn = await sendSong(mike, ann, lantern, "public", null);
+    refused(toAnn.reply, "Mike sends Ann the stopped Lantern Hill by its chart");
+    const named = { userId: ann.userId, msgId: newId(), shareId: newId(), song: lantern, versions: [], data: null, choice: "public", copyId: sentA.shareId };
+    refused(await mike.call("/api/chat/send-song", named), "Mike sends Ann the stopped Lantern Hill by its copy id");
+    refused(
+      await mike.call("/api/codes", {
+        kind: "my-setlist",
+        choice: "public",
+        name: "Mike Set",
+        songs: [{ song: lantern, copyId: sentA.shareId }],
+        setlistCopyId: null,
+      }),
+      "Mike puts the stopped Lantern Hill in a copy code",
+    );
+    refused(
+      await mike.call("/api/bands/library/share-song", { bandId, song: lantern, choice: "public", localId: null, copyId: sentA.shareId }),
+      "Mike shares the stopped Lantern Hill into the band",
+    );
+    assert.deepEqual(ok(await live(ann, [toAnn.shareId, named.shareId]), "Ann asks about the ids").live, [], "Ann holds no copy of it");
+    const ahead = { ...named, msgId: newId(), shareId: newId(), song: chart("Harbor Light", "Down by the harbor light"), copyId: sentB.shareId };
+    ok(await mike.call("/api/chat/send-song", ahead), "Mike sends Ann Harbor Light, still shared, by its copy id");
+    assert.deepEqual(ok(await live(ann, [ahead.shareId]), "Ann asks about Harbor Light").live, [ahead.shareId], "and Ann's copy is live");
+  });
+
+  await check("an update chain is one entry on mine, named by its latest card", async () => {
+    const ids: string[] = [];
+    for (const [i, lyric] of ["The line goes in", "The line goes out", "The line holds"].entries()) {
+      const sent = await sendSong(terry, mike, chart("Tide Line", lyric), "public", ids[i - 1] ?? null);
+      ok(sent.reply, `Terry sends Mike Tide Line, card ${i + 1}`);
+      ids.push(sent.shareId);
+    }
+    const listed = (ok(await mine(terry), "Terry's list").friends as { shareId: string; shareIds?: string[]; title: string; userId: string }[]).filter(
+      (item) => ids.includes(item.shareId),
+    );
+    assert.deepEqual(
+      listed.map((item) => [item.userId, item.shareId, item.shareIds, item.title]),
+      [[mike.userId, ids[2], ids, "Tide Line"]],
+      "one entry for the chain, its latest card's id, and every card's id oldest first",
+    );
+  });
+
+  await check("a source room that fails leaves its ids unknown, and mine counts it skipped", async () => {
+    const states = new Map<string, ShareState>([
+      ["a", "unknown"],
+      ["b", "unknown"],
+    ]);
+    await shares.ask(states, ["a", "b"], async () => {
+      throw new Error("room down");
+    });
+    assert.deepEqual([...states], [
+      ["a", "unknown"],
+      ["b", "unknown"],
+    ], "a failing room leaves every id it was asked about unknown, never gone");
+    await shares.ask(states, ["a", "b"], async () => ["a"]);
+    assert.deepEqual([...states], [
+      ["a", "live"],
+      ["b", "gone"],
+    ], "a room that answers sorts its ids into live and gone");
+    const reply = shares.mineReply(
+      3,
+      [
+        { status: "fulfilled", value: { band: ["band item"], friends: ["friend item"] } },
+        { status: "rejected", reason: new Error("room down") },
+      ],
+      { status: "rejected", reason: new Error("self room down") },
+    );
+    assert.deepEqual(
+      reply,
+      { band: ["band item"], friends: ["friend item"], codes: [], skipped: 3 },
+      "a failed room, a room past the cap and a failed code list are each counted skipped; the rest still list",
+    );
   });
 
   await check("an old build with no X-Song-Shape header still reads the thread", async () => {

@@ -211,7 +211,8 @@ CHROME = Edge (laptop). The check is the one at HEAD in every run.
 - Green on b05df09: `q: [sf-green2] exit=0` (20261210-084346-230-sf-green2.log), "all share-follow checks passed",
   every new case `ok`. (Green run 1 on 6ee0b1e, sf-green1, failed only the offline case, and the failure was in the
   check's selector: Friday Set's band row reads "Porch BandShared". A probe run (sf-dbg) showed /api/bands 200 and the
-  follows running. b05df09 fixes the selector only, with no product change.)
+  follows running. b05df09 fixes the selector only, with no product change.) Rerun on d499ca2 (after the B16 re-pin),
+  same label at the stop hook's request: `q: [sf-green1] exit=0` (20261210-085755-465-sf-green1.log), all passed.
 - Red at 3740d9f (`git archive 3740d9f` under %TEMP%, check from HEAD copied in): `q: [sf-red] exit=1`
   (20261210-084445-232-sf-red.log), "4 failed", exactly the 4 fixed findings:
   `FAIL a refused write is sent once a run, not once a round: ... (3 times)`,

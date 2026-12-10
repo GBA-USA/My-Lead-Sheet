@@ -75,7 +75,7 @@ const cardBody = (text: string): Record<string, unknown> | null => {
 export const isStopped = (text: string) => cardBody(text)?.stopped === true;
 
 /** The title a song card shows, from either song shape it may hold (`{ chordpro }` or the old object). */
-function cardTitle(text: string): string {
+export function cardTitle(text: string): string {
   const song = cardBody(text)?.song as { title?: unknown; chordpro?: unknown } | undefined;
   if (typeof song?.title === "string") return song.title;
   return typeof song?.chordpro === "string" ? chordProToSong(song.chordpro).title : "";

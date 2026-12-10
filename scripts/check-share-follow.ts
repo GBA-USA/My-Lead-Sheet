@@ -1,0 +1,814 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build, type Plugin } from "esbuild";
+import type { SongContent } from "../src/band-library-model.ts";
+import { startApi } from "./api-session.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { openSite } from "./chrome.ts";
+
+/**
+ * check:share-follow. The owner shares a setlist with a band from the builder; the band's copy follows the owner's
+ * later edits in Mine, and a deleted setlist or song leaves the band. Part 1 runs `src/share-sync.ts` in Node against
+ * the Worker's own band library code (`worker/room-library.ts`) on node:sqlite: 500+ seeded libraries, lost replies,
+ * offline, a stale base, an account switch, old saved shapes. Part 2 runs the app in Edge or Chrome (`CHROME`) against
+ * a local Worker: Sam signs up in the page, Terry is the bandmate by API. Paths come from fileURLToPath and join.
+ */
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const shots = process.env.SHOTS;
+if (shots) mkdirSync(shots, { recursive: true });
+const js = (value: unknown) => JSON.stringify(value);
+
+let failed = 0;
+async function check(name: string, run: () => Promise<void> | void) {
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+// ---------------------------------------------------------------- Part 1: Node
+
+class MemoryStorage {
+  private items = new Map<string, string>();
+  get length() {
+    return this.items.size;
+  }
+  key(index: number) {
+    return [...this.items.keys()][index] ?? null;
+  }
+  getItem(key: string) {
+    return this.items.get(key) ?? null;
+  }
+  setItem(key: string, value: string) {
+    this.items.set(key, String(value));
+  }
+  removeItem(key: string) {
+    this.items.delete(key);
+  }
+  clear() {
+    this.items.clear();
+  }
+}
+Object.assign(globalThis, { localStorage: new MemoryStorage() });
+
+const stubWorkers: Plugin = {
+  name: "stub-cloudflare-workers",
+  setup(on) {
+    on.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: "cloudflare:workers", namespace: "stub" }));
+    on.onLoad({ filter: /.*/, namespace: "stub" }, () => ({ contents: "export class DurableObject {}; export const env = {};", loader: "js" }));
+  },
+};
+
+async function bundle<T>(contents: string, platform: "browser" | "node"): Promise<T> {
+  const bundled = await build({
+    stdin: { contents, resolveDir: root, loader: "ts" },
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform,
+    jsx: "automatic",
+    loader: { ".css": "empty" },
+    plugins: [stubWorkers],
+    logLevel: "silent",
+  });
+  const file = join(mkdtempSync(join(tmpdir(), "check-share-follow-")), "bundle.mjs");
+  writeFileSync(file, bundled.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+}
+
+type Choice = "private" | "public";
+type Song = SongContent & { id: number; ref: string; copy?: { id: string; canSendOn: boolean } };
+type Setlist = { id: number; name: string; songRefs: string[]; copy?: { id: string; canSendOn: boolean } };
+type Library = { songs: Song[]; setlists: Setlist[] };
+type WireSong = { songId: string; song: { chordpro: string } | SongContent; sharedBy: string; localId: number | null; rev: number; sharedAs: Choice; canSendOn: boolean };
+type WireSetlist = { setlistId: string; name: string; songIds: string[]; tags: string[]; sharedBy: string; localId: number | null; rev: number; sharedAs: Choice };
+type WireLibrary = { songs: WireSong[]; setlists: WireSetlist[]; aliases?: Record<string, string> };
+type Step = { kind: string; [key: string]: unknown };
+type Plan = { steps: Step[]; blocked: Record<number, string> };
+type Foreign = { songs: number[]; setlists: number[] };
+type Want = { setlistId: number; bandId: string; choice: Choice };
+type Result = { outcome: string; sent: number; shared: Record<number, { bandId: string; name: string }[]>; blocked: Record<number, { bandId: string; reason: string }[]>; refusal?: string };
+type Deps = { api: (path: string, body?: object) => Promise<any>; account: () => string | null; own: () => { own: Library; foreign: Foreign }; wait?: (ms: number) => Promise<void>; newId?: () => string };
+type Phone = {
+  planShare(input: { me: string; bandId: string; own: Library; foreign?: Foreign; library: WireLibrary; want?: Want }): Plan;
+  follow(deps: Deps, owner: string, want?: Want): Promise<Result>;
+  requestFollow(owner: string, want: Want | undefined, deps: Deps): Promise<Result>;
+  shareBlock(setlist: Setlist, songs: Song[], bandId: string): string | null;
+  ApiError: new (reason: string, status?: number) => Error;
+  songToChordPro(song: SongContent): string;
+  chordProToSong(text: string): SongContent;
+};
+
+let phone: Phone | null = null;
+let phoneProblem = "";
+try {
+  phone = await bundle<Phone>(
+    `export * from "./src/share-sync.ts"; export { ApiError } from "./src/sign-in-methods.ts"; export { songToChordPro, chordProToSong } from "./src/chordpro.ts";`,
+    "browser",
+  );
+} catch (error) {
+  phoneProblem = `src/share-sync.ts does not load: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`;
+}
+const need = (): Phone => {
+  assert.ok(phone, phoneProblem || "src/share-sync.ts");
+  return phone;
+};
+
+const w = await bundle<any>(
+  `export { createLibraryTables, bandLibrary, songIn, printOf, storedChordPro } from "./worker/room-library.ts";
+   export { createMemberTables, bandRoom } from "./worker/room-members.ts";
+   export { createGigTables } from "./worker/room-gig.ts";
+   export { chartStamp } from "./src/chart-key.ts";`,
+  "node",
+);
+const { DatabaseSync } = await import("node:sqlite");
+
+const OWNER = "u-own";
+const MATE = "u-mate";
+const BAND = "band_PorchBand000000000000";
+const SIDE = "band_SideBand0000000000000";
+
+/** One band room on node:sqlite, run by the Worker's own member and library code. */
+function bandRoomOf(bandId: string, name: string) {
+  const db = new DatabaseSync(":memory:");
+  const sql = {
+    exec(query: string, ...bindings: unknown[]) {
+      const statement = db.prepare(query);
+      const reads = /^\s*(SELECT|PRAGMA|WITH)\b/i.test(query) || /\bRETURNING\b/i.test(query);
+      const rows = reads ? (statement.all(...(bindings as never[])) as Record<string, unknown>[]) : [];
+      if (!reads) statement.run(...(bindings as never[]));
+      return { toArray: () => rows, one: () => rows[0], [Symbol.iterator]: () => rows[Symbol.iterator]() };
+    },
+  };
+  const band = { sql, bandId };
+  w.createMemberTables(sql);
+  w.createLibraryTables(sql);
+  w.createGigTables(sql);
+  w.bandRoom.create(band, { userId: MATE, name: "Terry" }, name, 1);
+  w.bandRoom.join(band, { userId: OWNER, name: "Sam" }, { inviterId: MATE, madeAt: 2 }, 3);
+  return { band, name, sql };
+}
+
+type Fault = "offline" | "lost" | null;
+
+/** The Worker's library routes for one user, with a hook that drops a call before it runs (offline) or after (a lost reply). */
+class Server {
+  rooms = new Map<string, ReturnType<typeof bandRoomOf>>();
+  now = 1_700_000_000_000;
+  calls: string[] = [];
+  constructor(...bands: [string, string][]) {
+    for (const [bandId, name] of bands) this.rooms.set(bandId, bandRoomOf(bandId, name));
+  }
+  api(userId: string, fault: (path: string, at: number) => Fault = () => null): Deps["api"] {
+    return async (path, body = {}) => {
+      const at = this.calls.push(path) - 1;
+      const dropped = fault(path, at);
+      if (dropped === "offline") throw new (need().ApiError)("offline", 0);
+      const reply = await this.route(userId, path, body as Record<string, any>);
+      if (dropped === "lost") throw new (need().ApiError)("offline", 0);
+      return JSON.parse(js(reply));
+    };
+  }
+  async route(userId: string, path: string, body: Record<string, any>): Promise<unknown> {
+    if (path === "/api/bands") return { bands: [...this.rooms.values()].map((room) => w.bandRoom.summary(room.band, userId)).filter(Boolean) };
+    const room = this.rooms.get(body.bandId);
+    if (!room) throw new (need().ApiError)("not-a-member", 403);
+    const band = room.band;
+    const now = (this.now += 1000);
+    const shaped = (item: any) => ({ ...item, song: w.storedChordPro(item.song) });
+    try {
+      switch (path) {
+        case "/api/bands/library": {
+          const lib = w.bandLibrary.view(band, userId);
+          return { ...lib, songs: lib.songs.map(shaped) };
+        }
+        case "/api/bands/library/share-song": {
+          const song = w.songIn(body.song);
+          const print = await w.printOf(song);
+          const share = { song, print, localId: Number.isSafeInteger(body.localId) ? body.localId : null, choice: body.choice, sentId: body.shareId ?? null };
+          return shaped(w.bandLibrary.shareSong(band, userId, share, null, now, w.chartStamp(song) !== "[]"));
+        }
+        case "/api/bands/library/share-setlist":
+          return w.bandLibrary.shareSetlist(band, userId, { name: String(body.name).trim(), songIds: body.songIds, tags: body.tags, localId: body.localId ?? null, choice: body.choice }, now);
+        case "/api/bands/library/edit-song": {
+          const song = w.songIn(body.song);
+          const saved = w.bandLibrary.editSong(band, userId, body.songId, body.base, { song, print: await w.printOf(song) }, now);
+          if (saved.changed) throw new (need().ApiError)("changed", 409);
+          return shaped(saved.item);
+        }
+        case "/api/bands/library/edit-setlist": {
+          const saved = w.bandLibrary.editSetlist(band, userId, body.setlistId, body.base, { name: String(body.name).trim(), songIds: body.songIds, tags: body.tags }, now);
+          if (saved.changed) throw new (need().ApiError)("changed", 409);
+          return saved.item;
+        }
+        case "/api/bands/library/unshare-song":
+          w.bandLibrary.unshareSong(band, userId, body.songId, now);
+          return { ok: true };
+        case "/api/bands/library/unshare-setlist":
+          w.bandLibrary.unshareSetlist(band, userId, body.setlistId, now);
+          return { ok: true };
+      }
+    } catch (error) {
+      if (error instanceof Error && error.constructor.name !== "ApiError" && error.message !== "changed") throw new (need().ApiError)(error.message, 400);
+      throw error;
+    }
+    throw new (need().ApiError)("not_found", 404);
+  }
+  view(userId: string, bandId = BAND): WireLibrary {
+    const lib = w.bandLibrary.view(this.rooms.get(bandId)!.band, userId);
+    return JSON.parse(js({ ...lib, songs: lib.songs.map((item: any) => ({ ...item, song: w.storedChordPro(item.song) })) }));
+  }
+  /** Every stored band song row the owner made, hidden duplicates too. */
+  storedSongs(bandId = BAND) {
+    return this.rooms.get(bandId)!.sql.exec(`SELECT song_id, local_id FROM band_songs WHERE shared_by = ?`, OWNER).toArray() as { song_id: string; local_id: number | null }[];
+  }
+  storedSetlists(bandId = BAND) {
+    return this.rooms.get(bandId)!.sql.exec(`SELECT setlist_id, local_id FROM band_setlists WHERE shared_by = ?`, OWNER).toArray() as { setlist_id: string; local_id: number | null }[];
+  }
+}
+
+const BASE: Omit<SongContent, "title" | "body"> = {
+  artist: "Sam",
+  keyLabel: "G",
+  keyRoot: "G",
+  keyMode: "major",
+  keyNote: "",
+  tempo: 100,
+  tempoNote: "",
+  timeSignature: "4/4",
+  officialRuntimeSec: null,
+  feel: "",
+  sourceNote: "",
+  atAGlance: "",
+  howToPlay: "",
+  practiceTip: "",
+} as Omit<SongContent, "title" | "body">;
+const BODIES: SongContent["body"][] = [
+  [],
+  [{ heading: "Verse 1", lines: [{ chords: "G       C", lyrics: "Down by the river" }] }],
+  [{ heading: "Verse 1", lines: [{ chords: "Am      F", lyrics: "Down by the river" }] }],
+  [{ heading: "Chorus", lines: [{ chords: "D       G", lyrics: "Light on the water" }] }],
+];
+const TITLES = ["Ash Road", "Birch Lane", "Cedar Hill", "Dune Walk", "Elm Street", "Fern Gully"];
+
+const songOf = (id: number, title: string, body: number, copy?: Song["copy"]): Song => {
+  const p = need();
+  const parsed = p.chordProToSong(p.songToChordPro({ ...BASE, title, body: BODIES[body] } as SongContent));
+  return { ...parsed, id, ref: `local/${id}`, ...(copy ? { copy } : {}) } as Song;
+};
+const titlesOf = (lib: WireLibrary, setlist: WireSetlist | undefined) => {
+  const p = need();
+  const byId = new Map(lib.songs.map((row) => [row.songId, row]));
+  return (setlist?.songIds ?? []).map((id) => {
+    const row = byId.get(id);
+    return row ? ("chordpro" in row.song ? p.chordProToSong(row.song.chordpro).title : row.song.title) : "?";
+  });
+};
+const ownTitles = (own: Library, setlist: Setlist) =>
+  setlist.songRefs.flatMap((ref) => own.songs.find((song) => song.ref === ref)?.title ?? []);
+const clone = <T>(value: T): T => structuredClone(value);
+const depsFor = (server: Server, own: () => Library, fault?: (path: string, at: number) => Fault, foreign: Foreign = { songs: [], setlists: [] }, account = () => OWNER as string | null): Deps => {
+  let n = 0;
+  return { api: server.api(OWNER, fault), account, own: () => ({ own: clone(own()), foreign }), wait: async () => {}, newId: () => `sent-${(n += 1)}-${Math.random().toString(36).slice(2)}` };
+};
+const setlistRow = (lib: WireLibrary, localId: number) => lib.setlists.find((row) => row.sharedBy === OWNER && row.localId === localId);
+
+/** A small library: four songs, a setlist of three. */
+function starter(): Library {
+  const songs = [songOf(1, "Ash Road", 1), songOf(2, "Birch Lane", 2), songOf(3, "Cedar Hill", 3), songOf(4, "Dune Walk", 1)];
+  return { songs, setlists: [{ id: 1, name: "Friday Set", songRefs: ["local/1", "local/2", "local/3"] }] };
+}
+
+await check("a shared setlist reaches the band, and the same input twice sends nothing", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  const first = await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  assert.equal(first.outcome, "done", js(first));
+  assert.deepEqual(first.shared[1]?.map((item) => item.name), ["Porch Band"], "the result names the band");
+  const mate = server.view(MATE);
+  assert.deepEqual(titlesOf(mate, mate.setlists[0]), ["Ash Road", "Birch Lane", "Cedar Hill"], "the bandmate sees the setlist in order");
+  const again = await p.follow(depsFor(server, () => own), OWNER);
+  assert.equal(again.sent, 0, `a second run sends nothing (${js(again)})`);
+  assert.equal(p.planShare({ me: OWNER, bandId: BAND, own, library: server.view(OWNER) }).steps.length, 0, "and plans nothing");
+});
+
+await check("the bandmate sees a reorder, an added song, an edited chart and a rename (planner)", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice: "private" });
+  own.setlists[0] = { ...own.setlists[0], name: "Friday Late", songRefs: ["local/3", "local/1", "local/2", "local/4"] };
+  own.songs[0] = songOf(1, "Ash Road", 3);
+  const result = await p.follow(depsFor(server, () => own), OWNER);
+  assert.equal(result.outcome, "done", js(result));
+  const mate = server.view(MATE);
+  assert.equal(mate.setlists[0].name, "Friday Late");
+  assert.equal(mate.setlists[0].sharedAs, "private", "the choice made once stays");
+  assert.deepEqual(titlesOf(mate, mate.setlists[0]), ["Cedar Hill", "Ash Road", "Birch Lane", "Dune Walk"]);
+  const ash = mate.songs.find((row) => "chordpro" in row.song && row.song.chordpro.includes("Ash Road"))!;
+  assert.match((ash.song as { chordpro: string }).chordpro, /Light on the water/, "the edited chart reached the band");
+});
+
+await check("a deleted setlist and a deleted song leave the band (planner)", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  own.setlists.push({ id: 2, name: "Sunday Set", songRefs: ["local/4", "local/2"] });
+  await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  await p.follow(depsFor(server, () => own), OWNER, { setlistId: 2, bandId: BAND, choice: "public" });
+  own.songs = own.songs.filter((song) => song.id !== 2);
+  for (const setlist of own.setlists) setlist.songRefs = setlist.songRefs.filter((ref) => ref !== "local/2");
+  own.setlists = own.setlists.filter((setlist) => setlist.id !== 1);
+  const result = await p.follow(depsFor(server, () => own), OWNER);
+  assert.equal(result.outcome, "done", js(result));
+  const mate = server.view(MATE);
+  assert.deepEqual(mate.setlists.map((row) => row.name), ["Sunday Set"], "the deleted setlist is gone");
+  assert.deepEqual(titlesOf(mate, mate.setlists[0]), ["Dune Walk"]);
+  assert.ok(!mate.songs.some((row) => "chordpro" in row.song && row.song.chordpro.includes("Birch Lane")), "the deleted song is gone");
+  assert.ok(!mate.songs.some((row) => "chordpro" in row.song && row.song.chordpro.includes("Ash Road")), "a song only the deleted setlist used is gone");
+});
+
+await check("a lost reply and retry make one row", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  let lostSong = false;
+  let lostSetlist = false;
+  const fault = (path: string): Fault => {
+    if (path.endsWith("/share-song") && !lostSong) return (lostSong = true), "lost";
+    if (path.endsWith("/share-setlist") && !lostSetlist) return (lostSetlist = true), "lost";
+    return null;
+  };
+  const result = await p.follow(depsFor(server, () => own, fault), OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  assert.ok(lostSong && lostSetlist, "both replies were lost");
+  assert.equal(result.outcome, "done", js(result));
+  assert.equal(server.storedSetlists().length, 1, `one band setlist (${js(server.storedSetlists())})`);
+  assert.deepEqual(server.storedSongs().map((row) => row.local_id).sort(), [1, 2, 3], "one band song per own song");
+  assert.equal(p.planShare({ me: OWNER, bandId: BAND, own, library: server.view(OWNER) }).steps.length, 0);
+});
+
+await check("an offline edit follows after reconnect, no duplicate band song (EC-04)", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  own.setlists[0].songRefs = ["local/2", "local/4", "local/1", "local/3"];
+  const before = server.view(MATE);
+  const offline = await p.follow(depsFor(server, () => own, () => "offline"), OWNER);
+  assert.equal(offline.outcome, "offline", js(offline));
+  assert.equal(offline.sent, 0);
+  assert.deepEqual(server.view(MATE), before, "nothing changed while offline");
+  const back = await p.follow(depsFor(server, () => own), OWNER);
+  assert.equal(back.outcome, "done", js(back));
+  const mate = server.view(MATE);
+  assert.deepEqual(titlesOf(mate, mate.setlists[0]), ["Birch Lane", "Dune Walk", "Ash Road", "Cedar Hill"]);
+  assert.deepEqual(server.storedSongs().map((row) => row.local_id).sort(), [1, 2, 3, 4], "no duplicate band song");
+});
+
+await check("a stale base hears changed and the next round converges", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  own.setlists[0].songRefs = ["local/3", "local/2", "local/1"];
+  let bumped = false;
+  const fault = (path: string): Fault => {
+    if (path.endsWith("/edit-setlist") && !bumped) {
+      bumped = true;
+      // Another phone of the owner's edits the band row first.
+      const row = setlistRow(server.view(OWNER), 1)!;
+      w.bandLibrary.editSetlist(server.rooms.get(BAND)!.band, OWNER, row.setlistId, row.rev, { name: "Other Phone", songIds: row.songIds, tags: [] }, (server.now += 1000));
+    }
+    return null;
+  };
+  const result = await p.follow(depsFor(server, () => own, fault), OWNER);
+  assert.ok(bumped, "the base went stale");
+  assert.equal(result.outcome, "done", js(result));
+  const mate = server.view(MATE);
+  assert.equal(mate.setlists[0].name, "Friday Set");
+  assert.deepEqual(titlesOf(mate, mate.setlists[0]), ["Cedar Hill", "Birch Lane", "Ash Road"]);
+});
+
+await check("an account switch mid-run stops before the next write", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  let account: string | null = OWNER;
+  const deps = depsFor(server, () => own, (path) => {
+    if (path.endsWith("/share-song")) account = "u-other";
+    return null;
+  }, { songs: [], setlists: [] }, () => account);
+  const result = await p.follow(deps, OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  assert.equal(result.outcome, "switched", js(result));
+  assert.equal(server.storedSetlists().length, 0, "no setlist went out");
+  assert.ok(server.storedSongs().length <= 1, "at most the write already on its way");
+});
+
+await check("old shapes: a band row with no localId, a legacy song object, no aliases, and a row another account left are never touched", async () => {
+  const p = need();
+  const own = starter();
+  const legacy = { ...BASE, title: "Ash Road", body: BODIES[2] } as SongContent;
+  const base = { sharedBy: OWNER, rev: 1, sharedAs: "public" as const, canSendOn: true };
+  const library: WireLibrary = {
+    songs: [
+      { ...base, songId: "song_old", song: legacy, localId: null },
+      { ...base, songId: "song_left", song: { chordpro: p.songToChordPro(legacy) }, localId: 77 },
+    ],
+    setlists: [
+      { ...base, setlistId: "setlist_old", name: "Old Share", songIds: ["song_old"], tags: ["old"], localId: null },
+      { ...base, setlistId: "setlist_left", name: "Left Here", songIds: ["song_left"], tags: [], localId: 55 },
+    ],
+  };
+  const plan = p.planShare({ me: OWNER, bandId: BAND, own, foreign: { songs: [77], setlists: [55] }, library });
+  assert.deepEqual(plan.steps, [], "nothing to send");
+  const unknown = p.planShare({ me: OWNER, bandId: BAND, own, library });
+  assert.deepEqual(unknown.steps.map((step) => step.kind).sort(), ["unshare-setlist", "unshare-song"], "without the left-here mark they are the owner's own, gone");
+});
+
+await check("a setlist with a song from another band says why and sends nothing", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"], [SIDE, "Side Band"]);
+  const own = starter();
+  own.setlists[0].songRefs.push(`${SIDE}/song_side`);
+  own.setlists.push({ id: 2, name: "Copy Set", songRefs: ["local/9"] });
+  own.songs.push(songOf(9, "Fern Gully", 2, { id: "copy_9", canSendOn: false }));
+  assert.equal(p.shareBlock(own.setlists[0], own.songs, BAND), "other-band");
+  assert.equal(p.shareBlock(own.setlists[0], own.songs, SIDE), null, "the band the song is from can take it");
+  assert.equal(p.shareBlock(own.setlists[1], own.songs, BAND), "private-song");
+  const result = await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice: "public" });
+  assert.deepEqual(result.blocked[1], [{ bandId: BAND, name: "Porch Band", reason: "other-band" }], js(result));
+  assert.equal(result.sent, 0);
+  assert.equal(server.storedSetlists().length + server.storedSongs().length, 0);
+});
+
+await check("two share taps make one band setlist", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  const deps = depsFor(server, () => own);
+  const want: Want = { setlistId: 1, bandId: BAND, choice: "public" };
+  const [a, b] = await Promise.all([p.requestFollow(OWNER, want, deps), p.requestFollow(OWNER, want, deps)]);
+  assert.equal(a.outcome, "done", js(a));
+  assert.equal(b.outcome, "done", js(b));
+  assert.equal(server.storedSetlists().length, 1);
+  assert.equal(b.sent, 0, "the second tap finds the band row and sends nothing");
+});
+
+await check("500 seeds: second plan is empty", async () => {
+  const p = need();
+  const SEEDS = 520;
+  const seen = { faults: 0, blocked: 0, deletes: 0, folded: 0, order: 0 };
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    let state = seed >>> 0;
+    const rnd = () => ((state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32);
+    const pick = <T>(items: T[]): T => items[Math.floor(rnd() * items.length)];
+    const server = new Server([BAND, "Porch Band"], [SIDE, "Side Band"]);
+    const own: Library = { songs: [], setlists: [] };
+    let nextSong = 1;
+    const addSong = () => {
+      const copy = rnd() < 0.08 ? { id: `copy_${nextSong}`, canSendOn: rnd() < 0.5 } : undefined;
+      const song = songOf(nextSong++, pick(TITLES), Math.floor(rnd() * BODIES.length), copy);
+      own.songs.push(song);
+      return song;
+    };
+    for (let i = 0, n = 2 + Math.floor(rnd() * 5); i < n; i += 1) addSong();
+    for (let id = 1, n = 1 + Math.floor(rnd() * 3); id <= n; id += 1) {
+      const refs = own.songs.filter(() => rnd() < 0.6).map((song) => song.ref);
+      if (rnd() < 0.08) refs.splice(Math.floor(rnd() * (refs.length + 1)), 0, `${SIDE}/song_elsewhere`);
+      own.setlists.push({ id, name: `Set ${id}`, songRefs: refs });
+    }
+    // Rows from before share-follow: a song shared from Bands > Songs with no localId, and one whose own song is long gone.
+    if (rnd() < 0.2) await server.api(OWNER)("/api/bands/library/share-song", { bandId: BAND, song: { chordpro: p.songToChordPro(pick(own.songs)) }, choice: "public", localId: null, shareId: `old-${seed}` });
+    if (rnd() < 0.15) await server.api(OWNER)("/api/bands/library/share-song", { bandId: BAND, song: { chordpro: p.songToChordPro(songOf(999, "Gone Song", 1)) }, choice: "public", localId: 999, shareId: `gone-${seed}` });
+    const choice: Choice = rnd() < 0.5 ? "public" : "private";
+    const what = () => `seed ${seed}: ${js(own.setlists)} songs ${js(own.songs.map((song) => [song.id, song.title, song.body.length, song.copy?.canSendOn]))}`;
+    const first = await p.follow(depsFor(server, () => own), OWNER, { setlistId: 1, bandId: BAND, choice });
+    if (first.blocked[1]) seen.blocked += 1;
+    for (let i = 0, n = 1 + Math.floor(rnd() * 5); i < n; i += 1) {
+      const setlist = own.setlists.length ? pick(own.setlists) : null;
+      const op = Math.floor(rnd() * 9);
+      if (op === 0 && setlist && setlist.songRefs.length > 1) {
+        const from = Math.floor(rnd() * setlist.songRefs.length);
+        const [ref] = setlist.songRefs.splice(from, 1);
+        setlist.songRefs.splice(Math.floor(rnd() * (setlist.songRefs.length + 1)), 0, ref);
+      } else if (op === 1 && setlist) {
+        const song = pick(own.songs);
+        if (song && !setlist.songRefs.includes(song.ref)) setlist.songRefs.push(song.ref);
+      } else if (op === 2 && setlist && setlist.songRefs.length) setlist.songRefs.splice(Math.floor(rnd() * setlist.songRefs.length), 1);
+      else if (op === 3 && own.songs.length) {
+        const at = Math.floor(rnd() * own.songs.length);
+        own.songs[at] = songOf(own.songs[at].id, rnd() < 0.5 ? pick(TITLES) : own.songs[at].title, Math.floor(rnd() * BODIES.length), own.songs[at].copy);
+      } else if (op === 4 && own.songs.length) {
+        const gone = pick(own.songs);
+        own.songs = own.songs.filter((song) => song !== gone);
+        for (const other of own.setlists) other.songRefs = other.songRefs.filter((ref) => ref !== gone.ref);
+        seen.deletes += 1;
+      } else if (op === 5 && setlist) {
+        own.setlists = own.setlists.filter((other) => other !== setlist);
+        seen.deletes += 1;
+      } else if (op === 6 && setlist) setlist.name = `${pick(TITLES)} Night`;
+      else if (op === 7 && setlist) setlist.songRefs.push(addSong().ref);
+      else if (op === 8 && own.songs.length > 1) {
+        const [a, b] = [pick(own.songs), pick(own.songs)];
+        own.songs[own.songs.indexOf(a)] = songOf(a.id, b.title, BODIES.findIndex((body) => js(body) === js(b.body)), a.copy);
+        seen.folded += 1;
+      }
+    }
+    if (rnd() < 0.3) {
+      seen.faults += 1;
+      const lose = Math.floor(rnd() * 8);
+      const kind: Fault = rnd() < 0.5 ? "lost" : "offline";
+      const start = server.calls.length;
+      await p.follow(depsFor(server, () => own, (path, at) => (at - start === lose && path !== "/api/bands" ? kind : null)), OWNER);
+    }
+    const run = await p.follow(depsFor(server, () => own), OWNER);
+    const library = server.view(OWNER);
+    const plan = p.planShare({ me: OWNER, bandId: BAND, own, library });
+    if (plan.steps.length > 0) throw new Error(`${what()} run ${js(run)} second plan ${js(plan.steps)}`);
+    const rows = library.setlists.filter((row) => row.sharedBy === OWNER && row.localId !== null);
+    if (new Set(rows.map((row) => row.localId)).size !== rows.length) throw new Error(`${what()}: two band rows for one setlist ${js(rows)}`);
+    if (rows.some((row) => !own.setlists.some((setlist) => setlist.id === row.localId))) throw new Error(`${what()}: a deleted setlist stayed in the band`);
+    const mate = server.view(MATE);
+    for (const setlist of own.setlists) {
+      const row = setlistRow(mate.setlists.length ? library : library, setlist.id);
+      if (!row || p.shareBlock(setlist, own.songs, BAND)) continue;
+      const titles = ownTitles(own, setlist);
+      if (new Set(titles).size !== titles.length) continue;
+      const shown = titlesOf(mate, mate.setlists.find((other) => other.setlistId === row.setlistId));
+      if (js(shown) !== js(titles)) throw new Error(`${what()}: the bandmate sees ${js(shown)}, the owner has ${js(titles)}`);
+      seen.order += 1;
+    }
+    const quiet = await p.follow(depsFor(server, () => own), OWNER);
+    if (quiet.sent !== 0) throw new Error(`${what()}: a third run sent ${quiet.sent}`);
+  }
+  console.log(`     ${SEEDS} seeds: ${seen.faults} with a dropped call, ${seen.blocked} blocked, ${seen.deletes} deletes, ${seen.folded} folded charts, ${seen.order} orders matched`);
+  assert.ok(seen.faults > 50 && seen.deletes > 100 && seen.order > 200 && seen.blocked > 5, `the seeds cover each path (${js(seen)})`);
+});
+
+// ---------------------------------------------------------------- Part 2: the app in the browser
+
+let apiBase = "";
+const site = await openSite(root, "check-share-follow", () => apiBase);
+const origin = site.origin.replace("127.0.0.1", "localhost");
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+apiBase = base;
+
+type Reply = { status: number; body: Record<string, any> };
+const ok = (reply: Reply, what: string) => {
+  assert.equal(reply.status, 200, `${what} (${js(reply.body)})`);
+  return reply.body;
+};
+
+try {
+  const app = await appPage(site);
+  const until = app.until;
+  const appCalls = (path: string, body: object) =>
+    site.evaluate<Reply>(
+      `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
+  const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
+  const makeBand = async (name: string) => {
+    const bandId = ok(await terry.call("/api/bands/create", { name }), `Terry makes ${name}`).bandId as string;
+    const code = ok(await terry.call("/api/codes", { kind: "band", bandId }), "a band code").code as string;
+    ok(await appCalls("/api/bands/join", { code }), `Sam joins ${name}`);
+    return bandId;
+  };
+  /** What Terry, the bandmate, sees of a band setlist: its song titles in order, or null when it is not there. */
+  const terrySees = async (bandId: string, name: string) => {
+    const lib = ok(await terry.call("/api/bands/library", { bandId }), "Terry's band library") as WireLibrary;
+    const row = lib.setlists.find((item) => item.name === name);
+    return row ? { titles: titlesOf(lib, row), sharedAs: row.sharedAs, songs: lib.songs } : null;
+  };
+  const builderTitles = () =>
+    site.evaluate<string[]>(`[...document.querySelectorAll(".setlist-builder .setlist-builder-row .song-title, .setlist-builder .setlist-builder-row")].filter((el) => el.classList.contains("song-title")).map((el) => el.textContent.trim())`);
+  const ownOrder = (name: string) =>
+    site.evaluate<string[]>(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}");
+      const title = (s) => typeof s.chordpro === "string" ? (/\\{(?:title|t):\\s*([^}]*)\\}/.exec(s.chordpro)?.[1] ?? "").trim() : s.title;
+      const set = (lib.setlists ?? []).find((s) => s.name === ${js(name)});
+      return set ? set.songIds.map((id) => title(lib.songs.find((s) => s.id === id) ?? {})) : [];
+    })()`);
+  const waitFor = async (what: string, test: () => Promise<boolean>, ms = 20000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await settle(300)) if (await test()) return;
+    throw new Error(`timed out waiting for ${what}`);
+  };
+  const button = (label: string, scope = ".setlist-builder") =>
+    `[...document.querySelectorAll(${js(`${scope} button`)})].find((b) => b.textContent.trim() === ${js(label)} || b.getAttribute("aria-label") === ${js(label)})`;
+  const tap = async (label: string, scope?: string) => {
+    const done = await site.evaluate<boolean>(`(() => { const b = ${button(label, scope)}; if (!b || b.disabled) return false; b.click(); return true; })()`);
+    assert.ok(done, `a ${label} button to tap`);
+    await settle();
+  };
+  const box = (find: string) =>
+    site.evaluate<{ x: number; y: number; w: number; h: number; name: string } | null>(`(() => {
+      const el = ${find};
+      if (!el) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, name: (el.getAttribute("aria-label") || el.textContent || "").trim() };
+    })()`);
+  const openSetlists = async () => {
+    await site.evaluate(`location.hash = "#/setlists"`);
+    await until(`location.hash === "#/setlists" && !!document.querySelector(".setlists-new-btn")`, "the Setlists tab");
+  };
+  const openBuilder = async (name: string) => {
+    const opened = await site.evaluate<boolean>(
+      `(() => { const b = [...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === ${js(name)}); b?.click(); return !!b; })()`,
+    );
+    assert.ok(opened, `a ${name} row in Mine`);
+    await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === ${js(name)}`, `the ${name} builder`);
+  };
+  const closeBuilder = async () => {
+    await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
+    await until(`!document.querySelector(".setlist-builder")`, "the builder to close");
+  };
+  const key = async (name: "ArrowDown" | "ArrowUp") => {
+    const code = name === "ArrowDown" ? 40 : 38;
+    await site.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: name, code: name, windowsVirtualKeyCode: code });
+    await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: name, code: name, windowsVirtualKeyCode: code });
+    await settle();
+  };
+  const sharedLine = () => site.evaluate<string>(`document.querySelector(".setlist-builder-shares")?.textContent.trim() ?? ""`);
+
+  await site.send("Network.enable");
+  await site.send("Page.navigate", { url: `${origin}/#/songs` });
+  await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
+  if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
+  await until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
+  await app.library();
+  await app.signUp("Sam Rivera");
+  const porch = await makeBand("Porch Band");
+  const side = await makeBand("Side Band");
+  const sideSong = ok(
+    await terry.call("/api/bands/library/share-song", { bandId: side, song: { chordpro: "{title: Side Tune}\n{artist: Terry}\n\n[G]Side by side\n" }, choice: "public", localId: 1, shareId: "side-tune" }),
+    "Terry shares Side Tune",
+  ).songId as string;
+
+  // Sam makes Friday Set in the builder with the first three songs of My Songs.
+  await openSetlists();
+  await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
+  await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === "New setlist"`, "the new setlist sheet");
+  await site.evaluate(`document.querySelector(".setlist-builder .setlist-builder-name").focus()`);
+  await site.send("Input.insertText", { text: "Friday Set" });
+  await tap("Save");
+  await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === "Friday Set"`, "the Friday Set builder");
+  await tap("+ Add songs");
+  await until(`document.querySelectorAll(".setlist-picker-check").length >= 4`, "the song picker");
+  await site.evaluate(`[...document.querySelectorAll(".setlist-picker-check")].slice(0, 3).forEach((box) => box.click())`);
+  await settle();
+  await tap("Add");
+  await until(`document.querySelectorAll(".setlist-builder .setlist-builder-row").length === 3`, "three rows");
+
+  await check("builder shares a setlist with a band", async () => {
+    await tap("Share with a band");
+    await until(`!!${button("Porch Band")}`, "the band list");
+    await tap("Porch Band");
+    await tap("Public");
+    await tap("Share");
+    await until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`, "Shared with Porch Band", 20000);
+    const seen = await terrySees(porch, "Friday Set");
+    assert.ok(seen, "Terry sees Friday Set");
+    assert.deepEqual(seen.titles, await ownOrder("Friday Set"), "in Sam's order");
+    assert.equal(seen.sharedAs, "public");
+    assert.equal(await site.evaluate<boolean>(`!!${button("Share")}`), false, "the share view closed");
+  });
+
+  await check("bandmate sees the owner's new order", async () => {
+    await site.evaluate(`document.querySelectorAll(".setlist-builder .setlist-builder-handle")[0].focus()`);
+    await key("ArrowDown");
+    await tap("+ Add songs");
+    await until(`document.querySelectorAll(".setlist-picker-check:not(:disabled)").length >= 1`, "the song picker");
+    await site.evaluate(`document.querySelector(".setlist-picker-check:not(:disabled)").click()`);
+    await settle();
+    await tap("Add");
+    await until(`document.querySelectorAll(".setlist-builder .setlist-builder-row").length === 4`, "four rows");
+    const order = await ownOrder("Friday Set");
+    assert.equal(order.length, 4);
+    await waitFor(`Terry to see ${js(order)}`, async () => js((await terrySees(porch, "Friday Set"))?.titles) === js(order));
+    assert.match(await sharedLine(), /Shared with Porch Band/, "the builder still says where it is shared");
+  });
+
+  await check("an offline edit in the builder follows after reconnect, no duplicate band song (EC-04)", async () => {
+    const before = (await terrySees(porch, "Friday Set"))!;
+    await site.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await site.evaluate(`document.querySelectorAll(".setlist-builder .setlist-builder-handle")[1].focus()`);
+    await key("ArrowDown");
+    const order = await ownOrder("Friday Set");
+    assert.notDeepEqual(order, before.titles, "the order changed on the phone");
+    await settle(2500);
+    assert.deepEqual((await terrySees(porch, "Friday Set"))!.titles, before.titles, "the band kept the old order while offline");
+    await site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    await waitFor(`Terry to see ${js(order)} after reconnect`, async () => js((await terrySees(porch, "Friday Set"))?.titles) === js(order));
+    const after = (await terrySees(porch, "Friday Set"))!;
+    const titles = after.songs.filter((row) => row.sharedBy !== terry.userId).map((row) => titlesOf({ songs: [row], setlists: [] }, { songIds: [row.songId] } as WireSetlist)[0]);
+    assert.equal(new Set(titles).size, titles.length, `no duplicate band song (${js(titles)})`);
+  });
+
+  await check("a setlist with a song from another band says why in the builder", async () => {
+    await closeBuilder();
+    await site.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
+      const first = lib.songs[0].id;
+      lib.setlists.push({ id: 4242, name: "Side Mix", songIds: [first], refs: ["local/" + first, ${js(`${side}/${sideSong}`)}] });
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    await site.send("Page.reload");
+    await app.library();
+    await openSetlists();
+    await openBuilder("Side Mix");
+    await tap("Share with a band");
+    await until(`!!${button("Porch Band")}`, "the band list");
+    await tap("Porch Band");
+    const said = await site.evaluate<string>(`document.querySelector(".setlist-builder [role=alert]")?.textContent ?? ""`);
+    assert.match(said, /It can't be shared: it has a song from another band/);
+    assert.equal(await site.evaluate<boolean>(`!!${button("Share")}`), false, "no Share button");
+    assert.equal(await terrySees(porch, "Side Mix"), null, "the band has no Side Mix");
+    await tap("Cancel");
+    await closeBuilder();
+  });
+
+  await check("share screens fit at 360, 390, 768, 1024 and 1280 px, light and dark, with 44 px named controls", async () => {
+    await openBuilder("Friday Set");
+    const colors = new Map<string, string>();
+    for (const width of [360, 390, 768, 1024, 1280]) {
+      for (const theme of ["day", "stage"]) {
+        await site.send("Emulation.setDeviceMetricsOverride", { width, height: width > 800 ? 900 : 844, deviceScaleFactor: 2, mobile: width < 1024 });
+        await site.evaluate(`document.documentElement.setAttribute("data-theme", ${js(theme)})`);
+        await settle();
+        const share = await box(button("Share with a band"));
+        assert.ok(share && share.w >= 44 && share.h >= 44, `Share with a band is 44 px at ${width} ${theme} (${js(share)})`);
+        await tap("Share with a band");
+        await until(`!!${button("Side Band")}`, "the band list");
+        await tap("Side Band");
+        for (const label of ["Porch Band", "Side Band", "Private", "Public", "Cancel"]) {
+          const seen = await box(button(label));
+          assert.ok(seen && seen.w >= 44 && seen.h >= 44, `${label} has a 44 px box at ${width} ${theme} (${js(seen)})`);
+          assert.ok(seen.name.startsWith(label), `${label} has an accessible name (${seen.name})`);
+        }
+        await tap("Private");
+        const sharing = await box(button("Share"));
+        assert.ok(sharing && sharing.w >= 44 && sharing.h >= 44, `Share has a 44 px box at ${width} ${theme}`);
+        const fit = await site.evaluate<{ page: number; left: number; right: number }>(`(() => { const r = document.querySelector(".setlist-builder").getBoundingClientRect(); return { page: document.documentElement.scrollWidth, left: r.left, right: r.right }; })()`);
+        assert.ok(fit.page <= width && fit.left >= 0 && fit.right <= width + 0.5, `the sheet fits ${width} px (${js(fit)})`);
+        colors.set(theme, await site.evaluate<string>(`getComputedStyle(${button("Private")}).color`));
+        if (shots) await app.shot(join(shots, `share-${width}-${theme}.png`));
+        await tap("Cancel");
+      }
+      assert.notEqual(colors.get("day"), colors.get("stage"), `light and dark differ at ${width}`);
+    }
+    await site.evaluate(`document.documentElement.removeAttribute("data-theme")`);
+    await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await settle();
+  });
+
+  await check("touch and mouse taps open the share view", async () => {
+    for (const how of ["touch", "mouse"]) {
+      const at = await box(button("Share with a band"));
+      assert.ok(at, "a Share with a band button");
+      if (how === "touch") {
+        await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        await site.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y }] });
+        await site.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await site.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      } else for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await site.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+      await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === "Share with a band"`, `the share view by ${how}`);
+      await tap("Cancel");
+      await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === "Friday Set"`, "back to Friday Set");
+    }
+  });
+
+  await check("deleted setlist leaves the band", async () => {
+    await tap("Delete setlist");
+    const ask = await site.evaluate<string>(`document.querySelector(".setlist-builder-confirm")?.textContent ?? ""`);
+    assert.match(ask, /It also stops sharing with Porch Band\./, `the confirm says the band loses it (${ask})`);
+    await tap("Yes, delete");
+    await waitFor("Friday Set to leave Porch Band", async () => (await terrySees(porch, "Friday Set")) === null);
+    const lib = ok(await terry.call("/api/bands/library", { bandId: porch }), "Terry's band library") as WireLibrary;
+    assert.equal(lib.songs.filter((row) => row.sharedBy !== terry.userId).length, 0, "the songs only Friday Set used left too");
+  });
+
+  await check("no page errors", async () => {
+    assert.deepEqual(await app.errors(), []);
+  });
+} catch (error) {
+  failed += 1;
+  console.log(`FAIL the browser part stopped: ${error instanceof Error ? error.message : String(error)}`);
+} finally {
+  await site.close();
+  await worker.dispose();
+}
+
+if (failed > 0) {
+  console.log(`${failed} failed`);
+  process.exit(1);
+}
+console.log("all share-follow checks passed");
+process.exit(0);

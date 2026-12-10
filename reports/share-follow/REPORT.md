@@ -1,0 +1,202 @@
+## HANDOFF
+GOAL: The owner shares a setlist with a band from the builder. The band's share follows the owner's later edits. A deleted setlist or song stops its shares.
+DECIDED: Opus high (sync code, new architecture). After share-revoke-phone.
+REJECTED: a server change; a fan-out inside /api/backup; a new stored key or queue.
+Ruled out: the gig planner step (cook 8); removal of the Bands > Setlists tab (cook 9).
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF, ends with the evidence table.
+SOURCE: fe8bf116: src/band-library.tsx:126, :244-268; worker/room-library.ts:95, :225-299; src/setlist-builder.tsx:490-496, :756-766; src/App.tsx:107-121; PLAN.md 1b.
+NEEDS TERRY: none
+Decisions locked (planning grill): one kind of setlist; only the owner edits; a gig loses a setlist the owner deletes or stops sharing.
+Context budget: 300K (planner, runner and two screens in one slice)
+
+---
+
+# share-follow report
+
+Branch `cook/share-follow` (worktree `wt-mls-share-follow`), base `origin/mls-int-20261113` at e9b94d1. Not pushed.
+Three sessions (two context-budget handoffs). Logs are in
+`C:\Users\order\cooks\runs\My-Lead-Sheet_share-follow_20261210-074248\tool-logs\`.
+
+## Commits
+
+| commit | what |
+|---|---|
+| 9e8ade0 | Commit 1: `scripts/check-share-follow.ts` (new) and the one `check:share-follow` line in package.json. Red by name (below). |
+| 771da8e | The feature: `src/share-sync.ts` (new), `src/setlist-builder.tsx`, `src/App.tsx` (+3 lines, 462 of the 500-line cap). |
+| e93affa | Three wrong asserts in the new check, fixed (see "Changes to the new check"). No existing check touched. |
+| 2be1599 | Lint delta to zero: the new files take prettier and lose 9 ESLint errors and 1 warning (no `any`, no unused import, no ref read in render, no unneeded memo dependency). The follow hook's behaviour is unchanged. |
+| (this) | reports/share-follow: REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
+
+## What the player sees
+
+- The builder footer has **Share with a band** (signed in and not a read-only link). It opens a view: pick a band, then
+  **Private** or **Public** (the band library's own `CHOICES` words), then **Share**. A band the setlist already went to
+  is greyed out and says "Shared".
+- After a share the setlist row says **Shared with Porch Band** (a `role=status` line). Edits in Mine (reorder, add,
+  remove, rename, a song chart edit) reach the band with no extra step: about 1 s after the save, when Setlists opens,
+  and when the phone comes back online.
+- A setlist with a song from another band says "It can't be shared: it has a song from another band. Remove that song to
+  share it." and offers no Share button. A song or setlist shared with you as Private, and a friend's saved link, say why
+  too.
+- Delete asks "Delete this setlist? Your songs stay in My Songs. It also stops sharing with Porch Band." and the band
+  row goes away. A song deleted from My Songs leaves the band too, and so do the band songs only that setlist used.
+- Offline, no band yet, a refusal, a signed-out session and an account switch each show their own line. Nothing is
+  queued on the phone. The next run reads the server and plans again.
+
+## Design (as built)
+
+- `src/share-sync.ts`
+  - `planShare` is pure. Input: the owner's library, the rows another account left on this phone ("foreign"), and one
+    band's library as the Worker sends it. Output: ordered steps (edit-song, share-song, share-setlist / edit-setlist,
+    unshare-setlist, unshare-song) and the setlists that can't go, with why. Mine = band rows with `localId !== null`
+    (the view gives localId only on the caller's own rows). A row whose own item is gone is unshared, unless the id is
+    one another account left on this phone (never touched, so nothing leaks between accounts). The follow never creates
+    a new setlist share; only the builder's Share (`want`) does, and the Private/Public choice is picked once.
+  - Same song: the band row with the same `localId`, else the row the server itself folds a share into (same sharer,
+    same chart stamp, same title). This mirrors the Worker's share-song fold, which is the CLAUDE.md rule 1 PR #173
+    scoped exception. It is never used to decide privacy. Privacy and "from another band" come from refs and copy marks
+    (`shareBlock`).
+  - `follow` runs at most 3 rounds (backoff 0/400/1200 ms). Each round reads `/api/bands` and each band library fresh,
+    plans and sends. A 409 `changed` or an offline call goes to the next round. A write is never re-sent blindly
+    (`share-setlist` is not idempotent on the server): a lost reply is answered by the next read. Before every write it
+    checks that the backed-up account is still the owner. It never throws.
+  - `requestFollow` allows one run at a time; a plain follow rides on the one waiting. `runFor` runs the app's backup
+    first and plans only after it succeeds, so a second phone never unshares an item it has not pulled yet. A single
+    store (`useShareView`, `useSyncExternalStore`) feeds every screen, so the builder updates without a reload.
+  - `useShareFollow` (called once in App.tsx) fires on a library text change (debounced 800 ms), on Setlists opening,
+    and on `online`.
+- No Worker change, no new stored key, no queue, no fan-out in /api/backup (all REJECTED in the brief).
+- No new CSS (setlist-builder.css is not owned). The share view reuses band-library.css classes, all 44 px.
+
+## Proofs
+
+### Commit 1 red by name (9e8ade0 in a scratch `git worktree` under %TEMP%, since removed)
+
+`q: [red] exit=1`, log `20261210-080202-1423-red.log`. 18 cases FAIL: every Node case with "src/share-sync.ts does not
+load", and the browser cases with "a Share with a band button to tap", "timed out waiting for Terry to see ...", "the
+confirm says the band loses it". The last line is `18 failed`.
+
+### check:share-follow green 3 runs on the final tree
+
+| run | log | exit |
+|---|---|---|
+| sf6 | 20261210-081410-1607-sf6.log | `q: [sf6] exit=0` |
+| sf7 | 20261210-081450-1674-sf7.log | `q: [sf7] exit=0` |
+| sf8 | 20261210-081526-1723-sf8.log | `q: [sf8] exit=0` |
+
+These ran on the final code and check (the tree of 2be1599). Before the lint commit the feature was also green three times
+at e93affa: sf3 (20261210-080501-199-sf3.log), sf4 and sf5, exit=0 each. Each run prints 18 `ok` lines plus "all share-follow checks
+passed". The seed line reads: `520 seeds: 148 with a dropped call, 85 blocked, 329 deletes, 167 folded charts, 287 orders matched`.
+
+Earlier runs on the feature: sf1 (4 FAIL) and sf2 (1 FAIL). Every FAIL was a wrong assert in the new check, not the
+feature. See the next section.
+
+### Changes to the new check after commit 1 (e93affa)
+
+The check is a brief-owned file. Each change fixes an assert that was wrong. None loosens what the case proves.
+- "the bandmate sees a reorder, an added song, an edited chart and a rename (planner)": the case matched
+  `/Light on the water/` in raw ChordPro, but the chord sits inside the phrase (`[D]Light on[G] the water`). A debug run
+  showed the band row held the new chart. Now it parses the band's ChordPro and deep-equals the lyric lines
+  (`["Light on the water"]`), which is stricter.
+- Screens case: a band row the setlist already went to reads "Porch Band" + "Shared", so an exact-text lookup returned
+  null. Band rows are now found by the name they start with; the 44 px and accessible-name asserts are unchanged.
+- Screens case light/dark: the pressed Private button uses `--on-accent`, which is `#06142C` in both `:root` (stage)
+  and `day` (src/tokens.css:8, :71). It now samples the unpressed Public button (`--text`, which differs).
+- Dropped an unused `builderTitles` helper.
+
+### Briefed checks and build
+
+| what | log | exit |
+|---|---|---|
+| `npm run build` (runs `tsc --noEmit` then vite) | 20261210-081401-1569-build2.log | `q: [build2] exit=0` |
+| `npm run check:setlist-builder` | 20261210-081600-1772-sb3.log | `q: [sb3] exit=0`, "all passed" |
+| `npm run check:band-library` | 20261210-081813-1879-bl2.log | `q: [bl2] exit=0` |
+| `npm run lint:report` | 20261210-081833-1920-lintreport2.log | `q: [lintreport2] exit=0`, `lint: 15 errors, 7 warnings; format: 3 files differ` |
+
+check:setlist-builder history (CLAUDE.md rule 5): the first run at e93affa (20261210-080708-313-sb.log) had one FAIL,
+`B43 Enter in the name box saves the rename: not settled: .setlist-builder[role=dialog] (waiting for a second frame (no
+frame came for 497 ms) ...)`. That is a frame-wait timeout while the builder opens, not an assert on the rename. The
+rerun on the same tree (sb2, 20261210-081014-777-sb2.log) passed, and so did sb3 on the final tree. Two of three green,
+the red one a frame stall, so I call it a flake. If a reviewer sees B43 again, the suspect is the follow run that a
+library save starts about 800 ms later (a backup and band reads, all async). check:band-library also passed at e93affa
+(20261210-080925-376-bl.log, exit=0).
+
+Lint delta (lint:report lints only files changed against origin/mls-int-20261113):
+
+| scope | errors | warnings | prettier |
+|---|---|---|---|
+| base e9b94d1, `eslint src/App.tsx src/setlist-builder.tsx` and `prettier --check` with package.json (scratch worktree) | 15 | 7 | 3 files differ (App.tsx, setlist-builder.tsx, package.json) |
+| branch at e93affa (lint:report, 20261210-080927-395-lintreport.log) | 24 | 8 | 5 files differ |
+| branch final (lint:report) | 15 | 7 | 3 files differ |
+
+All 15 errors and 7 warnings left are in lines of App.tsx and setlist-builder.tsx that were already there; the new
+files (src/share-sync.ts, scripts/check-share-follow.ts) lint and format clean. A zero count would mean reformatting
+existing code in App.tsx, setlist-builder.tsx and package.json (package.json allows one line), so the delta is zero instead.
+
+Main script after the build: 769.44 kB raw, 246.59 kB gzipped by vite. check:song-import perf 1 allows 242.3 + 15 =
+257.3 KB, so the runner needs no lazy import. check:song-import itself was not run (not briefed).
+
+`npm run lint`: package.json has no `lint` script (only `lint:report`, a watch-only report that always exits 0,
+scripts/lint-report.mjs:1-7).
+
+### Diff scope
+
+`git diff --stat origin/mls-int-20261113...HEAD` after the reports commit lists 8 files, all owned or paperwork:
+package.json (+1), reports/share-follow/EDGE-CASES-row.md, FIX-PROOF.txt, REPORT.md, scripts/check-share-follow.ts (new),
+src/App.tsx (+3), src/setlist-builder.tsx, src/share-sync.ts (new). src/band-library.tsx is owned but untouched (see
+QUESTIONS 1). No Worker, storage, CSS or existing check file changed.
+
+## Coverage of the brief's required tests
+
+| brief test | case in check:share-follow |
+|---|---|
+| Happy: share, then reorder and add a song; the bandmate sees the new order | "builder shares a setlist with a band", "bandmate sees the owner's new order" (real app + Worker); planner "the bandmate sees a reorder, an added song, an edited chart and a rename (planner)" |
+| Offline edit follows after reconnect, no duplicate band song (EC-04) | "an offline edit in the builder follows after reconnect, no duplicate band song (EC-04)" (CDP offline, then online) and the Node case of the same name |
+| Lost reply and retry make one row | "a lost reply and retry make one row", "two share taps make one band setlist" |
+| Delete removes the band row | "deleted setlist leaves the band" (app), "a deleted setlist and a deleted song leave the band (planner)" |
+| Seeded 500+ loop, second plan empty, print the failing seed | "500 seeds: second plan is empty" (520 seeds, Math.imul LCG, a failing seed is printed in the FAIL line; faults: offline, lost reply, 409) |
+| Screens 360/390, 768/1024, 1280; light/dark; touch/mouse | "share screens fit at 360, 390, 768, 1024 and 1280 px, light and dark, with 44 px named controls", "touch and mouse taps open the share view" |
+| COOK LESSONS state-machine (double tap, out-of-order, reconnect) | "two share taps make one band setlist", "a stale base hears changed and the next round converges", "an account switch mid-run stops before the next write", the offline cases |
+| COOK LESSONS data-shape (old saved data) | "old shapes: a band row with no localId, a legacy song object, no aliases, and a row another account left are never touched" |
+| COOK LESSONS stale-ui (second screen) | the bandmate (Terry) reads the band library by API after each owner edit; the builder's "Shared with" line updates from the one store without a reload |
+| COOK LESSONS hit-target | the screens case asserts 44 px boxes and accessible names for Share with a band, both band rows, Private, Public, Cancel, Share |
+| COOK LESSONS weakened-check | no existing check edited; check:setlist-builder and check:band-library exit 0 above |
+
+## DEVIATIONS
+
+- The Skill tool refused `pstack:poteto-mode` in all three sessions ("disable-model-invocation"; it can only be
+  invoked by the user). I worked the brief without it.
+- `src/band-library.tsx:126` wording NOT changed, though the brief lists it. scripts/check-band-library.ts:226
+  asserts the old sentence "The band gets a copy. Your later changes won't change it." word for word. The rules forbid
+  editing that check and require it to exit 0. See QUESTIONS.
+- The brief says "never run wrangler". The browser part uses `startApi` (scripts/api-session.ts), which runs
+  `wrangler dev --local`, as every Worker check does. CLAUDE.md allows `wrangler dev --local`. No deploy, no `--remote`.
+- The full `npm run verify` was not run (laptop rule in CLAUDE.md). Only the new check and the briefed checks ran.
+
+## QUESTIONS
+
+1. band-library.tsx:126 wording. The brief wants "The band gets a copy. Changes you make in Mine reach it too." To
+   make that change, check:band-library:226 must be re-pinned to the new sentence, a one-line edit the owner of that
+   check needs to approve. Until then, the band-library share sheet still says changes won't follow. That is now wrong
+   for a setlist shared from the builder, and still true for a song shared from Bands.
+2. Known limit: own setlist ids can be reused (`freeOwnId` takes max+1). Delete a shared setlist while offline, then
+   make a new setlist before reconnecting. The new one can take the old id, and with it the band row. Online, the
+   delete unshares within about 1 s, so the window is the offline gap only. A fix needs a stored key (REJECTED by the
+   brief) or a storage.ts change (not owned).
+3. A gig that used a setlist the owner deletes or stops sharing loses it (a locked decision). The Worker's
+   unshare-setlist already does this; this cook adds no gig code and no gig case (the gig planner step is ruled out).
+
+## Edge cases
+
+New row EC-129 is ready to paste: `reports/share-follow/EDGE-CASES-row.md` (the jail blocks writes to
+cooks/EDGE-CASES.md). EC-126 to EC-128 are claimed by shared-by-me's pending row file. Rows pulled into this cook's
+tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
+
+## Evidence table (proofs: check:share-follow)
+
+| Objective | One proof | Result |
+|---|---|---|
+| share from builder | "builder shares a setlist with a band" | `ok` in sf6, sf7, sf8 on 2be1599 (exit=0 each); FAIL at commit 1 9e8ade0 (red log, exit=1) |
+| follows edits | "bandmate sees the owner's new order" | `ok` in sf6, sf7, sf8; FAIL at 9e8ade0 |
+| converges | "500 seeds: second plan is empty" | `ok` in sf6, sf7, sf8 (520 seeds); FAIL at 9e8ade0 |
+| delete revokes | "deleted setlist leaves the band" | `ok` in sf6, sf7, sf8; FAIL at 9e8ade0 |

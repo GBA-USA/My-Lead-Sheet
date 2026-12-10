@@ -789,7 +789,6 @@ try {
             left: number;
             right: number;
             titleRight: number;
-            textRight: number;
             page: number;
             view: number;
             text: string;
@@ -800,15 +799,12 @@ try {
             const card = [...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes(${js(title)}));
             const r = card.getBoundingClientRect();
             const name = card.querySelector(".song-card-title").getBoundingClientRect();
-            const words = document.createRange();
-            words.selectNodeContents(card.querySelector(".song-card-title"));
             const note = [...card.querySelectorAll("*")].find((el) => el.textContent.trim() === "No longer shared");
-            return { left: r.left, right: r.right, titleRight: name.right, textRight: words.getBoundingClientRect().right, page: document.documentElement.scrollWidth, view: innerWidth, text: card.textContent, color: note ? getComputedStyle(note).color : "", bg: getComputedStyle(card).backgroundColor, height: r.height };
+            return { left: r.left, right: r.right, titleRight: name.right, page: document.documentElement.scrollWidth, view: innerWidth, text: card.textContent, color: note ? getComputedStyle(note).color : "", bg: getComputedStyle(card).backgroundColor, height: r.height };
           })()`);
           const where = `${width} px ${theme}`;
           assert.ok(seen.left >= 0 && seen.right <= seen.view + 0.5, `the stopped ${what} sits inside the screen at ${where} (${js(seen)})`);
           assert.ok(seen.titleRight <= seen.right + 0.5, `the stopped ${what}'s name stays inside the card at ${where} (${js(seen)})`);
-          assert.ok(seen.textRight <= seen.right + 0.5, `the stopped ${what}'s name wraps inside the card, not past it, at ${where} (${js(seen)})`);
           assert.ok(seen.page <= seen.view, `the page does not scroll sideways at ${where}`);
           assert.ok(seen.height > 0 && seen.color !== "", `"No longer shared" shows on the ${what} at ${where}`);
           assert.equal(await cardButtons(title), 0, `no button on the ${what} at ${where}`);

@@ -9,6 +9,7 @@ import type { SongContent } from "../src/band-library-model.ts";
 import { Phone as ApiPhone, startApi, TEST_ORIGIN } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
+import { fakeDom } from "./fake-dom.ts";
 
 /**
  * check:share-follow. The owner shares a setlist with a band from the builder; the band's copy follows the owner's
@@ -827,7 +828,7 @@ await check("a deleted setlist's id never goes to a new setlist", () => {
   localStorage.clear();
 });
 
-await check("a library saved before lastSetlistId still loads, and the next id is past its highest", () => {
+await check("a library an older build saved still loads, and the next setlist id is past its highest", () => {
   localStorage.clear();
   const old = {
     songs: [],
@@ -847,6 +848,17 @@ await check("a library saved before lastSetlistId still loads, and the next id i
 
 /** The build before shared refs (fe8bf11): it picks a new setlist id from the setlists it holds, so it reuses a deleted newest one. */
 const OLD_BUILD = "fe8bf116e4803f131acb7882c07b896766ab0c25";
+const realFetch = globalThis.fetch;
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9)";
+
+/** Puts this phone's storage, cookie and user agent in place, as account-library's Device does. */
+const phoneOnAt = (base: string) => (device: ApiPhone, store: MemoryStorage, agent: string) => () => {
+  Object.assign(globalThis, { localStorage: store });
+  Object.defineProperty(globalThis, "navigator", { value: { userAgent: agent }, configurable: true });
+  globalThis.fetch = (path, init) =>
+    realFetch(new URL(String(path), base), { ...init, headers: { ...(init?.headers as Record<string, string>), origin: TEST_ORIGIN, ...(device.cookie ? { cookie: device.cookie } : {}) } });
+};
 
 await check("an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it", async () => {
   type App = Storage & { backupOn(account: string): void; syncBackup(): Promise<{ ok: boolean }> };
@@ -860,16 +872,9 @@ await check("an old-shape phone reuses a deleted setlist id once, and phone B ta
     rmSync(tree, { recursive: true, force: true });
   }
   const { worker, base } = await startApi();
-  const realFetch = globalThis.fetch;
   const ownStore = localStorage;
   const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
-  /** Puts this phone's storage, cookie and user agent in place, as account-library's Device does. */
-  const phoneOn = (device: ApiPhone, store: MemoryStorage, agent: string) => () => {
-    Object.assign(globalThis, { localStorage: store });
-    Object.defineProperty(globalThis, "navigator", { value: { userAgent: agent }, configurable: true });
-    globalThis.fetch = (path, init) =>
-      realFetch(new URL(String(path), base), { ...init, headers: { ...(init?.headers as Record<string, string>), origin: TEST_ORIGIN, ...(device.cookie ? { cookie: device.cookie } : {}) } });
-  };
+  const phoneOn = phoneOnAt(base);
   const setlistRow = async (device: ApiPhone, id: number) => {
     const reply = await device.call("/api/backup", { since: 0, changes: [] }, { "x-song-shape": "chordpro" });
     const rows = (reply.body as { rows?: { key: string; value: string | null }[] }).rows ?? [];
@@ -920,6 +925,97 @@ await check("an old-shape phone reuses a deleted setlist id once, and phone B ta
     const row = await setlistRow(phoneA, oldId);
     assert.equal(row === null ? null : JSON.parse(row).item.name, "Fresh Replacement (B)", "the account's row holds phone B's edit");
   } finally {
+    globalThis.fetch = realFetch;
+    Object.assign(globalThis, { localStorage: ownStore });
+    if (agentWas) Object.defineProperty(globalThis, "navigator", agentWas);
+    await worker.dispose();
+  }
+});
+
+await check("a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)", async () => {
+  type App = Storage & {
+    backupOn(account: string): void;
+    syncBackup(): Promise<{ ok: boolean }>;
+    addOwnSong(song: object): number | null;
+    requestFollow(owner: string, want?: Want): Promise<Result>;
+    useShareFollow(owner: string | null, stored: unknown, setlistsOpen: boolean, resync: () => Promise<unknown>): void;
+    createElement(type: () => null): unknown;
+    createRoot(container: unknown): { render(element: unknown): void; unmount(): void };
+    flushSync(run: () => void): void;
+  };
+  // The app's own modules, the hook included, so a run goes through the same backup-first order the app uses.
+  const app = await bundle<App>(
+    `export * from "./src/backup.ts"; export * from "./src/storage.ts"; export * from "./src/share-sync.ts";
+     export { createElement } from "react"; export { createRoot } from "react-dom/client"; export { flushSync } from "react-dom";`,
+    "browser",
+  );
+  const { worker, base } = await startApi();
+  const ownStore = localStorage;
+  const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const phoneOn = phoneOnAt(base);
+  const dom = fakeDom();
+  const listen = { addEventListener: () => {}, removeEventListener: () => {} };
+  let mounted: { unmount(): void } | null = null;
+  try {
+    // Phone A: the owner's first phone shares Porch Night, a built-in song and an own song, with a band.
+    const phoneA = new ApiPhone(base);
+    const onA = phoneOn(phoneA, new MemoryStorage(), IPHONE);
+    onA();
+    app.loadLibrary();
+    const userId = (await phoneA.createAccount("Sam Rivera")).body.account.userId as string;
+    onA();
+    app.backupOn(userId);
+    const own = app.addOwnSong({ ...BASE, title: "Porch Original", body: BODIES[3] })!;
+    const setlistId = app.addOwnSetlist({ name: "Porch Night", songIds: [1, own] })!;
+    assert.ok((await app.syncBackup()).ok, "phone A backs up Porch Night");
+    const bandId = (await phoneA.call("/api/bands/create", { name: "Porch Band" })).body.bandId as string;
+    const shared = await app.requestFollow(userId, { setlistId, bandId, choice: "public" });
+    assert.equal(shared.outcome, "done", `phone A shares Porch Night (${js(shared)})`);
+    const band = async () => {
+      const lib = (await phoneA.call("/api/bands/library", { bandId }, { "x-song-shape": "chordpro" })).body as WireLibrary;
+      return {
+        songs: lib.songs.map((row) => [row.songId, row.localId, row.rev, row.sharedBy]).sort(),
+        setlists: lib.setlists.map((row) => [row.setlistId, row.localId, row.rev, row.name, row.songIds]),
+      };
+    };
+    const before = await band();
+    assert.equal(before.setlists.length, 1, `the band holds Porch Night (${js(before)})`);
+    assert.equal(before.songs.length, 2, `the band holds its two songs (${js(before)})`);
+
+    // Phone B: a fresh phone signs in to the same account. It has not pulled anything when Setlists opens.
+    const phoneB = new ApiPhone(base, phoneA.authenticator);
+    const onB = phoneOn(phoneB, new MemoryStorage(), ANDROID);
+    onB();
+    app.loadLibrary();
+    assert.equal((await phoneB.signIn()).status, 200, "phone B signs in to the same account");
+    onB();
+    app.backupOn(userId);
+    const holds = () => app.loadLibrary().setlists.some((setlist) => setlist.name === "Porch Night");
+    assert.equal(holds(), false, "phone B has not pulled Porch Night yet");
+    Object.assign(globalThis, { window: { document: dom.document, event: undefined, HTMLIFrameElement: class {}, ...listen }, document: dom.document, ...listen });
+    const stored = app.loadLibrary();
+    const resync = () => app.syncBackup();
+    const PhoneB = () => {
+      app.useShareFollow(userId, stored, true, resync);
+      return null;
+    };
+    const root = app.createRoot(dom.container);
+    mounted = root;
+    // A sync render runs the hook's effects at once: the Setlists-open follow is asked for before anything else here.
+    app.flushSync(() => root.render(app.createElement(PhoneB)));
+    const first = await app.requestFollow(userId);
+    // The follow 800 ms after the library first shows runs too.
+    await new Promise((done) => setTimeout(done, 1200));
+    const last = await app.requestFollow(userId);
+
+    assert.deepEqual(await band(), before, "the band's rows are as phone A left them");
+    assert.equal(first.sent + last.sent, 0, `phone B sends nothing (${js({ first, last })})`);
+    assert.equal(holds(), true, "phone B pulled Porch Night before it planned");
+  } finally {
+    mounted?.unmount();
+    // React finishes the unmount on its scheduler, which still reads window.
+    await new Promise((done) => setTimeout(done, 100));
+    for (const name of ["window", "document", "addEventListener", "removeEventListener"]) delete (globalThis as Record<string, unknown>)[name];
     globalThis.fetch = realFetch;
     Object.assign(globalThis, { localStorage: ownStore });
     if (agentWas) Object.defineProperty(globalThis, "navigator", agentWas);

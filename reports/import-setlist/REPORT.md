@@ -209,6 +209,19 @@ stored with `refs`, the shape the phone writes for a band song, and loads).
 | mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3 (each exit=0) |
 | new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3 (each exit=0) |
 | failure kind | "failed share makes no gig" | ok in final-import1, 2, 3 (each exit=0) |
-| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | PENDING |
-| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | PENDING |
-| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | PENDING |
+| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
+| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
+| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
+
+Fix 1 runs (logs in the run folder's tool-logs; build 20261210-153856-1968-build.log exit=0):
+
+| Run | Log | Exit | Result |
+|---|---|---|---|
+| RED (a7f586b file), M1, M3, M4 | 20261210-153238-64-mutate.log | each exit=1 | RED: 3 FAIL (blocked Escape, read fails offline, read fails signed-out). M1: offline share words. M3: Escape. M4: signed-out read words |
+| M2, M5 | 20261210-153657-1033-mutate2.log | each exit=1 | M2: blocked words. M5: both read-fails cases (Private / Public shown again, so a retry would share twice) |
+| green 1 | 20261210-153905-2000-import-green1.log | exit=0 | 17 ok, 0 FAIL |
+| green 2 | 20261210-153950-2049-import-green2.log | exit=0 | 17 ok, 0 FAIL |
+
+The first mutate run built M2 and M5 as written in the handoff and got build exit=2 each: the build type-checks, and those
+mutants left `shareBlock` or `setLanded` unused. They were rewritten to keep each name in use (`shareBlock(...) && null`,
+`setLanded((ids) => ids)`) and rerun alone. After both runs `git status` showed src/gig-setlist-pick.tsx unchanged.

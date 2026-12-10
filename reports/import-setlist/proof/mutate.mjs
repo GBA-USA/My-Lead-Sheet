@@ -11,13 +11,17 @@ const MUTANTS = {
   // The share-words map loses offline and signed-out: both read "refused".
   M1: [`  offline: WORDS.offline,\n  "signed-out": WORDS.signedOut,\n`, ``],
   // shareBlock is never asked: a setlist the band can't take gets Private and Public.
-  M2: [`const block = asked ? shareBlock(asked, own.songs, bandId) : null;`, `const block = asked ? null : null;`],
+  // (Each mutant keeps every name in use, because the build type-checks and refuses an unused import or setter.)
+  M2: [
+    `const block = asked ? shareBlock(asked, own.songs, bandId) : null;`,
+    `const block = asked ? (shareBlock(asked, own.songs, bandId) && null) : null;`,
+  ],
   // No Escape in the question.
   M3: [`  useEscape(() => {\n    if (mode.name === "ask") cancel();\n  });\n`, ``],
   // A 401 on the step's read reads as offline.
   M4: [`error.status === 401 ? WORDS.unreadSignedOut`, `error.status === 999 ? WORDS.unreadSignedOut`],
   // The step forgets the share landed: a retry shares again.
-  M5: [`      setLanded((ids) => [...ids, setlist.id]);\n`, ``],
+  M5: [`      setLanded((ids) => [...ids, setlist.id]);\n`, `      setLanded((ids) => ids);\n`],
 };
 
 const original = readFileSync(FILE, "utf8");
@@ -36,6 +40,9 @@ try {
     const built = npm(["run", "build"]);
     if (built.status !== 0) {
       console.log(`${name} build exit=${built.status}`);
+      for (const line of `${built.stdout}\n${built.stderr}`.split(/\r?\n/).filter((l) => l.includes("error TS"))) {
+        console.log(`  ${line.slice(0, 300)}`);
+      }
       continue;
     }
     const run = npm(["run", "check:import-setlist"]);

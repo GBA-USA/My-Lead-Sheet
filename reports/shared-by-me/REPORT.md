@@ -25,7 +25,8 @@ None of the 10 existing cases was edited. The only change in the check is a bloc
 | P3 paperwork, 844 lines against "under 800" | none | n/a | not fixable after the fact. This pass adds about 150 more check lines. It stays disclosed under DEVIATIONS | n/a |
 
 Before run: `q: [before-fix] exit=1`, with 2 FAIL lines exactly as the table says and 12 ok (log `20261210-061832-1712-before-fix.log`).
-The after run and the mutation runs are under "Proof runs" and in the evidence table.
+After run at 836b013: `q: [after-fix] exit=0`, 14 ok. Each of mutations M4 to M7 turns exactly one new case red and leaves 13 ok (evidence table).
+Every run used headless Edge on Windows. The full `npm run verify` was not run, per the runner rule.
 
 ## Why the earlier attempt stopped
 
@@ -101,7 +102,7 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 | What the player sees: wording, row leaves at once, empty, error + Try again | yes | "Cancel keeps the share" (exact "Stop sharing Friday Set with The Band?", "Yes, stop", "Cancel"), "Stop sharing removes it on both phones" (`__noReload`), "empty state shows You share nothing yet.", "server error keeps the row" |
 | Owned files only | yes | `git diff --stat origin/mls-int-20261113...HEAD`: the five owned files plus `reports/shared-by-me/*` (paperwork path the runner asks for) |
 | Commit 1 = new cases, red by name; then green | yes | 6ced902 is tests only; red-at-6ced902 exit=1 with 9 FAIL by name; check-final exit=0 |
-| Tests the reviewer will expect (happy, failure, Escape/outside tap, 44 px, screens) | yes | the 10 cases in the evidence table, all ok |
+| Tests the reviewer will expect (happy, failure, Escape/outside tap, 44 px, screens) | yes | the 14 cases in the evidence table, all ok at 836b013 |
 | Each evidence row passes | yes | lists shares / stop works / cancel safe / errors kind: ok in `check-final` and in the rerun under the `check2` label (exit=0) |
 | Report starts with HANDOFF, ends with the evidence table | yes | first line `## HANDOFF`; last section is the evidence table |
 | EDGE-CASES row | ready, not pasted | the PATH JAIL forbids writing `cooks/EDGE-CASES.md`; the row is in `reports/shared-by-me/EDGE-CASES-row.md` and `cooks/reports/shared-by-me/EDGE-CASES-row.md` |
@@ -138,8 +139,9 @@ Self-check fix pass 1 uses `%TEMP%\sbm-mutate2.mjs` (M4 to M7) the same way, on 
 | state-machine mutation | M3: drop `if (stoppingRef.current) return;` | `q: [mut-M3b] exit=1`, only "double tap on Yes, stop sends one request" FAILs |
 | final head | `npm run build`, `npm run check:shared-by-me` at 5ae5963 (same code as this head) | `q: [build-final] exit=0`, `q: [check-final] exit=0`, 10 ok |
 | fix1 red before | 4 new cases, src at b2614b2 | `q: [before-fix] exit=1`, FAIL Escape-confirm and Stopping… only |
-| fix1 green after | `npm run check:shared-by-me` at the fix commit | PENDING |
-| fix1 skipped notice mutation | M4: never show the `skipped` notice | PENDING |
-| fix1 skipped Try again mutation | M5: drop the notice's Try again | PENDING |
-| fix1 empty-state guard mutation | M6: drop `&& skipped === 0` from the empty state | PENDING |
-| fix1 failed-chunk mutation | M7: the failed chunk shows "Opening…" instead of "couldn't load" | PENDING |
+| fix1 green after | `npm run check:shared-by-me` at 836b013 | `q: [after-fix] exit=0`, 14 ok (20261210-062017-1017-after-fix.log) |
+| fix1 one-copy | `npm run check:one-copy` at 836b013 (Escape still goes through `useEscape`) | `q: [one-copy] exit=0` |
+| fix1 skipped notice mutation | M4: never show the `skipped` notice | `q: [mut-M4] exit=1`, 13 ok, only the skipped case FAILs (`the sheet says some rooms were not checked`) |
+| fix1 skipped Try again mutation | M5: drop the notice's Try again | `q: [mut-M5] exit=1`, 13 ok, only the skipped case FAILs (`a 44 px Try again beside the notice (null)`) |
+| fix1 empty-state guard mutation | M6: drop `&& skipped === 0` from the empty state | `q: [mut-M6] exit=1`, 13 ok, only the skipped case FAILs (`no "You share nothing yet." while rooms are unchecked`) |
+| fix1 failed-chunk mutation | M7: the failed chunk shows "Opening…" instead of "couldn't load" | `q: [mut-M7] exit=1`, 13 ok, only the blocked-code case FAILs (`timed out waiting for the couldn't-load sheet`) |

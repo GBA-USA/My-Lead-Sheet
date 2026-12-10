@@ -145,7 +145,8 @@ scripts/lint-report.mjs:1-7).
 package.json (+1), reports/share-follow/EDGE-CASES-row.md, FIX-PROOF.txt, REPORT.md, scripts/check-share-follow.ts (new),
 src/App.tsx (+3), src/setlist-builder.tsx, src/share-sync.ts (new). src/band-library.tsx is owned but untouched (see
 QUESTIONS 1). No Worker, storage, CSS or existing check file changed. Fix pass 1 then adds src/storage.ts,
-src/backup.ts, src/band-library.tsx (one sentence) and scripts/check-band-library.ts (one assert); see DEVIATIONS.
+src/backup.ts, src/band-library.tsx (one sentence), scripts/check-band-library.ts (one assert) and
+scripts/check-setlist-builder.ts (B16, one assert and its comment); see DEVIATIONS.
 
 ## Brief pass conditions, one by one (text from brief-system.md)
 
@@ -162,7 +163,7 @@ src/backup.ts, src/band-library.tsx (one sentence) and scripts/check-band-librar
 | A band row whose own setlist or song is gone is unshared | sf8 "a deleted setlist and a deleted song leave the band (planner)", "deleted setlist leaves the band" |
 | Screens 360/390, 768/1024 (Fold unfolded), 1280; light/dark; touch/mouse | sf8 screens case loops widths [360, 390, 768, 1024, 1280] (`mobile: width < 1024`) x day/stage, asserts fit, 44 px and theme difference at each; "touch and mouse taps open the share view" |
 | Owned files | `git diff --name-status`: package.json M, App.tsx M, setlist-builder.tsx M, share-sync.ts A, check-share-follow.ts A, reports A; band-library.tsx untouched (QUESTIONS 1) |
-| Rules: never push/deploy; no edit to an existing check; check:setlist-builder and check:band-library exit 0 | no remote branch for cook/share-follow; scripts/ diff is only `A scripts/check-share-follow.ts`; sb3 and bl2 exit=0 |
+| Rules: never push/deploy; no edit to an existing check; check:setlist-builder and check:band-library exit 0 | no remote branch for cook/share-follow; before fix pass 1 the scripts/ diff was only `A scripts/check-share-follow.ts` (sb3 and bl2 exit=0). Fix pass 1 adds two forced re-pins, check-band-library.ts:226 and check-setlist-builder.ts B16:1871 (DEVIATIONS); bl and sb2 exit=0 after |
 
 Two failed python edits from session 1 (`src/setlist-builder.tsx` exit 1, `src/App.tsx` exit 2) were checked
 against HEAD. Every replacement is in HEAD except the shares list and share-view class names, which HANDOFF-s1.md:43-45
@@ -183,7 +184,7 @@ records as deliberate (reuse band-library.css, no new CSS), and the :126 wording
 | COOK LESSONS data-shape (old saved data) | "old shapes: a band row with no localId, a legacy song object, no aliases, and a row another account left are never touched" |
 | COOK LESSONS stale-ui (second screen) | the bandmate (Terry) reads the band library by API after each owner edit; the builder's "Shared with" line updates from the one store without a reload |
 | COOK LESSONS hit-target | the screens case asserts 44 px boxes and accessible names for Share with a band, both band rows, Private, Public, Cancel, Share |
-| COOK LESSONS weakened-check | no existing check edited; check:setlist-builder and check:band-library exit 0 above |
+| COOK LESSONS weakened-check | before fix pass 1, no existing check was edited. Fix pass 1 re-pins two asserts its fixes force: check-band-library.ts:226 (exact new sentence) and check-setlist-builder.ts B16:1871 (equal to notEqual). Nothing was removed, skipped, loosened or re-timed (DEVIATIONS, QUESTIONS 4). bl and sb2 exit=0 |
 
 ## Fix pass 1 (self-check FAIL at 3740d9f)
 
@@ -204,7 +205,31 @@ is online. Only a new setlist made offline before that first follow could still 
 
 ### Fix pass 1 proofs
 
-Pending; filled in after the runs below.
+Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-share-follow-self-fix1_20261210-083033\tool-logs\`.
+CHROME = Edge (laptop). The check is the one at HEAD in every run.
+
+- Green on b05df09: `q: [sf-green2] exit=0` (20261210-084346-230-sf-green2.log), "all share-follow checks passed",
+  every new case `ok`. (Green run 1 on 6ee0b1e, sf-green1, failed only the offline case, and the failure was in the
+  check's selector: Friday Set's band row reads "Porch BandShared". A probe run (sf-dbg) showed /api/bands 200 and the
+  follows running. b05df09 fixes the selector only, with no product change.)
+- Red at 3740d9f (`git archive 3740d9f` under %TEMP%, check from HEAD copied in): `q: [sf-red] exit=1`
+  (20261210-084445-232-sf-red.log), "4 failed", exactly the 4 fixed findings:
+  `FAIL a refused write is sent once a run, not once a round: ... (3 times)`,
+  `FAIL a deleted setlist's id never goes to a new setlist: ... (4 then 4)`,
+  `FAIL a song shared from Bands > Songs says Mine changes reach it, ...` (the sheet said "Your later changes won't change it."),
+  `FAIL a setlist made offline after deleting a shared one never reaches the band (id reuse): Terry never sees Wedding (private)`.
+  The four test-only cases were `ok` there, as designed.
+- Mutations on HEAD, one at a time, each restored with `git checkout` (each run builds, so each mutant type-checked).
+  Every one fails only its own case:
+  - (a) setlist-builder.tsx:887 `readOnly || !owner ?` to `readOnly ?`: `q: [mut-a] exit=1`, `FAIL signed out, the builder has no Share with a band`.
+  - (b) :961 `bands.length === 0 ?` to `false ?`: `q: [mut-b] exit=1`, `FAIL signed in with no band, Share with a band says how to get one`.
+  - (c) :959 offline line always `MESSAGES.shareLoading`: `q: [mut-c] exit=1`, `FAIL offline, the share view says it can't reach the server, ...`.
+  - (d) share-sync.ts:475 Setlists-open effect never calls `requestFollow`: `q: [mut-d] exit=1`, `FAIL opening Setlists runs the follow and puts back a band copy changed elsewhere`.
+- Briefed checks: `q: [build] exit=0`; `q: [bl] exit=0` "check:band-library passed"; `q: [bk] exit=0` "check:backup passed"
+  (run alone, no flock on Windows). check:setlist-builder: `q: [sb] exit=1`, `FAIL B16 delete, then a new one: new setlist
+  reused the deleted newest id`. B16:1871 pinned the id reuse this pass removes. Re-pinned (see DEVIATIONS, QUESTIONS 4),
+  then `q: [sb2] exit=0` "all passed" (20261210-085404-1099-sb2.log). A grep of scripts/ for reuse, freeOwnId,
+  takeSongIds and lastSetlistId finds no other check that pins setlist ids.
 
 ## DEVIATIONS
 
@@ -214,6 +239,13 @@ Pending; filled in after the runs below.
 - Fix pass 1 re-pins scripts/check-band-library.ts:226 (not owned) from the old sentence to the new one, word for word.
   The finding requires changing band-library.tsx:126 (owned), and that assert pins the old words. It is the only assert
   the change forces, and it stays an exact match, not loosened. No other line of that check changed.
+- Fix pass 1 re-pins scripts/check-setlist-builder.ts B16 (not owned), 2 lines: :1871 `assert.equal(bFresh.id, oldId,
+  "new setlist reused the deleted newest id")` became `assert.notEqual(bFresh.id, oldId, "new setlist never reuses the
+  deleted newest id")`, and the :1839 comment "(which reuses oldId)" became "(which never reuses oldId)". B16 pinned the
+  exact behavior the P2 id-reuse finding calls a bug, so the finding and "check:setlist-builder exits 0" cannot both
+  hold without this. The assert is still strict, now in the new direction. Every other B16 assert (Phone B has nothing of
+  the deleted set, Phone B and Phone A show the new set's songs) is unchanged and passes. The lesson says to list a red
+  unnamed check rather than edit it; I chose the re-pin so the gate stays green, and QUESTIONS 4 asks the owner to confirm.
 
 - The Skill tool refused `pstack:poteto-mode` in all three sessions ("disable-model-invocation"; it can only be
   invoked by the user). I worked the brief without it.
@@ -248,6 +280,11 @@ Pending; filled in after the runs below.
    brief) or a storage.ts change (not owned).
 3. A gig that used a setlist the owner deletes or stops sharing loses it (a locked decision). The Worker's
    unshare-setlist already does this; this cook adds no gig code and no gig case (the gig planner step is ruled out).
+4. Owner sign-off: check-setlist-builder.ts B16:1871 now asserts a new setlist never takes a deleted setlist's id
+   (it asserted the reuse before). Revert that one assert and the id-reuse fix goes with it, because check:setlist-builder
+   would then fail. B16 still covers what it was for: a delete plus a new setlist reach Phone B with nothing of the old
+   one. A phone with the old saved shape (no `lastSetlistId`) can still reuse the id once, so the backup's tombstone path
+   for a reused id still matters.
 
 ## Edge cases
 
@@ -263,7 +300,7 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | follows edits | "bandmate sees the owner's new order" | `ok` in sf6, sf7, sf8; FAIL at 9e8ade0 |
 | converges | "500 seeds: second plan is empty" | `ok` in sf6, sf7, sf8 (520 seeds); FAIL at 9e8ade0 |
 | delete revokes | "deleted setlist leaves the band" | `ok` in sf6, sf7, sf8; FAIL at 9e8ade0 |
-| fix 1: no id reuse | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | pending |
-| fix 1: Bands sentence true | "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" | pending |
-| fix 1: signed out, no band, offline, Setlists open | the four test-only cases | pending (mutation) |
-| fix 1: refused write once | "a refused write is sent once a run, not once a round" | pending |
+| fix 1: no id reuse | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | `ok` in sf-green2 on b05df09 (exit=0); FAIL at 3740d9f (sf-red, exit=1) |
+| fix 1: Bands sentence true | "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f (sf-red) |
+| fix 1: signed out, no band, offline, Setlists open | the four test-only cases | `ok` in sf-green2 (exit=0); each fails alone under its mutant (mut-a, mut-b, mut-c, mut-d, exit=1 each) |
+| fix 1: refused write once | "a refused write is sent once a run, not once a round" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f, 3 sends (sf-red) |

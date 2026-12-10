@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,10 +27,11 @@ const CASES = [
   "S4 account B sees no row of account A (EC-05)",
   "S5 a left band's rows drop with no reload",
   "S6 version 3 keeps version 2 data (band songs, gig packs, sync history)",
-  "S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes",
+  "S7 screens: 360, 390, 768, 1024, 1280, 1440 px, light and dark, touch and mouse, 44 px named hit boxes",
   "S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1",
   "S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once",
   "S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step",
+  "S11 package.json keeps the verify order of every check the PR base 99920ad had",
 ] as const;
 
 let failed = 0;
@@ -57,6 +59,22 @@ const phoneBundle = await build({
   globalName: "__phoneDb",
   platform: "browser",
   logLevel: "silent",
+});
+
+// scripts/verify.sh runs the checks in package.json key order.
+const PR_BASE = "99920ad0ab669fabfed2d7489c729e5012f181ea";
+await check("S11 package.json keeps the verify order of every check the PR base 99920ad had", async () => {
+  const checkKeys = (text: string) =>
+    Object.keys((JSON.parse(text) as { scripts: Record<string, string> }).scripts).filter((key) => key.startsWith("check:"));
+  const head = checkKeys(readFileSync(join(root, "package.json"), "utf8"));
+  const base = checkKeys(execFileSync("git", ["show", `${PR_BASE}:package.json`], { cwd: root, encoding: "utf8" }));
+  const both = base.filter((key) => head.includes(key));
+  const headOrder = head.filter((key) => both.includes(key));
+  const moved = both.flatMap((key, i) => {
+    const before = headOrder[headOrder.indexOf(key) - 1];
+    return before === both[i - 1] ? [] : [`${key} follows ${before ?? "nothing"}, base has ${both[i - 1] ?? "nothing"}`];
+  });
+  assert.deepEqual(moved, [], `verify order moved: ${moved.join("; ")}`);
 });
 
 const stateDir = mkdtempSync(join(tmpdir(), "check-shared-setlists-"));
@@ -499,8 +517,9 @@ try {
   });
 
   // ---------------------------------------------------------------------------------------------- S7
-  await check("S7 screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse, 44 px named hit boxes", async () => {
+  await check("S7 screens: 360, 390, 768, 1024, 1280, 1440 px, light and dark, touch and mouse, 44 px named hit boxes", async () => {
     const seenThemes: string[] = [];
+    const seenWidths = new Set<number>();
     try {
       for (const theme of ["day", "stage"]) {
         for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1024, 768], [1280, 800]]) {
@@ -535,6 +554,7 @@ try {
           assert.ok(over <= 0, `${at}: the open view has no sideways scroll (${over} px)`);
           await app.click("Back", `document.querySelector(".shared-setlist-open")`);
           await app.until(`!document.querySelector(".shared-setlist-open")`, "back to the list");
+          seenWidths.add(width);
         }
         seenThemes.push(theme);
       }
@@ -543,6 +563,7 @@ try {
       await size(390);
     }
     assert.deepEqual(seenThemes, ["day", "stage"], "both themes ran");
+    assert.deepEqual([...seenWidths], [360, 390, 768, 1024, 1280, 1440], `the widths that ran (${[...seenWidths].join(", ")}) are phone 360/390, tablet 768/1024 and desktop 1280/1440`);
   });
 
   // ---------------------------------------------------------------------------------------------- S3

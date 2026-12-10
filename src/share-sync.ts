@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { content } from "./band-library";
 import { songFromSent, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import type { BandSummary } from "./bands-model";
@@ -78,7 +78,13 @@ export function shareBlock(setlist: Setlist, songs: readonly Song[], bandId: str
 
 /** The writes that make one band's rows match the owner's library. The same input twice gives the same plan, and none once they match. */
 export function planShare({ me, bandId, own, foreign = NO_FOREIGN, library, want }: PlanInput): Plan {
-  const steps: { edits: Step[]; shares: Step[]; setlists: Step[]; unshareSetlists: Step[]; unshareSongs: Step[] } = { edits: [], shares: [], setlists: [], unshareSetlists: [], unshareSongs: [] };
+  const steps: { edits: Step[]; shares: Step[]; setlists: Step[]; unshareSetlists: Step[]; unshareSongs: Step[] } = {
+    edits: [],
+    shares: [],
+    setlists: [],
+    unshareSetlists: [],
+    unshareSongs: [],
+  };
   const blocked: Record<number, Blocked> = {};
   const aliases = library.aliases ?? {};
   const survivor = (id: string) => aliases[id] ?? id;
@@ -110,7 +116,8 @@ export function planShare({ me, bandId, own, foreign = NO_FOREIGN, library, want
     const row = rowOf.get(song.id);
     if (row) return { songId: survivor(row) };
     const chart = ownChart(song);
-    if (chart.stamp !== "[]") for (const [songId, held] of after) if (held.stamp === chart.stamp && held.title === chart.title) return { songId: survivor(songId) };
+    if (chart.stamp !== "[]")
+      for (const [songId, held] of after) if (held.stamp === chart.stamp && held.title === chart.title) return { songId: survivor(songId) };
     if (!sharing.has(song.id)) {
       sharing.set(song.id, choice);
       steps.shares.push({ kind: "share-song", localId: song.id, choice });
@@ -156,15 +163,24 @@ export function planShare({ me, bandId, own, foreign = NO_FOREIGN, library, want
     }
     const picks = picksFor(setlist, row.sharedAs);
     const name = setlist.name.trim();
-    const same = name === row.name && picks.length === row.songIds.length && picks.every((pick, at) => "songId" in pick && pick.songId === row.songIds[at]);
-    if (!same) steps.setlists.push({ kind: "edit-setlist", setlistId: row.setlistId, base: row.rev, localId: setlist.id, name, songs: picks, tags: row.tags });
+    const same =
+      name === row.name && picks.length === row.songIds.length && picks.every((pick, at) => "songId" in pick && pick.songId === row.songIds[at]);
+    if (!same)
+      steps.setlists.push({ kind: "edit-setlist", setlistId: row.setlistId, base: row.rev, localId: setlist.id, name, songs: picks, tags: row.tags });
   }
 
   const wanted = want && want.bandId === bandId ? ownSetlists.get(want.setlistId) : undefined;
   if (want && wanted && !followed.has(wanted.id)) {
     const block = shareBlock(wanted, own.songs, bandId);
     if (block) blocked[wanted.id] = block;
-    else steps.setlists.push({ kind: "share-setlist", localId: wanted.id, choice: want.choice, name: wanted.name.trim(), songs: picksFor(wanted, want.choice) });
+    else
+      steps.setlists.push({
+        kind: "share-setlist",
+        localId: wanted.id,
+        choice: want.choice,
+        name: wanted.name.trim(),
+        songs: picksFor(wanted, want.choice),
+      });
   }
 
   // Edits go first, so a share the server folds into an existing row finds that row's new chart. Unshares go last,
@@ -236,17 +252,38 @@ async function send(deps: FollowDeps, owner: string, bandId: string, own: Librar
   for (const step of plan.steps) {
     if (step.kind === "edit-song") {
       const song = songs.get(step.localId)!;
-      await write("/api/bands/library/edit-song", { bandId, songId: step.songId, base: step.base, song: { chordpro: songToChordPro(content(song)) } });
+      await write("/api/bands/library/edit-song", {
+        bandId,
+        songId: step.songId,
+        base: step.base,
+        song: { chordpro: songToChordPro(content(song)) },
+      });
     } else if (step.kind === "share-song") {
       const song = songs.get(step.localId)!;
-      const body = { bandId, song: { chordpro: songToChordPro(content(song)) }, choice: step.choice, localId: song.id, copyId: song.copy?.id, shareId: (deps.newId ?? newMsgId)() };
+      const body = {
+        bandId,
+        song: { chordpro: songToChordPro(content(song)) },
+        choice: step.choice,
+        localId: song.id,
+        copyId: song.copy?.id,
+        shareId: (deps.newId ?? newMsgId)(),
+      };
       const reply = await write<WireBandSong>("/api/bands/library/share-song", body);
       if (reply) shared.set(song.id, reply.songId);
     } else if (step.kind === "share-setlist" || step.kind === "edit-setlist") {
       const songIds = ids(step.songs);
       if (!songIds) continue;
-      if (step.kind === "share-setlist") await write("/api/bands/library/share-setlist", { bandId, name: step.name, songIds, tags: [], choice: step.choice, localId: step.localId });
-      else await write("/api/bands/library/edit-setlist", { bandId, setlistId: step.setlistId, base: step.base, name: step.name, songIds, tags: step.tags });
+      if (step.kind === "share-setlist")
+        await write("/api/bands/library/share-setlist", { bandId, name: step.name, songIds, tags: [], choice: step.choice, localId: step.localId });
+      else
+        await write("/api/bands/library/edit-setlist", {
+          bandId,
+          setlistId: step.setlistId,
+          base: step.base,
+          name: step.name,
+          songIds,
+          tags: step.tags,
+        });
     } else if (step.kind === "unshare-setlist") await write("/api/bands/library/unshare-setlist", { bandId, setlistId: step.setlistId });
     else await write("/api/bands/library/unshare-song", { bandId, songId: step.songId });
   }
@@ -297,7 +334,14 @@ export async function follow(deps: FollowDeps, owner: string, want?: Want): Prom
       }
     } catch (error) {
       const outcome = error instanceof Stop ? error.outcome : statusOf(error) === 401 ? "signed-out" : statusOf(error) === 0 ? "offline" : "refused";
-      if (outcome !== "offline" || round === ROUNDS - 1) return { ...result, ...(next.bands ? { bands: next.bands } : {}), outcome, sent, refusal: refusal ?? (outcome === "refused" ? reasonOf(error) : undefined) };
+      if (outcome !== "offline" || round === ROUNDS - 1)
+        return {
+          ...result,
+          ...(next.bands ? { bands: next.bands } : {}),
+          outcome,
+          sent,
+          refusal: refusal ?? (outcome === "refused" ? reasonOf(error) : undefined),
+        };
       continue;
     }
     result = next;
@@ -349,13 +393,23 @@ async function runFor(owner: string, want: Want | undefined, deps: FollowDeps): 
   try {
     // The backup runs first, so a second phone plans with the library the account has now, never an old one.
     const synced = await resyncNow();
-    result = synced && !synced.ok ? { outcome: synced.problem === "offline" ? "offline" : "refused", bands: view.bands, shared: view.shared, blocked: view.blocked, sent: 0 } : await follow(deps, owner, want);
+    result =
+      synced && !synced.ok
+        ? { outcome: synced.problem === "offline" ? "offline" : "refused", bands: view.bands, shared: view.shared, blocked: view.blocked, sent: 0 }
+        : await follow(deps, owner, want);
   } catch {
     result = { outcome: "offline", bands: view.bands, shared: view.shared, blocked: view.blocked, sent: 0 };
   }
   if (deps.account() !== owner) return { ...result, outcome: "switched" };
   const settled = result.outcome === "done" || result.outcome === "refused" || result.outcome === "unsettled";
-  publish({ owner, bands: result.bands ?? view.bands, shared: settled ? result.shared : view.shared, blocked: settled ? result.blocked : view.blocked, outcome: result.outcome, busy: false });
+  publish({
+    owner,
+    bands: result.bands ?? view.bands,
+    shared: settled ? result.shared : view.shared,
+    blocked: settled ? result.blocked : view.blocked,
+    outcome: result.outcome,
+    busy: false,
+  });
   return result;
 }
 
@@ -386,20 +440,35 @@ const FOLLOW_AFTER_SAVE_MS = 800;
  * Runs the follow after a save to the library, when Setlists opens and when the phone comes back online. `resync` is
  * the app's backup; a run starts only after it succeeds, so a phone never plans with a library it has not pulled yet.
  */
-export function useShareFollow(owner: string | null, stored: Library, setlistsOpen: boolean, resync: () => Promise<{ ok: boolean; problem?: string } | void>) {
-  const resyncRef = useRef(resync);
-  resyncRef.current = resync;
+export function useShareFollow(
+  owner: string | null,
+  stored: Library,
+  setlistsOpen: boolean,
+  resync: () => Promise<{ ok: boolean; problem?: string } | void>,
+) {
   useEffect(() => {
-    resyncNow = () => resyncRef.current();
+    resyncNow = resync;
+  }, [resync]);
+  useEffect(() => {
     if (view.owner !== owner) publish({ ...EMPTY, owner });
   }, [owner]);
-  // `stored` changes with any stored key; the library's own text changes only with the library.
-  const libraryText = useMemo(() => readRaw(LIBRARY_KEY), [stored]);
+  // `stored` changes with any stored key, the backup's own stamps too; a follow waits only on the library's own text.
+  const seen = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
-    if (!owner) return;
-    const timer = setTimeout(() => void requestFollow(owner), FOLLOW_AFTER_SAVE_MS);
-    return () => clearTimeout(timer);
-  }, [owner, libraryText]);
+    const next = owner ? `${owner}\n${readRaw(LIBRARY_KEY) ?? ""}` : null;
+    if (next === seen.current) return;
+    seen.current = next;
+    clearTimeout(timer.current);
+    if (owner) timer.current = setTimeout(() => void requestFollow(owner), FOLLOW_AFTER_SAVE_MS);
+  }, [owner, stored]);
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      seen.current = null;
+    },
+    [],
+  );
   useEffect(() => {
     if (owner && setlistsOpen) void requestFollow(owner);
   }, [owner, setlistsOpen]);

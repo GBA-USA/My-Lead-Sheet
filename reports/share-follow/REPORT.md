@@ -541,6 +541,9 @@ FIXED in 6fb026e (fix and case). c1e86c9 reorders the case's asserts so it check
 check:share-follow "a write that never answers ends the share as offline, the next share never writes over it
 (setlist or chordless song), and the band keeps one copy once it lands".
 
+Order of work: the case first. It was written and run red (sf4-red, below) before any src change. The sf5 red runs
+used f523c57's src/share-sync.ts swapped in.
+
 Duplicate measured (c1e86c9's case, with src/share-sync.ts swapped back to f523c57 through `git show`, no stash):
 - Red, both routes in the loop: `q: [sf5-red] exit=1` (20261210-123731-6330-sf5-red.log). Line 15 FAILs on
   "/share-setlist: the band holds the setlist once" with `2 !== 1`. The late write landed after the second share's,
@@ -548,8 +551,8 @@ Duplicate measured (c1e86c9's case, with src/share-sync.ts swapped back to f523c
 - Red, the chordless song route alone (loop cut to `["/share-song"]` for this run, then restored and checked with
   grep): `q: [sf5-red-song] exit=1` (20261210-123911-6382-sf5-red-song.log). Line 15 FAILs on "/share-song: the
   band holds each song once". Stored local ids are `[1, 1, 2, 3]`, so the chordless song has two band rows.
-- Green on c1e86c9 (fix from 6fb026e): `q: [sf5-green] exit=0` (20261210-124051-6471-sf5-green.log), "all
-  share-follow checks passed".
+- Green on c1e86c9 (fix from 6fb026e): `q: [sf5-green] exit=0` (20261210-124051-6471-sf5-green.log), ok=32
+  FAIL=0, "all share-follow checks passed".
 
 First red and green runs. These used 6fb026e's case, which asserted the mid-stall values first, so they show the
 mechanism and not the duplicate:
@@ -634,5 +637,5 @@ file) and the build were rerun, as the brief asks.
 | fix 3: second phone, backup first (EC-129) | "a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)" | FAIL alone under the mutant, `await resyncNow()` dropped (sf3-mut, exit=1, Part 1 ok=15 FAIL=1); `ok` on 104d7b7 (sf3-green, exit=0, ok=30 FAIL=0) |
 | PR #211 fix: account switch mid-backup | "on a shared phone, the owner signs in while the last account's backup is still on its way, and the band keeps its rows" | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0, ok=32 FAIL=0) |
 | PR #211 fix: stalled call frees the queue | "a write that never answers ends the share as offline, the next share does not wait on it, and the stalled run sends nothing more" (renamed in 6fb026e, see next row) | FAIL at bf969bb (sf-red-head2, exit=1); `ok` on 2e06921 (sf-green-fix, exit=0) |
-| PR #211 deep fix: no write over a write on the wire | "a write that never answers ends the share as offline, the next share never writes over it (setlist or chordless song), and the band keeps one copy once it lands" | FAIL at f523c57 on the duplicate: /share-setlist `2 !== 1` (sf5-red, exit=1), chordless /share-song local ids [1,1,2,3] (sf5-red-song, exit=1); `ok` on c1e86c9 (sf5-green, exit=0); earlier mechanism runs sf4-red, sf4-red-song (exit=1) and sf4-green (exit=0, ok=32 FAIL=0); check:setlist-builder exit=0; build exit=0 |
+| PR #211 deep fix: no write over a write on the wire | "a write that never answers ends the share as offline, the next share never writes over it (setlist or chordless song), and the band keeps one copy once it lands" | FAIL at f523c57 on the duplicate: /share-setlist `2 !== 1` (sf5-red, exit=1), chordless /share-song local ids [1,1,2,3] (sf5-red-song, exit=1); `ok` on c1e86c9 (sf5-green, exit=0, ok=32 FAIL=0); earlier mechanism runs sf4-red, sf4-red-song (exit=1) and sf4-green (exit=0, ok=32 FAIL=0); check:setlist-builder exit=0; build exit=0 |
 | PR #211 fix: 1440 width | "share screens fit at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, with 44 px named controls" | `ok` in sf-red-head2 and sf-green-fix (coverage gap only); build-fix exit=0 |

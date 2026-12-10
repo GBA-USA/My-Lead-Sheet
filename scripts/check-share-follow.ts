@@ -1048,6 +1048,8 @@ try {
   });
 
   await check("offline, the share view says it can't reach the server, and the bands come back online", async () => {
+    // Friday Set already went to Porch Band, so its row reads "Porch Band" then "Shared".
+    const porchRow = `[...document.querySelectorAll(".setlist-builder .setlist-builder-band")].find((b) => b.textContent.trim().startsWith("Porch Band"))`;
     await site.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     try {
       await site.send("Page.reload");
@@ -1056,11 +1058,11 @@ try {
       await openBuilder("Friday Set");
       await tap("Share with a band");
       await until(`/Can't reach the server/.test(document.querySelector(".setlist-builder [role=status]")?.textContent ?? "")`, "the offline line");
-      assert.equal(await site.evaluate<boolean>(`!!${button("Porch Band")}`), false, "no band list offline");
+      assert.equal(await site.evaluate<boolean>(`!!${porchRow}`), false, "no band list offline");
     } finally {
       await site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     }
-    await until(`!!${button("Porch Band")}`, "the band list back online", 20000);
+    await until(`!!${porchRow} && !document.querySelector(".setlist-builder [role=status]")`, "the band list back online", 20000);
     await tap("Cancel");
     await closeBuilder();
   });

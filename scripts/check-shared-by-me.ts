@@ -357,6 +357,71 @@ try {
     );
   });
 
+  await check("each refusal shows its own words, keeps the row, and Close still works", async () => {
+    const SIGNED_OUT = "You're signed out. Sign in and try again.";
+    const stopCases = [
+      { how: "401 signed-out", status: 401, error: "signed-out", words: SIGNED_OUT },
+      { how: "403 not-yours", status: 403, error: "not-yours", words: "Only the person who shared this can stop sharing it." },
+      { how: "no answer (offline)", status: 0, error: "", words: "Couldn't stop sharing right now. Check your connection and try again." },
+      { how: "404 not-found", status: 404, error: "not-found", words: "Couldn't stop sharing right now. Try again." },
+    ];
+    const loadCases = [
+      { how: "401 signed-out", status: 401, error: "signed-out", words: SIGNED_OUT },
+      { how: "no answer (offline)", status: 0, error: "", words: "Can't reach the server. Check your connection and try again." },
+      { how: "400 bad-request", status: 400, error: "bad-request", words: "Something went wrong. Try again." },
+    ];
+    const stubPath = (path: string, status: number, error: string) =>
+      site.evaluate(`(() => {
+        window.__realFetch = window.__realFetch ?? window.fetch;
+        window.fetch = function (input, init) {
+          const url = String(input?.url ?? input);
+          if (url.includes(${js(path)})) {
+            if (${status} === 0) return Promise.reject(new TypeError("Failed to fetch"));
+            return Promise.resolve(new Response(JSON.stringify({ error: ${js(error)} }), { status: ${status}, headers: { "content-type": "application/json" } }));
+          }
+          return window.__realFetch.apply(this, arguments);
+        };
+      })()`);
+    const unstub = () => site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+    const closeSheet = async (what: string) => {
+      await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+      await app.until(`!document.querySelector(".shared-by-me-sheet")`, `Close shuts the sheet after ${what}`, 8000);
+    };
+    const alertWords = async () => (await app.text(".shared-by-me-sheet [role=alert]")).trim();
+
+    await closeSheet("the server-error case");
+    try {
+      for (const c of stopCases) {
+        await openSharedByMe();
+        await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, `sheet ready before stop ${c.how}`, 15000);
+        await stubPath("/api/bands/library/unshare-song", c.status, c.error);
+        await clickRowStop("Porch Jam");
+        await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
+        await app.until(`!!document.querySelector(".shared-by-me-sheet [role=alert]")`, `error banner on stop ${c.how}`, 8000);
+        assert.equal(await alertWords(), c.words, `stop ${c.how} words`);
+        assert.ok((await listedRows()).some((r) => r.title === "Porch Jam" && r.hasStop), `Porch Jam keeps its row and Stop sharing after stop ${c.how}`);
+        await unstub();
+        await closeSheet(`stop ${c.how}`);
+      }
+      const lib = ok(await mike.call("/api/bands/library", { bandId }), "Mike reads The Band library after the refused stops");
+      assert.ok((lib.songs as { songId: string }[]).some((s) => s.songId === porchJam), "Porch Jam is still shared with The Band");
+
+      for (const c of loadCases) {
+        await stubPath("/api/shares/mine", c.status, c.error);
+        await openSharedByMe();
+        await app.until(`!!document.querySelector(".shared-by-me-sheet [role=alert]")`, `load error banner on ${c.how}`, 8000);
+        assert.equal(await alertWords(), c.words, `load ${c.how} words`);
+        await unstub();
+        await closeSheet(`load ${c.how}`);
+      }
+    } finally {
+      await unstub();
+    }
+    await openSharedByMe();
+    await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "sheet ready after the refusal cases", 15000);
+    assert.deepEqual(await app.errors(), [], "no page errors");
+  });
+
   await check("Escape and outside tap close the sheet", async () => {
     // Escape closes and returns focus to the Shared by me button.
     await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });

@@ -138,8 +138,19 @@ Proofs:
   stopping the original stops card 2, title only`. The ChordPro case passes there, as a coverage case should.
 - Green at d3539c6: `q: [green] exit=0`, 17 ok and 0 FAIL, log 20261209-194113-802-green.log.
 - `q: [tsc-worker] exit=0`, `q: [tsc-app] exit=0`, `q: [eslint] exit=0` (the 3 changed files).
-- Lesson and briefed checks: PENDING (filled in after the run).
-- Mutations M8 to M10: PENDING (filled in after the run).
+- Lesson checks at 31fd9b4: `q: [check-mirror] exit=0`, `q: [check-setlist-builder] exit=0`.
+- Briefed checks at 31fd9b4: `q: [check-send-song] exit=0`, `q: [check-chat-songs] exit=0`, `q: [check-sql-audit] exit=0`,
+  `q: [check-one-copy] exit=0`.
+- Mutations at 31fd9b4 (`cooks/reports/share-revoke-server/mutate.mjs M8 M9 M10`, output `mutate-fix1-out.txt` and
+  `mutate-fix1-M8-out.txt`). The first M8 (`false ? song.chordpro :`) failed `tsc -p worker` (exit=2, TS2345) before any
+  case ran, so it proved nothing. It was replaced with a type-safe one that has the same meaning. The worker tree was
+  clean after each run. 3 of 3 went red:
+
+| Id | Mutation | Red cases |
+|---|---|---|
+| M8 | `cardTitle` reads the old object even when the card has ChordPro text | the stopped title reads either card shape…; a ChordPro card from the current app is listed and stopped under its title |
+| M9 | `updateChain` does not follow `updateOf` (`chain.add(next)` becomes `void next`) | stopping any card of an update chain stops every card in it ("stopping the original stops card 2") |
+| M10 | `chatUnsendSong` sends only the named card to the sockets | stopping any card of an update chain… ("Mike's open thread is sent every card stopping the original stopped") |
 
 ## Evidence (proofs: check:share-revoke-friend)
 
@@ -149,6 +160,6 @@ Proofs:
 | chart gone | "stopped card holds no chart" | ok in final-green1..3; red under M2 |
 | live answer | "live names the stopped id" | ok in final-green1..3; red under M3 |
 | my shares | "mine lists band, friend and code shares" | ok in final-green1..3; red under M4 |
-| fix 1 P1: title as the phone reads it | "the stopped title reads either card shape the way the phone does" | FAIL at 64af843 (red-head); ok at d3539c6 (green) |
-| fix 1 P2: whole update chain stops | "stopping any card of an update chain stops every card in it" | FAIL at 64af843 (red-head); ok at d3539c6 (green) |
-| fix 1 P2: ChordPro card covered | "a ChordPro card from the current app is listed and stopped under its title" | ok at d3539c6 (green); mutation M8 PENDING |
+| fix 1 P1: title as the phone reads it | "the stopped title reads either card shape the way the phone does" | FAIL at 64af843 (red-head); ok at d3539c6 (green); red under M8 |
+| fix 1 P2: whole update chain stops | "stopping any card of an update chain stops every card in it" | FAIL at 64af843 (red-head); ok at d3539c6 (green); red under M9 and M10 |
+| fix 1 P2: ChordPro card covered | "a ChordPro card from the current app is listed and stopped under its title" | ok at d3539c6 (green); red under M8 |

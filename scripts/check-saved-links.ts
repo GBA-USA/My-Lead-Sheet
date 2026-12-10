@@ -27,8 +27,13 @@ type Library = {
   songs: { id: number; title: string; ref: string; copy?: Mark }[];
   setlists: { id: number; name: string; songRefs: string[]; copy?: Mark }[];
 };
-type Outcome = "signed-out" | "none-held" | "offline" | "failed" | "switched" | "kept" | "removed";
-type Deps = { ask?: (ids: string[]) => Promise<unknown>; online?: () => boolean; account?: () => string | null };
+type Outcome = "signed-out" | "none-held" | "offline" | "failed" | "switched" | "away" | "kept" | "removed";
+type Deps = {
+  ask?: (ids: string[]) => Promise<unknown>;
+  online?: () => boolean;
+  account?: () => string | null;
+  route?: () => string | null;
+};
 type Unit = {
   loadLibrary(): Library;
   removeSavedLinks(gone: ReadonlySet<string>): { songIds: number[]; setlistIds: number[] } | null;
@@ -415,6 +420,43 @@ await check("an account switch mid-call removes nothing", async () => {
   });
   assert.equal(signedOut, "switched", "a sign-out mid-call is a switch too");
   assert.equal(memory.getItem(u.LIBRARY_KEY), raw, "and removes nothing");
+});
+
+await check("a reply after leaving My Songs and Setlists removes nothing", async () => {
+  const u = need();
+  const raw = mixed(250);
+  for (const away of ["song", "live", "gig"]) {
+    let route = "songs";
+    let calls = 0;
+    const outcome = await u.pruneSavedLinks({
+      account: () => ACCOUNT,
+      online: () => true,
+      route: () => route,
+      ask: async (ids) => {
+        calls += 1;
+        route = away;
+        return { live: [], gone: ids, unknown: [] };
+      },
+    });
+    assert.deepEqual([outcome, calls], ["away", 1], `opening ${away} while the first of 2 calls is out stops the prune there`);
+    assert.equal(memory.getItem(u.LIBRARY_KEY), raw, `and with ${away} open nothing is removed`);
+  }
+  let asked = 0;
+  const fromSong = await u.pruneSavedLinks({
+    account: () => ACCOUNT,
+    online: () => true,
+    route: () => "song",
+    ask: async (ids) => ((asked += 1), { live: [], gone: ids, unknown: [] }),
+  });
+  assert.deepEqual([fromSong, asked], ["away", 0], "a prune asked on a song page asks nothing");
+  let route = "songs";
+  const moved = await u.pruneSavedLinks({
+    account: () => ACCOUNT,
+    online: () => true,
+    route: () => route,
+    ask: async (ids) => ((route = "setlists"), { live: [], gone: ids, unknown: [] }),
+  });
+  assert.equal(moved, "removed", "going from My Songs to Setlists mid-call still removes the gone links");
 });
 
 await check("signed out asks nothing", async () => {
@@ -1047,6 +1089,30 @@ try {
       (await stored()).setlists.some((setlist) => setlist.name === "Porch Set"),
       "and the phone still holds Porch Set until the next open",
     );
+  });
+
+  await check("a slow live reply after leaving My Songs removes nothing", async () => {
+    await site.evaluate(
+      `window.__liveHeld = 0; window.__liveSlow = true; window.__liveRelease = () => {}; { const inner = window.fetch; window.fetch = (input, init) => { const url = String(input && input.url ? input.url : input); if (!url.includes("/api/shares/live") || window.__liveSlow !== true) return inner(input, init); return inner(input, init).then((reply) => new Promise((done) => { window.__liveHeld += 1; const before = window.__liveRelease; window.__liveRelease = () => { before(); done(reply); }; })); }; }`,
+    );
+    const nightId = (await songNamed("Night Train"))!.id;
+    await site.evaluate(`location.hash = "#/songs"`);
+    await until("window.__liveHeld > 0", "a live call whose reply is held", 15000);
+    await site.evaluate(`location.hash = "#/song/${nightId}"`);
+    await until(`document.body.textContent.includes("Riding the night train home")`, "Night Train's page");
+    await site.evaluate("window.__liveSlow = false; window.__liveRelease()");
+    await settle(1500);
+    const text = await pageText();
+    assert.ok(
+      text.includes("Riding the night train home") && !text.includes("isn't in this library"),
+      `the song page opened before the reply landed stays (${text.slice(0, 160)})`,
+    );
+    const library = await stored();
+    assert.ok(
+      library.songs.some((song) => song.title === "Night Train") && library.setlists.some((setlist) => setlist.name === "Porch Set"),
+      "and the late reply removes nothing, so the stops wait for the next open",
+    );
+    assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "with no reload");
   });
 
   await check("a stopped copy code takes the setlist and its songs at the next open", async () => {

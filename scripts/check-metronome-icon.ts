@@ -255,7 +255,7 @@ function phoneOn(site: Site) {
   /**
    * A fresh, signed-out phone holding the two made-up songs, at `hash`, with `prefs` stored as the metronome defaults.
    * By default Settings' pair is sound only, so the icon's tap from off starts at sound only and the beat pill can then
-   * step every state (from the app's own sound and beat dot pair the pill only reaches off); `null` stores nothing.
+   * step every state; `null` stores nothing.
    */
   const fresh = async (hash = `#/song/${TEMPO_SONG}`, prefs: string | null = SEEDED_PREFS) => {
     await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
@@ -347,8 +347,11 @@ function phoneOn(site: Site) {
     const pressed = await evaluate<string | null>(`document.querySelector(${js(METRONOME_ICON)})?.getAttribute("aria-pressed") ?? null`);
     assert.equal(pressed, String(state !== "off"), `${what}: aria-pressed reads ${js(pressed)} at ${state}`);
   };
-  /** One step of the four the player's way (the icon from off, the beat pill while it runs), then checks it reads `state`. */
-  const stepTo = async (state: State, what: string) => reads(await stepMetronome(site), state, what);
+  /**
+   * One step of the four the player's way, then checks it reads `state`: from off exactly one tap on the icon, which
+   * starts at the last mode; while it runs the next of the four by real taps (`stepMetronome`).
+   */
+  const stepTo = async (state: State, what: string) => reads((await iconState(site)) === "off" ? await tapIcon(site) : await stepMetronome(site), state, what);
   /** One tap on the icon itself, then checks it reads `state`. */
   const iconTo = async (state: State, what: string) => reads(await tapIcon(site), state, what);
   return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, panelCount, atMetronome, touch, closeSheet, closePanel, switchFor, switchOn, storedRaw, stored, watch, width, stepTo, iconTo, reads };
@@ -582,8 +585,7 @@ try {
   await check("M9 a default changed while running: Beat dot off in Settings at sound and beat dot takes the dot now and stores indicator false; Metronome sound off while stopped leaves the icon off and stores sound false", async () => {
     // COS-112: from off the icon starts at Settings' pair, so the app's own pair (nothing stored) reaches sound and beat dot in one tap.
     await phone.fresh(`#/song/${TEMPO_SONG}`, null);
-    // metronome-toggle (Dec 10): stepTo now walks off, sound, dot, both by taps, so the one icon tap is iconTo.
-    await phone.iconTo("both", "tap 1, at the app's own sound and beat dot pair");
+    await phone.stepTo("both", "tap 1, at the app's own sound and beat dot pair");
     await phone.toSettings();
     await phone.touch(phone.switchFor("Beat dot"), "the Beat dot switch");
     assert.equal(await iconState(site), "sound", "the running sheet follows at once: sound only");
@@ -623,8 +625,7 @@ try {
     assert.ok(heard.clicks >= 1, `it clicks (${js(heard)})`);
   });
 
-  // metronome-toggle (Dec 10) re-pins M11's "every stored byte" assert: the pill's taps now save Settings' pair, and nothing else.
-  await check("M11 never an edit: four taps show no Save or Revert, leave the song's stored draft and every stored byte alone but the pair the pill saves, and leaving asks nothing; a speed change is held for the leave-time question, not a header Save", async () => {
+  await check("M11 never an edit: four taps show no Save or Revert, leave the song's stored draft and every stored byte alone, and leaving asks nothing; a speed change is held for the leave-time question, not a header Save", async () => {
     await phone.fresh();
     const snapshot = () => phone.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)]))`);
     const headerHas = (word: string) => phone.has(`[...document.querySelectorAll(".shell-header button")].find((b) => b.textContent.trim() === ${js(word)} && b.getClientRects().length)`);
@@ -633,13 +634,7 @@ try {
       await phone.stepTo(state, `tap ${index + 1}`);
       assert.ok(!(await headerHas("Save")) && !(await headerHas("Revert")), `tap ${index + 1}: no Save and no Revert`);
     }
-    const after = await snapshot();
-    const { [PREFS_KEY]: prefsAfter, ...restAfter } = after;
-    const { [PREFS_KEY]: prefsBefore, ...restBefore } = before;
-    assert.deepEqual(restAfter, restBefore, "no stored byte but the metronome pair changed, the song's draft included");
-    const parsed = (raw: string | undefined) => JSON.parse(raw ?? "{}") as Record<string, unknown>;
-    assert.deepEqual({ ...parsed(prefsAfter), sound: undefined, indicator: undefined, startWithSong: undefined }, { ...parsed(prefsBefore), sound: undefined, indicator: undefined, startWithSong: undefined }, "the metronome prefs changed only in Sound and Beat dot");
-    assert.deepEqual({ sound: parsed(prefsAfter).sound, indicator: parsed(prefsAfter).indicator }, PAIRS.both, "the saved pair is the pill's last mode, sound and beat dot");
+    assert.deepEqual(await snapshot(), before, "no stored byte changed, the song's draft included");
     await phone.go("#/songs", `location.hash === "#/songs" && !document.querySelector("article.sheet")`, "the song list");
     assert.ok(!(await phone.has(`document.querySelector("[role=dialog], [role=alertdialog]")`)), "leaving the song asks nothing");
     await phone.toSong();
@@ -648,6 +643,24 @@ try {
     await phone.closeSheet();
     assert.ok(!(await headerHas("Save")), "a speed change shows no Save in the header (save-on-exit asks on leaving instead)");
     assert.notDeepEqual(await snapshot(), before, "a speed change is held in the song's draft, so leaving can ask about it");
+  });
+
+  await check("M11b the pill saves only its pair: the same four taps show no Save or Revert, leave every other stored key byte for byte, and change the metronome prefs' bytes only in Sound and Beat dot, a field this build does not know and a default never stored included", async () => {
+    const later = SEEDED_PREFS.replace(/}$/, ',"laterField":{"keep":[1,"a"]}}');
+    await phone.fresh(`#/song/${TEMPO_SONG}`, later);
+    const snapshot = () => phone.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)]))`);
+    const headerHas = (word: string) => phone.has(`[...document.querySelectorAll(".shell-header button")].find((b) => b.textContent.trim() === ${js(word)} && b.getClientRects().length)`);
+    const before = await snapshot();
+    for (const [index, state] of (["sound", "dot", "both", "off"] as State[]).entries()) {
+      await phone.stepTo(state, `tap ${index + 1}`);
+      assert.ok(!(await headerHas("Save")) && !(await headerHas("Revert")), `tap ${index + 1}: no Save and no Revert`);
+    }
+    const { [PREFS_KEY]: prefsAfter, ...restAfter } = await snapshot();
+    const { [PREFS_KEY]: _prefsBefore, ...restBefore } = before;
+    assert.deepEqual(restAfter, restBefore, "no other stored byte changed, the song's draft included");
+    assert.equal(prefsAfter, later.replace('"indicator":false', '"indicator":true'), "the prefs' bytes differ only in the pill's last pair, sound and beat dot; the unknown field stays and no default is added");
+    await phone.fresh(`#/song/${TEMPO_SONG}`, prefsAfter);
+    await phone.iconTo("both", "after a reload the saved bytes load and the icon turns on at the pill's last mode");
   });
 
   await check("M12 fits, and motion: at phone, tablet and computer widths the icon is at least 48 px, row 2 is one line and nothing scrolls sideways in every state; reduced motion stills it", async () => {
@@ -1044,8 +1057,8 @@ try {
   });
 
   // ------------------------------------------------------------------------- metronome-toggle (Brian via Carl, Dec 10)
-  await check("pill cycles three modes: at 360, 390, 768, 1024 and 1280 px in day and stage, pill taps from sound only step sound and beat dot, beat dot only, sound only, round twice, never off; each tap keeps the pill a named 44 px target on screen and saves its pair; two fast taps step twice", async () => {
-    for (const pixels of [360, 390, 768, 1024, 1280]) {
+  await check("pill cycles three modes: at 360, 390, 768, 1024, 1280 and 1440 px in day and stage, pill taps from sound only step sound and beat dot, beat dot only, sound only, round twice, never off; each tap keeps the pill a named 44 px target on screen and saves its pair; two fast taps step twice", async () => {
+    for (const pixels of WIDTHS) {
       for (const theme of ["day", "stage"]) {
         const at = `${pixels} px ${theme}`;
         await phone.width(pixels);
@@ -1143,8 +1156,10 @@ try {
     await phone.fresh(`#/song/${TEMPO_SONG}`, '{"sound":false}');
     await phone.iconTo("dot", "old saved data with only sound false: the icon on at beat dot only");
     await pillTo("sound", "old saved data: a pill tap");
-    const saved = await phone.stored();
-    assert.deepEqual({ sound: saved?.sound, indicator: saved?.indicator, syncMode: saved?.syncMode }, { sound: true, indicator: false, syncMode: "auto" }, `old saved data is saved back whole (${js(saved)})`);
+    const saved = await phone.storedRaw();
+    assert.equal(saved, '{"sound":true,"indicator":false}', "a pill tap writes only its pair into old saved data");
+    await phone.fresh(`#/song/${TEMPO_SONG}`, saved);
+    await phone.iconTo("sound", "after a reload old saved data with the pill's pair loads, and the icon turns on at sound only");
   });
 } finally {
   for (const each of sites.splice(0)) await each.close();

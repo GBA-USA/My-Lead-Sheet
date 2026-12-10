@@ -146,11 +146,12 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     if (was === "off" && next !== "off" && current != null) startMetronome(current, stop);
   };
 
-  const setPrefs = (patch: Partial<MetronomePrefs>) => {
+  /** Applies `patch` now and stores `saved`, by default every pref. */
+  const setPrefs = (patch: Partial<MetronomePrefs>, saved: object = { ...prefsRef.current, ...patch }) => {
     const next = { ...prefsRef.current, ...patch };
     prefsRef.current = next;
     setPrefsState(next);
-    saveMetronomePrefs(next);
+    saveMetronomePrefs(saved);
     if (onGigStage() || modeRef.current === "off") return;
     const { sound, indicator } = { ...clickOf(modeRef.current), ...patch };
     toMode(modeOf({ sound, indicator }));
@@ -159,11 +160,15 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
   /**
    * One beat pill tap on a sheet: the next of sound only, sound and beat dot, beat dot only, never off, saved as
    * Settings' pair so the icon's next on starts there. setPrefs moves the running sheet to it without a restart. The pill
-   * shows only while it runs; a tap that lands once it is off does nothing.
+   * shows only while it runs; a tap that lands once it is off does nothing. Only the pair is written into the stored
+   * object, so its other bytes, a field this build does not know included, stay as they were.
    */
   const sheetStep = () => {
     if (modeRef.current === "off") return;
-    setPrefs(clickOf(nextSheetMode(modeRef.current)));
+    const pair = clickOf(nextSheetMode(modeRef.current));
+    const stored = loadMetronomePrefs();
+    const kept = stored !== null && typeof stored === "object" && !Array.isArray(stored) ? stored : prefsRef.current;
+    setPrefs(pair, { ...kept, ...pair });
   };
   const step = () => (onGigStage() ? stageStep(state) : sheetStep());
   /** The last mode: the saved Metronome sound and Beat dot pair, which each pill tap saves, so Sound off stays silent; with both off it runs the beat dot, since off would not run. */

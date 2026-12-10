@@ -433,19 +433,21 @@ async function syncOnce(state: State): Promise<BackupResult> {
   return { changed: [...changed], at: state.at, ok: true, heldBack: held.size };
 }
 
-let running: Promise<BackupResult> | null = null;
+let running: { account: string; done: Promise<BackupResult> } | null = null;
 
 /**
  * Sends this phone's changes to the account's backup and pulls the other phones'. Signed out it returns at once
  * without calling the server. The first sync uploads everything and changes nothing on this phone. With
- * `onlyIfChanged`, a phone with nothing new to send skips the call, so an idle open app costs no requests.
+ * `onlyIfChanged`, a phone with nothing new to send skips the call, so an idle open app costs no requests. A sync
+ * another account started is never this account's answer: this one starts after it ends.
  */
 export function syncBackup({ onlyIfChanged = false } = {}): Promise<BackupResult> {
   ensureOpened();
   const state = readState();
-  if (!state || running) return running ?? Promise.resolve({ changed: [], at: null, ok: true, heldBack: 0 });
+  if (!state) return running?.done ?? Promise.resolve({ changed: [], at: null, ok: true, heldBack: 0 });
+  if (running) return running.account === state.account ? running.done : running.done.then(() => syncBackup({ onlyIfChanged }));
   if (onlyIfChanged && pending(state, readLocal(state.account)).changes.size === 0) return Promise.resolve({ changed: [], at: state.at, ok: true, heldBack: 0 });
-  running = syncOnce(state)
+  const done = syncOnce(state)
     .catch((error): BackupResult => {
       if (error instanceof ApiError && error.status === 401 && stillOn(state)) {
         backupOff();
@@ -455,7 +457,8 @@ export function syncBackup({ onlyIfChanged = false } = {}): Promise<BackupResult
       return { changed: [], at: state.at, ok: false, heldBack: 0, problem };
     })
     .finally(() => (running = null));
-  return running;
+  running = { account: state.account, done };
+  return done;
 }
 
 /**

@@ -633,6 +633,38 @@ await check("two share taps make one band setlist", async () => {
   assert.equal(b.sent, 0, "the second tap finds the band row and sends nothing");
 });
 
+await check("a write that never answers ends the share as offline, the next share does not wait on it, and the stalled run sends nothing more", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  const want: Want = { setlistId: 1, bandId: BAND, choice: "public" };
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  const stalled = depsFor(server, () => own);
+  const send = stalled.api;
+  let stalls = 0;
+  stalled.api = async (path, body) => {
+    if (path.endsWith("/share-song") && stalls++ === 0) await held;
+    return send(path, body);
+  };
+  const within = <T>(run: Promise<T>, what: string) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`${what} still waits after 3 s`)), 3000)));
+    return Promise.race([run, late]).finally(() => clearTimeout(timer));
+  };
+  try {
+    const first = await within(p.requestFollow(OWNER, want, { ...stalled, runLimitMs: 200 } as Deps), "the share with a stalled write");
+    assert.equal(first.outcome, "offline", `the stalled share says it can't reach the server (${js(first)})`);
+    const second = await within(p.requestFollow(OWNER, want, depsFor(server, () => own)), "the next share");
+    assert.equal(second.outcome, "done", js(second));
+    assert.equal(server.storedSetlists().length, 1, "the next share made the band setlist");
+  } finally {
+    release();
+  }
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(server.storedSetlists().length, 1, "the stalled run sends nothing once its reply comes back");
+});
+
 await check("500 seeds: second plan is empty", async () => {
   const p = need();
   const SEEDS = 520;
@@ -1023,6 +1055,120 @@ await check("a second phone signs in with Setlists open and its follow leaves th
   }
 });
 
+await check("on a shared phone, the owner signs in while the last account's backup is still on its way, and the band keeps its rows", async () => {
+  type App = Storage & {
+    backupOn(account: string): void;
+    backupOff(): void;
+    syncBackup(): Promise<{ ok: boolean }>;
+    addOwnSong(song: object): number | null;
+    requestFollow(owner: string, want?: Want): Promise<Result>;
+    useShareFollow(owner: string | null, stored: unknown, setlistsOpen: boolean, resync: () => Promise<unknown>): void;
+    createElement(type: () => null): unknown;
+    createRoot(container: unknown): { render(element: unknown): void; unmount(): void };
+    flushSync(run: () => void): void;
+  };
+  const app = await bundle<App>(
+    `export * from "./src/backup.ts"; export * from "./src/storage.ts"; export * from "./src/share-sync.ts";
+     export { createElement } from "react"; export { createRoot } from "react-dom/client"; export { flushSync } from "react-dom";`,
+    "browser",
+  );
+  const { worker, base } = await startApi();
+  const ownStore = localStorage;
+  const agentWas = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const phoneOn = phoneOnAt(base);
+  const dom = fakeDom();
+  const listen = { addEventListener: () => {}, removeEventListener: () => {} };
+  let mounted: { unmount(): void } | null = null;
+  let release = () => {};
+  try {
+    // Phone A: owner Sam shares Porch Night, a built-in song and an own song, with a band.
+    const phoneA = new ApiPhone(base);
+    const onA = phoneOn(phoneA, new MemoryStorage(), IPHONE);
+    onA();
+    app.loadLibrary();
+    const sam = (await phoneA.createAccount("Sam Rivera")).body.account.userId as string;
+    onA();
+    app.backupOn(sam);
+    const own = app.addOwnSong({ ...BASE, title: "Porch Original", body: BODIES[3] })!;
+    const setlistId = app.addOwnSetlist({ name: "Porch Night", songIds: [1, own] })!;
+    assert.ok((await app.syncBackup()).ok, "phone A backs up Porch Night");
+    const bandId = (await phoneA.call("/api/bands/create", { name: "Porch Band" })).body.bandId as string;
+    const shared = await app.requestFollow(sam, { setlistId, bandId, choice: "public" });
+    assert.equal(shared.outcome, "done", `phone A shares Porch Night (${js(shared)})`);
+    const band = async () => {
+      const lib = (await phoneA.call("/api/bands/library", { bandId }, { "x-song-shape": "chordpro" })).body as WireLibrary;
+      return {
+        songs: lib.songs.map((row) => [row.songId, row.localId, row.rev, row.sharedBy]).sort(),
+        setlists: lib.setlists.map((row) => [row.setlistId, row.localId, row.rev, row.name, row.songIds]),
+      };
+    };
+    const before = await band();
+    assert.equal(before.setlists.length, 1, `the band holds Porch Night (${js(before)})`);
+
+    // Shared phone P: Yan is signed in and backed up.
+    const storeP = new MemoryStorage();
+    const phoneY = new ApiPhone(base);
+    const onY = phoneOn(phoneY, storeP, ANDROID);
+    onY();
+    app.loadLibrary();
+    const yan = (await phoneY.createAccount("Yan Other")).body.account.userId as string;
+    onY();
+    app.backupOn(yan);
+    assert.ok((await app.syncBackup()).ok, "Yan backs up on phone P");
+
+    // Yan's next backup is on a slow network, its reply held, when Yan signs out and Sam signs in on P with Setlists open.
+    const held = new Promise<void>((done) => (release = done));
+    const yanFetch = globalThis.fetch;
+    globalThis.fetch = async (path, init) => {
+      if (String(path).includes("/api/backup")) await held;
+      return yanFetch(path, init);
+    };
+    const yanSync = app.syncBackup();
+    app.backupOff();
+    const phoneX = new ApiPhone(base, phoneA.authenticator);
+    const onX = phoneOn(phoneX, storeP, ANDROID);
+    onX();
+    assert.equal((await phoneX.signIn()).status, 200, "Sam signs in on phone P");
+    onX();
+    app.backupOn(sam);
+    // App.onAccount runs the sign-in backup right after backupOn.
+    const signInSync = app.syncBackup();
+    Object.assign(globalThis, { window: { document: dom.document, event: undefined, HTMLIFrameElement: class {}, ...listen }, document: dom.document, ...listen });
+    const stored = app.loadLibrary();
+    const resync = () => app.syncBackup();
+    const PhoneP = () => {
+      app.useShareFollow(sam, stored, true, resync);
+      return null;
+    };
+    const root = app.createRoot(dom.container);
+    mounted = root;
+    app.flushSync(() => root.render(app.createElement(PhoneP)));
+    setTimeout(release, 300);
+    await yanSync;
+    await signInSync;
+    const first = await app.requestFollow(sam);
+    await new Promise((done) => setTimeout(done, 1200));
+    const last = await app.requestFollow(sam);
+
+    assert.deepEqual(await band(), before, `the band's rows are as phone A left them (${js({ first, last })})`);
+    assert.equal(first.sent + last.sent, 0, `phone P sends nothing (${js({ first, last })})`);
+    assert.equal(
+      app.loadLibrary().setlists.some((setlist) => setlist.name === "Porch Night"),
+      true,
+      "phone P pulled Sam's Porch Night, not a result of Yan's backup",
+    );
+  } finally {
+    release();
+    mounted?.unmount();
+    await new Promise((done) => setTimeout(done, 100));
+    for (const name of ["window", "document", "addEventListener", "removeEventListener"]) delete (globalThis as Record<string, unknown>)[name];
+    globalThis.fetch = realFetch;
+    Object.assign(globalThis, { localStorage: ownStore });
+    if (agentWas) Object.defineProperty(globalThis, "navigator", agentWas);
+    await worker.dispose();
+  }
+});
+
 // ---------------------------------------------------------------- Part 2: the app in the browser
 
 let apiBase = "";
@@ -1277,10 +1423,10 @@ try {
     await closeBuilder();
   });
 
-  await check("share screens fit at 360, 390, 768, 1024 and 1280 px, light and dark, with 44 px named controls", async () => {
+  await check("share screens fit at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, with 44 px named controls", async () => {
     await openBuilder("Friday Set");
     const colors = new Map<string, string>();
-    for (const width of [360, 390, 768, 1024, 1280]) {
+    for (const width of [360, 390, 768, 1024, 1280, 1440]) {
       for (const theme of ["day", "stage"]) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: width > 800 ? 900 : 844, deviceScaleFactor: 2, mobile: width < 1024 });
         await site.evaluate(`document.documentElement.setAttribute("data-theme", ${js(theme)})`);

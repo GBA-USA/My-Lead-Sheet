@@ -208,6 +208,8 @@ export type FollowDeps = {
   own: () => { own: Library; foreign: Foreign };
   wait?: (ms: number) => Promise<void>;
   newId?: () => string;
+  /** How long one queued run, backup included, may take before it ends as offline. */
+  runLimitMs?: number;
 };
 
 const ROUNDS = 3;
@@ -388,20 +390,28 @@ let resyncNow: () => Promise<{ ok: boolean; problem?: string } | void> = async (
 let tail: Promise<unknown> = Promise.resolve();
 let waiting: Promise<FollowResult> | null = null;
 
+const RUN_LIMIT_MS = 20_000;
+
+/**
+ * One queued run: the backup, then the follow. `api()` has no timeout, so a run past its limit ends as offline and
+ * frees the queue; its follow then sees no account and sends nothing more, even if the stalled reply comes later.
+ */
 async function runFor(owner: string, want: Want | undefined, deps: FollowDeps): Promise<FollowResult> {
   if (view.owner !== owner) publish({ ...EMPTY, owner });
   publish({ ...view, busy: true });
-  let result: FollowResult;
-  try {
+  const failed = (outcome: Outcome): FollowResult => ({ outcome, bands: view.bands, shared: view.shared, blocked: view.blocked, sent: 0 });
+  let live = true;
+  const run = async () => {
     // The backup runs first, so a second phone plans with the library the account has now, never an old one.
     const synced = await resyncNow();
-    result =
-      synced && !synced.ok
-        ? { outcome: synced.problem === "offline" ? "offline" : "refused", bands: view.bands, shared: view.shared, blocked: view.blocked, sent: 0 }
-        : await follow(deps, owner, want);
-  } catch {
-    result = { outcome: "offline", bands: view.bands, shared: view.shared, blocked: view.blocked, sent: 0 };
-  }
+    if (synced && !synced.ok) return failed(synced.problem === "offline" ? "offline" : "refused");
+    return follow({ ...deps, account: () => (live ? deps.account() : null) }, owner, want);
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<FollowResult>((done) => (timer = setTimeout(() => done(failed("offline")), deps.runLimitMs ?? RUN_LIMIT_MS)));
+  const result = await Promise.race([run().catch(() => failed("offline")), limit]);
+  live = false;
+  clearTimeout(timer);
   if (deps.account() !== owner) return { ...result, outcome: "switched" };
   const settled = result.outcome === "done" || result.outcome === "refused" || result.outcome === "unsettled";
   publish({

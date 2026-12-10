@@ -176,12 +176,13 @@ asserts), chord-edit **C19** (one assert). The reasons are in fix pass 2 above a
 
 | Objective | One proof | Red at 5725da2 | Head (fix pass 2) |
 |---|---|---|---|
-| on/off | icon "M2 one tap on, one tap off" | ok (not a red) | PENDING |
-| three-mode cycle | icon "pill cycles three modes" | ok (not a red) | PENDING |
-| last mode | icon "icon on gives last mode" | ok (not a red) | PENDING |
-| all screens | icon "M12 fits" | ok (not a red) | PENDING |
-| M11 re-pin (CoS) | icon "M11 never an edit ..." | FAIL, CI shard 7 | PENDING |
-| Band case re-pin | ux "in Band mode, a member turning Sound off ..." | FAIL `'sound' !== 'both'`, CI shard 1 | PENDING |
-| C19 re-pin | chord-edit "C19 beat pill over editable rows" | FAIL `want "off"`, CI shard 5 | PENDING |
-| build | `npm run build` | — | PENDING |
-| coupled | `check:settings-panel` | — | PENDING |
+| on/off | icon "M2 one tap on, one tap off" | ok (not a red) | ok (head2b-metronome-icon.log:9), `[head2b-metronome-icon] exit=0` |
+| three-mode cycle | icon "pill cycles three modes" (and "P2 ... 500 seeded inputs") | ok (not a red) | ok (:35, P2 :6), `[head2b-metronome-icon] exit=0` |
+| last mode | icon "icon on gives last mode" | ok (not a red) | ok (:36), `[head2b-metronome-icon] exit=0` |
+| all screens | icon "M12 fits" | ok (not a red) | ok (:20), `[head2b-metronome-icon] exit=0` |
+| stage unchanged | icon "M14 the gig stage" | ok (not a red) | ok (:37), `[head2b-metronome-icon] exit=0` |
+| M11 re-pin (CoS) | icon "M11 never an edit ..." | FAIL, CI shard 7 | ok (:18), `[head2b-metronome-icon] exit=0` |
+| Band case re-pin | ux "in Band mode, a member turning Sound off ..." | FAIL `'sound' !== 'both'`, CI shard 1 | ok (head2b-ux-metronome-sheet.log:25), `[head2b-ux-metronome-sheet] exit=0` |
+| C19 re-pin | chord-edit "C19 beat pill over editable rows" | FAIL `want "off"`, CI shard 5 | ok, `edge tap -> dot` at 360/768/1280 (head2-chord-edit.log:27-28), "check:chord-edit passed: C1-C23 and G3-G4 ok" (:32) |
+| build | `npm run build` | — | `[build] exit=0` |
+| coupled | `check:settings-panel` | — | `[head2b-settings-panel] exit=0` |

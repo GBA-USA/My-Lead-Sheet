@@ -148,6 +148,12 @@ small.
    Fix 2 (CI at 17ffcb6): check:ux-band-page:195-196 is the same kind. It wants the next-gig card's Plan gig to land
    on Setlists; the step case (check-import-setlist.ts:419-423) wants the card to open the step. Both need re-pinning
    by their owner to "Plan a gig opens the Setlist step". Until then CI Deep verify stays red on these two only.
+   Measured both ways (base 5bf0092's src/band-page.tsx, i.e. the old Setlists jump, swapped in, then restored with
+   `git checkout`): check:ux-band-page exit=0 (20261210-164306-396-both-ux-band-page.log) while check:import-setlist
+   exit=1, with "Plan a gig opens the Setlist step" and 12 more cases FAIL, landing on `#/band/<id>?s=setlists`
+   (20261210-164402-427-both-import-setlist.log). At head: check:import-setlist exit=0 and check:ux-band-page exit=1
+   at :196 (p2 runs). So no src change satisfies both; only the owner's re-pin of e2e-walks:419-421 and
+   ux-band-page:195-196 clears CI. These two checks are not in the brief's named checks or evidence rows.
 2. worker/room-gig.ts:257-263 copies the setlist's song order into the gig (`song_ids` on the gig row). The planning
    grill says "a gig points at a setlist, never copies it", but the brief rules out changing /api/bands/gig/plan. The
    phone side points at the band setlist by id; the server copy is unchanged. The HANDOFF's REJECTED line names "a

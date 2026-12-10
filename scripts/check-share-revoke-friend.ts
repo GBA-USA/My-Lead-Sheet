@@ -415,6 +415,56 @@ try {
     assert.deepEqual(ok(await live(ann, [ahead.shareId]), "Ann asks about Harbor Light").live, [ahead.shareId], "and Ann's copy is live");
   });
 
+  await check("a chart held through a stopped and a live Public share goes on, in either order, until both stop", async () => {
+    const cara = await passwordPlayer(base, origin, "Cara Drum", "caradrum");
+    await friends(mike, cara);
+    for (const [title, first] of [
+      ["Lake", "terry"],
+      ["Pier", "ann"],
+    ] as const) {
+      const song = chart(title, `Down at the ${title.toLowerCase()} tonight`);
+      const order = first === "terry" ? [terry, ann] : [ann, terry];
+      const sent = new Map<Player, string>();
+      for (const from of order) {
+        const send = await sendSong(from, mike, song);
+        ok(send.reply, `${from.name} sends Mike ${title}`);
+        sent.set(from, send.shareId);
+      }
+      ok(await unsendSong(terry, mike.userId, sent.get(terry)!), `Terry stops ${title}`);
+      const answer = ok(await live(mike, [sent.get(terry), sent.get(ann)]), `Mike asks about his two ${title} copies`);
+      assert.deepEqual([answer.live, answer.gone], [[sent.get(ann)], [sent.get(terry)]], `Terry's ${title} is gone, Ann's is live`);
+      const onward = await sendSong(mike, cara, song);
+      assert.equal(onward.reply.status, 200, `${first} first: Mike sends Cara ${title} by its chart, through Ann's live share (${js(refusal(onward.reply))})`);
+      ok(await unsendSong(ann, mike.userId, sent.get(ann)!), `Ann stops ${title} too`);
+      assert.deepEqual(refusal((await sendSong(mike, cara, song)).reply), [410, "share-stopped"], `${first} first: with both stopped, Mike can't send ${title} on`);
+    }
+  });
+
+  await check("the band screen says why a stopped share can't go into the band", async () => {
+    const bundle = await build({
+      stdin: {
+        contents: `export { message } from "./src/bands-sheet.tsx"; export { ApiError } from "./src/sign-in-methods.ts"; export { SEND_MESSAGES } from "./src/send-song.tsx";`,
+        resolveDir: root,
+        loader: "ts",
+      },
+      bundle: true,
+      write: false,
+      format: "esm",
+      platform: "neutral",
+      mainFields: ["module", "main"],
+      loader: { ".css": "empty" },
+      logLevel: "silent",
+    });
+    const sheet = (await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`)) as {
+      message(error: unknown): string;
+      ApiError: new (reason: string, status: number) => Error;
+      SEND_MESSAGES: Record<string, string>;
+    };
+    const words = sheet.message(new sheet.ApiError("share-stopped", 410));
+    assert.notEqual(words, "Something went wrong. Try again.", "the band sheet does not invite a retry that can't work");
+    assert.equal(words, sheet.SEND_MESSAGES["share-stopped"], "and says what the DM and copy-code screens say");
+  });
+
   await check("an update chain is one entry on mine, named by its latest card", async () => {
     const ids: string[] = [];
     for (const [i, lyric] of ["The line goes in", "The line goes out", "The line holds"].entries()) {
@@ -708,35 +758,57 @@ try {
   });
 
   await check("the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark", async () => {
+    const longName = "Porchlight".repeat(6);
+    const longCode = ok(
+      await terry.call("/api/codes", { kind: "my-setlist", choice: "public", name: longName, songs: [{ song: chart("Long Song", "A long way home"), copyId: null }], setlistCopyId: null }),
+      "Terry makes a copy code with a 60-character name",
+    ).code as string;
+    ok(await appCalls("/api/chat/setlist-code", { code: longCode }), "Sam's phone scans it");
+    const longCard = (await thread(terry, await dmOf(terry, { userId: sam!.userId }))).find((m) => m.kind === "setlist" && m.text.includes(longName));
+    assert.ok(longCard, "Terry's side holds the long setlist card");
+    ok(await unsendSetlist(terry, (longCard!.ref ?? "").split("/")[0]), "Terry stops the long copy code");
+    await app.until(
+      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes(${js(longName)}) && c.textContent.includes("No longer shared"))`,
+      "the 60-character setlist card to read No longer shared",
+      15000,
+    );
     for (const width of [360, 390, 768, 1024, 1280, 1440]) {
       for (const theme of ["day", "stage"]) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 700 });
         await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
         await settle(200);
-        await site.evaluate(
-          `[...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes("Lantern Hill"))?.scrollIntoView({ block: "center" })`,
-        );
-        await settle(100);
-        const seen = await site.evaluate<{
-          left: number;
-          right: number;
-          page: number;
-          view: number;
-          text: string;
-          color: string;
-          bg: string;
-          height: number;
-        }>(`(() => {
-          const card = [...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes("Lantern Hill"));
-          const r = card.getBoundingClientRect();
-          const note = [...card.querySelectorAll("*")].find((el) => el.textContent.trim() === "No longer shared");
-          return { left: r.left, right: r.right, page: document.documentElement.scrollWidth, view: innerWidth, text: card.textContent, color: note ? getComputedStyle(note).color : "", bg: getComputedStyle(card).backgroundColor, height: r.height };
-        })()`);
-        const where = `${width} px ${theme}`;
-        assert.ok(seen.left >= 0 && seen.right <= seen.view + 0.5, `the card sits inside the screen at ${where} (${js(seen)})`);
-        assert.ok(seen.page <= seen.view, `the page does not scroll sideways at ${where}`);
-        assert.ok(seen.height > 0 && seen.color !== "", `"No longer shared" shows at ${where}`);
-        assert.equal(await cardButtons("Lantern Hill"), 0, `no button at ${where}`);
+        for (const [title, what] of [
+          ["Lantern Hill", "song card"],
+          [longName, "60-character setlist card"],
+        ]) {
+          await site.evaluate(
+            `[...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes(${js(title)}))?.scrollIntoView({ block: "center" })`,
+          );
+          await settle(100);
+          const seen = await site.evaluate<{
+            left: number;
+            right: number;
+            titleRight: number;
+            page: number;
+            view: number;
+            text: string;
+            color: string;
+            bg: string;
+            height: number;
+          }>(`(() => {
+            const card = [...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes(${js(title)}));
+            const r = card.getBoundingClientRect();
+            const name = card.querySelector(".song-card-title").getBoundingClientRect();
+            const note = [...card.querySelectorAll("*")].find((el) => el.textContent.trim() === "No longer shared");
+            return { left: r.left, right: r.right, titleRight: name.right, page: document.documentElement.scrollWidth, view: innerWidth, text: card.textContent, color: note ? getComputedStyle(note).color : "", bg: getComputedStyle(card).backgroundColor, height: r.height };
+          })()`);
+          const where = `${width} px ${theme}`;
+          assert.ok(seen.left >= 0 && seen.right <= seen.view + 0.5, `the stopped ${what} sits inside the screen at ${where} (${js(seen)})`);
+          assert.ok(seen.titleRight <= seen.right + 0.5, `the stopped ${what}'s name stays inside the card at ${where} (${js(seen)})`);
+          assert.ok(seen.page <= seen.view, `the page does not scroll sideways at ${where}`);
+          assert.ok(seen.height > 0 && seen.color !== "", `"No longer shared" shows on the ${what} at ${where}`);
+          assert.equal(await cardButtons(title), 0, `no button on the ${what} at ${where}`);
+        }
         await app.shot(shots && `${shots}/stopped-card-${width}-${theme === "day" ? "light" : "dark"}.png`);
       }
     }

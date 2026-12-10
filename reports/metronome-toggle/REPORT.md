@@ -31,10 +31,12 @@ first round re-pinned unnamed cases. This round puts them back.
   saves only on that phone. The leader's click and dot keep going, and no request from either phone carries Sound or
   Dot.
 - **M9.** Back to the base `stepTo("both", ...)`, so the first round's `iconTo` swap is gone.
-- **P3 helper (`metronome-page.ts:76`).** The check-local `stepTo` is one icon tap from off again, then
-  `stepMetronome` while it runs. So "tap 1" in M6, M9, M10 and M15 again proves that one icon tap gives the last mode.
-  M24 (`check-metronome-icon.ts:864`) calls `stepMetronome` directly, on a second song where the last mode is no
-  longer the one it wants. M24 is not on the brief's list, so it keeps the multi-tap helper and the nit stands there.
+- **P3 helper (`metronome-page.ts:76`), partly closed.** The check-local `stepTo` now aims at its target
+  (`setMetronome`). From off it makes one icon tap, which lands at the last mode, and adds pill taps only if the last
+  mode is not the target. So "tap 1" is one icon tap whenever the last mode is the target. One icon tap giving the last
+  mode is proved by M2, M9, M16 and "icon on gives last mode" (`iconTo`, one tap and no search). I first tried a strict
+  version, exactly one icon tap from off, and it broke M5 step 5: off went to sound because the last mode was both. M5
+  needs the search, so the nit stays open for "tap 1" in M6, M10, M15 and M24.
 - **P3 unknown fields (`metronome-view.tsx:153`).** A pill tap now writes only its pair into the stored object
   (`{ ...stored, sound, indicator }`, or the parsed prefs when nothing or junk is stored). An unknown field and a
   default never stored keep their bytes. Settings' own writes are unchanged and still write every pref. My own case
@@ -145,12 +147,14 @@ Not re-pinned, left as on base: M9, M11, ux Band mode. Nothing was removed, skip
 
 | Objective | One proof | Repro (acc37df src) | Head |
 |---|---|---|---|
-| P0 M11 back to base | icon "M11" (base text) | pending | pending |
-| P3 unknown field kept | icon "M11b" | pending | pending |
-| P2 Band case back to base | ux "in Band mode, a member turning Sound off ..." (base text) | pending | pending |
-| Band isolation, new pill | ux "in Band mode with the three-mode pill ..." | pending | pending |
-| three-mode cycle, 360 to 1440 | icon "pill cycles three modes" | — | pending |
-| last mode, old data bytes | icon "icon on gives last mode" | pending | pending |
-| stage unchanged | icon "M14 the gig stage" | — | pending |
-| build | `npm run build` | — | pending |
-| coupled | `check:settings-panel`, `check:metronome-start` | — | pending |
+| P0 M11 back to base | icon "M11" (base text) | FAIL, `[repro-icon2] exit=1` | FAIL as on base (QUESTIONS 1), `[head-icon2] exit=1`, the only red there |
+| P3 unknown field kept | icon "M11b" | FAIL "the unknown field stays and no default is added", `[repro-icon2] exit=1` | ok, `[head-icon2] exit=1` (M11 only) |
+| P2 Band case back to base | ux "in Band mode, a member turning Sound off ..." (base text) | FAIL, `[repro-ux] exit=1` (6ef19fe run) | FAIL as on base (QUESTIONS 2), `'sound' !== 'both'`, `[head-ux3] exit=1`, the only red there |
+| Band isolation, new pill | ux "in Band mode with the three-mode pill ..." | not a repro: red in `[repro-ux]` from the authenticator bug that 3977dc8 fixed; it covers the re-pinned asserts, not a src defect | ok, `[head-ux2] exit=1` and `[head-ux3] exit=1` (base case only) |
+| three-mode cycle, 360 to 1440 | icon "pill cycles three modes" | — | ok, `[head-icon2] exit=1` (M11 only) |
+| last mode, old data bytes | icon "icon on gives last mode" | FAIL "a pill tap writes only its pair into old saved data", `[repro-icon2] exit=1` | ok, `[head-icon2] exit=1` (M11 only) |
+| M5, M9, M16 with target-directed stepTo | icon "M5", "M9", "M16" | — | ok, `[head-icon2] exit=1` (M11 only) |
+| stage unchanged | icon "M14 the gig stage" | — | ok, `[head-icon2] exit=1` (M11 only) |
+| build | `npm run build` | — | `[build] exit=0` (6ef19fe; src unchanged since) |
+| coupled | `check:settings-panel`, `check:metronome-start` | — | `[settings-panel] exit=0`, `[metronome-start] exit=0` (6ef19fe; src unchanged since, and neither uses the check-local `stepTo`) |
+| helper users | `check:ux-layout-fix`, `check:bar` | — | reviewer's hands-on: `[ux-layout-fix] exit=0`, `[bar] exit=0` (`setMetronome` unchanged this pass) |

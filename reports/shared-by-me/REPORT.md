@@ -5,11 +5,47 @@ REJECTED: a server change; a new stored key; gradients, glows, neon, glass.
 Ruled out: hold menu items (cooks 13, 15, 16); edits to src/App.tsx (mount from library-lists.tsx with lazySheet).
 DONE MEANS: each evidence row passes; the report starts with this HANDOFF, ends with the evidence table.
 SOURCE: fe8bf116: src/library-lists.tsx:230-234, :297-306; src/friends.tsx (sheet pattern); worker/shares.ts routes from cook 4.
-NEEDS TERRY: none (paste EC-126, EC-127 and EC-128 from EDGE-CASES-row.md into cooks/EDGE-CASES.md; the jail blocks it here)
+NEEDS TERRY: none (paste EC-126 to EC-129 from EDGE-CASES-row.md into cooks/EDGE-CASES.md; the jail blocks it here)
 Decisions locked (planning grill): Stop sharing is in a "Shared by me" list and in the hold menu; only the owner stops sharing.
-Status (corrective retry 2, Opus 5.5, Dec 10 2026): DONE. Deep verify P2 fixed on cook/shared-by-me. Not pushed.
+Status (PR #210 fix round, Opus 5.5, Dec 10 2026): DONE. Laptop check P2 (refusal words untested) fixed at 9071384 + b8f66ed, detached at the PR head. Not pushed.
 
 # shared-by-me: REPORT
+
+## PR #210 fix round: refusal words had no case (Dec 10, 2026)
+
+### Exact failing items
+
+- [x] P2 | CLASS=other | `errorWords` 401 / not-yours / offline / 4xx words have no case. **FIXED** in 9071384 (case)
+  and b8f66ed (one MESSAGES table plus guard). Proof: `check:shared-by-me`, cases "each refusal shows its own words,
+  keeps the row, and Close still works" and "every sentence in the MESSAGES table of src/shared-by-me.tsx is shown by a case".
+
+### How it was proved
+
+The product code at d27797c already showed the right words, so the defect was the missing case. Run as-is at head, a
+correct case passes. So I reproduced the finding the way the reviewer stated it: delete or swap the branches and see
+which check notices. Mutants come from `%TEMP%\pr210\mutate.mjs`, and `%TEMP%\pr210\chain.sh` runs them on the
+worktree's `src/shared-by-me.tsx` and restores it with `git checkout` at the end.
+
+| Step | Commit | Proof |
+|---|---|---|
+| Reproduce: the head check (`git show d27797c:scripts/check-shared-by-me.ts`) against `drop-all` (401, not-yours and offline branches deleted) | d27797c check | `RESULT old-check_drop-all exit=0`, 15 ok, 0 FAIL (`q: [mutant-chain2] exit=0`, 20261210-075339-3083-mutant-chain2.log). The finding holds |
+| New case. Stop stubbed on `unshare-song` with 401 `signed-out`, 403 `not-yours`, a network failure (`TypeError`, status 0) and 404 `not-found`. Load stubbed on `/api/shares/mine` with 401, a network failure and 400. Each one must show its exact sentence. On a stop, Porch Jam keeps its row and Stop sharing. Close must shut the sheet every time, and Porch Jam must still be in The Band on the server | 9071384 (check only) | At d27797c src: `q: [head-newcase] exit=0` (the words were right). Against mutants: `drop-401` exit=1 (`stop 401 signed-out words`), `drop-not-yours` exit=1 (`stop 403 not-yours words`), `drop-offline` exit=1 (`stop no answer (offline) words`), `swap-401-not-yours` exit=1 (`stop 401 signed-out words`). Each time this is the only FAIL, 15 ok (mutant-chain2 and mutant-chain logs) |
+| Structure: `refusalOf(caught)` returns one `Refusal` (`signed-out`, `offline`, `not-yours`, `other`), and `MESSAGES[action][refusal]` holds the words. This is the CLAUDE.md MESSAGES-map pattern, with the same words and the same precedence as the old if-chain | b8f66ed | `q: [build-final] exit=0`, `q: [check-final] exit=0`, 17 ok, `check:shared-by-me passed` (20261210-080009-3318-check-final.log) |
+| Guard case: reads `const MESSAGES` from `src/shared-by-me.tsx` and fails if any sentence in it was never shown in a `role=alert` during the run, or if the table is gone | b8f66ed | `q: [guard-chain2] exit=0`: with d27797c src, `failed-head-src2 exit=1`, 16 ok, FAIL only the guard (no MESSAGES table). With an added `too-many` refusal sentence and no case for it, `uncovered-sentence exit=1`, 16 ok, FAIL only the guard (`each MESSAGES sentence needs a case`). At b8f66ed, ok |
+
+No existing case was edited: `git diff d27797c HEAD -- scripts/check-shared-by-me.ts` has 0 removed lines. I ran
+only `npm run build` and `npm run check:shared-by-me`, as the brief says, not the full suite.
+
+One slip, caught and redone: the first guard chain's `git checkout -- src/shared-by-me.tsx` restore reset the MESSAGES
+edit while it was still uncommitted. I reapplied it, committed (b8f66ed), and reran build, check and the guard chain on
+the commit. All proof rows above come from those reruns. The first chain's CRLF-blind mutants (`mutant-apply-failed`)
+were redone in mutant-chain2.
+
+### Reviewer nits (P3), not taken
+
+The brief says to fix the failing items and touch nothing else. These are left for the batch-end pass:
+the reload that fires while a stop is still out (`src/shared-by-me.tsx` load effect), Escape closing the sheet during a
+stop, old rows kept under a failed reload, and 1440 px missing from the width table.
 
 ## Corrective retry 2: the stale load P2 (Dec 10, 2026)
 
@@ -62,6 +98,8 @@ did not touch them. Neither check mentions `library-lists`, `shared-by-me` or th
 ## Must handle in every feature
 
 - Signed out: no button ("signed out shows no button"). No link enters this sheet, so nobody is trapped.
+  Signed out while the sheet is open (session expired): a stop or load that gets 401 says "You're signed out. Sign in
+  and try again.", keeps the row, and Close still shuts the sheet ("each refusal shows its own words, ...").
 - Second phone / account switch: covered above; the sheet never shows another account's rows.
 - Offline or slow: a failed load or stop shows plain words and Try again, the row stays ("server error keeps the row").
   A double tap sends one stop (no duplicate on retry either: Try again reuses the same guarded `stopItem`).
@@ -177,3 +215,10 @@ Self-check fix pass 1 uses `%TEMP%\sbm-mutate2.mjs` (M4 to M7) the same way, on 
 | deep-verify settings-panel | `npm run check:settings-panel` at head code | `q: [head-settings-panel] exit=0`, 34 ok (20261210-064712-416-head-settings-panel.log) |
 | deep-verify metronome-icon | `npm run check:metronome-icon` at head code, resume session | first run FAIL M24 only (1249 ms, base flakes the same); then two passes in a row: `q: [s2-head-metronome-icon-rerun] exit=0` and `q: [s2-head-metronome-icon-3] exit=0`, M4 ok in both (20261210-071327-220-…-rerun.log, 20261210-071658-860-…-3.log) |
 | fix2 no check weakened | `git diff 0b60062 HEAD -- scripts/check-shared-by-me.ts` | 0 removed lines |
+| pr210 reproduce | head check vs `drop-all` mutant (401, not-yours, offline branches deleted) | `RESULT old-check_drop-all exit=0`, 15 ok: the finding holds (`q: [mutant-chain2] exit=0`, 20261210-075339-3083-mutant-chain2.log) |
+| pr210 new case, head | "each refusal shows its own words, keeps the row, and Close still works" at d27797c src | `q: [head-newcase] exit=0`, 16 ok (words were right; the gap was the case) |
+| pr210 new case vs mutants | `drop-401`, `drop-not-yours`, `drop-offline`, `swap-401-not-yours` | each exit=1, 15 ok, the new case the only FAIL (mutant-chain2, mutant-chain) |
+| pr210 build | `npm run build` at b8f66ed | `q: [build-final] exit=0` (20261210-075950-3289-build-final.log) |
+| pr210 green after | `npm run check:shared-by-me` at b8f66ed | `q: [check-final] exit=0`, 17 ok, `check:shared-by-me passed` (20261210-080009-3318-check-final.log) |
+| pr210 guard red | guard case with d27797c src, and with an uncovered `too-many` sentence | `failed-head-src2 exit=1`, `uncovered-sentence exit=1`, guard the only FAIL in both (`q: [guard-chain2] exit=0`, 20261210-080052-3347-guard-chain2.log) |
+| pr210 no check weakened | `git diff d27797c HEAD -- scripts/check-shared-by-me.ts` | 0 removed lines |

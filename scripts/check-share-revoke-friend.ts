@@ -192,6 +192,22 @@ try {
     assert.deepEqual(after.filter((m) => m.ref === sentA.shareId), [before], "the one card is as it was");
   });
 
+  await check("a phone that reconnects after a stop gets the stopped card", async () => {
+    const sentC = await sendSong(terry, mike, chart("Gone Tomorrow", "Here today and gone tomorrow"));
+    ok(sentC.reply, "Terry sends Mike Gone Tomorrow");
+    const held = await thread(mike, terryMike);
+    const card = held.find((m) => m.ref === sentC.shareId);
+    assert.ok(card?.text.includes("Here today and gone tomorrow"), "Mike's phone holds the card with its chart");
+    const last = Math.max(...held.map((m) => m.seq));
+    ok(await unsendSong(terry, mike.userId, sentC.shareId), "Terry stops Gone Tomorrow while Mike's phone is away");
+    const gap = ok(await mike.call("/api/chat/open", { roomId: terryMike, after: last }), "Mike's phone reconnects past its last message").messages as ChatMessage[];
+    const stopped = gap.find((m) => m.ref === sentC.shareId);
+    assert.ok(stopped, `the reconnect carries the stopped card (${js(gap.map((m) => m.seq))})`);
+    assert.equal(stopped!.seq, card!.seq, "under the same seq, so it replaces the card the phone held");
+    assert.deepEqual(JSON.parse(stopped!.text), { stopped: true, shareId: sentC.shareId, title: "Gone Tomorrow" }, "the title and no chart");
+    assert.ok(!gap.some((m) => m.ref === sentB.shareId), "a card still shared is not sent again");
+  });
+
   await check("live names the stopped id", async () => {
     const ids = [sentA.shareId, sentB.shareId, setlistCopyId, songCopyId, "NoSuchShare1234567890", "orig_nothing"];
     const answer = ok(await live(mike, ids), "Mike asks which copies are live");

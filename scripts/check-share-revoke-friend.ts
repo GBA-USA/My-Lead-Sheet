@@ -676,8 +676,39 @@ try {
     assert.deepEqual(terrys, { stopped: true, shareId, title: "Porch Light" }, "Terry's side holds the title only");
   });
 
-  await check("the stopped card fits at 360, 390, 768, 1024 and 1280 px in light and dark", async () => {
-    for (const width of [360, 390, 768, 1024, 1280]) {
+  await check("a stopped copy code's setlist card reads No longer shared in the open thread", async () => {
+    const samCode = ok(
+      await terry.call("/api/codes", {
+        kind: "my-setlist",
+        choice: "public",
+        name: "Sam Set",
+        songs: [{ song: chart("Sam Song", "Sing it for Sam"), copyId: null }],
+        setlistCopyId: null,
+      }),
+      "Terry makes a copy code for Sam",
+    ).code as string;
+    ok(await appCalls("/api/chat/setlist-code", { code: samCode }), "Sam's phone scans it");
+    await app.until(
+      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes("Sam Set") && [...c.querySelectorAll("button")].some((b) => b.textContent.trim() === "Add to My Songs"))`,
+      "Sam Set with Add to My Songs",
+      15000,
+    );
+    await site.evaluate("window.__sameScreen = true");
+    const card = (await thread(terry, await dmOf(terry, { userId: sam!.userId }))).find((m) => m.kind === "setlist" && m.text.includes("Sam Set"));
+    assert.ok(card, "Terry's side of the DM holds the Sam Set card");
+    ok(await unsendSetlist(terry, (card!.ref ?? "").split("/")[0]), "Terry stops the Sam Set code");
+    await app.until(
+      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes("Sam Set") && c.textContent.includes("No longer shared"))`,
+      "the Sam Set card to read No longer shared",
+      15000,
+    );
+    assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "the screen was not reloaded");
+    assert.equal(await cardButtons("Sam Set"), 0, "the stopped setlist card has no button");
+    assert.ok(!(await cardText("Sam Set")).includes("Sam Song"), "and lists no songs");
+  });
+
+  await check("the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark", async () => {
+    for (const width of [360, 390, 768, 1024, 1280, 1440]) {
       for (const theme of ["day", "stage"]) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 700 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 700 });
         await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);

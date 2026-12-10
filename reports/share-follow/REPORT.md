@@ -198,14 +198,14 @@ Each finding has a case in scripts/check-share-follow.ts that fails at 3740d9f a
 
 | Finding | Fix | Case |
 |---|---|---|
-| P2 state-machine: own setlist ids reused, so a new private setlist inherits a deleted one's band row | Root fix in src/storage.ts: `StoredLibrary.lastSetlistId` mirrors `lastSongId` (the same class songs already fixed). `freeOwnId` takes setlist ids past `lastSetlistId`, so a deleted setlist's id is never reused. `takeSongIds` became `takeOwnIds(songIds, setlistIds)`, so a setlist id a backup reply names stays taken too (src/backup.ts, its one caller). | Node "a deleted setlist's id never goes to a new setlist"; old shape "a library saved before lastSetlistId still loads, and the next id is past its highest"; browser "a setlist made offline after deleting a shared one never reaches the band (id reuse)" |
+| P2 state-machine: own setlist ids reused, so a new private setlist inherits a deleted one's band row | SUPERSEDED by fix pass 2 (`lastSetlistId` and `takeOwnIds` are removed; the root fix is now `freeOwnId` taking the backup state's synced setlist ids, see Fix pass 2). Fix pass 1 did this: root fix in src/storage.ts: `StoredLibrary.lastSetlistId` mirrors `lastSongId` (the same class songs already fixed). `freeOwnId` takes setlist ids past `lastSetlistId`, so a deleted setlist's id is never reused. `takeSongIds` became `takeOwnIds(songIds, setlistIds)`, so a setlist id a backup reply names stays taken too (src/backup.ts, its one caller). | Node "a deleted setlist's id never goes to a new setlist"; old shape "a library saved before lastSetlistId still loads, and the next id is past its highest"; browser "a setlist made offline after deleting a shared one never reaches the band (id reuse)" |
 | P2 band-library.tsx:126 says later changes won't change the band copy | The sentence is now "The band gets a copy. Changes you make in Mine reach it too." (the brief's words). check-band-library.ts:226 re-pinned to that exact sentence (see DEVIATIONS) | browser "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" |
 | P2 no case for signed out, no band, offline share view, follow on Setlists open | Test-only. The behavior was already there. | browser "signed out, the builder has no Share with a band", "signed in with no band, Share with a band says how to get one", "offline, the share view says it can't reach the server, and the bands come back online", "opening Setlists runs the follow and puts back a band copy changed elsewhere". These pass at 3740d9f by design, so mutation proves them (below) |
 | P3 a refused write is re-sent in all 3 rounds | `follow` now sets `again` only when a band's send wrote something or hit 409, as its doc comment already said ("a round that sent nothing ends the run") | Node "a refused write is sent once a run, not once a round" (3 sends at 3740d9f, 1 after) |
 | P3 retroactive unshare of older Bands shares | No code change. Recorded here: the first follow after this ships unshares a Bands-tab share made before the feature whose own song or setlist the owner has since deleted. That is what the brief asks for (a deleted item stops its shares), and it applies to old shares too, because Bands already sent the own id. A share with no localId (made before Bands sent one) is never touched ("old shapes" case). | existing "old shapes" seed case |
 | P3 runBackup with no onlyIfChanged before each follow | DECLINED. `onlyIfChanged` skips the pull when nothing local changed, so a second phone would plan with a library it has not pulled and could unshare items (backup.ts:447). The full backup is the price of never planning on stale data. | none |
 
-Known limit kept: a phone that already deleted its highest shared setlist before this upgrade has no record of that id
+Known limit kept (SUPERSEDED by fix pass 2, which removes `lastSetlistId`; see the known limit there): a phone that already deleted its highest shared setlist before this upgrade has no record of that id
 (the old saved shape has no `lastSetlistId`). The first follow after the upgrade unshares that band row while the phone
 is online. Only a new setlist made offline before that first follow could still take the id.
 
@@ -311,6 +311,16 @@ run (runner rule); CI Deep verify is the gate.
   a tombstoned key on Phone B's pull, but in this order, as in B16, Phone B never holds that tombstone, so it was the
   wrong mutant. `mut-reuse3` (exit=1) was too broad: it also blocked first uploads and failed early, at "phone B has
   Newest Old Set".
+- The same mutant again, run in separate steps (judge request): the edit script printed `matches 1` and `applied`, and
+  `git diff -U0 src/backup.ts` showed the one changed line before the run. `q: [mut-reuse5] exit=1`, `ok=28 FAIL=1`,
+  the same single FAIL. Then `git checkout -- src/backup.ts`, with a clean status after.
+- Why src/storage.ts (not owned) stays in the diff: with base `src/storage.ts` swapped in and the rest at HEAD,
+  `q: [sb-basestorage] exit=1` fails exactly the CoS-approved B16:
+  `FAIL B16 delete, then a new one: new setlist never reuses the deleted newest id`. Restored, clean after. The
+  approval (brief-system.md:51) says to keep that `notEqual`, so the storage change is needed for check:setlist-builder
+  to exit 0.
+- EC-129 is not pasted into cooks/EDGE-CASES.md. The PATH JAIL rule (brief-system.md:64-65) allows writes only inside
+  the worktree, so the row waits in reports/share-follow/EDGE-CASES-row.md for the runner to paste.
 
 ## DEVIATIONS
 
@@ -397,6 +407,6 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | fix 1: signed out, no band, offline, Setlists open | the four test-only cases | `ok` in sf-green2 (exit=0); each fails alone under its mutant (mut-a, mut-b, mut-c, mut-d, exit=1 each) |
 | fix 1: refused write once | "a refused write is sent once a run, not once a round" | `ok` in sf-green2 (exit=0); FAIL at 3740d9f, 3 sends (sf-red) |
 | fix 2: no id reuse once backed up | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | FAIL on base storage (sf-red2, exit=1, both by name); `ok` in sf-green-p2 (exit=0) |
-| fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 and sf-green-p2 (a path that was never broken); FAIL alone under mutant mut-reuse4 (exit=1) |
+| fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 and sf-green-p2 (a path that was never broken); FAIL alone under the mutant, shown applied first (mut-reuse4, mut-reuse5: exit=1, ok=28 FAIL=1) |
 | fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: al-green, cp-green, ms-p2 (exit=0 each) |
 | briefed checks | `npm run build`, check:share-follow, check:setlist-builder, check:band-library | build-p2, sf-green-p2, sb-p2, bl-p2: exit=0 each |

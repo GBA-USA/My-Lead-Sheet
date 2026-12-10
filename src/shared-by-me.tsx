@@ -57,7 +57,9 @@ export function SharedByMeSheet({ userId, onBandChanged, onClose }: { userId: st
   const [failedItem, setFailedItem] = useState<ShareRow | null>(null);
   const [loadTick, setLoadTick] = useState(0);
 
-  useEscape(onClose);
+  const cancelConfirm = () => { setConfirmKey(null); setError(""); setFailedItem(null); };
+  // Escape steps back one level: an open confirm cancels like its Cancel button, otherwise the sheet closes.
+  useEscape(confirmKey && !busy ? cancelConfirm : onClose);
   useEffect(() => { sheetRef.current?.focus(); aliveRef.current = true; return () => { aliveRef.current = false; }; }, []);
 
   useEffect(() => {
@@ -152,8 +154,8 @@ export function SharedByMeSheet({ userId, onBandChanged, onClose }: { userId: st
                     <div className="shared-by-me-confirm">
                       <p className="shared-by-me-ask">Stop sharing {item.title} with {item.withName}?</p>
                       <div className="shared-by-me-confirm-actions">
-                        <button type="button" className="shared-by-me-yes" disabled={busy} onClick={() => void stopItem(item)}>Yes, stop</button>
-                        <button type="button" className="account-secondary shared-by-me-cancel" disabled={busy} onClick={() => { setConfirmKey(null); setError(""); setFailedItem(null); }}>Cancel</button>
+                        <button type="button" className="shared-by-me-yes" disabled={busy} onClick={() => void stopItem(item)}>{busy ? "Stopping…" : "Yes, stop"}</button>
+                        <button type="button" className="account-secondary shared-by-me-cancel" disabled={busy} onClick={cancelConfirm}>Cancel</button>
                       </div>
                     </div>
                   ) : null}

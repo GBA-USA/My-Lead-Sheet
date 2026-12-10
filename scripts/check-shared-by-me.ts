@@ -542,6 +542,149 @@ try {
     }
   });
 
+  const closeSheet = async () => {
+    await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
+    await app.until(`!document.querySelector(".shared-by-me-sheet")`, "sheet closes", 8000);
+  };
+  const pressEscape = async () => {
+    await site.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await site.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+    await settle(150);
+  };
+  const openWithRow = async (title: string) => {
+    await openSharedByMe();
+    await app.until(
+      `document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && [...document.querySelectorAll(".shared-by-me-title")].some((el) => el.textContent.trim() === ${js(title)})`,
+      `${title} in Shared by me`,
+      15000,
+    );
+  };
+
+  await check("rooms the server could not check say so, offer Try again, and hide the empty state", async () => {
+    // The Worker counts rooms it could not read in `skipped`; an empty list then is not "nothing shared".
+    const replies = [
+      { band: [], friends: [], codes: [], skipped: 1 },
+      { band: [], friends: [], codes: [], skipped: 0 },
+    ];
+    await site.evaluate(`(() => {
+      window.__mineReplies = ${js(replies)};
+      window.__mineCalls = 0;
+      window.__realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (String(input?.url ?? input).includes("/api/shares/mine")) {
+          const reply = window.__mineReplies[Math.min(window.__mineCalls, window.__mineReplies.length - 1)];
+          window.__mineCalls += 1;
+          return Promise.resolve(new Response(JSON.stringify(reply), { status: 200, headers: { "content-type": "application/json" } }));
+        }
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    const NOTICE = "Some rooms couldn't be checked right now. Try again in a moment.";
+    const EMPTY = "You share nothing yet.";
+    try {
+      await openSharedByMe();
+      await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "skipped sheet ready", 15000);
+      const seen = await site.evaluate<{ text: string; retry: { w: number; h: number; name: string } | null }>(`(() => {
+        const sheet = document.querySelector(".shared-by-me-sheet");
+        const btn = [...sheet.querySelectorAll("button")].find((b) => b.textContent.trim() === "Try again");
+        const r = btn?.getBoundingClientRect();
+        return { text: sheet.textContent, retry: btn ? { w: r.width, h: r.height, name: btn.getAttribute("aria-label") || btn.textContent.trim() } : null };
+      })()`);
+      assert.ok(seen.text.includes(NOTICE), `the sheet says some rooms were not checked (${js(seen.text)})`);
+      assert.ok(!seen.text.includes(EMPTY), `no "${EMPTY}" while rooms are unchecked (${js(seen.text)})`);
+      assert.ok(seen.retry && seen.retry.w >= 44 && seen.retry.h >= 44 && seen.retry.name === "Try again", `a 44 px Try again beside the notice (${js(seen.retry)})`);
+
+      await app.click("Try again", `document.querySelector(".shared-by-me-sheet")`);
+      await app.until(
+        `window.__mineCalls === 2 && document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true" && document.querySelector(".shared-by-me-sheet").textContent.includes(${js(EMPTY)})`,
+        "Try again asks again and shows the empty state once every room was checked",
+        15000,
+      );
+      assert.ok(!(await app.text(".shared-by-me-sheet")).includes(NOTICE), "the notice leaves once every room was checked");
+    } finally {
+      await site.evaluate(`if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+      await closeSheet();
+    }
+  });
+
+  await check("Escape with the confirm open cancels the confirm and keeps the sheet", async () => {
+    await openWithRow("Road Set");
+    try {
+      await clickRowStop("Road Set");
+      await app.until(`!!document.querySelector(".shared-by-me-confirm")`, "Road Set confirm", 5000);
+      await pressEscape();
+      await app.until(`!document.querySelector(".shared-by-me-confirm")`, "the confirm leaves on Escape", 5000);
+      assert.ok(await site.evaluate<boolean>(`!!document.querySelector(".shared-by-me-sheet[role=dialog]")`), "the sheet stays open after Escape on the confirm");
+      assert.ok((await listedRows()).some((r) => r.title === "Road Set" && r.hasStop), "Road Set keeps its Stop sharing button");
+      await pressEscape();
+      await app.until(`!document.querySelector(".shared-by-me-sheet")`, "a second Escape closes the sheet", 8000);
+    } finally {
+      await closeSheet();
+    }
+  });
+
+  await check("a slow Stop sharing says Stopping… until the reply", async () => {
+    await openWithRow("Road Set");
+    // Hold the copy code's stop, then answer 500 so Road Set stays shared for the last case.
+    await site.evaluate(`(() => {
+      window.__realFetch = window.fetch;
+      window.fetch = function (input, init) {
+        if (String(input?.url ?? input).includes("/api/chat/unsend-setlist")) {
+          return new Promise((resolve) => {
+            window.__releaseStop = () => resolve(new Response(JSON.stringify({ error: "server-error" }), { status: 500, headers: { "content-type": "application/json" } }));
+          });
+        }
+        return window.__realFetch.apply(this, arguments);
+      };
+    })()`);
+    try {
+      await clickRowStop("Road Set");
+      await app.click("Yes, stop", `document.querySelector(".shared-by-me-sheet")`);
+      await app.until(`typeof window.__releaseStop === "function"`, "the stop request is out", 5000);
+      await settle(300);
+      const held = await site.evaluate<{ yes: string; yesOff: boolean; cancelOff: boolean }>(`(() => {
+        const yes = document.querySelector(".shared-by-me-yes");
+        return { yes: yes?.textContent.trim() ?? "", yesOff: !!yes?.disabled, cancelOff: !!document.querySelector(".shared-by-me-cancel")?.disabled };
+      })()`);
+      assert.deepEqual(held, { yes: "Stopping…", yesOff: true, cancelOff: true }, "the confirm says Stopping… while the reply is out");
+      await site.evaluate("window.__releaseStop()");
+      await app.until(`!!document.querySelector(".shared-by-me-sheet [role=alert]")`, "error after the held reply", 8000);
+      assert.ok((await listedRows()).some((r) => r.title === "Road Set"), "Road Set is kept on 500");
+    } finally {
+      await site.evaluate(`window.__releaseStop?.(); delete window.__releaseStop; if (window.__realFetch) { window.fetch = window.__realFetch; delete window.__realFetch; }`);
+      await closeSheet();
+    }
+  });
+
+  await check("Shared by me's code blocked: the sheet says it couldn't load, and the next open loads it", async () => {
+    // A fresh page has not loaded the sheet's chunk yet; bypass the service worker so the block reaches it.
+    await site.send("Network.enable");
+    await site.send("Network.setBypassServiceWorker", { bypass: true });
+    await site.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await site.send("Network.setBlockedURLs", { urls: ["*/assets/shared-by-me-*"] });
+    try {
+      await reloadAt("#/setlists");
+      await app.until(`!!document.querySelector(".setlists-actions")`, "Setlists after reload", 15000);
+      await app.click("Shared by me", `document.querySelector(".setlists-actions")`);
+      await app.until(`!!document.querySelector(".shared-by-me-sheet[role=alertdialog]")`, "the couldn't-load sheet", 15000);
+      const refused = await site.evaluate<{ text: string; sheet: boolean }>(`({
+        text: document.querySelector(".shared-by-me-sheet[role=alertdialog] [role=alert]")?.textContent.trim() ?? "",
+        sheet: !!document.querySelector(".shared-by-me-sheet[role=dialog]"),
+      })`);
+      assert.deepEqual(refused, { text: "Shared by me couldn't load. Check your connection and try again.", sheet: false }, "the sheet says why");
+      await closeSheet();
+
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await openWithRow("Road Set");
+      await closeSheet();
+    } finally {
+      await site.send("Network.setBlockedURLs", { urls: [] });
+      await site.send("Network.setBypassServiceWorker", { bypass: false });
+      await site.send("Network.setCacheDisabled", { cacheDisabled: false });
+      await site.send("Network.disable");
+    }
+  });
+
   await check("Stop sharing removes it on both phones", async () => {
     // 1. On Mike's phone, Friday Set is in Shared with me.
     await signInAs(mike, "#/setlists");

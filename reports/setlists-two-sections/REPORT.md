@@ -9,6 +9,30 @@ NEEDS TERRY: none
 Decisions locked (planning grill): Mine and Shared with me, labeled with who shared; existing band setlists move into Shared with me; shared is read-only.
 Context budget: 200K
 
+## Fix round 3 (PR #207 laptop check, Dec 9, 2026)
+
+Goal: answer the two findings from the laptop deep verify at af64b08 with tests first, and change nothing else.
+
+- F1 P0 CLASS=other, package.json. The union merge af64b08 moved `check:band-song-dupes` (from after `check:band-library` to after `check:band-settings`) and `check:list-rows` (from after `check:legal-audit` to after `check:lint-watch`). It also re-escaped 12 `&&` commands as `&&`. Fix: package.json is the base 99920ad blob byte for byte, plus the one `check:shared-setlists` line, in the same place as at af64b08. `git diff 99920ad -- package.json` is that one line. The reviewer's repro now prints `check:band-song-dupes check:band-library -> check:band-library` and `check:list-rows check:legal-audit -> check:legal-audit`.
+- F2 P2 CLASS=layout-width, scripts/check-shared-setlists.ts S7. S7 now sweeps 360, 390, 768, 1024, 1280 and 1440 (1440x900) px.
+- Tests first: S11 is new and compares the `check:*` key order with the PR base 99920ad through `git show`. S7 now records the widths it ran and asserts all six. Commit 97a97e8 adds both cases with no fix. Run at that commit: `q: [ss-red-head] exit=1`, with `FAIL S11 ... verify order moved: check:band-song-dupes follows check:band-settings, base has check:band-library; ...` and `FAIL S7 ... the widths that ran (360, 390, 768, 1024, 1280) ...`. Every other case was ok (log tool-logs/20261209-192429-1609-ss-red-head.log).
+- After the fix: `q: [ss-green] exit=0`, 12 ok (S0-S11), `check:shared-setlists passed` (tool-logs/20261209-192623-1758-ss-green.log).
+- Make it impossible (level 4, a check): S11 stays in check:shared-setlists, so any later rewrite of package.json that moves a base check fails it. The S7 width assertion fails if a width is dropped. No new package.json line was added, so `check:shared-setlists` is still the branch's only added key. FIX-PROOF.txt records it.
+- No existing case, assertion or timeout was removed or loosened. S7 gained one width and one assertion, and its name now lists 1440.
+- EDGE-CASES: row EC-117 is in EDGE-CASES-row.md. cooks/EDGE-CASES.md already holds this cook's EC-113 and EC-114 as EC-115 and EC-116.
+- P3 nits from the verify were not changed. They do not fail the verdict, and this round stays on the two findings.
+
+### Fix round 3 checks (exit codes from `q`, logs in runs\My-Lead-Sheet_mlsb-ux-setlists-two-sections-fix_20261209-192146\tool-logs, CHROME = Windows Chrome)
+
+| Command | Exit | Log |
+| --- | --- | --- |
+| `npm run check:shared-setlists` at 97a97e8 (cases only, red) | 1 (S7, S11 FAIL) | 20261209-192429-1609-ss-red-head.log |
+| `npm run build` | 0 | 20261209-192559-1729-build.log |
+| `npm run check:shared-setlists` (fixed) | 0 (12 ok) | 20261209-192623-1758-ss-green.log |
+| `npm run check:setlist-builder` (cook lesson) | 0 (all passed) | 20261209-192746-1787-setlist-builder.log |
+
+The full suite and `npm run verify` were not run (brief: the merge gate runs them once).
+
 ## Fix pass 2 (corrective retry, Dec 9, 2026)
 
 CI Deep verify at a82f437 (run 48390538932) failed two checks, and the judge's VERIFY.md at a82f437 found one new P2 (CLASS=data-shape).
@@ -284,3 +308,5 @@ S0-S7 were red by name at base 9ca9316, and S1 and S8 (the friend row) were red 
 | signed out: Mine only | "S0 signed out: Mine only, no Shared with me" | ok at HEAD x3; ok at base (a regression guard) |
 | check:privacy and check:setlist-builder exit 0 | tool-logs 20261209-155517-650-s2-privacy.log, 20261209-155526-678-s2-setlist-builder.log (fix pass 2, final tree 25a3401) | exit=0, exit=0 |
 | a revert keeps the database at version 3 | REPORT.md "Revert note" (the brief asks for it to be said here); the comment above `SINCE` in src/phone-db.ts; S6 asserts the first saved row moves the phone to version 3 | stated in REPORT.md; S6 ok at HEAD x3 |
+| verify order kept: package.json adds only check:shared-setlists to the base (fix round 3, F1) | "S11 package.json keeps the verify order of every check the PR base 99920ad had"; `git diff 99920ad -- package.json` is one added line | FAIL at 97a97e8 (af64b08 package.json); ok after the fix |
+| layout holds at 1440 desktop width (fix round 3, F2) | "S7 screens: 360, 390, 768, 1024, 1280, 1440 px, light and dark, touch and mouse, 44 px named hit boxes" | FAIL at 97a97e8 (widths 360-1280 ran); ok after the fix |

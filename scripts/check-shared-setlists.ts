@@ -522,7 +522,7 @@ try {
     const seenWidths = new Set<number>();
     try {
       for (const theme of ["day", "stage"]) {
-        for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1024, 768], [1280, 800]]) {
+        for (const [width, height] of [[360, 780], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]]) {
           const at = `${width}px ${theme}`;
           await size(width, height);
           await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);

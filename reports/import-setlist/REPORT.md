@@ -160,10 +160,12 @@ small.
    change to /api/bands/gig/plan", so this is a question for the planner, not a pass condition of this cook.
 3. CLAUDE.md lists no conflict with the Nov 13 plan for this feature; none seen.
 4. (s2) check:mirror case 1, scripts/check-mirror.ts:299, wants each tab's band clock within 8 ms of the leader's.
-   On this laptop under load (other sessions' Edge, CPU ~80%) it fails with base src as well as head src (base 3 of 4
-   runs, head 4 of 6, 9 to 42 ms), and passes on both under 2 ms when the box is quiet. The runner's T5 was this
-   assert (16.53 ms), not a Chrome launch failure. The check is not owned and was not edited. Its owner may want the
-   runner to hold it for a quiet box or measure it differently; see "Retry s2".
+   On this laptop it fails now and then with the cook's diff in or out: base src failed 3 of 4 runs, head src 4 of 6
+   (9 to 42 ms over the bound). Every pass, on either side, read under 2 ms. Load is a guess, not a measured cause: CPU
+   was only sampled between runs (80% before the first interleave round, 9% after the third, 9-14% around the q2
+   pair), and base failed at 16.81 ms in that 9-14% pair. The runner's T5 was this assert (16.53 ms), not a Chrome
+   launch failure. The check is not owned and was not edited. Its owner may want to look at the 8 ms bound on Windows
+   Edge; see "Retry s2".
 
 ## Self-check fix pass 1 (P2 state-machine, src/gig-setlist-pick.tsx:207)
 
@@ -290,13 +292,17 @@ not overlap each other; other cooks may have loaded the laptop. The earlier runn
 read check:mirror 43 ok, 0 FAIL, and s1's own runs read exit=0 twice (final-mirror, p2-mirror).
 
 No product or check change this round: the failure is not in this cook's code, and check-mirror.ts is not owned
-(weakened-check lesson: not edited, not loosened). CLAUDE.md repeat mistake 5: the s2 rerun below is the one rerun
-that tells a flake from a regression.
+(weakened-check lesson: not edited, not loosened). CLAUDE.md repeat mistake 5: a plain rerun of head did not tell a
+flake from a regression (the s2 rerun failed the same way). The base-vs-head interleave below is what told them apart:
+base src fails the same assert about as often as head src.
 
 Corrections to s1's paperwork: check:import-setlist prints 18 ok lines (17 `check(` cases plus "no page errors"),
 not 20 (`grep -c '^ok'` on p2-import-setlist and the runner's verify-check_import-setlist.out both read 18).
 
-FIX-PROOF.txt is unchanged (it is fix 2's proof, check:import-setlist). This round has no fix to prove before/after.
+FIX-PROOF.txt now reads CHECK=none with a WHY (precedent PR #192): this round has no code fix, and fix 2's
+check:import-setlist already exits 0 at the failed head 86e11d7, so a before/after on it would read holds=False. Fix 2's
+before/after stays in "Fix 2" below. EDGE-CASES-row.md adds EC-134 for this round (a timing assert that fails on base
+too; tell flake from regression by interleaving base and head, not by one rerun).
 
 s2 runs (Edge on Windows, the launcher's NODE_OPTIONS mute import, serial, run folder
 `My-Lead-Sheet_import-setlist-s2_20261210-165631/tool-logs`; HEAD 86e11d7, src unchanged since):
@@ -308,24 +314,27 @@ s2 runs (Edge on Windows, the launcher's NODE_OPTIONS mute import, serial, run f
 | check:ux-plan-gig-route | 20261210-165833-112-s2-ux-plan-gig-route.log | exit=0 |
 | check:gig-plan | 20261210-165900-161-s2-gig-plan.log | exit=0 |
 | check:setlist-builder | 20261210-165924-211-s2-setlist-builder.log | exit=0 |
-| check:mirror (CPU 80%, 13 Edge from other sessions) | 20261210-170138-284-s2-mirror.log | exit=1, 42 ok, the same one FAIL as the runner (:299, 9.20 ms) |
-| check:mirror (quiet box, CPU 9%) | 20261210-171702-1889-s2-quiet1-mirror.log | exit=0, 43 ok, 0 FAIL; clock error 0.00, 0.15, -1.87 ms |
+| check:mirror (CPU 80% sampled just before; 13 Edge from other sessions) | 20261210-170138-284-s2-mirror.log | exit=1, 42 ok, the same one FAIL as the runner (:299, 9.20 ms) |
+| check:mirror (CPU 9% sampled just before) | 20261210-171702-1889-s2-quiet1-mirror.log | exit=0, 43 ok, 0 FAIL; clock error 0.00, 0.15, -1.87 ms |
 
 The s2 mirror fail repeated the runner's, so base and head were run against each other in this folder
-(`.verify-logs/s2/interleave.sh`, gitignored: swaps in origin/mls-int-20261113's src/band-page.tsx and src/plan-gig.tsx,
+(`reports/import-setlist/proof/interleave.sh` for rounds 1-3 and `proof/interleave-q2.sh` for the q2 pair, copied
+from the gitignored `.verify-logs/s2/`: each swaps in origin/mls-int-20261113's src/band-page.tsx and src/plan-gig.tsx,
 runs check:mirror, restores both from HEAD; `git status` was clean after each loop). Every FAIL is the same assert,
-:299 "each tab's band clock is within 8 ms of the leader's"; every run had all 42 other cases ok:
+:299 "each tab's band clock is within 8 ms of the leader's"; every run had all 42 other cases ok. CPU was sampled only
+between runs, so the column "CPU sampled" says when, not what each run saw:
 
-| Run (order) | Base src (no Setlist step) | Head src |
-|---|---|---|
-| 1, loaded | exit=1, 29.64 ms (s2-ab-base1) | exit=1, 31.37 ms (s2-ab-head1) |
-| 2, loaded | exit=1, 22.71 ms (s2-ab-base2) | exit=1, 37.63 ms (s2-ab-head2) |
-| 3, loaded | exit=0, 43 ok; -0.10, 0.18, 1.28 ms (s2-ab-base3) | exit=1, 42.09 ms (s2-ab-head3) |
-| quiet, CPU 9-14% | exit=1, 16.81 ms (s2-ab-baseq2) | exit=0, 43 ok; -0.10, -0.17, 0.82 ms (s2-ab-headq2) |
+| Run (order) | CPU sampled | Base src (no Setlist step) | Head src |
+|---|---|---|---|
+| 1 | 80% before round 1 | exit=1, 29.64 ms (s2-ab-base1) | exit=1, 31.37 ms (s2-ab-head1) |
+| 2 | not sampled | exit=1, 22.71 ms (s2-ab-base2) | exit=1, 37.63 ms (s2-ab-head2) |
+| 3 | 9% after round 3 | exit=0, 43 ok; -0.10, 0.18, 1.28 ms (s2-ab-base3) | exit=1, 42.09 ms (s2-ab-head3) |
+| q2 | 9-14% around the pair | exit=1, 16.81 ms (s2-ab-baseq2) | exit=0, 43 ok; -0.10, -0.17, 0.82 ms (s2-ab-headq2) |
 
 Base passed 1 of 4 and head 2 of 6 (s2-mirror, head1-3, quiet1, headq2). On a pass both read under 2 ms. So the
-assert is load-sensitive on this laptop with the cook's diff in or out, and check:mirror at head exits 0 when the box
-is quiet (quiet1, headq2). This is a measurement, not a re-time: check-mirror.ts is untouched (`git diff
+assert fails intermittently on this laptop with the cook's diff in or out; a low CPU sample did not make it pass
+(baseq2 failed at 9-14%), so load is a guess, not a shown cause. check:mirror at head exited 0 twice (quiet1,
+headq2). This is a measurement, not a re-time: check-mirror.ts is untouched (`git diff
 origin/mls-int-20261113...HEAD -- scripts/check-mirror.ts` is empty). QUESTIONS 4 asks its owner about the 8 ms bound
 under load.
 

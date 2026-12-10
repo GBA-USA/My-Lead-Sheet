@@ -143,9 +143,13 @@ Items 1 and 2 are records the CoS note asked for, not open decisions: both re-pi
    the GOAL replaces and REJECTED forbids. Each re-pinned assert keeps its message and pins one exact state or pair.
    If the owner prefers these two left red, revert the hunks marked "metronome-toggle fix pass 2" in
    `scripts/check-ux-metronome-sheet.ts` and `scripts/check-chord-edit.ts`.
-3. **Gig stage side effect.** A pill tap to beat dot only on a practice sheet saves Sound off, and the gig stage
-   reads `prefs.sound` for the band click (`metronome-view.tsx:86`). So it also silences this phone's click on the
-   gig stage until Sound is turned back on. This follows from "each pill tap saves it". Is that wanted?
+3. **Gig stage reads the saved pair (resolved by the DECIDED line, no open decision).** A pill tap to beat dot only on
+   a practice sheet saves Sound off, and the gig stage reads `prefs.sound` for the band click. That read is base
+   code: `git show 0037064:src/metronome-view.tsx` line 81 is `onStage ? { sound: prefs.sound, ... }`, and base
+   `stageStep` (line 194) already saved stage taps into the same pair. The branch's only change near the stage is the
+   sheet side of the `step` dispatch; the stage side still calls `stageStep`. The DECIDED line makes the last mode
+   "the stored Sound and Beat dot pair", the very pair Settings' Sound switch writes and the stage has always read.
+   So "Gig stage unchanged" holds in code, and M14 is green at head (`[head2b-metronome-icon] exit=0`, log :37).
 4. The `sheetStep` guard (a pill tap at off does nothing) has no case. No real tap can reach it: the pill unmounts at
    off.
 5. Other unowned checks that call `setMetronome` or tap the pill (check:bar, check:beat-red, check:metronome-start,

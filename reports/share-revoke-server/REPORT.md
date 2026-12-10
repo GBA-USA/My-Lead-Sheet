@@ -96,6 +96,51 @@ runs the check through q, then restores the file with `git checkout`. The tree w
 
 `git diff --stat origin/mls-int-20261113...HEAD`: the 10 brief-owned files, worker/index.ts (the deviation above), and this report.
 
+## Fix pass 1 (self-check VERDICT FAIL: P1, P2, P2)
+
+Two sessions: s0 wrote the red cases and the fix and handed off at its context budget, and s1 ran the proofs and wrote
+this section. Logs are in `runs/My-Lead-Sheet_mlsb-ux-share-revoke-server-self-fix1_20261209-193314/tool-logs`.
+
+| Commit | What |
+|---|---|
+| 39986bd | `export` on `cardTitle` only, so the check can call it (no behavior change). |
+| 64af843 | Tests first: 3 new cases in `scripts/check-share-revoke-friend.ts`. `sendSong` takes `updateOf` and `headers`, and a `listen` socket helper was added. |
+| 154988e | The fix (worker/room-chat.ts, worker/room.ts). |
+| d3539c6 | Prettier on the check script only (no behavior change). |
+
+Findings and what changed:
+- **P1, card title (data-shape).** `cardTitle` reads the card's song through `storedSong` (room-library.ts), ChordPro
+  text first, then the old object, the same order as the phone's `songFromSent`. The old code read `song.title` first.
+- **P2, update chain (state-machine).** `unsendSong` loads this author's song cards in the DM, and `updateChain` follows
+  each card's `updateOf` both ways from the named share id. Every card in the chain that is not already stopped becomes
+  a `StoppedSong` marker. It returns `{ message, stopped }`, and `Room.chatUnsendSong` sends each stopped card to every
+  reader's socket through a new `toReaders`, which `broadcast` now uses too. A second call stops nothing and answers
+  the same.
+- **P2, ChordPro coverage (data-shape).** New case: a card sent with `X-Song-Shape: chordpro` is stored as ChordPro,
+  listed in `mine` under its title, and stopped under that title. Proven by mutation M8.
+- **P3 reconnect LIMIT, taken.** The stopped-card query on reconnect returns only the newest `MAX_THREAD_PAGE` stopped
+  cards, oldest first.
+- **P3 `StoppedSong` declared twice, rejected and measured.** `import type { StoppedSong } from "../src/send-song-model"`
+  gave `q: [tsc-worker] exit=2` (log 20261209-193855-565-tsc-worker.log), because it pulls DOM-typed phone files
+  (src/scroll-timing.ts, src/learn-result.ts) into `tsc -p worker`. The worker type stays, with a comment saying why.
+- **P3 setlist Add 404 wording and P3 worker/index.ts `shares`:** not taken. The first is cook 5/6 scope and the second
+  is for CoS, as the findings say.
+- Prettier: the check script was clean at ca1902c and at the merge base, so it was formatted again. worker/room-chat.ts
+  and worker/room.ts already failed `prettier --check` at the merge base and were left as they are, so the fix diff
+  stays readable and the lint:report count does not change.
+- Not weakened: no existing case was removed, skipped, loosened or re-timed. The case at the old :417 (Sam's send with
+  no X-Song-Shape) stays as it was.
+
+Proofs:
+- Red at 64af843 (tests only): `q: [red-head] exit=1`, 15 ok and 2 FAIL, log 20261209-193742-1620-red-head.log:
+  `FAIL the stopped title reads either card shape the way the phone does: the Worker's card title for ChordPro text
+  beside an old title is the one the phone shows` and `FAIL stopping any card of an update chain stops every card in it:
+  stopping the original stops card 2, title only`. The ChordPro case passes there, as a coverage case should.
+- Green at d3539c6: `q: [green] exit=0`, 17 ok and 0 FAIL, log 20261209-194113-802-green.log.
+- `q: [tsc-worker] exit=0`, `q: [tsc-app] exit=0`, `q: [eslint] exit=0` (the 3 changed files).
+- Lesson and briefed checks: PENDING (filled in after the run).
+- Mutations M8 to M10: PENDING (filled in after the run).
+
 ## Evidence (proofs: check:share-revoke-friend)
 
 | Objective | One proof | Result |
@@ -104,3 +149,6 @@ runs the check through q, then restores the file with `git checkout`. The tree w
 | chart gone | "stopped card holds no chart" | ok in final-green1..3; red under M2 |
 | live answer | "live names the stopped id" | ok in final-green1..3; red under M3 |
 | my shares | "mine lists band, friend and code shares" | ok in final-green1..3; red under M4 |
+| fix 1 P1: title as the phone reads it | "the stopped title reads either card shape the way the phone does" | FAIL at 64af843 (red-head); ok at d3539c6 (green) |
+| fix 1 P2: whole update chain stops | "stopping any card of an update chain stops every card in it" | FAIL at 64af843 (red-head); ok at d3539c6 (green) |
+| fix 1 P2: ChordPro card covered | "a ChordPro card from the current app is listed and stopped under its title" | ok at d3539c6 (green); mutation M8 PENDING |

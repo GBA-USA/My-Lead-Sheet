@@ -31,7 +31,7 @@ import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
-import { addOwnSetlist, isBuiltInSetlist, removeOwnSetlist, saveOwnSetlist, songByRef } from "./storage";
+import { addOwnSetlist, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist, songByRef } from "./storage";
 import type { Setlist, Song, SongRef } from "./types";
 import "./setlist-builder.css";
 
@@ -64,6 +64,7 @@ const MESSAGES = {
   emptyName: "Give the setlist a name.",
   tooLongName: "Use 60 characters or fewer.",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
+  readOnly: "A read-only link. Only the person who shared it can change it.",
 } as const;
 
 type SlotBox = { top: number; mid: number; bottom: number };
@@ -73,7 +74,8 @@ const EDGE_STEP_PX = 24;
 
 /**
  * One-sheet personal setlist builder: create a setlist, rename it, hold-and-drag or arrow-key reorder rows,
- * add songs from My Songs, open Show code while signed in, or delete non-built-in setlists behind a confirm.
+ * add songs from My Songs, open Show code while signed in, or delete non-built-in setlists behind a confirm. A friend's
+ * setlist kept as a saved link is read-only: no rename, reorder, add or remove, and the sheet closes if it goes.
  */
 export function SetlistBuilder({
   target,
@@ -93,6 +95,7 @@ export function SetlistBuilder({
   const titleId = useId();
   const keyboard = useKeyboardInset();
   const setlist = target.kind === "edit" ? setlists.find((item) => item.id === target.id) ?? null : null;
+  const readOnly = setlist ? isSavedLink(setlist) : false;
 
   const [nameDraft, setNameDraft] = useState(() => (setlist ? setlist.name : ""));
   const [view, setView] = useState<BuilderView>("songs");
@@ -154,6 +157,13 @@ export function SetlistBuilder({
     if (editId !== null) sheetRef.current?.focus({ preventScroll: true });
   }, [editId]);
 
+  // A saved link that goes while open (its friend stopped sharing it) closes the sheet rather than leave it blank
+  const wasLinkRef = useRef(false);
+  useEffect(() => {
+    if (setlist) wasLinkRef.current = isSavedLink(setlist);
+    else if (target.kind === "edit" && wasLinkRef.current) onClose();
+  });
+
   // Sync draft name when opening or updating an existing setlist, but never over a name the player is typing:
   // a rename from another phone that lands mid-typing leaves the box alone, and leaving the box saves what was typed
   const shownNameRef = useRef<{ id: number; name: string } | null>(null);
@@ -189,7 +199,7 @@ export function SetlistBuilder({
 
   const commitReorder = useCallback(
     (from: number, to: number) => {
-      if (!setlist || from === to) return;
+      if (!setlist || readOnly || from === to) return;
       const nextRefs = moved(setlist.songRefs, from, to);
       if (nextRefs.every((ref, i) => ref === setlist.songRefs[i])) return;
       if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {
@@ -198,7 +208,7 @@ export function SetlistBuilder({
       }
       setError("");
     },
-    [setlist],
+    [setlist, readOnly],
   );
   const commitReorderRef = useRef(commitReorder);
   commitReorderRef.current = commitReorder;
@@ -371,7 +381,7 @@ export function SetlistBuilder({
   };
 
   const commitRename = () => {
-    if (!setlist) return;
+    if (!setlist || readOnly) return;
     const res = named(nameDraft);
     if (!res.ok) {
       setError(res.reason === "empty" ? MESSAGES.emptyName : MESSAGES.tooLongName);
@@ -406,7 +416,7 @@ export function SetlistBuilder({
   };
 
   const onRowPointerDown = (index: number, event: ReactPointerEvent<HTMLLIElement>) => {
-    if (event.button !== 0) return;
+    if (readOnly || event.button !== 0) return;
     if ((event.target as HTMLElement).closest(".setlist-builder-remove")) return;
     clearHold();
     const rowEl = event.currentTarget;
@@ -428,7 +438,7 @@ export function SetlistBuilder({
   };
 
   const onHandleKeyDown = (index: number, event: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (!setlist) return;
+    if (!setlist || readOnly) return;
     if (event.key === "ArrowUp" && index > 0) {
       event.preventDefault();
       const nextRefs = moved(setlist.songRefs, index, index - 1);
@@ -451,7 +461,7 @@ export function SetlistBuilder({
   };
 
   const removeRow = (index: number) => {
-    if (!setlist) return;
+    if (!setlist || readOnly) return;
     const nextRefs = removedAt(setlist.songRefs, index);
     if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {
       setError(MESSAGES.saveFailed);
@@ -465,7 +475,7 @@ export function SetlistBuilder({
   };
 
   const commitAdd = () => {
-    if (!setlist || addingRef.current || pickedOrder.length === 0) return;
+    if (!setlist || readOnly || addingRef.current || pickedOrder.length === 0) return;
     addingRef.current = true;
     const nextRefs = added(setlist.songRefs, pickedOrder);
     if (nextRefs.length === setlist.songRefs.length) {
@@ -677,6 +687,12 @@ export function SetlistBuilder({
           </div>
         ) : (
           <>
+            {readOnly ? (
+              <div className="setlist-builder-name-wrap">
+                <p className="setlist-from">From {setlist.copy?.from?.name}</p>
+                <p className="account-note">{MESSAGES.readOnly}</p>
+              </div>
+            ) : (
             <div className="setlist-builder-name-wrap">
               <input
                 ref={nameInputRef}
@@ -694,6 +710,7 @@ export function SetlistBuilder({
                 onKeyDown={onNameKeyDown}
               />
             </div>
+            )}
 
             {setlist.songRefs.length === 0 ? (
               <p className="account-note" role="status">
@@ -705,6 +722,14 @@ export function SetlistBuilder({
                   const song = songByRef(songs, item.ref);
                   const isDragged = drag.kind === "dragging" && drag.index === item.origIndex;
                   const songLabel = song?.title ?? MESSAGES.missingSong;
+                  if (readOnly)
+                    return (
+                      <li key={`${item.origIndex}-${item.ref}`} data-builder-row="" className="setlist-builder-row">
+                        <span className="setlist-builder-song">
+                          {song ? <SongRowText song={song} facts /> : <span className="song-artist">{MESSAGES.missingSong}</span>}
+                        </span>
+                      </li>
+                    );
                   return (
                     <li
                       key={`${item.origIndex}-${item.ref}`}
@@ -742,6 +767,7 @@ export function SetlistBuilder({
             <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
 
             <div className="setlist-builder-footer">
+              {readOnly ? null : (
               <button
                 type="button"
                 className="account-primary"
@@ -755,6 +781,7 @@ export function SetlistBuilder({
               >
                 {MESSAGES.addSongs}
               </button>
+              )}
               {onShowCode ? (
                 <CodeOfferButton
                   offer={codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false)}

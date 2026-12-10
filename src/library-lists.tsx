@@ -274,8 +274,8 @@ function BuilderNote({ target, setlists, onClose, failed }: BuilderProps & { fai
 
 
 /**
- * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits it, and Shared with me
- * lists it read-only, "From Dana".
+ * The friend setlists this phone kept, by friend, then by name. Each stays in Mine, which edits an older copy and opens a
+ * saved link read-only, and Shared with me lists it read-only, "From Dana".
  */
 const friendSetlists = (setlists: Setlist[]) =>
   setlists.filter((setlist) => fromName(setlist) !== "").sort((a, b) => fromName(a).localeCompare(fromName(b)) || a.name.localeCompare(b.name) || a.id - b.id);

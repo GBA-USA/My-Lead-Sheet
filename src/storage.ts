@@ -771,12 +771,65 @@ export function removeOwnSong(id: number): boolean {
     if (refs.includes(localRef(id))) changes.set(key, JSON.stringify({ ...entry, item: withRefs(entry.item, refs.filter((ref) => ref !== localRef(id))) }));
   }
   if (!writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, changes))) return false;
+  removeSongKeys(id);
+  storageChanged();
+  return true;
+}
+
+/** Clears a removed song's per-song settings, drafts and text size. */
+function removeSongKeys(id: number) {
   const drafts = [`${SONG_DRAFT_KEY}.${id}`, `${EDIT_DRAFT_KEY}.${id}`];
   const keys = [...SONG_SETTING_KEYS.map((key) => `${key}.${id}`), ...storedKeys().filter((key) => drafts.some((draft) => key === draft || key.startsWith(`${draft}.`)))];
   for (const key of keys) removeRaw(key);
   removeSongTextSize(String(id));
+}
+
+/**
+ * A copy mark that may say the copy is a saved link: a friend's song or setlist kept read-only, which goes once the
+ * friend stops sharing it. Stored in the library like any copy, so no new key holds it.
+ */
+export type LinkMark = CopyMark & { link?: true };
+
+/** A saved link from a friend. A copy kept before saved links (no `link`), a band copy and an own item are not. */
+export const isSavedLink = (item: { copy?: CopyMark }): boolean => {
+  const copy = item.copy as LinkMark | undefined;
+  return copy?.link === true && copy.from !== undefined;
+};
+
+/**
+ * Stored library text without the saved links whose copy id is in `gone`, and without their rows in every other
+ * setlist. Null when no saved link is gone, so nothing is written. Every other item is left as it was.
+ */
+export function withoutSavedLinks(raw: string | null, gone: ReadonlySet<string>): { text: string; songIds: number[]; setlistIds: number[] } | null {
+  const library = storedLibrary(parseStored(raw));
+  const goneLink = (item: { copy?: CopyMark }) => isSavedLink(item) && gone.has(item.copy!.id);
+  const own = ownLibraryItems(raw);
+  const songIds = library.songs.filter((song) => goneLink(song) && own.has(`${SONG_ROW}.${song.id}`)).map((song) => song.id);
+  const setlistIds = library.setlists.filter((setlist) => goneLink(setlist) && own.has(`${SETLIST_ROW}.${setlist.id}`)).map((setlist) => setlist.id);
+  if (songIds.length === 0 && setlistIds.length === 0) return null;
+  const changes = new Map<string, string | null>([...songIds.map((id) => [`${SONG_ROW}.${id}`, null] as const), ...setlistIds.map((id) => [`${SETLIST_ROW}.${id}`, null] as const)]);
+  const goneRefs = new Set(songIds.map(localRef));
+  for (const [key, value] of own) {
+    if (!key.startsWith(`${SETLIST_ROW}.`) || changes.has(key)) continue;
+    const entry = JSON.parse(value) as OwnEntry<StoredSetlist>;
+    const refs = setlistRefs(entry.item);
+    if (refs.some((ref) => goneRefs.has(ref))) changes.set(key, JSON.stringify({ ...entry, item: withRefs(entry.item, refs.filter((ref) => !goneRefs.has(ref))) }));
+  }
+  return { text: withOwnLibraryItems(raw, changes), songIds, setlistIds };
+}
+
+/**
+ * Removes the saved links whose share is gone, in one write, with each removed song's settings, and tells every screen
+ * once. Backup sends each removed row as gone. Null when none is gone or the browser refused the write.
+ */
+export function removeSavedLinks(gone: ReadonlySet<string>): { songIds: number[]; setlistIds: number[] } | null {
+  ensureOpened();
+  const raw = readRaw(LIBRARY_KEY);
+  const next = withoutSavedLinks(raw, gone);
+  if (!next || !writeRaw(LIBRARY_KEY, next.text)) return null;
+  for (const id of next.songIds) removeSongKeys(id);
   storageChanged();
-  return true;
+  return { songIds: next.songIds, setlistIds: next.setlistIds };
 }
 
 function storedKeys(): string[] {

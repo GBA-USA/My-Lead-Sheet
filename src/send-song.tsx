@@ -9,6 +9,7 @@ import { applyUpdate, canSend, cardLine, received, songMessageIn, stoppedCardIn,
 import type { ShareChoice } from "./share-rule";
 import { ApiError, api, type Account } from "./sign-in-methods";
 import { locked, timingVersions } from "./song-version";
+import { linkMark } from "./saved-links";
 import { addOwnSong, loadLibrary, loadSongData, localRef, replaceOwnSong, saveScrollVersions, saveSongData, songByRef, storageChanged } from "./storage";
 import type { Song } from "./types";
 import "./friends.css";
@@ -59,9 +60,10 @@ function rememberSent(me: string, song: Song, friendId: string, shareId: string)
   } catch {}
 }
 
-/** Keeps a song from a friend in My Songs, as a new song or in place of the copy `replaceId`, with what came with it. */
+/** Keeps a song from a friend in My Songs as a read-only saved link, as a new song or in place of the copy `replaceId`, with what came with it. */
 function keepReceived(kept: Received, replaceId: number | null): boolean {
-  const id = replaceId === null ? addOwnSong(kept.song) : replaceOwnSong(replaceId, kept.song) ? replaceId : null;
+  const song = { ...kept.song, ...(kept.song.copy ? { copy: linkMark(kept.song.copy) } : {}) };
+  const id = replaceId === null ? addOwnSong(song) : replaceOwnSong(replaceId, song) ? replaceId : null;
   if (id === null) return false;
   if (kept.versions.length > 0) saveScrollVersions(localRef(id), { versions: kept.versions, selected: null });
   if (kept.data) saveSongData(localRef(id), kept.data);
@@ -232,7 +234,7 @@ export function SendSongSheet({ account, song, onFriends, onSent, onClose }: { a
                 </div>
               ))}
             </div>
-            <p className="account-note">{step.friend.name} gets a copy. Your later changes won't change it.</p>
+            <p className="account-note">{step.friend.name} gets a read-only link. You can stop sharing it any time.</p>
             <button type="button" className="account-primary" disabled={busy || !canSend(pick)} onClick={send}>
               Send to {step.friend.name}
             </button>
@@ -286,7 +288,7 @@ export function useSendSong(account: Account | null, songs: Song[], open: { frie
 }
 
 /**
- * A song card in a DM thread. The friend adds it to My Songs, or, for an update of a copy they hold, picks what to keep.
+ * A song card in a DM thread. The friend saves it to My Songs as a read-only link, or, for an update of a copy they hold, picks what to keep.
  * A card its sender stopped sharing reads "No longer shared" for both people, with the title only: no chart, no button.
  */
 export function SongCard({ message, me }: { message: ChatMessage; me: string }) {
@@ -339,7 +341,7 @@ export function SongCard({ message, me }: { message: ChatMessage; me: string }) 
       {mine ? (
         <small className="song-card-sent">✓ Sent</small>
       ) : holding(sent.shareId) ? (
-        <small>In My Songs</small>
+        <small>Saved</small>
       ) : note ? (
         <small role="status">{note}</small>
       ) : earlier ? (
@@ -358,7 +360,7 @@ export function SongCard({ message, me }: { message: ChatMessage; me: string }) 
         <YouHaveIt have={have} onAdd={() => add(true)} />
       ) : (
         <button type="button" className="account-secondary" onClick={() => add(false)}>
-          Add to My Songs
+          Save link
         </button>
       )}
     </span>

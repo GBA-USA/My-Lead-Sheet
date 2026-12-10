@@ -322,6 +322,47 @@ run (runner rule); CI Deep verify is the gate.
 - EC-129 is not pasted into cooks/EDGE-CASES.md. The PATH JAIL rule (brief-system.md:64-65) allows writes only inside
   the worktree, so the row waits in reports/share-follow/EDGE-CASES-row.md for the runner to paste.
 
+## Self-check fix 3 (in-cook self-check FAIL at 39c45d4)
+
+Goal: pin the second-phone path. A fresh phone signed in to the owner must not unshare the owner's band rows before
+its first pull.
+
+Finding P2 (state-machine, scripts/check-share-follow.ts:553): no case ran a second phone through the real backup and
+storage before a follow. Only the resync-first order in `runFor` (src/share-sync.ts:397) prevents the unshare, and no
+case pinned it. The judge's probe showed that the order works today. So the fix is test-only: one new case, and no
+product code changes.
+
+- New case (commit e890b8b), "a second phone signs in with Setlists open and its follow leaves the band's rows as they
+  were (EC-129)". It bundles the app's own `src/backup.ts`, `src/storage.ts` and `src/share-sync.ts` with React and
+  runs them against `startApi()`, the same harness as the old-shape-phone case.
+  - Phone A creates the account, adds an own song (Porch Original) and the setlist Porch Night (built-in song 1 plus
+    Porch Original), backs up, makes Porch Band and shares Porch Night with `requestFollow`.
+  - Phone B is a fresh `MemoryStorage` that signs in to the same account with phone A's authenticator and has pulled
+    nothing. It mounts the real `useShareFollow` on `scripts/fake-dom.ts` with Setlists open and the app's resync
+    (`syncBackup`), as App.tsx:156 passes `runBackup`.
+  - `flushSync` runs the hook's effects at once, so the Setlists-open follow is the first run. The case then waits out
+    the 800 ms follow after the library first shows.
+  - Asserts: the band's rows (ids, localIds, revs, names, songIds) equal phone A's, phone B sends 0 writes, and phone B
+    holds Porch Night, so it pulled before it planned.
+- Red: the brief's mutant, `await resyncNow()` dropped from `runFor`, run in a scratch tree under %TEMP%. Without the
+  resync, phone B plans with an empty library, so Porch Night and Porch Original look deleted and are unshared.
+- `phoneOn` moved to the top level as `phoneOnAt(base)` so both two-phone cases share it. The old-shape-phone case
+  only calls it now. Its asserts are unchanged.
+- Nit fixed: the case named "a library saved before lastSetlistId ..." is now "a library an older build saved still
+  loads, and the next setlist id is past its highest". Fix pass 2 removed `lastSetlistId`. The body is unchanged.
+- Nits left as they were, with the reasons:
+  - The B16 and check-band-library:226 re-pins: the judge rates both justified.
+  - App.tsx:155, the long joined line: splitting it puts App.tsx at 460+ lines and breaks check:metronome-start G1
+    (cap 460). Fix pass 2 joined it for that reason.
+  - The follow load, and the Bands-tab share window: see QUESTIONS 5 and 6.
+- EC-129 (reports/share-follow/EDGE-CASES-row.md) now states the backup-first rule and lists the new case. It is still
+  not pasted, because of the jail.
+
+### Self-check fix 3 proofs
+
+Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-share-follow-self-fix1_20261210-100132\tool-logs\`.
+Results follow below.
+
 ## DEVIATIONS
 
 - Fix pass 2: src/storage.ts (not owned) keeps one change, `freeOwnId` plus its helper `backedUpIds`, which reads the
@@ -387,6 +428,17 @@ run (runner rule); CI Deep verify is the gate.
    fixed, so keep the notEqual." (babysitter retry, Terry t730u). B16 is unchanged in fix pass 2. The coverage it lost
    is the new check:share-follow case "an old-shape phone reuses a deleted setlist id once, and phone B takes it and
    backs up over it" (Fix pass 2).
+5. Follow load (self-check fix 3, judge P3, not changed). Every library save, every Setlists open and every online event
+   runs a full /api/backup, then /api/bands, then one /api/bands/library per band. That holds for every signed-in user,
+   band or not (share-sync.ts:397, :465). Before, App synced once per 60 s, and only when something changed. The
+   account cap is 60 backups a minute (worker/usage-limits.ts:5), so a fast edit burst can draw busy refusals. Saves are
+   debounced 800 ms, and a plain follow asked for while one waits rides on that one. That bounds it at about 1 per
+   second of editing, not 1 per keystroke. Untested. The backup-first order is the one thing fix 3 pins, so making the
+   resync conditional (skip it when nothing changed and the phone has pulled since sign-in) needs an owner call.
+6. Bands-tab share window (judge P3, inferred, not changed). A Bands > Songs share sends `localId` with no resync first.
+   If keep-both (backup.ts:359) later moves that item to a new id, the follow edits the band row with the other phone's
+   item at the old id. Since fix pass 2 the window is under about 1 s. src/band-library.tsx's share path is outside this
+   pass's finding.
 
 ## Edge cases
 
@@ -410,3 +462,4 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | fix 2: reused id reaches phone B (B16 coverage) | "an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it" | `ok` in sf-red2 and sf-green-p2 (a path that was never broken); FAIL alone under the mutant, shown applied first (mut-reuse4, mut-reuse5: exit=1, ok=28 FAIL=1) |
 | fix 2: CI checks | check:account-library, check:chordpro-phone, check:metronome-start G1 | red on c004100 (al-red, cp-red, 463 lines); green: al-green, cp-green, ms-p2 (exit=0 each) |
 | briefed checks | `npm run build`, check:share-follow, check:setlist-builder, check:band-library | build-p2, sf-green-p2, sb-p2, bl-p2: exit=0 each |
+| fix 3: second phone, backup first (EC-129) | "a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)" | see "Self-check fix 3 proofs": red under the mutant (sf3-mut), `ok` on e890b8b (sf3-green) |

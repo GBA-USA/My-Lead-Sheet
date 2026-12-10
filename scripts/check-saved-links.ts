@@ -1142,6 +1142,24 @@ try {
     );
   });
 
+  await check("a library write in another tab shows here with no reload", async () => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-row").length > 0`, "My Songs");
+    const otherTab = (change: string) =>
+      site.evaluate(`(() => {
+        const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
+        ${change}
+        localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+        window.dispatchEvent(new StorageEvent("storage", { key: "leadSheetsLibraryV2" }));
+      })()`);
+    const shown = `[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Other Tab Tune"))`;
+    await otherTab(`lib.songs.push({ id: 990, chordpro: ${js(chordpro("Other Tab Tune"))} });`);
+    await until(shown, "a song another tab saved to show in My Songs", 5000);
+    await otherTab("lib.songs = lib.songs.filter((song) => song.id !== 990);");
+    await until(`!(${shown})`, "the song another tab's prune removed to leave My Songs", 5000);
+    assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "with no reload");
+  });
+
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {
   await site.close();

@@ -11,6 +11,7 @@ import { selfRoomId } from "./room-backup";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, shutOut, type RoomStore } from "./room-members";
 import { checkSend, lineage, type ShareChoice, type StoredShare } from "./share-guard";
+import { copyStates } from "./shares";
 
 type Shared = { share_id: string; shared_by: string; local_id: number | null; shared_at: number; updated_by: string; updated_at: number; rev: number };
 type SongRow = Shared & { song_id: string; song: string; print: string; sent_id: string | null };
@@ -707,9 +708,18 @@ async function isCommon(print: string) {
  * and the band songs they shared or took a copy from that show it must include one that allows it; a chart the caller
  * holds none of is their own original. A named copy sent with another chart vouches for nothing more, so every band song
  * the caller can see with that chart counts. A built-in or empty chart is only ever judged by a named copy. Returns the
- * chain the new copy comes from, or null for the caller's own original.
+ * chain the new copy comes from, or null for the caller's own original. A copy whose source stopped sharing it
+ * (`copyStates` gone) is not passed on, by its id or by its chart: `410 share-stopped`. A source that can't be asked
+ * (unknown) does not block the send.
  */
 export async function guardContent(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain | null> {
+  const from = await lineageAllows(c, userId, print, choice, copyId, except);
+  const [copy, source] = from ?? [];
+  if (copy?.ownerId === userId && source && (await copyStates(c, userId, [{ id: copy.id, source }])).get(copy.id) === "gone") throw new Refused("share-stopped", 410);
+  return from;
+}
+
+async function lineageAllows(c: Context, userId: string, print: string, choice: ShareChoice, copyId: string | null, except: string | null): Promise<Chain | null> {
   const mine = await fromRoom(selfRoom(c, userId).copyChains(copyId, print));
   const verdict = (chain: Chain) => allowed(chain, userId, choice);
   if (copyId !== null && !mine.named) throw new Refused("not_found", 404);

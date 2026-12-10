@@ -58,11 +58,12 @@ const ONE_CARD_PER_REF: Record<Card["kind"], boolean> = { song: true, setlist: t
 export type Posted = { message: ChatMessage; stored: boolean; kind: ChatKind; title: string; members: Person[] };
 
 /**
- * A song card its author stopped sharing: the text becomes this marker, the title and no chart. A build from before it
- * reads no `song` here, so it shows the card as one it can't show, never as a chart (`songMessageIn` on the phone).
- * The phone's copy is in `src/send-song-model.ts`; importing it would pull DOM-typed phone files into `tsc -p worker`.
+ * A song or setlist card its author stopped sharing: the text becomes this marker, the title (a setlist's name) and no
+ * chart. A build from before it reads no `song` here, so it shows the card as one it can't show, never as a chart
+ * (`songMessageIn` on the phone). The phone's copy is in `src/send-song-model.ts`; importing it would pull DOM-typed
+ * phone files into `tsc -p worker`.
  */
-export type StoppedSong = { stopped: true; shareId: string; title: string };
+export type StoppedCard = { stopped: true; shareId: string; title: string };
 
 const cardBody = (text: string): Record<string, unknown> | null => {
   try {
@@ -100,8 +101,24 @@ function updateChain(rows: MessageRow[], shareId: string): MessageRow[] {
   return rows.filter((row) => row.ref !== null && chain.has(row.ref));
 }
 
-/** A sent song card as its author lists it (`POST /api/shares/mine`). */
-export type SentCard = { shareId: string; title: string; sentAt: number; sharedAs: string };
+/**
+ * A sent song as its author lists it (`POST /api/shares/mine`): one entry per update chain, named by its latest card,
+ * with every card's id in `shareIds`, oldest first.
+ */
+export type SentCard = { shareId: string; shareIds: string[]; title: string; sentAt: number; sharedAs: string };
+
+/** Turns each card not yet stopped into the `StoppedCard` marker and returns the cards it changed, so a repeat changes nothing. */
+function stopCards(sql: SqlStorage, rows: MessageRow[]): ChatMessage[] {
+  return rows
+    .filter((row) => row.ref !== null && !isStopped(row.body))
+    .map((row) => {
+      const title = row.kind === "setlist" ? String(cardBody(row.body)?.name ?? "") : cardTitle(row.body);
+      const marker: StoppedCard = { stopped: true, shareId: row.ref!, title };
+      const body = JSON.stringify(marker);
+      sql.exec(`UPDATE messages SET body = ? WHERE seq = ?`, body, row.seq);
+      return toMessage({ ...row, body });
+    });
+}
 
 const activeMembers = (sql: SqlStorage) =>
   sql
@@ -122,7 +139,7 @@ export const chatRoom = {
 
   /**
    * The newest messages past `after`, oldest first, so a thread opens on its latest page and a reconnect fills the gap.
-   * A reconnect also gets the newest page of song cards at or before `after` that were stopped, so a card stopped while
+   * A reconnect also gets the newest page of song and setlist cards at or before `after` that were stopped, so a card stopped while
    * the phone was away reads stopped there too. The phone keeps one message per `seq`, so the stopped one replaces the
    * card it held.
    */
@@ -132,7 +149,7 @@ export const chatRoom = {
       after > 0
         ? sql
             .exec<MessageRow>(
-              `SELECT * FROM (SELECT * FROM messages WHERE kind = 'song' AND seq <= ? AND json_valid(body) AND json_extract(body, '$.stopped') = 1 ORDER BY seq DESC LIMIT ?) ORDER BY seq`,
+              `SELECT * FROM (SELECT * FROM messages WHERE kind IN ('song', 'setlist') AND seq <= ? AND json_valid(body) AND json_extract(body, '$.stopped') = 1 ORDER BY seq DESC LIMIT ?) ORDER BY seq`,
               after,
               MAX_THREAD_PAGE,
             )
@@ -144,7 +161,7 @@ export const chatRoom = {
 
   /**
    * The author stops sharing their song card and every card of its update chain (`updateChain`): each text becomes
-   * the `StoppedSong` marker. `message` is the named card as it now reads; `stopped` is each card this call changed, so
+   * the `StoppedCard` marker. `message` is the named card as it now reads; `stopped` is each card this call changed, so
    * a second call changes nothing and answers the same. Only the card's author may stop it; another member's card under
    * the same share id is not theirs, and no card at all is `not-found`.
    */
@@ -152,14 +169,7 @@ export const chatRoom = {
     inRoom(sql, userId, "chat");
     const rows = sql.exec<MessageRow>(`SELECT * FROM messages WHERE kind = 'song' AND author = ? AND ref IS NOT NULL ORDER BY seq`, userId).toArray();
     if (!rows.some((row) => row.ref === shareId)) throw refused(sql.exec(`SELECT 1 FROM messages WHERE kind = 'song' AND ref = ? LIMIT 1`, shareId).toArray().length ? "not-yours" : "not-found");
-    const stopped = updateChain(rows, shareId)
-      .filter((row) => !isStopped(row.body))
-      .map((row) => {
-        const marker: StoppedSong = { stopped: true, shareId: row.ref!, title: cardTitle(row.body) };
-        const body = JSON.stringify(marker);
-        sql.exec(`UPDATE messages SET body = ? WHERE seq = ?`, body, row.seq);
-        return toMessage({ ...row, body });
-      });
+    const stopped = stopCards(sql, updateChain(rows, shareId));
     const message = toMessage(sql.exec<MessageRow>(`SELECT * FROM messages WHERE kind = 'song' AND author = ? AND ref = ? ORDER BY seq LIMIT 1`, userId, shareId).one());
     return { message, stopped };
   },
@@ -173,14 +183,26 @@ export const chatRoom = {
       .map((row) => row.ref);
   },
 
-  /** The caller's own song cards here that are still shared, oldest first. */
+  /** The author's setlist card for one scanner's copy (`ref`), stopped with its copy code. The Directory has matched the code to its owner. */
+  stopSetlist({ sql }: RoomStore, authorId: string, ref: string): ChatMessage[] {
+    return stopCards(sql, sql.exec<MessageRow>(`SELECT * FROM messages WHERE kind = 'setlist' AND author = ? AND ref = ?`, authorId, ref).toArray());
+  },
+
+  /** The caller's own songs here that are still shared, one per update chain, in the order each chain began. */
   sentSongCards({ sql }: RoomStore, userId: string): SentCard[] {
     inRoom(sql, userId, "chat");
-    return sql
-      .exec<{ ref: string; body: string; created_at: number }>(`SELECT ref, body, created_at FROM messages WHERE kind = 'song' AND author = ? AND ref IS NOT NULL ORDER BY seq`, userId)
+    const live = sql
+      .exec<MessageRow>(`SELECT * FROM messages WHERE kind = 'song' AND author = ? AND ref IS NOT NULL ORDER BY seq`, userId)
       .toArray()
-      .filter((row) => !isStopped(row.body))
-      .map((row) => ({ shareId: row.ref, title: cardTitle(row.body), sentAt: row.created_at, sharedAs: String(cardBody(row.body)?.sharedAs ?? "") }));
+      .filter((row) => !isStopped(row.body));
+    const listed = new Set<string>();
+    return live.flatMap((row) => {
+      if (listed.has(row.ref!)) return [];
+      const chain = updateChain(live, row.ref!);
+      for (const card of chain) listed.add(card.ref!);
+      const latest = chain[chain.length - 1];
+      return [{ shareId: latest.ref!, shareIds: chain.map((card) => card.ref!), title: cardTitle(latest.body), sentAt: latest.created_at, sharedAs: String(cardBody(latest.body)?.sharedAs ?? "") }];
+    });
   },
 
   /**

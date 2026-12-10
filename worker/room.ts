@@ -235,6 +235,10 @@ export class Room extends DurableObject<Env> {
     return message;
   }
 
+  chatStopSetlist(authorId: string, ref: string) {
+    for (const card of chatRoom.stopSetlist(this.band, authorId, ref)) this.toReaders(card);
+  }
+
   liveSongCards(authorId: string, refs: string[]) {
     return chatRoom.liveSongCards(this.band, authorId, refs);
   }

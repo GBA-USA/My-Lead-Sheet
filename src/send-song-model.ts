@@ -42,12 +42,12 @@ export function cardLine(message: SongMessage, fromName: string): string {
   return parts.join(" · ");
 }
 
-/** A song card its sender stopped sharing: the server keeps the title and drops the chart (`StoppedSong` in `worker/room-chat.ts`). */
-export type StoppedSong = { stopped: true; shareId: string; title: string };
+/** A song or setlist card its sender stopped sharing: the server keeps the title and drops the chart (`StoppedCard` in `worker/room-chat.ts`). */
+export type StoppedCard = { stopped: true; shareId: string; title: string };
 
-export function stoppedSongIn(text: string): StoppedSong | null {
+export function stoppedCardIn(text: string): StoppedCard | null {
   try {
-    const raw = JSON.parse(text) as Partial<StoppedSong> | null;
+    const raw = JSON.parse(text) as Partial<StoppedCard> | null;
     return raw?.stopped === true && typeof raw.shareId === "string" ? { stopped: true, shareId: raw.shareId, title: typeof raw.title === "string" ? raw.title : "" } : null;
   } catch {
     return null;

@@ -10,6 +10,7 @@ import { fromRoom, Refused } from "./refused";
 import type { Card, Posted } from "./room-chat";
 import { liveCode } from "./codes";
 import { choiceIn, guardContent, printOf, receivedCopy, record, selfRoom, setlistCopyFor, songForCaller, songIn } from "./room-library";
+import { SENT_ID } from "./shares";
 
 const ROOM_ID = /^(band|dm)_[A-Za-z0-9_-]{22}$/;
 const MSG_ID = /^[A-Za-z0-9_-]{8,64}$/;
@@ -298,8 +299,9 @@ export const CHAT_ROUTES: Record<string, Route> = {
     if (typeof c.body.copyId !== "string" || c.body.copyId.length > 64) throw new Refused("bad-request");
     const me = signedIn(c);
     const [mine, code] = await fromRoom(selfRoom(c, me.user_id).heldChain(c.body.copyId));
-    const sent = mine.ownerId === me.user_id && code ? await fromRoom(selfRoom(c, code.ownerId).setlistSend(code.id)) : null;
-    if (!sent) throw new Refused("not-found", 404);
+    if (mine.ownerId !== me.user_id || !code) throw new Refused("not-found", 404);
+    const sent = await fromRoom(selfRoom(c, code.ownerId).setlistSend(code.id));
+    if (!sent) throw SENT_ID.test(code.id) ? new Refused("code-stopped", 410) : new Refused("not-found", 404);
     const copy = setlistCopyFor(sent, me.user_id);
     if (copy.setlist[0].id !== mine.id) throw new Refused("not-found", 404);
     const chordpro = wantsChordPro(c.request);

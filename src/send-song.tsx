@@ -5,7 +5,7 @@ import { onDelivery, queueMessage, sendQueued, type Delivery } from "./chat-queu
 import { useEscape, useStored } from "./hooks";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
-import { applyUpdate, canSend, cardLine, received, songMessageIn, stoppedSongIn, type Received, type SendPick, type SongSend, type UpdateChoice } from "./send-song-model";
+import { applyUpdate, canSend, cardLine, received, songMessageIn, stoppedCardIn, type Received, type SendPick, type SongSend, type UpdateChoice } from "./send-song-model";
 import type { ShareChoice } from "./share-rule";
 import { ApiError, api, type Account } from "./sign-in-methods";
 import { locked, timingVersions } from "./song-version";
@@ -30,6 +30,7 @@ export const SEND_MESSAGES: Record<string, string> = {
   choice_required: "Pick Private or Public first.",
   "too-large": "This song is too big to send. Try fewer timing versions.",
   "not-found": "That earlier send isn't in this chat any more. Send it again.",
+  "share-stopped": "The person who shared this stopped sharing it, so it can't be passed on.",
 };
 
 const messageFor = (error: unknown) => {
@@ -293,7 +294,7 @@ export function SongCard({ message, me }: { message: ChatMessage; me: string }) 
   const [note, setNote] = useState("");
   const [have, setHave] = useState<Song | null>(null);
   const sent = songMessageIn(message.text);
-  const stopped = sent ? null : stoppedSongIn(message.text);
+  const stopped = sent ? null : stoppedCardIn(message.text);
   if (stopped) {
     return (
       <span className="chat-bubble song-card song-card-stopped">

@@ -1836,7 +1836,7 @@ try {
       assert.ok(mod.loadLibrary().setlists.some((entry) => entry.id === oldId && entry.name === "Newest Old Set"), "Phone B has Newest Old Set");
     });
 
-    // Phone A deletes it and backs up, then makes a new setlist (which reuses oldId) with another name and other songs and backs up
+    // Phone A deletes it and backs up, then makes a new setlist (which never reuses oldId) with another name and other songs and backs up
     await openBuilderFor("Newest Old Set");
     await app.click("Delete setlist", `document.querySelector(".setlist-builder")`);
     await app.click("Yes, delete", `document.querySelector(".setlist-builder")`);
@@ -1868,7 +1868,7 @@ try {
     assert.equal(bLib.setlists.some((entry) => entry.name === "Newest Old Set"), false, "Phone B has nothing of Newest Old Set");
     const bFresh = bLib.setlists.find((entry) => entry.name === "Fresh Replacement");
     assert.ok(bFresh, "Phone B has Fresh Replacement");
-    assert.equal(bFresh.id, oldId, "new setlist reused the deleted newest id");
+    assert.notEqual(bFresh.id, oldId, "new setlist never reuses the deleted newest id");
     assert.deepEqual(
       bFresh.songRefs.map((ref) => bLib.songs.find((song) => song.ref === ref)?.title),
       ["Timberline", "Canyon Echo"],

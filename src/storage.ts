@@ -643,11 +643,26 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
   return JSON.stringify(storedLibrary(library));
 }
 
-/** A song or setlist id past every one the stored library uses or `taken` holds, and past every song id it ever held. */
+/**
+ * A song or setlist id past every one the stored library uses or `taken` holds, past every song id it ever held, and past
+ * every setlist id the account's backup names. A deleted setlist's row stays named there, and a band copy or another phone
+ * may still hold its id, so a new setlist never takes it. With no backup the id is free again, as in the build before.
+ */
 export function freeOwnId(raw: string | null, key: typeof SONG_ROW | typeof SETLIST_ROW, taken: number[]): number {
   const library = storedLibrary(parseStored(raw));
-  const used = key === SONG_ROW ? [library.lastSongId] : library.setlists.map((setlist) => setlist.id);
+  const used = key === SONG_ROW ? [library.lastSongId] : [...library.setlists.map((setlist) => setlist.id), ...backedUpIds(SETLIST_ROW)];
   return Math.max(0, ...used, ...taken) + 1;
+}
+
+/** Ids under `prefix` this phone's backup state has synced with the account, deleted rows too. */
+function backedUpIds(prefix: string): number[] {
+  try {
+    const synced: unknown = (JSON.parse(readRaw(BACKUP_KEY) ?? "{}") as { synced?: unknown }).synced;
+    if (!synced || typeof synced !== "object") return [];
+    return Object.keys(synced).flatMap((key) => (key.startsWith(`${prefix}.`) ? [Number(key.slice(prefix.length + 1))] : [])).filter(Number.isSafeInteger);
+  } catch {
+    return [];
+  }
 }
 
 /** Keeps every song id a backup reply names taken, a deleted song's too, though this phone never held it. Throws when the browser refuses the write, like the rest of a sync's writes. */

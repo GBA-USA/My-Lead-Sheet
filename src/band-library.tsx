@@ -123,7 +123,7 @@ function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string; 
           </div>
         ))}
       </div>
-      <p className="account-note">The band gets a copy. Your later changes won't change it.</p>
+      <p className="account-note">The band gets a copy. Changes you make in Mine reach it too.</p>
       <div className="account-row">
         <button type="button" className="account-primary" disabled={busy || choice === null} onClick={share}>
           Share

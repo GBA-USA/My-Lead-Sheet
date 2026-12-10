@@ -1,0 +1,26 @@
+diff --git a/scripts/check-band-library.ts b/scripts/check-band-library.ts
+index 8897571..7bc52e2 100644
+--- a/scripts/check-band-library.ts
++++ b/scripts/check-band-library.ts
+@@ -223,7 +223,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
+     true,
+     "Share stays off until Private or Public is picked",
+   );
+-  assert.match(await app.text(".band-library-share"), /The band gets a copy\. Your later changes won't change it\./, "the question says the band gets a copy");
++  assert.match(await app.text(".band-library-share"), /The band gets a copy\. Changes you make in Mine reach it too\./, "the question says the band gets a copy");
+   await app.shot(shots && `${shots}/band-library-share.png`);
+   await fitsPhone("the Private or Public question");
+   await app.click("Private");
+diff --git a/src/band-library.tsx b/src/band-library.tsx
+index 4ad8bbf..8debe31 100644
+--- a/src/band-library.tsx
++++ b/src/band-library.tsx
+@@ -123,7 +123,7 @@ function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string;
+           </div>
+         ))}
+       </div>
+-      <p className="account-note">The band gets a copy. Your later changes won't change it.</p>
++      <p className="account-note">The band gets a copy. Changes you make in Mine reach it too.</p>
+       <div className="account-row">
+         <button type="button" className="account-primary" disabled={busy || choice === null} onClick={share}>
+           Share

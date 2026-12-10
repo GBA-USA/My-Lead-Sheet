@@ -223,7 +223,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
     true,
     "Share stays off until Private or Public is picked",
   );
-  assert.match(await app.text(".band-library-share"), /The band gets a copy\. Your later changes won't change it\./, "the question says the band gets a copy");
+  assert.match(await app.text(".band-library-share"), /The band gets a copy\. Changes you make in Mine reach it too\./, "the question says the band gets a copy");
   await app.shot(shots && `${shots}/band-library-share.png`);
   await fitsPhone("the Private or Public question");
   await app.click("Private");

@@ -30,6 +30,7 @@ import { ScrollSheet } from "./scroll-sheet";
 import { FriendsSheet } from "./friends";
 import { MySetlistCodeSheet, SetlistCopySheet } from "./setlist-code";
 import { SettingsDoor, SettingsPanel } from "./settings";
+import { useShareFollow } from "./share-sync";
 import { LeadSheet } from "./sheet";
 import type { Account } from "./sign-in-methods";
 import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chrome";
@@ -108,6 +109,7 @@ export function App() {
     const result = await syncBackup({ onlyIfChanged });
     if (result.signedOut) setAccount(null);
     setBackup(result);
+    return result;
   }, []);
 
   useEffect(() => {
@@ -136,9 +138,7 @@ export function App() {
   );
 
   useEffect(() => {
-    if (!window.location.hash) {
-      history.replaceState(null, "", "#/songs");
-    }
+    if (!window.location.hash) history.replaceState(null, "", "#/songs");
     const onHash = () => setHash(window.location.hash);
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -152,8 +152,8 @@ export function App() {
   const onStage = gigRoute !== null;
   const liveRoute = route.name === "live" || route.name === "band-live";
   const showTabs = !["live", "band-live", "gig", "messages", "room", "missing"].includes(route.name);
-  const tab: TabName =
-    route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
+  const tab: TabName = route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
+  useShareFollow(owner ?? null, stored, route.name === "setlists", runBackup);
   const entering = usePreviewEntry(tab === "bands" || invite !== null, owner, checking, onAccount);
   const holding = entering && tab === "bands";
 

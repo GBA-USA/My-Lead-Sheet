@@ -206,7 +206,11 @@ records as deliberate (reuse band-library.css, no new CSS), and the :126 wording
    The old sentence is now FALSE for every share made from Bands, not only for builder shares. Bands sends the own id
    (src/band-library.tsx:245 `localId: song.id`, :266 `localId: picked.setlist.id`), and the follow edits every band
    row of the owner's that carries a localId whose own item still exists. The fix is two lines, made together: the
-   sentence at band-library.tsx:126 and the regex at check-band-library.ts:226.
+   sentence at band-library.tsx:126 and the regex at check-band-library.ts:226. It is ready in
+   `reports/share-follow/band-library-wording.patch` (`git apply` it; `git apply --check` passes on this branch).
+   With the patch applied, `npm run check:band-library` exits 0 (log 20261210-082353-246-bl-wording.log,
+   `q: [bl-wording] exit=0`, "check:band-library passed"). I did not commit it, because it edits an existing check
+   the brief does not own.
 2. Known limit: own setlist ids can be reused (`freeOwnId` takes max+1). Delete a shared setlist while offline, then
    make a new setlist before reconnecting. The new one can take the old id, and with it the band row. Online, the
    delete unshares within about 1 s, so the window is the offline gap only. A fix needs a stored key (REJECTED by the

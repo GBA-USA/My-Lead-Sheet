@@ -4,6 +4,7 @@ import { OFFLINE, type BandView } from "./bands-model";
 import { message, MESSAGES, SignInToBands, unreachable, type BandLanding } from "./bands-sheet";
 import { DraftOffer, draftsIn, dropDraft, GigPlanForm, keepDraft, readDraft, type SendFailure } from "./gig-plan";
 import { fitDraft, newDraft, planBody, type GigDraft, type GigView, type KeptDraft } from "./gig-plan-model";
+import { GigSetlistPick } from "./gig-setlist-pick";
 import { bandPlanHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import "./friends.css";
@@ -31,6 +32,7 @@ export function PlanGigScreen(props: PlanProps) {
 type Opening = { name: "form"; start: GigDraft } | { name: "offer"; kept: KeptDraft };
 
 const SEND_TIMEOUT_MS = 15_000;
+const NO_BAND_SETLIST = "No setlist in this band yet. Share a setlist first.";
 const STALE_TAB = "You're signed in as someone else in another tab. Reload to continue.";
 /** Send to band's own words: here `not-allowed` can only mean the planner is no longer an admin. */
 const SEND_WORDS: Record<string, string> = { "not-allowed": MESSAGES["not-admin"], "timed-out": "Taking too long. Try again." };
@@ -104,6 +106,18 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
     }
   };
 
+  /**
+   * The Setlist step's pick: the gig points at that band setlist. A plan already typed for this gig keeps its fields and
+   * now names the pick, so a reload opens the form from it. The screen is keyed by gig, so the route change keeps it.
+   */
+  const pick = (picked: string, fresh: BandLibrary) => {
+    if (!loaded) return;
+    setLoaded({ ...loaded, library: fresh });
+    const own = readDraft(me, gigId);
+    if (own) keepDraft(me, { ...own, setlistId: picked, savedAt: Date.now() });
+    window.location.replace(bandPlanHref(bandId, gigId, picked));
+  };
+
   const back = (
     <button type="button" className="account-link" onClick={() => onDone({ bandId })}>
       Back to the band
@@ -132,9 +146,20 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
     if (!loaded) return <p className="account-note">Loading…</p>;
     const { band, library, opening } = loaded;
     if (band.role !== "admin") return stop(MESSAGES["not-admin"]);
-    if (!setlistId) return stop(library.setlists.length === 0 ? "Share a setlist first. Then tap Plan a gig on it." : "Pick a setlist in Setlists, then tap Plan a gig on it.", toSetlists);
-    const setlist = library.setlists.find((item) => item.setlistId === setlistId);
-    if (!setlist) return stop(MESSAGES["not-found"], toSetlists);
+    const setlist = setlistId ? library.setlists.find((item) => item.setlistId === setlistId) : undefined;
+    if (!setlist)
+      return (
+        <>
+          <GigSetlistPick me={me} bandId={bandId} bandName={band.name} library={library} gone={setlistId !== null} onPicked={(picked, fresh) => pick(picked, fresh)} />
+          {library.setlists.length === 0 ? (
+            <>
+              <p className="account-note">{NO_BAND_SETLIST}</p>
+              {toSetlists}
+            </>
+          ) : null}
+          {back}
+        </>
+      );
     if (opening.name === "offer") {
       const { kept } = opening;
       return (

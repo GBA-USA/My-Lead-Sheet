@@ -1,0 +1,155 @@
+## HANDOFF
+GOAL: Plan a gig has a Setlist step. The admin picks a setlist already shared with the band, picks one of their own (it is shared first), or creates a new setlist that is saved under Setlists.
+DECIDED: Opus high (gig plan path; the builder area failed a free gate twice on Dec 8). After share-follow. Holds the old S1 gig-setlist-pick.
+REJECTED: a band-only setlist; a second share function (call share-sync); a change to /api/bands/gig/plan; gradients, glows, neon, glass.
+Ruled out: removal of the Bands > Setlists tab (cook 9); edits to src/storage.ts.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF, ends with the evidence table.
+SOURCE: fe8bf116: src/plan-gig.tsx:48-160; src/band-page.tsx:207-214, :379; src/gig-plan.tsx:66-69; src/setlist-builder.tsx:364; worker/room-gig.ts:257-258.
+NEEDS TERRY: none
+Decisions locked (planning grill): one kind of setlist; a gig points at a setlist, never copies it; a new setlist is stored under Setlists.
+Context budget: 200K
+
+# import-setlist: Plan a gig opens a Setlist step
+
+Branch `cook/import-setlist`, base `origin/mls-int-20261113` = 5bf0092. Two sessions: s0 wrote the new cases (commit
+c08be21, red by name), s1 (this one) wrote the feature and made them green. Never pushed.
+
+## What changed
+
+- `src/gig-setlist-pick.tsx` (new). The step: `<section class="gig-setlist-pick">` headed "Setlist", with groups
+  "Shared with this band" (every band setlist), "Mine" (this account's own setlists not yet in the band) and
+  "Create a new setlist" ("+ New setlist"). A group with no rows is hidden; Create always shows.
+  - `setlistGroups` (pure, exported) builds the two lists by ids only: band rows deduped by `setlistId`; Mine leaves out
+    built-in samples (`isBuiltInSetlist`), a friend's saved link (`isSavedLink`), a setlist another account left on the
+    phone (`leftByOthers`, the same read share-sync uses) and a setlist this account already shared into this band
+    (a band row with `sharedBy === me && localId === id`), deduped by id.
+  - Own library through `useStored(loadLibrary)` (src/hooks.ts), so a builder save shows in Mine at once.
+  - Mine pick: picked row gets `aria-current`, then one question "Share <name> with <band> as:" with Private / Public
+    (`CHOICES` from band-library). A tap shares through share-sync's `requestFollow(me, { setlistId, bandId, choice })`,
+    the builder's own share (no second share function). A ref guard set before the first await makes a double tap one
+    request. On success the band library is read fresh and the gig points at the band row the share made. On failure
+    the step stays open with the builder's plain words in `role=alert`, no plan request, and Public can be tapped again.
+    A setlist `shareBlock` refuses shows `BLOCKED_WORDS` instead of the question.
+  - Create: "+ New setlist" opens the setlist builder through `lazySheet` (as Setlists does, so the main script keeps
+    its size). The builder's Save stores it under Setlists (`addOwnSetlist`); `onCreated` makes it the pick while the
+    builder is still open; closing the builder asks Private or Public for it.
+- `src/plan-gig.tsx`. For an admin, no `?setlist=` or a setlist the band no longer has renders the step (with "That
+  setlist isn't in the band any more. Pick another." for a gone one). With no band setlist the old line "Share a
+  setlist first." and "Go to Setlists" stay under the step. A pick updates the loaded library, rewrites this gig's kept
+  draft to name the pick (typed fields kept) and replaces the route with `?setlist=<pick>`. The non-admin stop is
+  unchanged and comes first, so a member never sees the step.
+- `src/band-page.tsx`. `planFromTop` always opens the plan route (`planFrom(setlistId ?? null)`); the jump to Setlists
+  with "Pick a setlist below, then tap Plan a gig." is gone, since the step does the picking.
+- `src/gig-plan.tsx`: no change needed.
+- `scripts/check-import-setlist.ts` (new, 13 cases), `scripts/check-ux-plan-gig-route.ts` (one new case, no existing
+  case touched), `package.json` (one line, `check:import-setlist`).
+
+## Order of work
+
+1. s0, c08be21: the new cases only. Red on the old source: exit 1, 11 FAIL of 13 (the non-admin case and "no page
+   errors" pass on the old source; they are guards). Log: `tool-logs/20261210-143656-310-red-import-setlist.log`.
+2. s1: the feature. First run (`20261210-144341-376-import1.log`): 2 FAIL and a hang, all three in the check itself,
+   fixed in the check, no assert loosened:
+   - "own setlist is shared, then planned: with Sam's songs in Sam's order" read `['', '', '']`. The test players'
+     `call()` sends no `X-Song-Shape: chordpro` header (only the phone's `api()` does, src/sign-in-methods.ts:43), so
+     the Worker answers with the old song object and `song.chordpro` is undefined. The check's `songTitle` now reads
+     either reply shape; the assert still wants the exact three titles in Sam's order, in the band row and in the pack.
+   - "Plan again with a gone setlist": the page hung on a "Leave site?" prompt. The typed plan warns on unload
+     (src/gig-plan.tsx:130-137) and the check's `location.reload()` waited on it for ever (probed live: the page's
+     main thread answered neither `Runtime.evaluate` nor `Debugger.pause`). The check now takes the `beforeunload`
+     listeners off first, the same way check:unsaved-edit-guard's `stopAsking` does (scripts/check-unsaved-edit-guard.ts:399-403).
+   - Seeded loop, run 272: Mine missed id 903. That one was the app: `setlistGroups` deduped before filtering, so a
+     friend's link copy of an id hid an eligible own copy of the same id. Fixed in src (filter, then dedupe).
+3. Second run (`20261210-145640-241-import2.log`): 12 of 13; the seeded loop's own coverage guard said the
+   "shared by me" shape came up 13 times in 600 runs (it wants over 20). The LCG returned `state % n`, whose low bits
+   repeat with a short period, so `next(2)` and `next(4)` moved together. It now takes the high bits
+   (`(state >>> 16) % n`); the threshold (> 20 of each shape) and the 600 runs are unchanged.
+4. Lint fixes in the new files (a row helper became the `PickRow` component for `react-hooks/refs`; `any`, an unused
+   `_id`, `prefer-const` in the check), Prettier on the two new files, then three green runs.
+
+## Checks (exit codes as printed by q)
+
+| Check | Result | Log (tool-logs/) |
+|---|---|---|
+| tsc --noEmit | exit=0 | 20261210-145754-914-tsc3.log |
+| npm run build | exit=0; main script 248.70 kB gzipped (check:song-import perf 1 cap: 242.3 + 15 = 257.3 KB) | 20261210-145812-846-build3.log |
+| check:import-setlist (before the words fix below) | exit=0 x3, 13 ok each | 20261210-145823-974-green1.log, 20261210-145902-1106-green2.log, 20261210-145937-1210-green3.log |
+| check:ux-plan-gig-route (first) | exit=1: old case "with no band setlist the screen says Share a setlist first." The empty-band line read "Share a setlist first, or make one above."; the words were fixed in src to "No setlist in this band yet. Share a setlist first." The check was not touched. | 20261210-150016-653-ux-plan-gig-route.log |
+| npm run build (final) | exit=0 | 20261210-150542-770-build4.log |
+| check:ux-plan-gig-route (final) | exit=0, 13 ok (12 old cases + the new one) | 20261210-150550-798-ux-plan-gig-route2.log |
+| check:import-setlist final run 1 | exit=0, 13 ok | 20261210-150625-1159-final-import1.log |
+| check:import-setlist final run 2 | exit=0, 13 ok | 20261210-150658-1200-final-import2.log |
+| check:import-setlist final run 3 | exit=0, 13 ok | 20261210-150731-1242-final-import3.log |
+| check:gig-plan (final) | exit=0 | 20261210-150805-1282-final-gig-plan.log |
+| check:setlist-builder (final) | exit=0 | 20261210-150827-1320-final-setlist-builder.log |
+| check:mirror (final) | exit=0 | 20261210-151042-1400-final-mirror.log |
+
+All logs are in `C:/Users/order/cooks/runs/My-Lead-Sheet_import-setlist_20261210-143009/tool-logs`. The full
+`npm run verify` was not run (laptop cook; CLAUDE.md: CI Deep verify on Linux is the gate). check:e2e-walks was not
+run; see QUESTIONS 1.
+
+## Lint
+
+package.json has no `lint` script. `lint:report` is watch-only and always exits 0 (scripts/lint-report.mjs:1-7).
+New files: `npx eslint src/gig-setlist-pick.tsx scripts/check-import-setlist.ts` prints nothing, Prettier says both
+match. One `react-refresh/only-export-components` warning is disabled on `setlistGroups` with its reason: the check
+bundles that export from this file by name. Edited files, base 5bf0092 against head (`eslint`, same config):
+
+| File | base | head |
+|---|---|---|
+| src/plan-gig.tsx | 1 error | 1 error (same `set-state-in-effect` at the load effect) |
+| src/band-page.tsx | 2 errors, 5 warnings | 2 errors, 5 warnings |
+| scripts/check-ux-plan-gig-route.ts | 2 errors | 2 errors (file header `any`, `_id`) |
+
+Prettier already differs on those three files and package.json at base; they were not reformatted, so the diff stays
+small.
+
+## Cook lessons, proved
+
+- weakened-check: no existing case changed. check-ux-plan-gig-route.ts got one new case only (`git diff 5bf0092 --
+  scripts/check-ux-plan-gig-route.ts` is 18 added lines, 0 removed). The s1 edits to check-import-setlist.ts (an owned
+  file, cases first written in c08be21) are listed in Order of work; none loosens an assert.
+- stale-ui: "own setlist is shared, then planned" opens the band's Setlists tab after the share and finds Porch set
+  with no reload, then reopens the step and finds it once, in the band group, not in Mine. Mine itself reads the one
+  store (`useStored`), and "new setlist shows on the Setlists tab" asserts Harbor set is in Mine and picked while the
+  builder is still open.
+- hit-target: the sweep at 360/390/768/1024/1280, light and dark, asserts every step button is a named 44 px box that
+  fits and reads at 4.5:1 (rows carry `min-height: var(--touch)`, 48 px).
+- state-machine: double tap on Public sends one share; a failed share then Public again goes on; Cancel plans
+  nothing; the empty-name builder closes with nothing picked; a kept plan whose setlist went opens the step with its
+  typed name kept and the same gig id.
+- data-shape: the check stores Sam's own setlists in the older `songIds`-only shape and asserts they load and share in
+  order; the seeded loop feeds band rows with `localId` null and missing (rows from before share-follow).
+
+## Decisions
+
+- Mine leaves out the built-in sample setlists (Worship Set, Biker church). They cannot be deleted, so with them
+  "no setlists shows only Create" could never happen.
+- The ask uses the band-library's Private / Public words (`CHOICES`), one tap shares; no extra Share button, since the
+  step's only job is the pick.
+- `leftSetlistIds` in gig-setlist-pick.tsx reads the same three storage calls as share-sync's private `foreignNow`
+  (src/share-sync.ts:387-391); share-sync is not an owned file, so it could not be exported from its home. Worth
+  moving to one home in a later cook.
+- The builder's waiting/failed stand-in is a small local component: library-lists.tsx's `BuilderNote` is not exported
+  and library-lists.tsx is not owned.
+- pstack:poteto-mode: the Skill tool refuses it (`disable-model-invocation`, user-invoke only), in s0 and again in s1.
+  The brief was worked without it.
+
+## QUESTIONS
+
+1. `check:e2e-walks` (unnamed, not owned) at scripts/check-e2e-walks.ts:419-421 asserts Gigs > Plan a gig jumps to
+   Setlists with "Pick a setlist below, then tap Plan a gig." The brief's step replaces that jump, so this assert goes
+   red by design. Not edited (lesson: weakened-check). It needs re-pinning to the step by its owner.
+2. worker/room-gig.ts:257-263 copies the setlist's song order into the gig (`song_ids` on the gig row). The planning
+   grill says "a gig points at a setlist, never copies it", but the brief rules out changing /api/bands/gig/plan. The
+   phone side points at the band setlist by id; the server copy is unchanged.
+3. CLAUDE.md lists no conflict with the Nov 13 plan for this feature; none seen.
+
+## Evidence
+
+| Objective | One proof | Result |
+|---|---|---|
+| step shows | "Plan a gig opens the Setlist step" | ok in final-import1, 2, 3 (each exit=0) |
+| mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3 (each exit=0) |
+| new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3 (each exit=0) |
+| failure kind | "failed share makes no gig" | ok in final-import1, 2, 3 (each exit=0) |

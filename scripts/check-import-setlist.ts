@@ -24,7 +24,7 @@ import { openSite } from "./chrome.ts";
  * A non-admin never sees the step. A kept plan whose setlist is gone opens the step with its typed fields kept.
  */
 
-type Reply = { status: number; body: Record<string, any> };
+type Reply = { status: number; body: Record<string, unknown> };
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -37,9 +37,19 @@ const dayFromNow = (days: number) => {
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
 };
 
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[]; setlists: { id: number; name: string }[] };
-const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
+const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as {
+  songs: (SongContent & { id: number })[];
+  setlists: { id: number; name: string }[];
+};
+const content = (song: SongContent & { id: number }): SongContent => {
+  const { id, ...rest } = song;
+  void id;
+  return rest;
+};
 const titleOf = (chordpro: string) => (/\{(?:title|t):\s*([^}]*)\}/.exec(chordpro)?.[1] ?? "").trim();
+/** A band song's title in either reply shape: `{ chordpro }` for a caller that asks for it (the phone), else the old song object. */
+const songTitle = (song: { chordpro?: string; title?: string } | undefined) =>
+  typeof song?.chordpro === "string" ? titleOf(song.chordpro) : (song?.title ?? "").trim();
 const GROUPS = { band: "Shared with this band", mine: "Mine", new: "Create a new setlist" };
 
 let failed = 0;
@@ -56,7 +66,16 @@ async function check(name: string, run: () => Promise<void> | void) {
 // ---------------------------------------------------------------- The groups, as a pure function, over seeded lists
 
 type OwnSetlist = { id: number; name: string; songRefs: string[]; copy?: Record<string, unknown> };
-type BandRow = { setlistId: string; name: string; songIds: string[]; tags: string[]; sharedBy: string; sharedAs: "private" | "public"; rev: number; localId?: number | null };
+type BandRow = {
+  setlistId: string;
+  name: string;
+  songIds: string[];
+  tags: string[];
+  sharedBy: string;
+  sharedAs: "private" | "public";
+  rev: number;
+  localId?: number | null;
+};
 type Groups = { band: BandRow[]; mine: OwnSetlist[] };
 type GroupsInput = { me: string; bandSetlists: BandRow[]; own: OwnSetlist[]; foreign: number[] };
 
@@ -83,12 +102,13 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
   let state = 20261210;
   const next = (n: number) => {
     state = (Math.imul(state, 1103515245) + 12345) >>> 0;
-    return state % n;
+    // The high bits: an LCG's low bits repeat with a short period, so `state % 2` and `state % 4` would move together.
+    return (state >>> 16) % n;
   };
   const builtIn = new Set(seed.setlists.map((item) => item.id));
   const me = "u_me";
   let runs = 0;
-  let sawEveryShape = { builtIn: 0, link: 0, foreign: 0, sharedByMe: 0, oldRow: 0, duplicate: 0 };
+  const sawEveryShape = { builtIn: 0, link: 0, foreign: 0, sharedByMe: 0, oldRow: 0, duplicate: 0 };
   for (let run = 0; run < 600; run += 1) {
     const own: OwnSetlist[] = [];
     for (const id of builtIn) if (next(2)) own.push({ id, name: `Built-in ${id}`, songRefs: [] });
@@ -96,7 +116,12 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     for (let i = 0; i < count; i += 1) {
       const id = 900 + next(12);
       const kind = next(6);
-      const copy = kind === 0 ? { id: `c${id}`, link: true, from: { userId: "u_friend", name: "Friend" } } : kind === 1 ? { id: `c${id}`, canSendOn: false } : undefined;
+      const copy =
+        kind === 0
+          ? { id: `c${id}`, link: true, from: { userId: "u_friend", name: "Friend" } }
+          : kind === 1
+            ? { id: `c${id}`, canSendOn: false }
+            : undefined;
       own.push({ id, name: `Own ${id}`, songRefs: [`local/${next(5) + 1}`], ...(copy ? { copy } : {}) });
     }
     const foreign = [...new Set(own.filter(() => next(5) === 0).map((item) => item.id))];
@@ -106,7 +131,15 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
       const mine = next(2) === 0;
       const shape = next(4);
       const localId = shape === 0 ? null : shape === 1 ? undefined : own.length && next(3) ? own[next(own.length)].id : 900 + next(12);
-      const row: BandRow = { setlistId: `set_${run}_${i}`, name: `Band ${i}`, songIds: [], tags: [], sharedBy: mine ? me : `u_other${next(3)}`, sharedAs: next(2) ? "public" : "private", rev: 1 };
+      const row: BandRow = {
+        setlistId: `set_${run}_${i}`,
+        name: `Band ${i}`,
+        songIds: [],
+        tags: [],
+        sharedBy: mine ? me : `u_other${next(3)}`,
+        sharedAs: next(2) ? "public" : "private",
+        rev: 1,
+      };
       if (localId !== undefined) row.localId = localId;
       rows.push(row);
     }
@@ -120,7 +153,9 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
     const sharedHere = new Set(rows.filter((row) => row.sharedBy === me && typeof row.localId === "number").map((row) => row.localId as number));
     const eligible = new Set(
       own
-        .filter((item) => !builtIn.has(item.id) && !(item.copy?.link === true && item.copy?.from) && !foreign.includes(item.id) && !sharedHere.has(item.id))
+        .filter(
+          (item) => !builtIn.has(item.id) && !(item.copy?.link === true && item.copy?.from) && !foreign.includes(item.id) && !sharedHere.has(item.id),
+        )
         .map((item) => item.id),
     );
     const mineIds = mine.map((item) => item.id);
@@ -166,11 +201,14 @@ try {
     })();`,
   });
   const appCalls = (path: string, body: object) =>
-    site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+    site.evaluate<Reply>(
+      `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
   const calls = () => site.evaluate<{ plan: number; shareSetlist: number }>("({ ...window.__calls })");
   const hash = () => site.evaluate<string>("location.hash");
   const page = (bandId: string, view = "band") => `document.querySelector(${js(`.band-page[data-band="${bandId}"][data-view="${view}"]`)})`;
-  const onPage = (bandId: string, view = "band") => app.until(`!!${page(bandId, view)} && !${page(bandId, view)}.textContent.includes("Loading")`, `the ${view} screen of ${bandId}`, 15000);
+  const onPage = (bandId: string, view = "band") =>
+    app.until(`!!${page(bandId, view)} && !${page(bandId, view)}.textContent.includes("Loading")`, `the ${view} screen of ${bandId}`, 15000);
   const plan = (bandId: string) => page(bandId, "plan");
   const step = (bandId: string) => `${plan(bandId)}?.querySelector(".gig-setlist-pick")`;
   const planText = (bandId: string) => site.evaluate<string>(`${plan(bandId)}?.textContent ?? ""`);
@@ -183,7 +221,10 @@ try {
   };
   const section = async (bandId: string, name: string) => {
     await app.click(name, `${page(bandId)}?.querySelector(".band-tabs")`);
-    await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
+    await app.until(
+      `${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`,
+      `the ${name} section`,
+    );
   };
   const atStep = async (bandId: string) => {
     await app.until(`location.hash.startsWith(${js(`#/band/${bandId}/plan/gig_`)})`, "the Plan gig route", 15000);
@@ -219,7 +260,12 @@ try {
   };
   const askShown = (bandId: string) => site.evaluate<string>(`${step(bandId)}?.querySelector(".gig-setlist-ask")?.textContent.trim() ?? ""`);
   const alertText = (bandId: string) => site.evaluate<string>(`${step(bandId)}?.querySelector("[role=alert]")?.textContent.trim() ?? ""`);
-  const atForm = (bandId: string, setlist: string) => app.until(`!!${plan(bandId)}?.querySelector("form") && ${plan(bandId)}.textContent.includes(${js(`From ${setlist}`)})`, `the form from ${setlist}`, 30000);
+  const atForm = (bandId: string, setlist: string) =>
+    app.until(
+      `!!${plan(bandId)}?.querySelector("form") && ${plan(bandId)}.textContent.includes(${js(`From ${setlist}`)})`,
+      `the form from ${setlist}`,
+      30000,
+    );
   const setField = async (bandId: string, label: string, value: string) => {
     const set = await site.evaluate<boolean>(
       `(() => { const field = [...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === ${js(label)})?.control; if (!field) return false; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${js(value)}); field.dispatchEvent(new Event("input", { bubbles: true })); field.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`,
@@ -228,21 +274,31 @@ try {
     await settle();
   };
   const fieldValue = (bandId: string, label: string) =>
-    site.evaluate<string>(`[...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === ${js(label)})?.control?.value ?? ""`);
+    site.evaluate<string>(
+      `[...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === ${js(label)})?.control?.value ?? ""`,
+    );
   const cancelForm = async (bandId: string) => {
     await app.click("Cancel", plan(bandId));
     await onPage(bandId);
   };
-  const bandLibrary = async (who: Player, bandId: string) => (await who.call("/api/bands/library", { bandId })).body as { songs: { songId: string; song: { chordpro: string } }[]; setlists: BandRow[] };
+  const bandLibrary = async (who: Player, bandId: string) =>
+    (await who.call("/api/bands/library", { bandId })).body as {
+      songs: { songId: string; song: { chordpro?: string; title?: string } }[];
+      setlists: BandRow[];
+    };
   const bandSetlist = async (who: Player, bandId: string, name: string) => {
     const lib = await bandLibrary(who, bandId);
     const row = lib.setlists.find((item) => item.name === name);
     if (!row) return null;
-    const titles = row.songIds.map((id) => titleOf(lib.songs.find((song) => song.songId === id)?.song.chordpro ?? ""));
+    const titles = row.songIds.map((id) => songTitle(lib.songs.find((song) => song.songId === id)?.song));
     return { ...row, titles };
   };
-  const gigsOf = async (who: Player, bandId: string) => ((await who.call("/api/bands/gig/list", { bandId })).body.gigs as { gig: { gigId: string; name: string; setlistId: string } }[]).map((item) => item.gig);
-  const ownNames = () => site.evaluate<string[]>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").setlists?.map((s) => s.name) ?? []`);
+  const gigsOf = async (who: Player, bandId: string) =>
+    ((await who.call("/api/bands/gig/list", { bandId })).body.gigs as { gig: { gigId: string; name: string; setlistId: string } }[]).map(
+      (item) => item.gig,
+    );
+  const ownNames = () =>
+    site.evaluate<string[]>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").setlists?.map((s) => s.name) ?? []`);
 
   async function band(admin: Player, name: string, members: Player[]) {
     const bandId = (await admin.call("/api/bands/create", { name })).body.bandId as string;
@@ -289,7 +345,12 @@ try {
     assert.equal(seen.title, "Setlist", "the step is headed Setlist");
     assert.deepEqual(seen.heads, [GROUPS.new], "only the Create group, since the band and Sam have no setlist (built-in samples are not Mine)");
     assert.deepEqual([...seen.band, ...seen.mine], [], "no rows");
-    assert.ok(await site.evaluate<boolean>(`[...(${step(empty)}?.querySelectorAll('[data-group="new"] button') ?? [])].some((b) => b.textContent.trim() === "+ New setlist")`), "a + New setlist button");
+    assert.ok(
+      await site.evaluate<boolean>(
+        `[...(${step(empty)}?.querySelectorAll('[data-group="new"] button') ?? [])].some((b) => b.textContent.trim() === "+ New setlist")`,
+      ),
+      "a + New setlist button",
+    );
     assert.equal(await hasForm(empty), false, "no plan form before a setlist is picked");
   });
 
@@ -309,7 +370,11 @@ try {
   })()`);
   await site.send("Page.reload");
   await app.library();
-  assert.deepEqual((await ownNames()).filter((name) => OWN.some((item) => item.name === name)), OWN.map((item) => item.name), "the three old-shape own setlists load");
+  assert.deepEqual(
+    (await ownNames()).filter((name) => OWN.some((item) => item.name === name)),
+    OWN.map((item) => item.name),
+    "the three old-shape own setlists load",
+  );
 
   await check("Plan a gig opens the Setlist step", async () => {
     await planFromGigs(blue.bandId);
@@ -320,7 +385,11 @@ try {
     assert.deepEqual([...seen.band].sort(), ["Friday set", "Sunday set"], "the 2 band setlists");
     assert.deepEqual([...seen.mine].sort(), ["Bar set", "Porch set", "Wedding set"], "the 3 own setlists, and no built-in sample");
     assert.equal(await hasForm(blue.bandId), false, "no form yet");
-    assert.equal(await site.evaluate<string>(`${plan(blue.bandId)}.querySelector("h2")?.textContent.trim()`), "Plan gig", "still the Plan gig screen");
+    assert.equal(
+      await site.evaluate<string>(`${plan(blue.bandId)}.querySelector("h2")?.textContent.trim()`),
+      "Plan gig",
+      "still the Plan gig screen",
+    );
 
     await openBand(blue.bandId);
     await app.until(`(${page(blue.bandId)}.querySelector(".next-gig")?.textContent ?? "").includes("No gig planned.")`, "No gig planned on the card");
@@ -343,19 +412,32 @@ try {
     await planFromGigs(blue.bandId);
     const before = await calls();
     await tapRow(blue.bandId, "mine", "Porch set");
-    await app.until(`(${step(blue.bandId)}?.querySelector(".gig-setlist-ask")?.textContent ?? "").includes("Porch set")`, "the Private or Public question");
+    await app.until(
+      `(${step(blue.bandId)}?.querySelector(".gig-setlist-ask")?.textContent ?? "").includes("Porch set")`,
+      "the Private or Public question",
+    );
     assert.deepEqual((await shown(blue.bandId)).picked, ["Porch set"], "the picked row is marked");
     assert.equal(await hasForm(blue.bandId), false, "no form before the share");
     // A double tap on Public: both clicks land before React paints.
-    await site.evaluate(`(() => { const b = [...${step(blue.bandId)}.querySelectorAll(".gig-setlist-ask button")].find((b) => b.textContent.trim() === "Public"); b.click(); b.click(); })()`);
+    await site.evaluate(
+      `(() => { const b = [...${step(blue.bandId)}.querySelectorAll(".gig-setlist-ask button")].find((b) => b.textContent.trim() === "Public"); b.click(); b.click(); })()`,
+    );
     await atForm(blue.bandId, "Porch set");
     assert.equal((await calls()).shareSetlist - before.shareSetlist, 1, "one share request for a double tap");
-    assert.equal(await site.evaluate<boolean>(`!!${step(blue.bandId)}`), false, "the question is asked once: the form follows, not a second question");
+    assert.equal(
+      await site.evaluate<boolean>(`!!${step(blue.bandId)}`),
+      false,
+      "the question is asked once: the form follows, not a second question",
+    );
     const row = await bandSetlist(terry, blue.bandId, "Porch set");
     assert.ok(row, "Terry sees Porch set in the band");
     assert.equal(row.sharedBy, sam.userId, "shared by Sam");
     assert.equal(row.sharedAs, "public", "as Public");
-    assert.deepEqual(row.titles, OWN[0].songs.map((song) => song.title), "with Sam's songs in Sam's order");
+    assert.deepEqual(
+      row.titles,
+      OWN[0].songs.map((song) => song.title),
+      "with Sam's songs in Sam's order",
+    );
     assert.ok((await hash()).endsWith(`?setlist=${row.setlistId}`), "the plan points at the band's Porch set");
 
     porchGig = (await hash()).match(/\/plan\/([\w-]+)/)![1];
@@ -363,21 +445,37 @@ try {
     await setField(blue.bandId, "Date", dayFromNow(4));
     await app.click("Send to band", plan(blue.bandId));
     await onPage(blue.bandId);
-    await app.until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Porch night to the band.")`, "the sent notice", 15000);
+    await app.until(
+      `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Porch night to the band.")`,
+      "the sent notice",
+      15000,
+    );
     const gig = (await gigsOf(terry, blue.bandId)).find((item) => item.gigId === porchGig);
     assert.ok(gig, "the band has the gig");
     assert.equal(gig.setlistId, row.setlistId, "planned from the band's Porch set");
     const pack = await terry.call("/api/bands/gig/pack", { bandId: blue.bandId, gigId: porchGig });
     assert.equal(pack.status, 200, `Terry gets the pack (${js(pack.body)})`);
-    assert.deepEqual((pack.body.songs as { song: { chordpro: string } }[]).map((item) => titleOf(item.song.chordpro)), OWN[0].songs.map((song) => song.title), "the gig's pack holds the setlist's songs");
+    assert.deepEqual(
+      (pack.body.songs as { song: { chordpro?: string; title?: string } }[]).map((item) => songTitle(item.song)),
+      OWN[0].songs.map((song) => song.title),
+      "the gig's pack holds the setlist's songs",
+    );
 
     // The second screen: the band's Setlists tab shows the shared setlist with no reload.
     await section(blue.bandId, "Setlists");
-    await app.until(`[...(${page(blue.bandId)}?.querySelectorAll(".band-library-setlists .band-library-name") ?? [])].some((el) => el.textContent.trim() === "Porch set")`, "Porch set on the band's Setlists tab", 15000);
+    await app.until(
+      `[...(${page(blue.bandId)}?.querySelectorAll(".band-library-setlists .band-library-name") ?? [])].some((el) => el.textContent.trim() === "Porch set")`,
+      "Porch set on the band's Setlists tab",
+      15000,
+    );
     // And the step now lists Porch set once, with the band's setlists.
     await planFromGigs(blue.bandId);
     const seen = await shown(blue.bandId);
-    assert.deepEqual(seen.band.filter((name) => name === "Porch set"), ["Porch set"], "Porch set is in the band group once");
+    assert.deepEqual(
+      seen.band.filter((name) => name === "Porch set"),
+      ["Porch set"],
+      "Porch set is in the band group once",
+    );
     assert.ok(!seen.mine.includes("Porch set"), "and no longer in Mine");
   });
 
@@ -447,7 +545,10 @@ try {
     assert.deepEqual(seenUnder.picked, ["Harbor set"], "and it is the pick");
     await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
     await app.until(`!document.querySelector(".setlist-builder")`, "the builder to close");
-    await app.until(`(${step(blue.bandId)}?.querySelector(".gig-setlist-ask")?.textContent ?? "").includes("Harbor set")`, "the Private or Public question for Harbor set");
+    await app.until(
+      `(${step(blue.bandId)}?.querySelector(".gig-setlist-ask")?.textContent ?? "").includes("Harbor set")`,
+      "the Private or Public question for Harbor set",
+    );
     await app.click("Private", `${step(blue.bandId)}.querySelector(".gig-setlist-ask")`);
     await atForm(blue.bandId, "Harbor set");
     const row = await bandSetlist(terry, blue.bandId, "Harbor set");
@@ -457,18 +558,39 @@ try {
     await cancelForm(blue.bandId);
 
     await site.evaluate(`location.hash = "#/setlists"`);
-    await app.until(`[...document.querySelectorAll(".setlists-mine .setlist-name-btn")].some((b) => b.textContent.trim() === "Harbor set")`, "Harbor set under Setlists > Mine", 15000);
+    await app.until(
+      `[...document.querySelectorAll(".setlists-mine .setlist-name-btn")].some((b) => b.textContent.trim() === "Harbor set")`,
+      "Harbor set under Setlists > Mine",
+      15000,
+    );
   });
 
   await check("Plan again with a gone setlist opens the same step, keeping what was typed", async () => {
     await openBand(blue.bandId);
     await section(blue.bandId, "Setlists");
-    await app.until(`[...(${page(blue.bandId)}?.querySelectorAll(".band-library-setlists li") ?? [])].some((li) => li.textContent.includes("Sunday set"))`, "the Sunday set row", 15000);
-    await app.click("Plan a gig", `[...${page(blue.bandId)}.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Sunday set"))`);
+    await app.until(
+      `[...(${page(blue.bandId)}?.querySelectorAll(".band-library-setlists li") ?? [])].some((li) => li.textContent.includes("Sunday set"))`,
+      "the Sunday set row",
+      15000,
+    );
+    await app.click(
+      "Plan a gig",
+      `[...${page(blue.bandId)}.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Sunday set"))`,
+    );
     await atForm(blue.bandId, "Sunday set");
     const route = await hash();
     await setField(blue.bandId, "Gig name", "Harbor fest");
-    assert.equal((await terry.call("/api/bands/library/unshare-setlist", { bandId: blue.bandId, setlistId: sundaySet })).status, 200, "Terry takes Sunday set out of the band");
+    assert.equal(
+      (await terry.call("/api/bands/library/unshare-setlist", { bandId: blue.bandId, setlistId: sundaySet })).status,
+      200,
+      "Terry takes Sunday set out of the band",
+    );
+    // The typed plan warns before the page goes (gig-plan.tsx), so the reload would wait on "Leave site?" for ever. The
+    // plan is kept as typed; take the warning off first, as check:unsaved-edit-guard's stopAsking does.
+    await site.send("Runtime.evaluate", {
+      expression: `for (const { listener, useCapture } of getEventListeners(window).beforeunload ?? []) removeEventListener("beforeunload", listener, useCapture); true`,
+      includeCommandLineAPI: true,
+    });
     await site.evaluate(`window.__beforeReload = true; location.reload()`);
     await app.until(`!window.__beforeReload`, "the reload");
     assert.equal(await hash(), route, "the kept plan's route still names the gone setlist");
@@ -486,7 +608,9 @@ try {
     await openBand(tides.bandId);
     await section(tides.bandId, "Gigs");
     assert.ok(
-      !(await site.evaluate<string[]>(`[...${page(tides.bandId)}.querySelectorAll("button")].map((b) => b.textContent.trim())`)).some((text) => text.startsWith("Plan")),
+      !(await site.evaluate<string[]>(`[...${page(tides.bandId)}.querySelectorAll("button")].map((b) => b.textContent.trim())`)).some((text) =>
+        text.startsWith("Plan"),
+      ),
       "no Plan button for a member",
     );
     await site.evaluate(`location.hash = ${js(`#/band/${tides.bandId}/plan/${gigId()}`)}`);
@@ -536,8 +660,11 @@ try {
         await app.shot(shots && `${shots}/setlist-step-${width}-${theme}.png`);
       }
     }
-    for (const width of [360, 390, 768, 1024, 1280]) assert.notEqual(looks[`${width} day`], looks[`${width} stage`], `light and dark differ at ${width}`);
-    await site.evaluate(`delete document.documentElement.dataset.theme; localStorage.getItem("leadSheetsTheme") && (document.documentElement.dataset.theme = localStorage.getItem("leadSheetsTheme"))`);
+    for (const width of [360, 390, 768, 1024, 1280])
+      assert.notEqual(looks[`${width} day`], looks[`${width} stage`], `light and dark differ at ${width}`);
+    await site.evaluate(
+      `delete document.documentElement.dataset.theme; localStorage.getItem("leadSheetsTheme") && (document.documentElement.dataset.theme = localStorage.getItem("leadSheetsTheme"))`,
+    );
     await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     assert.deepEqual(problems, [], "every control is a named 44 px box that fits and reads");
     await app.click("Cancel", `${step(blue.bandId)}.querySelector(".gig-setlist-ask")`);
@@ -574,7 +701,8 @@ try {
       const at = await rowPoint(blue.bandId, "Friday set");
       assert.ok(at, "the Friday set row at 1280");
       await settle(200);
-      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await site.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"])
+        await site.send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
       await atForm(blue.bandId, "Friday set");
       await cancelForm(blue.bandId);
     } finally {

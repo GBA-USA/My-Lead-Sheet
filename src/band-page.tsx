@@ -210,12 +210,8 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   const planFrom = (setlistId: string | null) => (window.location.hash = bandPlanHref(bandId, newGigId(), setlistId));
 
-  const planFromTop = (setlistId?: string) =>
-    run(async () => {
-      if (setlistId || (library ?? (await reloadLibrary())).setlists.length === 0) return void planFrom(setlistId ?? null);
-      toSection("setlists");
-      setNotice("Pick a setlist below, then tap Plan a gig.");
-    });
+  /** Gigs' Plan a gig and the card's Plan gig: the plan route, which opens on its Setlist step when no setlist is named. */
+  const planFromTop = (setlistId?: string) => planFrom(setlistId ?? null);
 
   const change = (path: string, body: object, done?: string) =>
     run(async () => {

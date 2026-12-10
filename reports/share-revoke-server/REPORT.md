@@ -209,6 +209,64 @@ Not fixed (nits, not in the failing list):
 - P3 PRE-EXISTING: the stale VERIFY.md verdict.
 - `src/band-library.tsx` `LIBRARY_MESSAGES` has no `share-stopped` words, so a band share of a stopped copy shows the
   generic message there. band-library.tsx is outside this PR's files. Follow-up: one line.
+  FIXED in the deep fix (f0f4e37), in `src/bands-sheet.tsx` `MESSAGES`, not in LIBRARY_MESSAGES. See below.
+
+## Deep fix (laptop verify FAIL at 312806e: three P2)
+
+Commits: 62244bf (cases only, red at 312806e), f0f4e37 (the fix), 82d1ba6 (drops a wip assertion so the check
+is back to its f0f4e37 content), then this paperwork commit. Logs are in
+runs/My-Lead-Sheet_mlsb-ux-share-revoke-server-fix-deep_20261209-210835/tool-logs.
+
+1. P2 state-machine, `worker/room-library.ts` guardContent: FIXED in f0f4e37.
+   `lineageAllows` now returns every held chain that allows the chart, in row order. That is the named chain alone
+   for a send by copy id, and `[]` for an original or built-in chart. `guardContent` makes one `copyStates` call for
+   the candidates the caller owns that have a source. It returns the first chain that is not `gone` and refuses
+   `410 share-stopped` only when every candidate is gone. Band-held chains answer `unknown` and never block.
+   Case: "a chart held through a stopped and a live Public share goes on, in either order, until both stop". Lake
+   (Terry's copy first) and Pier (Ann's first) are both sent on by chart with 200 after Terry stops. After Ann stops
+   too, both refuse with 410 share-stopped. That covers both orders and the transition to refused.
+   Red at 312806e: `q: [red-at-head] exit=1` (20261209-211021-1629-red-at-head.log line 15, Terry first, `[410,"share-stopped"]`).
+   Green at f0f4e37: `q: [green2] exit=0` (20261209-211721-781-green2.log line 15 ok, 23 ok and 0 FAIL).
+2. P2 other, the band screen's words for `share-stopped`: FIXED in f0f4e37, in `src/bands-sheet.tsx` `MESSAGES`
+   (`"share-stopped": SETLIST_CODE_MESSAGES["share-stopped"]`, the same borrow as `not-in-band`). The words still
+   live once, in `SEND_MESSAGES`.
+   WHY NOT LIBRARY_MESSAGES, as the finding suggested: band-library -> setlist-code -> send-song -> band-library is
+   an import cycle. With SEND_MESSAGES reading LIBRARY_MESSAGES, the phone crashed at module init:
+   `Cannot read properties of undefined (reading 'share-stopped')` (20261209-211439-121-green.log line 16). That edit
+   was reverted before f0f4e37.
+   Band Share song and Share setlist (which calls share-song for each song) both report errors through bands-sheet
+   `run` -> `failed` -> `message(caught)`, so both get the words.
+   Case: "the band screen says why a stopped share can't go into the band". It asserts that
+   `message(ApiError("share-stopped", 410))` equals `SEND_MESSAGES["share-stopped"]` and is not the generic retry.
+   Red at 312806e (red-at-head line 19). Green at f0f4e37 (green2 line 16).
+3. P2 layout-width, the stopped setlist card had no width pass: FIXED in 62244bf (check only). The width case now also
+   measures a stopped copy code's setlist card named "Porchlight" x 6 (60 characters with no break, the server's
+   limit) at 360, 390, 768, 1024, 1280 and 1440 px in light and dark. It checks that the card sits inside the screen,
+   the name stays inside the card, "No longer shared" shows and the card has no button.
+   This case was GREEN at 312806e. The layout already fit, so this was a coverage gap, not a layout bug.
+   Proof that the case can fail: with `.chat-bubble` `overflow-wrap: anywhere` set to `normal` (one line of
+   src/chat.css), `q: [width-mutant3] exit=1` (20261209-212616-1719-width-mutant3.log line 28: "the stopped
+   60-character setlist card sits inside the screen at 360 px day", right 414 > view 360). src/chat.css was reverted.
+   A wip `textRight` assertion (fe050a8) was dropped in 82d1ba6, because the existing assertion already fails on
+   that mutant.
+
+Checks after the fix (each through q, one at a time):
+- `q: [green2] exit=0` check:share-revoke-friend at f0f4e37. The check content at 82d1ba6 is identical to f0f4e37.
+  The first green run (211439) also timed out once waiting for the phone's service worker. That did not happen in the
+  next 3 runs (green2, width-mutant2, share-revoke-friend 212229).
+- `q: [band-library] exit=0`, `q: [band-song-dupes] exit=0` (guardContent drives band share-song).
+- `q: [chat-songs] exit=0`, `q: [codes] exit=0`.
+
+Lesson proofs:
+- metronome-icon: `q: [metronome] exit=0` (20261209-212954-1897-metronome.log).
+- setlist-builder: `q: [setlist-builder] exit=0` (20261209-213501-2082-setlist-builder.log).
+- weakened-check: no case or assertion was removed, skipped, loosened or re-timed. 62244bf only adds lines.
+  82d1ba6 removes only the wip assertion fe050a8 added in this round, so the check equals f0f4e37 (`git diff f0f4e37
+  82d1ba6 -- scripts/` is empty).
+- paperwork: EC-120 row in EDGE-CASES-row.md ("Deep fix row"). FIX-PROOF.txt has a deep-fix block.
+- state-machine: the two-lineage case runs both orders (stopped copy first, live copy first) and the transition
+  after the second stop (go on -> refused).
+- cap-after-build: the cases (62244bf) and the fix (f0f4e37) were committed before the proof runs and this paperwork.
 
 ## Evidence (proofs: check:share-revoke-friend)
 
@@ -226,3 +284,6 @@ Not fixed (nits, not in the failing list):
 | fix 2 P2: chain is one entry on mine | "an update chain is one entry on mine, named by its latest card" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |
 | fix 2 P2: 1440 px | "the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark" | ok at 4ab8e01 and f51a1c7 (coverage) |
 | fix 2 P2: failed source stays unknown | "a source room that fails leaves its ids unknown, and mine counts it skipped" | FAIL at 4ab8e01 (red-head); ok at f51a1c7 (green) |
+| deep P2: a chart held through two lineages | "a chart held through a stopped and a live Public share goes on, in either order, until both stop" | FAIL at 312806e (red-at-head); ok at f0f4e37 (green2) |
+| deep P2: band screen words for share-stopped | "the band screen says why a stopped share can't go into the band" | FAIL at 312806e (red-at-head); ok at f0f4e37 (green2) |
+| deep P2: stopped 60-character setlist card width | "the stopped card fits at 360, 390, 768, 1024, 1280 and 1440 px in light and dark" | ok at 312806e and f0f4e37 (coverage); red under width-mutant3 |

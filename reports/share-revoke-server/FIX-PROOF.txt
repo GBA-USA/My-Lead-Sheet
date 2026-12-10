@@ -1,3 +1,11 @@
 CHECK=check:share-revoke-friend
 CLASS=state-machine
 WHY=guardContent, the one gate every DM send, copy code and band share passes, now asks copyStates (the rule /api/shares/live answers with), so a stopped copy cannot be passed on by any path, and "a stopped copy cannot be sent on, by its copy id or by its chart" fails at de72b46 (q red-head exit=1) and passes at f51a1c7 (q green exit=0).
+
+CHECK=check:share-revoke-friend
+CLASS=state-machine
+WHY=deep fix: guardContent asks copyStates about every held chain that allows the chart and refuses share-stopped only when all are gone, and the band sheet maps share-stopped to the send words. "a chart held through a stopped and a live Public share goes on, in either order, until both stop" and "the band screen says why a stopped share can't go into the band" fail at 312806e with 62244bf's cases (q red-at-head exit=1, 20261209-211021-1629-red-at-head.log lines 15 and 19) and pass at f0f4e37 (q green2 exit=0, 20261209-211721-781-green2.log lines 15 and 16).
+
+CHECK=check:share-revoke-friend
+CLASS=layout-width
+WHY=deep fix coverage: the width case now measures the stopped 60-character setlist card at 360 to 1440 px. It was green at 312806e (the layout already fit, so this was a coverage gap, not a bug). It fails when .chat-bubble overflow-wrap is set to normal (q width-mutant3 exit=1, 20261209-212616-1719-width-mutant3.log line 28) and passes at f0f4e37 (q green2 exit=0).

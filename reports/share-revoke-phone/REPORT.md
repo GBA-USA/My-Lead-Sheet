@@ -153,8 +153,8 @@ in `C:\Users\order\cooks\reports\share-revoke-phone\`.
    branch, against 0 of 2 on the base here. I found no path from this branch to it (see "Fix round 2"). If CI Deep verify on the new head fails it
    again, the next step is a page-side log of socket greet versus revoke time in a scratch copy of the check, not an edit to the check. Should the
    check wait for the socket's hello before revoking? That is the check owner's call.
-8. **(Fix round 2.) check:metronome-start A3/A10/A11** time out on this laptop at 45cf140 and also with the cross-tab listener removed (control run).
-   G1, the CI failure, is ok in every run.
+8. **(Fix round 2.) check:metronome-start A3/A10/A11** timed out on this laptop late in long chains at 45cf140, and also with the cross-tab listener removed
+   (control run). Run alone at bf93a34 (same code) it is green: exit=0, 24 ok, 0 FAIL. G1, the CI failure, is ok in every run.
 6. The HANDOFF names the paperwork folder `reports/share-revoke-phone/`, and the runner jail allows `cooks\reports`, so this report is at `C:\Users\order\cooks\reports\share-revoke-phone\` (not in the repo).
 
 ## Cook lessons, proved
@@ -313,6 +313,7 @@ Final proofs at the paperwork commit 45cf140 (one serial chain, `q` exit lines q
 | `npm run check:metronome-start` | `q: [final-metronome-start-45cf140] exit=1`: G1 ok; A3, A10, A11 FAIL (timeouts waiting for a reload or a count-in) |
 | same, rerun | `q: [rerun-metronome-start-45cf140] exit=1`: G1, A10, A11 ok; A3 FAIL ("timed out waiting for the count-in sent") |
 | same, control: storage.ts set back to 4d44842 (no cross-tab listener), rest of the tree 45cf140 | `q: [control-metronome-start-storage-at-4d44842] exit=1`: A3 and A11 FAIL the same way (log 20261210-022628-152-...). The tree was restored with `git checkout -- src/storage.ts`. |
+| same, alone at bf93a34 (same src and scripts as 45cf140, reports only after it) | `q: [solo-metronome-start-bf93a34] exit=0`, 24 ok, 0 FAIL: G1, A3, A10, A11 ok (log 20261210-025039-1681-...) |
 | `npm run check:guest` | `q: [final-guest-45cf140] exit=1`, 32 ok, 2 FAIL: the CI case ("taken to Messages with the band's words") and "posts in Band chat after the pass ... was revoked" |
 | same, rerun | `q: [rerun-guest-45cf140] exit=1`, 33 ok, 1 FAIL: the CI case only (log 20261210-023124-1700-...) |
 | control: base c5ecf84 in a temp scratch worktree | `q: [control-guest-base-c5ecf84] exit=0`, 34 ok (log 20261210-023728-241-...) |

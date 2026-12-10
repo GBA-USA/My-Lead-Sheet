@@ -359,6 +359,21 @@ export const bandLibrary = {
     }
   },
 
+  /** What the caller shared into this band and still shares, as the library shows it (a hidden duplicate is not listed). */
+  sharedBy(band: RoomStore, userId: string): BandShares {
+    const { meta } = inRoom(band.sql, userId);
+    const songs = shownSongs(band.sql.exec<SongRow>(`SELECT * FROM band_songs WHERE shared_by = ?`, userId).toArray()).rows;
+    const setlists = band.sql.exec<SetlistRow>(`SELECT * FROM band_setlists WHERE shared_by = ? ORDER BY shared_at, setlist_id`, userId).toArray();
+    const choice = (row: Shared) => storeOf(band.sql)(row.share_id)?.choice ?? "private";
+    return {
+      bandName: meta.name,
+      items: [
+        ...songs.map((row) => ({ kind: "song" as const, id: row.song_id, title: storedSong(row.song).title, sharedAt: row.shared_at, sharedAs: choice(row) })),
+        ...setlists.map((row) => ({ kind: "setlist" as const, id: row.setlist_id, title: row.name, sharedAt: row.shared_at, sharedAs: choice(row) })),
+      ],
+    };
+  },
+
   /** What a member holds of a band setlist, so a code for it follows the same rule as passing it on. */
   setlistHolding(band: RoomStore, userId: string, setlistId: string): Chain {
     inRoom(band.sql, userId);
@@ -396,6 +411,12 @@ export const bandLibrary = {
       .map((row) => holding(band.sql, row, userId));
   },
 };
+
+/** A band item its sharer still shares there (`POST /api/shares/mine`). */
+export type BandShares = { bandName: string; items: { kind: "song" | "setlist"; id: string; title: string; sharedAt: number; sharedAs: ShareChoice }[] };
+
+/** A copy code its owner still shares (`POST /api/shares/mine`). */
+export type SentCode = { shareId: string; name: string; createdAt: number; songs: number };
 
 /** The friend's copy of a song sent in a DM: a node under what the sender holds, or under the sender's own original. */
 export function receivedCopy(shareId: string, friendId: string, senderId: string, from: Chain | null, choice: ShareChoice): { chain: Chain; reshareable: boolean } {
@@ -461,6 +482,46 @@ export const selfCopies = {
     const chain = lineage(storeOf(sql), copyId);
     if (!chain) throw refused("not-found");
     return chain;
+  },
+
+  /** Each id's copy here and the share it was made from, or null for an id this room holds no copy of. Reads only. */
+  sourcesOf(sql: SqlStorage, ids: string[]): Record<string, { copy: StoredShare; source: StoredShare } | null> {
+    const store = storeOf(sql);
+    return Object.fromEntries(
+      ids.map((id) => {
+        const copy = store(id);
+        const source = copy?.parentId ? store(copy.parentId) : undefined;
+        return [id, copy && source ? { copy, source } : null];
+      }),
+    );
+  },
+
+  /** Which of these copy codes this room still holds a setlist send for. */
+  liveSends(sql: SqlStorage, shareIds: string[]): string[] {
+    return sql
+      .exec<{ share_id: string }>(`SELECT share_id FROM setlist_sends WHERE share_id IN (SELECT value FROM json_each(?))`, JSON.stringify(shareIds))
+      .toArray()
+      .map((row) => row.share_id);
+  },
+
+  /** The owner's copy codes still shared, oldest first. */
+  sends(sql: SqlStorage): SentCode[] {
+    return sql
+      .exec<{ share_id: string; name: string; songs: string; created_at: number }>(`SELECT share_id, name, songs, created_at FROM setlist_sends ORDER BY created_at, share_id`)
+      .toArray()
+      .map((row) => ({ shareId: row.share_id, name: row.name, createdAt: row.created_at, songs: (JSON.parse(row.songs) as unknown[]).length }));
+  },
+
+  /**
+   * The owner stops a copy code: its setlist send goes, so no scan or Add to My Songs gets the charts again. Its share
+   * rows stay for lineage. Only the owner's own share row lets the stop through; a scanner holds the row under the
+   * owner's id (`not-yours`), and anyone else holds none (`not-found`). One already stopped answers the same.
+   */
+  stopSend(sql: SqlStorage, userId: string, shareId: string) {
+    const share = storeOf(sql)(shareId);
+    if (!share) throw refused("not-found");
+    if (share.ownerId !== userId) throw refused("not-yours");
+    sql.exec(`DELETE FROM setlist_sends WHERE share_id = ?`, shareId);
   },
 
   /** The named copy with the chart it was made of, the copies showing this chart, and every share id the caller's copies came through. */

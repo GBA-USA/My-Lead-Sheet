@@ -134,6 +134,21 @@ function songSendIn(body: Record<string, unknown>): SongSend {
 
 const pairKey = (a: string, b: string) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 
+/** The DM room these two already share, or undefined. Never makes one. */
+export const dmRoomOf = (sql: SqlStorage, a: string, b: string) => sql.exec<{ room_id: string }>(`SELECT room_id FROM dm_index WHERE pair_key = ?`, pairKey(a, b)).toArray()[0]?.room_id;
+
+/** The caller's DM rooms as their Messages list holds them, newest first, each with the other person's id. */
+export function dmRoomsOf(sql: SqlStorage, userId: string): { roomId: string; otherId: string }[] {
+  return sql
+    .exec<{ room_id: string; pair_key: string }>(`SELECT i.room_id, d.pair_key FROM inbox i JOIN dm_index d ON d.room_id = i.room_id WHERE i.user_id = ? AND i.kind = 'dm' ORDER BY i.last_at DESC, i.room_id`, userId)
+    .toArray()
+    .flatMap((row) => {
+      const pair = row.pair_key.split(":");
+      const otherId = pair.find((id) => id !== userId);
+      return pair.includes(userId) && otherId !== undefined ? [{ roomId: row.room_id, otherId }] : [];
+    });
+}
+
 /** The person `userId` in the request names, who must have an account and not be the caller. */
 function otherIn(c: Context, me: User): User {
   const other = typeof c.body.userId === "string" ? userById(c.sql, c.body.userId) : undefined;

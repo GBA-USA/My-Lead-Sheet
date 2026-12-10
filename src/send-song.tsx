@@ -5,7 +5,7 @@ import { onDelivery, queueMessage, sendQueued, type Delivery } from "./chat-queu
 import { useEscape, useStored } from "./hooks";
 import { songYouHave } from "./search";
 import { YouHaveIt } from "./search-box";
-import { applyUpdate, canSend, cardLine, received, songMessageIn, type Received, type SendPick, type SongSend, type UpdateChoice } from "./send-song-model";
+import { applyUpdate, canSend, cardLine, received, songMessageIn, stoppedSongIn, type Received, type SendPick, type SongSend, type UpdateChoice } from "./send-song-model";
 import type { ShareChoice } from "./share-rule";
 import { ApiError, api, type Account } from "./sign-in-methods";
 import { locked, timingVersions } from "./song-version";
@@ -284,12 +284,24 @@ export function useSendSong(account: Account | null, songs: Song[], open: { frie
   return { item, onSend, sheet };
 }
 
-/** A song card in a DM thread. The friend adds it to My Songs, or, for an update of a copy they hold, picks what to keep. */
+/**
+ * A song card in a DM thread. The friend adds it to My Songs, or, for an update of a copy they hold, picks what to keep.
+ * A card its sender stopped sharing reads "No longer shared" for both people, with the title only: no chart, no button.
+ */
 export function SongCard({ message, me }: { message: ChatMessage; me: string }) {
   const [library] = useStored(loadLibrary);
   const [note, setNote] = useState("");
   const [have, setHave] = useState<Song | null>(null);
   const sent = songMessageIn(message.text);
+  const stopped = sent ? null : stoppedSongIn(message.text);
+  if (stopped) {
+    return (
+      <span className="chat-bubble song-card song-card-stopped">
+        <span className="song-card-title">🎵 {stopped.title || "A song"}</span>
+        <small>No longer shared</small>
+      </span>
+    );
+  }
   if (!sent) return <span className="chat-bubble">A song this app can't show.</span>;
   const mine = message.fromId === me;
   const holding = (shareId: string | null) => (shareId === null ? undefined : library.songs.find((song) => song.copy?.id === shareId));

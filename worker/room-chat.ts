@@ -1,4 +1,5 @@
 import { parseMentions, type ChatKind, type ChatMessage, type MessageKind } from "../src/chat-model";
+import { chordProToSong } from "../src/chordpro";
 import type { Person } from "./directory-http";
 import { roomRefused as refused } from "./refused";
 import { inRoom, type RoomStore } from "./room-members";
@@ -56,6 +57,39 @@ const ONE_CARD_PER_REF: Record<Card["kind"], boolean> = { song: true, setlist: t
 /** What the Directory needs after a post: the stored message, whether this call stored it, and whose chat lists to update. */
 export type Posted = { message: ChatMessage; stored: boolean; kind: ChatKind; title: string; members: Person[] };
 
+/**
+ * A song card its author stopped sharing: the text becomes this marker, the title and no chart. A build from before it
+ * reads no `song` here, so it shows the card as one it can't show, never as a chart (`songMessageIn` on the phone).
+ */
+export type StoppedSong = { stopped: true; shareId: string; title: string };
+
+const cardBody = (text: string): Record<string, unknown> | null => {
+  try {
+    const body: unknown = JSON.parse(text);
+    return typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const isStopped = (text: string) => cardBody(text)?.stopped === true;
+
+/** The title a song card shows, from either song shape it may hold (`{ chordpro }` or the old object). */
+function cardTitle(text: string): string {
+  const song = cardBody(text)?.song as { title?: unknown; chordpro?: unknown } | undefined;
+  if (typeof song?.title === "string") return song.title;
+  return typeof song?.chordpro === "string" ? chordProToSong(song.chordpro).title : "";
+}
+
+/** A sent song card as its author lists it (`POST /api/shares/mine`). */
+export type SentCard = { shareId: string; title: string; sentAt: number; sharedAs: string };
+
+const activeMembers = (sql: SqlStorage) =>
+  sql
+    .exec<{ user_id: string; display_name: string }>(`SELECT user_id, display_name FROM members WHERE state = 'active'`)
+    .toArray()
+    .map((row): Person => ({ userId: row.user_id, name: row.display_name }));
+
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session and, for a DM, the pair. */
 export const chatRoom = {
   /** Makes the DM room for two people, or leaves the one already there alone. */
@@ -67,13 +101,53 @@ export const chatRoom = {
     }
   },
 
-  /** The newest messages past `after`, oldest first, so a thread opens on its latest page and a reconnect fills the gap. */
+  /**
+   * The newest messages past `after`, oldest first, so a thread opens on its latest page and a reconnect fills the gap.
+   * A reconnect also gets each song card at or before `after` that was stopped, so a card stopped while the phone was
+   * away reads stopped there too. The phone keeps one message per `seq`, so the stopped one replaces the card it held.
+   */
   messages({ sql }: RoomStore, userId: string, after: number): ChatMessage[] {
     inRoom(sql, userId, "chat");
+    const stopped = after > 0 ? sql.exec<MessageRow>(`SELECT * FROM messages WHERE kind = 'song' AND seq <= ? AND json_valid(body) AND json_extract(body, '$.stopped') = 1 ORDER BY seq`, after).toArray() : [];
+    const page = sql.exec<MessageRow>(`SELECT * FROM (SELECT * FROM messages WHERE seq > ? ORDER BY seq DESC LIMIT ?) ORDER BY seq`, after, MAX_THREAD_PAGE).toArray();
+    return [...stopped, ...page].map(toMessage);
+  },
+
+  /**
+   * The author stops sharing their song card: its text becomes the `StoppedSong` marker. `stored` is false when it was
+   * already stopped, so a second call changes nothing and answers the same. Only the card's author may stop it; another
+   * member's card under the same share id is not theirs, and no card at all is `not-found`.
+   */
+  unsendSong({ sql }: RoomStore, userId: string, shareId: string): Posted {
+    const { meta } = inRoom(sql, userId, "chat");
+    const row = sql.exec<MessageRow>(`SELECT * FROM messages WHERE kind = 'song' AND ref = ? AND author = ? ORDER BY seq LIMIT 1`, shareId, userId).toArray()[0];
+    if (!row) throw refused(sql.exec(`SELECT 1 FROM messages WHERE kind = 'song' AND ref = ? LIMIT 1`, shareId).toArray().length ? "not-yours" : "not-found");
+    const stored = !isStopped(row.body);
+    if (stored) {
+      const marker: StoppedSong = { stopped: true, shareId, title: cardTitle(row.body) };
+      sql.exec(`UPDATE messages SET body = ? WHERE seq = ?`, JSON.stringify(marker), row.seq);
+    }
+    const message = toMessage(sql.exec<MessageRow>(`SELECT * FROM messages WHERE seq = ?`, row.seq).one());
+    return { message, stored, kind: meta.kind, title: meta.name, members: activeMembers(sql) };
+  },
+
+  /** Which of `refs` still have a song card from `authorId` that was not stopped. Read-only; the Directory has already matched the caller's copy to this author. */
+  liveSongCards({ sql }: RoomStore, authorId: string, refs: string[]): string[] {
     return sql
-      .exec<MessageRow>(`SELECT * FROM (SELECT * FROM messages WHERE seq > ? ORDER BY seq DESC LIMIT ?) ORDER BY seq`, after, MAX_THREAD_PAGE)
+      .exec<{ ref: string; body: string }>(`SELECT ref, body FROM messages WHERE kind = 'song' AND author = ? AND ref IN (SELECT value FROM json_each(?))`, authorId, JSON.stringify(refs))
       .toArray()
-      .map(toMessage);
+      .filter((row) => !isStopped(row.body))
+      .map((row) => row.ref);
+  },
+
+  /** The caller's own song cards here that are still shared, oldest first. */
+  sentSongCards({ sql }: RoomStore, userId: string): SentCard[] {
+    inRoom(sql, userId, "chat");
+    return sql
+      .exec<{ ref: string; body: string; created_at: number }>(`SELECT ref, body, created_at FROM messages WHERE kind = 'song' AND author = ? AND ref IS NOT NULL ORDER BY seq`, userId)
+      .toArray()
+      .filter((row) => !isStopped(row.body))
+      .map((row) => ({ shareId: row.ref, title: cardTitle(row.body), sentAt: row.created_at, sharedAs: String(cardBody(row.body)?.sharedAs ?? "") }));
   },
 
   /**
@@ -87,10 +161,7 @@ export const chatRoom = {
     const kind = card?.kind ?? "text";
     const sameRef = card && ONE_CARD_PER_REF[card.kind] ? card.ref : null;
     const mine = () => sql.exec<MessageRow>(`SELECT * FROM messages WHERE author = ? AND (msg_id = ? OR (ref = ? AND kind = ?)) ORDER BY seq LIMIT 1`, author.userId, msgId, sameRef, kind).toArray()[0];
-    const members = sql
-      .exec<{ user_id: string; display_name: string }>(`SELECT user_id, display_name FROM members WHERE state = 'active'`)
-      .toArray()
-      .map((row): Person => ({ userId: row.user_id, name: row.display_name }));
+    const members = activeMembers(sql);
     const stored = mine() === undefined;
     if (stored && card?.updateOf && !sql.exec(`SELECT 1 FROM messages WHERE author = ? AND kind = 'song' AND ref = ?`, author.userId, card.updateOf).toArray().length) throw refused("not-found");
     if (stored) {

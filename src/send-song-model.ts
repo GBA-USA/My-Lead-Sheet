@@ -42,6 +42,18 @@ export function cardLine(message: SongMessage, fromName: string): string {
   return parts.join(" · ");
 }
 
+/** A song card its sender stopped sharing: the server keeps the title and drops the chart (`StoppedSong` in `worker/room-chat.ts`). */
+export type StoppedSong = { stopped: true; shareId: string; title: string };
+
+export function stoppedSongIn(text: string): StoppedSong | null {
+  try {
+    const raw = JSON.parse(text) as Partial<StoppedSong> | null;
+    return raw?.stopped === true && typeof raw.shareId === "string" ? { stopped: true, shareId: raw.shareId, title: typeof raw.title === "string" ? raw.title : "" } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function songMessageIn(text: string): SongMessage | null {
   try {
     const raw = JSON.parse(text) as Omit<SongMessage, "song"> & { song?: WireSong };

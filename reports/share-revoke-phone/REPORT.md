@@ -242,7 +242,7 @@ check-chordpro-phone.ts, check-band-library.ts, and this `reports/share-revoke-p
 \* These ran in one serial chain. From check:share-revoke-friend onward the tree also held a2d7281's format-only edits (prettier on check-saved-links.ts,
 the storage import in send-song.tsx wrapped onto lines). a2d7281 changes no tokens, and tsc and green 3 ran on it.
 
-Prettier: `npx prettier --check src/saved-links.ts src/shared-setlists.ts scripts/check-saved-links.ts` is clean at a2d7281 (it flagged check-saved-links.ts
+Prettier: `npx prettier --check src/saved-links.ts src/shared-setlists.ts scripts/check-saved-links.ts` is clean at a2d7281 (`q: [prettier-fix1-after] exit=0`, log 20261210-012523-1279-prettier-fix1-after.log; it flagged check-saved-links.ts
 at 654ca5b, log 20261210-011717-1879-prettier-fix1.log). Drift lines in files with base drift, 10b325d → head: send-song.tsx 75 → 63, setlist-builder.tsx 28 → 28,
 setlist-code.tsx 61 → 61.
 

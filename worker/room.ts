@@ -228,9 +228,11 @@ export class Room extends DurableObject<Env> {
     return this.broadcast(chatRoom.post(this.band, author, msgId, text, now, card));
   }
 
-  /** Stops the author's song card. A card this call stopped goes to every phone on the room's socket, so an open thread reads it at once. */
+  /** Stops the author's song card and its update chain. Each card this call stopped goes to every phone on the room's socket, so an open thread reads it at once. */
   chatUnsendSong(userId: string, shareId: string) {
-    return this.broadcast(chatRoom.unsendSong(this.band, userId, shareId)).message;
+    const { message, stopped } = chatRoom.unsendSong(this.band, userId, shareId);
+    for (const card of stopped) this.toReaders(card);
+    return message;
   }
 
   liveSongCards(authorId: string, refs: string[]) {
@@ -242,8 +244,12 @@ export class Room extends DurableObject<Env> {
   }
 
   private broadcast(posted: Posted) {
-    if (posted.stored) for (const ws of this.ctx.getWebSockets()) if (readsChat(this.ctx.storage.sql, this.userOf(ws))) send(ws, { kind: "message", message: posted.message });
+    if (posted.stored) this.toReaders(posted.message);
     return posted;
+  }
+
+  private toReaders(message: ChatMessage) {
+    for (const ws of this.ctx.getWebSockets()) if (readsChat(this.ctx.storage.sql, this.userOf(ws))) send(ws, { kind: "message", message });
   }
 
   planGig(planner: Person, fields: GigFields, now: number) {

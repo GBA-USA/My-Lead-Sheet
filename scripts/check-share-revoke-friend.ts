@@ -402,10 +402,15 @@ try {
       const timer = setTimeout(resolve, 10000, false);
       ws.addEventListener("message", (event) => {
         const data = JSON.parse(String(event.data)) as { kind: string; message?: ChatMessage };
-        if (data.kind === "hello") (clearTimeout(timer), resolve(true));
         if (data.kind === "message" && data.message) pushed.push(data.message);
+        if (data.kind !== "hello") return;
+        clearTimeout(timer);
+        resolve(true);
       });
-      ws.addEventListener("close", () => (clearTimeout(timer), resolve(false)));
+      ws.addEventListener("close", () => {
+        clearTimeout(timer);
+        resolve(false);
+      });
     });
     assert.ok(await hello, "Mike's phone holds the thread open");
     return { pushed, close: () => ws.close() };

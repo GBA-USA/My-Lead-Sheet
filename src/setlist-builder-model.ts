@@ -7,6 +7,19 @@ function formatMmSs(totalSec: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+/** What a setlist row shows, and what it is called, for a song that has no length. */
+export const NO_LENGTH = "-:--";
+export const NO_LENGTH_LABEL = "No length";
+
+/**
+ * One song's length for its setlist row, as m:ss like the running total, or null when it has none: missing, not a
+ * finite number (old saved data can hold anything), or under one second, so a row never shows a made-up 0:00.
+ */
+export function songLengthText(sec: unknown): string | null {
+  if (typeof sec !== "number" || !Number.isFinite(sec) || sec < 1) return null;
+  return formatMmSs(sec);
+}
+
 function untimedPhrase(count: number): string {
   return `${count} song${count === 1 ? "" : "s"} untimed`;
 }

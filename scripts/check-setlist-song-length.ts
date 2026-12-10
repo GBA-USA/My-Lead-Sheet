@@ -470,7 +470,7 @@ try {
       must((await s.evaluate<string>("location.href + '|' + document.body.innerHTML.length")) === before, `${kind}: tapping -:-- changed the page`);
     }
     await show("builder", MIX);
-    const opened = await s.evaluate<boolean>(`(() => { const add = [...document.querySelectorAll(".setlist-builder-footer button")].find((b) => b.textContent.trim() === "Add songs"); if (!add) return false; add.click(); return true; })()`);
+    const opened = await s.evaluate<boolean>(`(() => { const add = [...document.querySelectorAll(".setlist-builder-footer button")].find((b) => b.textContent.trim() === "+ Add songs"); if (!add) return false; add.click(); return true; })()`);
     must(opened, "the builder has an Add songs button");
     await new Promise((r) => setTimeout(r, 50));
     const picker = await s.evaluate<{ rows: number; lengths: number }>(`({ rows: document.querySelectorAll(".setlist-picker-row").length, lengths: document.querySelectorAll(".setlist-song-length").length })`);

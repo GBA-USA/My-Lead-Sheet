@@ -5,7 +5,7 @@ import type { GigPack } from "./gig-pack";
 import type { GigView } from "./gig-plan-model";
 import { getFromPhone, heldFor, onPhoneChange, phoneGeneration, sharedSetlistsOnPhone } from "./phone-db";
 import { bandLiveHref, type Route } from "./route";
-import { setlistRuntimeLabel } from "./setlist-builder-model";
+import { NO_LENGTH, NO_LENGTH_LABEL, setlistRuntimeLabel, songLengthText } from "./setlist-builder-model";
 import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
 import { SongRowText } from "./song-row";
@@ -98,11 +98,27 @@ export function BandPlayMissing({ play, back }: { play: BandPlay; back: string }
   );
 }
 
-/** One song of a read-only setlist: its facts, or `missing` when this phone holds no copy of it. */
+/**
+ * A setlist row's song length at the row's end: m:ss, or "-:--" named "No length" in the warning colour when the song
+ * has none. Text only; tapping it does nothing. Its look is in src/setlist-builder.css, which the Setlists page loads.
+ */
+export function SongLength({ sec }: { sec: unknown }) {
+  const text = songLengthText(sec);
+  return text ? (
+    <span className="setlist-song-length">{text}</span>
+  ) : (
+    <span className="setlist-song-length is-missing" role="img" aria-label={NO_LENGTH_LABEL}>
+      {NO_LENGTH}
+    </span>
+  );
+}
+
+/** One song of a read-only setlist: its facts and length, or `missing` when this phone holds no copy of it. */
 export function SetlistSongLine({ song, missing = titleOf(undefined) }: { song?: Pick<BandSong, "song">; missing?: string }) {
   return song ? (
     <span className="song-row-lines">
       <SongRowText song={song.song} facts titleClass="band-library-name" />
+      <SongLength sec={song.song.officialRuntimeSec} />
     </span>
   ) : (
     <span className="band-library-name">{missing}</span>

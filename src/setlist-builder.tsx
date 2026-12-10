@@ -27,6 +27,7 @@ import {
   removedAt,
   type DragState,
 } from "./setlist-builder-model";
+import { SongLength } from "./band-setlist-view";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
@@ -828,10 +829,13 @@ export function SetlistBuilder({
                       {song ? <SongRowText song={song} facts /> : <span className="song-artist">{MESSAGES.missingSong}</span>}
                     </span>
                   );
+                  // A song not on this phone has no length to show, and no "-:--" either.
+                  const length = song ? <SongLength sec={song.officialRuntimeSec} /> : null;
                   if (readOnly)
                     return (
                       <li key={`${item.origIndex}-${item.ref}`} data-builder-row="" className="setlist-builder-row">
                         {text}
+                        {length}
                       </li>
                     );
                   return (
@@ -852,6 +856,7 @@ export function SetlistBuilder({
                         <GripMark />
                       </button>
                       {text}
+                      {length}
                       <button
                         type="button"
                         className="setlist-builder-remove"

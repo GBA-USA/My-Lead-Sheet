@@ -226,6 +226,38 @@
   }
 }
 
+/* A setlist row's song length, at the row's end: left of Remove in the builder, beside the title on band and shared setlists. */
+.setlist-song-length {
+  flex: none;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* No length: "-:--" in the warning colour, heavier, so a gap in the set's timing stands out. */
+.setlist-song-length.is-missing {
+  color: var(--danger);
+  font-weight: 800;
+}
+
+.song-row-lines:has(> .setlist-song-length) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+}
+
+.song-row-lines:has(> .setlist-song-length) > :not(.setlist-song-length) {
+  grid-column: 1;
+}
+
+.song-row-lines > .setlist-song-length {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+
 .setlist-runtime-total {
   flex: none;
   margin: 0;

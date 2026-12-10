@@ -480,7 +480,12 @@ await check("a saved link restores on a second phone as a saved link", async () 
   });
   const after = u.loadLibrary();
   assert.deepEqual(
-    [outcome, after.songs.some((song) => song.id === 960), after.setlists.some((setlist) => setlist.id === 460), after.songs.some((song) => song.id === 961)],
+    [
+      outcome,
+      after.songs.some((song) => song.id === 960),
+      after.setlists.some((setlist) => setlist.id === 460),
+      after.songs.some((song) => song.id === 961),
+    ],
     ["removed", false, false, true],
     "so a stop removes them on the second phone too, and never the older copy",
   );
@@ -827,13 +832,18 @@ try {
       await until(`!!document.querySelector('.shared-setlist-row[data-name=${js(name)}]')`, `${name} under Shared with me`, 15000);
       await site.evaluate(`document.querySelector('.shared-setlist-row[data-name=${js(name)}]').click()`);
       await until(`document.querySelector(".shared-setlist-open h3")?.textContent.trim() === ${js(name)}`, `${name} open read-only`);
-      const words = await site.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-open .account-note")].map((p) => p.textContent.trim())`);
+      const words = await site.evaluate<string[]>(
+        `[...document.querySelectorAll(".shared-setlist-open .account-note")].map((p) => p.textContent.trim())`,
+      );
       await escape();
       await until(`!document.querySelector(".shared-setlist-open")`, `${name} to close`);
       return words;
     };
     const porch = await notes("Porch Set");
-    assert.ok(porch.includes("A read-only link. It stays under Mine until Terry Bass stops sharing it."), `Porch Set says it is a read-only link (${js(porch)})`);
+    assert.ok(
+      porch.includes("A read-only link. It stays under Mine until Terry Bass stops sharing it."),
+      `Porch Set says it is a read-only link (${js(porch)})`,
+    );
     assert.ok(!porch.some((line) => line.includes("change it")), `and never that it can be changed (${js(porch)})`);
     const dana = await notes("Dana Set");
     assert.ok(dana.includes("Your copy is under Mine, where you can change it."), `an older copy still says it can be changed (${js(dana)})`);
@@ -923,7 +933,11 @@ try {
       15000,
     );
     const barn = (await stored()).songs.find((song) => song.id === barnId);
-    assert.deepEqual(barn?.copy, { id: update, canSendOn: true, from: { name: "Terry Bass" } }, "the older copy stays a plain copy, not a saved link");
+    assert.deepEqual(
+      barn?.copy,
+      { id: update, canSendOn: true, from: { name: "Terry Bass" } },
+      "the older copy stays a plain copy, not a saved link",
+    );
   });
 
   await check("no signal and a failed live call keep the link", async () => {
@@ -1028,10 +1042,7 @@ try {
     await stopPorch();
     await wake();
     text = await pageText();
-    assert.ok(
-      text.includes("Swinging on the porch") && !text.includes("isn't in this library"),
-      `Live stays mid-set (${text.slice(0, 160)})`,
-    );
+    assert.ok(text.includes("Swinging on the porch") && !text.includes("isn't in this library"), `Live stays mid-set (${text.slice(0, 160)})`);
     assert.ok(
       (await stored()).setlists.some((setlist) => setlist.name === "Porch Set"),
       "and the phone still holds Porch Set until the next open",

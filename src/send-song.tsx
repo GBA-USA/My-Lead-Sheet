@@ -10,7 +10,18 @@ import type { ShareChoice } from "./share-rule";
 import { ApiError, api, type Account } from "./sign-in-methods";
 import { locked, timingVersions } from "./song-version";
 import { linkMark } from "./saved-links";
-import { addOwnSong, isSavedLink, loadLibrary, loadSongData, localRef, replaceOwnSong, saveScrollVersions, saveSongData, songByRef, storageChanged } from "./storage";
+import {
+  addOwnSong,
+  isSavedLink,
+  loadLibrary,
+  loadSongData,
+  localRef,
+  replaceOwnSong,
+  saveScrollVersions,
+  saveSongData,
+  songByRef,
+  storageChanged,
+} from "./storage";
 import type { Song } from "./types";
 import "./friends.css";
 import "./band-library.css";

@@ -268,7 +268,22 @@ was copied to %TEMP%\import-setlist-VERIFY-17ffcb6.md and restored to HEAD, so t
 | fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
 | fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
 | fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
-| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1 (exit=0, 20 ok); later runs in "Fix 2 runs" |
+| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2 (each exit=0, 20 ok) |
+
+Fix 2 runs at 6c0017b (Edge on Windows, run folder tool-logs; serial):
+
+| Run | Log | Exit |
+|---|---|---|
+| npm run build | 20261210-163243-1094-p2-build.log | exit=0 |
+| check:import-setlist 1 | 20261210-163251-1129-p2-import-setlist.log | exit=0, 20 ok |
+| check:import-setlist 2 | 20261210-163353-1174-p2-import-setlist.log | exit=0, 20 ok |
+| check:ux-plan-gig-route | 20261210-163456-1219-p2-ux-plan-gig-route.log | exit=0 |
+| check:gig-plan | 20261210-163525-1256-p2-gig-plan.log | exit=0 |
+| check:setlist-builder | 20261210-163547-1291-p2-setlist-builder.log | exit=0 |
+| check:mirror | 20261210-163802-1350-p2-mirror.log | exit=0 |
+| check:gig-plan-record (the CI fail) | 20261210-164010-1405-p2-gig-plan-record.log | exit=0 |
+| check:ux-band-page | 20261210-164102-1446-p2-ux-band-page.log | exit=1, only FAIL "... Plan gig leading to the band's setlists" (:196, QUESTIONS 1) |
+| check:gig-plan-record at 17ffcb6 (before fix 2) | gpr-head + gpr-rerun1-3 (20261210-160322 .. 160731) | exit=0 x4: the CI race does not show here unforced |
 
 Fix 1 runs (logs in the run folder's tool-logs; build 20261210-153856-1968-build.log exit=0):
 

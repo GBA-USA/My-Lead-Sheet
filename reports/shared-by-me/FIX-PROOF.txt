@@ -1,0 +1,3 @@
+CHECK=check:shared-by-me
+CLASS=other
+WHY=The refusal words now come from one MESSAGES table in src/shared-by-me.tsx, and the case "every sentence in the MESSAGES table of src/shared-by-me.tsx is shown by a case" fails when any sentence in it was never shown on screen (or the table is gone), so it is red with the failed head's src (q: [guard-chain2] failed-head-src2 exit=1) and with an added uncovered sentence (uncovered-sentence exit=1), and green at b8f66ed (q: [check-final] exit=0).

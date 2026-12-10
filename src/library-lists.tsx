@@ -17,6 +17,7 @@ import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
+import type { SharedByMeSheet as SharedByMe } from "./shared-by-me";
 import type { SharedSetlistsArea as Area } from "./shared-setlists";
 import { api } from "./sign-in-methods";
 import "./setlist-builder.css";
@@ -303,7 +304,7 @@ async function saveSharedSetlists(userId: string, alive: () => boolean): Promise
   }
 }
 
-type SharedState = { ready: boolean; rows: SharedSetlist[]; offline: boolean };
+type SharedState = { ready: boolean; rows: SharedSetlist[]; offline: boolean; refresh: () => void };
 
 /**
  * The band setlists Shared with me shows for `userId`. The phone is the one owner of the rows: this reads them each
@@ -314,6 +315,7 @@ function useSharedSetlists(userId: string | null): SharedState {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   const [read, setRead] = useState<{ userId: string; rows: SharedSetlist[] } | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
     // Signed out reads nothing: `mine` below shows no rows unless `read` is this account's.
@@ -342,10 +344,10 @@ function useSharedSetlists(userId: string | null): SharedState {
       live = false;
       window.removeEventListener("online", sync);
     };
-  }, [userId]);
+  }, [userId, syncTick]);
 
   const mine = userId !== null && read?.userId === userId;
-  return { ready: mine, rows: mine ? read.rows : [], offline: userId !== null && offline === userId };
+  return { ready: mine, rows: mine ? read.rows : [], offline: userId !== null && offline === userId, refresh: () => setSyncTick((n) => n + 1) };
 }
 
 const SHARED = {
@@ -353,7 +355,34 @@ const SHARED = {
   heading: "Shared with me",
   notLoaded: "Shared with me couldn't load. Check your connection and try again.",
   opening: "Opening this setlist…",
+  sharedByMe: "Shared by me",
+  sharedByMeNotLoaded: "Shared by me couldn't load. Check your connection and try again.",
+  sharedByMeOpening: "Opening Shared by me…",
 };
+
+type SharedByMeProps = ComponentProps<typeof SharedByMe>;
+
+const SharedByMeSheet = lazySheet<SharedByMeProps>(
+  () => import("./shared-by-me").then((module) => module.SharedByMeSheet),
+  (props) => <SharedByMeNote {...props} failed />,
+  (props) => <SharedByMeNote {...props} failed={false} />,
+);
+
+function SharedByMeNote({ onClose, failed }: SharedByMeProps & { failed: boolean }) {
+  const titleId = useId();
+  useEscape(onClose);
+  return (
+    <div className="account-backdrop" onClick={onClose}>
+      <section className="account-sheet shared-by-me-sheet" role={failed ? "alertdialog" : "dialog"} aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+        <header className="account-top">
+          <h2 id={titleId}>{SHARED.sharedByMe}</h2>
+          <button type="button" className="account-close" aria-label={MESSAGES.close} onClick={onClose}><CloseMark /></button>
+        </header>
+        <p className={failed ? "account-error" : "account-note"} role={failed ? "alert" : "status"}>{failed ? SHARED.sharedByMeNotLoaded : SHARED.sharedByMeOpening}</p>
+      </section>
+    </div>
+  );
+}
 
 type AreaProps = ComponentProps<typeof Area>;
 
@@ -411,8 +440,10 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  const [sharedByMeFor, setSharedByMeFor] = useState<string | null>(null);
   useSavedLinks(userId);
   const newBtnRef = useRef<HTMLButtonElement>(null);
+  const sharedByMeBtnRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId);
@@ -450,6 +481,11 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
     });
   };
 
+  const closeSharedByMe = () => {
+    setSharedByMeFor(null);
+    requestAnimationFrame(() => !document.querySelector("[role=dialog]") && sharedByMeBtnRef.current?.focus());
+  };
+
   return (
     <>
       <SearchBox label="Search setlists" value={query} onChange={setQuery} />
@@ -462,6 +498,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
         >
           + New setlist
         </button>
+        {userId ? <button ref={sharedByMeBtnRef} type="button" className="setlists-new-btn shared-by-me-btn" onClick={() => setSharedByMeFor(userId)}>{SHARED.sharedByMe}</button> : null}
       </div>
       <div className="setlists-mine" aria-labelledby={userId ? mineHeadId : undefined} role={userId ? "region" : undefined}>
       {userId ? (
@@ -525,6 +562,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
       )}
       </div>
       {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
+      {userId && sharedByMeFor === userId ? <SharedByMeSheet key={userId} userId={userId} onBandChanged={shared.refresh} onClose={closeSharedByMe} /> : null}
       {builder ? (
         <SetlistBuilder
           target={builder}

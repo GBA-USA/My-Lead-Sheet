@@ -130,13 +130,16 @@ asserts), chord-edit **C19** (one assert). The reasons are in fix pass 2 above a
 
 ## QUESTIONS
 
-1. **M11 re-pinned (fix pass 2), by the CoS note's own wording.** "Every stored byte alone" contradicts the DECIDED
+Items 1 and 2 are records the CoS note asked for, not open decisions: both re-pins are done and green at head.
+
+1. **M11 re-pinned (fix pass 2, done), by the CoS note's own wording.** "Every stored byte alone" contradicts the DECIDED
    line, because the walk has to show sound and beat dot and each pill tap saves it. The clause now reads "the song's
    draft and every other stored key stay byte for byte, metronome prefs change just in Sound and Beat dot (as M11b
    pins)", with byte-exact asserts. The rest of M11 is the base's text.
-2. **ux Band case and chord-edit C19 re-pinned (fix pass 2).** These were not on the brief's re-pin list, so the
-   brief's default was "leave, list under QUESTIONS". The retry instead requires the named Deep verify reds to be
-   fixed and both metronome checks to exit 0. No code change can: dot to both and both to off are the old pill, which
+2. **ux Band case and chord-edit C19 re-pinned (fix pass 2, done).** These were not on the brief's re-pin list, so
+   the brief's default was "leave, list under QUESTIONS". The corrective retry (2 of 2) supersedes that default for
+   these three named reds: it says "Fix ONLY these failures" (check:chord-edit, check:ux-metronome-sheet,
+   check:metronome-icon) and that both metronome checks must exit 0. No code change can: dot to both and both to off are the old pill, which
    the GOAL replaces and REJECTED forbids. Each re-pinned assert keeps its message and pins one exact state or pair.
    If the owner prefers these two left red, revert the hunks marked "metronome-toggle fix pass 2" in
    `scripts/check-ux-metronome-sheet.ts` and `scripts/check-chord-edit.ts`.
@@ -183,6 +186,7 @@ asserts), chord-edit **C19** (one assert). The reasons are in fix pass 2 above a
 | stage unchanged | icon "M14 the gig stage" | ok (not a red) | ok (:37), `[head2b-metronome-icon] exit=0` |
 | M11 re-pin (CoS) | icon "M11 never an edit ..." | FAIL, CI shard 7 | ok (:18), `[head2b-metronome-icon] exit=0` |
 | Band case re-pin | ux "in Band mode, a member turning Sound off ..." | FAIL `'sound' !== 'both'`, CI shard 1 | ok (head2b-ux-metronome-sheet.log:25), `[head2b-ux-metronome-sheet] exit=0` |
-| C19 re-pin | chord-edit "C19 beat pill over editable rows" | FAIL `want "off"`, CI shard 5 | ok, `edge tap -> dot` at 360/768/1280 (head2-chord-edit.log:27-28), "check:chord-edit passed: C1-C23 and G3-G4 ok" (:32) |
+| C19 re-pin | chord-edit "C19 beat pill over editable rows" | FAIL `want "off"`, CI shard 5 | ok, `edge tap -> dot` at 360/768/1280 (head2-chord-edit.log:27-28), "check:chord-edit passed: C1-C23 and G3-G4 ok" (:32), `[head2b-chord-edit] exit=0` |
+| lint | `npm run lint` | — | not applicable: package.json has no `lint` script (only `lint:report`) |
 | build | `npm run build` | — | `[build] exit=0` |
 | coupled | `check:settings-panel` | — | `[head2b-settings-panel] exit=0` |

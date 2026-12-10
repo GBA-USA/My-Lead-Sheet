@@ -657,17 +657,18 @@ await check(
         if (path.endsWith(route) && stalls++ === 0) await held;
         return send(path, body);
       };
+      // The values while the write is held are asserted after the end state, so a red run names the duplicate first.
+      let second!: Awaited<ReturnType<typeof p.requestFollow>>;
+      let heldSetlists = -1;
       try {
         const first = await within(p.requestFollow(OWNER, want, { ...stalled, runLimitMs: 200 } as Deps), `${route}: the share with a stalled write`);
         assert.equal(first.outcome, "offline", `${route}: the stalled share says it can't reach the server (${js(first)})`);
         assert.ok(stalls >= 1, `${route}: the held write was sent`);
-        const second = await within(
+        second = await within(
           p.requestFollow(OWNER, want, { ...depsFor(server, () => own), runLimitMs: 200 } as Deps),
           `${route}: the next share while the first write is still on its way`,
         );
-        assert.equal(second.outcome, "offline", `${route}: the next share waits for the write on its way, not over it (${js(second)})`);
-        assert.equal(second.sent, 0, `${route}: the next share sent nothing while the first write was on its way`);
-        assert.equal(server.storedSetlists().length, 0, `${route}: no band setlist yet`);
+        heldSetlists = server.storedSetlists().length;
       } finally {
         release();
       }
@@ -684,6 +685,9 @@ await check(
         `${route}: the band holds each song once`,
       );
       assert.equal(p.planShare({ me: OWNER, bandId: BAND, own, library: server.view(OWNER) }).steps.length, 0, `${route}: and plans nothing more`);
+      assert.equal(second.outcome, "offline", `${route}: the next share waits for the write on its way, not over it (${js(second)})`);
+      assert.equal(second.sent, 0, `${route}: the next share sent nothing while the first write was on its way`);
+      assert.equal(heldSetlists, 0, `${route}: no band setlist yet`);
     }
   },
 );

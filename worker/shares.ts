@@ -33,7 +33,8 @@ const shareIdIn = (value: unknown, pattern: RegExp) => {
 };
 
 function idsIn(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > MAX_IDS || !value.every((id) => typeof id === "string" && id.length >= 1 && id.length <= MAX_ID_CHARS)) throw new Refused("bad-request");
+  if (!Array.isArray(value) || value.length > MAX_IDS || !value.every((id) => typeof id === "string" && id.length >= 1 && id.length <= MAX_ID_CHARS))
+    throw new Refused("bad-request");
   return [...new Set(value as string[])];
 }
 
@@ -67,7 +68,12 @@ export const SHARE_ROUTES: Record<string, Route> = {
     const me = signedIn(c);
     const shareId = shareIdIn(c.body.shareId, SENT_ID);
     await fromRoom(selfRoom(c, me.user_id).stopSetlistSend(me.user_id, shareId));
-    c.sql.exec(`UPDATE codes SET stopped_at = coalesce(stopped_at, ?) WHERE created_by = ? AND kind = 'my-setlist' AND target_id = ?`, c.now, me.user_id, shareId);
+    c.sql.exec(
+      `UPDATE codes SET stopped_at = coalesce(stopped_at, ?) WHERE created_by = ? AND kind = 'my-setlist' AND target_id = ?`,
+      c.now,
+      me.user_id,
+      shareId,
+    );
     return { body: { ok: true } };
   },
 

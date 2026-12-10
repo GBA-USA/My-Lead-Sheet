@@ -1,29 +1,40 @@
-import { bandSongRef, type SongContent, type WireBandSong, type WireSong } from "./band-library-model";
+import { bandSongRef, type BandSetlist, type SongContent, type WireBandSong, type WireSong } from "./band-library-model";
 import type { StoredGigPack } from "./gig-pack";
 import type { ShareChoice } from "./share-rule";
 import type { HistoryStore, SyncRecord } from "./sync-history";
-import type { SongRef } from "./types";
+import type { Setlist, SongRef } from "./types";
 
 /** A band song as cached in IndexedDB: keeps whatever wire shape the reply gave. */
 export type StoredBandSong = { bandId: string; bandName: string; songId: string; song: WireSong; sharedAs: ShareChoice; updatedAt: number; aliasOf?: string };
 /** A band song cached on this phone, past the door as `SongContent`, so search and the gig pack can read it with no signal (PLAN.md 10). */
 export type CachedBandSong = Omit<StoredBandSong, "song"> & { song: SongContent };
+/** A band setlist as the server last gave it, with its band's name, so Setlists shows it under Shared with me with no signal. */
+export type SharedSetlist = { bandId: string; bandName: string; setlist: BandSetlist };
+
+/** A band setlist's row key in Shared with me, as the phone stores it. */
+export const sharedKey = (row: SharedSetlist) => `${row.bandId}/${row.setlist.setlistId}`;
+
+/** Who sent a kept friend setlist (`copy.from`), or "" for one of this phone's own. */
+export const fromName = (setlist: Setlist) => setlist.copy?.from?.name ?? "";
+export const friendKey = (setlist: Setlist) => `friend/${setlist.id}`;
 
 /**
  * The stores of this phone's `mls-phone` database, each with its key and value. `bandSongs` is keyed
  * `"<bandId>/<songId>"`, the song's `SongRef` from `bandSongRef`. `gigPacks` is keyed by gig id. `syncHistory` is keyed
- * `"<route>/<day>"` (src/sync-history.ts) and belongs to this phone, not to an account.
+ * `"<route>/<day>"` (src/sync-history.ts) and belongs to this phone, not to an account. `sharedSetlists` (version 3) is keyed
+ * `"<bandId>/<setlistId>"`.
  */
 export type PhoneStores = {
   bandSongs: { key: SongRef; value: StoredBandSong };
   gigPacks: { key: string; value: StoredGigPack };
   syncHistory: { key: string; value: SyncRecord };
+  sharedSetlists: { key: string; value: SharedSetlist };
 };
 
 export type PhoneStore = keyof PhoneStores;
 
 /** Band data: cleared when another account takes the phone. */
-export const PHONE_STORES: readonly Exclude<PhoneStore, "syncHistory">[] = ["bandSongs", "gigPacks"];
+export const PHONE_STORES: readonly Exclude<PhoneStore, "syncHistory">[] = ["bandSongs", "gigPacks", "sharedSetlists"];
 
 /** The store of the sync history, which `check:privacy` finds by this name. */
 const SYNC_HISTORY_KEY = "syncHistory" satisfies PhoneStore;
@@ -31,7 +42,14 @@ const SYNC_HISTORY_KEY = "syncHistory" satisfies PhoneStore;
 /** Every store the database has. The sync history is numbers about this phone and its routes, so it stays when the account changes. */
 const ALL_STORES: readonly PhoneStore[] = [...PHONE_STORES, SYNC_HISTORY_KEY];
 
-const PHONE_DB_VERSION = 2;
+/**
+ * The version each store came in. A phone moves to version 3 only when it first saves a shared setlist, and every
+ * other open takes the version the phone is at, so a phone that never held one stays at 2. Once at 3 it stays there:
+ * a build that opens at 2 gets a VersionError, so a revert of this change must keep version 3 and its store.
+ */
+const SINCE: Record<PhoneStore, number> = { bandSongs: 2, gigPacks: 2, syncHistory: 2, sharedSetlists: 3 };
+const BAND_DB_VERSION = 2;
+const PHONE_DB_VERSION = 3;
 
 const settled = <T>(request: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -39,13 +57,28 @@ const settled = <T>(request: IDBRequest<T>): Promise<T> =>
     request.onerror = () => reject(request.error);
   });
 
-/** Opens this phone's database, making its stores the first time. The caller closes it. */
-export function openPhoneDb(): Promise<IDBDatabase> {
-  const request = indexedDB.open("mls-phone", PHONE_DB_VERSION);
-  request.onupgradeneeded = () => {
-    for (const store of ALL_STORES) if (!request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store);
+function openAt(version: number | undefined): Promise<IDBDatabase> {
+  const request = indexedDB.open("mls-phone", version);
+  request.onupgradeneeded = (event) => {
+    for (const store of ALL_STORES) {
+      if (SINCE[store] <= (event.newVersion ?? 0) && !request.result.objectStoreNames.contains(store)) request.result.createObjectStore(store);
+    }
   };
-  return settled(request);
+  return settled(request).then((db) => {
+    // An open at a newer version waits on this one, so it closes once its work is done.
+    db.onversionchange = () => db.close();
+    return db;
+  });
+}
+
+/** Opens this phone's database at `need` or the newer version it is at, making stores the first time. The caller closes it. */
+export async function openPhoneDb(need = BAND_DB_VERSION): Promise<IDBDatabase> {
+  try {
+    return await openAt(need);
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "VersionError") return openAt(undefined);
+    throw error;
+  }
 }
 
 async function inStore<T>(store: PhoneStore, mode: IDBTransactionMode, work: (objects: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -69,11 +102,14 @@ export function allOnPhone<S extends PhoneStore>(store: S): Promise<PhoneStores[
   return inStore(store, "readonly", (objects) => objects.getAll() as IDBRequest<PhoneStores[S]["value"][]>);
 }
 
-async function written(stores: readonly PhoneStore[], work: (transaction: IDBTransaction) => void): Promise<void> {
-  const db = await openPhoneDb();
+/** Runs `work` on the `stores` this phone has. A store the phone does not have yet holds nothing, so there is nothing to clear in it. */
+async function written(stores: readonly PhoneStore[], work: (transaction: IDBTransaction, there: PhoneStore[]) => void, need = BAND_DB_VERSION): Promise<void> {
+  const db = await openPhoneDb(need);
   try {
-    const writing = db.transaction(stores, "readwrite");
-    work(writing);
+    const there = stores.filter((store) => db.objectStoreNames.contains(store));
+    if (there.length === 0) return;
+    const writing = db.transaction(there, "readwrite");
+    work(writing, there);
     await new Promise<void>((resolve, reject) => {
       writing.oncomplete = () => resolve();
       writing.onerror = () => reject(writing.error);
@@ -103,8 +139,8 @@ const PHONE_OWNER_KEY = "leadSheetsPhoneOwner";
 
 /** Empties every store, so band data leaves the phone with the account that downloaded it (PLAN.md 10). */
 export async function clearPhone(): Promise<void> {
-  await written(PHONE_STORES, (clearing) => {
-    for (const store of PHONE_STORES) clearing.objectStore(store).clear();
+  await written(PHONE_STORES, (clearing, there) => {
+    for (const store of there) clearing.objectStore(store).clear();
   });
   localStorage.removeItem(PHONE_OWNER_KEY);
   phoneChanged();
@@ -125,10 +161,11 @@ function sweepPacks(transaction: IDBTransaction, gone: (pack: StoredGigPack) => 
   };
 }
 
-/** Empties one band's songs and gig packs, so nothing of a band stays on this phone once the player is out of it (SCREEN-MAP 4, band-only rule). */
+/** Empties one band's songs, shared setlists and gig packs, so nothing of a band stays on this phone once the player is out of it (SCREEN-MAP 4, band-only rule). */
 export async function clearBand(bandId: string): Promise<void> {
-  await written(["bandSongs", "gigPacks"], (clearing) => {
+  await written(["bandSongs", "gigPacks", "sharedSetlists"], (clearing, there) => {
     clearing.objectStore("bandSongs").delete(bandKeys(bandId));
+    if (there.includes("sharedSetlists")) clearing.objectStore("sharedSetlists").delete(bandKeys(bandId));
     sweepPacks(clearing, (pack) => pack.gig.bandId === bandId);
   });
   phoneChanged();
@@ -177,16 +214,49 @@ export async function holdBandSongs(userId: string, bandId: string, bandName: st
   phoneChanged();
 }
 
-/** Drops the songs of every band missing from `bandIds`, the list the server just gave this account, so a band left or removed from leaves search too. */
+/** Drops the songs and shared setlists of every band missing from `bandIds`, the list the server just gave this account, so a band left or removed from leaves search and Setlists too. */
 export async function keepBandsOnPhone(bandIds: string[]): Promise<void> {
-  await written(["bandSongs"], (writing) => {
-    const store = writing.objectStore("bandSongs");
-    const keys = store.getAllKeys();
-    keys.onsuccess = () => {
-      for (const key of keys.result) if (!bandIds.includes(String(key).split("/")[0])) store.delete(key);
-    };
+  await written(["bandSongs", "sharedSetlists"], (writing, there) => {
+    for (const name of there) {
+      const store = writing.objectStore(name);
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => {
+        for (const key of keys.result) if (!bandIds.includes(String(key).split("/")[0])) store.delete(key);
+      };
+    }
   });
   phoneChanged();
+}
+
+/**
+ * Replaces one band's setlists on this phone with the list the server just gave, so Setlists shows them under Shared
+ * with me with no signal. The first one a phone saves moves it to version 3; a band with none writes nothing new.
+ */
+export async function holdSharedSetlists(userId: string, bandId: string, bandName: string, setlists: BandSetlist[]): Promise<void> {
+  await claimPhone(userId);
+  await written(
+    ["sharedSetlists"],
+    (writing, there) => {
+      if (!there.includes("sharedSetlists")) return;
+      const store = writing.objectStore("sharedSetlists");
+      store.delete(bandKeys(bandId));
+      for (const setlist of setlists) store.put({ bandId, bandName, setlist }, `${bandId}/${setlist.setlistId}`);
+    },
+    setlists.length > 0 ? PHONE_DB_VERSION : BAND_DB_VERSION,
+  );
+  phoneChanged();
+}
+
+/** The shared setlists this phone holds for `userId`: none when the phone's band data is another account's, or it never saved one. */
+export async function sharedSetlistsOnPhone(userId: string): Promise<SharedSetlist[]> {
+  if (!heldFor(userId)) return [];
+  const db = await openPhoneDb();
+  try {
+    if (!db.objectStoreNames.contains("sharedSetlists")) return [];
+    return await settled(db.transaction("sharedSetlists", "readonly").objectStore("sharedSetlists").getAll() as IDBRequest<SharedSetlist[]>);
+  } finally {
+    db.close();
+  }
 }
 
 /** The phone's sync history in the shape `src/sync-history.ts` reads and writes. */

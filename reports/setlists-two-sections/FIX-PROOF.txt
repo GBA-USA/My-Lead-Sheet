@@ -1,0 +1,3 @@
+CHECK=check:shared-setlists
+CLASS=other
+WHY=Test-gap findings with the product unchanged (git diff d5effc3 -- src is empty), so the red proof is reports/setlists-two-sections/fix3-mutate.mjs, not the head: the new S1 search steps (terry, low tides, zzzz), S13 (robin, sender only) and S12 (blocked chunk alert, then a blocked open with Back and Escape) kill all 6 product mutants (q: [fix3-mutate-6] exit=0, "6 of 6 mutations killed"), and check:shared-setlists is green at the fix with 14 ok.

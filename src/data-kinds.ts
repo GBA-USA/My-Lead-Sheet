@@ -187,7 +187,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "mls-phone",
     place: "phone",
-    what: "Copies of the songs in your bands, and the gig packs you downloaded: the setlist for the night with its charts, the band timing for those songs, and the gig secret that proves your phone is on the lineup. Kept so they open with no signal. Removed when you sign out, or when another account signs in on this phone. A pack that came with a guest pass also holds when the pass ends. It is deleted when the pass ends, even with no signal, and as soon as the phone hears that the band revoked the pass.",
+    what: "Copies of the songs in your bands, the setlists your bands share (each with the name of its band and of the bandmate who shared it, for Shared with me under Setlists), and the gig packs you downloaded: the setlist for the night with its charts, the band timing for those songs, and the gig secret that proves your phone is on the lineup. Kept so they open with no signal. Removed when you sign out, or when another account signs in on this phone. A pack that came with a guest pass also holds when the pass ends. It is deleted when the pass ends, even with no signal, and as soon as the phone hears that the band revoked the pass.",
   },
   {
     key: "syncHistory",

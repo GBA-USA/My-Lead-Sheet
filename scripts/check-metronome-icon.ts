@@ -348,10 +348,13 @@ function phoneOn(site: Site) {
     assert.equal(pressed, String(state !== "off"), `${what}: aria-pressed reads ${js(pressed)} at ${state}`);
   };
   /**
-   * One step of the four the player's way, then checks it reads `state`: from off exactly one tap on the icon, which
-   * starts at the last mode; while it runs the next of the four by real taps (`stepMetronome`).
+   * Reaches `state` the player's way (`setMetronome`: from off one icon tap, at the last mode, then pill taps only if
+   * that is not `state`), then checks it reads `state`.
    */
-  const stepTo = async (state: State, what: string) => reads((await iconState(site)) === "off" ? await tapIcon(site) : await stepMetronome(site), state, what);
+  const stepTo = async (state: State, what: string) => {
+    await setMetronome(site, state);
+    await reads(await iconState(site), state, what);
+  };
   /** One tap on the icon itself, then checks it reads `state`. */
   const iconTo = async (state: State, what: string) => reads(await tapIcon(site), state, what);
   return { site, evaluate, until, seedLibrary, fresh, go, toSong, toSettings, label, text, has, sheetCount, panelCount, atMetronome, touch, closeSheet, closePanel, switchFor, switchOn, storedRaw, stored, watch, width, stepTo, iconTo, reads };

@@ -737,16 +737,19 @@ try {
 
   // metronome-toggle (Dec 10): the case above is left as it was on the base; this one proves the same isolation under
   // the three-mode pill, whose taps save Sound and Dot on the phone that taps.
-  await check("in Band mode with the three-mode pill, a member's Sound off and pill taps stay on the member's phone, and the leader's pill taps on the leader's: each phone's own Sound off survives until its own pill tap, and no request carries Sound or Dot", async () => {
+  await check("in Band mode with the three-mode pill, a member's Sound off and pill taps stay on the member's member, and the leader's pill taps on the leader's: each phone's own Sound off survives until its own pill tap, and no request carries Sound or Dot", async () => {
+    // Fresh phones for both: a phone that signed up once already holds Chrome's one internal authenticator.
     const leaderSite = await openSite(root, "check-ux-metronome-sheet-leader-pill", undefined, flags);
     sites.push(leaderSite);
     const leader = await phoneOn(leaderSite, origin);
+    const pillSite = await openSite(root, "check-ux-metronome-sheet-member-pill", undefined, flags);
+    sites.push(pillSite);
+    const member = await phoneOn(pillSite, origin);
     const phones: [string, Phone, Site][] = [
       ["Lia Leader", leader, leaderSite],
-      ["Max Member", phone, memberSite],
+      ["Max Member", member, pillSite],
     ];
     for (const [name, each, site] of phones) {
-      await site.send("Network.clearBrowserCookies");
       await site.send("Page.navigate", { url: `${origin}/#/songs` });
       await each.until(`document.readyState === "complete"`, "the page");
       await each.evaluate(`localStorage.clear(); sessionStorage.clear(); 0`);
@@ -764,44 +767,44 @@ try {
     const shared = await call(leader, "/api/bands/library/share-song", { bandId, song: content, choice: "public", localId: null });
     assert.equal(shared.status, 200, `the leader shares the song into the band (${js(shared.body)})`);
     const invite = (await call(leader, "/api/codes", { kind: "band", bandId })).body.code as string;
-    assert.equal((await call(phone, "/api/bands/join", { code: invite })).status, 200, "the member joins");
+    assert.equal((await call(member, "/api/bands/join", { code: invite })).status, 200, "the member joins");
     const bandSong = `#/band/${bandId}/song/${shared.body.songId}`;
     const onBandSong = async (who: Phone) => {
       await who.go(`#/band/${bandId}`, "the band page", `!!document.querySelector(${js(`.band-page[data-band="${bandId}"]`)}) && !document.querySelector(".band-page").textContent.includes("Loading")`);
       await who.go(bandSong, "the band song", `!!document.querySelector("article.sheet") && !!document.querySelector(${js(PILL)})`);
     };
-    for (const who of [leader, phone]) {
+    for (const who of [leader, member]) {
       await onBandSong(who);
       await who.setPlaying(true);
       assert.equal(await who.beatState(), "both", "each phone taps to sound and dot");
     }
 
-    const memberSentBefore = (await phone.sent()).length;
+    const memberSentBefore = (await member.sent()).length;
     const leaderSentBefore = (await leader.sent()).length;
     const leaderBefore = await leader.storedPair();
-    await phone.toSettings();
-    await phone.choose(SETTINGS, "Sound", "Off");
-    await onBandSong(phone);
-    assert.ok(await setMetronome(phone.site, "dot"), "the member's icon turns on at beat dot only, the member's own Sound off");
-    assert.deepEqual(await phone.storedPair(), PREFS.dot, "the member's own Sound off survives on the member's phone");
-    await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "sound", "the member's pill steps beat dot only to sound only in Band mode as it does alone");
-    assert.deepEqual(await phone.storedPair(), PREFS.sound, "the member's own pill tap saves its mode on the member's phone");
+    await member.toSettings();
+    await member.choose(SETTINGS, "Sound", "Off");
+    await onBandSong(member);
+    assert.ok(await setMetronome(member.site, "dot"), "the member's icon turns on at beat dot only, the member's own Sound off");
+    assert.deepEqual(await member.storedPair(), PREFS.dot, "the member's own Sound off survives on the member's phone");
+    await member.tapOn(BEAT_PILL);
+    assert.equal(await member.beatState(), "sound", "the member's pill steps beat dot only to sound only in Band mode as it does alone");
+    assert.deepEqual(await member.storedPair(), PREFS.sound, "the member's own pill tap saves its mode on the member's phone");
 
     const leaderNow = await leader.watch(2000);
     assert.deepEqual(await leader.storedPair(), leaderBefore, "the member's Sound off and pill tap leave the leader's stored Sound and Dot alone");
     assert.equal(await leader.beatState(), "both", "the leader's pill still shows sound and beat dot");
     assert.ok(leaderNow.clicks >= 2 && leaderNow.flashes >= 2, `the leader's click and dot keep going (${js(leaderNow)})`);
 
-    const memberBefore = await phone.storedPair();
+    const memberBefore = await member.storedPair();
     await leader.tapOn(BEAT_PILL);
     assert.equal(await iconState(leader.site), "dot", "the leader's own pill steps sound and beat dot to beat dot only");
     assert.deepEqual(await leader.storedPair(), PREFS.dot, "the leader's own pill tap saves on the leader's phone");
     await sleep(1000);
-    assert.deepEqual(await phone.storedPair(), memberBefore, "the leader's pill tap leaves the member's settings alone");
-    assert.equal(await phone.beatState(), "sound", "the member's pill still shows the member's sound only");
+    assert.deepEqual(await member.storedPair(), memberBefore, "the leader's pill tap leaves the member's settings alone");
+    assert.equal(await member.beatState(), "sound", "the member's pill still shows the member's sound only");
 
-    const carried = [...(await phone.sent()).slice(memberSentBefore), ...(await leader.sent()).slice(leaderSentBefore)].filter((each) => /sound|indicator|leadSheetsMetronome/i.test(each.body));
+    const carried = [...(await member.sent()).slice(memberSentBefore), ...(await leader.sent()).slice(leaderSentBefore)].filter((each) => /sound|indicator|leadSheetsMetronome/i.test(each.body));
     assert.deepEqual(carried, [], "no request from either phone carries Sound or Dot, so no band, gig or other member's phone can get them");
   });
 } finally {

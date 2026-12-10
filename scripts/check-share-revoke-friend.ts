@@ -126,7 +126,14 @@ try {
   await friends(terry, mike);
   await friends(terry, ann);
 
-  const sendSong = (from: Player, to: { userId: string }, song: SongContent | { chordpro: string }, choice = "public", updateOf: string | null = null, headers: Record<string, string> = {}) => {
+  const sendSong = (
+    from: Player,
+    to: { userId: string },
+    song: SongContent | { chordpro: string },
+    choice = "public",
+    updateOf: string | null = null,
+    headers: Record<string, string> = {},
+  ) => {
     const body = { userId: to.userId, msgId: newId(), shareId: newId(), song, versions: [], data: null, choice, updateOf };
     return from.call("/api/chat/send-song", body, headers).then((reply) => ({ reply, shareId: body.shareId }));
   };
@@ -388,10 +395,16 @@ try {
     const card = await cardFor(mike, terryMike, sent.shareId);
     assert.equal(typeof JSON.parse(card!.text).song.chordpro, "string", "the card holds the ChordPro shape");
     assert.equal(JSON.parse(card!.text).song.title, undefined, "and no old title field");
-    const listed = (ok(await mine(terry), "Terry's list").friends as { shareId: string; title: string }[]).find((item) => item.shareId === sent.shareId);
+    const listed = (ok(await mine(terry), "Terry's list").friends as { shareId: string; title: string }[]).find(
+      (item) => item.shareId === sent.shareId,
+    );
     assert.equal(listed?.title, "Chordy Tune", "mine lists it under the ChordPro title");
     ok(await unsendSong(terry, mike.userId, sent.shareId), "Terry stops Chordy Tune");
-    assert.deepEqual(JSON.parse((await cardFor(mike, terryMike, sent.shareId))!.text), { stopped: true, shareId: sent.shareId, title: "Chordy Tune" }, "the stopped card keeps the ChordPro title");
+    assert.deepEqual(
+      JSON.parse((await cardFor(mike, terryMike, sent.shareId))!.text),
+      { stopped: true, shareId: sent.shareId, title: "Chordy Tune" },
+      "the stopped card keeps the ChordPro title",
+    );
   });
 
   /** A room socket like an open phone holds: every card the Room pushes, in order. */
@@ -434,7 +447,11 @@ try {
         ok(await unsendSong(terry, mike.userId, ids[at]), `Terry stops ${stop}`);
         for (const [i, shareId] of ids.entries()) {
           const card = await cardFor(mike, terryMike, shareId);
-          assert.deepEqual(JSON.parse(card!.text), { stopped: true, shareId, title: `Tide ${at}` }, `stopping ${stop} stops card ${i + 1}, title only`);
+          assert.deepEqual(
+            JSON.parse(card!.text),
+            { stopped: true, shareId, title: `Tide ${at}` },
+            `stopping ${stop} stops card ${i + 1}, title only`,
+          );
         }
         const answer = ok(await live(mike, ids), "Mike asks again");
         assert.deepEqual([answer.live, answer.gone], [[], ids], `after stopping ${stop} no copy of the chain answers live`);

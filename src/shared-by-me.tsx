@@ -30,16 +30,32 @@ function toRows(reply: MineReply): ShareRow[] {
   return rows.sort((a, b) => b.at - a.at || a.title.localeCompare(b.title) || a.withName.localeCompare(b.withName) || a.key.localeCompare(b.key));
 }
 
-function errorWords(caught: unknown, action: "load" | "stop"): string {
-  if (caught instanceof ApiError) {
-    if (caught.status === 401) return "You're signed out. Sign in and try again.";
-    if (caught.status === 0 || caught.status >= 500 || caught.reason === "offline") {
-      return action === "stop" ? "Couldn't stop sharing right now. Check your connection and try again." : "Can't reach the server. Check your connection and try again.";
-    }
-    if (caught.reason === "not-yours") return "Only the person who shared this can stop sharing it.";
-  }
-  return action === "stop" ? "Couldn't stop sharing right now. Try again." : "Something went wrong. Try again.";
+type Refusal = "signed-out" | "offline" | "not-yours" | "other";
+
+function refusalOf(caught: unknown): Refusal {
+  if (!(caught instanceof ApiError)) return "other";
+  if (caught.status === 401) return "signed-out";
+  if (caught.status === 0 || caught.status >= 500 || caught.reason === "offline") return "offline";
+  if (caught.reason === "not-yours") return "not-yours";
+  return "other";
 }
+
+const MESSAGES: Record<"load" | "stop", Record<Refusal, string>> = {
+  load: {
+    "signed-out": "You're signed out. Sign in and try again.",
+    offline: "Can't reach the server. Check your connection and try again.",
+    "not-yours": "Only the person who shared this can stop sharing it.",
+    other: "Something went wrong. Try again.",
+  },
+  stop: {
+    "signed-out": "You're signed out. Sign in and try again.",
+    offline: "Couldn't stop sharing right now. Check your connection and try again.",
+    "not-yours": "Only the person who shared this can stop sharing it.",
+    other: "Couldn't stop sharing right now. Try again.",
+  },
+};
+
+const errorWords = (caught: unknown, action: "load" | "stop") => MESSAGES[action][refusalOf(caught)];
 
 /** Lists every band song, band setlist, friend song and copy code this account still shares, with Stop sharing behind a confirmation. */
 export function SharedByMeSheet({ userId, onBandChanged, onClose }: { userId: string; onBandChanged?: () => void; onClose: () => void }) {

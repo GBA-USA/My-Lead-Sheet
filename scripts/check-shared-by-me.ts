@@ -357,6 +357,7 @@ try {
     );
   });
 
+  const shownWords = new Set<string>();
   await check("each refusal shows its own words, keeps the row, and Close still works", async () => {
     const SIGNED_OUT = "You're signed out. Sign in and try again.";
     const stopCases = [
@@ -387,7 +388,11 @@ try {
       await site.evaluate(`document.querySelector(".shared-by-me-sheet [aria-label=Close]")?.click()`);
       await app.until(`!document.querySelector(".shared-by-me-sheet")`, `Close shuts the sheet after ${what}`, 8000);
     };
-    const alertWords = async () => (await app.text(".shared-by-me-sheet [role=alert]")).trim();
+    const alertWords = async () => {
+      const words = (await app.text(".shared-by-me-sheet [role=alert]")).trim();
+      shownWords.add(words);
+      return words;
+    };
 
     await closeSheet("the server-error case");
     try {
@@ -420,6 +425,16 @@ try {
     await openSharedByMe();
     await app.until(`document.querySelector(".shared-by-me-sheet")?.dataset.ready === "true"`, "sheet ready after the refusal cases", 15000);
     assert.deepEqual(await app.errors(), [], "no page errors");
+  });
+
+  await check("every sentence in the MESSAGES table of src/shared-by-me.tsx is shown by a case", async () => {
+    const source = readFileSync(join(root, "src", "shared-by-me.tsx"), "utf8").replace(/\r\n/g, "\n");
+    const table = /\nconst MESSAGES\b[^=]*=\s*\{([\s\S]*?)\n\};/.exec(source);
+    assert.ok(table, "src/shared-by-me.tsx words every refusal from one `const MESSAGES` table, not inline branches");
+    const sentences = new Set([...table[1].matchAll(/:\s*"([^"]+)"/g)].map((m) => m[1]));
+    assert.ok(sentences.size > 0, "MESSAGES holds the refusal sentences");
+    const unshown = [...sentences].filter((s) => !shownWords.has(s));
+    assert.deepEqual(unshown, [], "each MESSAGES sentence needs a case that makes the sheet show it");
   });
 
   await check("Escape and outside tap close the sheet", async () => {

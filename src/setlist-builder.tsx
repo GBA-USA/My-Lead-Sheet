@@ -30,14 +30,17 @@ import {
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
+import { CHOICES } from "./band-library";
+import { BLOCKED_WORDS, loadBands, requestFollow, shareBlock, useShareView, type FollowResult } from "./share-sync";
+import type { ShareChoice } from "./share-rule";
 import { SongRowText } from "./song-row";
-import { addOwnSetlist, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist, songByRef } from "./storage";
+import { addOwnSetlist, backupAccount, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist, songByRef } from "./storage";
 import type { Setlist, Song, SongRef } from "./types";
 import "./setlist-builder.css";
 
 export type BuilderTarget = { kind: "new" } | { kind: "edit"; id: number };
 
-type BuilderView = "songs" | "picker" | "delete";
+type BuilderView = "songs" | "picker" | "delete" | "share";
 
 const MESSAGES = {
   newTitle: "New setlist",
@@ -65,7 +68,31 @@ const MESSAGES = {
   tooLongName: "Use 60 characters or fewer.",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
   readOnly: "A read-only link. Only the person who shared it can change it.",
+  shareWithBand: "Share with a band",
+  shareTitle: "Share with a band",
+  shareAsk: "Pick a band. Your later changes in Mine reach it too.",
+  shareLoading: "Loading your bands…",
+  shareNoBand: "You're not in a band yet. Start or join one in Bands.",
+  shareAction: "Share",
+  shareCancel: "Cancel",
+  shareSharing: "Sharing…",
+  alreadyShared: "Shared",
+  sharedWith: (band: string) => `Shared with ${band}`,
+  blockedWith: (band: string, why: string) => `Can't share with ${band}: ${why}`,
+  deleteStops: (bands: string) => ` It also stops sharing with ${bands}.`,
+  shareOffline: "Can't reach the server. Check your connection and try again.",
+  shareSignedOut: "Sign in again to share.",
+  shareSwitched: "You switched accounts. Nothing was shared.",
+  shareRefused: "The band didn't take the share. Try again later.",
 } as const;
+
+const SHARE_PROBLEMS: Partial<Record<FollowResult["outcome"], string>> = {
+  offline: MESSAGES.shareOffline,
+  "signed-out": MESSAGES.shareSignedOut,
+  switched: MESSAGES.shareSwitched,
+  refused: MESSAGES.shareRefused,
+  unsettled: MESSAGES.shareRefused,
+};
 
 type SlotBox = { top: number; mid: number; bottom: number };
 
@@ -103,6 +130,14 @@ export function SetlistBuilder({
   const [pickerQuery, setPickerQuery] = useState("");
   const [pickedOrder, setPickedOrder] = useState<SongRef[]>([]);
   const [drag, setDrag] = useState<DragState>(IDLE_DRAG);
+  const [shareBand, setShareBand] = useState<string | null>(null);
+  const [shareChoice, setShareChoice] = useState<ShareChoice | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const sharingRef = useRef(false);
+  const owner = backupAccount();
+  const shares = useShareView();
+  const sharedWith = setlist && shares.owner === owner ? (shares.shared[setlist.id] ?? []) : [];
+  const blockedWith = setlist && shares.owner === owner ? (shares.blocked[setlist.id] ?? []) : [];
 
   const nameInputRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -183,6 +218,8 @@ export function SetlistBuilder({
     setError("");
     setPickerQuery("");
     setPickedOrder([]);
+    setShareBand(null);
+    setShareChoice(null);
     addingRef.current = false;
     cancelDrag();
   }, [target.kind, target.kind === "edit" ? target.id : -1, cancelDrag]);
@@ -348,6 +385,8 @@ export function SetlistBuilder({
       setView("songs");
       setPickedOrder([]);
       setPickerQuery("");
+      setShareBand(null);
+      setShareChoice(null);
       setError("");
       addingRef.current = false;
       return;
@@ -490,6 +529,33 @@ export function SetlistBuilder({
     addingRef.current = false;
   };
 
+  const openShare = () => {
+    setError("");
+    setShareBand(null);
+    setShareChoice(null);
+    setView("share");
+    if (owner) loadBands(owner);
+  };
+
+  /** One share at a time: a second tap while one runs does nothing, and the run itself never makes a second band row. */
+  const share = async () => {
+    if (!setlist || !owner || !shareBand || !shareChoice || sharingRef.current) return;
+    sharingRef.current = true;
+    setSharing(true);
+    setError("");
+    const result = await requestFollow(owner, { setlistId: setlist.id, bandId: shareBand, choice: shareChoice });
+    sharingRef.current = false;
+    setSharing(false);
+    const done = result.shared[setlist.id]?.some((item) => item.bandId === shareBand);
+    if (done) {
+      setShareBand(null);
+      setShareChoice(null);
+      setView("songs");
+      return;
+    }
+    setError(SHARE_PROBLEMS[result.outcome] ?? MESSAGES.shareRefused);
+  };
+
   const confirmDelete = () => {
     if (!setlist) return;
     if (!removeOwnSetlist(setlist.id)) {
@@ -505,7 +571,9 @@ export function SetlistBuilder({
       ? MESSAGES.newTitle
       : view === "picker"
         ? MESSAGES.addTitle
-        : setlist?.name ?? "";
+        : view === "share"
+          ? MESSAGES.shareTitle
+          : setlist?.name ?? "";
 
   const displayedItems = (() => {
     if (!setlist) return [];
@@ -659,9 +727,36 @@ export function SetlistBuilder({
               </div>
             ) : null}
           </div>
+        ) : view === "share" ? (
+          <ShareView
+            setlist={setlist}
+            songs={songs}
+            bands={shares.owner === owner ? shares.bands : null}
+            offline={shares.owner === owner && shares.bands === null && shares.outcome === "offline"}
+            sharedTo={new Set(sharedWith.map((item) => item.bandId))}
+            band={shareBand}
+            choice={shareChoice}
+            busy={sharing}
+            onBand={(bandId) => {
+              setError("");
+              setShareBand(bandId);
+              setShareChoice(null);
+            }}
+            onChoice={setShareChoice}
+            onShare={share}
+            onCancel={() => {
+              setShareBand(null);
+              setShareChoice(null);
+              setError("");
+              setView("songs");
+            }}
+          />
         ) : view === "delete" ? (
           <div className="setlist-builder-confirm">
-            <p className="account-note">{MESSAGES.deleteAsk}</p>
+            <p className="account-note">
+              {MESSAGES.deleteAsk}
+              {sharedWith.length > 0 ? MESSAGES.deleteStops(sharedWith.map((item) => item.name).join(", ")) : ""}
+            </p>
             <div className="setlist-builder-confirm-actions">
               <button type="button" className="setlist-builder-danger" onClick={confirmDelete}>
                 {MESSAGES.deleteYes}
@@ -704,6 +799,19 @@ export function SetlistBuilder({
                 />
               </div>
             )}
+
+            {sharedWith.length > 0 || blockedWith.length > 0 ? (
+              <div className="setlist-builder-name-wrap setlist-builder-shares" role="status">
+                {sharedWith.map((item) => {
+                  const block = blockedWith.find((other) => other.bandId === item.bandId);
+                  return (
+                    <p key={item.bandId} className={block ? "account-error" : "setlist-from"}>
+                      {block ? MESSAGES.blockedWith(item.name, BLOCKED_WORDS[block.reason]) : MESSAGES.sharedWith(item.name)}
+                    </p>
+                  );
+                })}
+              </div>
+            ) : null}
 
             {setlist.songRefs.length === 0 ? (
               <p className="account-note" role="status">
@@ -776,6 +884,11 @@ export function SetlistBuilder({
                   {MESSAGES.addSongs}
                 </button>
               )}
+              {readOnly || !owner ? null : (
+                <button type="button" className="account-secondary setlist-builder-share" onClick={openShare}>
+                  {MESSAGES.shareWithBand}
+                </button>
+              )}
               {onShowCode ? (
                 <CodeOfferButton
                   offer={codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false)}
@@ -807,6 +920,98 @@ export function SetlistBuilder({
   );
 
   return createPortal(sheet, document.body);
+}
+
+/** Pick a band, then Private or Public once. A band the setlist can't go to says why instead of offering the choice. */
+function ShareView({
+  setlist,
+  songs,
+  bands,
+  offline,
+  sharedTo,
+  band,
+  choice,
+  busy,
+  onBand,
+  onChoice,
+  onShare,
+  onCancel,
+}: {
+  setlist: Setlist;
+  songs: Song[];
+  bands: { bandId: string; name: string }[] | null;
+  offline: boolean;
+  sharedTo: ReadonlySet<string>;
+  band: string | null;
+  choice: ShareChoice | null;
+  busy: boolean;
+  onBand: (bandId: string) => void;
+  onChoice: (choice: ShareChoice) => void;
+  onShare: () => void;
+  onCancel: () => void;
+}) {
+  const picked = bands?.find((item) => item.bandId === band) ?? null;
+  const block = picked ? shareBlock(setlist, songs, picked.bandId) : null;
+  return (
+    <div className="band-library-share setlist-builder-share-view">
+      {bands === null ? (
+        <p className="account-note" role="status">
+          {offline ? MESSAGES.shareOffline : MESSAGES.shareLoading}
+        </p>
+      ) : bands.length === 0 ? (
+        <p className="account-note" role="status">
+          {MESSAGES.shareNoBand}
+        </p>
+      ) : (
+        <>
+          <p className="account-note">{MESSAGES.shareAsk}</p>
+          <ul className="band-library-choices setlist-builder-bands">
+            {bands.map((item) => (
+              <li key={item.bandId}>
+                <button
+                  type="button"
+                  className="band-library-pick-row setlist-builder-band"
+                  aria-pressed={band === item.bandId}
+                  disabled={sharedTo.has(item.bandId)}
+                  onClick={() => onBand(item.bandId)}
+                >
+                  {item.name}
+                  {sharedTo.has(item.bandId) ? <small>{MESSAGES.alreadyShared}</small> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {picked && block ? (
+        <p className="account-error" role="alert">
+          {`It can't be shared: ${BLOCKED_WORDS[block]}`}
+        </p>
+      ) : null}
+      {picked && !block ? (
+        <div className="band-library-choices setlist-builder-choices" role="group" aria-label={`Share with ${picked.name} as`}>
+          {(Object.keys(CHOICES) as ShareChoice[]).map((key) => (
+            <div key={key}>
+              <button type="button" className="band-library-choice setlist-builder-choice" aria-pressed={choice === key} onClick={() => onChoice(key)}>
+                {CHOICES[key].label}
+              </button>
+              <small>{CHOICES[key].line}</small>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <div className="setlist-builder-footer">
+        {picked && !block ? (
+          <button type="button" className="account-primary" disabled={busy || choice === null} onClick={onShare}>
+            {busy ? MESSAGES.shareSharing : MESSAGES.shareAction}
+          </button>
+        ) : null}
+        <button type="button" className="account-secondary" onClick={onCancel}>
+          {MESSAGES.shareCancel}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function GripMark() {

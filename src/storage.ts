@@ -241,6 +241,8 @@ interface StoredLibrary extends Omit<LibraryFile, "songs" | "setlists"> {
   seedPrints: { songs: SeedPrints; setlists: SeedPrints };
   /** The highest song id this library has ever held. A deleted song's id stays taken, so nothing keyed by it (a send, a band copy) passes to a new song. */
   lastSongId: number;
+  /** The same for setlists, so a band share keyed by a deleted setlist's id never passes to a new setlist. */
+  lastSetlistId: number;
 }
 
 function fingerprint(item: unknown): string {
@@ -275,7 +277,7 @@ function parseStored(raw: string | null): Partial<StoredLibrary> | null {
     if (!parsed || typeof parsed !== "object") return null;
     const record = parsed as Partial<StoredLibrary>;
     if (!Array.isArray(record.songs) || !Array.isArray(record.setlists)) return null;
-    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodRefs), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined };
+    return { songs: record.songs.filter(isStoredSong), setlists: record.setlists.filter(isSetlist).map(withGoodRefs), seedPrints: record.seedPrints, lastSongId: Number.isSafeInteger(record.lastSongId) ? record.lastSongId : undefined, lastSetlistId: Number.isSafeInteger(record.lastSetlistId) ? record.lastSetlistId : undefined };
   } catch {
     return null;
   }
@@ -299,7 +301,8 @@ function storedLibrary(stored: Partial<StoredLibrary> | null): StoredLibrary {
   const songs = mergeSeed<StoredSong>(seed.songs, stored?.songs ?? [], stored?.seedPrints?.songs);
   const setlists = mergeSeed<StoredSetlist>(seed.setlists, stored?.setlists ?? [], stored?.seedPrints?.setlists);
   const lastSongId = Math.max(stored?.lastSongId ?? 0, ...songs.items.map((song) => song.id));
-  return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId };
+  const lastSetlistId = Math.max(stored?.lastSetlistId ?? 0, ...setlists.items.map((setlist) => setlist.id));
+  return { ...seed, songs: songs.items, setlists: setlists.items, seedPrints: { songs: songs.prints, setlists: setlists.prints }, lastSongId, lastSetlistId };
 }
 
 const takenTag = (key: string, value: string) => `${key}:${valuePrint(value)}`;
@@ -643,18 +646,18 @@ export function withOwnLibraryItems(raw: string | null, changes: Map<string, str
   return JSON.stringify(storedLibrary(library));
 }
 
-/** A song or setlist id past every one the stored library uses or `taken` holds, and past every song id it ever held. */
+/** A song or setlist id past every one the stored library ever held or `taken` holds. */
 export function freeOwnId(raw: string | null, key: typeof SONG_ROW | typeof SETLIST_ROW, taken: number[]): number {
   const library = storedLibrary(parseStored(raw));
-  const used = key === SONG_ROW ? [library.lastSongId] : library.setlists.map((setlist) => setlist.id);
-  return Math.max(0, ...used, ...taken) + 1;
+  return Math.max(0, key === SONG_ROW ? library.lastSongId : library.lastSetlistId, ...taken) + 1;
 }
 
-/** Keeps every song id a backup reply names taken, a deleted song's too, though this phone never held it. Throws when the browser refuses the write, like the rest of a sync's writes. */
-export function takeSongIds(ids: number[]) {
+/** Keeps every song and setlist id a backup reply names taken, a deleted one's too, though this phone never held it. Throws when the browser refuses the write, like the rest of a sync's writes. */
+export function takeOwnIds(songIds: number[], setlistIds: number[]) {
   const library = storedLibrary(parseStored(localStorage.getItem(LIBRARY_KEY)));
-  const lastSongId = Math.max(library.lastSongId, ...ids);
-  if (lastSongId > library.lastSongId) localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...library, lastSongId }));
+  const lastSongId = Math.max(library.lastSongId, ...songIds);
+  const lastSetlistId = Math.max(library.lastSetlistId, ...setlistIds);
+  if (lastSongId > library.lastSongId || lastSetlistId > library.lastSetlistId) localStorage.setItem(LIBRARY_KEY, JSON.stringify({ ...library, lastSongId, lastSetlistId }));
 }
 
 /** False when the song has no title, the browser refused the write or the song isn't one this phone can show. */

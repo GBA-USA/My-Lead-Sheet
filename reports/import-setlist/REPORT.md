@@ -161,7 +161,7 @@ small.
 3. CLAUDE.md lists no conflict with the Nov 13 plan for this feature; none seen.
 4. (s2) check:mirror case 1, scripts/check-mirror.ts:299, wants each tab's band clock within 8 ms of the leader's.
    On this laptop it fails now and then with the cook's diff in or out: base src failed 3 of 4 runs, head src 4 of 6
-   (9 to 42 ms over the bound). Every pass, on either side, read under 2 ms. Load is a guess, not a measured cause: CPU
+   (readings of 9.20 to 42.09 ms against the 8 ms bound). Every pass, on either side, read under 2 ms. Load is a guess, not a measured cause: CPU
    was only sampled between runs (80% before the first interleave round, 9% after the third, 9-14% around the q2
    pair), and base failed at 16.81 ms in that 9-14% pair. The runner's T5 was this assert (16.53 ms), not a Chrome
    launch failure. The check is not owned and was not edited. Its owner may want to look at the 8 ms bound on Windows
@@ -336,7 +336,7 @@ assert fails intermittently on this laptop with the cook's diff in or out; a low
 (baseq2 failed at 9-14%), so load is a guess, not a shown cause. check:mirror at head exited 0 twice (quiet1,
 headq2). This is a measurement, not a re-time: check-mirror.ts is untouched (`git diff
 origin/mls-int-20261113...HEAD -- scripts/check-mirror.ts` is empty). QUESTIONS 4 asks its owner about the 8 ms bound
-under load.
+on Windows Edge.
 
 ## Runs
 

@@ -1201,6 +1201,36 @@ try {
     assert.equal(await site.evaluate<boolean>("window.__sameScreen === true"), true, "with no reload");
   });
 
+  await check("a tab on another build that rewrites the library gets no write back, so the two tabs settle", async () => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-row").length > 0`, "My Songs");
+    const trade = await site.evaluate<{ echoes: number; kept: boolean }>(`new Promise((done) => {
+      const KEY = "leadSheetsLibraryV2";
+      const set = Storage.prototype.setItem;
+      let echoes = 0;
+      let theirs = "";
+      const otherBuild = () => {
+        theirs = JSON.stringify(JSON.parse(localStorage.getItem(KEY)), null, 1);
+        set.call(localStorage, KEY, theirs);
+        window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+      };
+      Storage.prototype.setItem = function (key, value) {
+        set.call(this, key, value);
+        if (this === localStorage && key === KEY && value !== theirs) {
+          echoes += 1;
+          if (echoes < 20) setTimeout(otherBuild, 0);
+        }
+      };
+      otherBuild();
+      setTimeout(() => {
+        Storage.prototype.setItem = set;
+        done({ echoes, kept: localStorage.getItem(KEY) === theirs });
+      }, 1500);
+    })`);
+    assert.deepEqual(trade, { echoes: 0, kept: true }, "this tab never writes back what the other tab wrote");
+    await until(`document.querySelectorAll(".song-row").length > 0`, "My Songs to still list the songs", 5000);
+  });
+
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {
   await site.close();

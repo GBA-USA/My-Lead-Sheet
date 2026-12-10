@@ -504,9 +504,15 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   window.addEventListener("storage", (event) => {
     if (event.key === OLD_LIBRARY_KEY || event.key === null) {
       if (takeInOldLibrary()) storageChanged();
-    } else if (event.key === LIBRARY_KEY) storageChanged(); // another tab's save or prune shows here too
+    } else if (event.key === LIBRARY_KEY) {
+      otherTabWrote = readRaw(LIBRARY_KEY);
+      storageChanged();
+    }
   });
 }
+
+/** The library another tab wrote last. It shows here but is never rewritten: a tab on another build would rewrite it back, forever. */
+let otherTabWrote: string | null = null;
 
 /** The library as stored, and per account without what other accounts left here. Only the stored copy is written back. */
 export function loadLibrary(): Library {
@@ -515,7 +521,7 @@ export function loadLibrary(): Library {
   const raw = v2 ?? readRaw(OLD_LIBRARY_KEY);
   const library = storedLibrary(parseStored(raw));
   const next = JSON.stringify(library);
-  if (v2 !== null || raw === null) {
+  if ((v2 !== null && v2 !== otherTabWrote) || raw === null) {
     if (next !== v2) writeRaw(LIBRARY_KEY, next);
   }
   const activeTexts = new Set<string>();

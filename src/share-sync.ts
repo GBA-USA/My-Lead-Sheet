@@ -230,7 +230,12 @@ async function send(deps: FollowDeps, owner: string, bandId: string, own: Librar
   const write = async <T>(path: string, body: object): Promise<T | null> => {
     if (deps.account() !== owner) throw new Stop("switched");
     try {
-      const reply = await deps.api<T>(path, body);
+      const call = deps.api<T>(path, body);
+      const wire = { owner, call };
+      const off = () => void onWire.delete(wire);
+      onWire.add(wire);
+      call.then(off, off);
+      const reply = await call;
       sent += 1;
       return reply;
     } catch (error) {
@@ -388,6 +393,8 @@ function foreignNow(): Foreign {
 const phoneDeps: FollowDeps = { api, account: backupAccount, own: () => ({ own: loadLibrary(), foreign: foreignNow() }) };
 let resyncNow: () => Promise<{ ok: boolean; problem?: string } | void> = async () => undefined;
 let tail: Promise<unknown> = Promise.resolve();
+/** Band writes sent and not yet answered, kept apart from the run that sent them, which may already have timed out. */
+const onWire = new Set<{ owner: string; call: Promise<unknown> }>();
 let waiting: Promise<FollowResult> | null = null;
 
 const RUN_LIMIT_MS = 20_000;
@@ -395,6 +402,8 @@ const RUN_LIMIT_MS = 20_000;
 /**
  * One queued run: the backup, then the follow. `api()` has no timeout, so a run past its limit ends as offline and
  * frees the queue; its follow then sees no account and sends nothing more, even if the stalled reply comes later.
+ * The stalled write itself may still land, so the next run's first read waits for every band write still on its way
+ * (`onWire`) and never sends the same share over it. That wait sits inside the limit, so the screen is still freed.
  */
 async function runFor(owner: string, want: Want | undefined, deps: FollowDeps): Promise<FollowResult> {
   if (view.owner !== owner) publish({ ...EMPTY, owner });
@@ -405,6 +414,7 @@ async function runFor(owner: string, want: Want | undefined, deps: FollowDeps): 
     // The backup runs first, so a second phone plans with the library the account has now, never an old one.
     const synced = await resyncNow();
     if (synced && !synced.ok) return failed(synced.problem === "offline" ? "offline" : "refused");
+    await Promise.allSettled([...onWire].filter((wire) => wire.owner === owner).map((wire) => wire.call));
     return follow({ ...deps, account: () => (live ? deps.account() : null) }, owner, want);
   };
   let timer: ReturnType<typeof setTimeout> | undefined;

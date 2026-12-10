@@ -633,37 +633,60 @@ await check("two share taps make one band setlist", async () => {
   assert.equal(b.sent, 0, "the second tap finds the band row and sends nothing");
 });
 
-await check("a write that never answers ends the share as offline, the next share does not wait on it, and the stalled run sends nothing more", async () => {
-  const p = need();
-  const server = new Server([BAND, "Porch Band"]);
-  const own = starter();
-  const want: Want = { setlistId: 1, bandId: BAND, choice: "public" };
-  let release = () => {};
-  const held = new Promise<void>((done) => (release = done));
-  const stalled = depsFor(server, () => own);
-  const send = stalled.api;
-  let stalls = 0;
-  stalled.api = async (path, body) => {
-    if (path.endsWith("/share-song") && stalls++ === 0) await held;
-    return send(path, body);
-  };
-  const within = <T>(run: Promise<T>, what: string) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`${what} still waits after 3 s`)), 3000)));
-    return Promise.race([run, late]).finally(() => clearTimeout(timer));
-  };
-  try {
-    const first = await within(p.requestFollow(OWNER, want, { ...stalled, runLimitMs: 200 } as Deps), "the share with a stalled write");
-    assert.equal(first.outcome, "offline", `the stalled share says it can't reach the server (${js(first)})`);
-    const second = await within(p.requestFollow(OWNER, want, depsFor(server, () => own)), "the next share");
-    assert.equal(second.outcome, "done", js(second));
-    assert.equal(server.storedSetlists().length, 1, "the next share made the band setlist");
-  } finally {
-    release();
-  }
-  await new Promise((done) => setTimeout(done, 50));
-  assert.equal(server.storedSetlists().length, 1, "the stalled run sends nothing once its reply comes back");
-});
+await check(
+  "a write that never answers ends the share as offline, the next share never writes over it (setlist or chordless song), and the band keeps one copy once it lands",
+  async () => {
+    const p = need();
+    const within = <T>(run: Promise<T>, what: string) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, fail) => (timer = setTimeout(() => fail(new Error(`${what} still waits after 3 s`)), 3000)));
+      return Promise.race([run, late]).finally(() => clearTimeout(timer));
+    };
+    // A chordless song has no print for the server to fold a second copy into, so only the phone can keep it to one row.
+    for (const route of ["/share-setlist", "/share-song"]) {
+      const server = new Server([BAND, "Porch Band"]);
+      const own = starter();
+      own.songs[0] = songOf(1, "Ash Road", 0);
+      const want: Want = { setlistId: 1, bandId: BAND, choice: "public" };
+      let release = () => {};
+      const held = new Promise<void>((done) => (release = done));
+      const stalled = depsFor(server, () => own);
+      const send = stalled.api;
+      let stalls = 0;
+      stalled.api = async (path, body) => {
+        if (path.endsWith(route) && stalls++ === 0) await held;
+        return send(path, body);
+      };
+      try {
+        const first = await within(p.requestFollow(OWNER, want, { ...stalled, runLimitMs: 200 } as Deps), `${route}: the share with a stalled write`);
+        assert.equal(first.outcome, "offline", `${route}: the stalled share says it can't reach the server (${js(first)})`);
+        assert.ok(stalls >= 1, `${route}: the held write was sent`);
+        const second = await within(
+          p.requestFollow(OWNER, want, { ...depsFor(server, () => own), runLimitMs: 200 } as Deps),
+          `${route}: the next share while the first write is still on its way`,
+        );
+        assert.equal(second.outcome, "offline", `${route}: the next share waits for the write on its way, not over it (${js(second)})`);
+        assert.equal(second.sent, 0, `${route}: the next share sent nothing while the first write was on its way`);
+        assert.equal(server.storedSetlists().length, 0, `${route}: no band setlist yet`);
+      } finally {
+        release();
+      }
+      await new Promise((done) => setTimeout(done, 50));
+      const third = await within(p.requestFollow(OWNER, want, depsFor(server, () => own)), `${route}: the share once the write landed`);
+      assert.equal(third.outcome, "done", `${route}: ${js(third)}`);
+      assert.equal(server.storedSetlists().length, 1, `${route}: the band holds the setlist once`);
+      assert.deepEqual(
+        server
+          .storedSongs()
+          .map((row) => row.local_id)
+          .sort(),
+        [1, 2, 3],
+        `${route}: the band holds each song once`,
+      );
+      assert.equal(p.planShare({ me: OWNER, bandId: BAND, own, library: server.view(OWNER) }).steps.length, 0, `${route}: and plans nothing more`);
+    }
+  },
+);
 
 await check("500 seeds: second plan is empty", async () => {
   const p = need();

@@ -64,16 +64,23 @@ export function SharedByMeSheet({ userId, onBandChanged, onClose }: { userId: st
 
   useEffect(() => {
     let live = true;
+    // A stop that starts while this load is out makes its reply older than the list: drop it and ask again.
+    const seq = seqRef.current;
+    const stale = () => {
+      if (seqRef.current === seq) return false;
+      setLoadTick((n) => n + 1);
+      return true;
+    };
     api<MineReply>("/api/shares/mine", {}).then(
       (reply) => {
-        if (!live) return;
+        if (!live || stale()) return;
         setRows(toRows(reply));
         setSkipped(reply.skipped ?? 0);
         setReady(true);
         setError("");
       },
       (caught) => {
-        if (!live) return;
+        if (!live || stale()) return;
         setError(errorWords(caught, "load"));
       },
     );

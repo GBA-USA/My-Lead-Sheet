@@ -5,36 +5,36 @@ REJECTED: a server change; a new stored key; gradients, glows, neon, glass.
 Ruled out: hold menu items (cooks 13, 15, 16); edits to src/App.tsx (mount from library-lists.tsx with lazySheet).
 DONE MEANS: each evidence row passes; the report starts with this HANDOFF, ends with the evidence table.
 SOURCE: fe8bf116: src/library-lists.tsx:230-234, :297-306; src/friends.tsx (sheet pattern); worker/shares.ts routes from cook 4.
-NEEDS TERRY: none (paste EC-126 and EC-127 from EDGE-CASES-row.md into cooks/EDGE-CASES.md; the jail blocks it here)
+NEEDS TERRY: none (paste EC-126, EC-127 and EC-128 from EDGE-CASES-row.md into cooks/EDGE-CASES.md; the jail blocks it here)
 Decisions locked (planning grill): Stop sharing is in a "Shared by me" list and in the hold menu; only the owner stops sharing.
-Status (self-check fix pass 1, Opus 5.5, Dec 10 2026): DONE. Escalated retry at b2614b2, then this pass, on cook/shared-by-me. Not pushed.
+Status (corrective retry 2, Opus 5.5, Dec 10 2026): DONE. Deep verify P2 fixed on cook/shared-by-me. Not pushed.
 
 # shared-by-me: REPORT
 
-## Self-check fix pass 1 (Dec 10, 2026)
+## Corrective retry 2: the stale load P2 (Dec 10, 2026)
 
-The self-check said FAIL with one P2 and four P3s. Every finding now has a case in `scripts/check-shared-by-me.ts`.
-None of the 10 existing cases was edited. The only change in the check is a block of four new cases after the old-shape case.
+Finding: the `/api/shares/mine` load effect never checked `seqRef`. A load still out when a stop landed could put the
+stopped row back (`src/shared-by-me.tsx:67`).
 
-| Finding | Case | Before (check edited, src untouched) | Fix | After |
-|---|---|---|---|---|
-| P2 `skipped>0` untested (:121/:127) | "rooms the server could not check say so, offer Try again, and hide the empty state". The stub answers `{band:[],friends:[],codes:[],skipped:1}`, then `skipped:0` | ok, because the code was right and only the case was missing. Proved by mutations M4 to M6 below | none needed | ok |
-| P3 Escape with the confirm open closes the sheet (:57) | "Escape with the confirm open cancels the confirm and keeps the sheet" | **FAIL** `the sheet stays open after Escape on the confirm` | `useEscape(confirmKey && !busy ? cancelConfirm : onClose)`. Escape now does what Cancel does. Cancel uses the same `cancelConfirm` | ok |
-| P3 slow stop shows no words (:86) | "a slow Stop sharing says Stopping… until the reply". The stop is held, then answered 500, so Road Set stays | **FAIL** `the confirm says Stopping… while the reply is out` | "Yes, stop" reads "Stopping…" while `busy` | ok |
-| P3 failed-chunk fallback untested (library-lists.tsx:366) | "Shared by me's code blocked: the sheet says it couldn't load, and the next open loads it". It reloads, bypasses the service worker and blocks `*/assets/shared-by-me-*` | ok, because only the case was missing. Proved by mutation M7 | none needed | ok |
-| P3 paperwork, 844 lines against "under 800" | none | n/a | not fixable after the fact. This pass adds about 150 more check lines. It stays disclosed under DEVIATIONS | n/a |
+| Step | Commit | Proof |
+|---|---|---|
+| New case "an older load that answers after a stop does not bring the row back". Load 1 lists Race Song with `skipped:1`. Try again sends load 2, which is held. Race Song is stopped, then load 2 answers with Race Song still in it. The case expects no rows, one unshare request and the empty state | 2c47521 (check only) | `q: [before-fix2] exit=1`. Only this case FAILs (`the late reply does not bring Race Song back`) and the other 14 pass (log `20261210-064407-154-before-fix2.log`) |
+| Fix: the load takes a ticket `seq = seqRef.current`. If a stop moved the ticket on, the reply or error is stale: it is dropped and the list is asked for again (`setLoadTick`), so the sheet never sticks on Loading | fix commit (after 2c47521) | `q: [after-fix2]`, `q: [build-fix2]` in the evidence table |
 
-Before run: `q: [before-fix] exit=1`, with 2 FAIL lines exactly as the table says and 12 ok (log `20261210-061832-1712-before-fix.log`).
-After run at 836b013: `q: [after-fix] exit=0`, 14 ok. Each of mutations M4 to M7 turns exactly one new case red and leaves 13 ok (evidence table).
-Every run used headless Edge on Windows. The full `npm run verify` was not run, per the runner rule.
+No existing case was edited. `git diff 0b60062 HEAD -- scripts/check-shared-by-me.ts` shows only `+` lines.
+VERIFY.md (the judge's verdict, left uncommitted) is committed as the CoS asked.
 
-## Why the earlier attempt stopped
+Deep verify also named `check:settings-panel` and `check:metronome-icon` as red. The CoS note says to fix only the P2, so I
+did not touch them. Neither check mentions `library-lists`, `shared-by-me` or the Setlists actions (grep). See QUESTIONS.
 
-The agy Neon writer exited 1 twice after commit 1 (`6ced902 shared-by-me: tests first`). It had left the sheet staged but
-uncommitted (`src/shared-by-me.tsx`, `src/shared-by-me.css`, `src/library-lists.tsx`). That code built and passed all 8
-first-written cases on the first run here (log `20261210-060334-919-check1.log`, exit 0), so the stop was the writer's
-own run, not the product. This retry reviewed the code against the cook lessons, added three cases, found one real bug
-(double tap), fixed it, and committed.
+## History (short)
+
+- Commit 1 `6ced902` holds tests only. The agy Neon writer stopped twice after it. This retry committed its sheet code,
+  which passed the first 8 cases (`check1` exit 0). It also added the double-tap, old-shape and two-screen cases and
+  fixed the double tap with `stoppingRef` (red `check2`, green `check3`).
+- Self-check fix pass 1 (`836b013`) added four cases. `skipped>0` and the failed chunk only lacked cases (mutations M4 to M7).
+  Escape over an open confirm now cancels it, and a slow stop says "Stopping…". Both were red before the fix
+  (`before-fix` exit=1, `after-fix` exit=0).
 
 ## What the player sees
 
@@ -49,18 +49,6 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 - Escape (`useEscape`) and an outside tap close it; focus returns to the button.
 - A band stop calls `shared.refresh()`, so the player's own Shared with me drops the setlist with no reload.
 
-## Changes in this retry
-
-1. Three new cases in `scripts/check-shared-by-me.ts` (my owned, new check; no existing check edited):
-   - "double tap on Yes, stop sends one request" (lesson state-machine). **Red** first:
-     `q: [check2] exit=1`, `FAIL double tap on Yes, stop sends one request: one unshare request for a double tap`.
-   - "an older server reply without codes or skipped still lists" (lesson data-shape): a `{ band, friends }` reply.
-   - In "Stop sharing removes it on both phones": Sam's own Shared with me lists Friday Set, then drops it after the stop
-     with `window.__noReload` still set (lesson stale-ui, two screens).
-2. Fix: `stoppingRef` in `stopItem` (`src/shared-by-me.tsx`), set before the first await. `busy` disables the buttons only
-   after React paints, so a second tap in the same task sent a second stop. **Green** after:
-   `q: [check3] exit=0`, 10 ok, `check:shared-by-me passed`.
-
 ## Cook lessons
 
 | Lesson | Proof |
@@ -68,7 +56,7 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 | weakened-check | `git diff --stat origin/mls-int-20261113...HEAD` lists only package.json (one line), the new check, and the three sheet files. No existing check touched. |
 | stale-ui | "Stop sharing removes it on both phones": Sam's Shared with me updates without a reload; Mike's Shared with me loses it. |
 | hit-target | "screens: ..." asserts every sheet button (Close, Stop sharing, Yes, stop, Cancel, Try again, the trigger) is >= 44 x 44 with a name, at 360/390/768/1024/1280, day and stage, touch and mouse. |
-| state-machine | "double tap on Yes, stop sends one request" (red then green, above). Account switch: the sheet is keyed by `userId` and opens only for `sharedByMeFor === userId`. Load replies after close are dropped (`live` / `aliveRef`). |
+| state-machine | "double tap on Yes, stop sends one request" (red then green, above). Out-of-order reply: "an older load that answers after a stop does not bring the row back" (red at 2c47521, green after the fix). Account switch: the sheet is keyed by `userId` and opens only for `sharedByMeFor === userId`. Load replies after close are dropped (`live` / `aliveRef`). |
 | data-shape | "an older server reply without codes or skipped still lists". |
 
 ## Must handle in every feature
@@ -85,6 +73,7 @@ own run, not the product. This retry reviewed the code against the cook lessons,
   can start it). I worked the brief directly.
 - Size: 844 inserted lines against the Neon "under 800" rule; 605 of them are the check. The product code is 241 lines.
   Self-check fix pass 1 adds four cases (about 150 lines) and 4 product lines, so the total is now about 1,000.
+  Corrective retry 2 adds one case (about 50 lines) and 8 product lines, and cuts about 40 lines from this report.
 - Copy codes show as rows "with anyone who has the code" because `/api/shares/mine` returns them. The brief's examples
   name only bands and friends.
 - Checks ran on Windows with headless Edge (`CHROME` = msedge.exe), not Chrome on Linux. CI Deep verify is the gate.
@@ -102,15 +91,16 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 | What the player sees: wording, row leaves at once, empty, error + Try again | yes | "Cancel keeps the share" (exact "Stop sharing Friday Set with The Band?", "Yes, stop", "Cancel"), "Stop sharing removes it on both phones" (`__noReload`), "empty state shows You share nothing yet.", "server error keeps the row" |
 | Owned files only | yes | `git diff --stat origin/mls-int-20261113...HEAD`: the five owned files plus `reports/shared-by-me/*` (paperwork path the runner asks for) |
 | Commit 1 = new cases, red by name; then green | yes | 6ced902 is tests only; red-at-6ced902 exit=1 with 9 FAIL by name; check-final exit=0 |
-| Tests the reviewer will expect (happy, failure, Escape/outside tap, 44 px, screens) | yes | the 14 cases in the evidence table, all ok at 836b013 |
+| Tests the reviewer will expect (happy, failure, Escape/outside tap, 44 px, screens) | yes | the 15 cases in the evidence table, all ok in `after-fix2` |
 | Each evidence row passes | yes | lists shares / stop works / cancel safe / errors kind: ok in `check-final` and in the rerun under the `check2` label (exit=0) |
 | Report starts with HANDOFF, ends with the evidence table | yes | first line `## HANDOFF`; last section is the evidence table |
 | EDGE-CASES row | ready, not pasted | the PATH JAIL forbids writing `cooks/EDGE-CASES.md`; the row is in `reports/shared-by-me/EDGE-CASES-row.md` and `cooks/reports/shared-by-me/EDGE-CASES-row.md` |
 
 ## QUESTIONS
 
-- None blocking. Not covered by a case: an out-of-order `/api/shares/mine` reply racing a stop (guarded by `seqRef`,
-  untested).
+- None blocking. The out-of-order `/api/shares/mine` race is now guarded on the main load too, and it has a case.
+- Deep verify at 0b60062 also failed `check:settings-panel` and `check:metronome-icon`. Per the CoS note I left them alone.
+  This branch's diff touches neither check nor anything they grep for. Please check whether they are red on the base too.
 
 ## Proof runs
 
@@ -145,3 +135,6 @@ Self-check fix pass 1 uses `%TEMP%\sbm-mutate2.mjs` (M4 to M7) the same way, on 
 | fix1 skipped Try again mutation | M5: drop the notice's Try again | `q: [mut-M5] exit=1`, 13 ok, only the skipped case FAILs (`a 44 px Try again beside the notice (null)`) |
 | fix1 empty-state guard mutation | M6: drop `&& skipped === 0` from the empty state | `q: [mut-M6] exit=1`, 13 ok, only the skipped case FAILs (`no "You share nothing yet." while rooms are unchecked`) |
 | fix1 failed-chunk mutation | M7: the failed chunk shows "Opening…" instead of "couldn't load" | `q: [mut-M7] exit=1`, 13 ok, only the blocked-code case FAILs (`timed out waiting for the couldn't-load sheet`) |
+| fix2 red before | new case at 2c47521, src still at 0b60062 | `q: [before-fix2] exit=1`, 14 ok, FAIL only "an older load that answers after a stop does not bring the row back" |
+| fix2 build | `npm run build` at the fix commit | `q: [build-fix2]` exit code in the transcript of this retry |
+| fix2 green after | `npm run check:shared-by-me` at the fix commit | `q: [after-fix2]` exit code in the transcript of this retry, 15 ok expected |

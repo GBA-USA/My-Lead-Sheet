@@ -77,6 +77,12 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 - None blocking. Not covered by a case: an out-of-order `/api/shares/mine` reply racing a stop (guarded by `seqRef`,
   untested).
 
+## Proof runs
+
+Mutation runs use `%TEMP%\sbm-mutate.mjs` on a `git archive HEAD` scratch tree with a junctioned `node_modules`; logs
+are in the run's `tool-logs` folder. The first M3 run (`mut-M3`) also failed the old-shape case, because a failed case
+left the sheet open; 56f4583 moves each case's close into `finally`, and `mut-M3b` shows the cases are now independent.
+
 ## Evidence table (proofs: check:shared-by-me)
 
 | Objective | Proof case | Result |
@@ -94,8 +100,4 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 | stale-ui mutation | M1: drop `onBandChanged={shared.refresh}` | `q: [mut-M1] exit=1`, only "Stop sharing removes it on both phones" FAILs (Friday Set stays in Sam's own Shared with me) |
 | data-shape mutation | M2: `(reply.codes ?? [])` -> `reply.codes` | `q: [mut-M2] exit=1`, only "an older server reply without codes or skipped still lists" FAILs |
 | state-machine mutation | M3: drop `if (stoppingRef.current) return;` | `q: [mut-M3b] exit=1`, only "double tap on Yes, stop sends one request" FAILs |
-| final head | `npm run build`, `npm run check:shared-by-me` at the final head | see the last tool run in the transcript (exit 0 / exit 0) |
-
-Mutation runs use `%TEMP%\sbm-mutate.mjs` on a `git archive HEAD` scratch tree with a junctioned `node_modules`; logs
-are in the run's `tool-logs` folder. The first M3 run (`mut-M3`) also failed the old-shape case, because a failed case
-left the sheet open; 56f4583 moves each case's close into `finally`, and `mut-M3b` shows the cases are now independent.
+| final head | `npm run build`, `npm run check:shared-by-me` at 5ae5963 (same code as this head) | `q: [build-final] exit=0`, `q: [check-final] exit=0`, 10 ok |

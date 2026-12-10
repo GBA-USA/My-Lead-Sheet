@@ -379,7 +379,60 @@ Edge on this laptop (`CHROME` = msedge.exe, `NODE_OPTIONS` the mute import only)
 The judge's mutation ran green at 74652ad (`q: [judge-mut-take-link] exit=0`, 26 ok), so the new case is the one that turns it red.
 Not run: the full `npm run verify` (runner rule; CI Deep verify on Linux is the gate) and check:send-song (no file it covers changed).
 
-## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 at 654ca5b/a2d7281; fix round 2: 3 at 45cf140; fix round 3: 1 at 752261a plus a mutation run)
+## Fix round 4 (laptop check FAIL at 570505f: one P1 state-machine, two GUARD lines)
+
+Goal: two open tabs on different builds settle after one write each. They no longer trade full-library writes forever.
+
+**Root cause.** Fix round 2 made the `storage` listener call `storageChanged()` on every `leadSheetsLibraryV2` write from another tab. Every
+`useStored(loadLibrary)` screen re-reads, and `loadLibrary` wrote back its own build's normalization (seed merge, seed prints, ChordPro
+normalize) whenever it differed from the stored text. Two builds that normalize differently each saw the other's write as "not normalized" and
+rewrote it. Fix round 2's claim that "a re-read writes back only a normalized change, so tabs cannot echo forever" holds only for one build. It was
+wrong for two.
+
+**Fix (fc8ba66, src/storage.ts).** The listener is the one owner of `otherTabWrote`, the library text another tab wrote last. `loadLibrary` shows
+that text through this build's normalization but never writes it back. The write condition is now
+`(v2 !== null && v2 !== otherTabWrote) || raw === null`. An empty phone still gets the seed (`raw === null`). This tab's own saves write new text,
+so the next load acts as before. For the stored text this is the base behavior, since at c5ecf84 a library write from another tab caused no rewrite
+here either. The difference is that the screen now shows the other tab's write.
+
+**Case first (scripts/check-saved-links.ts).** "a tab on another build that rewrites the library gets no write back, so the two tabs settle".
+On My Songs, a simulated tab on another build writes the library in a form this build would rewrite (the same JSON, indented) and fires a
+`storage` event. Each time this tab writes `leadSheetsLibraryV2` with anything else, the other tab answers with its form again, up to 20 times. After
+1.5 s the case requires `{ echoes: 0, kept: true }`, meaning no write back and the other tab's text still stored, and My Songs still lists songs.
+
+| Exact failing item | Answer |
+|---|---|
+| GUARD tests: the cross-tab listener has one happy-path case and no failure case; the echo is untested | FIXED in fc8ba66. The case above is the failure case. Red at 570505f (`echoes: 20, kept: false`), green ×3 at fc8ba66. The happy-path case "a library write in another tab shows here with no reload" stays ok in all three runs. |
+| GUARD runtime: two tabs on different builds rewrite leadSheetsLibraryV2 to each other with no end | FIXED in fc8ba66. The verifier's probe `probe-two-tabs.mjs <repo> diff` gives `LOOP: writes=201 rounds=100` at 570505f and `settled: writes=2 rounds=1` at fc8ba66, the same count as base c5ecf84. `same` gives `settled: writes=1`. |
+| P1 state-machine, src/storage.ts:507 | FIXED in fc8ba66 (the listener and `loadLibrary`). Proven by check:saved-links (the case above) and the probe. |
+
+**Make it impossible.** Structure, level 1: one owner. Only the `storage` listener sets `otherTabWrote`, and the one write-back in `loadLibrary`
+reads it, so a re-read caused by another tab has no path that writes. The check case encodes the rule and fails at the failed head
+(FIX-PROOF.txt, CLASS=state-machine). Not done: a lint or type for "a read never writes". `loadLibrary` must still write the seed on an empty phone,
+and that would take a wider refactor outside this round.
+
+**Not changed.** No existing case or assert was edited. The P3 nits from this verify (requestPrune has no timeout, the width loop stops at 1280,
+the generic text on a back-button return, a band copy of a saved link, VERIFY.md tracked) are unchanged, with the same stance as fix round 3.
+Prettier: the new case is clean. `npx prettier --check` flags only check-saved-links.ts:1007, from fix round 3. src/storage.ts is already flagged at
+570505f, so it was not reformatted here.
+
+### Fix round 4 proofs (all through `q`, logs in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-share-revoke-phone-fix_20261210-040110\tool-logs`)
+
+| Run | Tree | q line | Result |
+|---|---|---|---|
+| check:saved-links (red) | 570505f + new case only | `q: [red-echo-570505f] exit=1` (20261210-040231-873-...) | 1 failed: the new case, `+ echoes: 20, kept: false`; every other case ok |
+| probe-two-tabs diff (red) | 570505f | `q: [probe-diff-570505f] exit=1` (20261210-040340-1321-...) | `LOOP: writes=201 rounds=100` |
+| probe-two-tabs diff | fix | `q: [probe-diff-fix] exit=0` (20261210-040405-964-...) | `settled: writes=2 rounds=1` |
+| probe-two-tabs same | fix | `q: [probe-same-fix] exit=0` (20261210-040406-985-...) | `settled: writes=1 rounds=1` |
+| npm run build | fix | `q: [build-fix] exit=0` (20261210-040407-1006-...) | built |
+| check:saved-links green 1/2/3 | fix (= fc8ba66) | `q: [green-echo-1] exit=0`, `q: [green-echo-2] exit=0`, `q: [green-echo-3] exit=0` (20261210-040429-1958, -041446-1998, -041538-2030) | 28 ok, 0 FAIL each; the new case ok |
+
+Run 1's `q` summary was piped into `head`, which closed early, so `q` printed `echo: write error` after its exit line and the shell loop stalled
+before run 2. I stopped that loop (my own task) and ran runs 2 and 3 separately. Run 1's log is complete (28 ok, 0 FAIL).
+Not run, per the runner rule: the full `npm run verify`. No other check covers a changed line. The probe is the verifier's file in
+`wt-verify-pr209`, which I ran read-only against this worktree.
+
+## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 at 654ca5b/a2d7281; fix round 2: 3 at 45cf140; fix round 3: 1 at 752261a plus a mutation run; fix round 4: 3 at fc8ba66)
 
 | Objective | One proof | Result |
 |---|---|---|
@@ -397,3 +450,4 @@ Not run: the full `npm run verify` (runner rule; CI Deep verify on Linux is the 
 | fix2: CI guards | check:metronome-start G1, check:theme-river-chip C4 | G1 ok in all 4 laptop runs; C4 "5" ok, check:theme-river-chip exit=0 at 4d44842 and 45cf140 (red on CI at 826e854) |
 | link, not copy / revoke removes / safe prune / read-only setlist (fix2 head) | the four brief proofs above | ok ×3 at 45cf140 (final-saved-links-a/-b/-c) |
 | fix3: Take keeps a saved link | "taking an update to a saved link keeps it a link, so a stop still removes it" | ok at 752261a (green-saved-links-752261a, 27 ok); red under the judge's mutation (mut-take-link-752261a exit=1) |
+| fix4: tabs on two builds settle | "a tab on another build that rewrites the library gets no write back, so the two tabs settle" + probe-two-tabs diff | ok ×3 at fc8ba66 (green-echo-1/-2/-3, 28 ok); red at 570505f (`echoes: 20`); probe `settled: writes=2` (LOOP at 570505f) |

@@ -982,6 +982,47 @@ try {
     );
   });
 
+  await check("taking an update to a saved link keeps it a link, so a stop still removes it", async () => {
+    const first = await sendSong("Mill Road", "Down the mill road", sam!.userId);
+    await openDm();
+    await until(`!!(${cardButton("Mill Road", "Save link")})`, "Mill Road's card with Save link", 15000);
+    const saved = await box(cardButton("Mill Road", "Save link"));
+    await mouseClick(saved!.x, saved!.y);
+    await until(`${cardSel("Mill Road")}?.lastElementChild?.textContent === "Saved"`, "Mill Road's card to read Saved");
+    const millId = (await songNamed("Mill Road"))!.id;
+    const update = await sendSong("Mill Road", "Down the mill road, second verse", sam!.userId, first);
+    await openDm();
+    const card = `[...document.querySelectorAll(".room .song-card")].find((c) => c.textContent.includes("Mill Road") && c.textContent.includes("sent an update"))`;
+    const take = `[...(${card}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Take Terry Bass's")`;
+    await until(`!!(${take})`, "the Mill Road update with Take Terry Bass's", 15000);
+    const seen = await box(take);
+    hitBox(seen, "Take Terry Bass's");
+    await mouseClick(seen!.x, seen!.y);
+    await until(
+      `JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.some((s) => s.id === ${millId} && s.copy?.id === ${js(update)})`,
+      "Mill Road to take the update in place",
+      15000,
+    );
+    const mill = (await stored()).songs.find((song) => song.id === millId);
+    assert.deepEqual(
+      mill?.copy,
+      { id: update, canSendOn: true, from: { name: "Terry Bass" }, link: true },
+      "the taken update stays a saved link",
+    );
+    ok(await terry.call("/api/chat/unsend-song", { userId: sam!.userId, shareId: update }), "Terry stops sharing the Mill Road update");
+    await site.evaluate(`location.hash = "#/songs"`);
+    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-row").length > 0`, "My Songs");
+    await until(
+      `!JSON.parse(localStorage.getItem("leadSheetsLibraryV2")).songs.some((s) => s.id === ${millId})`,
+      "the stop to remove the taken Mill Road at the next My Songs open",
+      15000,
+    );
+    assert.ok(
+      !(await site.evaluate<boolean>(`[...document.querySelectorAll(".song-row")].some((r) => r.textContent.includes("Mill Road"))`)),
+      "Mill Road is gone from My Songs",
+    );
+  });
+
   await check("no signal and a failed live call keep the link", async () => {
     await openSetlists();
     await openBuilder("Gig");

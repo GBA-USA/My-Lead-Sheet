@@ -361,7 +361,7 @@ try {
         await app.click("Save link", `document.querySelector(".room .setlist-card")`);
         await app.shot(shots && `${shots}/setlist-card.png`);
       }
-      await app.until(`document.querySelector(".room .setlist-card")?.lastElementChild?.textContent === "Saved"`, "the card saying it is in Sam's Setlists");
+      await app.until(`document.querySelector(".room .setlist-card")?.lastElementChild?.textContent === "Saved"`, "the card to read Saved");
       await closeSheets();
     }
     await site.evaluate(`location.hash = "#/setlists"`);

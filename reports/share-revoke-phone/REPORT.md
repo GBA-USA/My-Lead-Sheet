@@ -335,6 +335,41 @@ port, so a `storage` event cannot reach it anyway. The laptop ran these under lo
 **Rule flips this round:** none. No existing check file was edited; check-saved-links.ts (mine) gained three cases and two type lines, and no
 case written before was changed.
 
+## Fix round 3 (self-check fix pass 1 of 1 after fix round 2: judge FAIL, one P2 data-shape, P3 nits at 74652ad)
+
+Goal: a song kept as a saved link stays a saved link when the player takes the sender's update, so the sender's stop still removes it, and a
+check proves it.
+
+**P2, src/send-song.tsx:80 (data-shape).** The product was already right. `keepReceived` makes the taken update a link when the replaced song
+is one (`replaced ? isSavedLink(replaced) : true`). No case reached that branch: "taking an update keeps an older copy editable" covers only an
+older plain copy, so the judge's mutation `isSavedLink(replaced) && false` passed all 26 cases. The fix is test-only. New case in
+check-saved-links.ts, right after the older-copy case: **"taking an update to a saved link keeps it a link, so a stop still removes it"**.
+Sam saves Mill Road with Save link, Terry sends an update (`updateOf` the first share), Sam taps "Take Terry Bass's" (44 px box and accessible
+name asserted). The case requires the stored mark `{ id: update, canSendOn: true, from: { name: "Terry Bass" }, link: true }`. Then Terry stops
+the update, and the case requires Mill Road gone from storage and from the My Songs rows at the next My Songs open. The last step tests what
+the mark is for (the stop removes it), not only the stored shape. It does not fail at 74652ad, because the head behaves. Fail-before is by the
+judge's mutation on this tree (proof table below).
+
+**P3 nits.**
+- check-setlist-code.ts:364 until() label: now "the card to read Saved", matching the assert it waits for. Label only; the condition is unchanged.
+- requestPrune has no timeout (src/saved-links.ts:105-121): not changed. A fetch with no reply ends when the browser gives up on it, and then
+  `running` clears and the next open prunes. Adding an app timeout would race the held-reply case ("a slow live reply after leaving My Songs
+  removes nothing") and add a knob that no other fetch in `api()` has. Inferred, not run. The same QUESTIONS stance as fix round 2: CI is the gate.
+- Width loop stops at 1280 px: the brief names 360 to 1280. Unchanged.
+- check-band-library.ts:272/:283 label flip: the judge rules it a kept negative assert, not a loosening. Unchanged.
+- Back to an already-removed song shows the generic text: the known limit from fix round 1 (EC-121). Unchanged.
+- VERIFY.md tracked and dirty: pre-existing. Left uncommitted, as in every earlier round.
+
+**Rule flips this round:** one label string in check-setlist-code.ts (above). No assert, timing or case changed in any existing check.
+check-saved-links.ts (mine) gained one case. No product file changed.
+
+**Paperwork:** FIX-PROOF.txt now names this pass (CLASS=data-shape). EDGE-CASES-row.md has EC-123 (EC-121 and EC-122 are the earlier rounds;
+the pending row files hold no id past EC-122).
+
+### Fix round 3 proofs (all through `q`, logs in `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-share-revoke-phone-self-fix1_20261210-031757\tool-logs`)
+
+Filled in by the proof commit after this one.
+
 ## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 at 654ca5b/a2d7281; fix round 2: 3 at 45cf140)
 
 | Objective | One proof | Result |

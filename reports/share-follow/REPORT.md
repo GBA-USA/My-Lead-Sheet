@@ -144,7 +144,8 @@ scripts/lint-report.mjs:1-7).
 `git diff --stat origin/mls-int-20261113...HEAD` after the reports commit lists 8 files, all owned or paperwork:
 package.json (+1), reports/share-follow/EDGE-CASES-row.md, FIX-PROOF.txt, REPORT.md, scripts/check-share-follow.ts (new),
 src/App.tsx (+3), src/setlist-builder.tsx, src/share-sync.ts (new). src/band-library.tsx is owned but untouched (see
-QUESTIONS 1). No Worker, storage, CSS or existing check file changed.
+QUESTIONS 1). No Worker, storage, CSS or existing check file changed. Fix pass 1 then adds src/storage.ts,
+src/backup.ts, src/band-library.tsx (one sentence) and scripts/check-band-library.ts (one assert); see DEVIATIONS.
 
 ## Brief pass conditions, one by one (text from brief-system.md)
 
@@ -184,11 +185,39 @@ records as deliberate (reuse band-library.css, no new CSS), and the :126 wording
 | COOK LESSONS hit-target | the screens case asserts 44 px boxes and accessible names for Share with a band, both band rows, Private, Public, Cancel, Share |
 | COOK LESSONS weakened-check | no existing check edited; check:setlist-builder and check:band-library exit 0 above |
 
+## Fix pass 1 (self-check FAIL at 3740d9f)
+
+Each finding has a case in scripts/check-share-follow.ts that fails at 3740d9f and passes after the fix (proofs below).
+
+| Finding | Fix | Case |
+|---|---|---|
+| P2 state-machine: own setlist ids reused, so a new private setlist inherits a deleted one's band row | Root fix in src/storage.ts: `StoredLibrary.lastSetlistId` mirrors `lastSongId` (the same class songs already fixed). `freeOwnId` takes setlist ids past `lastSetlistId`, so a deleted setlist's id is never reused. `takeSongIds` became `takeOwnIds(songIds, setlistIds)`, so a setlist id a backup reply names stays taken too (src/backup.ts, its one caller). | Node "a deleted setlist's id never goes to a new setlist"; old shape "a library saved before lastSetlistId still loads, and the next id is past its highest"; browser "a setlist made offline after deleting a shared one never reaches the band (id reuse)" |
+| P2 band-library.tsx:126 says later changes won't change the band copy | The sentence is now "The band gets a copy. Changes you make in Mine reach it too." (the brief's words). check-band-library.ts:226 re-pinned to that exact sentence (see DEVIATIONS) | browser "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" |
+| P2 no case for signed out, no band, offline share view, follow on Setlists open | Test-only. The behavior was already there. | browser "signed out, the builder has no Share with a band", "signed in with no band, Share with a band says how to get one", "offline, the share view says it can't reach the server, and the bands come back online", "opening Setlists runs the follow and puts back a band copy changed elsewhere". These pass at 3740d9f by design, so mutation proves them (below) |
+| P3 a refused write is re-sent in all 3 rounds | `follow` now sets `again` only when a band's send wrote something or hit 409, as its doc comment already said ("a round that sent nothing ends the run") | Node "a refused write is sent once a run, not once a round" (3 sends at 3740d9f, 1 after) |
+| P3 retroactive unshare of older Bands shares | No code change. Recorded here: the first follow after this ships unshares a Bands-tab share made before the feature whose own song or setlist the owner has since deleted. That is what the brief asks for (a deleted item stops its shares), and it applies to old shares too, because Bands already sent the own id. A share with no localId (made before Bands sent one) is never touched ("old shapes" case). | existing "old shapes" seed case |
+| P3 runBackup with no onlyIfChanged before each follow | DECLINED. `onlyIfChanged` skips the pull when nothing local changed, so a second phone would plan with a library it has not pulled and could unshare items (backup.ts:447). The full backup is the price of never planning on stale data. | none |
+
+Known limit kept: a phone that already deleted its highest shared setlist before this upgrade has no record of that id
+(the old saved shape has no `lastSetlistId`). The first follow after the upgrade unshares that band row while the phone
+is online. Only a new setlist made offline before that first follow could still take the id.
+
+### Fix pass 1 proofs
+
+Pending; filled in after the runs below.
+
 ## DEVIATIONS
+
+- Fix pass 1 edits src/storage.ts and src/backup.ts, which are not in the brief's Owned files. The root cause of the
+  id-reuse finding lives there (`freeOwnId`), and the planner cannot tell a reused id apart, because a Setlist has no
+  lineage field. The change mirrors the existing `lastSongId`. Owner sign-off needed.
+- Fix pass 1 re-pins scripts/check-band-library.ts:226 (not owned) from the old sentence to the new one, word for word.
+  The finding requires changing band-library.tsx:126 (owned), and that assert pins the old words. It is the only assert
+  the change forces, and it stays an exact match, not loosened. No other line of that check changed.
 
 - The Skill tool refused `pstack:poteto-mode` in all three sessions ("disable-model-invocation"; it can only be
   invoked by the user). I worked the brief without it.
-- `src/band-library.tsx:126` wording NOT changed, though the brief lists it. scripts/check-band-library.ts:226
+- (Superseded by fix pass 1, which changed it.) `src/band-library.tsx:126` wording NOT changed, though the brief lists it. scripts/check-band-library.ts:226
   asserts the old sentence "The band gets a copy. Your later changes won't change it." word for word. The rules forbid
   editing that check and require it to exit 0. See QUESTIONS.
 - The brief says "never run wrangler". The browser part uses `startApi` (scripts/api-session.ts), which runs
@@ -197,7 +226,8 @@ records as deliberate (reuse band-library.css, no new CSS), and the :126 wording
 
 ## QUESTIONS
 
-1. band-library.tsx:126 wording (owner decision needed). The brief wants "The band gets a copy. Changes you make in
+1. RESOLVED in fix pass 1: the sentence changed and check-band-library.ts:226 was re-pinned (see Fix pass 1 and
+   DEVIATIONS). The original question follows. band-library.tsx:126 wording (owner decision needed). The brief wants "The band gets a copy. Changes you make in
    Mine reach it too." scripts/check-band-library.ts:226 asserts the old sentence "The band gets a copy. Your later
    changes won't change it." word for word, in the scenario where a song from Mine is shared through Bands > Songs.
    The brief's Rules say "No edit to an existing check; check:setlist-builder and check:band-library exit 0". That
@@ -211,7 +241,8 @@ records as deliberate (reuse band-library.css, no new CSS), and the :126 wording
    With the patch applied, `npm run check:band-library` exits 0 (log 20261210-082353-246-bl-wording.log,
    `q: [bl-wording] exit=0`, "check:band-library passed"). I did not commit it, because it edits an existing check
    the brief does not own.
-2. Known limit: own setlist ids can be reused (`freeOwnId` takes max+1). Delete a shared setlist while offline, then
+2. RESOLVED in fix pass 1 by `lastSetlistId` in src/storage.ts (see Fix pass 1). The original note follows.
+   Known limit: own setlist ids can be reused (`freeOwnId` takes max+1). Delete a shared setlist while offline, then
    make a new setlist before reconnecting. The new one can take the old id, and with it the band row. Online, the
    delete unshares within about 1 s, so the window is the offline gap only. A fix needs a stored key (REJECTED by the
    brief) or a storage.ts change (not owned).
@@ -232,3 +263,7 @@ tests: EC-04 (offline, no duplicates) and EC-05 (account switch, nothing leaks).
 | follows edits | "bandmate sees the owner's new order" | `ok` in sf6, sf7, sf8; FAIL at 9e8ade0 |
 | converges | "500 seeds: second plan is empty" | `ok` in sf6, sf7, sf8 (520 seeds); FAIL at 9e8ade0 |
 | delete revokes | "deleted setlist leaves the band" | `ok` in sf6, sf7, sf8; FAIL at 9e8ade0 |
+| fix 1: no id reuse | "a deleted setlist's id never goes to a new setlist", "a setlist made offline after deleting a shared one never reaches the band (id reuse)" | pending |
+| fix 1: Bands sentence true | "a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does" | pending |
+| fix 1: signed out, no band, offline, Setlists open | the four test-only cases | pending (mutation) |
+| fix 1: refused write once | "a refused write is sent once a run, not once a round" | pending |

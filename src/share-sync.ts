@@ -325,11 +325,13 @@ export async function follow(deps: FollowDeps, owner: string, want?: Want): Prom
         const plan = planShare({ me: owner, bandId: band.bandId, own, foreign, library, want });
         noteShares(next, band, owner, own, library, plan);
         if (plan.steps.length === 0) continue;
-        again = true;
         try {
-          sent += await send(deps, owner, band.bandId, own, plan, (reason) => (refusal = reason));
+          const wrote = await send(deps, owner, band.bandId, own, plan, (reason) => (refusal = reason));
+          sent += wrote;
+          if (wrote > 0) again = true;
         } catch (error) {
           if (error instanceof Stop || statusOf(error) !== 409) throw error;
+          again = true;
         }
       }
     } catch (error) {

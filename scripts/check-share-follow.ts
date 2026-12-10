@@ -770,6 +770,72 @@ await check("500 seeds: second plan is empty", async () => {
   assert.ok(seen.faults > 50 && seen.deletes > 100 && seen.order > 200 && seen.blocked > 5, `the seeds cover each path (${js(seen)})`);
 });
 
+await check("a refused write is sent once a run, not once a round", async () => {
+  const p = need();
+  const server = new Server([BAND, "Porch Band"]);
+  const own = starter();
+  await p.follow(
+    depsFor(server, () => own),
+    OWNER,
+    { setlistId: 1, bandId: BAND, choice: "public" },
+  );
+  own.setlists[0] = { ...own.setlists[0], name: "Friday Late" };
+  const deps = depsFor(server, () => own);
+  const real = deps.api;
+  let edits = 0;
+  deps.api = async (path, body) => {
+    if (path.endsWith("/edit-setlist")) {
+      edits += 1;
+      throw new (need().ApiError)("too-many-setlists", 403);
+    }
+    return real(path, body);
+  };
+  const result = await p.follow(deps, OWNER);
+  assert.equal(result.outcome, "refused", js(result));
+  assert.equal(result.refusal, "too-many-setlists");
+  assert.equal(edits, 1, `the refused edit went once (${edits} times)`);
+});
+
+type Storage = {
+  addOwnSetlist(setlist: { name: string; songIds: number[] }): number | null;
+  removeOwnSetlist(id: number): boolean;
+  takeOwnIds(songIds: number[], setlistIds: number[]): void;
+  loadLibrary(): { setlists: { id: number; name: string }[] };
+};
+const storage = await bundle<Storage>(`export * from "./src/storage.ts";`, "browser");
+
+await check("a deleted setlist's id never goes to a new setlist", () => {
+  localStorage.clear();
+  const a = storage.addOwnSetlist({ name: "Friday Set", songIds: [1] })!;
+  const b = storage.addOwnSetlist({ name: "Encore", songIds: [1] })!;
+  assert.ok(a > 0 && b > a, `two ids (${a}, ${b})`);
+  assert.ok(storage.removeOwnSetlist(b), "Encore is deleted");
+  const c = storage.addOwnSetlist({ name: "Wedding (private)", songIds: [1] })!;
+  assert.ok(c > b, `the new setlist gets a fresh id, not Encore's (${b} then ${c})`);
+  storage.takeOwnIds([], [c + 5]);
+  const d = storage.addOwnSetlist({ name: "Sunday", songIds: [1] })!;
+  assert.ok(d > c + 5, `a setlist id a backup reply names stays taken (${c + 5} then ${d})`);
+  localStorage.clear();
+});
+
+await check("a library saved before lastSetlistId still loads, and the next id is past its highest", () => {
+  localStorage.clear();
+  const old = {
+    songs: [],
+    setlists: [{ id: 7, name: "Old Set", songIds: [1] }],
+    seedPrints: { songs: {}, setlists: {} },
+    lastSongId: 12,
+  };
+  localStorage.setItem("leadSheetsLibraryV2", js(old));
+  assert.ok(
+    storage.loadLibrary().setlists.some((setlist) => setlist.id === 7 && setlist.name === "Old Set"),
+    "the old setlist loads",
+  );
+  const next = storage.addOwnSetlist({ name: "New Set", songIds: [1] })!;
+  assert.equal(next, 8, "the next setlist id follows the highest stored one");
+  localStorage.clear();
+});
+
 // ---------------------------------------------------------------- Part 2: the app in the browser
 
 let apiBase = "";
@@ -861,7 +927,33 @@ try {
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
   await app.library();
+
+  await check("signed out, the builder has no Share with a band", async () => {
+    await openSetlists();
+    await openBuilder("Worship Set");
+    assert.ok(await site.evaluate<boolean>(`!!${button("+ Add songs")}`), "the builder is open and editable");
+    assert.equal(await site.evaluate<boolean>(`!!${button("Share with a band")}`), false, "no Share with a band while signed out");
+    await closeBuilder();
+    await site.evaluate(`location.hash = "#/songs"`);
+    await app.library();
+  });
+
   await app.signUp("Sam Rivera");
+
+  await check("signed in with no band, Share with a band says how to get one", async () => {
+    await openSetlists();
+    await openBuilder("Worship Set");
+    await tap("Share with a band");
+    await until(`/not in a band yet/.test(document.querySelector(".setlist-builder [role=status]")?.textContent ?? "")`, "the no-band line");
+    assert.match(
+      await site.evaluate<string>(`document.querySelector(".setlist-builder [role=status]").textContent`),
+      /You're not in a band yet\. Start or join one in Bands\./,
+    );
+    assert.equal(await site.evaluate<boolean>(`!!${button("Share")}`), false, "no Share button");
+    await tap("Cancel");
+    await closeBuilder();
+  });
+
   const porch = await makeBand("Porch Band");
   const side = await makeBand("Side Band");
   const sideSong = ok(
@@ -935,6 +1027,42 @@ try {
       .filter((row) => row.sharedBy !== terry.userId)
       .map((row) => titlesOf({ songs: [row], setlists: [] }, { songIds: [row.songId] } as WireSetlist)[0]);
     assert.equal(new Set(titles).size, titles.length, `no duplicate band song (${js(titles)})`);
+  });
+
+  await check("opening Setlists runs the follow and puts back a band copy changed elsewhere", async () => {
+    await closeBuilder();
+    await site.evaluate(`location.hash = "#/songs"`);
+    await app.library();
+    await settle(1500);
+    const lib = ok(await appCalls("/api/bands/library", { bandId: porch }), "Sam's band library") as unknown as WireLibrary;
+    const row = lib.setlists.find((item) => item.name === "Friday Set");
+    assert.ok(row, "the band has Friday Set");
+    ok(
+      await appCalls("/api/bands/library/edit-setlist", { bandId: porch, setlistId: row.setlistId, base: row.rev, name: "Hijacked", songIds: row.songIds, tags: row.tags }),
+      "Sam's other phone renames the band copy",
+    );
+    await settle(2500);
+    assert.ok(await terrySees(porch, "Hijacked"), "nothing puts it back while Setlists is closed");
+    await openSetlists();
+    await waitFor("Terry to see Friday Set again", async () => (await terrySees(porch, "Friday Set")) !== null && (await terrySees(porch, "Hijacked")) === null);
+  });
+
+  await check("offline, the share view says it can't reach the server, and the bands come back online", async () => {
+    await site.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    try {
+      await site.send("Page.reload");
+      await app.library();
+      await openSetlists();
+      await openBuilder("Friday Set");
+      await tap("Share with a band");
+      await until(`/Can't reach the server/.test(document.querySelector(".setlist-builder [role=status]")?.textContent ?? "")`, "the offline line");
+      assert.equal(await site.evaluate<boolean>(`!!${button("Porch Band")}`), false, "no band list offline");
+    } finally {
+      await site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    }
+    await until(`!!${button("Porch Band")}`, "the band list back online", 20000);
+    await tap("Cancel");
+    await closeBuilder();
   });
 
   await check("a setlist with a song from another band says why in the builder", async () => {
@@ -1025,6 +1153,87 @@ try {
     await waitFor("Friday Set to leave Porch Band", async () => (await terrySees(porch, "Friday Set")) === null);
     const lib = ok(await terry.call("/api/bands/library", { bandId: porch }), "Terry's band library") as WireLibrary;
     assert.equal(lib.songs.filter((row) => row.sharedBy !== terry.userId).length, 0, "the songs only Friday Set used left too");
+  });
+
+  /** Sam's band song rows in Porch Band, as Terry reads them. */
+  const samSongs = async () => {
+    const lib = ok(await terry.call("/api/bands/library", { bandId: porch }), "Terry's band library") as WireLibrary;
+    return lib.songs.filter((row) => row.sharedBy !== terry.userId).map((row) => js(row.song));
+  };
+
+  await check("a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does", async () => {
+    await closeBuilder();
+    await site.evaluate(`location.hash = ${js(`#/band/${porch}?s=songs`)}`);
+    await until(`!!${button("+ Add songs", "")}`, "the band's Songs tab");
+    await app.click("+ Add songs");
+    await app.type("Find a song", "Neon Moon");
+    const picked = await site.evaluate<boolean>(
+      `(() => { const row = [...document.querySelectorAll(".band-library-pick-row")].find((b) => b.firstChild.textContent === "Neon Moon" && !b.disabled); row?.click(); return !!row; })()`,
+    );
+    assert.ok(picked, "Neon Moon to pick");
+    await settle();
+    const words = await app.text(".band-library-share");
+    assert.match(words, /The band gets a copy\. Changes you make in Mine reach it too\./, `the sheet says Mine changes reach the band (${words})`);
+    assert.doesNotMatch(words, /won't change it/, "and does not say they won't");
+    await app.click("Private");
+    await app.click("Share");
+    await waitFor("Neon Moon in Porch Band", async () => (await samSongs()).some((song) => song.includes("Neon Moon")));
+    await site.evaluate(`(() => {
+      const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
+      const song = lib.songs.find((s) => s.id === 2);
+      if (typeof song.chordpro === "string") song.chordpro += "\\nFollow me home\\n";
+      else song.body[song.body.length - 1].lines.push({ chords: "", lyrics: "Follow me home" });
+      localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+    })()`);
+    await site.send("Page.reload");
+    await app.library();
+    await waitFor("the Mine edit to reach the band's Neon Moon", async () =>
+      (await samSongs()).some((song) => song.includes("Neon Moon") && song.includes("Follow me home")),
+    );
+  });
+
+  await check("a setlist made offline after deleting a shared one never reaches the band (id reuse)", async () => {
+    const newSetlist = async (name: string) => {
+      await openSetlists();
+      await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
+      await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === "New setlist"`, "the new setlist sheet");
+      await site.evaluate(`document.querySelector(".setlist-builder .setlist-builder-name").focus()`);
+      await site.send("Input.insertText", { text: name });
+      await tap("Save");
+      await until(`document.querySelector(".setlist-builder h2")?.textContent.trim() === ${js(name)}`, `the ${name} builder`);
+      await tap("+ Add songs");
+      await until(`document.querySelectorAll(".setlist-picker-check:not(:disabled)").length >= 1`, "the song picker");
+      await site.evaluate(`document.querySelector(".setlist-picker-check:not(:disabled)").click()`);
+      await settle();
+      await tap("Add");
+      await until(`document.querySelectorAll(".setlist-builder .setlist-builder-row").length === 1`, "one row");
+    };
+    await newSetlist("Encore");
+    await tap("Share with a band");
+    await until(`!!${button("Porch Band")}`, "the band list");
+    await tap("Porch Band");
+    await tap("Public");
+    await tap("Share");
+    await until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`, "Shared with Porch Band", 20000);
+    await waitFor("Terry to see Encore", async () => (await terrySees(porch, "Encore")) !== null);
+    await site.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    try {
+      await tap("Delete setlist");
+      await tap("Yes, delete");
+      await closeBuilder();
+      await newSetlist("Wedding (private)");
+      await closeBuilder();
+    } finally {
+      await site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    }
+    let leaked = false;
+    await waitFor("Encore to leave Porch Band", async () => {
+      leaked ||= (await terrySees(porch, "Wedding (private)")) !== null;
+      return (await terrySees(porch, "Encore")) === null;
+    });
+    await settle(3000);
+    leaked ||= (await terrySees(porch, "Wedding (private)")) !== null;
+    assert.equal(leaked, false, "Terry never sees Wedding (private)");
   });
 
   await check("no page errors", async () => {

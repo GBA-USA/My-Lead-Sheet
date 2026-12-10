@@ -314,7 +314,8 @@ await check("the bandmate sees a reorder, an added song, an edited chart and a r
   assert.equal(mate.setlists[0].sharedAs, "private", "the choice made once stays");
   assert.deepEqual(titlesOf(mate, mate.setlists[0]), ["Cedar Hill", "Ash Road", "Birch Lane", "Dune Walk"]);
   const ash = mate.songs.find((row) => "chordpro" in row.song && row.song.chordpro.includes("Ash Road"))!;
-  assert.match((ash.song as { chordpro: string }).chordpro, /Light on the water/, "the edited chart reached the band");
+  const lyrics = p.chordProToSong((ash.song as { chordpro: string }).chordpro).body.flatMap((section) => section.lines.map((line) => line.lyrics.trim()));
+  assert.deepEqual(lyrics, ["Light on the water"], "the edited chart reached the band");
 });
 
 await check("a deleted setlist and a deleted song leave the band (planner)", async () => {
@@ -587,8 +588,6 @@ try {
     const row = lib.setlists.find((item) => item.name === name);
     return row ? { titles: titlesOf(lib, row), sharedAs: row.sharedAs, songs: lib.songs } : null;
   };
-  const builderTitles = () =>
-    site.evaluate<string[]>(`[...document.querySelectorAll(".setlist-builder .setlist-builder-row .song-title, .setlist-builder .setlist-builder-row")].filter((el) => el.classList.contains("song-title")).map((el) => el.textContent.trim())`);
   const ownOrder = (name: string) =>
     site.evaluate<string[]>(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}");
@@ -749,7 +748,9 @@ try {
         await until(`!!${button("Side Band")}`, "the band list");
         await tap("Side Band");
         for (const label of ["Porch Band", "Side Band", "Private", "Public", "Cancel"]) {
-          const seen = await box(button(label));
+          // A band row the setlist already went to reads "Porch Band" then "Shared", so band rows match on the name they start with.
+          const band = `[...document.querySelectorAll(".setlist-builder .setlist-builder-band")].find((b) => b.textContent.trim().startsWith(${js(label)}))`;
+          const seen = await box(label.endsWith("Band") ? band : button(label));
           assert.ok(seen && seen.w >= 44 && seen.h >= 44, `${label} has a 44 px box at ${width} ${theme} (${js(seen)})`);
           assert.ok(seen.name.startsWith(label), `${label} has an accessible name (${seen.name})`);
         }
@@ -758,7 +759,8 @@ try {
         assert.ok(sharing && sharing.w >= 44 && sharing.h >= 44, `Share has a 44 px box at ${width} ${theme}`);
         const fit = await site.evaluate<{ page: number; left: number; right: number }>(`(() => { const r = document.querySelector(".setlist-builder").getBoundingClientRect(); return { page: document.documentElement.scrollWidth, left: r.left, right: r.right }; })()`);
         assert.ok(fit.page <= width && fit.left >= 0 && fit.right <= width + 0.5, `the sheet fits ${width} px (${js(fit)})`);
-        colors.set(theme, await site.evaluate<string>(`getComputedStyle(${button("Private")}).color`));
+        // The pressed Private reads --on-accent, the same in both looks; the unpressed Public reads --text.
+        colors.set(theme, await site.evaluate<string>(`getComputedStyle(${button("Public")}).color`));
         if (shots) await app.shot(join(shots, `share-${width}-${theme}.png`));
         await tap("Cancel");
       }

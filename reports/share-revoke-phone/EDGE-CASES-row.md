@@ -1,0 +1,7 @@
+# Ready-to-paste EDGE-CASES row (share-revoke-phone fix pass 1)
+
+The PATH JAIL lets this fix round write only its worktree, temp and `cooks\reports`, so it cannot append to `cooks/EDGE-CASES.md`.
+`cooks/EDGE-CASES.md` ends at EC-111. Ready rows elsewhere already claim EC-112 to EC-120 (EC-120 twice: setlists-two-sections and share-revoke-server).
+Paste this as EC-121, or the next free id.
+
+| EC-121 | A background refresh that removes data must not remove what is on screen mid-use. The saved-link prune ran on visibilitychange and `online` on every route, so a friend's stop removed the song page or the Live setlist the player had open when the phone unlocked, and the page fell back to the generic "That song isn't in this library." The brief said "gone at the next open". Known limit: a back-button return to an already-removed id still shows the generic text. | share-revoke-phone self-check fix pass 1 (Dec 10, 2026), judge P2 at 10b325d (probe log 20261210-010511-1622-judge-probe.log); red at 474a621, fixed 100eb76 | check:saved-links "a stop leaves the open song page and Live alone until the next open": open the item, revoke it, fire visibilitychange, require the page to stay; then open the list and require it gone | Gate a background removal by route: run it only while the list screens that own the data are on screen. A detail page, Live or a gig keeps what it shows until the player opens the list. |

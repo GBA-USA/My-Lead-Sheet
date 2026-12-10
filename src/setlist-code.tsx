@@ -233,7 +233,7 @@ export function SetlistCard({ message, me }: { message: ChatMessage; me: string 
     );
   }
   if (!card) return <span className="chat-bubble">📋 A setlist</span>;
-  if (message.fromId === me) return <span className="chat-bubble">📋 Shared a copy of {card.name} ({card.titles.length === 1 ? "1 song" : `${card.titles.length} songs`})</span>;
+  if (message.fromId === me) return <span className="chat-bubble">📋 Shared a link to {card.name} ({card.titles.length === 1 ? "1 song" : `${card.titles.length} songs`})</span>;
   const held = library.setlists.some((setlist) => setlist.copy?.id === card.copyId);
 
   const keep = (copy: SetlistCopy) => {

@@ -7,7 +7,7 @@ import type { CopyMark, Library } from "./types";
  * Saved links (share-revoke-phone). A song or setlist a friend shares is kept on this phone as a read-only saved link:
  * the copy mark it always had, plus `link: true`. When the friend stops sharing, `POST /api/shares/live` names its
  * copy id gone and the phone drops it from My Songs and from every setlist row, at the next open of My Songs or
- * Setlists, when the app comes back to the front, or when the signal returns. Only saved links are asked about: a
+ * Setlists, or on either screen when the app comes back to the front or the signal returns. Only saved links are asked about: a
  * band copy, a copy kept before saved links and an own song are never asked about and never removed.
  */
 
@@ -100,19 +100,25 @@ export function requestPrune(deps?: PruneDeps): Promise<PruneOutcome> {
 
 const OPENS = new Set(["songs", "setlists"]);
 
-/** Prunes saved links while `owner` is signed in: on opening My Songs or Setlists, back in front, and back online. */
+/**
+ * Prunes saved links while `owner` is signed in and My Songs or Setlists is on screen: on opening either, and there
+ * when the app comes back to the front or back online. A song page, Live or a gig never loses what it shows mid-use;
+ * the stop lands at the next open of My Songs or Setlists.
+ */
 export function useSavedLinks(owner: string | null | undefined, routeName: string) {
   const current = useRef(owner ?? null);
+  const route = useRef(routeName);
   useEffect(() => {
     current.current = owner ?? null;
-  }, [owner]);
+    route.current = routeName;
+  }, [owner, routeName]);
   useEffect(() => {
     if (owner && OPENS.has(routeName)) void requestPrune({ account: () => current.current });
   }, [owner, routeName]);
   useEffect(() => {
     if (!owner) return;
     const prune = () => {
-      if (document.visibilityState !== "hidden") void requestPrune({ account: () => current.current });
+      if (document.visibilityState !== "hidden" && OPENS.has(route.current)) void requestPrune({ account: () => current.current });
     };
     document.addEventListener("visibilitychange", prune);
     window.addEventListener("online", prune);

@@ -10,7 +10,7 @@ import type { ShareChoice } from "./share-rule";
 import { ApiError, api, type Account } from "./sign-in-methods";
 import { locked, timingVersions } from "./song-version";
 import { linkMark } from "./saved-links";
-import { addOwnSong, loadLibrary, loadSongData, localRef, replaceOwnSong, saveScrollVersions, saveSongData, songByRef, storageChanged } from "./storage";
+import { addOwnSong, isSavedLink, loadLibrary, loadSongData, localRef, replaceOwnSong, saveScrollVersions, saveSongData, songByRef, storageChanged } from "./storage";
 import type { Song } from "./types";
 import "./friends.css";
 import "./band-library.css";
@@ -60,9 +60,14 @@ function rememberSent(me: string, song: Song, friendId: string, shareId: string)
   } catch {}
 }
 
-/** Keeps a song from a friend in My Songs as a read-only saved link, as a new song or in place of the copy `replaceId`, with what came with it. */
+/**
+ * Keeps a song from a friend in My Songs, with what came with it: a new song as a read-only saved link, or an update in
+ * place of the copy `replaceId`, which stays what it was (a copy kept before saved links stays a plain copy).
+ */
 function keepReceived(kept: Received, replaceId: number | null): boolean {
-  const song = { ...kept.song, ...(kept.song.copy ? { copy: linkMark(kept.song.copy) } : {}) };
+  const replaced = replaceId === null ? null : loadLibrary().songs.find((song) => song.id === replaceId);
+  const asLink = kept.song.copy && (replaced ? isSavedLink(replaced) : true);
+  const song = asLink ? { ...kept.song, copy: linkMark(kept.song.copy!) } : kept.song;
   const id = replaceId === null ? addOwnSong(song) : replaceOwnSong(replaceId, song) ? replaceId : null;
   if (id === null) return false;
   if (kept.versions.length > 0) saveScrollVersions(localRef(id), { versions: kept.versions, selected: null });

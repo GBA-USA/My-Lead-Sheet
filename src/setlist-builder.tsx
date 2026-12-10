@@ -157,13 +157,6 @@ export function SetlistBuilder({
     if (editId !== null) sheetRef.current?.focus({ preventScroll: true });
   }, [editId]);
 
-  // A saved link that goes while open (its friend stopped sharing it) closes the sheet rather than leave it blank
-  const wasLinkRef = useRef(false);
-  useEffect(() => {
-    if (setlist) wasLinkRef.current = isSavedLink(setlist);
-    else if (target.kind === "edit" && wasLinkRef.current) onClose();
-  });
-
   // Sync draft name when opening or updating an existing setlist, but never over a name the player is typing:
   // a rename from another phone that lands mid-typing leaves the box alone, and leaving the box saves what was typed
   const shownNameRef = useRef<{ id: number; name: string } | null>(null);

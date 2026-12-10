@@ -668,8 +668,8 @@ try {
     assert.ok(found, "a Terry Bass row on the Messages list");
     await app.until(`location.hash.startsWith("#/messages/") && !!document.querySelector(".room .chat-composer")`, "the Terry Bass thread");
     await app.until(
-      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes("Lantern Hill") && [...c.querySelectorAll("button")].some((b) => b.textContent.trim() === "Add to My Songs"))`,
-      "Lantern Hill with Add to My Songs",
+      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes("Lantern Hill") && [...c.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save link"))`,
+      "Lantern Hill with Save link",
       15000,
     );
     await site.evaluate("window.__sameScreen = true");
@@ -686,7 +686,7 @@ try {
       `the card names the song and says it is no longer shared (${js(text)})`,
     );
     assert.equal(await cardButtons("Lantern Hill"), 0, "and has no button");
-    assert.ok(!text.includes("Terry ·") && !text.includes("from Terry") && !text.includes("Add to My Songs"), "nor the sender line or Add");
+    assert.ok(!text.includes("Terry ·") && !text.includes("from Terry") && !text.includes("Save link"), "nor the sender line or Add");
   });
 
   await check("the sender's own card reads No longer shared too", async () => {
@@ -739,8 +739,8 @@ try {
     ).code as string;
     ok(await appCalls("/api/chat/setlist-code", { code: samCode }), "Sam's phone scans it");
     await app.until(
-      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes("Sam Set") && [...c.querySelectorAll("button")].some((b) => b.textContent.trim() === "Add to My Songs"))`,
-      "Sam Set with Add to My Songs",
+      `[...document.querySelectorAll(".room .song-card")].some((c) => c.textContent.includes("Sam Set") && [...c.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save link"))`,
+      "Sam Set with Save link",
       15000,
     );
     await site.evaluate("window.__sameScreen = true");

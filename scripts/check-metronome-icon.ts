@@ -628,16 +628,24 @@ try {
     assert.ok(heard.clicks >= 1, `it clicks (${js(heard)})`);
   });
 
-  await check("M11 never an edit: four taps show no Save or Revert, leave the song's stored draft and every stored byte alone, and leaving asks nothing; a speed change is held for the leave-time question, not a header Save", async () => {
+  // metronome-toggle fix pass 2 (Dec 10, CoS note on Terry t730u) re-pins one clause of M11, once "leave the song's
+  // stored draft and every stored byte alone": the DECIDED line has each pill tap save the Sound and Beat dot pair, so
+  // the song's draft and every other stored key stay byte for byte and the prefs change just in Sound and Beat dot, as
+  // M11b pins. The rest of M11's text is the base's, word for word.
+  await check("M11 never an edit: four taps show no Save or Revert, the song's draft and every other stored key stay byte for byte, metronome prefs change just in Sound and Beat dot (as M11b pins), and leaving asks nothing; a speed change is held for the leave-time question, not a header Save", async () => {
     await phone.fresh();
     const snapshot = () => phone.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)]))`);
+    const others = (all: Record<string, string>) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== PREFS_KEY));
     const headerHas = (word: string) => phone.has(`[...document.querySelectorAll(".shell-header button")].find((b) => b.textContent.trim() === ${js(word)} && b.getClientRects().length)`);
     const before = await snapshot();
+    assert.equal(before[PREFS_KEY], SEEDED_PREFS, "the walk starts from the seeded prefs bytes");
     for (const [index, state] of (["sound", "dot", "both", "off"] as State[]).entries()) {
       await phone.stepTo(state, `tap ${index + 1}`);
       assert.ok(!(await headerHas("Save")) && !(await headerHas("Revert")), `tap ${index + 1}: no Save and no Revert`);
     }
-    assert.deepEqual(await snapshot(), before, "no stored byte changed, the song's draft included");
+    const walked = await snapshot();
+    assert.deepEqual(others(walked), others(before), "no other stored byte changed, the song's draft included");
+    assert.equal(walked[PREFS_KEY], SEEDED_PREFS.replace('"indicator":false', '"indicator":true'), "the prefs' bytes change just in Sound and Beat dot: the pill's last mode, sound and beat dot");
     await phone.go("#/songs", `location.hash === "#/songs" && !document.querySelector("article.sheet")`, "the song list");
     assert.ok(!(await phone.has(`document.querySelector("[role=dialog], [role=alertdialog]")`)), "leaving the song asks nothing");
     await phone.toSong();
@@ -645,7 +653,7 @@ try {
     await phone.touch(`${METRONOME_SHEET}.querySelector("[aria-label='Faster metronome']")`, "Faster metronome");
     await phone.closeSheet();
     assert.ok(!(await headerHas("Save")), "a speed change shows no Save in the header (save-on-exit asks on leaving instead)");
-    assert.notDeepEqual(await snapshot(), before, "a speed change is held in the song's draft, so leaving can ask about it");
+    assert.notDeepEqual(others(await snapshot()), others(before), "a speed change is held in the song's draft, so leaving can ask about it");
   });
 
   await check("M11b the pill saves only its pair: the same four taps show no Save or Revert, leave every other stored key byte for byte, and change the metronome prefs' bytes only in Sound and Beat dot, a field this build does not know and a default never stored included", async () => {

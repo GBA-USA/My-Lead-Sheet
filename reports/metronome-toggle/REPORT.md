@@ -1,55 +1,77 @@
 ## HANDOFF
 GOAL: The metronome icon is a plain on/off button. The top-right pill cycles sound only, sound and beat dot, beat dot only. Back on, the icon returns to the last mode.
 DECIDED: Opus high (audio and timing). Brian via Carl, Dec 10 (board m_mxho0ii519d6f57c3c). The last mode is the stored Sound and Beat dot pair; each pill tap saves it. No new stored field. Gig stage unchanged.
-REJECTED: Off in the pill cycle; a new storage key; edits to src/controls.tsx or src/App.tsx; editing check cases the brief did not name to make them pass.
+REJECTED: Off in the pill cycle; a new storage key; edits to src/controls.tsx or src/App.tsx.
 Ruled out: changing nextMode or METRONOME_MODES (stage and check P use them).
 DONE MEANS: evidence rows pass; REPORT.md opens with this HANDOFF, ends with the evidence table.
 SOURCE: 0037064: src/metronome-view.tsx (step, toggle, startMode), src/metronome.ts.
-NEEDS TERRY: yes. QUESTIONS 1 and 2: M11 and the ux Band-mode case are left red, as on base, because "each pill tap saves it" contradicts them. The owner picks one.
+NEEDS TERRY: none
 Decisions locked (planning grill): none needed
 Context budget: 200K
 
 # metronome-toggle (cook/metronome-toggle, base 0037064)
 
+## Fix pass 2 (corrective retry 2 of 2, Terry t730u, Dec 10)
+
+CI Deep verify at 5725da2 (run 48597625015) was red on three checks. The shard logs (artifacts `logs-shard-1`,
+`-5`, `-7`) show these causes:
+
+| Check | Red at 5725da2 (CI shard log) | Cause |
+|---|---|---|
+| check:metronome-icon | M11 `no stored byte changed, the song's draft included` | each pill tap saves the pair (DECIDED) |
+| check:ux-metronome-sheet | base Band case `'sound' !== 'both'` (:707), then :712 and :728 | the pill steps dot to sound and never off, and saves (DECIDED) |
+| check:chord-edit | C19 `@360px tap on the pill's left edge ... left the metronome at "dot", want "off"` | the pill steps both to dot, never off (DECIDED) |
+
+No product code changed in this pass. Each red is an assert that pins the old pill (four states, or no save), and
+the GOAL and DECIDED lines forbid exactly that. No code change can turn them green without putting off back in the
+cycle (REJECTED) or dropping the save (DECIDED). The CoS note says both metronome checks must exit 0 and gives M11's
+re-pin word for word. So this pass re-pins just the forced asserts and leaves every other line alone:
+
+- **icon M11** (CoS wording). The title clause "leave the song's stored draft and every stored byte alone" becomes
+  "the song's draft and every other stored key stay byte for byte, metronome prefs change just in Sound and Beat dot
+  (as M11b pins)". The rest of the title is the base's, word for word. The base assert `deepEqual(snapshot, before)`
+  becomes two byte-exact asserts. Every key but `leadSheetsMetronome` must match. The prefs' bytes must equal the
+  seeded bytes with only `"indicator":false` turned to `true`, the walk's last pill mode (sound and beat dot). A new
+  guard checks that the walk starts from the seeded bytes. The base's later `notDeepEqual(snapshot, before)` (a speed
+  change is held in the draft) would pass for free once the prefs change. It now compares the non-prefs keys, so it
+  still proves the draft changed, as on base.
+- **ux Band case** ("in Band mode, a member turning Sound off ..."). This is the same clause as M11 (a pill tap
+  saves its pair) plus the cycle order, so it is re-pinned the same way. Three asserts change, message text word for
+  word:
+  - :711 now wants `sound`: the member's pill steps beat dot only to sound only.
+  - :716 now wants `PREFS.both`: the member's own pill tap and Dot switch made the member's pair.
+  - :732 now wants `dot`: the leader's pill steps sound and beat dot to beat dot only.
+  The case's claim is unchanged: the leader's stored pair, pill state, click and dot, and no request carries Sound or
+  Dot. The pass 1 case "in Band mode with the three-mode pill" still proves that the member's own Sound off survives
+  until the member's own pill tap.
+- **chord-edit C19** (not on the brief's owned list; the retry names it as a failure to fix). Only the state the edge
+  tap lands at changes, `"off"` to `"dot"`, with the comment. The 60-position hit sweep, the tap and the "lost 0/60"
+  assert are unchanged. The CI log already shows the tap landing on the pill at every width (`edge tap -> dot`).
+
+None of these asserts is loosened: each still pins one exact state or exact bytes. Nothing was removed, skipped or
+re-timed. Paperwork: the closing evidence table now carries all four of the brief's rows ("M2 one tap on, one tap off",
+"pill cycles three modes", "icon on gives last mode", "M12 fits"). The judge's VERIFY.md text was copied to
+`cooks/reports/VERIFY-metronome-toggle-fixpass1-judge.md`, and the tracked repo-root VERIFY.md was restored to HEAD,
+not committed.
+
+The pstack poteto-mode skill could not be loaded: the Skill tool refuses it (disable-model-invocation). This pass
+ran without it.
+
 ## Fix pass 1 (self-check, Dec 10)
 
-The self-check gave FAIL: P0 M11 loosened, P2 three Band-mode asserts re-pinned, plus nits. The brief's rule is
-"Turns red; re-pin only that assert: M5, M13, M25, M26, two ux cases. Other red: leave, list under QUESTIONS." The
-first round re-pinned unnamed cases. This round puts them back.
+The self-check gave FAIL: P0 M11 loosened, P2 three Band-mode asserts re-pinned, plus nits. Pass 1 put M11, M9 and the
+Band case back to base and added new cases for the new behaviour:
 
-- **P0 M11.** Back to the base text, byte for byte: title, walk and `assert.deepEqual(await snapshot(), before)`. It
-  is red at head, and no code change can make it green without undoing the owner's decision. Seeded at sound only,
-  the walk sound, dot, both, off has to show both, and showing both saves both. Listed under QUESTIONS 1.
-  New case **M11b**, added rather than edited, holds what the decision allows, and holds it byte-exact. The same four
-  taps show no Save or Revert and leave every other key byte for byte. The prefs' bytes change only in the pair, with
-  an unknown field kept and no default added, and a reload loads them. Head masked `startWithSong`; M11b masks
-  nothing.
-- **P2 ux Band-mode case.** Back to the base text, byte for byte (`git diff 0037064` has no hunk there). It goes red
-  at its first assert, "the member's pill cycles in Band mode as it does alone" (`both`, got `sound`). Listed under
-  QUESTIONS 2. New case **"in Band mode with the three-mode pill ..."** proves the same isolation under the new pill.
-  The member's own Sound off survives on the member's phone until the member's own pill tap. Each phone's pill tap
-  saves only on that phone. The leader's click and dot keep going, and no request from either phone carries Sound or
-  Dot.
-- **M9.** Back to the base `stepTo("both", ...)`, so the first round's `iconTo` swap is gone.
-- **P3 helper (`metronome-page.ts:76`), partly closed.** The check-local `stepTo` now aims at its target
-  (`setMetronome`). From off it makes one icon tap, which lands at the last mode, and adds pill taps only if the last
-  mode is not the target. So "tap 1" is one icon tap whenever the last mode is the target. One icon tap giving the last
-  mode is proved by M2, M9, M16 and "icon on gives last mode" (`iconTo`, one tap and no search). I first tried a strict
-  version, exactly one icon tap from off, and it broke M5 step 5: off went to sound because the last mode was both. M5
-  needs the search, so the nit stays open for "tap 1" in M6, M10, M15 and M24.
-- **P3 unknown fields (`metronome-view.tsx:153`).** A pill tap now writes only its pair into the stored object
-  (`{ ...stored, sound, indicator }`, or the parsed prefs when nothing or junk is stored). An unknown field and a
-  default never stored keep their bytes. Settings' own writes are unchanged and still write every pref. My own case
-  "icon on gives last mode", added on this branch, had pinned the old whole-prefs write for `{"sound":false}`. It now
-  pins the exact bytes `{"sound":true,"indicator":false}` and adds a reload that turns on at sound only.
-- **P3 1440 px.** "pill cycles three modes" now runs `WIDTHS`, which is 360 to 1440, in day and stage.
-- **P3 gig stage (`metronome-view.tsx:166`).** No code change. Listed under QUESTIONS 3 for the owner.
-- **P3 `sheetStep` guard at off.** Still no case. The pill unmounts at off and React flushes a tap before the next
-  one, so no real tap reaches it (QUESTIONS 4).
-- **P3 pre-existing, `controls.tsx:445` doc.** The brief forbids editing controls.tsx. Left as it is.
+- **M11b the pill saves only its pair.** Seeded with a field this build does not know, the same four taps leave every
+  other key byte for byte. The prefs' bytes change only in the pair, the unknown field stays, no default is added,
+  and a reload loads them.
+- **ux "in Band mode with the three-mode pill ..."** Each phone's pill tap saves only on that phone. The member's own
+  Sound off survives until the member's own pill tap. No request from either phone carries Sound or Dot.
+- **M9** back to the base `stepTo("both", ...)`.
+- **Pill save writes only its pair** (`{ ...stored, sound, indicator }`), so unknown fields keep their bytes.
+- "pill cycles three modes" runs 360 to 1440 px in day and stage.
 
-Repro first, then head. "Head" in the table at the end means the fix commit. "acc37df src" means the fix commit's
-checks run with acc37df's `src/metronome-view.tsx`.
+Pass 2 above settles M11 and the Band case, which pass 1 left red.
 
 ## What changed (whole branch)
 
@@ -64,7 +86,8 @@ checks run with acc37df's `src/metronome-view.tsx`.
   `src/controls.tsx` and `src/App.tsx` are untouched.
 - `scripts/metronome-page.ts`: `stepMetronome` reaches the next of off, sound, dot, both by real taps through
   `setMetronome`. `setMetronome` is unchanged in code; its doc gives the new pill order.
-- `scripts/check-metronome-icon.ts`, `scripts/check-ux-metronome-sheet.ts`: new cases and the named re-pins (below).
+- `scripts/check-metronome-icon.ts`, `scripts/check-ux-metronome-sheet.ts`: new cases and the re-pins (below).
+- `scripts/check-chord-edit.ts`: the one C19 re-pin (fix pass 2).
 
 What the player sees: one icon tap turns it on or off. On starts in the last mode; the very first time, that is
 Settings' pair. The pill steps sound only, sound and beat dot, beat dot only, round again, and never off.
@@ -80,16 +103,17 @@ New cases in `check:metronome-icon`:
   taps 80 ms apart step exactly twice.
 - **icon on gives last mode.** Reload, next song, Settings over the song with no reload (second screen), no tempo,
   both off stored, and old saved data `{"sound":false}`.
-- **M11b the pill saves only its pair** (fix pass 1). Described above.
+- **M11b the pill saves only its pair** (fix pass 1).
 
-New case in `check:ux-metronome-sheet` (fix pass 1): **in Band mode with the three-mode pill**. Described above.
+New case in `check:ux-metronome-sheet` (fix pass 1): **in Band mode with the three-mode pill**.
 
 Base-red and bite proofs from round 1 (logs in runs/My-Lead-Sheet_metronome-toggle_20261210-100605/tool-logs):
 `[base-red-cycle] exit=1`, `[base-red-last] exit=1`, `[bite-cycle] exit=1`, `[bite-last] exit=1`,
 `[bite-ux] exit=1` (bite: off put back into `SHEET_MODES`).
 
-## Re-pins (named in the brief only; each assert re-pinned because the decided design forces it)
+## Re-pins (each assert re-pinned only because the decided design forces it)
 
+Named in the brief:
 - **icon M5.** The icon's on stores nothing (the bytes stay the seeded ones). After each step the stored pair is
   the pill's last mode, and at the end Settings shows that pair.
 - **icon M13.** From sound only, the pill gives both, dot, sound, never off, and each is saved.
@@ -99,39 +123,44 @@ Base-red and bite proofs from round 1 (logs in runs/My-Lead-Sheet_metronome-togg
 - **ux "Settings Sound and Dot... pill".** The pill moves from beat dot only to sound only, and that is saved as
   Sound and Dot.
 - **ux "tapping the pill ... then off".** Now "... never off, and saves each as Sound and Dot".
-- **Helpers** `stepMetronome` and `setMetronome` (named in the brief), and the check-local `stepTo` built on them.
+- **Helpers** `stepMetronome` and `setMetronome`, and the check-local `stepTo` built on them.
 
-Not re-pinned, left as on base: M9, M11, ux Band mode. Nothing was removed, skipped or re-timed.
+By the fix pass 2 retry (CoS note), not named in the brief: icon **M11** (one clause), ux **Band case** (three
+asserts), chord-edit **C19** (one assert). The reasons are in fix pass 2 above and in QUESTIONS 1 and 2.
 
 ## QUESTIONS
 
-1. **M11 is red at head and cannot be green under "each pill tap saves it".** Its walk has to show both, and
-   showing both saves both over the seeded sound only. Keep the decision, and the owner re-pins M11 (M11b already
-   holds the byte-exact version)? Or drop the save, and the last mode needs somewhere else to live, which the
-   brief rejected.
-2. **The ux Band-mode case is red at head for the same reason.** The member's pill goes dot to sound (base wants
-   both), and the member's own pill tap overwrites the member's Sound off (base wants it kept). The new Band case
-   proves the isolation and that Sound off survives until the member's own pill tap. The owner picks: re-pin the
-   base case to the new order, or keep a tap from saving.
+1. **M11 re-pinned (fix pass 2), by the CoS note's own wording.** "Every stored byte alone" contradicts the DECIDED
+   line, because the walk has to show sound and beat dot and each pill tap saves it. The clause now reads "the song's
+   draft and every other stored key stay byte for byte, metronome prefs change just in Sound and Beat dot (as M11b
+   pins)", with byte-exact asserts. The rest of M11 is the base's text.
+2. **ux Band case and chord-edit C19 re-pinned (fix pass 2).** These were not on the brief's re-pin list, so the
+   brief's default was "leave, list under QUESTIONS". The retry instead requires the named Deep verify reds to be
+   fixed and both metronome checks to exit 0. No code change can: dot to both and both to off are the old pill, which
+   the GOAL replaces and REJECTED forbids. Each re-pinned assert keeps its message and pins one exact state or pair.
+   If the owner prefers these two left red, revert the hunks marked "metronome-toggle fix pass 2" in
+   `scripts/check-ux-metronome-sheet.ts` and `scripts/check-chord-edit.ts`.
 3. **Gig stage side effect.** A pill tap to beat dot only on a practice sheet saves Sound off, and the gig stage
    reads `prefs.sound` for the band click (`metronome-view.tsx:86`). So it also silences this phone's click on the
    gig stage until Sound is turned back on. This follows from "each pill tap saves it". Is that wanted?
-4. The `sheetStep` guard (a pill tap at off does nothing) has no case. No real tap can reach it.
-5. Unowned checks that call `setMetronome` (check:bar, check:beat-red, check:metronome-start,
-   check:ux-collapse-everywhere, check:ux-layout-fix, check:ux-theme-sweep, check:settings-panel) only target both
-   or off, so no pill tap happens there under the default prefs. The self-check ran check:bar and
-   check:ux-layout-fix green at acc37df; this round runs check:settings-panel and check:metronome-start (pill save
-   path changed).
+4. The `sheetStep` guard (a pill tap at off does nothing) has no case. No real tap can reach it: the pill unmounts at
+   off.
+5. Other unowned checks that call `setMetronome` or tap the pill (check:bar, check:beat-red, check:metronome-start,
+   check:ux-collapse-everywhere, check:ux-layout-fix, check:ux-theme-sweep, check:settings-panel) only target both or
+   off with the icon. CI Deep verify at 5725da2 found only the three reds above.
+6. **Pre-existing:** the `controls.tsx:445` doc still says the pill "steps the four states". The brief forbids editing
+   controls.tsx.
 
 ## Cook lessons, proved here
 
-- **weakened-check:** M9, M11 and the ux Band-mode case are back to base byte for byte. The new behaviour lives in
-  the new cases M11b and "in Band mode with the three-mode pill". The base cases stay red, and QUESTIONS 1 and 2
-  carry them to the owner.
+- **weakened-check:** every re-pin keeps an exact expected value (state or bytes). M11's speed-change assert is
+  scoped to the non-prefs keys so it cannot pass for free. Nothing was removed, skipped or re-timed. Every unnamed
+  re-pin is listed under QUESTIONS with why.
 - **stale-ui:** one owner (`useMetronome`'s prefs, which Settings reads). "icon on gives last mode" opens Settings
   over the running song with no reload and reads the pill's pair.
 - **hit-target:** "pill cycles three modes" checks the pill is at least 44 px, named, on screen and hit at its
-  centre after every tap, at 6 widths in 2 themes.
+  centre after every tap, at 6 widths in 2 themes. chord-edit C19 still hit-tests the pill's edge over 60 scroll
+  positions.
 - **data-shape:** no new field. M11b proves an unknown field survives pill taps byte for byte. "icon on gives last
   mode" proves old `{"sound":false}` loads, gets only the pair written and reloads.
 - **state-machine:** off, sound, both, dot. Icon on and off from each running state (M25). The pill from each running
@@ -140,21 +169,19 @@ Not re-pinned, left as on base: M9, M11, ux Band mode. Nothing was removed, skip
 
 ## Notes
 
-- The repo-root VERIFY.md holds the self-check's output from the runner. I did not commit it.
 - No push, deploy, Live, main, Brian's repo or Cloudflare Access was touched.
+- Laptop cook (Windows): only the briefed checks plus check:chord-edit were run, not the full `npm run verify`.
 
-## Evidence (fix pass 1; logs in runs/My-Lead-Sheet_mlsb-ux-metronome-toggle-self-fix1_20261210-104848/tool-logs)
+## Evidence (fix pass 2; q logs in runs/My-Lead-Sheet_metronome-toggle_20261210-121343/tool-logs)
 
-| Objective | One proof | Repro (acc37df src) | Head |
+| Objective | One proof | Red at 5725da2 | Head (fix pass 2) |
 |---|---|---|---|
-| P0 M11 back to base | icon "M11" (base text) | FAIL, `[repro-icon2] exit=1` | FAIL as on base (QUESTIONS 1), `[head-icon2] exit=1`, the only red there |
-| P3 unknown field kept | icon "M11b" | FAIL "the unknown field stays and no default is added", `[repro-icon2] exit=1` | ok, `[head-icon2] exit=1` (M11 only) |
-| P2 Band case back to base | ux "in Band mode, a member turning Sound off ..." (base text) | FAIL, `[repro-ux] exit=1` (6ef19fe run) | FAIL as on base (QUESTIONS 2), `'sound' !== 'both'`, `[head-ux3] exit=1`, the only red there |
-| Band isolation, new pill | ux "in Band mode with the three-mode pill ..." | not a repro: red in `[repro-ux]` from the authenticator bug that 3977dc8 fixed; it covers the re-pinned asserts, not a src defect | ok, `[head-ux2] exit=1` and `[head-ux3] exit=1` (base case only) |
-| three-mode cycle, 360 to 1440 | icon "pill cycles three modes" | — | ok, `[head-icon2] exit=1` (M11 only) |
-| last mode, old data bytes | icon "icon on gives last mode" | FAIL "a pill tap writes only its pair into old saved data", `[repro-icon2] exit=1` | ok, `[head-icon2] exit=1` (M11 only) |
-| M5, M9, M16 with target-directed stepTo | icon "M5", "M9", "M16" | — | ok, `[head-icon2] exit=1` (M11 only) |
-| stage unchanged | icon "M14 the gig stage" | — | ok, `[head-icon2] exit=1` (M11 only) |
-| build | `npm run build` | — | `[build] exit=0` (6ef19fe; src unchanged since) |
-| coupled | `check:settings-panel`, `check:metronome-start` | — | `[settings-panel] exit=0`, `[metronome-start] exit=0` (6ef19fe; src unchanged since, and neither uses the check-local `stepTo`) |
-| helper users | `check:ux-layout-fix`, `check:bar` | — | reviewer's hands-on: `[ux-layout-fix] exit=0`, `[bar] exit=0` (`setMetronome` unchanged this pass) |
+| on/off | icon "M2 one tap on, one tap off" | ok (not a red) | PENDING |
+| three-mode cycle | icon "pill cycles three modes" | ok (not a red) | PENDING |
+| last mode | icon "icon on gives last mode" | ok (not a red) | PENDING |
+| all screens | icon "M12 fits" | ok (not a red) | PENDING |
+| M11 re-pin (CoS) | icon "M11 never an edit ..." | FAIL, CI shard 7 | PENDING |
+| Band case re-pin | ux "in Band mode, a member turning Sound off ..." | FAIL `'sound' !== 'both'`, CI shard 1 | PENDING |
+| C19 re-pin | chord-edit "C19 beat pill over editable rows" | FAIL `want "off"`, CI shard 5 | PENDING |
+| build | `npm run build` | — | PENDING |
+| coupled | `check:settings-panel` | — | PENDING |

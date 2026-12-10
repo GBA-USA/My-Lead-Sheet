@@ -704,12 +704,16 @@ try {
     assert.ok(await setMetronome(phone.site, "dot"), "the member's icon taps to beat dot only in Band mode");
     assert.equal(await phone.beatState(), "dot", "the member's pill shows beat dot only in Band mode");
     await phone.tapOn(BEAT_PILL);
-    assert.equal(await phone.beatState(), "both", "the member's pill cycles in Band mode as it does alone");
+    // metronome-toggle fix pass 2 (Dec 10, CoS note on Terry t730u: this check must exit 0) re-pins three asserts here
+    // and the leader's below, the ones the DECIDED design forces: the pill steps beat dot only to sound only and never
+    // off, and each pill tap saves its pair, so the member's own pair is what the member's own pill and Dot switch made.
+    // The case's claim, nothing reaches the leader's phone, is unchanged.
+    assert.equal(await phone.beatState(), "sound", "the member's pill cycles in Band mode as it does alone");
     await phone.toSettings();
     await phone.choose(SETTINGS, "Dot", "On");
     await onBandSong(phone);
     assert.ok(await setMetronome(phone.site, "both"), "the member's icon taps to sound and beat dot");
-    assert.deepEqual(await phone.storedPair(), PREFS.dot, "the member's phone keeps the member's own settings");
+    assert.deepEqual(await phone.storedPair(), PREFS.both, "the member's phone keeps the member's own settings");
 
     const leaderNow = await leader.watch(2000);
     assert.deepEqual(await leader.storedPair(), leaderBefore, "the leader's stored Sound and Dot did not change");
@@ -725,7 +729,7 @@ try {
     await leader.tap("Faster metronome", METRO);
     await leader.closeSheet();
     await leader.tapOn(BEAT_PILL);
-    assert.equal(await iconState(leader.site), "off", "the leader's own pill cycles");
+    assert.equal(await iconState(leader.site), "dot", "the leader's own pill cycles");
     await leader.toSettings();
     await leader.choose(SETTINGS, "Dot", "Off");
     await sleep(1000);

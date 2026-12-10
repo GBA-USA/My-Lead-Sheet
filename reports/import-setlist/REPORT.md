@@ -145,6 +145,9 @@ small.
    (the `onBandAt("setlists")` wait at :420). Log: tool-logs/20261210-151443-1419-e2e-walks.log. It is not one of the
    brief's named checks (check:import-setlist, check:gig-plan, check:setlist-builder, check:mirror; plus the owned
    check:ux-plan-gig-route), so it is not a pass condition here.
+   Fix 2 (CI at 17ffcb6): check:ux-band-page:195-196 is the same kind. It wants the next-gig card's Plan gig to land
+   on Setlists; the step case (check-import-setlist.ts:419-423) wants the card to open the step. Both need re-pinning
+   by their owner to "Plan a gig opens the Setlist step". Until then CI Deep verify stays red on these two only.
 2. worker/room-gig.ts:257-263 copies the setlist's song order into the gig (`song_ids` on the gig row). The planning
    grill says "a gig points at a setlist, never copies it", but the brief rules out changing /api/bands/gig/plan. The
    phone side points at the band setlist by id; the server copy is unchanged. The HANDOFF's REJECTED line names "a
@@ -201,6 +204,59 @@ then the read fails, retry, Cancel and tap the stale row again, double tap still
 leads to Try again, never a second share). Hit-target (Try again is a named 44 px box, asserted). Data-shape (Mixed set is
 stored with `refs`, the shape the phone writes for a band song, and loads).
 
+## Fix 2 (CI Deep verify failed at 17ffcb6: check:gig-plan-record, check:e2e-walks, check:ux-band-page)
+
+pstack:poteto-mode: refused again by the Skill tool (`disable-model-invocation`); worked without it.
+
+CI FAIL lines (run 48643164467, artifacts logs-shard-1/2/6):
+- gig-plan-record: "Send to band with a session for another account ...: back as Sam, the draft is still there
+  '' !== 'Stale night'", then "at 344, 390, 820, 884 and 1280 ...: timed out waiting for the Plan gig form".
+- e2e-walks: "walk 5 band @ Fold 7 folded 344x882: the band page is on setlists" (and unfolded 884x1104).
+- ux-band-page: "no planned gig shows No gig planned and Plan gig for the admin only: timed out waiting for Plan gig
+  leading to the band's setlists".
+
+### check:gig-plan-record: fixed (src/plan-gig.tsx)
+
+Cause: after a reload, `useAccount` names the account this phone last saw (src/account.tsx:82) until /api/me answers,
+and `usePreviewEntry` holds the screen only when there is no such mark. So PlanGigScreen mounts for the cached account,
+reads /api/bands/open with the browser's real session, and builds its form from the cached account's drafts. In the
+CI case the cached account was Dana, so Sam saw a blank form ('' !== 'Stale night'); Sam's draft was still stored, so
+the next case's new gig opened the "Keep editing your draft?" offer instead of the form (the second FAIL). The other
+direction leaks: with Terry's session, the form showed Sam's typed plan, and Send would send it as Terry. Base
+5bf0092 has the same order; CI hit it on this branch. Here it passed 4 of 4 untouched runs (gpr-head, gpr-rerun1-3),
+so a case that holds /api/me is the repro.
+
+Test first (owned scripts/check-import-setlist.ts, one new case, no existing line changed):
+"a reload after another account signed in on this browser plans as that account, never with the cached account's
+draft". Sam types "Cached night", the browser gets Terry's session, and every /api/me after the reload answers 3 s
+late. The case samples Gig name every 100 ms: under Terry it must never read "Cached night" and must end blank; back
+under Sam it must only ever read "Cached night"; no gig is sent. Reloads take the beforeunload listeners off first,
+as the existing "Plan again with a gone setlist" case does (two first tries hung on the "Leave site?" prompt; their
+processes were stopped by PID tree).
+
+RED at the unfixed src: exit=1, the only FAIL is the new case, "with Terry signed in, Sam's draft never shows (Gig name
+seen: ["Cached night",""])" (tool-logs/20261210-162912-1745-fix2-red3.log).
+
+Fix (src/plan-gig.tsx load effect): the screen also asks /api/me and builds nothing (stays on Loading) when the
+signed-in account is not `me`; the app then opens it again for the right account (PlanGigScreen is keyed by owner).
+No answer (offline) keeps `me`, so the offline Try again path is unchanged.
+
+GREEN: build exit=0 (20261210-163018-1588-fix2-build.log); check:import-setlist exit=0, 20 ok
+(20261210-163027-1618-fix2-green1.log). More runs are in the Evidence table.
+
+### check:e2e-walks and check:ux-band-page: not fixable in product code (QUESTIONS 1)
+
+Both pin the jump this brief removes. e2e-walks:419-421 wants Gigs > Plan a gig to land on Setlists with "Pick a
+setlist below, then tap Plan a gig."; ux-band-page:195-196 wants the next-gig card's Plan gig to land on Setlists. The
+brief's first evidence row, check:import-setlist "Plan a gig opens the Setlist step" (written first, c08be21, lines
+404-423), asserts the opposite for both buttons: the route opens with no setlist and shows the step, and "the card's
+Plan gig opens the same step". Any src change that turns either check green turns that evidence row red. Neither
+check is owned, and the weakened-check lesson forbids editing them, so they stay red here until their owner re-pins
+them to the step. This is the "cannot fix with a small focused change" stop the retry brief allows.
+
+VERIFY.md: the judge's verdict on 17ffcb6 (PASS) was left modified in the worktree. It is not a brief file, so it
+was copied to %TEMP%\import-setlist-VERIFY-17ffcb6.md and restored to HEAD, so the commit carries only owned files.
+
 ## Evidence
 
 | Objective | One proof | Result |
@@ -212,6 +268,7 @@ stored with `refs`, the shape the phone writes for a band song, and loads).
 | fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
 | fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
 | fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
+| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1 (exit=0, 20 ok); later runs in "Fix 2 runs" |
 
 Fix 1 runs (logs in the run folder's tool-logs; build 20261210-153856-1968-build.log exit=0):
 

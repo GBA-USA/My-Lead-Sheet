@@ -66,6 +66,11 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
     return other ? { name: "offer", kept: other } : { name: "form", start: newDraft(memberIds, me) };
   };
 
+  /**
+   * After a reload the app names the account this phone last saw until its own /api/me answers. If another account is
+   * signed in on this browser by then, this screen stays on Loading: the app opens it again for that account, so no form
+   * is built from one account's drafts while another one's session would send it. No answer (offline) keeps `me`.
+   */
   useEffect(() => {
     setProblem(null);
     Promise.all([
@@ -73,7 +78,11 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
       api<WireBandLibrary>("/api/bands/library", { bandId }).then(
         (raw): BandLibrary => ({ ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) }),
       ),
-    ]).then(([band, library]) => setLoaded({ band, library, opening: openingFor(band, library) }), refused);
+      api<{ account: { userId: string } | null }>("/api/me").then(
+        (reply) => reply.account?.userId ?? me,
+        () => me,
+      ),
+    ]).then(([band, library, signedIn]) => (signedIn === me ? setLoaded({ band, library, opening: openingFor(band, library) }) : undefined), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
 

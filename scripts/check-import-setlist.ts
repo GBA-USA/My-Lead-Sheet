@@ -857,6 +857,83 @@ try {
     }
   });
 
+  // Fix 2 (CI Deep verify at 17ffcb6, check:gig-plan-record "back as Sam, the draft is still there"): after a reload the
+  // app names the account this phone last saw until /api/me answers. The plan screen must not build its form for that
+  // cached account while another one is signed in on the browser: no draft leaks across, and none looks lost.
+  await check("a reload after another account signed in on this browser plans as that account, never with the cached account's draft", async () => {
+    await planFromGigs(blue.bandId);
+    await tapRow(blue.bandId, "band", "Friday set");
+    await atForm(blue.bandId, "Friday set");
+    await setField(blue.bandId, "Gig name", "Cached night");
+    const cookies = (await site.send("Network.getCookies", { urls: [origin] })).cookies as {
+      name: string;
+      value: string;
+      domain: string;
+      path: string;
+      secure: boolean;
+      httpOnly: boolean;
+      sameSite?: string;
+      expires: number;
+    }[];
+    const samCookie = cookies.find((c) => c.name === "mls_session");
+    assert.ok(samCookie, "Sam's session cookie in the browser");
+    const put = (value: string) => {
+      const { name, domain, path, secure, httpOnly, sameSite, expires } = samCookie;
+      return site.send("Network.setCookie", { name, value, domain, path, secure, httpOnly, ...(sameSite ? { sameSite } : {}), ...(expires > 0 ? { expires } : {}) });
+    };
+    // Every /api/me answers 3 s late after a reload, so the plan screen opens while the phone still names the cached account.
+    const { identifier } = (await site.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        if (sessionStorage.getItem("__holdMe") !== "1") return;
+        window.__meAnswered = false;
+        const next = window.fetch;
+        window.fetch = (input, init) => {
+          if (new URL(String(input?.url ?? input), location.href).pathname !== "/api/me") return next(input, init);
+          return new Promise((done) => setTimeout(done, 3000)).then(() => next(input, init)).finally(() => { window.__meAnswered = true; });
+        };
+      })();`,
+    })) as { identifier: string };
+    /** Reloads, then samples the Gig name field every 100 ms until /api/me has answered and the screen has settled. */
+    const reloadAndWatch = async () => {
+      // The typed plan warns before the page goes, so take the warning off first (as in "Plan again with a gone setlist").
+      await site.send("Runtime.evaluate", {
+        expression: `for (const { listener, useCapture } of getEventListeners(window).beforeunload ?? []) removeEventListener("beforeunload", listener, useCapture); true`,
+        includeCommandLineAPI: true,
+      });
+      await site.evaluate(`sessionStorage.setItem("__holdMe", "1"); window.__beforeReload = true; location.reload()`);
+      await app.until(`!window.__beforeReload && document.readyState === "complete"`, "the reload", 15000);
+      const seen: string[] = [];
+      const read = `(() => { const field = [...document.querySelectorAll(".plan-gig label")].find((l) => l.textContent.trim() === "Gig name")?.control; return { answered: window.__meAnswered === true, value: field ? field.value : null }; })()`;
+      const until = Date.now() + 20000;
+      while (Date.now() < until) {
+        const now = await site.evaluate<{ answered: boolean; value: string | null }>(read).catch(() => ({ answered: false, value: null }));
+        if (now.value !== null) seen.push(now.value);
+        if (now.answered && now.value !== null) {
+          await settle(1000);
+          return { seen: [...new Set(seen)], final: (await site.evaluate<{ value: string | null }>(read)).value };
+        }
+        await settle(100);
+      }
+      throw new Error(`the plan form never came back (seen ${js([...new Set(seen)])})`);
+    };
+    try {
+      await put(terry.cookie.split("=").slice(1).join("="));
+      const asTerry = await reloadAndWatch();
+      assert.ok(!asTerry.seen.includes("Cached night"), `with Terry signed in, Sam's draft never shows (Gig name seen: ${js(asTerry.seen)})`);
+      assert.equal(asTerry.final, "", "Terry gets his own blank plan");
+      await put(samCookie.value);
+      const asSam = await reloadAndWatch();
+      assert.deepEqual(asSam.seen, ["Cached night"], "back as Sam, the form only ever shows his draft (never a blank one for Terry)");
+      assert.equal(asSam.final, "Cached night", "and his draft is still there");
+      assert.ok(!(await gigsOf(terry, blue.bandId)).some((gig) => gig.name === "Cached night"), "and no gig was sent");
+    } finally {
+      await put(samCookie.value);
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await site.evaluate(`sessionStorage.removeItem("__holdMe")`);
+    }
+    await cancelForm(blue.bandId);
+  });
+
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {
   await site.close();

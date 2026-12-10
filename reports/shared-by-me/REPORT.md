@@ -72,6 +72,23 @@ own run, not the product. This retry reviewed the code against the cook lessons,
 - Checks ran on Windows with headless Edge (`CHROME` = msedge.exe), not Chrome on Linux. CI Deep verify is the gate.
   `npm run lint` does not exist in package.json, so there is no lint step. The full `npm run verify` was not run (runner rule).
 
+## Brief pass conditions, one by one
+
+| Brief line | Holds? | Proof |
+|---|---|---|
+| GOAL: sheet lists each share, with whom, Stop sharing | yes | "band and friend shares are listed" (title, Song/Setlist, "with The Band"/"with Mike", Stop sharing on every row) |
+| REJECTED: server change, new stored key, gradients/glows/neon/glass | yes | diff has no `worker/` file and no localStorage key; `src/shared-by-me.css` uses only `var(--...)` tokens from `src/tokens.css`, no gradient/shadow/blur |
+| Ruled out: hold menu items (cooks 13, 15, 16) | yes, not built here | the hold-menu half of the locked decision belongs to cooks 13, 15, 16; `grep "Stop sharing" src` finds only this sheet |
+| Ruled out: src/App.tsx edits; mount from library-lists.tsx with lazySheet | yes | App.tsx not in the diff; `SharedByMeSheet = lazySheet(...)` in `src/library-lists.tsx`; build emits `shared-by-me-*.js` as its own chunk |
+| Only the owner stops sharing | yes | the Worker routes refuse others (`not-yours`); the sheet lists only `/api/shares/mine` and words that refusal |
+| What the player sees: wording, row leaves at once, empty, error + Try again | yes | "Cancel keeps the share" (exact "Stop sharing Friday Set with The Band?", "Yes, stop", "Cancel"), "Stop sharing removes it on both phones" (`__noReload`), "empty state shows You share nothing yet.", "server error keeps the row" |
+| Owned files only | yes | `git diff --stat origin/mls-int-20261113...HEAD`: the five owned files plus `reports/shared-by-me/*` (paperwork path the runner asks for) |
+| Commit 1 = new cases, red by name; then green | yes | 6ced902 is tests only; red-at-6ced902 exit=1 with 9 FAIL by name; check-final exit=0 |
+| Tests the reviewer will expect (happy, failure, Escape/outside tap, 44 px, screens) | yes | the 10 cases in the evidence table, all ok |
+| Each evidence row passes | yes | lists shares / stop works / cancel safe / errors kind: ok in `check-final` and in the rerun under the `check2` label (exit=0) |
+| Report starts with HANDOFF, ends with the evidence table | yes | first line `## HANDOFF`; last section is the evidence table |
+| EDGE-CASES row | ready, not pasted | the PATH JAIL forbids writing `cooks/EDGE-CASES.md`; the row is in `reports/shared-by-me/EDGE-CASES-row.md` and `cooks/reports/shared-by-me/EDGE-CASES-row.md` |
+
 ## QUESTIONS
 
 - None blocking. Not covered by a case: an out-of-order `/api/shares/mine` reply racing a stop (guarded by `seqRef`,

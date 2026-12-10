@@ -1,0 +1,3 @@
+CHECK=check:metronome-icon
+CLASS=state-machine
+WHY=The beat pill on a sheet now steps sound only, sound and beat dot, beat dot only, round again, never off, and saves each step as Settings' Sound and Beat dot pair, so the icon's on returns to the last mode. The new cases "P2 pill cycles three modes" (500 seeded inputs), "pill cycles three modes" (360/390/768/1024/1280 px, day and stage) and "icon on gives last mode" are red with the base src (q: [base-red-cycle] exit=1, [base-red-last] exit=1, [base-icon-full] exit=1, 8 failed), red with off put back in the cycle (q: [bite-cycle] exit=1, [bite-last] exit=1, [bite-ux] exit=1), and green at head (q: [icon-2] exit=0, [ux-1] exit=0). M14 (gig stage) passes on base and head.

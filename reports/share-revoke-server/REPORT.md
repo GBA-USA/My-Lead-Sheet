@@ -53,6 +53,8 @@ one test case, made the lint delta zero, and wrote this report.
 
 - **worker/index.ts (not an owned file):** I added the one word `shares` to `DIRECTORY_PATH`. Without it every `/api/shares/*`
   call 404s before reaching the Directory. This is a one-line change and the only file outside the owned list.
+  Proof (M7, d0a57f8): with `shares` taken back out, `q: [mut-M7-index] exit=1`. 5 cases fail with `{"error":"not-found"}` on
+  `/api/shares/live` and `/api/shares/mine`: signed-out, 5,000-char id, live names the stopped id, mine lists…, and the setlist-code case. With it restored, `q: [head-green] exit=0`.
 - **poteto-mode:** the Skill tool refused `pstack:poteto-mode` (`disable-model-invocation`, user-invoke only) in both
   sessions, so I worked the brief directly.
 - **Tests first:** commit 4cefac1 ran red before any code: 12 FAIL by name, only "no page errors" ok, exit=1

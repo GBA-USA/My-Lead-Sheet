@@ -19,7 +19,7 @@ stopped row back (`src/shared-by-me.tsx:67`).
 | Step | Commit | Proof |
 |---|---|---|
 | New case "an older load that answers after a stop does not bring the row back". Load 1 lists Race Song with `skipped:1`. Try again sends load 2, which is held. Race Song is stopped, then load 2 answers with Race Song still in it. The case expects no rows, one unshare request and the empty state | 2c47521 (check only) | `q: [before-fix2] exit=1`. Only this case FAILs (`the late reply does not bring Race Song back`) and the other 14 pass (log `20261210-064407-154-before-fix2.log`) |
-| Fix: the load takes a ticket `seq = seqRef.current`. If a stop moved the ticket on, the reply or error is stale: it is dropped and the list is asked for again (`setLoadTick`), so the sheet never sticks on Loading | fix commit (after 2c47521) | `q: [after-fix2]`, `q: [build-fix2]` in the evidence table |
+| Fix: the load takes a ticket `seq = seqRef.current`. If a stop moved the ticket on, the reply or error is stale: it is dropped and the list is asked for again (`setLoadTick`), so the sheet never sticks on Loading | d19cc5e | `q: [build-fix2] exit=0`, `q: [after-fix2] exit=0` with 15 ok |
 
 No existing case was edited. `git diff 0b60062 HEAD -- scripts/check-shared-by-me.ts` shows only `+` lines.
 VERIFY.md (the judge's verdict, left uncommitted) is committed as the CoS asked.
@@ -136,5 +136,6 @@ Self-check fix pass 1 uses `%TEMP%\sbm-mutate2.mjs` (M4 to M7) the same way, on 
 | fix1 empty-state guard mutation | M6: drop `&& skipped === 0` from the empty state | `q: [mut-M6] exit=1`, 13 ok, only the skipped case FAILs (`no "You share nothing yet." while rooms are unchecked`) |
 | fix1 failed-chunk mutation | M7: the failed chunk shows "Opening…" instead of "couldn't load" | `q: [mut-M7] exit=1`, 13 ok, only the blocked-code case FAILs (`timed out waiting for the couldn't-load sheet`) |
 | fix2 red before | new case at 2c47521, src still at 0b60062 | `q: [before-fix2] exit=1`, 14 ok, FAIL only "an older load that answers after a stop does not bring the row back" |
-| fix2 build | `npm run build` at the fix commit | `q: [build-fix2]` exit code in the transcript of this retry |
-| fix2 green after | `npm run check:shared-by-me` at the fix commit | `q: [after-fix2]` exit code in the transcript of this retry, 15 ok expected |
+| fix2 build | `npm run build` at d19cc5e | `q: [build-fix2] exit=0` (20261210-064550-41-build-fix2.log) |
+| fix2 green after | `npm run check:shared-by-me` at d19cc5e | `q: [after-fix2] exit=0`, 15 ok, `check:shared-by-me passed` (20261210-064601-491-after-fix2.log) |
+| fix2 no check weakened | `git diff 0b60062 HEAD -- scripts/check-shared-by-me.ts` | 0 removed lines |

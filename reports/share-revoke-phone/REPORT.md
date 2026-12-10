@@ -224,9 +224,31 @@ check-chordpro-phone.ts, check-band-library.ts, and this `reports/share-revoke-p
 | Command | Head | Result | Log |
 |---|---|---|---|
 | `npm run check:saved-links` (red) | 474a621 | `q: [red-fix1] exit=1`, 4 FAIL by name | 20261210-011244-1433-red-fix1.log |
-| PENDING | | | |
+| `npx tsc --noEmit -p .` | 654ca5b | `q: [tsc-fix1] exit=0` | 20261210-011613-214-tsc-fix1.log |
+| `npm run build` | 654ca5b | `q: [build-fix1] exit=0` | 20261210-011618-243-build-fix1.log |
+| `npm run check:saved-links` green 1 | 654ca5b | `q: [green-fix1-a] exit=0`, 23 ok, 0 FAIL | 20261210-011628-1699-green-fix1-a.log |
+| `npm run check:saved-links` green 2 | 654ca5b | `q: [green-fix1-saved-links-b] exit=0`, 23 ok, 0 FAIL | 20261210-011715-1856-green-fix1-saved-links-b.log |
+| `npm run check:search` (P1) | 654ca5b | `q: [green-fix1-search] exit=0`, 14 ok, 0 FAIL | 20261210-011753-2009-green-fix1-search.log |
+| `npm run check:share-revoke-friend` (P1) | 654ca5b* | `q: [green-fix1-share-revoke-friend] exit=0`, 23 ok, 0 FAIL (the 360 px stopped-card case ok) | 20261210-011820-2129-...log |
+| `npm run check:ux-band-page` (P1) | 654ca5b* | `q: [green-fix1-ux-band-page] exit=0`, 21 ok, 0 FAIL | 20261210-011842-2187-...log |
+| `npm run check:chordpro-phone` (P1) | 654ca5b* | `q: [green-fix1-chordpro-phone] exit=0`, 18 ok, 0 FAIL | 20261210-011935-2224-...log |
+| `npm run check:band-library` | 654ca5b* | `q: [green-fix1-band-library] exit=0`, 14 ok, 0 FAIL | 20261210-011958-2255-...log |
+| `npm run check:setlist-code` | 654ca5b* | `q: [green-fix1-setlist-code] exit=0`, 11 ok, 0 FAIL | 20261210-012018-2285-...log |
+| `npm run check:send-song` | 654ca5b* | `q: [green-fix1-send-song] exit=0`, 11 ok, 0 FAIL | 20261210-012055-2319-...log |
+| `npm run check:setlist-builder` | 654ca5b* | `q: [green-fix1-setlist-builder] exit=0`, 50 ok, 0 FAIL | 20261210-012110-2349-...log |
+| `npx tsc --noEmit -p .` after the import wrap | a2d7281 tree | `q: [tsc-fix1b] exit=0` | 20261210-011819-2104-tsc-fix1b.log |
+| `npm run check:saved-links` green 3 | a2d7281 | `q: [green-fix1-c] exit=0`, 23 ok, 0 FAIL | 20261210-012341-1626-green-fix1-c.log |
 
-## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f)
+\* These ran in one serial chain. From check:share-revoke-friend onward the tree also held a2d7281's format-only edits (prettier on check-saved-links.ts,
+the storage import in send-song.tsx wrapped onto lines). a2d7281 changes no tokens, and tsc and green 3 ran on it.
+
+Prettier: `npx prettier --check src/saved-links.ts src/shared-setlists.ts scripts/check-saved-links.ts` is clean at a2d7281 (it flagged check-saved-links.ts
+at 654ca5b, log 20261210-011717-1879-prettier-fix1.log). Drift lines in files with base drift, 10b325d → head: send-song.tsx 75 → 63, setlist-builder.tsx 28 → 28,
+setlist-code.tsx 61 → 61.
+
+Edge on Windows: every browser run here used Edge (`CHROME` = msedge.exe) with the mute import, no path shim needed. The box gate uses Chrome on Linux.
+
+## Evidence (proofs: check:saved-links, 3 green runs at 10b325d plus 3 at 1c64c9f; fix round 1: 3 green runs at 654ca5b/a2d7281)
 
 | Objective | One proof | Result |
 |---|---|---|
@@ -234,8 +256,8 @@ check-chordpro-phone.ts, check-band-library.ts, and this `reports/share-revoke-p
 | revoke removes | "stopped share leaves both screens" | ok ×6 (red at b84db73) |
 | safe prune | "500 seeds: only gone ids removed" | ok ×6 (600 seeds; red at b84db73) |
 | read-only setlist | "received setlist has no edit control" | ok ×6 (red at b84db73) |
-| fix1: open page kept | "a stop leaves the open song page and Live alone until the next open" | PENDING (red at 474a621) |
-| fix1: Shared with me wording | "Shared with me says a saved link is read-only" | PENDING (red at 474a621) |
-| fix1: update keeps a copy | "taking an update keeps an older copy editable" | PENDING (red at 474a621) |
-| fix1: sender line | "the sender's line says a link went" | PENDING (red at 474a621) |
-| fix1: P1 checks green | check:search, check:share-revoke-friend, check:ux-band-page, check:chordpro-phone, check:band-library | PENDING (red at 10b325d) |
+| fix1: open page kept | "a stop leaves the open song page and Live alone until the next open" | ok ×3 (green-fix1-a, -b, -c; red at 474a621) |
+| fix1: Shared with me wording | "Shared with me says a saved link is read-only" | ok ×3 (red at 474a621) |
+| fix1: update keeps a copy | "taking an update keeps an older copy editable" | ok ×3 (red at 474a621) |
+| fix1: sender line | "the sender's line says a link went" | ok ×3 (red at 474a621) |
+| fix1: P1 checks green | check:search, check:share-revoke-friend, check:ux-band-page, check:chordpro-phone, check:band-library | exit=0 each, 0 FAIL (red at 10b325d) |

@@ -69,12 +69,22 @@ export const DEFAULT_METRONOME_PREFS: MetronomePrefs = { indicator: true, sound:
 /** Metronome sound and Beat dot, the two switches Settings holds. Both may be off. */
 export type ClickPrefs = Pick<MetronomePrefs, "sound" | "indicator">;
 
-/** What the metronome on the sheet in view does. A tap moves it on in this order, then round again. */
+/** What the metronome on the sheet in view does. On the gig stage a beat pill tap moves it on in this order, then round again. */
 export const METRONOME_MODES = ["off", "sound", "dot", "both"] as const;
 export type MetronomeMode = (typeof METRONOME_MODES)[number];
 
 export function nextMode(mode: MetronomeMode): MetronomeMode {
   return METRONOME_MODES[(METRONOME_MODES.indexOf(mode) + 1) % METRONOME_MODES.length];
+}
+
+/**
+ * What the beat pill on a sheet steps (metronome-toggle, Dec 10): sound only, sound and beat dot, beat dot only, round
+ * again. It never gives off; the metronome icon turns it off. From off it gives the first. The gig stage keeps `nextMode`.
+ */
+export const SHEET_MODES = ["sound", "both", "dot"] as const satisfies readonly MetronomeMode[];
+
+export function nextSheetMode(mode: MetronomeMode): (typeof SHEET_MODES)[number] {
+  return SHEET_MODES[((SHEET_MODES as readonly MetronomeMode[]).indexOf(mode) + 1) % SHEET_MODES.length];
 }
 
 export function modeOf({ sound, indicator }: ClickPrefs): MetronomeMode {

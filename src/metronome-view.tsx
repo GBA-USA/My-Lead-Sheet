@@ -23,6 +23,7 @@ import {
   initialMetronomeBpm,
   modeOf,
   nextMode,
+  nextSheetMode,
   parseMetronomePrefs,
   openingMode,
   type ClickPrefs,
@@ -47,8 +48,9 @@ const onGigStage = () => parseHash(screenHash(window.location?.hash ?? "")).name
  * written back to the song, and nothing here feeds auto-scroll. With `held`,
  * the bpm is the song's draft (`src/song-version.ts`) instead.
  *
- * The mode belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
- * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. On
+ * On or off belongs to the sheet in view and is never stored: a song change puts it back to off, and off stops the clock.
+ * Settings' Metronome sound and Beat dot are the stored defaults, and a change to one moves a running sheet at once. The
+ * beat pill's tap saves its mode as those two, so they are the last mode the icon turns back on at (metronome-toggle). On
  * the gig stage the band runs the click, so a tap there moves and saves the defaults and never starts or stops a clock.
  * With Start with each song on, a song opens in the mode the two defaults give, once the audio clock runs; until a tap
  * lets the browser sound, it waits at off, and starts when the clock turns running if it is still in view at off. The
@@ -154,13 +156,22 @@ export function useMetronome(songId: number | null, tempo: number | null, held?:
     toMode(modeOf({ sound, indicator }));
   };
 
-  const step = () => (onGigStage() ? stageStep(state) : toMode(nextMode(modeRef.current)));
-  /** Start plays with the saved Metronome sound and Beat dot switches, so Sound off stays silent; with both off it runs the beat dot, since off would not run. */
+  /**
+   * One beat pill tap on a sheet: the next of sound only, sound and beat dot, beat dot only, never off, saved as
+   * Settings' pair so the icon's next on starts there. setPrefs moves the running sheet to it without a restart. The pill
+   * shows only while it runs; a tap that lands once it is off does nothing.
+   */
+  const sheetStep = () => {
+    if (modeRef.current === "off") return;
+    setPrefs(clickOf(nextSheetMode(modeRef.current)));
+  };
+  const step = () => (onGigStage() ? stageStep(state) : sheetStep());
+  /** The last mode: the saved Metronome sound and Beat dot pair, which each pill tap saves, so Sound off stays silent; with both off it runs the beat dot, since off would not run. */
   const startMode = (): MetronomeMode => {
     const saved = modeOf(prefsRef.current);
     return saved === "off" ? "dot" : saved;
   };
-  /** One tap on the metronome icon (COS-112): from off, Settings' pair; from any running state, off. */
+  /** One tap on the metronome icon (COS-112): from off, the last mode; from any running state, off. */
   const toggle = () => toMode(modeRef.current === "off" ? startMode() : "off");
 
   const state: MetronomeState = { bpm, playing, setBpm, nudge, toggle, stop, prefs, setPrefs, mode, click, step };
@@ -187,7 +198,7 @@ export type MetronomeState = {
   mode: MetronomeMode;
   /** Whether a click sounds and the beat dot shows now. */
   click: ClickPrefs;
-  /** One tap on the beat pill: the next of off, sound only, beat dot only, sound and beat dot. */
+  /** One tap on the beat pill: on a sheet the next of sound only, sound and beat dot, beat dot only, saved; on the gig stage the next of the four. */
   step: () => void;
 };
 
@@ -239,8 +250,8 @@ export const MODE_NAMES: Record<MetronomeMode, string> = {
 };
 
 /**
- * Mount only while the metronome plays: the pill in the card's top-right corner. A tap on it steps to the next of the
- * four states, and its step to off removes it; the metronome icon only turns it on or off. With the beat dot on it
+ * Mount only while the metronome plays: the pill in the card's top-right corner. A tap on it steps sound only, sound and
+ * beat dot, beat dot only, round again, and never to off; the metronome icon turns it on or off. With the beat dot on it
  * holds the dot, in the battery's color where the phone reports one.
  */
 export function BeatDot({ metronome, battery }: { metronome: MetronomeState; battery: Battery }) {

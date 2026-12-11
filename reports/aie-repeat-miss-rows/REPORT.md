@@ -13,7 +13,7 @@ Context budget: 200K
 
 Branch `cook/aie-repeat-miss-rows`, base `ba4e48c` (= origin/mls-int-20261113). Laptop cook (Windows), Opus 5.5.
 No product code changed. The only repo code change is a new `WATCH` table at the end of `scripts/check-one-copy.ts`
-(44 lines added, 0 removed). The proof script is `reports/aie-repeat-miss-rows/proof/watch-proof.mjs`.
+(42 lines added, 0 removed). The proof script is `reports/aie-repeat-miss-rows/proof/watch-proof.mjs`.
 
 **poteto-mode:** the brief says to load `pstack:poteto-mode` first. The Skill tool refused it ("cannot be used with
 Skill tool due to disable-model-invocation ... reserved for explicit user invocation"), so I worked the brief directly.
@@ -28,7 +28,7 @@ carries `watch: true`, a `what`, a `fix` and a `hits()` that returns `file:line`
 It never calls `check()` and never touches `failures`, so the exit code is the same with or without hits.
 `ONE_COPY_WATCH=0` skips the whole block (any other value, or unset, keeps it on). I left the `ONE_COPY` table, its
 loop, the `pending` handling and every later case alone. The diff against base is additions only: `git diff
---numstat ba4e48c -- scripts/check-one-copy.ts` prints `44 0`.
+--numstat ba4e48c -- scripts/check-one-copy.ts` prints `42 0`.
 
 Why a separate table and not `watch: true` entries in `ONE_COPY`: those rows mean "this text lives only in its home",
 and the loop that reads them is an existing case. The two misses below are a "must not appear" pattern (EC-67) and a
@@ -107,7 +107,7 @@ happened, the rows catch it.
 
 ## Cook lessons
 
-- weakened-check: no existing row, case, loop or exit path was edited. The diff is `44 0` (additions only). Rule flips:
+- weakened-check: no existing row, case, loop or exit path was edited. The diff is `42 0` (additions only). Rule flips:
   none. REPIN-NEEDED: none.
 - stale-ui, hit-target, state-machine, data-shape: do not apply. No product code, screen or saved data changed.
 

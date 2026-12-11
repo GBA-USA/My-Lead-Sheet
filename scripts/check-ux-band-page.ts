@@ -455,6 +455,10 @@ try {
       library.setlists.push({ id: 901, name: "Porch set", songIds: [id("Porch Light")] }, { id: 902, name: "Steps set", songIds: [id("Back Steps")] });
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(library));
     })()`);
+    // Mine reads the library the app loaded, where the band's old picker read storage: load the page again to see the two.
+    await site.evaluate(`window.__beforeReload = true; location.reload()`);
+    await app.until(`!window.__beforeReload`, "the reload");
+    await app.library();
     // Mine's builder shares a setlist with the band (the band's + Share a setlist went with its Setlists tab).
     const inBuilder = (label: string) => `[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim().startsWith(${js(label)}) && !b.disabled)`;
     const builderTap = async (label: string) => {

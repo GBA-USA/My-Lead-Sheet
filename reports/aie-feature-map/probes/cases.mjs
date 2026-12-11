@@ -58,8 +58,10 @@ function scratch(root, edit) {
 const CASES = {
   // The 14 names in the Route union are the 14 table rows, under the exact header.
   routes(ok) {
-    const src = read(ROOT, "src/route.ts");
-    const union = src.slice(src.indexOf("export type Route ="), src.indexOf(";", src.indexOf("export type Route =")));
+    const src = read(ROOT, "src/route.ts").replaceAll("\r\n", "\n");
+    // The union ends at its closing `};` line; a member's own `;` (name: "song"; id: ...) must not end it.
+    const start = src.indexOf("export type Route =");
+    const union = src.slice(start, src.indexOf("};\n", start));
     const want = [...union.matchAll(/name: "([^"]+)"/g)].map((m) => m[1]).sort();
     const doc = read(ROOT, DOC);
     const got = parseDoc(doc).rows.map((r) => r.name);

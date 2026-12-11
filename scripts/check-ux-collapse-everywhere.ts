@@ -217,7 +217,7 @@ try {
   const SECTION_READY: Record<string, string> = {
     Members: `${page}.textContent.includes("Mike Keys")`,
     Songs: `${page}.querySelectorAll(".band-library-songs li").length >= 25`,
-    Setlists: `${page}.querySelectorAll(".band-library-setlists li").length >= 7`,
+    Setlists: `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row").length >= 7`,
     Chat: `${page}.textContent.includes("Note 24 about the Friday set")`,
     Gigs: `${page}.textContent.includes("Saturday at the Pier")`,
   };
@@ -242,10 +242,17 @@ try {
   const samTune = bandSong("Sam Tune", samSong.body.songId);
   const mySong = () => go("#/song/1", `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".controls")`, "My Songs lead sheet");
   const mySetlists = () => go("#/setlists", `document.querySelectorAll(".setlists .setlist").length >= ${seed.setlists.length + extra.length}`, "My setlists");
+  // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); the old link lands there.
+  const bandSetlists = async () => {
+    await go("#/songs", `!!document.querySelector(".song-list")`, "My Songs");
+    await go(`#/band/${bandId}?s=setlists`, SECTION_READY.Setlists, "the band's setlists in Shared with me");
+    await painted(6);
+  };
   const bandSetlist = async () => {
-    await section("Setlists");
-    await openRow(".band-library-setlists", "Friday set");
-    await app.until(`${page}?.dataset.view === "setlist" && ${page}.querySelectorAll(".band-setlist-songs li").length === 25`, "the band setlist view");
+    await bandSetlists();
+    const tapped = await site.evaluate<boolean>(`(() => { const row = document.querySelector('.shared-setlist-row[data-name="Friday set"]'); row?.click(); return !!row; })()`);
+    assert.ok(tapped, "a Friday set row in Shared with me");
+    await app.until(`document.querySelectorAll(".shared-setlist-open .band-setlist-songs li").length === 25`, "the band setlist view");
     await painted(6);
   };
 
@@ -344,7 +351,7 @@ try {
       { what: "band song", open: terrySong },
       { what: "My setlists", open: mySetlists },
       { what: "band setlist view", open: bandSetlist },
-      { what: "band page Setlists", open: () => section("Setlists") },
+      { what: "band page Setlists", open: bandSetlists },
     ];
     type Heading = { what: string; top: number; bottom: number; reach: number; inView: boolean; under: string[] };
     const wrong: string[] = [];

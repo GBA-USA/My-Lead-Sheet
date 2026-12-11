@@ -7,6 +7,7 @@ import { fitDraft, newDraft, planBody, type GigDraft, type GigView, type KeptDra
 import { GigSetlistPick } from "./gig-setlist-pick";
 import { bandPlanHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
+import { within } from "./within";
 import "./friends.css";
 
 type PlanProps = {
@@ -38,18 +39,15 @@ const STALE_TAB = "You're signed in as someone else in another tab. Reload to co
 const SEND_WORDS: Record<string, string> = { "not-allowed": MESSAGES["not-admin"], "timed-out": "Taking too long. Try again." };
 const sendWords = (error: unknown) => (error instanceof ApiError && error.status < 500 && SEND_WORDS[error.reason]) || message(error);
 
-/** `work`, or a `timed-out` ApiError once `ms` pass with no answer. The request itself may still land; the gig id makes that safe. */
-function within<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new ApiError("timed-out")), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
+/**
+ * What the open read ended in: nothing yet, the band for this account, or `stale`, another account's session on this
+ * browser. The app asks /api/me once, at launch, so only a reload opens the screen for that account.
+ */
+type Load = null | "stale" | { band: BandView; library: BandLibrary; opening: Opening };
 
 function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProps & { me: string }) {
   const titleId = useId();
-  const [loaded, setLoaded] = useState<{ band: BandView; library: BandLibrary; opening: Opening } | null>(null);
+  const [loaded, setLoaded] = useState<Load>(null);
   const [problem, setProblem] = useState<unknown>(null);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -67,9 +65,9 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
   };
 
   /**
-   * After a reload the app names the account this phone last saw until its own /api/me answers. If another account is
-   * signed in on this browser by then, this screen stays on Loading: the app opens it again for that account, so no form
-   * is built from one account's drafts while another one's session would send it. No answer (offline) keeps `me`.
+   * The app names the account it last saw until its own /api/me answers, and a tab not reloaded keeps that name. If
+   * another account is signed in on this browser, no form is built from one account's drafts while another one's
+   * session would send it. No answer (offline) keeps `me`.
    */
   useEffect(() => {
     setProblem(null);
@@ -82,7 +80,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
         (reply) => reply.account?.userId ?? me,
         () => me,
       ),
-    ]).then(([band, library, signedIn]) => (signedIn === me ? setLoaded({ band, library, opening: openingFor(band, library) }) : undefined), refused);
+    ]).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
 
@@ -120,7 +118,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
    * now names the pick, so a reload opens the form from it. The screen is keyed by gig, so the route change keeps it.
    */
   const pick = (picked: string, fresh: BandLibrary) => {
-    if (!loaded) return;
+    if (!loaded || loaded === "stale") return;
     setLoaded({ ...loaded, library: fresh });
     const own = readDraft(me, gigId);
     if (own) keepDraft(me, { ...own, setlistId: picked, savedAt: Date.now() });
@@ -153,6 +151,8 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
         ? stop(OFFLINE, <button type="button" className="account-secondary" onClick={() => setRound((n) => n + 1)}>Try again</button>)
         : stop(message(problem));
     if (!loaded) return <p className="account-note">Loading…</p>;
+    if (loaded === "stale")
+      return stop(STALE_TAB, <button type="button" className="account-secondary" onClick={() => location.reload()}>Reload</button>);
     const { band, library, opening } = loaded;
     if (band.role !== "admin") return stop(MESSAGES["not-admin"]);
     const setlist = setlistId ? library.setlists.find((item) => item.setlistId === setlistId) : undefined;

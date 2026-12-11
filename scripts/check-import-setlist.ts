@@ -188,13 +188,16 @@ try {
     source: `(() => {
       window.__calls = { plan: 0, shareSetlist: 0, follows: 0, readsFailed: 0 };
       window.__failShare = false;
-      // "offline" (no answer) or "signed-out" (401): how the next share-setlist, or the step's own library read, fails.
+      // "offline" (no answer), "signed-out" (401) or "hang" (never settles): how the next share-setlist, or the step's own
+      // library read, fails.
       window.__shareFails = null;
       window.__readFails = null;
       // A follow reads /api/bands, then each band's library once; any other library read is the step's own.
       let followReads = 0;
       window.__armRead = (how) => { followReads = 0; window.__readFails = how; };
-      const refuse = (how) => how === "offline"
+      const refuse = (how) => how === "hang"
+        ? new Promise(() => {})
+        : how === "offline"
         ? Promise.reject(new TypeError("Failed to fetch"))
         : new Response(JSON.stringify({ error: "signed-out" }), { status: 401, headers: { "content-type": "application/json" } });
       const fetchNext = window.fetch;
@@ -539,6 +542,7 @@ try {
     { name: "Gate set", songIds: [seed.songs[11].id] },
     { name: "Dock set", songIds: [seed.songs[12].id] },
     { name: "Pier set", songIds: [seed.songs[13].id] },
+    { name: "Hang set", songIds: [seed.songs[14].id] },
     { name: "Mixed set", songIds: [seed.songs[0].id], refs: [`local/${seed.songs[0].id}`, `${tides.bandId}/${tidesSong}`] },
   ];
   await site.evaluate(`(() => {
@@ -653,6 +657,36 @@ try {
       await cancelForm(blue.bandId);
     });
   }
+
+  // GUARD runtime (verify of PR #214, P1): a read that never answers must not freeze the step behind `sharing`.
+  await check("a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped", async () => {
+    await planFromGigs(blue.bandId);
+    const before = await calls();
+    await tapRow(blue.bandId, "mine", "Hang set");
+    await askFor(blue.bandId, "Hang set");
+    const enabled = () =>
+      site.evaluate<{ text: string; on: boolean }[]>(
+        `[...(${step(blue.bandId)}?.querySelectorAll("button") ?? [])].map((b) => ({ text: b.textContent.trim(), on: !b.disabled }))`,
+      );
+    try {
+      await site.evaluate(`window.__armRead("hang")`);
+      await app.click("Public", ask(blue.bandId));
+      await app.until(`!!${step(blue.bandId)}?.querySelector("[role=alert]")`, "the words once the held read is given up on", 45000);
+      assert.equal(await alertText(blue.bandId), "The band's setlists didn't load. Check your connection and tap Try again.", "the didn't-load words");
+      assert.ok((await calls()).readsFailed > before.readsFailed, "the step's own read was held (the stub never answered it)");
+      assert.equal(await bandRows("Hang set"), 1, "the share landed: the band has Hang set");
+      assert.deepEqual(await askButtons(blue.bandId), ["Try again", "Cancel"], "Try again, not Private or Public again");
+      const off = (await enabled()).filter((b) => !b.on).map((b) => b.text);
+      assert.deepEqual(off, [], "every step control can be tapped again");
+    } finally {
+      await site.evaluate(`window.__armRead(null)`);
+    }
+    await app.click("Try again", ask(blue.bandId));
+    await atForm(blue.bandId, "Hang set");
+    assert.equal((await calls()).shareSetlist - before.shareSetlist, 1, "one share request in all");
+    assert.equal(await bandRows("Hang set"), 1, "the band has Hang set once");
+    await cancelForm(blue.bandId);
+  });
 
   await check("an empty name is refused and stores nothing", async () => {
     await planFromGigs(blue.bandId);
@@ -857,6 +891,20 @@ try {
     }
   });
 
+  type Cookie = { name: string; value: string; domain: string; path: string; secure: boolean; httpOnly: boolean; sameSite?: string; expires: number };
+  /** The browser's session cookie, and a setter that puts another account's session in its place. */
+  const session = async () => {
+    const cookies = (await site.send("Network.getCookies", { urls: [origin] })).cookies as Cookie[];
+    const cookie = cookies.find((c) => c.name === "mls_session");
+    assert.ok(cookie, "Sam's session cookie in the browser");
+    const put = (value: string) => {
+      const { name, domain, path, secure, httpOnly, sameSite, expires } = cookie;
+      return site.send("Network.setCookie", { name, value, domain, path, secure, httpOnly, ...(sameSite ? { sameSite } : {}), ...(expires > 0 ? { expires } : {}) });
+    };
+    return { samCookie: cookie, put };
+  };
+  const sessionOf = (who: Player) => who.cookie.split("=").slice(1).join("=");
+
   // Fix 2 (CI Deep verify at 17ffcb6, check:gig-plan-record "back as Sam, the draft is still there"): after a reload the
   // app names the account this phone last saw until /api/me answers. The plan screen must not build its form for that
   // cached account while another one is signed in on the browser: no draft leaks across, and none looks lost.
@@ -865,22 +913,7 @@ try {
     await tapRow(blue.bandId, "band", "Friday set");
     await atForm(blue.bandId, "Friday set");
     await setField(blue.bandId, "Gig name", "Cached night");
-    const cookies = (await site.send("Network.getCookies", { urls: [origin] })).cookies as {
-      name: string;
-      value: string;
-      domain: string;
-      path: string;
-      secure: boolean;
-      httpOnly: boolean;
-      sameSite?: string;
-      expires: number;
-    }[];
-    const samCookie = cookies.find((c) => c.name === "mls_session");
-    assert.ok(samCookie, "Sam's session cookie in the browser");
-    const put = (value: string) => {
-      const { name, domain, path, secure, httpOnly, sameSite, expires } = samCookie;
-      return site.send("Network.setCookie", { name, value, domain, path, secure, httpOnly, ...(sameSite ? { sameSite } : {}), ...(expires > 0 ? { expires } : {}) });
-    };
+    const { samCookie, put } = await session();
     // Every /api/me answers 3 s late after a reload, so the plan screen opens while the phone still names the cached account.
     const { identifier } = (await site.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `(() => {
@@ -917,7 +950,7 @@ try {
       throw new Error(`the plan form never came back (seen ${js([...new Set(seen)])})`);
     };
     try {
-      await put(terry.cookie.split("=").slice(1).join("="));
+      await put(sessionOf(terry));
       const asTerry = await reloadAndWatch();
       assert.ok(!asTerry.seen.includes("Cached night"), `with Terry signed in, Sam's draft never shows (Gig name seen: ${js(asTerry.seen)})`);
       assert.equal(asTerry.final, "", "Terry gets his own blank plan");
@@ -933,6 +966,46 @@ try {
     }
     await cancelForm(blue.bandId);
   });
+
+  // Verify of PR #214, P2: the app asks /api/me once, at launch, so a tab that was not reloaded still names Sam. When the
+  // browser's session is another account's by the time Plan a gig loads, the screen says so and offers Reload.
+  for (const [who, player] of [
+    ["Terry, an admin", terry],
+    ["Mike, a member", mike],
+  ] as const) {
+    await check(`a tab not reloaded after ${who} signed in on this browser: Plan a gig says so and offers Reload`, async () => {
+      const { samCookie, put } = await session();
+      await openBand(blue.bandId);
+      await section(blue.bandId, "Gigs");
+      try {
+        await put(sessionOf(player));
+        await app.click("Plan a gig", page(blue.bandId));
+        await app.until(
+          `(${plan(blue.bandId)}?.textContent ?? "").includes("You're signed in as someone else in another tab. Reload to continue.")`,
+          "the other-account words",
+          20000,
+        );
+        assert.equal(await site.evaluate<boolean>(`!!${step(blue.bandId)}`), false, "no Setlist step");
+        assert.equal(await hasForm(blue.bandId), false, "and no form");
+        const buttons = await site.evaluate<{ text: string; height: number }[]>(
+          `[...${plan(blue.bandId)}.querySelectorAll("button")].map((b) => ({ text: b.textContent.trim(), height: b.getBoundingClientRect().height }))`,
+        );
+        assert.deepEqual(
+          buttons.map((b) => b.text),
+          ["Reload", "Back to the band"],
+          "Reload, and Back to the band",
+        );
+        assert.ok(buttons.every((b) => b.height >= 44), `each is a 44 px box (${js(buttons)})`);
+      } finally {
+        await put(samCookie.value);
+      }
+      await site.evaluate(`window.__beforeReload = true; [...${plan(blue.bandId)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Reload").click()`);
+      await app.until(`!window.__beforeReload && document.readyState === "complete"`, "Reload", 15000);
+      await atStep(blue.bandId);
+      await app.click("Back to the band", plan(blue.bandId));
+      await onPage(blue.bandId);
+    });
+  }
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {

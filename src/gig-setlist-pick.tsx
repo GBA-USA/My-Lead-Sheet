@@ -20,6 +20,7 @@ import {
   SETLIST_ROW,
 } from "./storage";
 import type { Setlist } from "./types";
+import { within } from "./within";
 import "./band-library.css";
 
 /**
@@ -143,6 +144,9 @@ type Mode = { name: "list" } | { name: "ask"; id: number } | { name: "build"; ta
 
 const rowStyle = { minHeight: "var(--touch)" };
 
+/** Every step control waits on `sharing`, so the read after a share gives up and offers Try again. */
+const READ_TIMEOUT_MS = 15_000;
+
 /** One setlist to pick: its name and song count, a full touch-height row. */
 function PickRow({ name, count, busy, onTap }: { name: string; count: number; busy: boolean; onTap: () => void }) {
   return (
@@ -216,7 +220,7 @@ export function GigSetlistPick({
   /** Reads the band's library fresh and plans from the row this setlist's share made. */
   const openShared = async (setlist: Setlist): Promise<string | null> => {
     try {
-      const raw = await api<WireBandLibrary>("/api/bands/library", { bandId });
+      const raw = await within(api<WireBandLibrary>("/api/bands/library", { bandId }), READ_TIMEOUT_MS);
       const fresh: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
       const row = fresh.setlists.find((item) => item.sharedBy === me && item.localId === setlist.id);
       if (!row) return WORDS.refused;

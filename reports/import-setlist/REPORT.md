@@ -368,6 +368,86 @@ The first mutate run built M2 and M5 as written in the handoff and got build exi
 mutants left `shareBlock` or `setLanded` unused. They were rewritten to keep each name in use (`shareBlock(...) && null`,
 `setLanded((ids) => ids)`) and rerun alone. After both runs `git status` showed src/gig-setlist-pick.tsx unchanged.
 
+## Fix round 3 (laptop verify of PR #214 FAILED at 8203fc8: GUARD runtime, P1, P2)
+
+Goal: the Setlist step and the Plan gig screen always end in words and a control that can be tapped. A hung read must
+not freeze the step, and a tab whose account changed must not sit on Loading.
+
+pstack:poteto-mode was loaded through the Skill tool this round. Principles applied: Fix Root Causes (the read had no
+limit, and the load had a branch that set no state, so each is fixed where it starts, not with a guard on the buttons),
+Model the Domain (plan-gig's load is now one `Load` value), Laziness Protocol (`within` moved, not rewritten, and
+plan-gig's untimed open reads stay as they were, P3 pre-existing).
+
+Cases first. I added three cases to scripts/check-import-setlist.ts and ran them against 8203fc8's src before any
+product edit:
+
+- P1: "a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped".
+  The fetch stub gets a third way to fail the step's own read, `hang` (a promise that never settles). A new own setlist,
+  Hang set, is shared Public with the read held. The case asks for the didn't-load words, Try again and Cancel, every
+  step button enabled, then Try again with the read released opens the form with one share request in all.
+- P2: "a tab not reloaded after Terry, an admin / Mike, a member signed in on this browser: Plan a gig says so and
+  offers Reload". Sam opens the band's Gigs section. The session cookie is set to Terry's, then Mike's, with no reload,
+  and Sam taps Plan a gig. The case asks for STALE_TAB words, no step, no form, and exactly Reload and Back to the band,
+  each 44 px. With Sam's cookie put back, Reload reloads and the step opens. The fix-2 case's cookie code moved into a
+  shared `session()` helper, unchanged in what it does.
+
+Red at 8203fc8's src: `q: [red-import-setlist] exit=1`, `check:import-setlist: 3 failed`, exactly the three new cases
+("timed out waiting for the words once the held read is given up on", "timed out waiting for the other-account words"
+x2); every other case ok (tool-logs/20261210-190459-8126-red-import-setlist.log).
+
+The fix:
+
+- src/within.ts (new, one home): `within(work, ms)` moved out of plan-gig.tsx unchanged. It could not live in
+  gig-setlist-pick.tsx or plan-gig.tsx, because plan-gig imports the step and the step would import plan-gig back.
+- src/gig-setlist-pick.tsx: `openShared` reads through `within(..., READ_TIMEOUT_MS)` (15 s, as Send). A timed-out read
+  is an ApiError with status 0, so the existing catch gives "The band's setlists didn't load. Check your connection and
+  tap Try again." and `run()` clears `sharing`. A late answer is dropped by the race, so it can't pick after the words.
+- src/plan-gig.tsx: `loaded` is now `Load = null | "stale" | ready`. The load's answer always calls `setLoaded` with one
+  of them; the old `: undefined` branch is gone. `stale` renders STALE_TAB with Reload (`location.reload()`) and Back to
+  the band. The comment that said "the app opens it again for that account" now says only a reload does.
+
+Green after the fix: `q: [build] exit=0`; `q: [green-import-setlist] exit=0`, `check:import-setlist passed`, all three
+new cases ok (tool-logs/20261210-190946-8187-green-import-setlist.log); `q: [green2-import-setlist] exit=0`, `check:import-setlist passed` (tool-logs/20261210-191553-8374-green2-import-setlist.log). The checks the findings name for
+the plan screen: `q: [gig-plan-record] exit=0` (13 ok, includes "Send to band with a session for another account shows
+a message next to the button, not nothing"), `q: [ux-plan-gig-route] exit=0` (13 ok). Nothing else was run (fix-round
+rule: the full suite runs at the merge gate).
+
+Lint: `npx eslint` on the four changed files reports one error, react-hooks/set-state-in-effect on `setProblem(null)`
+in plan-gig's load effect. It is pre-existing: the same line errors at 8203fc8 (line 75,
+tool-logs/20261210-191441-8310-eslint-head.log) and is in base 5bf0092 (line 68). Not changed here.
+
+Make this bug impossible: structure. `within` has one home, so the next read guard imports it rather than skipping it.
+The load is one value set on every answer, so "build nothing" can't be written. The check: CHECK=check:import-setlist
+(FIX-PROOF.txt), red at 8203fc8, green now.
+
+Paperwork: EC-136 (a read behind a busy flag needs its own limit) and EC-137 (an account guard must show words and
+Reload, not Loading) are added to reports/import-setlist/EDGE-CASES-row.md. EC-135 was already claimed.
+
+### Exact failing items
+
+- GUARD runtime: FAIL. FIXED in the fix-round-3 commit (parent 8203fc8). The only untimed call this diff added,
+  `openShared`'s read, now has a 15 s limit and an error path (the didn't-load words and Try again). No retry loop or
+  effect loop was added: Try again is one tap, one read. Proof: check:import-setlist "a share that lands, then its read
+  never answers ..." FAIL at 8203fc8, ok after.
+- P1 | CLASS=state-machine | src/gig-setlist-pick.tsx:219. FIXED in the fix-round-3 commit. `within` moved to
+  src/within.ts and wraps the read. Proof: the same case. It asserts that no step button is disabled once the words show.
+- P2 | CLASS=stale-ui | src/plan-gig.tsx:85. FIXED in the fix-round-3 commit. `signedIn !== me` sets `"stale"`, which
+  shows STALE_TAB with Reload. Proof: check:import-setlist "a tab not reloaded after Terry, an admin ..." and "... Mike,
+  a member ...", FAIL at 8203fc8, ok after.
+
+### Cook lessons, this round
+
+- runtime: the new read has a timeout and an error path (above). The plan screen's two open reads and /api/me stay
+  untimed, as the reviewer's P3 PRE-EXISTING note says; that is not this round's finding.
+- stale-ui: the P2 case is the two-screen case: one session (the second tab's sign-in, as a cookie switch) and the first
+  tab's Plan a gig, with no reload.
+- hit-target: Reload and Back to the band are asserted as 44 px boxes with names; the P1 case keeps the existing
+  Try again box check in the offline/signed-out cases.
+- weakened-check: no assert was removed or loosened. The fix-2 case's cookie code moved into `session()` and
+  `sessionOf()`; its asserts are word for word the same.
+- state-machine: P1 is the transition "share landed, read never answers"; P2 is "account changed between launch and
+  open".
+
 ## Evidence
 
 | Objective | One proof | Result |
@@ -380,3 +460,5 @@ mutants left `shareBlock` or `setLanded` unused. They were rewritten to keep eac
 | fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
 | fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
 | fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2, s2-import-setlist (each exit=0, 18 ok) |
+| fix3 P1 hung read after a share | "a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped" | FAIL at 8203fc8's src (red-import-setlist, exit=1); ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
+| fix3 P2 tab not reloaded | "a tab not reloaded after Terry, an admin / Mike, a member signed in on this browser: Plan a gig says so and offers Reload" | both FAIL at 8203fc8's src (red-import-setlist, exit=1); both ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |

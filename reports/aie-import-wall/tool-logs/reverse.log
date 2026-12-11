@@ -1,0 +1,31 @@
+counts: src/ -> worker/ = 0 imports; worker/ -> src/ = 29 imports in 13 files
+  worker/codes.ts: ../src/code-link (:1), ../src/data-kinds (:2)
+  worker/directory-account.ts: ../src/handle (:1)
+  worker/directory-friends.ts: ../src/handle (:1)
+  worker/directory-inbox.ts: ../src/chat-model (:1), ../src/band-library-model (:2), ../src/setlist-code-model (:3), ../src/share-rule (:4), ../src/types (:5)
+  worker/room-backup.ts: ../src/backup-keys (:1)
+  worker/room-chat.ts: ../src/chat-model (:1)
+  worker/room-export.ts: ../src/chordpro (:1), ../src/song-notes-model (:2)
+  worker/room-gig.ts: ../src/band-library-model (:1), ../src/gig-plan-model (:2), ../src/routes (:3)
+  worker/room-library.ts: ../src/band-library-model (:2), ../src/chart-key (:3), ../src/chordpro (:4), ../src/types (:5)
+  worker/room-members.ts: ../src/bands-model (:1)
+  worker/room-notes.ts: ../src/song-notes-model (:1)
+  worker/room-relay.ts: ../src/gig-state (:1), ../src/leader-fanout (:2)
+  worker/room.ts: ../src/chat-model (:2), ../src/gig-check-in-model (:3), ../src/leader-fanout (:4), ../src/links/link (:5), ../src/routes (:18)
+ok   tree has 0 src/ -> worker/ imports (got 0)
+ok   tree has 13 worker/ files importing from src/ (got 13)
+--- untouched copy with all 13 worker/ -> src/ files: exit 0
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  all passed
+ok   untouched copy exits 0 (got 0)
+ok   no existing row FAILs (got 0)
+ok   13 worker/ -> src/ files print 0 WATCH src-imports-worker lines (got 0)
+--- extra planted worker/ -> src/ type + dynamic imports: exit 0
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  all passed
+ok   extra worker/ -> src/ copy exits 0 (got 0)
+ok   no existing row FAILs on extra worker/ -> src/ copy (got 0)
+ok   extra worker/ -> src/ imports print 0 WATCH src-imports-worker lines (got 0)
+all passed

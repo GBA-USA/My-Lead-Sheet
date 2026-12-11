@@ -307,6 +307,47 @@ check(
           .sort()
           .map((file) => `scripts/${file}:1`),
     },
+    {
+      // AIE-talk pick 3 (aie-import-wall): no file under src/ imports from worker/, so the phone bundle never pulls
+      // server code. Worker imports of shared src/ model files stay allowed. IMPORT_WALL_WATCH=0 skips this row.
+      what: "src-imports-worker",
+      watch: true,
+      fix: "move the shared code to a src/ model file",
+      hits: () => {
+        if (process.env.IMPORT_WALL_WATCH === "0") return [];
+        const patterns = [
+          /^[ \t]*(?:import|export)\s+(?:type\s+)?[^;='"()`]*?\bfrom\s*["']([^"']+)["']/gm,
+          /^[ \t]*import\s*["']([^"']+)["']/gm,
+          /(?<![.\w$])import\s*\(\s*["']([^"']+)["']/g,
+        ];
+        const resolvesUnderWorker = (fromFile: string, spec: string) => {
+          const bare = spec.split(/[?#]/, 1)[0];
+          const resolved = bare.startsWith(".")
+            ? posix.normalize(posix.join(posix.dirname(fromFile), bare))
+            : bare.startsWith("/")
+              ? posix.normalize(bare.slice(1))
+              : "";
+          return resolved === "worker" || resolved.startsWith("worker/");
+        };
+        const found: string[] = [];
+        for (const file of sources.filter((f) => f.startsWith("src/")).sort()) {
+          const clean = (text.get(file) ?? "").replace(/"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g, (token) =>
+            token[0] === "/" ? token.replace(/[^\r\n]/g, " ") : token,
+          );
+          const lines = new Set<number>();
+          for (const pattern of patterns) {
+            for (const match of clean.matchAll(pattern)) {
+              const spec = match[1];
+              if (!resolvesUnderWorker(file, spec)) continue;
+              const at = (match.index ?? 0) + match[0].lastIndexOf(spec);
+              lines.add(clean.slice(0, at).split("\n").length);
+            }
+          }
+          for (const line of [...lines].sort((a, b) => a - b)) found.push(`${file}:${line}`);
+        }
+        return found;
+      },
+    },
   ];
   if (process.env.ONE_COPY_WATCH !== "0") {
     for (const { what, fix, hits } of WATCH) {

@@ -7,7 +7,7 @@ import { fitDraft, newDraft, planBody, type GigDraft, type GigView, type KeptDra
 import { GigSetlistPick } from "./gig-setlist-pick";
 import { bandPlanHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
-import { within } from "./within";
+import { READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 
 type PlanProps = {
@@ -67,11 +67,12 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
   /**
    * The app names the account it last saw until its own /api/me answers, and a tab not reloaded keeps that name. If
    * another account is signed in on this browser, no form is built from one account's drafts while another one's
-   * session would send it. No answer (offline) keeps `me`.
+   * session would send it. A failed /api/me (offline) keeps `me`. A load with no answer at all within the limit ends in
+   * the offline words and Try again, never a guessed account.
    */
   useEffect(() => {
     setProblem(null);
-    Promise.all([
+    within(Promise.all([
       api<BandView>("/api/bands/open", { bandId }),
       api<WireBandLibrary>("/api/bands/library", { bandId }).then(
         (raw): BandLibrary => ({ ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) }),
@@ -80,7 +81,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
         (reply) => reply.account?.userId ?? me,
         () => me,
       ),
-    ]).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
+    ]), READ_TIMEOUT_MS).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
 
@@ -91,7 +92,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
   const failureOf = async (caught: unknown): Promise<SendFailure> => {
     const words = { words: sendWords(caught), reload: false };
     if (!(caught instanceof ApiError) || caught.status < 400 || caught.status >= 500) return words;
-    const now = await api<{ account: { userId: string } | null }>("/api/me").then(
+    const now = await within(api<{ account: { userId: string } | null }>("/api/me"), READ_TIMEOUT_MS).then(
       (reply) => reply.account?.userId ?? null,
       () => me,
     );

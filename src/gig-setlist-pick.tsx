@@ -20,7 +20,7 @@ import {
   SETLIST_ROW,
 } from "./storage";
 import type { Setlist } from "./types";
-import { within } from "./within";
+import { READ_TIMEOUT_MS, within } from "./within";
 import "./band-library.css";
 
 /**
@@ -143,9 +143,6 @@ const SetlistBuilder = lazySheet<BuilderProps>(
 type Mode = { name: "list" } | { name: "ask"; id: number } | { name: "build"; target: BuilderTarget };
 
 const rowStyle = { minHeight: "var(--touch)" };
-
-/** Every step control waits on `sharing`, so the read after a share gives up and offers Try again. */
-const READ_TIMEOUT_MS = 15_000;
 
 /** One setlist to pick: its name and song count, a full touch-height row. */
 function PickRow({ name, count, busy, onTap }: { name: string; count: number; busy: boolean; onTap: () => void }) {

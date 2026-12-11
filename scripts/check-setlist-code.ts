@@ -147,7 +147,9 @@ try {
   const bandsView = (name: string) =>
     app.until(`document.querySelector(".bands-sheet, .band-page")?.dataset.view === ${js(name)} && !document.querySelector(".bands-sheet, .band-page").textContent.includes("Loading")`, `the ${name} view`, 15000);
   const bandTab = (name: string) => app.click(name, `document.querySelector(".band-tabs")`);
-  const setlistRow = (setlistId: string) => `document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"]`)})`;
+  // A band setlist's row is in Setlists > Shared with me (cook band-setlists-tab-retire); Show code is in its opened view.
+  const setlistRow = (setlistId: string) => `document.querySelector(${js(`.shared-setlists .shared-setlist-row[data-key$="/${setlistId}"]`)})`;
+  const openView = `document.querySelector(".shared-setlist-open")`;
   const buttonsIn = (scope: string) => site.evaluate<string[]>(`[...(${scope}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
   const sheetText = (selector: string) => site.evaluate<string>(`document.querySelector(${js(selector)})?.textContent ?? ""`);
   const codecBundle = await build({
@@ -202,6 +204,26 @@ try {
     await site.evaluate(`document.querySelectorAll("[role=dialog] .account-close").forEach((b) => b.click())`);
     await settle();
   };
+  const openSetlistsScreen = async () => {
+    await topTab("songs");
+    await topTab("setlists");
+    await app.until(`!!document.querySelector(".shared-setlists[data-ready=true]")`, "Setlists > Shared with me", 15000);
+  };
+  const openSharedRow = async (setlistId: string) => {
+    await app.until(`!!${setlistRow(setlistId)}`, `the ${setlistId} row`, 15000);
+    await site.evaluate(`${setlistRow(setlistId)}.click()`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the band setlist view", 15000);
+  };
+  const closeView = async () => {
+    await app.click("Back", openView);
+    await app.until(`!document.querySelector(".shared-setlist-open")`, "Shared with me again");
+  };
+  const inBuilder = (label: string) => `[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === ${js(label)} && !b.disabled)`;
+  const builderTap = async (label: string) => {
+    await app.until(`!!${inBuilder(label)}`, `${label} in the builder`, 15000);
+    await site.evaluate(`${inBuilder(label)}.click()`);
+    await settle();
+  };
 
   const pTerry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const pMike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
@@ -239,7 +261,7 @@ try {
   await check("opening a band shows Songs, Setlists, Chat, Gigs and Members, and band songs are not added to My Songs", async () => {
     const before = await stored();
     await openBandFromTab();
-    assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Setlists", "Chat", "Gigs", "Members"], "the band page sections");
+    assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band page sections");
     await bandTab("Songs");
     await app.until(`document.querySelectorAll(".band-library-songs li").length === 3`, "the band's three songs");
     assert.deepEqual((await app.texts(".band-library-songs .band-library-name")).sort(), BAND_SONGS.map((song) => song.title).sort(), "Songs lists the band's charts");
@@ -250,18 +272,26 @@ try {
     await app.until(`document.querySelector(".band-page")?.textContent.includes("No gigs planned yet.")`, "the empty Gigs section");
     await bandTab("Members");
     await app.until(`document.querySelectorAll(".bands-members li").length === 3`, "the three members");
-    await bandTab("Setlists");
+    await openSetlistsScreen();
     await app.until(`!!${setlistRow(pFriday)}`, "the band's setlists");
-    await app.click("+ New setlist", `document.querySelector(".band-page")`);
-    await app.type("Setlist name", "Sam picks");
-    await site.evaluate(
-      `(() => { const field = document.querySelector("[aria-label='Add a band song']"); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, ${js(pSongIds[1])}); field.dispatchEvent(new Event("change", { bubbles: true })); })()`,
-    );
+    await site.evaluate(`document.querySelector(".setlists-new-btn").click()`);
+    await app.until(`!!document.querySelector(".setlist-builder .setlist-builder-name")`, "the new setlist sheet");
+    await site.evaluate(`document.querySelector(".setlist-builder .setlist-builder-name").focus()`);
+    await site.send("Input.insertText", { text: "Sam picks" });
+    await builderTap("Save");
+    await builderTap("+ Add songs");
+    await app.until(`document.querySelectorAll(".setlist-picker-check").length >= 1`, "the song picker");
+    await site.evaluate(`document.querySelector(".setlist-picker-check").click()`);
     await settle();
-    await app.click("Save", `document.querySelector(".band-page")`);
-    await app.click("Public", `document.querySelector(".band-page")`);
-    await app.click("Share", `document.querySelector(".band-page")`);
-    await app.until(`[...document.querySelectorAll(".band-library-setlists li")].some((li) => li.textContent.includes("Sam picks") && li.textContent.includes("Blue Notes Bravo"))`, "Sam's new band setlist");
+    await builderTap("Add");
+    await builderTap("Share with a band");
+    await builderTap("The Blue Notes");
+    await builderTap("Public");
+    await builderTap("Share");
+    await app.until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with The Blue Notes")`, "Shared with The Blue Notes", 20000);
+    await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
+    await app.until(`!document.querySelector(".setlist-builder") && [...document.querySelectorAll(".shared-setlist-row")].some((row) => row.dataset.name === "Sam picks" && row.textContent.includes("1 song"))`, "Sam's new band setlist", 20000);
+    await openBandFromTab();
     await bandTab("Chat");
     await app.until(`!!document.querySelector(".band-page .chat-messages") && document.querySelector(".band-page h2")?.textContent === "The Blue Notes"`, "the band thread", 15000);
     assert.equal(await site.evaluate<boolean>(`!!document.querySelector("[role=dialog] .chat-messages")`), false, "the chat opens on the band page, not in a sheet");
@@ -276,29 +306,31 @@ try {
     assert.deepEqual([landed.status, landed.location], [302, `${TEST_ORIGIN}/?open=setlists&code=${made.code}`], "the link lands on Setlists");
     for (const who of [mike, terry]) assert.deepEqual(ok(await openBandCode(who, made.code), `${who.name} opens it`), { bandId, setlistId: friday }, `${who.name} gets the band and the setlist`);
 
-    await openBandFromTab();
-    await bandTab("Setlists");
+    await openSetlistsScreen();
     await app.until(`!!${setlistRow(pEmpty)}`, "the empty setlist row");
-    assert.ok(!(await buttonsIn(setlistRow(pEmpty))).includes("Show code"), "an empty setlist has no Show code");
-    assert.match(await site.evaluate<string>(`${setlistRow(pEmpty)}.textContent`), /Add a song first/, "and says Add a song first");
+    await openSharedRow(pEmpty);
+    assert.ok(!(await buttonsIn(openView)).includes("Show code"), "an empty setlist has no Show code");
+    assert.match(await site.evaluate<string>(`${openView}.textContent`), /Add a song first/, "and says Add a song first");
+    await closeView();
+    await openSharedRow(pFriday);
     await offline(true);
-    await app.click("Show code", setlistRow(pFriday));
-    await app.until(`document.querySelector(".band-page")?.textContent.includes("Can't reach the server")`, "the offline words");
+    await app.click("Show code", openView);
+    await app.until(`document.querySelector(".shared-setlist-open")?.textContent.includes("Can't reach the server")`, "the offline words");
     assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".codes-qr")`), false, "offline, no QR code is shown");
     await offline(false);
-    await bandsView("band");
-    await bandTab("Setlists");
+    await openSetlistsScreen();
     await app.until(`!!${setlistRow(pFriday)}`, "the Friday set row again");
-    await app.click("Show code", setlistRow(pFriday));
+    await openSharedRow(pFriday);
+    await app.click("Show code", openView);
     const code = await shownCode();
-    assert.equal(await sheetText(".band-page .codes-words"), "Friday set · The Blue Notes", "the QR says which setlist and band");
+    assert.equal(await sheetText(".shared-setlist-open .codes-words"), "Friday set · The Blue Notes", "the QR says which setlist and band");
     await app.shot(shots && `${shots}/band-setlist-code.png`);
     assert.deepEqual(ok(await pMike.call("/api/bands/setlist-code", { code }), "Mike scans Sam's QR"), { bandId: pBand, setlistId: pFriday }, "the QR opens the Friday set for Mike");
     await closeSheets();
 
     const link = ok(await pMike.call("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pFriday }), "Mike's code on the phone's server").link as string;
     await site.send("Page.navigate", { url: link });
-    await app.until(`document.querySelector(${js(`.band-library-setlists [data-setlist="${pFriday}"][aria-current="true"]`)}) !== null`, "the landed setlist, marked", 15000);
+    await app.until(`document.querySelector(${js(`.shared-setlist-row[data-key="${pBand}/${pFriday}"][aria-current="true"]`)}) !== null`, "the landed setlist, marked", 15000);
     assert.equal(await site.evaluate<string>("location.search"), "", "the landed code leaves the address bar");
     await app.shot(shots && `${shots}/band-setlist-landed.png`);
     await closeSheets();
@@ -388,11 +420,14 @@ try {
     const sunday = ok(await ann.call("/api/chat/setlist-copy", { copyId: sundayCard!.copyId }), "Ann's Public copy");
     ok(await myCode(ann, "private", "Sunday set", sunday.songs.map((item: { song: SongContent; copyId: string }) => ({ song: item.song, copyId: item.copyId })), sundayCard!.copyId), "a Public copy gets a code");
 
-    await openBandFromTab();
-    await bandTab("Setlists");
+    await openSetlistsScreen();
     await app.until(`!!${setlistRow(pQuiet)}`, "the Quiet set row");
-    assert.ok(!(await buttonsIn(setlistRow(pQuiet))).includes("Show code"), "Sam's view of Terry's Private band setlist has no Show code");
-    assert.ok((await buttonsIn(setlistRow(pFriday))).includes("Show code"), "while the Public one has it");
+    await openSharedRow(pQuiet);
+    assert.ok(!(await buttonsIn(openView)).includes("Show code"), "Sam's view of Terry's Private band setlist has no Show code");
+    await closeView();
+    await openSharedRow(pFriday);
+    assert.ok((await buttonsIn(openView)).includes("Show code"), "while the Public one has it");
+    await closeView();
     assert.deepEqual(refusal(await appCalls("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pQuiet })), [403, "private_copy"], "and the phone asking anyway is refused");
     await closeSheets();
     await topTab("setlists");

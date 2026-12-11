@@ -34,6 +34,8 @@ const CASES = [
 const CHANGED = "Someone in the band changed it first. This is the latest; make your change again.";
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
 const GONE = "That setlist isn't shared with you any more.";
+const BAND_NONE = "No setlists from that band are shared with you.";
+const SIGN_IN = "Sign in to see the setlists your bands share.";
 
 let failed = 0;
 const ran = new Set<string>();
@@ -163,6 +165,10 @@ try {
   assert.equal((await mo.call("/api/bands/join", { code: invite })).status, 200, "Mo joins Tab Band");
   const songC = (await mo.call("/api/bands/library/share-song", { bandId, song: chart(2, "Tab Charlie"), choice: "public", localId: null })).body.songId as string;
   assert.equal((await mo.call("/api/bands/library/share-setlist", { bandId, name: "Mo Set", songIds: [songC], tags: [], choice: "public", localId: null })).status, 200, "Mo shares Mo Set");
+  // Mo's own band, which Pat is not in, with a setlist Pat must not see.
+  const moBand = (await mo.call("/api/bands/create", { name: "Mo Band" })).body.bandId as string;
+  const songD = (await mo.call("/api/bands/library/share-song", { bandId: moBand, song: chart(3, "Mo Delta"), choice: "public", localId: null })).body.songId as string;
+  assert.equal((await mo.call("/api/bands/library/share-setlist", { bandId: moBand, name: "Mo Band Set", songIds: [songD], tags: [], choice: "public", localId: null })).status, 200, "Mo shares Mo Band Set");
   const BAND_ROWS = ["Legacy Set", "Mo Set", "Porch Set"];
 
   await check("four band tabs", async () => {
@@ -182,6 +188,7 @@ try {
       await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 3`, `the band's rows marked from ${hash}`);
       assert.deepEqual(await markedNames(), BAND_ROWS, `${hash} marks the band's setlists`);
       assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".band-page")`)), `${hash} shows no band page`);
+      assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlists-gone")`)), `${hash} shows no gone words`);
     }
     const link = (await mo.call("/api/codes", { kind: "band-setlist", bandId, setlistId: legacy })).body.link as string;
     assert.ok(link, "Mo's code for Legacy Set");
@@ -198,9 +205,16 @@ try {
   });
 
   await check("gone setlist link has a way back", async () => {
-    for (const hash of [`#/setlists?band=${bandId}&setlist=set_gone`, `#/setlists?band=band_gone&setlist=set_gone`]) {
+    const gone = [
+      { hash: `#/setlists?band=${bandId}&setlist=set_gone`, words: GONE },
+      { hash: `#/setlists?band=band_gone&setlist=set_gone`, words: GONE },
+      { hash: `#/band/${moBand}?s=setlists`, words: BAND_NONE },
+      { hash: `#/band/${moBand}/setlists`, words: BAND_NONE },
+      { hash: `#/setlists?band=band_gone`, words: BAND_NONE },
+    ];
+    for (const { hash, words } of gone) {
       await go(hash);
-      await app.until(`${onSetlists} && ${sharedReady} && document.querySelector(".shared-setlists-gone")?.textContent.includes(${js(GONE)})`, `the gone words at ${hash}`);
+      await app.until(`${onSetlists} && ${sharedReady} && document.querySelector(".shared-setlists-gone")?.textContent.includes(${js(words)})`, `the gone words at ${hash}`);
       const way = await s.evaluate<{ text: string; href: string } | null>(`(() => { const a = document.querySelector(".shared-setlists-gone a"); return a && { text: a.textContent.trim(), href: a.getAttribute("href") }; })()`);
       assert.deepEqual(way, { text: "Back to Bands", href: "#/bands" }, `${hash} offers a way back`);
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length`), 0, "nothing marked");
@@ -269,11 +283,14 @@ try {
     await app.until(`document.querySelector(".shared-setlist-open [role=alert]")?.textContent.includes(${js(OFFLINE)})`, "the offline words once the save times out", 25000);
     assert.equal(await nameField(), "Legacy Late", "the edits stay in the editor");
     assert.ok((await viewButtons()).includes("Try again"), "Try again is offered");
+    // A change made while the save hung is what Try again sends.
+    await setName("Legacy Later");
     await s.evaluate(`window.__hang = false`);
     await app.click("Try again", `document.querySelector(".shared-setlist-open")`);
-    await app.until(`!document.querySelector(".band-library-edit") && document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Late"`, "the saved name after Try again", 15000);
+    await app.until(`!document.querySelector(".band-library-edit") && !!document.querySelector(".shared-setlist-open .band-setlist-view h3")`, "the view after Try again", 15000);
+    assert.equal(await s.evaluate<string>(`document.querySelector(".shared-setlist-open .band-setlist-view h3").textContent.trim()`), "Legacy Later", "the view shows the name the editor held");
     assert.equal(await s.evaluate<number>("window.__edits"), 2, "one hung save and one Try again");
-    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Late", "the server holds the name once");
+    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Later", "the server holds the name the editor held at Try again");
     await s.evaluate(`window.fetch = window.__realFetch`);
     await back();
   });
@@ -283,7 +300,7 @@ try {
       for (const width of [360, 390, 768, 1024, 1280]) {
         await size(width);
         await go(`#/setlists?band=${bandId}&setlist=${legacy}`);
-        await waitRows(["Legacy Late"], `Setlists at ${width}`);
+        await waitRows(["Legacy Later"], `Setlists at ${width}`);
         await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
         await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, `the marked row at ${width} ${theme}`);
         const seen = await s.evaluate<{ page: number; top: number; bottom: number; outline: string; color: string; height: number }>(`(() => {
@@ -297,8 +314,8 @@ try {
         assert.equal(seen.outline, "solid", `the marked row is outlined at ${width} ${theme}`);
         assert.ok(seen.height >= 44, `the marked row is a 44 px target at ${width} ${theme}`);
         const how = width < 1024 ? "touch" : "mouse";
-        await tapAt(rowSelector("Legacy Late"), how);
-        await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Late"`, `the view by ${how} at ${width}`);
+        await tapAt(rowSelector("Legacy Later"), how);
+        await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Later"`, `the view by ${how} at ${width}`);
         const edit = await s.evaluate<{ w: number; h: number; right: number } | null>(`(() => { const b = [...document.querySelectorAll(".shared-setlist-open button")].find((b) => b.textContent.trim() === "Edit"); if (!b) return null; const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, right: r.right }; })()`);
         assert.ok(edit && edit.right <= width, `Edit fits at ${width} ${theme}`);
         await back();
@@ -322,6 +339,11 @@ try {
       await app.until(onSetlists, `Setlists signed out from ${hash}`);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector("[role=dialog], .account-backdrop")`), false, `no sheet holds ${hash}`);
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".shared-setlist-row").length`), 0, "no band row signed out");
+      await app.until(`document.querySelector(".setlists-sign-in")?.textContent.includes(${js(SIGN_IN)})`, `the sign-in words at ${hash}`);
+      await app.click("Sign in", `document.querySelector(".setlists-sign-in")`);
+      await app.until(`document.querySelector(".account-sheet")?.dataset.step !== undefined`, `the sign-in sheet from ${hash}`);
+      await s.evaluate(`document.querySelector(".account-sheet .account-close").click()`);
+      await app.until(`!document.querySelector(".account-sheet") && ${onSetlists}`, `Setlists again after closing the sheet at ${hash}`);
       await s.evaluate(`document.querySelector("#tab-songs").click()`);
       await app.until(`location.hash === "#/songs" && !!document.querySelector(".song-list")`, "My Songs after a tap");
     }

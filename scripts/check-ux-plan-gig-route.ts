@@ -17,9 +17,9 @@ import { openSite } from "./chrome.ts";
  * says "Share a setlist first." and its "Go to Setlists" button lands on `#/setlists?band=<bandId>`. Send to band
  * returns to the band page with "Sent <gig> to the band." in `.bands-notice`; Cancel returns and sends nothing.
  *
- * A band setlist's read-only view `.band-setlist-view` shows, when a gig is planned from it, each song with
- * "Downloaded ✓" or a Download button, and Download all at the bottom. Both make one `POST /api/bands/gig/pack`.
- * Offline, the page says "Can't download now · try on Wi-Fi". A member's direct open of the plan route shows
+ * A band setlist's read-only view, now in Setlists > Shared with me (cook band-setlists-tab-retire), offers no Download,
+ * Download all or Downloaded ✓ and asks for no `POST /api/bands/gig/pack`, online or offline: a gig's pack downloads
+ * from the band's Gigs cards. A member's direct open of the plan route shows
  * "Only a band admin can do that." and no form.
  */
 
@@ -258,7 +258,7 @@ try {
     await app.until(`document.querySelector("#tab-setlists")?.getAttribute("aria-selected") === "true"`, "the Setlists section selected");
   });
 
-  await check("Download all fetches the pack once and every row shows Downloaded ✓", async () => {
+  await check("a band setlist in Shared with me offers no Download or Download all and asks for no pack", async () => {
     await openSetlist(blue.bandId, "Sunday set");
     await app.until(`[...(${setlistView(blue.bandId)}?.querySelectorAll("ol li") ?? [])].length === ${SUNDAY.length}`, "the Sunday set's songs");
     // Shared with me's view carries Show code and Live only: Download, Download all and Downloaded ✓ went with the band view.
@@ -270,7 +270,7 @@ try {
     await app.shot(shots && `${shots}/setlist-downloaded.png`);
   });
 
-  await check("offline Download shows the Wi-Fi line and no row flips", async () => {
+  await check("offline, a band setlist in Shared with me offers no Download, shows no Wi-Fi line and no row flips", async () => {
     await openSetlist(blue.bandId, "Late set");
     await app.until(`[...(${setlistView(blue.bandId)}?.querySelectorAll("ol li") ?? [])].length === ${LATE.length}`, "each Late set song");
     await offline(true);

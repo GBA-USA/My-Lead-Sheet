@@ -278,7 +278,7 @@ try {
       { what: "My Songs list", open: () => go("#/songs", `!!document.querySelector(".song-list")`, "My Songs"), folds: false },
       { what: "Bands list", open: () => go("#/bands", `document.querySelectorAll(".bands-tab .song-row").length >= 12`, "the Bands tab"), folds: false },
       // The band's Setlists stop is now Setlists > Shared with me, the My setlists page, which folds with a small top as the
-      // setlist screen case above measures (cook band-setlists-tab-retire): it still must fold, whatever its top.
+      // setlist screen case above measures (cook band-setlists-tab-retire): it must fold, and its top stays at most TALL.
       ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: true, likeMySetlists: name === "Setlists" })),
       { what: "Messages", open: () => go("#/messages", `document.querySelectorAll(".messages .chat-row-preview").length >= 2`, "Messages"), folds: false },
       { what: "band chat room", open: () => go(`#/messages/${bandId}`, `!!document.querySelector(".room") && document.querySelector(".room").textContent.includes("Note 24")`, "the band room"), folds: false },
@@ -292,7 +292,12 @@ try {
       await toTop();
       const rest = await reach();
       const top = await site.evaluate<number>(`Math.max(__look.reach(), document.querySelector(".band-page .band-tabs")?.getBoundingClientRect().bottom ?? 0)`);
-      if (!route.likeMySetlists && top > TALL !== route.folds) wrong.push(`${route.what}: its top is ${Math.round(top)} px, so it ${top > TALL ? "should" : "should not"} be in the folding set`);
+      if (route.likeMySetlists ? top > TALL : top > TALL !== route.folds)
+        wrong.push(
+          route.likeMySetlists
+            ? `${route.what}: its top is ${Math.round(top)} px; Setlists, which it opens now, keeps a top of at most ${TALL} px`
+            : `${route.what}: its top is ${Math.round(top)} px, so it ${top > TALL ? "should" : "should not"} be in the folding set`,
+        );
       const room = await site.evaluate<number>(`(() => { const el = document.getElementById("sheet-scroll"); return el.scrollHeight - el.clientHeight; })()`);
       await scrollBy(600, 20);
       const down = await reach();

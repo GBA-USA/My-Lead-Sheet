@@ -56,6 +56,7 @@ const WORDS = {
   savedLink: (name: string) => `A read-only link. It stays under Mine until ${name} stops sharing it.`,
   missing: "Missing from this library",
   gone: "That setlist isn't shared with you any more.",
+  bandNone: "No setlists from that band are shared with you.",
   backToBands: "Back to Bands",
   tryAgain: "Try again",
   opening: (name: string) => `Opening ${name}…`,
@@ -80,6 +81,10 @@ export function SharedSetlistsArea({ userId, rows, friends, songs, ready, offlin
 
 const isMarked = (row: SharedSetlist, mark: SetlistMark | null) => !!mark && row.bandId === mark.bandId && (mark.setlistId === null || row.setlist.setlistId === mark.setlistId);
 
+/** The words for a link whose band setlist, or band's setlists, no row here matches; null when one does. Every mark form gets words. */
+const goneWords = (mark: SetlistMark | null, rows: SharedSetlist[]) =>
+  !mark || rows.some((row) => isMarked(row, mark)) ? null : mark.setlistId ? WORDS.gone : WORDS.bandNone;
+
 /** Each band setlist this account can see, saved on the phone, and each friend setlist kept, labeled with who shared it. */
 function SharedSetlists({
   userId,
@@ -93,7 +98,7 @@ function SharedSetlists({
 }: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "mark" | "onOpen">) {
   const headId = useId();
   const toMarked = useCallback((row: HTMLButtonElement | null) => row?.scrollIntoView({ block: "nearest" }), []);
-  const gone = ready && !!mark?.setlistId && !rows.some((row) => isMarked(row, mark));
+  const gone = ready ? goneWords(mark, rows) : null;
   const shown = rows.filter((row) => matches([row.setlist.name, row.bandName, row.setlist.sharedByName], query));
   const friendsShown = friends.filter((setlist) => matches([setlist.name, fromName(setlist)], query));
   const items = [
@@ -111,7 +116,7 @@ function SharedSetlists({
     { className: "shared-setlists", "aria-labelledby": headId, "data-ready": ready },
     h("h2", { id: headId, className: "setlists-part-head" }, "Shared with me"),
     offline ? h("p", { className: "shared-setlists-note", role: "status" }, WORDS.offline) : null,
-    gone ? h("p", { className: "shared-setlists-note shared-setlists-gone", role: "status" }, `${WORDS.gone} `, h("a", { href: "#/bands" }, WORDS.backToBands)) : null,
+    gone ? h("p", { className: "shared-setlists-note shared-setlists-gone", role: "status" }, `${gone} `, h("a", { href: "#/bands" }, WORDS.backToBands)) : null,
     !ready
       ? null
       : rows.length + friends.length === 0
@@ -198,8 +203,8 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   const [saved, setSaved] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** The edits a save with no answer kept, which Try again sends. */
-  const [unsent, setUnsent] = useState<SetlistFields | null>(null);
+  /** The last save had no answer: the editor keeps the edits and its submit says Try again. */
+  const [unanswered, setUnanswered] = useState(false);
   useEscape(onBack);
   const editable = row.setlist.sharedBy === userId && row.setlist.localId === null;
 
@@ -232,15 +237,15 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: row.setlist.setlistId, base: row.setlist.rev, ...fields })
       .then(
         () => {
-          setUnsent(null);
+          setUnanswered(false);
           setEditing(false);
           setSaved(`Saved ${fields.name}.`);
           return latest();
         },
         (caught: unknown) => {
           setError(message(caught));
-          if (unreachable(caught)) return setUnsent(fields);
-          setUnsent(null);
+          if (unreachable(caught)) return setUnanswered(true);
+          setUnanswered(false);
           setEditing(false);
           return latest();
         },
@@ -258,15 +263,15 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
         setlist: row.setlist,
         songs: held ?? [],
         busy,
+        saveLabel: unanswered ? WORDS.tryAgain : undefined,
         onSave: save,
         onCancel: () => {
           setEditing(false);
-          setUnsent(null);
+          setUnanswered(false);
           setError("");
         },
       }),
       problem,
-      unsent ? h("button", { type: "button", className: "account-secondary", disabled: busy, onClick: () => save(unsent) }, WORDS.tryAgain) : null,
     );
 
   if (!held)

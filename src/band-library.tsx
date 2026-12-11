@@ -126,12 +126,15 @@ export function SetlistEditor({
   setlist,
   songs,
   busy,
+  saveLabel = "Save",
   onSave,
   onCancel,
 }: {
   setlist: SetlistFields;
   songs: Pick<BandSong, "songId" | "song">[];
   busy: boolean;
+  /** "Try again" after a save with no answer: the submit always sends the fields the editor holds now. */
+  saveLabel?: string;
   onSave: (fields: SetlistFields) => void;
   onCancel: () => void;
 }) {
@@ -185,7 +188,7 @@ export function SetlistEditor({
       ) : null}
       <div className="account-row">
         <button type="submit" className="account-primary" disabled={busy || !name.trim()}>
-          Save
+          {saveLabel}
         </button>
         <button type="button" className="account-link" onClick={onCancel}>
           Cancel

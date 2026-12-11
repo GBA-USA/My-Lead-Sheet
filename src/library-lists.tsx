@@ -358,6 +358,7 @@ const SHARED = {
   sharedByMe: "Shared by me",
   sharedByMeNotLoaded: "Shared by me couldn't load. Check your connection and try again.",
   sharedByMeOpening: "Opening Shared by me…",
+  signIn: "Sign in to see the setlists your bands share.",
 };
 
 type SharedByMeProps = ComponentProps<typeof SharedByMe>;
@@ -435,9 +436,24 @@ function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean
 /**
  * Mine: this phone's setlists, which the builder edits. Signed in (`userId`), Shared with me follows. `onShowCode` is
  * there only while signed in, since a code is made on the server. `mark` is the band setlist an old band link or a code
- * named, marked in Shared with me; an old `#/band/...` address it came from becomes the Setlists one.
+ * named, marked in Shared with me; an old `#/band/...` address it came from becomes the Setlists one. Signed out, a
+ * mark offers `onSignIn`.
  */
-export function SetlistList({ setlists, songs, onShowCode, userId = null, mark }: { setlists: Setlist[]; songs: Song[]; onShowCode?: (setlist: Setlist) => void; userId?: string | null; mark?: SetlistMark }) {
+export function SetlistList({
+  setlists,
+  songs,
+  onShowCode,
+  onSignIn,
+  userId = null,
+  mark,
+}: {
+  setlists: Setlist[];
+  songs: Song[];
+  onShowCode?: (setlist: Setlist) => void;
+  onSignIn: () => void;
+  userId?: string | null;
+  mark?: SetlistMark;
+}) {
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
@@ -506,6 +522,14 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null, mark }
         </button>
         {userId ? <button ref={sharedByMeBtnRef} type="button" className="setlists-new-btn shared-by-me-btn" onClick={() => setSharedByMeFor(userId)}>{SHARED.sharedByMe}</button> : null}
       </div>
+      {!userId && mark ? (
+        <p className="shared-setlists-note setlists-sign-in" role="status">
+          {SHARED.signIn}{" "}
+          <button type="button" className="account-link" onClick={onSignIn}>
+            Sign in
+          </button>
+        </p>
+      ) : null}
       <div className="setlists-mine" aria-labelledby={userId ? mineHeadId : undefined} role={userId ? "region" : undefined}>
       {userId ? (
         <h2 id={mineHeadId} className="setlists-part-head">

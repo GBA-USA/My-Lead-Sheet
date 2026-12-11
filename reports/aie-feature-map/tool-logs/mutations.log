@@ -1,3 +1,3 @@
 ok   mutations: M1 drop first route: mutation applied=true, caught: exit=0, 13 rows (routes wants 14)
-ok   mutations: M2 timestamp: mutation applied=true, caught: run1 9d13bbf45556 vs run2 d8c35e9a3c41 (twice wants equal)
+ok   mutations: M2 timestamp: mutation applied=true, caught: run1 50e1b20679d4 vs run2 a8ccbd7aaa81 (twice wants equal)
 ok   mutations: M3 no off switch: mutation applied=true, caught: sentinel overwritten: true (off wants it kept)

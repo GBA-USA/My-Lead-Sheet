@@ -1,6 +1,6 @@
 // Cases for scripts/feature-map.ts and its REPORT. Not a package.json check (the brief rejects one); run by hand:
 //   node reports/aie-feature-map/probes/cases.mjs [--root <repo>] [--logs] [case ...]
-// Cases: routes twice off mutations count exact-join dynamic-shape songs-address field-names stale-anchor logs-utf8
+// Cases: routes twice off mutations count exact-join dynamic-shape songs-address field-names stale-anchor crlf logs-utf8
 // --logs writes each case's lines to reports/aie-feature-map/tool-logs/<case>.log as UTF-8. Exit 1 on any FAIL.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -19,16 +19,15 @@ const DOC = "docs/FEATURE-MAP.md";
 const REPORT = join(ROOT, "reports/aie-feature-map/REPORT.md");
 
 const sha = (buf) => createHash("sha256").update(buf).digest("hex");
-const read = (root, rel) => readFileSync(join(root, rel), "utf8");
+// Every text read goes through here. A Windows checkout (core.autocrlf) gives CRLF; the generator and the committed blob are LF (twice checks the bytes).
+const read = (root, rel) => readFileSync(join(root, rel), "utf8").replaceAll("\r\n", "\n");
 
 function generate(root, env = {}) {
   const r = spawnSync(process.execPath, ["--experimental-strip-types", join(root, "scripts/feature-map.ts")], { cwd: root, env: { ...process.env, ...env }, encoding: "utf8" });
   return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() };
 }
 
-function parseDoc(raw) {
-  // A Windows checkout (core.autocrlf) gives CRLF; the generator and the committed blob are LF (twice checks that).
-  const text = raw.replaceAll("\r\n", "\n");
+function parseDoc(text) {
   const header = /Controls listed: (\d+) \((\d+) unique/.exec(text);
   const rows = [...text.matchAll(/^\| `([^`]+)` \| `(.*)` \| (\d+) \|$/gm)].map((m) => ({ name: m[1], address: m[2], count: Number(m[3]) }));
   const global = /^Global banner[^:]*\): (.*)$/m.exec(text)?.[1] ?? "";
@@ -58,7 +57,7 @@ function scratch(root, edit) {
 const CASES = {
   // The 14 names in the Route union are the 14 table rows, under the exact header.
   routes(ok) {
-    const src = read(ROOT, "src/route.ts").replaceAll("\r\n", "\n");
+    const src = read(ROOT, "src/route.ts");
     // The union ends at its closing `};` line; a member's own `;` (name: "song"; id: ...) must not end it.
     const start = src.indexOf("export type Route =");
     const union = src.slice(start, src.indexOf("};\n", start));
@@ -226,6 +225,25 @@ const CASES = {
         ok(found && r.code === 1 && r.out.includes(anchor) && !existsSync(join(s.dir, DOC)), `${file}: ${from} -> ${to}: exit=${r.code}, names "${anchor}": ${r.out.includes(anchor)}, doc absent: ${!existsSync(join(s.dir, DOC))}`);
       } finally {
         s.done();
+      }
+    }
+  },
+  // P2 (fix round PR #216): the doc-reading cases give the same result on a CRLF checkout (core.autocrlf) as on an LF one.
+  crlf(ok) {
+    const DOC_CASES = ["routes", "count", "exact-join", "dynamic-shape", "songs-address"];
+    for (const [label, eol] of [["CRLF", "\r\n"], ["LF", "\n"]]) {
+      const dir = mkdtempSync(join(tmpdir(), "fm-eol-"));
+      try {
+        cpSync(join(ROOT, "src"), join(dir, "src"), { recursive: true });
+        for (const rel of [DOC, "src/route.ts", "reports/aie-feature-map/REPORT.md"]) {
+          mkdirSync(dirname(join(dir, rel)), { recursive: true });
+          writeFileSync(join(dir, rel), readFileSync(join(ROOT, rel), "utf8").replaceAll("\r\n", "\n").replaceAll("\n", eol));
+        }
+        const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--root", dir, ...DOC_CASES], { encoding: "utf8" });
+        const fails = r.stdout.split("\n").filter((l) => /^FAIL \S+:/.test(l));
+        ok(r.status === 0, `${label} copy: ${DOC_CASES.join(" ")} exit=${r.status}${fails.length ? ` (${fails.join("; ")})` : ""}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
       }
     }
   },

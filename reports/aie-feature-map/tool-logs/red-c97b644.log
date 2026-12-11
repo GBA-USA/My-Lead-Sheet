@@ -1,0 +1,32 @@
+ok   count: doc header 927 = table 913 + global 14
+FAIL count: REPORT "controls listed" 0, 952, 952 vs doc 927
+FAIL count: REPORT per-screen 938 vs table 913
+ok   count: REPORT global 14 vs banner 14
+FAIL exact-join: src/send-song.tsx:369 is `(dynamic: Take ${message.fromName}'s)`
+FAIL exact-join: no name has a space before 's (3: (dynamic: Take ${message.fromName} 's) | (dynamic: Take ${message.fromName} 's) | (dynamic: Take ${message.fromName} 's))
+FAIL dynamic-shape: 174 dynamic names, 14 without ${...}: (dynamic: label) | (dynamic: MODE_NAMES[mode]) | (dynamic: label)
+FAIL dynamic-shape: no template literal kept in quotes (41: (dynamic: 'Chord ${tok.shown}') | (dynamic: 'Key ${keyLabel}. Tap for your usual key, hold for the original key.'))
+ok   songs-address: parseHash("#/songs") is songs and the row lists #/songs
+FAIL songs-address: parseHash("#/") is songs and the row lists #/
+FAIL songs-address: parseHash("") is songs and the row lists (empty hash)
+FAIL songs-address: trailing / is noted (#/songs/ is songs)
+FAIL field-names: htmlFor label through a helper (src/account.tsx:337 handleField) lists `Your @name`
+ok   field-names: wrapping label (src/gig-check-in.tsx:429 checkbox) lists `(dynamic: ${member.name})`
+ok   field-names: fixture run exit=0
+FAIL field-names: fixture lists `Probe title only`
+FAIL field-names: fixture lists `Probe labelled by`
+FAIL field-names: fixture lists `Probe wrapped`
+FAIL field-names: fixture lists `Probe for`
+ok   field-names: option text is not part of the label name
+ok   stale-anchor: unchanged src/: exit=0, doc written
+FAIL stale-anchor: src/App.tsx: under !== hash -> hash !== under: exit=0, names "src/App.tsx: under !== hash": false, doc absent: false
+FAIL stale-anchor: src/App.tsx: "learning" in teaching -> "learn" in teaching: exit=0, names "src/App.tsx: "learning" in teaching": false, doc absent: false
+FAIL stale-anchor: src/App.tsx: <LiveGigStrip -> <LiveGigBar: exit=0, names "src/App.tsx: <LiveGigStrip>": false, doc absent: false
+FAIL stale-anchor: src/App.tsx: {sendSong.sheet} -> {sendSong.panel}: exit=0, names "src/App.tsx: {sendSong.sheet}": false, doc absent: false
+FAIL stale-anchor: src/song-editor-loader.tsx: <Sheets -> <SheetsView: exit=0, names "src/song-editor-loader.tsx: <Sheets>": false, doc absent: false
+FAIL stale-anchor: src/gig-live.tsx: export function LiveGigStrip( -> export function LiveGigRibbon(: exit=0, names "src/gig-live.tsx#LiveGigStrip": false, doc absent: false
+ok   logs-utf8: 3 logs in reports/aie-feature-map/tool-logs
+FAIL logs-utf8: off.log: UTF-8, no NUL bytes
+FAIL logs-utf8: routes.log: UTF-8, no NUL bytes
+FAIL logs-utf8: twice.log: UTF-8, no NUL bytes
+FAIL 23

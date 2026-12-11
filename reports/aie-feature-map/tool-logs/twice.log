@@ -1,0 +1,4 @@
+ok   twice: both runs exit 0 (0, 0)
+ok   twice: run1 sha256=fc526ab6462434384429eb532aafa3e4ef50d53fdabd5bea5f7055c1e1cec238 run2 sha256=fc526ab6462434384429eb532aafa3e4ef50d53fdabd5bea5f7055c1e1cec238 bytes=28328
+ok   twice: LF only
+ok   twice: equals the committed docs/FEATURE-MAP.md at HEAD (sha256 fc526ab6462434384429eb532aafa3e4ef50d53fdabd5bea5f7055c1e1cec238)

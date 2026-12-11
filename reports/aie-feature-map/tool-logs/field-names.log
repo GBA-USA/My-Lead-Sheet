@@ -1,0 +1,8 @@
+ok   field-names: htmlFor label through a helper (src/account.tsx:337 handleField) lists `Your @name`
+ok   field-names: wrapping label (src/gig-check-in.tsx:429 checkbox) lists `(dynamic: ${member.name})`
+ok   field-names: fixture run exit=0
+ok   field-names: fixture lists `Probe title only`
+ok   field-names: fixture lists `Probe labelled by`
+ok   field-names: fixture lists `Probe wrapped`
+ok   field-names: fixture lists `Probe for`
+ok   field-names: option text is not part of the label name

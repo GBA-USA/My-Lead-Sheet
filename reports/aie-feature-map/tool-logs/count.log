@@ -1,0 +1,4 @@
+ok   count: doc header 1014 = table 1000 + global 14
+ok   count: REPORT "controls listed" 0, 1014, 1014 vs doc 1014
+ok   count: REPORT per-screen 1000 vs table 1000
+ok   count: REPORT global 14 vs banner 14

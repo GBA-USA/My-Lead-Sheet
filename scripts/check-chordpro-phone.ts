@@ -1457,9 +1457,15 @@ try {
 
     // Named in band setlist
     await s.evaluate(`location.hash = ${js(`#/band/${p14BandId}?s=setlists`)}`);
-    await ui.until(`document.querySelector(".band-library-setlists")?.textContent.includes("P14 Mixed Set")`, "band setlist shown");
-    const setText = await ui.text(".band-library-setlists");
+    // The old link opens Setlists > Shared with me (cook band-setlists-tab-retire); the set's songs are in its opened view.
+    await ui.until(`!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[data-name='P14 Mixed Set']")`, "band setlist shown");
+    await s.evaluate(`document.querySelector(".shared-setlist-row[data-name='P14 Mixed Set']").click()`);
+    await ui.until(`(document.querySelector(".shared-setlist-open .band-setlist-songs")?.textContent ?? "").includes("P14 Legacy Song")`, "the set's songs", 15000);
+    const setText = await ui.text(".shared-setlist-open .band-setlist-view");
     assert.ok(setText.includes("P14 Text Song") && setText.includes("P14 Legacy Song"), "both songs named in band setlist");
+    // Shared with me saved the set in a version 3 phone store, which the band tab never made; P18 opens version 2 on purpose.
+    await s.evaluate(`location.hash = "#/songs"`);
+    await s.evaluate(`new Promise((done) => { const r = indexedDB.deleteDatabase("mls-phone"); r.onsuccess = r.onerror = r.onblocked = () => done(); })`);
 
     // Named on gig view (after pack download)
     await s.evaluate(`location.hash = ${js(`#/gig/${p14BandId}/${p14GigId}`)}`);

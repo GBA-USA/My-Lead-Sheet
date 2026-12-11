@@ -27,6 +27,7 @@ const CASES = [
   "the sharer's Save refused as changed shows the changed words",
   "no answer keeps the edits with Try again",
   "screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse",
+  "a slow first sync never reads as gone",
   "signed out is not trapped",
 ] as const;
 
@@ -323,6 +324,91 @@ try {
     }
     await s.evaluate(`delete document.documentElement.dataset.theme`);
     await size(390);
+  });
+
+  await check("a slow first sync never reads as gone", async () => {
+    // Bands and setlists shared after this phone's last sync, so only the next sync brings their rows.
+    const share = async (band: string, name: string) =>
+      (await ok("/api/bands/library/share-setlist", { bandId: band, name, songIds: [], tags: [], choice: "public", localId: null }, `Pat shares ${name}`)).setlistId as string;
+    const late = (await ok("/api/bands/create", { name: "Late Band" }, "Pat makes Late Band")).bandId as string;
+    const lateSet = await share(late, "Late Set");
+    const later = (await ok("/api/bands/create", { name: "Later Band" }, "Pat makes Later Band")).bandId as string;
+    await share(later, "Later Set");
+    const off = (await ok("/api/bands/create", { name: "Off Band" }, "Pat makes Off Band")).bandId as string;
+    const offSet = await share(off, "Off Set");
+    // The band sync (/api/bands, /api/bands/library) waits for the check, or fails as no signal. A watcher notes any
+    // moment the gone words show.
+    await s.evaluate(`(() => {
+      const real = window.__realFetch ?? window.fetch;
+      window.__realFetch = real;
+      window.__gateMode = "open"; window.__held = 0;
+      window.__release = () => {};
+      window.fetch = function (input, init) {
+        const path = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href).pathname;
+        if (path === "/api/bands" || path === "/api/bands/library") {
+          if (window.__gateMode === "fail") return Promise.reject(new TypeError("Failed to fetch"));
+          if (window.__gateMode === "hold") { window.__held += 1; return window.__gate.then(() => real.call(this, input, init)); }
+        }
+        return real.call(this, input, init);
+      };
+      window.__hold = () => { window.__gateMode = "hold"; window.__held = 0; window.__gate = new Promise((done) => { window.__release = () => { window.__gateMode = "open"; done(); }; }); };
+      window.__goneSeen = false;
+      const look = () => { if (document.querySelector(".shared-setlists-gone")) window.__goneSeen = true; };
+      window.__goneWatch = new MutationObserver(look);
+      window.__goneWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    })()`);
+    const noGone = async (what: string) => {
+      assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".shared-setlists-gone")`)), `no gone words ${what}`);
+      assert.ok(!(await s.evaluate<boolean>("window.__goneSeen")), `the gone words never showed ${what}`);
+    };
+    const toSongs = async () => {
+      await s.evaluate(`location.hash = "#/songs"`);
+      await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+      await s.evaluate(`window.__goneSeen = false`);
+    };
+    try {
+      for (const { hash, name } of [
+        { hash: `#/setlists?band=${late}&setlist=${lateSet}`, name: "Late Set" },
+        { hash: `#/band/${later}/setlists`, name: "Later Set" },
+      ]) {
+        await toSongs();
+        await s.evaluate(`window.__hold()`);
+        await s.evaluate(`location.hash = ${js(hash)}`);
+        await app.until(`${onSetlists} && ${sharedReady} && window.__held > 0`, `Setlists from ${hash} with the sync held`, 15000);
+        await settle(400);
+        await noGone(`while the sync for ${hash} is held`);
+        await s.evaluate(`window.__release()`);
+        await waitRows([name], `${name} after the sync answers`);
+        await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, `${name} marked`);
+        assert.deepEqual(await markedNames(), [name], `${hash} marks ${name}`);
+        await noGone(`for ${hash}`);
+      }
+      // A link opened while Setlists is already open and synced, for a setlist shared since.
+      const lateTwo = await share(late, "Late Two");
+      await s.evaluate(`window.__goneSeen = false; window.__hold()`);
+      await s.evaluate(`location.hash = ${js(`#/setlists?band=${late}&setlist=${lateTwo}`)}`);
+      await app.until(`${onSetlists} && ${sharedReady} && location.hash.includes(${js(lateTwo)})`, "Setlists at the new link", 15000);
+      await settle(600);
+      await noGone("for a link opened on Setlists while the sync is held");
+      await s.evaluate(`window.__release()`);
+      await waitRows(["Late Two"], "Late Two after the sync answers");
+      await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, "Late Two marked");
+      assert.deepEqual(await markedNames(), ["Late Two"], "the new link marks Late Two");
+      await noGone("for the link opened on Setlists");
+      // No signal: the phone cannot tell, so it says no signal and not gone; the signal back brings the row.
+      await toSongs();
+      await s.evaluate(`window.__gateMode = "fail"`);
+      await s.evaluate(`location.hash = ${js(`#/setlists?band=${off}&setlist=${offSet}`)}`);
+      await app.until(`${onSetlists} && ${sharedReady} && [...document.querySelectorAll(".shared-setlists-note")].some((p) => p.textContent.includes("No signal"))`, "the no-signal words", 15000);
+      await settle(400);
+      await noGone("with no signal");
+      await s.evaluate(`window.__gateMode = "open"; window.dispatchEvent(new Event("online"))`);
+      await waitRows(["Off Set"], "Off Set once the signal is back");
+      await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, "Off Set marked");
+      await noGone("once the signal is back");
+    } finally {
+      await s.evaluate(`window.__goneWatch?.disconnect(); window.__gateMode = "open"; window.__release?.(); if (window.__realFetch) window.fetch = window.__realFetch`);
+    }
   });
 
   await check("signed out is not trapped", async () => {

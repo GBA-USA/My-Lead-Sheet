@@ -1,23 +1,27 @@
-import { createElement as h, useEffect, useId, useState, useSyncExternalStore } from "react";
-import { plural } from "./band-library";
-import { songFromSent } from "./band-library-model";
+import { createElement as h, useCallback, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { plural, SetlistEditor, type SetlistFields } from "./band-library";
+import { songFromSent, type BandSetlist, type WireBandLibrary } from "./band-library-model";
 import { BandSetlistView, SetlistSongLine } from "./band-setlist-view";
-import { message } from "./bands-sheet";
+import { message, unreachable } from "./bands-sheet";
 import { useEscape } from "./hooks";
 import {
   allOnPhone,
   friendKey,
   fromName,
   heldFor,
+  holdSharedSetlists,
   onPhoneChange,
   phoneGeneration,
   sharedKey,
   type CachedBandSong,
   type SharedSetlist,
 } from "./phone-db";
+import type { SetlistMark } from "./route";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
+import { api } from "./sign-in-methods";
 import { isSavedLink, songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
+import { READ_TIMEOUT_MS, within } from "./within";
 
 /*
  * Shared with me as the player sees it: the section of rows and the two read-only views. This module loads after the
@@ -37,6 +41,8 @@ export type SharedAreaProps = {
   ready: boolean;
   offline: boolean;
   query: string;
+  /** The band setlist, or the band's setlists, an old band link or a code named: marked rows, or the gone words. */
+  mark: SetlistMark | null;
   /** The setlist open read-only in place of the page, or null for the Shared with me section. */
   open: SharedOpen | null;
   onOpen: (key: string) => void;
@@ -50,6 +56,9 @@ const WORDS = {
   friendCopy: "Your copy is under Mine, where you can change it.",
   savedLink: (name: string) => `A read-only link. It stays under Mine until ${name} stops sharing it.`,
   missing: "Missing from this library",
+  gone: "That setlist isn't shared with you any more.",
+  backToBands: "Back to Bands",
+  tryAgain: "Try again",
 };
 
 /** Who shared a band setlist, as its row says it: "Shared by you · The Band" or "Shared by Sam · The Band". */
@@ -62,12 +71,14 @@ const matches = (texts: string[], query: string) => {
   return !words || texts.some((text) => text.toLowerCase().includes(words));
 };
 
-/** The section of rows, or the one setlist `open` read-only. Nothing here edits. */
-export function SharedSetlistsArea({ userId, rows, friends, songs, ready, offline, query, open, onOpen, onClose }: SharedAreaProps) {
+/** The section of rows, or the one setlist `open` read-only. Only the sharer of a legacy band setlist edits, from its view. */
+export function SharedSetlistsArea({ userId, rows, friends, songs, ready, offline, query, mark, open, onOpen, onClose }: SharedAreaProps) {
   if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose });
   if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
-  return h(SharedSetlists, { userId, rows, friends, ready, offline, query, onOpen });
+  return h(SharedSetlists, { userId, rows, friends, ready, offline, query, mark, onOpen });
 }
+
+const isMarked = (row: SharedSetlist, mark: SetlistMark | null) => !!mark && row.bandId === mark.bandId && (mark.setlistId === null || row.setlist.setlistId === mark.setlistId);
 
 /** Each band setlist this account can see, saved on the phone, and each friend setlist kept, labeled with who shared it. */
 function SharedSetlists({
@@ -77,18 +88,22 @@ function SharedSetlists({
   ready,
   offline,
   query,
+  mark,
   onOpen,
-}: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "onOpen">) {
+}: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "mark" | "onOpen">) {
   const headId = useId();
+  const toMarked = useCallback((row: HTMLButtonElement | null) => row?.scrollIntoView({ block: "nearest" }), []);
+  const gone = ready && !!mark?.setlistId && !rows.some((row) => isMarked(row, mark));
   const shown = rows.filter((row) => matches([row.setlist.name, row.bandName, row.setlist.sharedByName], query));
   const friendsShown = friends.filter((setlist) => matches([setlist.name, fromName(setlist)], query));
   const items = [
-    ...shown.map((row) => ({ key: sharedKey(row), name: row.setlist.name, songs: row.setlist.songIds.length, by: sharedByLine(row, userId) })),
+    ...shown.map((row) => ({ key: sharedKey(row), name: row.setlist.name, songs: row.setlist.songIds.length, by: sharedByLine(row, userId), marked: isMarked(row, mark) })),
     ...friendsShown.map((setlist) => ({
       key: friendKey(setlist),
       name: setlist.name,
       songs: setlist.songRefs.length,
       by: `From ${fromName(setlist)}`,
+      marked: false,
     })),
   ];
   return h(
@@ -96,6 +111,7 @@ function SharedSetlists({
     { className: "shared-setlists", "aria-labelledby": headId, "data-ready": ready },
     h("h2", { id: headId, className: "setlists-part-head" }, "Shared with me"),
     offline ? h("p", { className: "shared-setlists-note", role: "status" }, WORDS.offline) : null,
+    gone ? h("p", { className: "shared-setlists-note shared-setlists-gone", role: "status" }, `${WORDS.gone} `, h("a", { href: "#/bands" }, WORDS.backToBands)) : null,
     !ready
       ? null
       : rows.length + friends.length === 0
@@ -105,7 +121,7 @@ function SharedSetlists({
           : h(
               "ul",
               { className: "song-list" },
-              items.map(({ key, name, songs, by }) => {
+              items.map(({ key, name, songs, by, marked }, index) => {
                 const count = plural(songs, "song");
                 return h(
                   "li",
@@ -118,6 +134,8 @@ function SharedSetlists({
                       "data-key": key,
                       "data-name": name,
                       "aria-label": `${name}, ${count}, ${by}`,
+                      "aria-current": marked ? "true" : undefined,
+                      ref: marked && !items.slice(0, index).some((item) => item.marked) ? toMarked : undefined,
                       onClick: () => onOpen(key),
                     },
                     h("span", { className: "song-title" }, name),
@@ -168,12 +186,20 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
   );
 }
 
-/** A band setlist: read-only, its songs read from the phone, Live and Show code, and no Edit. */
+/**
+ * A band setlist: read-only, its songs read from the phone, Live and Show code. Its sharer gets Edit when no setlist of
+ * theirs feeds it (`localId` null, a legacy band setlist); a row their own setlist follows changes under Mine.
+ */
 function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  /** The edits a save with no answer kept, which Try again sends. */
+  const [unsent, setUnsent] = useState<SetlistFields | null>(null);
   useEscape(onBack);
+  const editable = row.setlist.sharedBy === userId && row.setlist.localId === null;
 
   useEffect(() => {
     let current = true;
@@ -189,6 +215,53 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     };
   }, [row.bandId, userId, phone]);
 
+  /** The band's setlists as the server has them now, onto the phone, so this view and its row show the latest. */
+  const latest = () =>
+    api<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => holdSharedSetlists(userId, row.bandId, row.bandName, library.setlists));
+
+  /** Saves against the rev this view shows. No answer keeps the edits for Try again; a refusal shows why and the latest. */
+  const save = (fields: SetlistFields) => {
+    setBusy(true);
+    setError("");
+    within(api<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: row.setlist.setlistId, base: row.setlist.rev, ...fields }), READ_TIMEOUT_MS)
+      .then(
+        () => {
+          setUnsent(null);
+          setEditing(false);
+          return latest();
+        },
+        (caught: unknown) => {
+          setError(message(caught));
+          if (unreachable(caught)) return setUnsent(fields);
+          setUnsent(null);
+          setEditing(false);
+          return latest();
+        },
+      )
+      .catch(() => {})
+      .finally(() => setBusy(false));
+  };
+
+  const problem = error ? h("p", { className: "account-error", role: "alert" }, error) : null;
+  if (editing)
+    return h(
+      "div",
+      { className: "shared-setlist-open", "data-key": sharedKey(row) },
+      h(SetlistEditor, {
+        setlist: row.setlist,
+        songs: held,
+        busy,
+        onSave: save,
+        onCancel: () => {
+          setEditing(false);
+          setUnsent(null);
+          setError("");
+        },
+      }),
+      problem,
+      unsent ? h("button", { type: "button", className: "account-secondary", disabled: busy, onClick: () => save(unsent) }, WORDS.tryAgain) : null,
+    );
+
   return h(
     "div",
     { className: "shared-setlist-open", "data-key": sharedKey(row) },
@@ -202,8 +275,14 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
       busy: false,
       onDownload: () => {},
       onBack,
+      onEdit: editable
+        ? () => {
+            setError("");
+            setEditing(true);
+          }
+        : undefined,
       onCodeError: (caught: unknown) => setError(message(caught)),
     }),
-    error ? h("p", { className: "account-error", role: "alert" }, error) : null,
+    problem,
   );
 }

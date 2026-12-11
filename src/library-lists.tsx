@@ -12,7 +12,7 @@ import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { songHref, type TabName } from "./route";
+import { setlistsHref, songHref, type SetlistMark, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
@@ -434,9 +434,10 @@ function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean
 
 /**
  * Mine: this phone's setlists, which the builder edits. Signed in (`userId`), Shared with me follows. `onShowCode` is
- * there only while signed in, since a code is made on the server.
+ * there only while signed in, since a code is made on the server. `mark` is the band setlist an old band link or a code
+ * named, marked in Shared with me; an old `#/band/...` address it came from becomes the Setlists one.
  */
-export function SetlistList({ setlists, songs, onShowCode, userId = null }: { setlists: Setlist[]; songs: Song[]; onShowCode?: (setlist: Setlist) => void; userId?: string | null }) {
+export function SetlistList({ setlists, songs, onShowCode, userId = null, mark }: { setlists: Setlist[]; songs: Song[]; onShowCode?: (setlist: Setlist) => void; userId?: string | null; mark?: SetlistMark }) {
   const [query, setQuery] = useState("");
   const [builder, setBuilder] = useState<BuilderTarget | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
@@ -447,6 +448,9 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId);
+  useEffect(() => {
+    if (mark && !window.location.hash.startsWith("#/setlists")) window.location.replace(setlistsHref(mark.bandId, mark.setlistId));
+  }, [mark?.bandId, mark?.setlistId]);
   const shown = matchingSetlists(setlists, songs, query);
   // A row that leaves the phone (its band left, another account signed in) closes its view too.
   const openRow = userId && opened ? shared.rows.find((row) => sharedKey(row) === opened) : undefined;
@@ -462,7 +466,7 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null }: { se
     });
   };
 
-  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, offline: shared.offline, query, onOpen: setOpened } : null;
+  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
   if (area && openRow) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "band", row: openRow }} />;
   if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
 

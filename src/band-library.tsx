@@ -1,16 +1,12 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
-  SETLIST_SORTS,
   SONG_SORTS,
   parseTags,
-  setlistTags,
-  visibleSetlists,
   visibleSongs,
   type BandLibrary,
   type BandSetlist,
   type BandSong,
   type SentSong,
-  type SetlistSort,
   type SongContent,
   type SongSort,
   songFromSent,
@@ -22,42 +18,31 @@ import { newMsgId } from "./chat-model";
 import { songToChordPro } from "./chordpro";
 import { matchingSongs } from "./search";
 import type { ShareChoice } from "./share-rule";
-import { BandSetlistCode, CodeOfferButton } from "./setlist-code";
-import { codeOffer } from "./setlist-code-model";
 import { api } from "./sign-in-methods";
 import { SongRowText } from "./song-row";
-import { loadLibrary, songByRef } from "./storage";
-import type { Setlist, Song } from "./types";
+import { loadLibrary } from "./storage";
+import type { Song } from "./types";
 import "./band-library.css";
 
-export type LibraryTab = "setlists" | "songs";
-
 /**
- * `library` is the band's, as its page last loaded it, and `reload` loads it again. `landed` is the setlist a code
- * opened, marked on its row. `editing` opens that setlist's editor. `onError` hears why the library or a code failed.
+ * The band's Songs. `library` is the band's, as its page last loaded it, and `reload` loads it again. `onError` hears
+ * why the library failed. The band's setlists live under Setlists > Shared with me (src/shared-setlists.ts).
  */
 type Props = {
   band: BandView;
   me: string;
-  tab: LibraryTab;
   library: BandLibrary | null;
   reload: () => Promise<void>;
   busy: boolean;
   run: (work: () => Promise<void>) => void;
   notify: (text: string) => void;
   onOpenSong: (song: BandSong) => void;
-  onOpenSetlist: (setlist: BandSetlist) => void;
-  onPlanGig?: (setlist: BandSetlist) => void;
-  landed?: string;
-  editing?: BandSetlist;
   onError: (error: unknown) => void;
 };
 
-type SetlistFields = Pick<BandSetlist, "name" | "songIds" | "tags">;
-type Picked = { kind: "song"; song: Song } | { kind: "setlist"; setlist: Setlist } | { kind: "new"; fields: SetlistFields };
-type Mode = { name: "list" } | { name: "pick" } | { name: "ask"; picked: Picked } | { name: "edit"; setlist: BandSetlist } | { name: "new" } | { name: "code"; setlist: BandSetlist };
-
-const NEW_SETLIST: SetlistFields = { name: "", songIds: [], tags: [] };
+export type SetlistFields = Pick<BandSetlist, "name" | "songIds" | "tags">;
+type Picked = { kind: "song"; song: Song };
+type Mode = { name: "list" } | { name: "pick" } | { name: "ask"; picked: Picked };
 
 export const CHOICES: Record<ShareChoice, { label: string; line: string }> = {
   private: { label: "Private", line: "They can use it, but can't pass it on." },
@@ -68,7 +53,7 @@ export const content = ({ ref: _ref, id: _id, copy: _copy, ...song }: Song): Son
 /** What the phone sends to the Worker for a song: deterministic ChordPro text. */
 export const sent = (song: Song): SentSong => ({ chordpro: songToChordPro(content(song)) });
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-export const titleOf = (song: BandSong | undefined) => song?.song.title ?? "A song no longer in the band";
+export const titleOf = (song: Pick<BandSong, "song"> | undefined) => song?.song.title ?? "A song no longer in the band";
 const lockFor = (item: { sharedAs: ShareChoice }) =>
   item.sharedAs === "private" ? (
     <span role="img" aria-label="Private" className="band-library-lock">
@@ -136,7 +121,8 @@ function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string; 
   );
 }
 
-function SetlistEditor({
+/** A band setlist's name, tags and songs, from the band's songs. Its sharer opens it from Shared with me (src/shared-setlists.ts). */
+export function SetlistEditor({
   setlist,
   songs,
   busy,
@@ -144,7 +130,7 @@ function SetlistEditor({
   onCancel,
 }: {
   setlist: SetlistFields;
-  songs: BandSong[];
+  songs: Pick<BandSong, "songId" | "song">[];
   busy: boolean;
   onSave: (fields: SetlistFields) => void;
   onCancel: () => void;
@@ -209,28 +195,24 @@ function SetlistEditor({
   );
 }
 
-export function BandLibraryTab({ band, me, tab, library, reload, busy, run, notify, onOpenSong, onOpenSetlist, onPlanGig, landed, editing, onError }: Props) {
+export function BandLibraryTab({ band, me, library, reload, busy, run, notify, onOpenSong, onError }: Props) {
   const [mode, setMode] = useState<Mode>({ name: "list" });
   const [query, setQuery] = useState("");
   const [songSort, setSongSort] = useState<SongSort>("title");
-  const [setlistSort, setSetlistSort] = useState<SetlistSort>("newest");
-  const [mine, setMine] = useState(false);
-  const [tag, setTag] = useState<string | null>(null);
   const [myLibrary, setMyLibrary] = useState(() => loadLibrary());
-  const landedRow = useCallback((row: HTMLLIElement | null) => row?.scrollIntoView({ block: "nearest" }), []);
 
   useEffect(() => {
-    setMode(editing ? { name: "edit", setlist: editing } : { name: "list" });
+    setMode({ name: "list" });
     setQuery("");
     reload().catch(onError);
-  }, [band.bandId, tab, editing]);
+  }, [band.bandId]);
 
   const back = () => {
     setQuery("");
     setMode({ name: "list" });
   };
 
-  /** Each work step reloads the band library after, so a refused or stale edit still shows what the band has now. */
+  /** Each work step reloads the band library after, so a refused or stale share still shows what the band has now. */
   const act = (work: () => Promise<void>) =>
     run(async () => {
       try {
@@ -241,109 +223,36 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
       }
     });
 
-  const shareSong = async (song: Song, choice: ShareChoice) =>
-    api<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId: newMsgId() });
-
   const share = (picked: Picked, choice: ShareChoice) =>
     act(async () => {
-      if (picked.kind === "song") {
-        const reply = await shareSong(picked.song, choice);
-        if (reply.alreadyInBand) return notify(`${picked.song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`);
-        return notify(`Shared ${picked.song.title} as ${CHOICES[choice].label}.`);
-      }
-      if (picked.kind === "new") {
-        await api<BandSetlist>("/api/bands/library/share-setlist", { bandId: band.bandId, ...picked.fields, choice, localId: null });
-        return notify(`Shared ${picked.fields.name} as ${CHOICES[choice].label}.`);
-      }
-      const inBand = new Map(library?.songs.filter((item) => item.sharedBy === me && item.localId !== null).map((item) => [item.localId, item.songId]));
-      const songIds: string[] = [];
-      for (const ref of picked.setlist.songRefs) {
-        const song = songByRef(myLibrary.songs, ref);
-        if (!song) continue;
-        if (!inBand.has(song.id)) inBand.set(song.id, (await shareSong(song, choice)).songId);
-        songIds.push(inBand.get(song.id)!);
-      }
-      await api<BandSetlist>("/api/bands/library/share-setlist", { bandId: band.bandId, name: picked.setlist.name, songIds, tags: [], choice, localId: picked.setlist.id });
-      notify(`Shared ${picked.setlist.name} as ${CHOICES[choice].label}.`);
-    });
-
-  const saveSetlist = (setlist: BandSetlist, fields: SetlistFields) =>
-    act(async () => {
-      await api<BandSetlist>("/api/bands/library/edit-setlist", { bandId: band.bandId, setlistId: setlist.setlistId, base: setlist.rev, ...fields });
-      notify(`Saved ${fields.name}.`);
+      const song = picked.song;
+      const reply = await api<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId: newMsgId() });
+      if (reply.alreadyInBand) return notify(`${song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`);
+      notify(`Shared ${song.title} as ${CHOICES[choice].label}.`);
     });
 
   if (!library) return <p className="account-note">Loading…</p>;
 
-  if (mode.name === "ask") {
-    const what = mode.picked.kind === "song" ? mode.picked.song.title : mode.picked.kind === "new" ? mode.picked.fields.name : mode.picked.setlist.name;
-    return <ShareQuestion what={what} band={band.name} busy={busy} onShare={(choice) => share(mode.picked, choice)} onCancel={back} />;
-  }
-
-  if (mode.name === "edit") {
-    return <SetlistEditor setlist={mode.setlist} songs={library.songs} busy={busy} onSave={(fields) => saveSetlist(mode.setlist, fields)} onCancel={back} />;
-  }
-
-  if (mode.name === "new") {
-    return <SetlistEditor setlist={NEW_SETLIST} songs={library.songs} busy={busy} onSave={(fields) => setMode({ name: "ask", picked: { kind: "new", fields } })} onCancel={back} />;
-  }
-
-  if (mode.name === "code") {
-    return (
-      <BandSetlistCode
-        bandId={band.bandId}
-        bandName={band.name}
-        setlist={mode.setlist}
-        onBack={back}
-        onError={(error) => {
-          back();
-          onError(error);
-        }}
-      />
-    );
-  }
+  if (mode.name === "ask") return <ShareQuestion what={mode.picked.song.title} band={band.name} busy={busy} onShare={(choice) => share(mode.picked, choice)} onCancel={back} />;
 
   if (mode.name === "pick") {
-    const pickRow = (key: string, label: ReactNode, blocked: boolean, picked: Picked) => (
-      <li key={key}>
-        <button type="button" className="band-library-pick-row" disabled={blocked} onClick={() => setMode({ name: "ask", picked })}>
-          {label}
-        </button>
-      </li>
-    );
     const unsendable = (song: Song | undefined) => song?.copy?.canSendOn === false;
     const sharedByMe = library.songs.filter((item) => item.sharedBy === me).map((item) => ({ sharedBy: item.sharedBy, song: songFromSent(item.song) }));
     const found = matchingSongs(myLibrary.songs, query);
     return (
       <div className="account-form band-library-pick">
-        {tab === "songs" ? <LabeledInput label="Find a song" value={query} onChange={setQuery} /> : null}
-        {tab === "songs" && found.length === 0 && query.trim() ? <p className="account-note">No songs match "{query.trim()}"</p> : null}
+        <LabeledInput label="Find a song" value={query} onChange={setQuery} />
+        {found.length === 0 && query.trim() ? <p className="account-note">No songs match "{query.trim()}"</p> : null}
         <ul className="friends-list">
-          {tab === "songs"
-            ? found.map((song) =>
-                pickRow(
-                  song.ref,
-                  <>
-                    {song.title}
-                    <small>{unsendable(song) ? "Shared with you privately" : song.artist}</small>
-                    {chartAlreadyShared(song, sharedByMe, me) ? <small>Already in the band</small> : null}
-                  </>,
-                  unsendable(song),
-                  { kind: "song", song },
-                ),
-              )
-            : myLibrary.setlists.map((setlist) => {
-                const blocked = setlist.songRefs.some((ref) => unsendable(songByRef(myLibrary.songs, ref)));
-                return pickRow(
-                  String(setlist.id),
-                  <>
-                    {setlist.name}
-                    <small>{blocked ? "Has a song shared with you privately" : `${setlist.songRefs.length} songs`}</small>
-                  </>,
-                  blocked,
-                  { kind: "setlist", setlist },
-                );
-              })}
+          {found.map((song) => (
+            <li key={song.ref}>
+              <button type="button" className="band-library-pick-row" disabled={unsendable(song)} onClick={() => setMode({ name: "ask", picked: { kind: "song", song } })}>
+                {song.title}
+                <small>{unsendable(song) ? "Shared with you privately" : song.artist}</small>
+                {chartAlreadyShared(song, sharedByMe, me) ? <small>Already in the band</small> : null}
+              </button>
+            </li>
+          ))}
         </ul>
         <button type="button" className="account-link" onClick={back}>
           Cancel
@@ -357,100 +266,36 @@ export function BandLibraryTab({ band, me, tab, library, reload, busy, run, noti
     setQuery("");
     setMode({ name: "pick" });
   };
-  const byline = (item: BandSong | BandSetlist, extra = "") => (
-    <small>
-      {extra}Shared by {item.sharedByName}
-      {item.sharedAs === "private" ? " · Private" : ""}
-    </small>
-  );
-
-  if (tab === "songs") {
-    const shown = visibleSongs(band.bandId, library.songs, query, songSort);
-    return (
-      <>
-        <button type="button" className="account-primary" onClick={openPicker}>
-          + Add songs
-        </button>
-        <p className="account-note band-library-stay">Band songs stay here.</p>
-        {library.songs.length === 0 ? (
-          <p className="account-note band-library-songs-empty">No songs yet. Share one from My Songs.</p>
-        ) : (
-          <>
-            <div className="band-library-tools">
-              <LabeledInput label="Search band songs" value={query} onChange={setQuery} />
-              <SortPicker label="Sort songs" className="band-library-sort" sorts={SONG_SORTS} value={songSort} onChange={setSongSort} />
-            </div>
-            <ul className="friends-list band-library-songs">
-              {shown.map((item) => (
-                <li key={item.songId}>
-                  <button type="button" className="band-library-row" onClick={() => onOpenSong(item)}>
-                    <SongRowText song={item.song} facts titleClass="band-library-name" />
-                    {byline(item)}
-                  </button>
-                  <span className="friends-actions">{lockFor(item)}</span>
-                </li>
-              ))}
-            </ul>
-            {shown.length === 0 ? <p className="account-note">No band songs match.</p> : null}
-          </>
-        )}
-      </>
-    );
-  }
-
-  const tags = setlistTags(library.setlists);
-  const shown = visibleSetlists(library.setlists, { mine, tag }, me, setlistSort);
-  const songsById = new Map(library.songs.map((item) => [item.songId, item]));
+  const shown = visibleSongs(band.bandId, library.songs, query, songSort);
   return (
     <>
-      <div className="account-row">
-        <button type="button" className="account-primary" onClick={openPicker}>
-          + Share a setlist
-        </button>
-        <button type="button" className="account-secondary" onClick={() => setMode({ name: "new" })}>
-          + New setlist
-        </button>
-      </div>
-      {library.setlists.length === 0 ? (
-        <p className="account-note">No setlists yet. Share one from your Setlists.</p>
+      <button type="button" className="account-primary" onClick={openPicker}>
+        + Add songs
+      </button>
+      <p className="account-note band-library-stay">Band songs stay here.</p>
+      {library.songs.length === 0 ? (
+        <p className="account-note band-library-songs-empty">No songs yet. Share one from My Songs.</p>
       ) : (
         <>
           <div className="band-library-tools">
-            <div className="band-library-chips">
-              {[["Shared by me", mine, () => setMine(!mine)] as const, ...tags.map((name) => [name, tag === name, () => setTag(tag === name ? null : name)] as const)].map(([label, on, toggle]) => (
-                <button key={label} type="button" className="band-library-chip" aria-pressed={on} onClick={toggle}>
-                  {label}
-                </button>
-              ))}
-            </div>
-            <SortPicker label="Sort setlists" className="band-library-setlist-sort" sorts={SETLIST_SORTS} value={setlistSort} onChange={setSetlistSort} />
+            <LabeledInput label="Search band songs" value={query} onChange={setQuery} />
+            <SortPicker label="Sort songs" className="band-library-sort" sorts={SONG_SORTS} value={songSort} onChange={setSongSort} />
           </div>
-          <ul className="friends-list band-library-setlists">
+          <ul className="friends-list band-library-songs">
             {shown.map((item) => (
-              <li key={item.setlistId} data-setlist={item.setlistId} aria-current={item.setlistId === landed ? "true" : undefined} ref={item.setlistId === landed ? landedRow : undefined}>
-                <button type="button" className="band-library-row" onClick={() => onOpenSetlist(item)}>
-                  <span className="band-library-name">{item.name}</span>
-                  {byline(item, `${item.songIds.length} songs · `)}
-                  <small>{item.songIds.map((id) => titleOf(songsById.get(id))).join(", ")}</small>
+              <li key={item.songId}>
+                <button type="button" className="band-library-row" onClick={() => onOpenSong(item)}>
+                  <SongRowText song={item.song} facts titleClass="band-library-name" />
+                  <small>
+                    Shared by {item.sharedByName}
+                    {item.sharedAs === "private" ? " · Private" : ""}
+                  </small>
                 </button>
-                <span className="friends-actions">
-                  {lockFor(item)}
-                  <CodeOfferButton offer={codeOffer(item.songIds.length, item.canSendOn)} busy={busy} onShow={() => run(async () => setMode({ name: "code", setlist: item }))} />
-                  {onPlanGig ? (
-                    <button type="button" className="account-secondary" disabled={busy} onClick={() => onPlanGig(item)}>
-                      Plan a gig
-                    </button>
-                  ) : null}
-                  {item.sharedBy === me ? (
-                    <button type="button" className="account-secondary" disabled={busy} onClick={() => setMode({ name: "edit", setlist: item })}>
-                      Edit
-                    </button>
-                  ) : null}
-                </span>
+                <span className="friends-actions">{lockFor(item)}</span>
               </li>
             ))}
           </ul>
-          {shown.length === 0 ? <p className="account-note">No setlists match.</p> : null}
+          {shown.length === 0 ? <p className="account-note">No band songs match.</p> : null}
         </>
       )}
     </>

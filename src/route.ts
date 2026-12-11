@@ -1,12 +1,15 @@
 const TABS = ["songs", "setlists", "bands"] as const;
 export type TabName = (typeof TABS)[number];
 
-export const BAND_SECTIONS = ["songs", "setlists", "chat", "gigs", "members"] as const;
+export const BAND_SECTIONS = ["songs", "chat", "gigs", "members"] as const;
 export type BandSection = (typeof BAND_SECTIONS)[number];
+
+/** The band, and the setlist when one is named, whose rows Setlists > Shared with me marks. */
+export type SetlistMark = { bandId: string; setlistId: string | null };
 
 export type Route =
   | { name: "songs" }
-  | { name: "setlists" }
+  | { name: "setlists"; mark?: SetlistMark }
   | { name: "bands" }
   | { name: "song"; id: number; from: TabName }
   | { name: "live"; setlistId: number; index: number }
@@ -62,13 +65,20 @@ export function parseHash(hash: string): Route {
   if (bandSong) return { name: "band-song", bandId: bandSong[1], songId: bandSong[2] };
   const bandPlan = path.match(new RegExp(`^/band/${ID}/plan/${ID}$`));
   if (bandPlan) return { name: "band-plan", bandId: bandPlan[1], gigId: bandPlan[2], setlistId: query.get("setlist") || null };
+  // A band's Setlists tab is gone: its old addresses open Setlists with that band's rows marked.
+  const bandSetlists = path.match(new RegExp(`^/band/${ID}/setlists$`));
+  if (bandSetlists) return { name: "setlists", mark: { bandId: bandSetlists[1], setlistId: null } };
   const band = path.match(new RegExp(`^/band/${ID}$`));
+  if (band && query.get("s") === "setlists") return { name: "setlists", mark: { bandId: band[1], setlistId: null } };
   if (band) return { name: "band", bandId: band[1], section: BAND_SECTIONS.find((section) => section === query.get("s")) ?? null };
   const room = path.match(new RegExp(`^/messages/${ID}$`));
   if (room) return { name: "room", roomId: room[1] };
   if (path === "/messages") return { name: "messages" };
   if (path === "/settings") return { name: "settings", from: TABS.find((tab) => tab === query.get("from")) ?? "songs" };
-  if (path === "/setlists") return { name: "setlists" };
+  if (path === "/setlists") {
+    const bandId = query.get("band");
+    return bandId && new RegExp(`^${ID}$`).test(bandId) ? { name: "setlists", mark: { bandId, setlistId: query.get("setlist") || null } } : { name: "setlists" };
+  }
   if (path === "/bands") return { name: "bands" };
   if (path === "/songs") return { name: "songs" };
   return { name: "missing", from: TABS.find((tab) => path.startsWith(`/${tab}/`)) ?? "songs", link: path.startsWith("/c/") };
@@ -91,7 +101,11 @@ export function sectionOf(bandId: string, asked: BandSection | null): BandSectio
   return section;
 }
 
-export const bandHref = (bandId: string, section?: BandSection) => (section ? `#/band/${bandId}?s=${section}` : `#/band/${bandId}`);
+/** Setlists marking the band's rows, or with `setlistId` that one row of Shared with me. */
+export const setlistsHref = (bandId: string, setlistId?: string | null) => `#/setlists?band=${bandId}${setlistId ? `&setlist=${setlistId}` : ""}`;
+/** A band page, or for "setlists" (a setlist code, Plan gig's Go to Setlists) Setlists with that band's setlist marked. */
+export const bandHref = (bandId: string, section?: BandSection | "setlists", setlistId?: string) =>
+  section === "setlists" ? setlistsHref(bandId, setlistId) : section ? `#/band/${bandId}?s=${section}` : `#/band/${bandId}`;
 export const bandSongHref = (bandId: string, songId: string) => `#/band/${bandId}/song/${songId}`;
 export const bandPlanHref = (bandId: string, gigId: string, setlistId: string | null) => `#/band/${bandId}/plan/${gigId}${setlistId ? `?setlist=${setlistId}` : ""}`;
 export const messagesHref = "#/messages";

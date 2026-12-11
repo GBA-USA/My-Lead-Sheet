@@ -1,0 +1,21 @@
+--- planted: 5 imports in src/handle.ts + 1 nested in src/links/link.ts (+ 3 ignored controls): exit 0
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH src-imports-worker: src/handle.ts:16. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:17. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:18. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:19. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:20. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/links/link.ts:50. Fix: move the shared code to a src/ model file
+  all passed
+ok   planted copy exits 0 (got 0)
+ok   no existing row FAILs in planted copy (got 0)
+ok   planted copy prints exact 6 WATCH src-imports-worker lines (got 6: WATCH src-imports-worker: src/handle.ts:16. Fix: move the shared code to a src/ model file | WATCH src-imports-worker: src/handle.ts:17. Fix: move the shared code to a src/ model file | WATCH src-imports-worker: src/handle.ts:18. Fix: move the shared code to a src/ model file | WATCH src-imports-worker: src/handle.ts:19. Fix: move the shared code to a src/ model file | WATCH src-imports-worker: src/handle.ts:20. Fix: move the shared code to a src/ model file | WATCH src-imports-worker: src/links/link.ts:50. Fix: move the shared code to a src/ model file)
+--- removed: planted imports restored: exit 0
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  all passed
+ok   removed copy exits 0 (got 0)
+ok   no existing row FAILs in removed copy (got 0)
+ok   removed copy prints 0 WATCH src-imports-worker lines (got 0)
+all passed

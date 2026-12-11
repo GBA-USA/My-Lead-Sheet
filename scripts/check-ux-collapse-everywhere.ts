@@ -277,7 +277,8 @@ try {
     const ROUTES: { what: string; open: () => Promise<void>; folds: boolean }[] = [
       { what: "My Songs list", open: () => go("#/songs", `!!document.querySelector(".song-list")`, "My Songs"), folds: false },
       { what: "Bands list", open: () => go("#/bands", `document.querySelectorAll(".bands-tab .song-row").length >= 12`, "the Bands tab"), folds: false },
-      ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: true })),
+      // The band's Setlists stop is now Setlists > Shared with me, a library page with a small top like My Songs (cook band-setlists-tab-retire).
+      ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: name !== "Setlists" })),
       { what: "Messages", open: () => go("#/messages", `document.querySelectorAll(".messages .chat-row-preview").length >= 2`, "Messages"), folds: false },
       { what: "band chat room", open: () => go(`#/messages/${bandId}`, `!!document.querySelector(".room") && document.querySelector(".room").textContent.includes("Note 24")`, "the band room"), folds: false },
       { what: "Settings", open: () => go("#/settings", `!!document.querySelector(".settings")`, "Settings"), folds: false },

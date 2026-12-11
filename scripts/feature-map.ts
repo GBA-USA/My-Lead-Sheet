@@ -26,6 +26,34 @@ const isDyn = (s: string) => s.startsWith("(dynamic:");
 const isObj = (v: ConstVal | null): v is ConstObj => v !== null && typeof v === "object" && !Array.isArray(v);
 const codeList = (items: string[]) => items.map((s) => `\`${s.replaceAll("`", "'")}\``).join(", ");
 
+// Source shapes this reader hard-wires. If src/ stops matching one, the map would go stale silently, so it fails instead.
+const ANCHORS = [
+  "src/App.tsx: under !== hash",
+  'src/App.tsx: "learning" in teaching',
+  "src/App.tsx: showTabs = ![...].includes(route.name)",
+  "src/App.tsx: shownSong",
+  "src/App.tsx: bandRoute",
+  "src/App.tsx: gigRoute",
+  "src/App.tsx: onStage",
+  "src/App.tsx: showTabs",
+  "src/App.tsx: stage",
+  "src/App.tsx: activeSong",
+  "src/App.tsx: draft",
+  "src/App.tsx: <SongEditors>",
+  "src/App.tsx: <LiveGigStrip>",
+  "src/App.tsx: <VersionExit>",
+  "src/App.tsx: <SongChromeSlot>",
+  "src/App.tsx: <SongScales>",
+  "src/App.tsx: {sendSong.sheet}",
+  "src/song-editor-loader.tsx: <Sheets>",
+  "src/send-song.tsx#useSendSong",
+  "src/song-editor.tsx#SongEditors",
+  "src/gig-live.tsx#LiveGigStrip",
+] as const;
+type Anchor = (typeof ANCHORS)[number];
+const anchorsHit = new Set<Anchor>();
+const hit = (anchor: Anchor) => (anchorsHit.add(anchor), true);
+
 function unwrap(e: ts.Expression): ts.Expression {
   while (ts.isAsExpression(e) || ts.isSatisfiesExpression(e) || ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e)) e = e.expression;
   return e;
@@ -130,7 +158,7 @@ function lookupPath(file: string, expr: ts.Expression, env: Env): ConstVal | nul
 
 type RouteEntry = { name: string; address: string };
 
-function extractRoutes(): RouteEntry[] {
+function extractRoutes(): { routes: RouteEntry[]; trailingSlash: boolean } {
   const mod = modules.get("src/route.ts");
   if (!mod) throw new Error("src/route.ts not found");
   const { sf } = mod;
@@ -151,6 +179,7 @@ function extractRoutes(): RouteEntry[] {
   const secChoice = Array.isArray(mod.consts.get("BAND_SECTIONS")) ? (mod.consts.get("BAND_SECTIONS") as string[]).join("|") : "section";
   const addresses = new Map<string, string>();
   const parseFn = mod.fns.get("parseHash");
+  let trailingSlash = false;
 
   if (parseFn?.body && ts.isBlock(parseFn.body)) {
     const matches = new Map<string, string>();
@@ -164,6 +193,7 @@ function extractRoutes(): RouteEntry[] {
       const eq = /^path === "([^"]+)"$/.exec(cond);
       if (eq) {
         let addr = `#${eq[1]}`;
+        if (eq[1] === defaultPath) addr += " | #/ | (empty hash)";
         if (fields.get("from")?.includes('query.get("from")')) addr += `[?from=${tabChoice}]`;
         if (routeName === "settings") addr += ` | #${layer}/<address>`;
         return void addresses.set(routeName, addr);
@@ -184,14 +214,23 @@ function extractRoutes(): RouteEntry[] {
       if (fields.get("section")?.includes('query.get("s")')) addr += `[?s=${secChoice}]`;
       addresses.set(routeName, addr);
     };
+    let defaultPath: string | null = null;
     for (const stmt of parseFn.body.statements) {
       if (ts.isVariableStatement(stmt)) {
-        for (const d of stmt.declarationList.declarations) if (ts.isIdentifier(d.name) && d.initializer?.getText(sf).includes("path.match(")) matches.set(d.name.text, d.initializer.getText(sf));
+        for (const d of stmt.declarationList.declarations) {
+          if (!ts.isIdentifier(d.name) || !d.initializer) continue;
+          const init = d.initializer.getText(sf);
+          if (init.includes("path.match(")) matches.set(d.name.text, init);
+          if (d.name.text === "path") {
+            defaultPath = /\|\|\s*"([^"]+)"/.exec(init)?.[1] ?? null;
+            trailingSlash = init.includes(".replace(/\\/$/, \"\")");
+          }
+        }
       } else if (ts.isIfStatement(stmt) && ts.isReturnStatement(stmt.thenStatement)) record(stmt.thenStatement, stmt.expression.getText(sf));
       else if (ts.isReturnStatement(stmt)) record(stmt, null);
     }
   }
-  return [...new Set(names)].sort(cmp).map((name) => ({ name, address: addresses.get(name) ?? "(unknown)" }));
+  return { trailingSlash, routes: [...new Set(names)].sort(cmp).map((name) => ({ name, address: addresses.get(name) ?? "(unknown)" })) };
 }
 
 // --- 3. Expression & JSX accessible-name extraction ---
@@ -200,7 +239,7 @@ function evalStrings(file: string, sf: ts.SourceFile, expr: ts.Expression, env: 
   const e = unwrap(expr);
   if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e)) return [e.text];
   if (e.kind === ts.SyntaxKind.NullKeyword || e.kind === ts.SyntaxKind.UndefinedKeyword || e.kind === ts.SyntaxKind.FalseKeyword) return [];
-  const dyn = () => [`(dynamic: ${flat(e.getText(sf))})`];
+  const dyn = () => [`(dynamic: \${${flat(e.getText(sf))}})`];
 
   if (ts.isIdentifier(e) || ts.isPropertyAccessExpression(e)) {
     const v = lookupPath(file, e, env);
@@ -213,12 +252,14 @@ function evalStrings(file: string, sf: ts.SourceFile, expr: ts.Expression, env: 
   }
   if (ts.isTemplateExpression(e)) {
     let out = e.head.text;
+    let dynamic = false;
     for (const span of e.templateSpans) {
       const v = evalStrings(file, sf, span.expression, env);
-      if (v.length !== 1 || isDyn(v[0])) return dyn();
-      out += v[0] + span.literal.text;
+      const known = v.length === 1 && !isDyn(v[0]);
+      dynamic ||= !known;
+      out += (known ? v[0] : `\${${flat(span.expression.getText(sf))}}`) + span.literal.text;
     }
-    return [out];
+    return [dynamic ? `(dynamic: ${flat(out)})` : out];
   }
   if (ts.isConditionalExpression(e)) {
     const both = [...evalStrings(file, sf, e.whenTrue, env), ...evalStrings(file, sf, e.whenFalse, env)];
@@ -241,22 +282,39 @@ const jsxAttr = (attrs: ts.JsxAttributes, sf: ts.SourceFile, name: string) =>
 const evalAttr = (file: string, sf: ts.SourceFile, attr: ts.JsxAttribute, env: Env): string[] =>
   !attr.initializer ? [] : ts.isStringLiteral(attr.initializer) ? [attr.initializer.text] : ts.isJsxExpression(attr.initializer) && attr.initializer.expression ? evalStrings(file, sf, attr.initializer.expression, env) : [];
 
+// React's JSX text rule: spaces inside one line stay; across lines each line is trimmed and the non-empty ones join with one space.
+function jsxText(raw: string): string {
+  const lines = raw.replaceAll("\t", " ").split(/\r\n|\n|\r/);
+  const last = lines.findLastIndex((l) => /[^ ]/.test(l));
+  return lines
+    .map((l, i) => {
+      let s = i > 0 ? l.replace(/^ +/, "") : l;
+      if (i < lines.length - 1) s = s.replace(/ +$/, "");
+      return s && i !== last ? `${s} ` : s;
+    })
+    .join("");
+}
+
 function jsxChildNames(file: string, sf: ts.SourceFile, children: readonly ts.JsxChild[], env: Env): string[] {
   const tokens: { text: string; dyn: boolean }[] = [];
   const collect = (nodes: readonly ts.JsxChild[]) => {
     for (const ch of nodes) {
       if (ts.isJsxText(ch)) {
-        const t = flat(ch.getText(sf));
+        const t = jsxText(ch.text);
         if (t) tokens.push({ text: t, dyn: false });
       } else if (ts.isJsxExpression(ch) && ch.expression) {
         const vals = evalStrings(file, sf, ch.expression, env);
-        if (vals.length === 1 && !isDyn(vals[0])) { const t = flat(vals[0]); if (t) tokens.push({ text: t, dyn: false }); }
+        if (vals.length === 1 && !isDyn(vals[0])) tokens.push({ text: vals[0], dyn: false });
         else if (vals.length > 1 && vals.every((v) => !isDyn(v))) tokens.push({ text: `\0B:${vals.join("\0")}`, dyn: false });
         else if (vals.length) tokens.push({ text: flat(ch.expression.getText(sf).replace(/<[^>]+>/g, " ")), dyn: true });
       } else if (ts.isJsxElement(ch)) {
         const tag = ch.openingElement.tagName.getText(sf);
         const hidden = jsxAttr(ch.openingElement.attributes, sf, "aria-hidden");
-        if (tag !== "svg" && (!hidden || evalAttr(file, sf, hidden, env)[0] !== "true")) collect(ch.children);
+        if (tag !== "svg" && !/^(select|textarea|option)$/.test(tag) && (!hidden || evalAttr(file, sf, hidden, env)[0] !== "true")) {
+          tokens.push({ text: " ", dyn: false });
+          collect(ch.children);
+          tokens.push({ text: " ", dyn: false });
+        }
       } else if (ts.isJsxSelfClosingElement(ch)) {
         const tag = ch.tagName.getText(sf);
         const hidden = jsxAttr(ch.attributes, sf, "aria-hidden");
@@ -265,11 +323,56 @@ function jsxChildNames(file: string, sf: ts.SourceFile, children: readonly ts.Js
     }
   };
   collect(children);
-  if (!tokens.length) return [];
-  if (tokens.some((t) => t.dyn)) return [`(dynamic: ${tokens.map((t) => (t.dyn ? `\${${t.text}}` : t.text.replace(/^\0B:/, "").replaceAll("\0", "|"))).join(" ")})`];
+  if (tokens.some((t) => t.dyn)) return [`(dynamic: ${flat(tokens.map((t) => (t.dyn ? `\${${t.text}}` : t.text.replace(/^\0B:/, "").replaceAll("\0", "|"))).join(""))})`];
   let out = [""];
-  for (const t of tokens) out = out.flatMap((p) => (t.text.startsWith("\0B:") ? t.text.slice(3).split("\0") : [t.text]).map((c) => flat(`${p} ${c}`)));
-  return out.filter(Boolean);
+  for (const t of tokens) out = out.flatMap((p) => (t.text.startsWith("\0B:") ? t.text.slice(3).split("\0") : [t.text]).map((c) => p + c));
+  return [...new Set(out.map(flat))].filter(Boolean);
+}
+
+type JsxEl = ts.JsxElement | ts.JsxSelfClosingElement;
+const openOf = (el: JsxEl) => (ts.isJsxElement(el) ? el.openingElement : el);
+const tagOf = (el: JsxEl, sf: ts.SourceFile) => openOf(el).tagName.getText(sf);
+const attrText = (el: JsxEl, sf: ts.SourceFile, name: string) => {
+  const a = jsxAttr(openOf(el).attributes, sf, name);
+  return a?.initializer ? flat(a.initializer.getText(sf)) : null;
+};
+const textOf = (file: string, sf: ts.SourceFile, el: JsxEl, env: Env) => (ts.isJsxElement(el) ? jsxChildNames(file, sf, el.children, env) : []);
+
+const jsxCache = new Map<string, JsxEl[]>();
+function jsxElements(file: string, sf: ts.SourceFile): JsxEl[] {
+  const cached = jsxCache.get(file);
+  if (cached) return cached;
+  const found: JsxEl[] = [];
+  const visit = (n: ts.Node) => {
+    if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) found.push(n);
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  jsxCache.set(file, found);
+  return found;
+}
+
+// Accessible name order: aria-labelledby, aria-label, own text (button, a) or its <label> (fields), then title.
+function accessibleNames(file: string, sf: ts.SourceFile, el: JsxEl, env: Env): string[] {
+  const by = attrText(el, sf, "aria-labelledby");
+  const target = by ? jsxElements(file, sf).find((x) => attrText(x, sf, "id") === by) : undefined;
+  if (target) return textOf(file, sf, target, env);
+  const aria = jsxAttr(openOf(el).attributes, sf, "aria-label");
+  if (aria) return evalAttr(file, sf, aria, env);
+  const tag = tagOf(el, sf);
+  if (tag === "button" || tag === "a") {
+    const own = textOf(file, sf, el, env);
+    if (own.length) return own;
+  } else {
+    let up: ts.Node | undefined = el.parent;
+    while (up && !ts.isSourceFile(up) && !ts.isFunctionLike(up) && !(ts.isJsxElement(up) && tagOf(up, sf) === "label")) up = up.parent;
+    const id = attrText(el, sf, "id");
+    const label = up && ts.isJsxElement(up) ? up : id ? jsxElements(file, sf).find((x) => tagOf(x, sf) === "label" && attrText(x, sf, "htmlFor") === id) : undefined;
+    const named = label ? textOf(file, sf, label, env) : [];
+    if (named.length) return named;
+  }
+  const title = jsxAttr(openOf(el).attributes, sf, "title");
+  return title ? evalAttr(file, sf, title, env) : [];
 }
 
 // --- 4. Component & JSX tree walker ---
@@ -289,7 +392,7 @@ function stepFiltered(node: ts.Node, filter: Filter | undefined, visit: (n: ts.N
   return false;
 }
 
-function walkNode(file: string, node: ts.Node, env: Env, localFns: Map<string, FnNode>, controls: Control[], visited: Set<string>, filter?: Filter) {
+function walkNode(file: string, node: ts.Node, env: Env, localFns: Map<string, FnNode>, controls: Control[], visited: Set<string>, filter?: Filter): void {
   const mod = modules.get(file);
   if (!mod) return;
   const { sf } = mod;
@@ -347,7 +450,10 @@ function walkNode(file: string, node: ts.Node, env: Env, localFns: Map<string, F
         for (const a of node.arguments.slice(2)) walkNode(file, a, env, localFns, controls, visited);
         return;
       }
-      if (ts.isIdentifier(tagArg)) return walkComponent(file, tagArg.text, new Map(), controls, visited);
+      if (ts.isIdentifier(tagArg)) {
+        walkComponent(file, tagArg.text, new Map(), controls, visited);
+        return;
+      }
     }
   }
 
@@ -357,8 +463,7 @@ function walkNode(file: string, node: ts.Node, env: Env, localFns: Map<string, F
     const children = ts.isJsxElement(node) ? node.children : [];
 
     if (/^[a-z]/.test(tag)) {
-      const aria = jsxAttr(open.attributes, sf, "aria-label");
-      const names = tag === "button" || tag === "a" ? (aria ? evalAttr(file, sf, aria, env) : jsxChildNames(file, sf, children, env)) : /^(input|select|textarea)$/.test(tag) && aria ? evalAttr(file, sf, aria, env) : [];
+      const names = /^(button|a|input|select|textarea)$/.test(tag) ? accessibleNames(file, sf, node, env) : [];
       for (const n of names) controls.push({ name: n, file });
       for (const ch of children) walkNode(file, ch, env, localFns, controls, visited, filter);
       return;
@@ -380,20 +485,26 @@ function walkNode(file: string, node: ts.Node, env: Env, localFns: Map<string, F
     if (chNames.length === 1 && !isDyn(chNames[0])) childEnv.set("children", chNames[0]);
     for (const ch of children) walkNode(file, ch, env, localFns, controls, visited, filter);
 
-    if (tag === "Sheets" && file === "src/song-editor-loader.tsx") return walkComponent("src/song-editor.tsx", "SongEditors", childEnv, controls, visited);
-    return walkComponent(file, tag, childEnv, controls, visited);
+    if (tag === "Sheets" && file === "src/song-editor-loader.tsx" && hit("src/song-editor-loader.tsx: <Sheets>")) {
+      if (walkComponent("src/song-editor.tsx", "SongEditors", childEnv, controls, visited)) hit("src/song-editor.tsx#SongEditors");
+      return;
+    }
+    walkComponent(file, tag, childEnv, controls, visited);
+    return;
   }
 
-  ts.forEachChild(node, (ch) => walkNode(file, ch, env, localFns, controls, visited, filter));
+  ts.forEachChild(node, (ch) => {
+    walkNode(file, ch, env, localFns, controls, visited, filter);
+  });
 }
 
-function walkComponent(fromFile: string, name: string, propsEnv: Env, controls: Control[], visited: Set<string>) {
+function walkComponent(fromFile: string, name: string, propsEnv: Env, controls: Control[], visited: Set<string>): boolean {
   const ref = resolveRef(fromFile, name);
   const fn = ref ? modules.get(ref.file)?.fns.get(ref.name) : undefined;
-  if (!ref || !fn?.body) return;
+  if (!ref || !fn?.body) return false;
   const envKey = [...propsEnv.entries()].sort(([a], [b]) => cmp(a, b)).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join("&");
   const visitKey = `${ref.file}#${ref.name}?${envKey}`;
-  if (visited.has(visitKey)) return;
+  if (visited.has(visitKey)) return true;
   visited.add(visitKey);
 
   const localFns = new Map<string, FnNode>();
@@ -413,6 +524,7 @@ function walkComponent(fromFile: string, name: string, propsEnv: Env, controls: 
     }
   }
   walkNode(ref.file, fn.body, bodyEnv, localFns, controls, visited);
+  return true;
 }
 
 // --- 5. Trace each Route through src/App.tsx ---
@@ -437,7 +549,7 @@ function analyzeApp(routes: RouteEntry[]): Map<string, Control[]> {
         }
       } else if (ts.isIdentifier(d.name) && d.name.text === "showTabs" && d.initializer) {
         const m = /\[([^\]]+)\]\.includes\(route\.name\)/.exec(d.initializer.getText(sf));
-        if (m) for (const [, r] of m[1].matchAll(/"([^"]+)"/g)) noTabRoutes.add(r);
+        if (m && hit("src/App.tsx: showTabs = ![...].includes(route.name)")) for (const [, r] of m[1].matchAll(/"([^"]+)"/g)) noTabRoutes.add(r);
       }
     }
   }
@@ -451,14 +563,18 @@ function analyzeApp(routes: RouteEntry[]): Map<string, Control[]> {
     const gigRoute = routeName === "gig";
     const liveRoute = routeName === "live" || routeName === "band-live";
     const activeSong = routeName === "song" || bandRoute || liveRoute || gigRoute;
-    const vars: Record<string, boolean> = { bandRoute, gigRoute, onStage: gigRoute, liveRoute, showTabs: !noTabRoutes.has(routeName), stage: gigRoute || liveRoute, activeSong, draft: activeSong };
+    const vars: Record<string, boolean> = { bandRoute, gigRoute, onStage: gigRoute, showTabs: !noTabRoutes.has(routeName), stage: gigRoute || liveRoute, activeSong, draft: activeSong };
 
     const evalBool: Filter = (expr) => {
       const e = unwrap(expr);
       const txt = flat(e.getText(sf));
-      if (txt === "under !== hash") return routeName === "settings";
-      if (txt === '"learning" in teaching') return routeName === "song";
-      if (ts.isIdentifier(e)) return e.text in vars ? vars[e.text] : e.text === "shownSong" ? (activeSong ? null : false) : stateToSetter.has(e.text) ? activeStates.has(e.text) : null;
+      if (txt === "under !== hash" && hit("src/App.tsx: under !== hash")) return routeName === "settings";
+      if (txt === '"learning" in teaching' && hit('src/App.tsx: "learning" in teaching')) return routeName === "song";
+      if (ts.isIdentifier(e)) {
+        if (e.text in vars && hit(`src/App.tsx: ${e.text}` as Anchor)) return vars[e.text];
+        if (e.text === "shownSong" && hit("src/App.tsx: shownSong")) return activeSong ? null : false;
+        return stateToSetter.has(e.text) ? activeStates.has(e.text) : null;
+      }
       if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) { const v = evalBool(e.operand); return v === null ? null : !v; }
       if (ts.isBinaryExpression(e)) {
         const op = e.operatorToken.kind;
@@ -502,14 +618,15 @@ function analyzeApp(routes: RouteEntry[]): Map<string, Control[]> {
     const walkApp = (node: ts.Node) => {
       if (ts.isJsxExpression(node) && node.expression) {
         const txt = flat(node.expression.getText(sf));
-        if (txt === "sendSong.sheet" || txt.startsWith("sendSong.item(")) {
-          if (refIds.has("sendSong")) walkComponent("src/send-song.tsx", "useSendSong", new Map(), controls, visited);
+        if (txt === "sendSong.sheet" && hit("src/App.tsx: {sendSong.sheet}")) {
+          if (refIds.has("sendSong") && walkComponent("src/send-song.tsx", "useSendSong", new Map(), controls, visited)) hit("src/send-song.tsx#useSendSong");
           return;
         }
       }
       if (stepFiltered(node, filter, walkApp)) return;
       if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node)) {
         const tag = (ts.isJsxElement(node) ? node.openingElement : node).tagName.getText(sf);
+        if (["SongEditors", "LiveGigStrip", "VersionExit", "SongChromeSlot", "SongScales"].includes(tag)) hit(`src/App.tsx: <${tag}>` as Anchor);
         if ((tag === "SongEditors" && !activeStates.has("editing")) || tag === "LiveGigStrip") return;
         if (tag === "VersionExit" && !["song", "live", "band-song", "band-live", "gig"].includes(name)) return;
         if (tag === "div" || tag === "header" || tag === "SongChromeSlot" || tag === "SongScales") {
@@ -528,7 +645,7 @@ function analyzeApp(routes: RouteEntry[]): Map<string, Control[]> {
 
 // --- 6. Format and write docs/FEATURE-MAP.md ---
 
-function formatMap(routes: RouteEntry[], byRoute: Map<string, Control[]>): string {
+function formatMap(routes: RouteEntry[], trailingSlash: boolean, byRoute: Map<string, Control[]>): string {
   const uniqueNames = new Set<string>();
   let totalEntries = 0;
   const rows: string[] = [];
@@ -545,7 +662,7 @@ function formatMap(routes: RouteEntry[], byRoute: Map<string, Control[]>): strin
   }
 
   const globalControls: Control[] = [];
-  walkComponent("src/gig-live.tsx", "LiveGigStrip", new Map(), globalControls, new Set());
+  if (walkComponent("src/gig-live.tsx", "LiveGigStrip", new Map(), globalControls, new Set())) hit("src/gig-live.tsx#LiveGigStrip");
   const globalNames = [...new Set(globalControls.map((c) => c.name))].sort(cmp);
   for (const n of globalNames) uniqueNames.add(n);
   totalEntries += globalNames.length;
@@ -561,6 +678,7 @@ function formatMap(routes: RouteEntry[], byRoute: Map<string, Control[]>): strin
     "|---|---|---|",
     ...rows,
     "",
+    ...(trailingSlash ? ["Every address also opens with a trailing `/` (`#/songs/` is `songs`).", ""] : []),
     `Global banner (\`src/gig-live.tsx\`, any screen during a live gig): ${codeList(globalNames)}`,
     "",
     ...sections.flatMap((s, i) => (i === 0 ? [s] : ["", s])),
@@ -568,8 +686,13 @@ function formatMap(routes: RouteEntry[], byRoute: Map<string, Control[]>): strin
   ].join("\n");
 }
 
-const routes = extractRoutes();
-const output = formatMap(routes, analyzeApp(routes));
+const { routes, trailingSlash } = extractRoutes();
+const output = formatMap(routes, trailingSlash, analyzeApp(routes));
+const stale = ANCHORS.filter((a) => !anchorsHit.has(a));
+if (stale.length) {
+  console.error(`feature-map: FAIL src/ no longer matches these hard-wired shapes, so the map would be stale. Update scripts/feature-map.ts:\n${stale.map((a) => `  ${a}`).join("\n")}`);
+  process.exit(1);
+}
 mkdirSync(dirname(OUT_FILE), { recursive: true });
 writeFileSync(OUT_FILE, output, "utf8");
 console.log(`feature-map: wrote docs/FEATURE-MAP.md (${routes.length} routes, ${output.split("\n").length - 1} lines)`);

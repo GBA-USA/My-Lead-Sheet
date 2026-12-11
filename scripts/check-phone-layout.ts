@@ -234,9 +234,10 @@ try {
   });
 
   const page = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
-  const ROW = `${page}.querySelector(${js(`.band-library-setlists li[data-setlist="${setlistId}"]`)})`;
+  // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire): ROW is that row's list item.
+  const ROW = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${bandId}/${setlistId}"]`)})?.closest("li")`;
   const openSetlists = async () => {
-    await go(`#/band/${bandId}?s=setlists`, `!!${page} && !!${ROW}`, "the band's Setlists");
+    await go(`#/band/${bandId}?s=setlists`, `!!${ROW}`, "the band's Setlists");
   };
 
   await check("1. a band setlist row at 390x844 keeps the name button at least 180px wide; the title does not wrap one letter per line; Show code, Plan a gig and Edit stay tappable", async () => {
@@ -244,16 +245,29 @@ try {
     await openSetlists();
     await site.evaluate(`${ROW}.scrollIntoView({ block: "center" })`);
     await painted();
-    const row = await site.evaluate<{ name: Box; lines: number; actions: Record<string, boolean> }>(`(() => {
+    const measured = await site.evaluate<{ name: Box; lines: number }>(`(() => {
       const li = ${ROW};
-      const actions = {};
-      for (const text of ["Show code", "Plan a gig", "Edit"]) actions[text] = __look.tappable([...li.querySelectorAll("button")].find((b) => b.textContent.trim() === text));
-      return { name: __look.box(li.querySelector(".band-library-row")), lines: __look.lines(li.querySelector(".band-library-name")), actions };
+      return { name: __look.box(li.querySelector(".shared-setlist-row")), lines: __look.lines(li.querySelector(".song-title")) };
     })()`);
     await shoot("setlist-row-390");
+    // Show code and Edit are in the row's opened view; Plan a gig is not in Shared with me (pin list F).
+    await site.evaluate(`${ROW}.querySelector(".shared-setlist-row").click()`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the opened band setlist", 15000);
+    const actions = await site.evaluate<Record<string, boolean>>(`(() => {
+      const view = document.querySelector(".shared-setlist-open");
+      const actions = {};
+      for (const text of ["Show code", "Plan a gig", "Edit"]) {
+        const button = [...view.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+        button?.scrollIntoView({ block: "center" });
+        actions[text] = __look.tappable(button);
+      }
+      return actions;
+    })()`);
+    await site.evaluate(`[...document.querySelectorAll(".shared-setlist-open button")].find((b) => b.textContent.trim() === "Back")?.click()`);
+    const row = { ...measured, actions };
     assert.ok(row.name.w >= 180, `the name button is ${Math.round(row.name.w)}px wide`);
     assert.equal(row.lines, 1, `"${SET_NAME}" takes ${row.lines} lines`);
-    assert.deepEqual(row.actions, { "Show code": true, "Plan a gig": true, Edit: true }, "each action is on screen and takes a tap");
+    assert.deepEqual(row.actions, { "Show code": true, "Plan a gig": false, Edit: true }, "Show code and Edit are on screen and take a tap; Plan a gig is not in Shared with me");
   });
 
   await check("1b. song rows on the band Songs tab keep their actions beside the title", async () => {
@@ -335,7 +349,7 @@ try {
     for (const width of FRAME) {
       await phone(width, width < 600 ? 844 : 1000);
       await openSetlists();
-      const row = await site.evaluate<{ w: number; lines: number }>(`(() => { const li = ${ROW}; return { w: li.querySelector(".band-library-row").getBoundingClientRect().width, lines: __look.lines(li.querySelector(".band-library-name")) }; })()`);
+      const row = await site.evaluate<{ w: number; lines: number }>(`(() => { const li = ${ROW}; return { w: li.querySelector(".shared-setlist-row").getBoundingClientRect().width, lines: __look.lines(li.querySelector(".song-title")) }; })()`);
       if (row.w < 180 || row.lines !== 1) wide.push(`setlist row at ${width}: ${js(row)}`);
       await across(`frame-setlists-${width}`);
       await go("#/bands", `!!${button("+ New band")}`, "+ New band");

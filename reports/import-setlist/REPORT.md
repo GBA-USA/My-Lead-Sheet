@@ -425,7 +425,8 @@ Reload, not Loading) are added to reports/import-setlist/EDGE-CASES-row.md. EC-1
 
 ### Exact failing items
 
-- GUARD runtime: FAIL. FIXED in the fix-round-3 commit (parent 8203fc8). The only untimed call this diff added,
+- GUARD runtime: FAIL. FIXED in the fix-round-3 commit (parent 8203fc8). [Corrected in "Deep fix" below: this claim was
+  wrong. Fix 2 had also added the untimed /api/me read in plan-gig's open load.] The only untimed call this diff added,
   `openShared`'s read, now has a 15 s limit and an error path (the didn't-load words and Try again). No retry loop or
   effect loop was added: Try again is one tap, one read. Proof: check:import-setlist "a share that lands, then its read
   never answers ..." FAIL at 8203fc8, ok after.
@@ -462,3 +463,100 @@ Reload, not Loading) are added to reports/import-setlist/EDGE-CASES-row.md. EC-1
 | fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2, s2-import-setlist (each exit=0, 18 ok) |
 | fix3 P1 hung read after a share | "a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped" | FAIL at 8203fc8's src (red-import-setlist, exit=1); ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
 | fix3 P2 tab not reloaded | "a tab not reloaded after Terry, an admin / Mike, a member signed in on this browser: Plan a gig says so and offers Reload" | both FAIL at 8203fc8's src (red-import-setlist, exit=1); both ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
+
+## Deep fix (laptop verify of PR #214 FAILED at a32b080: GUARD runtime, P1 src/plan-gig.tsx:79)
+
+Goal: no screen on the routes this PR touches stays on "Loading…" for good when a read never answers. Each read gives
+up after 15 s and the screen shows the offline words with a way on. Class fix, not the instance (CoS note).
+
+Commits (parent a32b080, not pushed):
+- bf8b320 check:import-setlist: six new cases, additive only. Red at a32b080's src.
+- 0ba152a the fix (src/within.ts, src/bands-sheet.tsx, src/plan-gig.tsx, src/band-page.tsx, src/gig-setlist-pick.tsx).
+- the paperwork commit after it (this section, FIX-PROOF.txt, EC-138, EC-139).
+
+### Root cause
+
+`api()` (src/sign-in-methods.ts) has no time limit, and every screen on these routes renders "Loading…" until its read
+settles. Three fix rounds each wrapped the one read a reviewer found. The class is "any untimed read that gates a
+screen", so this round puts every read on the touched routes behind `within(..., READ_TIMEOUT_MS)`. It also makes the
+one error that `within` throws (`timed-out`) count as `unreachable`, so it lands on the existing offline path, which
+already has words and Try again (plan screen) or the cached offline view (band page).
+
+### Exact failing items
+
+- GUARD runtime: FAIL. FIXED in 0ba152a. Every read on band-page, plan-gig and gig-setlist-pick now has a 15 s limit and
+  an error path (table below). No retry loop and no effect loop were added. Try again is one tap and one load. The
+  band page's gig list was already refreshed by useGigRefresh; each refresh is now limited too. Proof: check:import-setlist,
+  six new cases FAIL at a32b080 (red log), ok at 0ba152a (green log).
+- P1 | CLASS=state-machine | src/plan-gig.tsx:79. FIXED in 0ba152a. The whole open load (`Promise.all` of
+  /api/bands/open, /api/bands/library, /api/me) runs inside `within(..., READ_TIMEOUT_MS)`. A timeout sets `problem`,
+  and `unreachable` now matches `timed-out`, so the screen shows OFFLINE with Try again and Back to the band. A timed-out
+  /api/me is not treated as `me`. That would guess "same account" and reopen the stale-tab leak, so it ends in the
+  offline words instead. Proof: check:import-setlist "Plan a gig whose open read /api/me never answers ..." and the same
+  case for /api/bands/open and /api/bands/library. Each asserts the held counter moved, no step, no form, buttons
+  exactly [Try again, Back to the band] at 44 px or more and named, then Try again lands on the Setlist step. Red: all
+  three showed "Plan gigLoading…" after 40 s. Green: ok.
+- Fix round 3 P1 src/gig-setlist-pick.tsx:219: still FIXED. The read now uses the shared READ_TIMEOUT_MS (same 15 s).
+  "a share that lands, then its read never answers ..." is ok in the green log.
+- Fix round 3 P2 src/plan-gig.tsx:85: still FIXED. Both "a tab not reloaded after ..." cases are ok in the green log.
+  The 15 s limit is well above the 3 s /api/me delay of "a reload after another account signed in ...", which is also ok.
+- Correction: fix round 3's REPORT said `openShared`'s read was "the only untimed call this diff added". That was wrong.
+  Fix 2 added the /api/me read in plan-gig's open load (`git diff 5bf0092 a32b080 -- src/plan-gig.tsx`). The sentence is
+  kept above with a marker.
+
+### Every api() read on the touched routes (from `grep -n "api(\|api<\|downloadPack(\|requestFollow(" src/{band-page,plan-gig,gig-setlist-pick}.tsx`)
+
+| Call | Kind | Limit | On timeout |
+| --- | --- | --- | --- |
+| plan-gig.tsx open load: /api/bands/open + /api/bands/library + /api/me | read | `within` around the whole `Promise.all`, 15 s (0ba152a) | OFFLINE, Try again, Back to the band |
+| plan-gig.tsx `failureOf` /api/me after a 4xx Send (PRE-EXISTING) | read | `within`, 15 s (0ba152a) | falls to `me`: the refusal's own words, Send enabled. Here the refusal already happened, so the plain words are right. |
+| plan-gig.tsx /api/bands/gig/plan (Send) | write | `within`, SEND_TIMEOUT_MS 15 s (earlier round) | "Taking too long. Try again." |
+| band-page.tsx `reloadLibrary` /api/bands/library | read | `within`, 15 s (0ba152a) | on open: cached offline view. Under Room's reload: run()'s failed(), words, busy cleared. |
+| band-page.tsx `loadGigs` /api/bands/gig/list (PRE-EXISTING) | read | `within`, 15 s (0ba152a) | Gigs shows OFFLINE instead of Loading |
+| band-page.tsx /api/bands/open on view "band" (PRE-EXISTING) | read | `within`, 15 s (0ba152a) | header, tabs, OFFLINE (the offline view) |
+| gig-setlist-pick.tsx `openShared` /api/bands/library | read | `within`, READ_TIMEOUT_MS (fix round 3, constant moved home in 0ba152a) | didn't-load words, Try again |
+| gig-setlist-pick.tsx `requestFollow` (share-setlist) | write | share-sync's own run limit (src/share-sync.ts:403) | share words, Try again |
+| band-page.tsx `downloadPack` (auto, :193; Get ready, :203) | download | WHY NOT: a pack is a large download whose honest time on a slow phone has no fixed bound. A fixed 15 s cut would fail real downloads. The auto path never blocks UI (`() => {}`). Get ready is PRE-EXISTING and not in this PR's diff. | n/a |
+| band-page.tsx `change` (:219), leave (:307), reset-link (:457) | writes | WHY NOT: writes, PRE-EXISTING, outside the brief's read scope. A write timeout needs a lost-reply story (Send has one through its gig id), which these routes do not have yet. | n/a |
+
+`unreachable` change is neutral for every other caller: `grep -rn '"timed-out"' src` finds src/within.ts:10 (the only
+producer), plan-gig SEND_WORDS and the new `unreachable` test itself (bands-sheet.tsx:31). `within` is imported only by plan-gig, gig-setlist-pick and band-page, so no other screen can
+see a `timed-out`. Callers of `unreachable` elsewhere (gig-view, guest-pass, guest-rooms, library-lists) never receive one.
+
+The band page after a read timeout shows its header, tabs and the offline words, with no Try again. WHY NOT a new
+button: this is today's offline behaviour for the page, the page is not trapped (tabs, Invite and the app's own
+navigation work), and gigs re-read on their own through useGigRefresh.
+
+### P3 nits
+
+- P3 PRE-EXISTING plan-gig.tsx:74-77 bands/open and library untimed: FIXED by the same `within` around the `Promise.all`.
+  Proof: the /api/bands/open and /api/bands/library held cases.
+- P3 PRE-EXISTING plan-gig.tsx:73 eslint react-hooks/set-state-in-effect: WHY NOT. It is present at base. eslint on each
+  changed file gives the same counts at a32b080 and at 0ba152a (plan-gig 1 error, band-page 7, bands-sheet 7,
+  gig-setlist-pick 0, within 0).
+- P3 plan-gig.tsx:84 the bands/open refusal wins over "stale" when the other account is not in the band: WHY NOT. The
+  screen shows that refusal with Back, so it is words only and not trapped, and the brief says to touch nothing else.
+
+### Checks (exit codes as printed by q)
+
+- red, check cases at bf8b320 on a32b080's src: `q: [red-import-setlist] exit=1`, 21 ok, 6 FAIL, all six new cases and
+  nothing else. runs/.../tool-logs/20261210-195701-8813-red-import-setlist.log
+- green at 0ba152a: `q: [green-import-setlist] exit=0`, 27 ok, 0 FAIL, "check:import-setlist passed".
+  runs/.../tool-logs/20261210-200843-9275-green-import-setlist.log
+- `q: [tsc] exit=0` (tool-logs/20261210-200444-8999-tsc.log). `q: [one-copy] exit=0` (tool-logs/20261210-200849-9294-one-copy.log).
+- prettier: gig-setlist-pick.tsx and within.ts clean (as at base). bands-sheet, plan-gig and band-page were already
+  unclean at a32b080 and were not reformatted.
+- Covering checks (they exercise plan-gig, band-page or the offline band page): see "Covering checks" below.
+
+### Weakened-check scan
+
+`git diff a32b080 -- scripts package.json | grep '^-' | grep -v '^---' | wc -l` = 0. One file changed:
+scripts/check-import-setlist.ts, +121 lines. The stub gains `__hold`, `__calls.held` and `__refusePlan` as new lines.
+The `__calls` literal and every earlier assert are unchanged.
+
+### Cook lessons, this round
+
+- runtime: every read on the touched routes has a timeout and an error path (table). No retry loops, no effect loops.
+- state-machine: the bad transitions are cases: a held read per load part, a refusal followed by a held follow-up read.
+- hit-target: the held-load cases assert each button is 44 px or more and named.
+- weakened-check: additive only (scan above).

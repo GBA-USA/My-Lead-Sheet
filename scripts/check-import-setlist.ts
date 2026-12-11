@@ -306,6 +306,14 @@ try {
       `the ${name} section`,
     );
   };
+  /** The band's setlists, under Setlists > Shared with me since the band tab went (cook band-setlists-tab-retire); the old link lands there. */
+  const sharedOf = async (bandId: string) => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=setlists`)}`);
+    await app.until(`!!document.querySelector(".shared-setlists[data-ready=true]")`, "Setlists > Shared with me", 15000);
+  };
+  const sharedRows = (bandId: string) => `document.querySelectorAll(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key^="${bandId}/"]`)})`;
   const atStep = async (bandId: string) => {
     await app.until(`location.hash.startsWith(${js(`#/band/${bandId}/plan/gig_`)})`, "the Plan gig route", 15000);
     await onPage(bandId, "plan");
@@ -541,11 +549,11 @@ try {
       "the gig's pack holds the setlist's songs",
     );
 
-    // The second screen: the band's Setlists tab shows the shared setlist with no reload.
-    await section(blue.bandId, "Setlists");
+    // The second screen: Setlists > Shared with me shows the shared setlist with no reload.
+    await sharedOf(blue.bandId);
     await app.until(
-      `[...(${page(blue.bandId)}?.querySelectorAll(".band-library-setlists .band-library-name") ?? [])].some((el) => el.textContent.trim() === "Porch set")`,
-      "Porch set on the band's Setlists tab",
+      `[...${sharedRows(blue.bandId)}].some((row) => row.dataset.name === "Porch set")`,
+      "Porch set in Setlists > Shared with me",
       15000,
     );
     // And the step now lists Porch set once, with the band's setlists.
@@ -799,17 +807,9 @@ try {
   });
 
   await check("Plan again with a gone setlist opens the same step, keeping what was typed", async () => {
-    await openBand(blue.bandId);
-    await section(blue.bandId, "Setlists");
-    await app.until(
-      `[...(${page(blue.bandId)}?.querySelectorAll(".band-library-setlists li") ?? [])].some((li) => li.textContent.includes("Sunday set"))`,
-      "the Sunday set row",
-      15000,
-    );
-    await app.click(
-      "Plan a gig",
-      `[...${page(blue.bandId)}.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Sunday set"))`,
-    );
+    // Shared with me has no Plan a gig: Gigs > Plan a gig > the Setlist step > Sunday set (pin list E).
+    await planFromGigs(blue.bandId);
+    await tapRow(blue.bandId, "band", "Sunday set");
     await atForm(blue.bandId, "Sunday set");
     const route = await hash();
     await setField(blue.bandId, "Gig name", "Harbor fest");
@@ -1178,6 +1178,18 @@ try {
       await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
       await app.until(`!!${page(blue.bandId)}?.querySelector(".band-tabs")`, "the band tabs", 15000);
       for (const name of ["Songs", "Setlists"]) {
+        if (name === "Setlists") {
+          // Setlists > Shared with me by the old link: the rows saved on this phone, not Loading for good. Its sync has no
+          // read limit, so no offline words show there while the read hangs (REPORT QUESTIONS). Then back to the band.
+          await sharedOf(blue.bandId);
+          const saved = await app
+            .until(`${sharedRows(blue.bandId)}.length > 0 && !document.querySelector(".shared-setlists").textContent.includes("Loading")`, "the saved rows", 40000)
+            .then(() => true, () => false);
+          assert.ok(saved, `${name}: the band's setlists saved on this phone within 40 s (Setlists shows: ${js(await site.evaluate<string>(`document.querySelector(".shared-setlists")?.textContent ?? ""`))})`);
+          await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+          await app.until(`${page(blue.bandId)}?.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading")`, "the band page's offline words again", 40000);
+          continue;
+        }
         await section(blue.bandId, name);
         const shown = await app
           .until(`${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading")`, "the offline words", 40000)
@@ -1241,6 +1253,16 @@ try {
       await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
       await app.until(`!!${page(blue.bandId)}?.querySelector(".band-tabs")`, "the band tabs", 15000);
       for (const name of ["Songs", "Setlists"]) {
+        if (name === "Setlists") {
+          // Setlists > Shared with me by the old link: the band's rows, never the offline words.
+          await sharedOf(blue.bandId);
+          const listed = await app
+            .until(`${sharedRows(blue.bandId)}.length > 0 && !document.querySelector(".shared-setlists").textContent.includes("Loading")`, "the band's rows", 40000)
+            .then(() => true, () => false);
+          const words = await site.evaluate<string>(`document.querySelector(".shared-setlists")?.textContent ?? ""`);
+          assert.ok(listed && !words.includes("No signal"), `${name}: the band's setlists within 40 s, no offline words (Setlists shows: ${js(words)})`);
+          continue;
+        }
         await section(blue.bandId, name);
         const settled = await app
           .until(`(${LIBRARY_SHOWN} && !${page(blue.bandId)}.textContent.includes("Loading")) || ${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)})`, "the library or the offline words", 40000)

@@ -1187,7 +1187,8 @@ try {
             .then(() => true, () => false);
           assert.ok(saved, `${name}: the band's setlists saved on this phone within 40 s (Setlists shows: ${js(await site.evaluate<string>(`document.querySelector(".shared-setlists")?.textContent ?? ""`))})`);
           await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
-          await app.until(`${page(blue.bandId)}?.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading")`, "the band page's offline words again", 40000);
+          // The band page opens again on the held read: wait until its library reads have failed, as the Songs pass above did.
+          await app.until(`${page(blue.bandId)}?.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading") && (${page(blue.bandId)}.querySelector(".account-error")?.textContent ?? "").includes(${js(OFFLINE_WORDS)})`, "the band page's offline words again", 40000);
           continue;
         }
         await section(blue.bandId, name);

@@ -58,6 +58,7 @@ const WORDS = {
   gone: "That setlist isn't shared with you any more.",
   backToBands: "Back to Bands",
   tryAgain: "Try again",
+  opening: (name: string) => `Opening ${name}…`,
 };
 
 /** Who shared a band setlist, as its row says it: "Shared by you · The Band" or "Shared by Sam · The Band". */
@@ -191,7 +192,8 @@ function FriendOpen({ setlist, songs, onBack }: { setlist: Setlist; songs: Song[
  */
 function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string; onBack: () => void }) {
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const [held, setHeld] = useState<CachedBandSong[]>([]);
+  /** The band's songs on this phone; null until the read settles, so no song shows as missing while it loads. */
+  const [held, setHeld] = useState<CachedBandSong[] | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [editing, setEditing] = useState(false);
@@ -254,7 +256,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
       { className: "shared-setlist-open", "data-key": sharedKey(row) },
       h(SetlistEditor, {
         setlist: row.setlist,
-        songs: held,
+        songs: held ?? [],
         busy,
         onSave: save,
         onCancel: () => {
@@ -265,6 +267,13 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
       }),
       problem,
       unsent ? h("button", { type: "button", className: "account-secondary", disabled: busy, onClick: () => save(unsent) }, WORDS.tryAgain) : null,
+    );
+
+  if (!held)
+    return h(
+      "div",
+      { className: "shared-setlist-open", "data-key": sharedKey(row) },
+      h("p", { className: "account-note", role: "status" }, WORDS.opening(row.setlist.name)),
     );
 
   return h(

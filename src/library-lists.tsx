@@ -448,7 +448,9 @@ export function SetlistList({ setlists, songs, onShowCode, userId = null, mark }
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId);
+  // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
   useEffect(() => {
+    setOpened(null);
     if (mark && !window.location.hash.startsWith("#/setlists")) window.location.replace(setlistsHref(mark.bandId, mark.setlistId));
   }, [mark?.bandId, mark?.setlistId]);
   const shown = matchingSetlists(setlists, songs, query);

@@ -187,6 +187,11 @@ try {
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
     source: `(() => {
       window.__calls = { plan: 0, shareSetlist: 0, follows: 0, readsFailed: 0 };
+      // Deep fix of PR #214: each path in __hold never answers (exact pathname match), counted in __calls.held;
+      // __refusePlan makes gig/plan answer 403 not-allowed.
+      window.__calls.held = 0;
+      window.__hold = [];
+      window.__refusePlan = false;
       window.__failShare = false;
       // "offline" (no answer), "signed-out" (401) or "hang" (never settles): how the next share-setlist, or the step's own
       // library read, fails.
@@ -204,7 +209,13 @@ try {
       window.fetch = async (input, init) => {
         const url = String(input?.url ?? input);
         const path = new URL(url, location.href).pathname;
+        if (window.__hold.includes(path)) {
+          window.__calls.held += 1;
+          return new Promise(() => {});
+        }
         if (url.includes("/api/bands/gig/plan")) window.__calls.plan += 1;
+        if (path === "/api/bands/gig/plan" && window.__refusePlan)
+          return new Response(JSON.stringify({ error: "not-allowed" }), { status: 403, headers: { "content-type": "application/json" } });
         if (url.includes("/api/bands/library/share-setlist")) {
           window.__calls.shareSetlist += 1;
           if (window.__failShare) return new Response(JSON.stringify({ error: "failed" }), { status: 503, headers: { "content-type": "application/json" } });
@@ -1006,6 +1017,116 @@ try {
       await onPage(blue.bandId);
     });
   }
+
+  // Deep fix of PR #214 (verify P1, src/plan-gig.tsx:79): a read that never answers must end in words and a way on,
+  // never "Loading…" for good. These cases use their own 40 s waits (the reads give up after 15 s) and never the 15 s
+  // helpers while a hold is armed. Each `finally` clears the hold and goes back to the band by hash.
+  const held = () => site.evaluate<number>("window.__calls.held");
+  const hold = (paths: string[]) => site.evaluate(`window.__hold = ${js(paths)}; window.__refusePlan = false; true`);
+  const release = () => site.evaluate(`window.__hold = []; window.__refusePlan = false; true`);
+  const pageText = (bandId: string) => site.evaluate<string>(`document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})?.textContent ?? ""`);
+  const OFFLINE_WORDS = "Can't reach the server. Check your connection and try again.";
+  for (const path of ["/api/me", "/api/bands/open", "/api/bands/library"]) {
+    await check(`Plan a gig whose open read ${path} never answers: the offline words, Try again and Back to the band, then Try again opens the step`, async () => {
+      await openBand(blue.bandId);
+      await section(blue.bandId, "Gigs");
+      const before = await held();
+      try {
+        await hold([path]);
+        await app.click("Plan a gig", page(blue.bandId));
+        const shown = await app
+          .until(`(${plan(blue.bandId)}?.textContent ?? "").includes(${js(OFFLINE_WORDS)})`, "the offline words", 40000)
+          .then(() => true, () => false);
+        assert.ok(shown, `the offline words within 40 s (plan screen shows: ${js(await planText(blue.bandId))})`);
+        assert.ok((await held()) > before, `${path} was held`);
+        assert.equal(await site.evaluate<boolean>(`!!${step(blue.bandId)}`), false, "no Setlist step");
+        assert.equal(await hasForm(blue.bandId), false, "and no form");
+        const buttons = await site.evaluate<{ text: string; height: number; named: boolean }[]>(
+          `[...${plan(blue.bandId)}.querySelectorAll("button")].map((b) => ({ text: b.textContent.trim(), height: b.getBoundingClientRect().height, named: !!(b.getAttribute("aria-label") || b.textContent.trim()) }))`,
+        );
+        assert.deepEqual(buttons.map((b) => b.text), ["Try again", "Back to the band"], "Try again, and Back to the band");
+        assert.ok(buttons.every((b) => b.height >= 44 && b.named), `each is a named 44 px box (${js(buttons)})`);
+        await release();
+        await app.click("Try again", plan(blue.bandId));
+        await atStep(blue.bandId);
+        await app.click("Back to the band", plan(blue.bandId));
+        await onPage(blue.bandId);
+      } finally {
+        await release();
+        if (!(await hash()).startsWith(`#/band/${blue.bandId}`) || (await hash()).includes("/plan/")) {
+          await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+        }
+      }
+    });
+  }
+
+  await check("Send refused, then the who-is-signed-in read never answers: the not-admin words and Send works again", async () => {
+    await planFromGigs(blue.bandId);
+    await tapRow(blue.bandId, "band", "Friday set");
+    await atForm(blue.bandId, "Friday set");
+    await setField(blue.bandId, "Gig name", "Held night");
+    await setField(blue.bandId, "Date", dayFromNow(6));
+    const before = await held();
+    try {
+      await site.evaluate(`window.__hold = ["/api/me"]; window.__refusePlan = true; true`);
+      await app.click("Send to band", plan(blue.bandId));
+      const shown = await app
+        .until(
+          `(${plan(blue.bandId)}?.textContent ?? "").includes("Only a band admin can do that.") && ![...${plan(blue.bandId)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Send to band")?.disabled`,
+          "the not-admin words and Send enabled",
+          40000,
+        )
+        .then(() => true, () => false);
+      const send = await site.evaluate<boolean | null>(`[...(${plan(blue.bandId)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Send to band")?.disabled ?? null`);
+      assert.ok(shown, `the not-admin words and Send enabled within 40 s (Send disabled: ${send}; plan screen shows: ${js(await planText(blue.bandId))})`);
+      assert.ok((await held()) > before, "/api/me was held");
+      assert.ok(!(await gigsOf(terry, blue.bandId)).some((gig) => gig.name === "Held night"), "and no gig was sent");
+    } finally {
+      await release();
+    }
+    await cancelForm(blue.bandId).catch(async () => {
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      await onPage(blue.bandId);
+    });
+  });
+
+  await check("the band page whose /api/bands/open never answers: its header and the offline words, not Loading for good", async () => {
+    const before = await held();
+    try {
+      await hold(["/api/bands/open"]);
+      await site.evaluate(`location.hash = "#/bands"`);
+      await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      const shown = await app
+        .until(`!!${page(blue.bandId)}?.querySelector("h2") && ${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)})`, "the header and the offline words", 40000)
+        .then(() => true, () => false);
+      assert.ok(shown, `the header and the offline words within 40 s (band page shows: ${js(await pageText(blue.bandId))})`);
+      assert.ok((await held()) > before, "/api/bands/open was held");
+    } finally {
+      await release();
+    }
+    await openBand(blue.bandId);
+  });
+
+  await check("the band page's Gigs whose /api/bands/gig/list never answers: the offline words, not Loading for good", async () => {
+    const before = await held();
+    try {
+      await hold(["/api/bands/gig/list"]);
+      await site.evaluate(`location.hash = "#/bands"`);
+      await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      await app.until(`!!${page(blue.bandId)}?.querySelector(".band-tabs")`, "the band tabs", 15000);
+      await section(blue.bandId, "Gigs");
+      const shown = await app
+        .until(`${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading")`, "the offline words", 40000)
+        .then(() => true, () => false);
+      assert.ok(shown, `the offline words within 40 s (band page shows: ${js(await pageText(blue.bandId))})`);
+      assert.ok((await held()) > before, "/api/bands/gig/list was held");
+    } finally {
+      await release();
+    }
+    await openBand(blue.bandId);
+  });
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {

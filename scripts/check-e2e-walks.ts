@@ -416,12 +416,13 @@ try {
       assert.ok((await shownTexts(".band-page .account-note")).includes("No gigs planned yet."), "Gigs says none are planned");
 
       // Plan a gig: from Gigs to the setlist to pick, then the form, then Send to band.
+      // import-setlist (Dec 10, 2026): Plan a gig opens the plan route on its Setlist step; the band set is picked there.
       await p.ui.press("Plan a gig", { within: ".band-page" });
-      await onBandAt("setlists");
-      assert.equal(await bandNotice(), "Pick a setlist below, then tap Plan a gig.", "Gigs sends the planner to pick a setlist");
-      await p.ui.press("Plan a gig", { within: ".band-page .band-library-setlists li" });
-      assert.ok((await hash()).startsWith(`#/band/${bandId}/plan/`) && (await hash()).endsWith(`?setlist=${bandSetlistId}`), `Plan gig opens from the set (${await hash()})`);
+      await p.ui.until(".plan-gig .gig-setlist-pick");
+      assert.ok((await hash()).startsWith(`#/band/${bandId}/plan/`), `Gigs opens the plan's Setlist step (${await hash()})`);
+      await p.ui.press(SET_NAME, { within: '.plan-gig .gig-setlist-pick [data-group="band"]', match: "start" });
       await p.ui.until(".plan-gig form.gig-plan");
+      assert.ok((await hash()).startsWith(`#/band/${bandId}/plan/`) && (await hash()).endsWith(`?setlist=${bandSetlistId}`), `Plan gig opens from the set (${await hash()})`);
       assert.equal(await p.ui.text(".plan-gig .gig-plan > p.account-note"), `From ${SET_NAME}`, "the form names the set it plans from");
       await p.ui.fill("Gig name", GIG.name, { within: ".plan-gig" });
       await p.ui.fill("Date", GIG.date, { within: ".plan-gig" });
@@ -434,7 +435,8 @@ try {
 
       // Backing out of a second plan sends nothing.
       await p.ui.press("Plan a gig", { within: ".band-page" });
-      await p.ui.press("Plan a gig", { within: ".band-page .band-library-setlists li" });
+      await p.ui.until(".plan-gig .gig-setlist-pick");
+      await p.ui.press(SET_NAME, { within: '.plan-gig .gig-setlist-pick [data-group="band"]', match: "start" });
       await p.ui.until(".plan-gig form.gig-plan");
       assert.equal(await p.evaluate<string>(`[...document.querySelectorAll(".plan-gig input")].find((el) => el.labels?.[0]?.textContent.trim() === "Gig name")?.value ?? "missing"`), "", "a new plan starts blank");
       await p.ui.fill("Gig name", "Walk Cancelled Gig", { within: ".plan-gig" });

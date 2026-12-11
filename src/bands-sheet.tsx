@@ -26,7 +26,9 @@ export const MESSAGES: Record<string, string> = {
   "share-stopped": SETLIST_CODE_MESSAGES["share-stopped"],
 };
 
-export const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status >= 500);
+/** No answer: offline, a 5xx, or a read that ran past its `within()` limit. */
+export const unreachable = (error: unknown) =>
+  error instanceof ApiError && (error.reason === "offline" || error.reason === "timed-out" || error.status >= 500);
 
 const CODE_VIEWS: Partial<Record<CodeKind, (code: string, tapped: boolean) => SheetView>> = {
   band: (code, tapped) => ({ name: "code", code, tapped }),
@@ -40,7 +42,7 @@ const codeView = (code: string, tapped: boolean): SheetView | null => {
 };
 
 export const message = (error: unknown) => {
-  const reason = error instanceof ApiError ? (error.status >= 500 ? "offline" : error.reason) : "";
+  const reason = error instanceof ApiError ? (unreachable(error) ? "offline" : error.reason) : "";
   return MESSAGES[reason] ?? "Something went wrong. Try again.";
 };
 

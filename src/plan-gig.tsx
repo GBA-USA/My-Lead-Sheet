@@ -4,8 +4,10 @@ import { OFFLINE, type BandView } from "./bands-model";
 import { message, MESSAGES, SignInToBands, unreachable, type BandLanding } from "./bands-sheet";
 import { DraftOffer, draftsIn, dropDraft, GigPlanForm, keepDraft, readDraft, type SendFailure } from "./gig-plan";
 import { fitDraft, newDraft, planBody, type GigDraft, type GigView, type KeptDraft } from "./gig-plan-model";
+import { GigSetlistPick } from "./gig-setlist-pick";
 import { bandPlanHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
+import { read, within } from "./within";
 import "./friends.css";
 
 type PlanProps = {
@@ -31,23 +33,21 @@ export function PlanGigScreen(props: PlanProps) {
 type Opening = { name: "form"; start: GigDraft } | { name: "offer"; kept: KeptDraft };
 
 const SEND_TIMEOUT_MS = 15_000;
+const NO_BAND_SETLIST = "No setlist in this band yet. Share a setlist first.";
 const STALE_TAB = "You're signed in as someone else in another tab. Reload to continue.";
 /** Send to band's own words: here `not-allowed` can only mean the planner is no longer an admin. */
 const SEND_WORDS: Record<string, string> = { "not-allowed": MESSAGES["not-admin"], "timed-out": "Taking too long. Try again." };
 const sendWords = (error: unknown) => (error instanceof ApiError && error.status < 500 && SEND_WORDS[error.reason]) || message(error);
 
-/** `work`, or a `timed-out` ApiError once `ms` pass with no answer. The request itself may still land; the gig id makes that safe. */
-function within<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new ApiError("timed-out")), ms);
-  });
-  return Promise.race([work, late]).finally(() => clearTimeout(timer));
-}
+/**
+ * What the open read ended in: nothing yet, the band for this account, or `stale`, another account's session on this
+ * browser. The app asks /api/me once, at launch, so only a reload opens the screen for that account.
+ */
+type Load = null | "stale" | { band: BandView; library: BandLibrary; opening: Opening };
 
 function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProps & { me: string }) {
   const titleId = useId();
-  const [loaded, setLoaded] = useState<{ band: BandView; library: BandLibrary; opening: Opening } | null>(null);
+  const [loaded, setLoaded] = useState<Load>(null);
   const [problem, setProblem] = useState<unknown>(null);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -64,14 +64,27 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
     return other ? { name: "offer", kept: other } : { name: "form", start: newDraft(memberIds, me) };
   };
 
+  /**
+   * The app names the account it last saw until its own /api/me answers, and a tab not reloaded keeps that name. If
+   * another account is signed in on this browser, no form is built from one account's drafts while another one's
+   * session would send it. A failed /api/me (offline) keeps `me`. A load with no answer at all within the limit ends in
+   * the offline words and Try again, never a guessed account.
+   */
   useEffect(() => {
     setProblem(null);
     Promise.all([
-      api<BandView>("/api/bands/open", { bandId }),
-      api<WireBandLibrary>("/api/bands/library", { bandId }).then(
+      read<BandView>("/api/bands/open", { bandId }),
+      read<WireBandLibrary>("/api/bands/library", { bandId }).then(
         (raw): BandLibrary => ({ ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) }),
       ),
-    ]).then(([band, library]) => setLoaded({ band, library, opening: openingFor(band, library) }), refused);
+      read<{ account: { userId: string } | null }>("/api/me").then(
+        (reply) => reply.account?.userId ?? me,
+        (caught: unknown) => {
+          if (caught instanceof ApiError && caught.reason === "timed-out") throw caught;
+          return me;
+        },
+      ),
+    ]).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
 
@@ -82,7 +95,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
   const failureOf = async (caught: unknown): Promise<SendFailure> => {
     const words = { words: sendWords(caught), reload: false };
     if (!(caught instanceof ApiError) || caught.status < 400 || caught.status >= 500) return words;
-    const now = await api<{ account: { userId: string } | null }>("/api/me").then(
+    const now = await read<{ account: { userId: string } | null }>("/api/me").then(
       (reply) => reply.account?.userId ?? null,
       () => me,
     );
@@ -102,6 +115,18 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
       setFailure(await failureOf(caught));
       setBusy(false);
     }
+  };
+
+  /**
+   * The Setlist step's pick: the gig points at that band setlist. A plan already typed for this gig keeps its fields and
+   * now names the pick, so a reload opens the form from it. The screen is keyed by gig, so the route change keeps it.
+   */
+  const pick = (picked: string, fresh: BandLibrary) => {
+    if (!loaded || loaded === "stale") return;
+    setLoaded({ ...loaded, library: fresh });
+    const own = readDraft(me, gigId);
+    if (own) keepDraft(me, { ...own, setlistId: picked, savedAt: Date.now() });
+    window.location.replace(bandPlanHref(bandId, gigId, picked));
   };
 
   const back = (
@@ -130,11 +155,24 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
         ? stop(OFFLINE, <button type="button" className="account-secondary" onClick={() => setRound((n) => n + 1)}>Try again</button>)
         : stop(message(problem));
     if (!loaded) return <p className="account-note">Loading…</p>;
+    if (loaded === "stale")
+      return stop(STALE_TAB, <button type="button" className="account-secondary" onClick={() => location.reload()}>Reload</button>);
     const { band, library, opening } = loaded;
     if (band.role !== "admin") return stop(MESSAGES["not-admin"]);
-    if (!setlistId) return stop(library.setlists.length === 0 ? "Share a setlist first. Then tap Plan a gig on it." : "Pick a setlist in Setlists, then tap Plan a gig on it.", toSetlists);
-    const setlist = library.setlists.find((item) => item.setlistId === setlistId);
-    if (!setlist) return stop(MESSAGES["not-found"], toSetlists);
+    const setlist = setlistId ? library.setlists.find((item) => item.setlistId === setlistId) : undefined;
+    if (!setlist)
+      return (
+        <>
+          <GigSetlistPick me={me} bandId={bandId} bandName={band.name} library={library} gone={setlistId !== null} onPicked={(picked, fresh) => pick(picked, fresh)} />
+          {library.setlists.length === 0 ? (
+            <>
+              <p className="account-note">{NO_BAND_SETLIST}</p>
+              {toSetlists}
+            </>
+          ) : null}
+          {back}
+        </>
+      );
     if (opening.name === "offer") {
       const { kept } = opening;
       return (

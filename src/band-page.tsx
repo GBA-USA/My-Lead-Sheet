@@ -17,6 +17,7 @@ import { allOnPhone, clearBand, heldFor, holdBandSongs, type CachedBandSong } fr
 import { Room } from "./room";
 import { BAND_SECTIONS, bandHref, bandPlanHref, bandSongHref, gigHref, sectionOf, type BandSection } from "./route";
 import { ApiError, api } from "./sign-in-methods";
+import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 
 type PageView = { name: "band" } | { name: "invite" } | { name: "settings" } | { name: "setlist"; setlistId: string };
@@ -145,7 +146,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   };
 
   const reloadLibrary = async () => {
-    const raw = await api<WireBandLibrary>("/api/bands/library", { bandId });
+    const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
     const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
     setRawSongs(raw.songs);
     setLibrary(next);
@@ -158,7 +159,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
    * A pack still held for a gig that has ended is settled, so a chart kept only for that night leaves the phone.
    */
   const loadGigs = async () => {
-    const { gigs: list, past: ended } = await api<GigList>("/api/bands/gig/list", { bandId });
+    const { gigs: list, past: ended } = await read<GigList>("/api/bands/gig/list", { bandId });
     setPacks(await packsOnPhone(me, list.map((item) => item.gig.gigId)));
     setGigs(list);
     setPast(ended);
@@ -177,7 +178,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   /** The band as it is now, each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if (view.name === "band") api<BandView>("/api/bands/open", { bandId }).then(setBand, loaded);
+    if (view.name === "band") read<BandView>("/api/bands/open", { bandId }).then(setBand, loaded);
   }, [view.name]);
 
   useEffect(() => {
@@ -199,7 +200,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const getReady = (item: GigView) =>
     run(async () => {
       try {
-        const pack = await downloadPack(me, bandId, item.gig.gigId);
+        const pack = await within(downloadPack(me, bandId, item.gig.gigId), READ_TIMEOUT_MS);
         setPacks((held) => ({ ...held, [pack.gig.gigId]: pack }));
       } catch (caught) {
         if (!unreachable(caught)) throw caught;
@@ -210,12 +211,8 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   const planFrom = (setlistId: string | null) => (window.location.hash = bandPlanHref(bandId, newGigId(), setlistId));
 
-  const planFromTop = (setlistId?: string) =>
-    run(async () => {
-      if (setlistId || (library ?? (await reloadLibrary())).setlists.length === 0) return void planFrom(setlistId ?? null);
-      toSection("setlists");
-      setNotice("Pick a setlist below, then tap Plan a gig.");
-    });
+  /** Gigs' Plan a gig and the card's Plan gig: the plan route, which opens on its Setlist step when no setlist is named. */
+  const planFromTop = (setlistId?: string) => planFrom(setlistId ?? null);
 
   const change = (path: string, body: object, done?: string) =>
     run(async () => {
@@ -361,9 +358,25 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     </>
   );
 
+  /** The band answered but its library read failed: the offline view and one read again, not Loading for good. */
+  const libraryMissed = (offline: ReactNode) => (
+    <>
+      {offline}
+      <button
+        type="button"
+        className="account-secondary"
+        onClick={() => {
+          setError("");
+          void reloadLibrary().catch(loaded);
+        }}
+      >
+        Try again
+      </button>
+    </>
+  );
   const sections: Record<BandSection, () => ReactNode> = {
-    songs: () => (band ? libraryTab(band, "songs") : offlineSongs),
-    setlists: () => (band ? libraryTab(band, "setlists") : cannotReach),
+    songs: () => (!band ? offlineSongs : library || !cached ? libraryTab(band, "songs") : libraryMissed(offlineSongs)),
+    setlists: () => (!band ? cannotReach : library || !cached ? libraryTab(band, "setlists") : libraryMissed(cannotReach)),
     chat: () =>
       inbox.chats === null && !inbox.failed ? (
         loading

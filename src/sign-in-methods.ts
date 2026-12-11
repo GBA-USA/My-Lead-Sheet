@@ -34,17 +34,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, body?: object): Promise<T> {
+export async function api<T>(path: string, body?: object, send: (input: string, init: RequestInit) => Promise<Response> = fetch): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await send(path, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin",
       headers: body === undefined ? { "X-Song-Shape": "chordpro" } : { "content-type": "application/json", "X-Song-Shape": "chordpro" },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  } catch {
-    throw new ApiError("offline");
+  } catch (caught) {
+    throw caught instanceof ApiError ? caught : new ApiError("offline");
   }
   const reply = (await response.json().catch(() => ({}))) as { error?: string; waitMs?: number };
   if (!response.ok) throw new ApiError(reply.error ?? "offline", response.status, reply.waitMs);

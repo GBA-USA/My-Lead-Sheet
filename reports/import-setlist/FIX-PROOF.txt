@@ -1,0 +1,3 @@
+CHECK=check:import-setlist
+CLASS=data-shape
+WHY=read() rebuilds each reply from its body bytes, and the new case wraps Response.prototype.json the way the theme bait does and asserts every /api reply keeps a non-empty url, so a rebuilt reply that drops response.url fails it (red at 26cd1d2, green after).

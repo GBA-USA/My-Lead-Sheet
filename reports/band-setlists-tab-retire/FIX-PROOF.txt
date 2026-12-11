@@ -1,0 +1,31 @@
+CHECK=check:tab-retire
+CLASS=stale-ui
+WHY=Shared with me judged a link gone as soon as the phone read its rows, before the band sync wrote a band or setlist newer than the last sync; the gone words now wait for this account's sync for this mark to answer and the phone read to hold what it wrote.
+
+FIX-PROOF: band-setlists-tab-retire, deep fix round (2026-12-11), PR #218
+Failed head 8e21ad4. Commits: 23e5f8a (check case only), daaf535 (product fix), then this paperwork commit.
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-band-setlists-tab-retire-fix-deep_20261211-175120\tool-logs\
+
+Finding A (P2 CLASS=stale-ui, src/shared-setlists.ts:101, src/library-lists.tsx:349-350)
+  Case: check-tab-retire "a slow first sync never reads as gone". Pat makes Late Band, Later Band and Off Band and
+        shares a setlist in each after the phone's last sync. A fetch gate holds /api/bands and /api/bands/library until
+        the check releases it, and a MutationObserver records any moment `.shared-setlists-gone` exists. Four legs:
+        1. `#/setlists?band=<late>&setlist=<lateSet>` with the sync held: no gone words; on release, Late Set is marked.
+        2. `#/band/<later>/setlists` (band-only form): the same with Later Set.
+        3. With Setlists already open and synced, a new setlist is shared and its link is set straight into the hash:
+           no gone words while held; on release, Late Two is marked.
+        4. The sync fails as no signal (TypeError, as fetch throws offline): the No signal note shows and no gone words;
+           the `online` event brings Off Set, marked.
+  Head: q: [tab-retire-head] exit=1 at 23e5f8a (the case on the 8e21ad4 product code)
+        "FAIL a slow first sync never reads as gone: no gone words while the sync for
+        #/setlists?band=band_1ttV-d-dVf43CI8CuA3gsA&setlist=setlist_gAq4DBU3zo1YdNWcwRvPOA is held"
+        (20261211-180019-1582-tab-retire-head.log line 12). The other 8 cases were ok.
+  Fix:  daaf535. useSharedSetlists (src/library-lists.tsx) tags the phone read with the phone generation it was taken at,
+        and records `answered = { userId, markKey, generation }` when a sync begun for this account and this mark answers
+        (a refusal counts; no signal does not). `judged` = the read is this account's, the answer is for this account and
+        this mark, and the read's generation is at or past the answer's. SharedSetlists (src/shared-setlists.ts) shows
+        the gone words only when `judged`. The mark is in the sync effect's deps, so a new link syncs again.
+  Green: q: [tab-retire-fix] exit=0 at daaf535, 9 ok, no FAIL (20261211-180713-1776-tab-retire-fix.log).
+  Also green at the fix: check:shared-setlists, check:setlist-code, check:join-links (exit=0 each; REPORT.md Runs).
+
+Finding B (P2 CLASS=paperwork): REPORT.md and this file are committed under reports/band-setlists-tab-retire/.

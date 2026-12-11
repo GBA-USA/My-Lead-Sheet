@@ -222,6 +222,7 @@ try {
     Gigs: `${page}.textContent.includes("Saturday at the Pier")`,
   };
   const section = async (name: string) => {
+    if (name === "Setlists") return bandSetlists();
     await openBand();
     await app.click(name, `${page}?.querySelector(".band-tabs")`);
     await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);

@@ -194,6 +194,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   const phone = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
   const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   /** The edits a save with no answer kept, which Try again sends. */
@@ -223,11 +224,13 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   const save = (fields: SetlistFields) => {
     setBusy(true);
     setError("");
+    setSaved("");
     within(api<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: row.setlist.setlistId, base: row.setlist.rev, ...fields }), READ_TIMEOUT_MS)
       .then(
         () => {
           setUnsent(null);
           setEditing(false);
+          setSaved(`Saved ${fields.name}.`);
           return latest();
         },
         (caught: unknown) => {
@@ -278,11 +281,13 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
       onEdit: editable
         ? () => {
             setError("");
+            setSaved("");
             setEditing(true);
           }
         : undefined,
       onCodeError: (caught: unknown) => setError(message(caught)),
     }),
     problem,
+    saved ? h("p", { className: "account-note shared-setlist-saved", role: "status" }, saved) : null,
   );
 }

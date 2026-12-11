@@ -273,6 +273,48 @@ check(
   check(!existsSync(join(root, "spike")), "spike/ experiment was removed and must not return");
 }
 
+// Watch rows: logged repeat misses a static text pattern can catch (reports/aie-repeat-miss-rows/REPORT.md has the
+// sorted list and the misses left out). Watch-only for one batch: a hit prints one WATCH line per place, never FAIL,
+// and never changes the exit code. ONE_COPY_WATCH=0 skips them.
+{
+  const pkg: { scripts?: Record<string, string> } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const comment = /^\s*(?:\/\/|\/\*|\*)/;
+  const linesWhere = (files: string[], hit: (line: string) => boolean) =>
+    files.flatMap((file) =>
+      (text.get(file) ?? "").split(/\r?\n/).flatMap((line, index) => (!comment.test(line) && hit(line) ? [`${file}:${index + 1}`] : [])),
+    );
+  const WATCH: { what: string; watch: true; fix: string; hits: () => string[] }[] = [
+    {
+      // EC-67, PR #165 twice: 4b5dceb src/lazy-sheet.tsx:33 and :84 (effect-time), 1bdb9eb :79 (module load).
+      what: "an import.meta.env read with no `!import.meta.env ||` guard, in a src/ file a check can bundle with esbuild",
+      watch: true,
+      fix: "read the flag inside the effect behind `!import.meta.env ||` (EC-67); only src/main.tsx, the Vite entry no check bundles, reads it bare",
+      hits: () =>
+        linesWhere(
+          sources.filter((file) => file.startsWith("src/") && file !== "src/main.tsx"),
+          (line) => /\bimport\.meta\.env\.\w/.test(line) && !/!\s*import\.meta\.env\s*\|\|/.test(line),
+        ),
+    },
+    {
+      // EC-79, PR #186 twice (verifies at 619056d and a7d19d9): scripts/check-usage-limits.ts held the only case
+      // for the cap fallback, and no package.json line ran it, so CI never did.
+      what: "a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it",
+      watch: true,
+      fix: "register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)",
+      hits: () =>
+        readdirSync(join(root, "scripts"))
+          .filter((file) => /^check-[\w-]+\.ts$/.test(file) && !(`check:${file.slice(6, -3)}` in (pkg.scripts ?? {})))
+          .sort()
+          .map((file) => `scripts/${file}:1`),
+    },
+  ];
+  if (process.env.ONE_COPY_WATCH !== "0") {
+    for (const { what, fix, hits } of WATCH) {
+      for (const at of hits()) console.log(`WATCH ${what}: ${at}. Fix: ${fix}`);
+    }
+  }
+}
+
 if (failures > 0) {
   console.log(`${failures} failed`);
   process.exit(1);

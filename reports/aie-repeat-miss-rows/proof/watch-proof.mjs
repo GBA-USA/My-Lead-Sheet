@@ -6,7 +6,7 @@
 // Every copy is a `git archive` of a commit in the temp folder; the worktree is never edited. Exits 1 if any
 // expectation fails.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -153,6 +153,76 @@ try {
       ledgerTracked.length === 0 && !ledgerInCopy,
       "the ledger the pattern must read is not in the repo, so CI and a clean checkout cannot run it",
     );
+
+    // Demonstration: write both candidates into the copy's check as real watch rows and run the check itself.
+    const candidates = `
+    {
+      what: "CANDIDATE bands race (P3)",
+      watch: true,
+      fix: "-",
+      hits: () =>
+        readdirSync(join(root, "scripts"))
+          .filter((f) => /^check-[\\w-]+\\.ts$/.test(f))
+          .flatMap((f) =>
+            readFileSync(join(root, "scripts", f), "utf8")
+              .split(/\\r?\\n/)
+              .flatMap((line, i, all) =>
+                /assert\\.(?:deepEqual|equal)\\(await \\w+\\(\\)/.test(line) && all.slice(Math.max(0, i - 2), i).some((l) => /\\b(?:click|view)\\(/.test(l))
+                  ? [\`scripts/\${f}:\${i + 1}\`]
+                  : [],
+              ),
+          ),
+    },
+    {
+      what: "CANDIDATE EC-68 dropped EDGE-CASES row",
+      watch: true,
+      fix: "-",
+      hits: () => {
+        const ledger = join(root, "..", "EDGE-CASES.md");
+        if (!existsSync(ledger)) return [];
+        const have = readFileSync(ledger, "utf8");
+        return readdirSync(join(root, "reports"), { recursive: true })
+          .map((f) => String(f).replaceAll("\\\\", "/"))
+          .filter((f) => /EDGE-CASES-rows?[\\w-]*\\.md$/.test(f))
+          .flatMap((f) =>
+            [...readFileSync(join(root, "reports", f), "utf8").matchAll(/\\| (EC-\\d+) \\|/g)]
+              .filter((m) => !have.includes(\`| \${m[1]} |\`))
+              .map((m) => \`reports/\${f} \${m[1]}\`),
+          );
+      },
+    },
+  ];
+  if (process.env.ONE_COPY_WATCH`;
+    const script = join(copy, "scripts/check-one-copy.ts");
+    const source = readFileSync(script, "utf8");
+    const anchor = "\n  ];\n  if (process.env.ONE_COPY_WATCH";
+    expect(source.replaceAll("\r\n", "\n").includes(anchor), "found the end of the WATCH table in the copy");
+    writeFileSync(script, source.replaceAll("\r\n", "\n").replace(anchor, candidates));
+    // The old miss: a fix round's row file whose id never reached the ledger.
+    mkdirSync(join(copy, "reports/planted-dropped-row"), { recursive: true });
+    writeFileSync(join(copy, "reports/planted-dropped-row/EDGE-CASES-row.md"), "| EC-999 | planted dropped row | - | - | - |\n");
+    const candRow = (l, name) => l.startsWith(`WATCH CANDIDATE ${name}`);
+    const f = run(copy, "candidates in a clean checkout (no ledger beside it, as in CI)");
+    const raceHits = f.watch.filter((l) => candRow(l, "bands race"));
+    const dropHits = f.watch.filter((l) => candRow(l, "EC-68"));
+    console.log(`  bands candidate: ${raceHits.length} WATCH lines; EC-68 candidate: ${dropHits.length} WATCH lines; exit ${f.status}`);
+    expect(
+      raceHits.length > 1 && raceHits.some((l) => l.includes(`${race}.`)),
+      `the bands candidate fires ${raceHits.length} times on a tree with 1 logged race: ${raceHits.length - 1} false alarms`,
+    );
+    expect(dropHits.length === 0, "the EC-68 candidate misses the planted dropped row in a clean checkout (it cannot see the ledger)");
+    const ledger = join(copy, "..", "EDGE-CASES.md");
+    writeFileSync(ledger, "| EC-1 | control ledger | - | - | - |\n");
+    try {
+      const g = run(copy, "control: same copy with a ledger placed beside it (the laptop's cooks/ layout)");
+      const seen = g.watch.filter((l) => candRow(l, "EC-68"));
+      expect(
+        seen.some((l) => l.includes("reports/planted-dropped-row/EDGE-CASES-row.md EC-999")),
+        `with the ledger beside it the same candidate does see EC-999 (${seen.length} lines): the code works, the location is the blocker`,
+      );
+    } finally {
+      rmSync(ledger, { force: true });
+    }
   } else {
     expect(false, `unknown mode ${mode}`);
   }

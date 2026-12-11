@@ -133,7 +133,15 @@ Lint, as tool output:
 ## Static-pattern probe for the two named misses with no row
 
 `node reports/aie-repeat-miss-rows/proof/watch-proof.mjs probe` (q `[probe] exit=0`, `all passed`). It tries the
-closest static patterns rather than just asserting that none exists.
+closest static patterns rather than just asserting that none exists. It then writes both candidates into a temp copy
+of `scripts/check-one-copy.ts` as real watch rows and runs the check itself:
+
+- **Clean checkout (no ledger beside it, as in CI), with a dropped row `EC-999` planted at
+  `reports/planted-dropped-row/EDGE-CASES-row.md`:** exit 0. The bands candidate prints **29 WATCH lines for 1
+  logged race (28 false alarms)**. The EC-68 candidate prints **0 lines**: it misses the planted dropped row.
+- **Control, the same copy with a ledger placed beside it (the laptop's `cooks/` layout):** the same EC-68 candidate
+  does flag `reports/planted-dropped-row/EDGE-CASES-row.md EC-999`. The code works; the ledger's location outside
+  the repo is what blinds it.
 
 | Miss | Candidate pattern | Hits | Why it cannot be a row |
 |---|---|---|---|
@@ -147,7 +155,7 @@ closest static patterns rather than just asserting that none exists.
 | Objective | One proof | Result |
 |---|---|---|
 | misses sorted | "Misses sorted" table above, naming PRs #165, #182, #183, #186, #197 | 10 misses: 2 rows (W1, W2), 8 with reasons |
-| no-row misses probed | `watch-proof.mjs probe` | q `[probe] exit=0`. Bands race is 1 of 29 hits for the tightest pattern; the EC-68 ledger is outside the tree |
+| no-row misses probed | `watch-proof.mjs probe` (candidates run as real rows in a copy of the check) | q `[probe] exit=0`. Bands candidate: 29 WATCH lines, 28 false alarms. EC-68 candidate: 0 lines in a clean checkout despite a planted dropped row; sees it only with a ledger placed beside the copy |
 | watch-only | planted copy shows WATCH, exit 0 -> `tool-logs/watch.log` | q `[watch] exit=0`. Planted: 5 WATCH lines, exit 0. Removed: 0 WATCH lines, exit 0. `all passed` |
 | off switch | ONE_COPY_WATCH=0 -> `tool-logs/watch-off.log` | q `[watch-off] exit=0`. 0 WATCH lines, exit 0 (`=1` keeps 5). `all passed` |
 | before/after | hits per row at base and PR head (`hits` mode, logs `*-hits-ba4e48c.log`, `*-hits-HEAD.log`) | W1 0/0, W2 2/2. Old miss trees: W1 2 at 4b5dceb, 1 at 1bdb9eb; W2 1 at 619056d |

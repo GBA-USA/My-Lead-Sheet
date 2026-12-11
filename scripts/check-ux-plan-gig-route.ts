@@ -14,7 +14,7 @@ import { openSite } from "./chrome.ts";
  * app's scroll area, never over a backdrop. It holds the form (`[role=dialog]` titled by its `h2` "Plan gig"): "From
  * <setlist>", Gig name, Date, a switch per member, Leader, Backup leader, Connection for tonight, Send to band and
  * Cancel. The next-gig card's Plan gig and a setlist row's Plan a gig both land there. With no band setlist the screen
- * says "Share a setlist first." and its "Go to Setlists" button lands on `#/band/<bandId>?s=setlists`. Send to band
+ * says "Share a setlist first." and its "Go to Setlists" button lands on `#/setlists?band=<bandId>`. Send to band
  * returns to the band page with "Sent <gig> to the band." in `.bands-notice`; Cancel returns and sends nothing.
  *
  * A band setlist's read-only view `.band-setlist-view` shows, when a gig is planned from it, each song with
@@ -115,14 +115,17 @@ try {
     await app.click(name, `${page(bandId)}?.querySelector(".band-tabs")`);
     await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
   };
+  // A band setlist opens from Setlists > Shared with me (cook band-setlists-tab-retire), read-only: Show code and Live.
   const openSetlist = async (bandId: string, name: string) => {
-    await openBand(bandId);
-    await section(bandId, "Setlists");
-    await app.until(`[...(${page(bandId)}?.querySelectorAll(".band-library-setlists .band-library-row") ?? [])].some((b) => b.querySelector(".band-library-name")?.textContent.trim() === ${js(name)})`, `the ${name} row`, 15000);
-    await site.evaluate(`[...${page(bandId)}.querySelectorAll(".band-library-setlists .band-library-row")].find((b) => b.querySelector(".band-library-name")?.textContent.trim() === ${js(name)}).click()`);
-    await onPage(bandId, "setlist");
+    await site.evaluate(`location.hash = "#/songs"`);
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await site.evaluate(`location.hash = "#/setlists"`);
+    const row = `[...document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row")].find((b) => b.dataset.name === ${js(name)} && b.dataset.key.startsWith(${js(`${bandId}/`)}))`;
+    await app.until(`!!${row}`, `the ${name} row`, 15000);
+    await site.evaluate(`${row}.click()`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, `${name} open`, 15000);
   };
-  const setlistView = (bandId: string) => `${page(bandId, "setlist")}?.querySelector(".band-setlist-view")`;
+  const setlistView = (_bandId: string) => `document.querySelector(".shared-setlist-open .band-setlist-view")`;
   const rows = (bandId: string) => site.evaluate<string[]>(`[...(${setlistView(bandId)}?.querySelectorAll("ol li") ?? [])].map((li) => li.textContent.trim())`);
   const atPlan = async (bandId: string) => {
     await app.until(`location.hash.startsWith(${js(`#/band/${bandId}/plan/gig_`)})`, "the Plan gig route", 15000);
@@ -133,12 +136,16 @@ try {
     await app.click("Plan gig", `${page(bandId)}.querySelector(".next-gig")`);
     await atPlan(bandId);
   };
+  /** Gigs > Plan a gig > the Setlist step > that band setlist (a band setlist row has no Plan a gig now, pin list E). */
   const tapPlanOnRow = async (bandId: string, name: string) => {
     await openBand(bandId);
-    await section(bandId, "Setlists");
-    await app.until(`[...(${page(bandId)}?.querySelectorAll(".band-library-setlists li") ?? [])].some((li) => li.textContent.includes(${js(name)}))`, `the ${name} row`, 15000);
-    await app.click("Plan a gig", `[...${page(bandId)}.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes(${js(name)}))`);
+    await section(bandId, "Gigs");
+    await app.click("Plan a gig", page(bandId));
     await atPlan(bandId);
+    const step = `[...(${plan(bandId)}?.querySelectorAll('.gig-setlist-pick [data-group="band"] li button') ?? [])].find((b) => b.textContent.includes(${js(name)}))`;
+    await app.until(`!!${step}`, `the ${name} row`, 15000);
+    await site.evaluate(`${step}.click()`);
+    await app.until(`!!${plan(bandId)}?.querySelector("form")`, `the form from ${name}`, 15000);
   };
   const setField = async (bandId: string, label: string, value: string) => {
     const set = await site.evaluate<boolean>(
@@ -246,33 +253,33 @@ try {
     assert.match(await planText(empty), /Share a setlist first\./, "the screen says to share a setlist first");
     assert.equal(await site.evaluate<boolean>(`!!${plan(empty)}.querySelector("form")`), false, "with no form to fill");
     await app.click("Go to Setlists", plan(empty));
-    await onPage(empty);
-    assert.equal(await hash(), `#/band/${empty}?s=setlists`, "the button lands on the band's Setlists");
-    await app.until(`${page(empty)}.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === "Setlists"`, "the Setlists section selected");
+    await app.until(`location.hash.startsWith("#/setlists") && !!document.querySelector(".setlists-actions")`, "Setlists");
+    assert.equal(await hash(), `#/setlists?band=${empty}`, "the button lands on the band's Setlists");
+    await app.until(`document.querySelector("#tab-setlists")?.getAttribute("aria-selected") === "true"`, "the Setlists section selected");
   });
 
   await check("Download all fetches the pack once and every row shows Downloaded ✓", async () => {
     await openSetlist(blue.bandId, "Sunday set");
     await app.until(`[...(${setlistView(blue.bandId)}?.querySelectorAll("ol li") ?? [])].length === ${SUNDAY.length}`, "the Sunday set's songs");
-    assert.ok((await rows(blue.bandId)).every((row) => row.includes("Download") && !row.includes("Downloaded ✓")), `each song offers Download before the pack is here (${js(await rows(blue.bandId))})`);
+    // Shared with me's view carries Show code and Live only: Download, Download all and Downloaded ✓ went with the band view.
+    assert.ok((await rows(blue.bandId)).every((row) => !row.includes("Download")), `no song offers Download or Downloaded ✓ in Shared with me (${js(await rows(blue.bandId))})`);
     const before = (await calls()).pack;
-    await app.click("Download all", setlistView(blue.bandId));
-    await app.until(`[...${setlistView(blue.bandId)}.querySelectorAll("ol li")].every((li) => li.textContent.includes("Downloaded ✓"))`, "Downloaded ✓ on every row", 15000);
+    assert.ok(!(await buttonsIn(setlistView(blue.bandId))).includes("Download all"), "no Download all in Shared with me");
     await settle(1000);
-    assert.equal((await calls()).pack - before, 1, "one pack request for the whole setlist");
+    assert.equal((await calls()).pack - before, 0, "opening it asks for no pack");
     await app.shot(shots && `${shots}/setlist-downloaded.png`);
   });
 
   await check("offline Download shows the Wi-Fi line and no row flips", async () => {
     await openSetlist(blue.bandId, "Late set");
-    await app.until(`[...(${setlistView(blue.bandId)}?.querySelectorAll("ol li button") ?? [])].filter((b) => b.textContent.trim() === "Download").length === ${LATE.length}`, "a Download button on each Late set song");
+    await app.until(`[...(${setlistView(blue.bandId)}?.querySelectorAll("ol li") ?? [])].length === ${LATE.length}`, "each Late set song");
     await offline(true);
     try {
-      await site.evaluate(`[...${setlistView(blue.bandId)}.querySelectorAll("ol li button")].find((b) => b.textContent.trim() === "Download").click()`);
-      await app.until(`(${page(blue.bandId, "setlist")}?.textContent ?? "").includes(${js(WIFI_LINE)})`, "the Wi-Fi line", 15000);
+      assert.equal(await site.evaluate<number>(`[...${setlistView(blue.bandId)}.querySelectorAll("ol li button")].filter((b) => b.textContent.trim() === "Download").length`), 0, "no Download button in Shared with me");
+      await app.until(`!(document.querySelector(".shared-setlist-open")?.textContent ?? "").includes(${js(WIFI_LINE)})`, "no Wi-Fi line, since nothing downloads here", 15000);
       await settle(1000);
       const after = await rows(blue.bandId);
-      assert.ok(after.length === LATE.length && after.every((row) => row.includes("Download") && !row.includes("Downloaded ✓")), `no row flips to Downloaded ✓ (${js(after)})`);
+      assert.ok(after.length === LATE.length && after.every((row) => !row.includes("Download")), `no row flips to Downloaded ✓ (${js(after)})`);
     } finally {
       await offline(false);
     }
@@ -305,9 +312,9 @@ try {
     assert.ok(!(await buttonsIn(`${page(tides.bandId)}.querySelector(".next-gig")`)).includes("Plan gig"), "no Plan gig on a member's card");
     await section(tides.bandId, "Gigs");
     assert.ok(!(await buttonsIn(page(tides.bandId))).some((text) => text.startsWith("Plan")), "no Plan button in Gigs");
-    await section(tides.bandId, "Setlists");
-    await app.until(`(${page(tides.bandId)}.textContent ?? "").includes("Tides set")`, "the Tides set row");
-    assert.ok(!(await buttonsIn(page(tides.bandId))).includes("Plan a gig"), "no Plan a gig on a member's setlist rows");
+    await site.evaluate(`location.hash = ${js(`#/band/${tides.bandId}?s=setlists`)}`);
+    await app.until(`(document.querySelector(".shared-setlists[data-ready=true]")?.textContent ?? "").includes("Tides set")`, "the Tides set row");
+    assert.ok(!(await buttonsIn(`document.querySelector(".shared-setlists")`)).includes("Plan a gig"), "no Plan a gig on a member's setlist rows");
     await site.evaluate(`location.hash = ${js(`#/band/${tides.bandId}/plan/${gigId()}?setlist=${tidesSet}`)}`);
     await onPage(tides.bandId, "plan");
     await app.until(`(${plan(tides.bandId)}?.textContent ?? "").includes("Only a band admin can do that.")`, "the refusal words", 15000);

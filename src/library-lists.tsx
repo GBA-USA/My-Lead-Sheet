@@ -304,39 +304,51 @@ async function saveSharedSetlists(userId: string, alive: () => boolean): Promise
   }
 }
 
-type SharedState = { ready: boolean; rows: SharedSetlist[]; offline: boolean; refresh: () => void };
+/**
+ * `judged`: the server has answered a sync begun for this account and this mark, and the rows read from the phone hold
+ * what that sync wrote, so a mark no row matches is gone rather than not synced yet.
+ */
+type SharedState = { ready: boolean; judged: boolean; rows: SharedSetlist[]; offline: boolean; refresh: () => void };
 
 /**
  * The band setlists Shared with me shows for `userId`. The phone is the one owner of the rows: this reads them each
  * time the phone's band data changes (a sync, a band left, a sign-out), and a sync with the server writes them there.
- * With no signal the saved rows stay and `offline` says so.
+ * With no signal the saved rows stay and `offline` says so. A new mark syncs again, since its band or setlist may be
+ * newer than the last sync.
  */
-function useSharedSetlists(userId: string | null): SharedState {
+function useSharedSetlists(userId: string | null, mark: SetlistMark | undefined): SharedState {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const [read, setRead] = useState<{ userId: string; rows: SharedSetlist[] } | null>(null);
+  const [read, setRead] = useState<{ userId: string; generation: number; rows: SharedSetlist[] } | null>(null);
+  const [answered, setAnswered] = useState<{ userId: string; markKey: string; generation: number } | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const [syncTick, setSyncTick] = useState(0);
+  const markKey = mark ? `${mark.bandId}/${mark.setlistId ?? ""}` : "";
 
   useEffect(() => {
     // Signed out reads nothing: `mine` below shows no rows unless `read` is this account's.
     if (!userId) return;
     let live = true;
     sharedSetlistsOnPhone(userId).then(
-      (rows) => live && setRead({ userId, rows: [...rows].sort(sharedOrder) }),
-      () => live && setRead({ userId, rows: [] }),
+      (rows) => live && setRead({ userId, generation, rows: [...rows].sort(sharedOrder) }),
+      () => live && setRead({ userId, generation, rows: [] }),
     );
     return () => {
       live = false;
     };
   }, [userId, generation]);
 
-  // On open, and again when the signal comes back. A sync replaces each band's rows, so a second one adds no duplicate.
+  // On open, on a new mark, and again when the signal comes back. A sync replaces each band's rows, so a second one
+  // adds no duplicate. A refusal is an answer too; no signal is not.
   useEffect(() => {
     if (!userId) return;
     let live = true;
+    const answer = () => live && setAnswered({ userId, markKey, generation: phoneGeneration() });
     const sync = () => {
       setOffline(null);
-      saveSharedSetlists(userId, () => live).catch((error: unknown) => live && unreachable(error) && setOffline(userId));
+      saveSharedSetlists(userId, () => live).then(answer, (error: unknown) => {
+        if (live && unreachable(error)) setOffline(userId);
+        else answer();
+      });
     };
     sync();
     window.addEventListener("online", sync);
@@ -344,10 +356,11 @@ function useSharedSetlists(userId: string | null): SharedState {
       live = false;
       window.removeEventListener("online", sync);
     };
-  }, [userId, syncTick]);
+  }, [userId, syncTick, markKey]);
 
   const mine = userId !== null && read?.userId === userId;
-  return { ready: mine, rows: mine ? read.rows : [], offline: userId !== null && offline === userId, refresh: () => setSyncTick((n) => n + 1) };
+  const judged = mine && answered?.userId === userId && answered.markKey === markKey && read.generation >= answered.generation;
+  return { ready: mine, judged, rows: mine ? read.rows : [], offline: userId !== null && offline === userId, refresh: () => setSyncTick((n) => n + 1) };
 }
 
 const SHARED = {
@@ -463,7 +476,7 @@ export function SetlistList({
   const sharedByMeBtnRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();
-  const shared = useSharedSetlists(userId);
+  const shared = useSharedSetlists(userId, mark);
   // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
   useEffect(() => {
     setOpened(null);
@@ -484,7 +497,7 @@ export function SetlistList({
     });
   };
 
-  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
+  const area = userId ? { userId, rows: shared.rows, friends, songs, ready: shared.ready, judged: shared.judged, offline: shared.offline, query, mark: mark ?? null, onOpen: setOpened } : null;
   if (area && openRow) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "band", row: openRow }} />;
   if (area && openFriend) return <SharedSetlistsArea {...area} onClose={closeShared} open={{ kind: "friend", setlist: openFriend }} />;
 

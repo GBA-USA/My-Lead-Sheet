@@ -38,6 +38,8 @@ export type SharedAreaProps = {
   friends: Setlist[];
   songs: Song[];
   ready: boolean;
+  /** The server has answered this account's sync for this mark, so a mark no row matches is gone, not unsynced. */
+  judged: boolean;
   offline: boolean;
   query: string;
   /** The band setlist, or the band's setlists, an old band link or a code named: marked rows, or the gone words. */
@@ -73,10 +75,10 @@ const matches = (texts: string[], query: string) => {
 };
 
 /** The section of rows, or the one setlist `open` read-only. Only the sharer of a legacy band setlist edits, from its view. */
-export function SharedSetlistsArea({ userId, rows, friends, songs, ready, offline, query, mark, open, onOpen, onClose }: SharedAreaProps) {
+export function SharedSetlistsArea({ userId, rows, friends, songs, ready, judged, offline, query, mark, open, onOpen, onClose }: SharedAreaProps) {
   if (open?.kind === "band") return h(BandOpen, { row: open.row, userId, onBack: onClose });
   if (open) return h(FriendOpen, { setlist: open.setlist, songs, onBack: onClose });
-  return h(SharedSetlists, { userId, rows, friends, ready, offline, query, mark, onOpen });
+  return h(SharedSetlists, { userId, rows, friends, ready, judged, offline, query, mark, onOpen });
 }
 
 const isMarked = (row: SharedSetlist, mark: SetlistMark | null) => !!mark && row.bandId === mark.bandId && (mark.setlistId === null || row.setlist.setlistId === mark.setlistId);
@@ -91,14 +93,15 @@ function SharedSetlists({
   rows,
   friends,
   ready,
+  judged,
   offline,
   query,
   mark,
   onOpen,
-}: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "offline" | "query" | "mark" | "onOpen">) {
+}: Pick<SharedAreaProps, "userId" | "rows" | "friends" | "ready" | "judged" | "offline" | "query" | "mark" | "onOpen">) {
   const headId = useId();
   const toMarked = useCallback((row: HTMLButtonElement | null) => row?.scrollIntoView({ block: "nearest" }), []);
-  const gone = ready ? goneWords(mark, rows) : null;
+  const gone = judged ? goneWords(mark, rows) : null;
   const shown = rows.filter((row) => matches([row.setlist.name, row.bandName, row.setlist.sharedByName], query));
   const friendsShown = friends.filter((setlist) => matches([setlist.name, fromName(setlist)], query));
   const items = [

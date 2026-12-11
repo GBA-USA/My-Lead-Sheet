@@ -131,4 +131,4 @@ are prettier-clean. Reformatting the old rows would edit existing rows, which th
 | check:one-copy | `npm run check:one-copy` | q `[one-copy] exit=0`, `all passed` |
 | build | `npm run build` | q `[build] exit=0` |
 | check:portable | `npm run check:portable` | q `[portable] exit=0`, "check:portable passed" |
-| lint | no `lint` script; `npm run lint:report` | q `[lint-report] exit=0`, 0 errors, 0 warnings; the one format diff is the old rows, as noted above |
+| lint | no `lint` script (`grep -c '"lint"' package.json` = 0); `npm run lint:report`; eslint and prettier on the changed files | q `[lint-report] exit=0`, 0 errors, 0 warnings. eslint on both changed code files exits 0. Prettier on the proof script exits 0. Prettier on `scripts/check-one-copy.ts` exits 1 at base `ba4e48c` and exits 1 at head: the format delta is zero, and every hunk left is in the old rows (lines 42 to 211) |

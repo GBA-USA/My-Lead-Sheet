@@ -42,7 +42,7 @@ const WRONG_NOTE = "That @name and password don't match. Check both and try agai
 const SET_NAME = "Walk Set";
 const SIGN_IN_TO_BANDS = "Sign in to see your bands.";
 const NO_BANDS = "No bands yet. Make one, or scan a bandmate's code.";
-const BAND_TABS = ["Songs", "Setlists", "Chat", "Gigs", "Members"];
+const BAND_TABS = ["Songs", "Chat", "Gigs", "Members"];
 const GIG = { name: "Walk Night at the Mill", date: "2026-12-19" };
 const CHAT_LINE = "Walk band: soundcheck at six";
 
@@ -131,8 +131,8 @@ try {
   const count = (selector: string) => p.evaluate<number>(`document.querySelectorAll(${js(selector)}).length`);
 
   /**
-   * Which band sections are on screen, each by what only it shows: Songs its "Band songs stay here." note, Setlists its
-   * + Share a setlist button, Chat the inline band room, Gigs its gig cards or "No gigs planned yet.", Members the list.
+   * Which band sections are on screen, each by what only it shows: Songs its "Band songs stay here." note, Chat the inline
+   * band room, Gigs its gig cards or "No gigs planned yet.", Members the list. The band's setlists are under Setlists.
    */
   const bandSectionsShown = () =>
     p.evaluate<string[]>(`(() => {
@@ -143,7 +143,6 @@ try {
       const worded = (selector, words) => [...page.querySelectorAll(selector)].some((el) => shown(el) && el.textContent.trim() === words);
       const marks = {
         Songs: any(".band-library-stay"),
-        Setlists: worded("button", "+ Share a setlist"),
         Chat: any(".room[data-inline]"),
         Gigs: any(".gig-card[data-gig]") || worded(".account-note", "No gigs planned yet."),
         Members: any(".bands-members"),
@@ -376,7 +375,7 @@ try {
       bandId = made[1];
       assert.equal(await count(".bands-sheet"), 0, "the New band sheet has closed");
       assert.equal(await p.ui.text(".band-page .band-page-top h2"), bandName, "the band page shows the band's name");
-      assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab]"), BAND_TABS, "the sections are Songs, Setlists, Chat, Gigs and Members");
+      assert.deepEqual(await shownTexts(".band-page .band-tabs [role=tab]"), BAND_TABS, "the sections are Songs, Chat, Gigs and Members");
       assert.deepEqual(await bandSectionsShown(), ["Members"], "Members shows and no other section");
       assert.deepEqual(await memberRows(), [`${player.name}Admin`], "the maker is the band's one member, as admin");
 
@@ -388,17 +387,26 @@ try {
       await visit("Songs");
       assert.ok((await shownTexts(".band-page .account-note")).includes("No songs yet. Share one from My Songs."), "a new band has no songs");
 
-      await visit("Setlists");
-      assert.ok((await shownTexts(".band-page .account-note")).includes("No setlists yet. Share one from your Setlists."), "and no setlists");
-      await p.ui.press("+ Share a setlist", { within: ".band-page" });
-      await p.ui.press(SET_NAME, { within: ".band-page .band-library-pick", match: "start" });
-      await p.ui.press("Public", { within: ".band-page .band-library-share" });
-      await p.ui.press("Share", { within: ".band-page .band-library-share" });
-      await p.ui.until(".band-page .band-library-setlists li", SET_NAME);
-      assert.equal(await bandNotice(), `Shared ${SET_NAME} as Public.`, "sharing says so");
-      assert.deepEqual(await shownTexts(".band-page .band-library-setlists .band-library-name"), [SET_NAME], "the band's Setlists lists the shared set");
-      assert.equal(await p.ui.text(".band-page .band-library-setlists .band-library-row small:last-of-type"), setOrder.join(", "), "in the order it was saved");
-      const bandSetlistId = await p.evaluate<string>(`document.querySelector(".band-page .band-library-setlists li[data-setlist]").dataset.setlist`);
+      // The band's setlists live under Setlists > Shared with me; Mine's builder shares one (cook band-setlists-tab-retire).
+      await p.route.go("#/setlists");
+      await p.ui.until(".shared-setlists[data-ready=true]");
+      assert.ok(!(await shownTexts(".shared-setlists .shared-setlist-by")).some((by) => by.endsWith(bandName)), "and no setlists");
+      await p.ui.press(SET_NAME, { within: ".setlists-mine", match: "start" });
+      await p.ui.press("Share with a band", { within: ".setlist-builder" });
+      await p.ui.press(bandName, { within: ".setlist-builder", match: "start" });
+      await p.ui.press("Public", { within: ".setlist-builder" });
+      await p.ui.press("Share", { within: ".setlist-builder" });
+      await p.ui.until(".setlist-builder-shares", `Shared with ${bandName}`);
+      assert.ok((await p.ui.text(".setlist-builder-shares")).includes(`Shared with ${bandName}`), "sharing says so");
+      await p.evaluate(`document.querySelector(".setlist-builder-close").click()`);
+      await p.ui.until(".shared-setlists[data-ready=true] .shared-setlist-row", SET_NAME);
+      assert.deepEqual(await shownTexts(".shared-setlists .shared-setlist-row .song-title"), [SET_NAME], "the band's Setlists lists the shared set");
+      const bandSetlistId = await p.evaluate<string>(`document.querySelector(".shared-setlist-row[data-name=${js(SET_NAME).replace(/"/g, '\\"')}]").dataset.key.split("/")[1]`);
+      await p.ui.press(SET_NAME, { within: ".shared-setlists", match: "start" });
+      await p.ui.until(".shared-setlist-open .band-setlist-songs li", setOrder[2]);
+      assert.equal((await shownTexts(".shared-setlist-open .band-setlist-songs .band-library-name")).join(", "), setOrder.join(", "), "in the order it was saved");
+      await p.route.go(`#/band/${bandId}?s=members`);
+      await p.ui.until(".band-page .band-tabs");
 
       await visit("Songs");
       assert.deepEqual((await shownTexts(".band-page .band-library-songs .band-library-name")).sort(), SONGS.map((s) => s.title).sort(), "the set's songs came into the band with it");
@@ -463,8 +471,11 @@ try {
       assert.deepEqual(await serverGigs(), [[GIG.name, GIG.date, bandSetlistId, [player.userId, mate.userId].sort()]], "the server holds the gig as sent: name, date, set and both members on the lineup");
       await visit("Members");
       assert.deepEqual(await memberRows(), [`${player.name}Admin`, mate.name], "Members lists the maker as admin and the bandmate who joined");
-      await visit("Setlists");
-      assert.deepEqual(await shownTexts(".band-page .band-library-setlists .band-library-name"), [SET_NAME], "Setlists still holds the shared set");
+      await p.route.go(`#/band/${bandId}?s=setlists`);
+      await p.ui.until(".shared-setlists[data-ready=true] .shared-setlist-row", SET_NAME);
+      assert.deepEqual(await shownTexts(".shared-setlists .shared-setlist-row .song-title"), [SET_NAME], "Setlists still holds the shared set");
+      await p.route.go(`#/band/${bandId}?s=members`);
+      await p.ui.until(".band-page .band-tabs");
       await visit("Chat");
       await p.ui.until(".band-page .chat-messages .chat-bubble", CHAT_LINE);
       await visit("Songs");

@@ -1,0 +1,3 @@
+CHECK=check:setlist-song-length
+CLASS=other
+WHY=New feature (cook setlist-song-length): each setlist row shows its song's length as m:ss, or -:-- named No length in the warning token at weight 800; a song not on this phone shows neither. The check was committed alone first (195fe49) and read 9 FAIL of 9 on the untouched source (q: [before5] exit=1). With the feature (693a565) it reads 9 ok (q: [after2] exit=0). Six one-string source mutations (drop the missing label, drop its name, dim colour, fake 0:00, builder rows without the length, length wrapped under the title) each turn it red (REPORT.md, Bite proof).

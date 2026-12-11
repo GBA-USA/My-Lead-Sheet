@@ -1,0 +1,2 @@
+ok   off: existing doc untouched, exit=0
+ok   off: missing doc not created, exit=0

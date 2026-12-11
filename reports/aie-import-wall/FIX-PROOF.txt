@@ -1,0 +1,3 @@
+CHECK=check:one-copy
+CLASS=other
+WHY=Watch-only import wall row (cook aie-import-wall): check:one-copy gains one WATCH entry (`src-imports-worker`) that flags static, type, re-export and dynamic imports in src/ resolving under worker/, skips when IMPORT_WALL_WATCH=0 or ONE_COPY_WATCH=0, allows worker/ -> src/ imports (13 files, 29 statements), and never changes the exit code. Proof script reports/aie-import-wall/proof/wall-proof.mjs (wall, reverse, off) exits 0 with logs in reports/aie-import-wall/tool-logs/.

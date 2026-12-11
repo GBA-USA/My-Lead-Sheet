@@ -1,0 +1,24 @@
+--- planted copy with IMPORT_WALL_WATCH=0: exit 0
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  all passed
+ok   IMPORT_WALL_WATCH=0 exits 0 (got 0)
+ok   no existing row FAILs with IMPORT_WALL_WATCH=0 (got 0)
+ok   IMPORT_WALL_WATCH=0 prints 0 WATCH src-imports-worker lines (got 0)
+--- planted copy with IMPORT_WALL_WATCH=1 (any other value keeps row on): exit 0
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+  WATCH src-imports-worker: src/handle.ts:16. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:17. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:18. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:19. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/handle.ts:20. Fix: move the shared code to a src/ model file
+  WATCH src-imports-worker: src/links/link.ts:50. Fix: move the shared code to a src/ model file
+  all passed
+ok   IMPORT_WALL_WATCH=1 exits 0 (got 0)
+ok   IMPORT_WALL_WATCH=1 prints all 6 WATCH src-imports-worker lines (got 6)
+--- planted copy with ONE_COPY_WATCH=0 (reuses pick 1 WATCH block): exit 0
+  all passed
+ok   ONE_COPY_WATCH=0 exits 0 (got 0)
+ok   ONE_COPY_WATCH=0 prints 0 WATCH lines total (got 0)
+all passed

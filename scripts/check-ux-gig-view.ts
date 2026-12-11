@@ -457,10 +457,11 @@ try {
   });
 
   await check("band Live with a song not on this phone keeps an enabled Next that reaches the next song", async () => {
-    const setlists = `${bandPage(bandId)}?.querySelectorAll(".band-library-setlists .band-library-row")`;
+    // The old link opens Setlists > Shared with me (cook band-setlists-tab-retire).
+    const setlists = `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row")`;
     await go(`#/band/${bandId}?s=setlists`, `[...(${setlists} ?? [])].some((b) => b.textContent.includes("Friday set"))`, "the Friday set row");
     await site.evaluate(`[...${setlists}].find((b) => b.textContent.includes("Friday set")).click()`);
-    await app.until(`!!${bandPage(bandId)}?.querySelector(".band-setlist-view")`, "the band setlist view", 15000);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the band setlist view", 15000);
     await settle(1500);
     const missing = `${bandId}/${shared[1]}`;
     const had = await site.evaluate<boolean>(`(async () => {

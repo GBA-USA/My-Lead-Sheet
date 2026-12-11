@@ -472,7 +472,13 @@ up after 15 s and the screen shows the offline words with a way on. Class fix, n
 Commits (parent a32b080, not pushed):
 - bf8b320 check:import-setlist: six new cases, additive only. Red at a32b080's src.
 - 0ba152a the fix (src/within.ts, src/bands-sheet.tsx, src/plan-gig.tsx, src/band-page.tsx, src/gig-setlist-pick.tsx).
-- the paperwork commit after it (this section, FIX-PROOF.txt, EC-138, EC-139).
+- 4d81390 paperwork (this section, FIX-PROOF.txt, EC-138, EC-139).
+- 8812c2e check:import-setlist: two more cases, additive only (band page /api/bands/library held; Get ready's
+  /api/bands/gig/pack held). Red at 4d81390.
+- 46786d6 the second fix (src/band-page.tsx, src/bands-sheet.tsx): Songs and Setlists show the offline view and Try
+  again when the library read failed; Get ready's pack read runs inside `within`; `message()` maps `timed-out` to
+  the offline words.
+- the paperwork commit after it (table corrections, EC-140, FIX-PROOF.txt).
 
 ### Root cause
 
@@ -480,14 +486,17 @@ Commits (parent a32b080, not pushed):
 settles. Three fix rounds each wrapped the one read a reviewer found. The class is "any untimed read that gates a
 screen", so this round puts every read on the touched routes behind `within(..., READ_TIMEOUT_MS)`. It also makes the
 one error that `within` throws (`timed-out`) count as `unreachable`, so it lands on the existing offline path, which
-already has words and Try again (plan screen) or the cached offline view (band page).
+already has words and Try again (plan screen) or the cached offline view (band page). A second review of the
+band page found the limit was not enough there: BandLibraryTab renders "Loading…" while `library` is null, and
+Get ready's pack read held `run()`'s busy flag. 46786d6 gives both a failed state with words and a control (EC-140).
 
 ### Exact failing items
 
 - GUARD runtime: FAIL. FIXED in 0ba152a. Every read on band-page, plan-gig and gig-setlist-pick now has a 15 s limit and
   an error path (table below). No retry loop and no effect loop were added. Try again is one tap and one load. The
   band page's gig list was already refreshed by useGigRefresh; each refresh is now limited too. Proof: check:import-setlist,
-  six new cases FAIL at a32b080 (red log), ok at 0ba152a (green log).
+  six new cases FAIL at a32b080 (red log), ok at 0ba152a (green log). Two more (band library, gig pack) FAIL at
+  4d81390 (red2 log), ok at 46786d6 (green2 log), so all eight held-read cases pass at 46786d6.
 - P1 | CLASS=state-machine | src/plan-gig.tsx:79. FIXED in 0ba152a. The whole open load (`Promise.all` of
   /api/bands/open, /api/bands/library, /api/me) runs inside `within(..., READ_TIMEOUT_MS)`. A timeout sets `problem`,
   and `unreachable` now matches `timed-out`, so the screen shows OFFLINE with Try again and Back to the band. A timed-out
@@ -504,28 +513,45 @@ already has words and Try again (plan screen) or the cached offline view (band p
   Fix 2 added the /api/me read in plan-gig's open load (`git diff 5bf0092 a32b080 -- src/plan-gig.tsx`). The sentence is
   kept above with a marker.
 
-### Every api() read on the touched routes (from `grep -n "api(\|api<\|downloadPack(\|requestFollow(" src/{band-page,plan-gig,gig-setlist-pick}.tsx`)
+### Every api() call in band-page.tsx, plan-gig.tsx and gig-setlist-pick.tsx (from `grep -n "api(\|api<\|downloadPack(\|requestFollow(" src/{band-page,plan-gig,gig-setlist-pick}.tsx`)
 
 | Call | Kind | Limit | On timeout |
 | --- | --- | --- | --- |
 | plan-gig.tsx open load: /api/bands/open + /api/bands/library + /api/me | read | `within` around the whole `Promise.all`, 15 s (0ba152a) | OFFLINE, Try again, Back to the band |
 | plan-gig.tsx `failureOf` /api/me after a 4xx Send (PRE-EXISTING) | read | `within`, 15 s (0ba152a) | falls to `me`: the refusal's own words, Send enabled. Here the refusal already happened, so the plain words are right. |
 | plan-gig.tsx /api/bands/gig/plan (Send) | write | `within`, SEND_TIMEOUT_MS 15 s (earlier round) | "Taking too long. Try again." |
-| band-page.tsx `reloadLibrary` /api/bands/library | read | `within`, 15 s (0ba152a) | on open: cached offline view. Under Room's reload: run()'s failed(), words, busy cleared. |
+| band-page.tsx `reloadLibrary` /api/bands/library | read | `within`, 15 s (0ba152a) | Songs and Setlists: the offline view (cached songs, OFFLINE) and Try again, which reads the library again (46786d6). Before 46786d6 this row said "cached offline view", which was wrong: BandLibraryTab rendered "Loading…" for good while `library` was null, and its own mount reload showed "Something went wrong" (red at 4d81390). Under Room's reload: run()'s failed(), now the OFFLINE words via `message()`, busy cleared. |
 | band-page.tsx `loadGigs` /api/bands/gig/list (PRE-EXISTING) | read | `within`, 15 s (0ba152a) | Gigs shows OFFLINE instead of Loading |
 | band-page.tsx /api/bands/open on view "band" (PRE-EXISTING) | read | `within`, 15 s (0ba152a) | header, tabs, OFFLINE (the offline view) |
 | gig-setlist-pick.tsx `openShared` /api/bands/library | read | `within`, READ_TIMEOUT_MS (fix round 3, constant moved home in 0ba152a) | didn't-load words, Try again |
 | gig-setlist-pick.tsx `requestFollow` (share-setlist) | write | share-sync's own run limit (src/share-sync.ts:403) | share words, Try again |
-| band-page.tsx `downloadPack` (auto, :193; Get ready, :203) | download | WHY NOT: a pack is a large download whose honest time on a slow phone has no fixed bound. A fixed 15 s cut would fail real downloads. The auto path never blocks UI (`() => {}`). Get ready is PRE-EXISTING and not in this PR's diff. | n/a |
+| band-page.tsx `downloadPack` under Get ready (PRE-EXISTING) | read: one api() JSON read of /api/bands/gig/pack plus IndexedDB writes (src/gig-pack.ts:117-124) | `within`, 15 s around the whole downloadPack (46786d6). Before it, a hung read held run()'s busy for good, so Get ready and Plan a gig stayed disabled (red at 4d81390). The earlier "large download, no fixed bound" WHY NOT was a guess and was wrong. | PACK_OFFLINE "Can't download now · try on Wi-Fi", busy cleared |
+| band-page.tsx `downloadPack` auto fetch (planRevs effect) | read | WHY NOT: no busy flag and no screen waits on it (`() => {}`); a stalled one leaves the card as it was and Get ready still works. | n/a |
 | band-page.tsx `change` (:219), leave (:307), reset-link (:457) | writes | WHY NOT: writes, PRE-EXISTING, outside the brief's read scope. A write timeout needs a lost-reply story (Send has one through its gig id), which these routes do not have yet. | n/a |
 
 `unreachable` change is neutral for every other caller: `grep -rn '"timed-out"' src` finds src/within.ts:10 (the only
 producer), plan-gig SEND_WORDS and the new `unreachable` test itself (bands-sheet.tsx:31). `within` is imported only by plan-gig, gig-setlist-pick and band-page, so no other screen can
 see a `timed-out`. Callers of `unreachable` elsewhere (gig-view, guest-pass, guest-rooms, library-lists) never receive one.
 
-The band page after a read timeout shows its header, tabs and the offline words, with no Try again. WHY NOT a new
-button: this is today's offline behaviour for the page, the page is not trapped (tabs, Invite and the app's own
-navigation work), and gigs re-read on their own through useGigRefresh.
+Not swept: the band page's child components make their own api() calls (`grep -c 'api(\|api<'`: band-library 4,
+band-settings 2, room 1, codes 2; band-setlist-view 0, gig-plan 0). WHY NOT: none is in this PR's diff
+(`git diff 5bf0092 -- src` touches only band-page, plan-gig, gig-setlist-pick, within and bands-sheet), and
+BandLibraryTab's 4 are writes under `run()` plus its mount `reload()`, which is band-page's own `reloadLibrary`
+(limited above). The rest are PRE-EXISTING. A follow-up should apply EC-138 to them.
+
+`message()` (bands-sheet.tsx) now maps every `unreachable` error, `timed-out` included, to the OFFLINE words instead
+of "Something went wrong. Try again." (46786d6). Neutral elsewhere for the same reason as `unreachable`: only `within()`
+throws `timed-out`, and plan-gig's `sendWords` matches `timed-out` in SEND_WORDS before it falls to `message()`.
+
+After a timeout, an answer that lands later is dropped. `within()` has already rejected, so its result reaches no
+`then`. The screen stays on its offline view until something reads again. Plan gig: Try again. Band page Songs and
+Setlists: Try again (46786d6). Switching tabs does not re-read there, because BandLibraryTab is not mounted while
+the library read has failed. Band page /api/bands/open: re-read only when the view changes back to "band" (leave the band and come
+back). Gigs: re-read on their own through useGigRefresh.
+
+The band page's open read and Gigs after a timeout show the header, tabs and the offline words, with no new Try again.
+WHY NOT a new button there: this is today's offline behaviour for the page, the page is not trapped (tabs, Invite and
+the app's own navigation work), and gigs re-read on their own.
 
 ### P3 nits
 
@@ -546,17 +572,37 @@ navigation work), and gigs re-read on their own through useGigRefresh.
 - `q: [tsc] exit=0` (tool-logs/20261210-200444-8999-tsc.log). `q: [one-copy] exit=0` (tool-logs/20261210-200849-9294-one-copy.log).
 - prettier: gig-setlist-pick.tsx and within.ts clean (as at base). bands-sheet, plan-gig and band-page were already
   unclean at a32b080 and were not reformatted.
-- Covering checks (they exercise plan-gig, band-page or the offline band page): see "Covering checks" below.
+- red2, cases at 8812c2e on 4d81390's src (the Try again asserts were added after this run, below the first failing
+  assert, so the case fails at that src either way): `q: [red2-import-setlist] exit=1`, 27 ok, 2 FAIL, exactly the two
+  new cases. Library: Songs showed "Something went wrong. Try again." and "Loading…" after 40 s. Pack: no download
+  words after 40 s (busy held). runs/.../tool-logs/20261210-202102-9735-red2-import-setlist.log
+- green2 at 46786d6: `q: [green2-import-setlist] exit=0`, 29 ok, 0 FAIL, "check:import-setlist passed".
+  runs/.../tool-logs/20261210-202744-10026-green2-import-setlist.log
+- `q: [tsc2] exit=0` at 46786d6 (tool-logs/20261210-202704-9950-tsc2.log). eslint on band-page and bands-sheet:
+  14 problems, the same 7 + 7 as at base, none on a changed line (tool-logs/20261210-202716-9980-eslint2.log).
+
+### Covering checks
+
+At 0ba152a, all exit=0: ux-plan-gig-route (tool-logs/20261210-201240-9426), ux-band-page (20261210-201327-9469),
+e2e-walks (20261210-201441-9520), gig-plan-record (20261210-201600-9566), gig-plan (20261210-201720-9612),
+gig-songs (20261210-201803-9650).
+
+At 46786d6:
+all exit=0: `q: [cover-one-copy] exit=0` (tool-logs/20261210-203155-10210), `q: [cover-gig-plan] exit=0`
+(20261210-203157-10240, drives Get ready), `q: [cover-ux-band-page] exit=0` (20261210-203229-10281),
+`q: [cover-e2e-walks] exit=0` (20261210-203329-10324), `q: [cover-ux-plan-gig-route] exit=0` (20261210-203415-10363),
+`q: [cover-shared-by-me] exit=0` (20261210-203449-10402, band library rows).
 
 ### Weakened-check scan
 
-`git diff a32b080 -- scripts package.json | grep '^-' | grep -v '^---' | wc -l` = 0. One file changed:
-scripts/check-import-setlist.ts, +121 lines. The stub gains `__hold`, `__calls.held` and `__refusePlan` as new lines.
+`git diff a32b080 -- scripts package.json | grep '^-' | grep -v '^---' | wc -l` = 0 at 46786d6. One file changed:
+scripts/check-import-setlist.ts, +178 lines, 0 removed (`git diff --numstat`). The stub gains `__hold`, `__calls.held` and `__refusePlan` as new lines.
 The `__calls` literal and every earlier assert are unchanged.
 
 ### Cook lessons, this round
 
 - runtime: every read on the touched routes has a timeout and an error path (table). No retry loops, no effect loops.
-- state-machine: the bad transitions are cases: a held read per load part, a refusal followed by a held follow-up read.
+- state-machine: the bad transitions are cases: a held read per load part, a refusal followed by a held follow-up read,
+  a held library read then Try again after the hold lifts, a held pack read under the busy flag.
 - hit-target: the held-load cases assert each button is 44 px or more and named.
 - weakened-check: additive only (scan above).

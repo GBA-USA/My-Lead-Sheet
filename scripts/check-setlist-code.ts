@@ -290,7 +290,12 @@ try {
     await builderTap("Share");
     await app.until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with The Blue Notes")`, "Shared with The Blue Notes", 20000);
     await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
-    await app.until(`!document.querySelector(".setlist-builder") && [...document.querySelectorAll(".shared-setlist-row")].some((row) => row.dataset.name === "Sam picks" && row.textContent.includes("1 song"))`, "Sam's new band setlist", 20000);
+    await app.until(`!document.querySelector(".setlist-builder")`, "the builder to close");
+    // Shared with me reads the band's setlists when Setlists opens, so open it again to see the share.
+    await site.evaluate(`location.hash = "#/songs"`);
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await site.evaluate(`location.hash = "#/setlists"`);
+    await app.until(`[...document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row")].some((row) => row.dataset.name === "Sam picks" && row.textContent.includes("1 song"))`, "Sam's new band setlist", 20000);
     await openBandFromTab();
     await bandTab("Chat");
     await app.until(`!!document.querySelector(".band-page .chat-messages") && document.querySelector(".band-page h2")?.textContent === "The Blue Notes"`, "the band thread", 15000);

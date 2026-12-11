@@ -7,7 +7,7 @@ import { fitDraft, newDraft, planBody, type GigDraft, type GigView, type KeptDra
 import { GigSetlistPick } from "./gig-setlist-pick";
 import { bandPlanHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
-import { READ_TIMEOUT_MS, within } from "./within";
+import { read, within } from "./within";
 import "./friends.css";
 
 type PlanProps = {
@@ -72,16 +72,19 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
    */
   useEffect(() => {
     setProblem(null);
-    within(Promise.all([
-      api<BandView>("/api/bands/open", { bandId }),
-      api<WireBandLibrary>("/api/bands/library", { bandId }).then(
+    Promise.all([
+      read<BandView>("/api/bands/open", { bandId }),
+      read<WireBandLibrary>("/api/bands/library", { bandId }).then(
         (raw): BandLibrary => ({ ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) }),
       ),
-      api<{ account: { userId: string } | null }>("/api/me").then(
+      read<{ account: { userId: string } | null }>("/api/me").then(
         (reply) => reply.account?.userId ?? me,
-        () => me,
+        (caught: unknown) => {
+          if (caught instanceof ApiError && caught.reason === "timed-out") throw caught;
+          return me;
+        },
       ),
-    ]), READ_TIMEOUT_MS).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
+    ]).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
 
@@ -92,7 +95,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
   const failureOf = async (caught: unknown): Promise<SendFailure> => {
     const words = { words: sendWords(caught), reload: false };
     if (!(caught instanceof ApiError) || caught.status < 400 || caught.status >= 500) return words;
-    const now = await within(api<{ account: { userId: string } | null }>("/api/me"), READ_TIMEOUT_MS).then(
+    const now = await read<{ account: { userId: string } | null }>("/api/me").then(
       (reply) => reply.account?.userId ?? null,
       () => me,
     );

@@ -17,7 +17,7 @@ import { allOnPhone, clearBand, heldFor, holdBandSongs, type CachedBandSong } fr
 import { Room } from "./room";
 import { BAND_SECTIONS, bandHref, bandPlanHref, bandSongHref, gigHref, sectionOf, type BandSection } from "./route";
 import { ApiError, api } from "./sign-in-methods";
-import { READ_TIMEOUT_MS, within } from "./within";
+import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 
 type PageView = { name: "band" } | { name: "invite" } | { name: "settings" } | { name: "setlist"; setlistId: string };
@@ -146,7 +146,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   };
 
   const reloadLibrary = async () => {
-    const raw = await within(api<WireBandLibrary>("/api/bands/library", { bandId }), READ_TIMEOUT_MS);
+    const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
     const next: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
     setRawSongs(raw.songs);
     setLibrary(next);
@@ -159,7 +159,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
    * A pack still held for a gig that has ended is settled, so a chart kept only for that night leaves the phone.
    */
   const loadGigs = async () => {
-    const { gigs: list, past: ended } = await within(api<GigList>("/api/bands/gig/list", { bandId }), READ_TIMEOUT_MS);
+    const { gigs: list, past: ended } = await read<GigList>("/api/bands/gig/list", { bandId });
     setPacks(await packsOnPhone(me, list.map((item) => item.gig.gigId)));
     setGigs(list);
     setPast(ended);
@@ -178,7 +178,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   /** The band as it is now, each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if (view.name === "band") within(api<BandView>("/api/bands/open", { bandId }), READ_TIMEOUT_MS).then(setBand, loaded);
+    if (view.name === "band") read<BandView>("/api/bands/open", { bandId }).then(setBand, loaded);
   }, [view.name]);
 
   useEffect(() => {

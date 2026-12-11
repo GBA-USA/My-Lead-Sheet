@@ -449,21 +449,6 @@ Reload, not Loading) are added to reports/import-setlist/EDGE-CASES-row.md. EC-1
 - state-machine: P1 is the transition "share landed, read never answers"; P2 is "account changed between launch and
   open".
 
-## Evidence
-
-| Objective | One proof | Result |
-|---|---|---|
-| step shows | "Plan a gig opens the Setlist step" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
-| mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
-| new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
-| failure kind | "failed share makes no gig" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
-| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
-| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
-| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
-| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2, s2-import-setlist (each exit=0, 18 ok) |
-| fix3 P1 hung read after a share | "a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped" | FAIL at 8203fc8's src (red-import-setlist, exit=1); ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
-| fix3 P2 tab not reloaded | "a tab not reloaded after Terry, an admin / Mike, a member signed in on this browser: Plan a gig says so and offers Reload" | both FAIL at 8203fc8's src (red-import-setlist, exit=1); both ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
-
 ## Deep fix (laptop verify of PR #214 FAILED at a32b080: GUARD runtime, P1 src/plan-gig.tsx:79)
 
 Goal: no screen on the routes this PR touches stays on "Loading…" for good when a read never answers. Each read gives
@@ -606,3 +591,110 @@ The `__calls` literal and every earlier assert are unchanged.
   a held library read then Try again after the hold lifts, a held pack read under the busy flag.
 - hit-target: the held-load cases assert each button is 44 px or more and named.
 - weakened-check: additive only (scan above).
+
+## Fix round 4 (laptop verify of PR #214 FAILED at ee89c2e: P2 state-machine, two P3 paperwork)
+
+Goal: Plan a gig's Setlist step and the band page library open on a slow link with a big library, and still stop
+waiting when the server goes silent.
+
+### Root cause
+
+`within(api(...), READ_TIMEOUT_MS)` raced the whole call, `response.json()` included, against 15 s. A 766 KB library on
+Slow 3G takes 17.5 s to download, so the read was called offline while bytes were still arriving, and Try again did
+the same. The limit has to measure silence, not total time.
+
+### Fix
+
+- `src/within.ts` `read<T>(path, body)`: `api()` with a `quietFetch` that gives up with `ApiError("timed-out")` when no
+  headers come within `READ_TIMEOUT_MS`, and after that only when no body bytes come for `READ_TIMEOUT_MS`. It aborts the
+  request when it gives up. The limit keeps one home (`READ_TIMEOUT_MS`, `within`), and `quietFetch` reuses `within`
+  for each wait.
+- `src/sign-in-methods.ts` `api()`: an optional third argument `send` (default `fetch`, so other callers are unchanged).
+  A `send` that throws an `ApiError` keeps it, so the timeout stays `timed-out` and reaches the existing offline words
+  and Try again (`unreachable` counts it).
+- Every `within(api(...), READ_TIMEOUT_MS)` read in src/plan-gig.tsx (open load: /api/bands/open, /api/bands/library,
+  /api/me; failureOf's /api/me), src/gig-setlist-pick.tsx (library after a share) and src/band-page.tsx (library,
+  gig/list, open) now calls `read()`. The plan-gig open load drops its outer `within` around `Promise.all`. Its /api/me
+  fallback to `me` now rethrows `timed-out`, so a silent /api/me still ends in the offline words, never a guessed
+  account (the "/api/me never answers" case stays green). Not touched, as the brief says: Get ready's pack read,
+  the gig/plan send limit and every other `api()` caller.
+- REJECTED, as in the handoff: a longer limit, and Try again backoff. Counting from the headers works, so neither was needed.
+
+### Tests first (scripts/check-import-setlist.ts, additive)
+
+The fetch hook gains `__slow[path]`. "trickle" sends headers at once, then the real body padded to 40 KB in 20 chunks
+1 s apart. "stall" sends headers, then no bytes until the path is cleared. Three new cases, plus one static case:
+1. "Plan a gig whose /api/bands/library body trickles in over 20 s: the Setlist step opens, never the offline words"
+2. "the band page whose /api/bands/library body trickles in over 20 s: Songs and Setlists show the library, never the offline words"
+3. "Plan a gig whose /api/bands/library sends headers, then no bytes: the offline words and Try again by 32 s, then Try again opens the step" (asserts 44 px buttons)
+4. "no screen puts READ_TIMEOUT_MS on a whole api() call, body included: reads go through read() in src/within.ts"
+
+### Exact failing items
+
+- P2 CLASS=state-machine src/within.ts:7 + plan-gig.tsx:75, gig-setlist-pick.tsx:220, band-page.tsx:149: FIXED in the
+  fix-round-4 commit after ee89c2e. Proof: cases 1 and 2 FAIL at ee89c2e (red-ee89c2e-import-setlist, exit=1, exactly
+  those 2 FAIL, 30 ok) and pass after (green-import-setlist, exit=0, 33 ok, 0 FAIL). Case 3 is ok at both, as it should be.
+- P3 CLASS=paperwork EDGE-CASES-row.md EC-138/EC-139 lack the test and "applies to" columns: FIXED (both columns filled;
+  EC-138's advice now names `read()`; new row EC-141 for this round, the highest id claimed was EC-140).
+- P3 CLASS=paperwork REPORT.md EVIDENCE not last and no rows for the last round: FIXED. The Evidence table moved to
+  the end of this file, with rows for the deep fix and for this round.
+
+### Make it impossible
+
+Structure: one function, `read()` in src/within.ts, owns the rule "headers, then a quiet body". Check: case 4 fails any
+`within(` that wraps an `api` call with `READ_TIMEOUT_MS`. Proof that it fails at the failed head: the case's own regex,
+pulled from the check file, finds 6 such reads at ee89c2e and 0 in the fixed tree (`q: [guard-proof] exit=0`,
+runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-231918-803-guard-proof.log). It passes in green-import-setlist. FIX-PROOF.txt has CHECK, CLASS and WHY.
+
+### Checks (exit codes as printed by q)
+
+- red at ee89c2e's src with the new cases: `q: [red-ee89c2e-import-setlist] exit=1`, 30 ok, 2 FAIL (cases 1 and 2; the
+  plan screen and the band page showed "Can't reach the server..."). runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-231416-1233-red-ee89c2e-import-setlist.log
+- green with the fix: `q: [green-import-setlist] exit=0`, 33 ok, 0 FAIL, "check:import-setlist passed".
+  runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-231909-781-green-import-setlist.log
+- `q: [build] exit=0` (runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-231656-1342-build.log). `q: [tsc] exit=0` (runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-231632-1310-tsc.log).
+- `q: [ux-band-page] exit=0`, 21 ok, 0 FAIL (runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-232409-1583-ux-band-page.log). `q: [ux-plan-gig-route] exit=0`,
+  13 ok, 0 FAIL (runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs/20261210-232510-1698-ux-plan-gig-route.log).
+- eslint on the five changed src files: 8 problems (3 errors, 5 warnings), the same 8 as at ee89c2e, none on a changed
+  line (eslint-fix and eslint-base logs in runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261210-231127/tool-logs).
+- Layout: no markup or CSS changed, only how the reads wait, so no layout change at 360/390/768/1024/1280 px, light or dark.
+  The 360-1280 sweep case in check:import-setlist is ok in green-import-setlist.
+
+### Weakened-check scan
+
+`git diff ee89c2e -- scripts package.json`: scripts/check-import-setlist.ts +123 -1. The one removed line is the
+`node:fs` import, now also importing `readdirSync`. No case, assert or wait was changed. package.json is unchanged.
+REPIN-NEEDED: none.
+
+### Cook lessons, this round
+
+- runtime: each changed read has a time limit (headers, then a quiet body), an error path (the offline words) and a
+  user-driven Try again. No retry loop and no effect loop were added.
+- stale-ui: the same trickle is tested on two screens (Plan a gig and the band page).
+- hit-target: case 3 asserts Try again and Back to the band are 44 px or more.
+- data-shape: the body is still parsed by `api()`'s `response.json()`. The padded (whitespace) body in the trickle proves
+  a reassembled body parses the same.
+- weakened-check: additive only (scan above).
+
+## Evidence
+
+| Objective | One proof | Result |
+|---|---|---|
+| step shows | "Plan a gig opens the Setlist step" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| mine is shared | "own setlist is shared, then planned" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| new under Setlists | "new setlist shows on the Setlists tab" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| failure kind | "failed share makes no gig" | ok in final-import1, 2, 3, p2-import-setlist x2, runner 160208, s2-import-setlist (each exit=0) |
+| fix1 blocked (a) | "a setlist the band can't take says why and asks nothing" | ok in import-green1, 2 (each exit=0, 17 ok, 0 FAIL); FAIL at RED (Escape), M2, M3 |
+| fix1 share words (b) | "an offline or signed-out share says so and plans nothing" | ok in import-green1, 2; FAIL at M1 |
+| fix1 landed then read fails (c) | "a share that lands, then its read fails (offline / signed-out) ..." | ok in import-green1, 2 (both cases); both FAIL at RED and M5, signed-out FAILs at M4 |
+| fix2 plan as the signed-in account (CI check:gig-plan-record) | "a reload after another account signed in on this browser plans as that account, never with the cached account's draft" | FAIL at the unfixed src (fix2-red3, exit=1); ok in fix2-green1, p2-import-setlist x2, s2-import-setlist (each exit=0, 18 ok) |
+| fix3 P1 hung read after a share | "a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped" | FAIL at 8203fc8's src (red-import-setlist, exit=1); ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
+| fix3 P2 tab not reloaded | "a tab not reloaded after Terry, an admin / Mike, a member signed in on this browser: Plan a gig says so and offers Reload" | both FAIL at 8203fc8's src (red-import-setlist, exit=1); both ok in green-import-setlist, green2-import-setlist (each exit=0, 0 FAIL) |
+| deep P1 a read that never answers | "Plan a gig whose open read /api/me / /api/bands/open / /api/bands/library never answers ...", "Send refused, then the who-is-signed-in read never answers ...", "the band page whose /api/bands/open never answers ...", "the band page's Gigs whose /api/bands/gig/list never answers ..." | all 6 FAIL at a32b080's src (red-import-setlist, exit=1); ok in green-import-setlist, green2-import-setlist (deep fix run, each exit=0) and green-import-setlist of fix round 4 (exit=0, 33 ok) |
+| deep EC-140 band library and pack holds | "the band page whose /api/bands/library never answers ..." and "Get ready whose /api/bands/gig/pack never answers ..." | both FAIL at 4d81390's src (red2-import-setlist, exit=1, 2 FAIL); ok in green2-import-setlist (exit=0, 29 ok) and fix round 4 green-import-setlist (exit=0) |
+| fix4 P2 big library, slow link, Plan a gig | "Plan a gig whose /api/bands/library body trickles in over 20 s: the Setlist step opens, never the offline words" | FAIL at ee89c2e (red-ee89c2e-import-setlist, exit=1); ok in green-import-setlist (exit=0, 33 ok) |
+| fix4 P2 big library, slow link, band page | "the band page whose /api/bands/library body trickles in over 20 s: Songs and Setlists show the library, never the offline words" | FAIL at ee89c2e (red-ee89c2e-import-setlist, exit=1); ok in green-import-setlist (exit=0) |
+| fix4 silent body still ends | "Plan a gig whose /api/bands/library sends headers, then no bytes: the offline words and Try again by 32 s, then Try again opens the step" | ok at ee89c2e and in green-import-setlist (each case ok) |
+| fix4 class guard | "no screen puts READ_TIMEOUT_MS on a whole api() call ..." | its regex finds 6 at ee89c2e, 0 after (guard-proof, exit=0); ok in green-import-setlist |
+| fix4 build | `npm run build` | `q: [build] exit=0` |
+| fix4 covering checks | `npm run check:ux-band-page`, `npm run check:ux-plan-gig-route` | `q: [ux-band-page] exit=0` (21 ok), `q: [ux-plan-gig-route] exit=0` (13 ok) |

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -174,6 +174,14 @@ await check("seeded 500+ loop: each setlist is listed once, in one group", async
   for (const [shape, seen] of Object.entries(sawEveryShape)) assert.ok(seen > 20, `the seeded lists hold the ${shape} shape often (${seen})`);
 });
 
+await check("no screen puts READ_TIMEOUT_MS on a whole api() call, body included: reads go through read() in src/within.ts", () => {
+  const wholeCall = /within\((?:(?!within\()[^;])*?\bapi\b(?:(?!within\()[^;])*?READ_TIMEOUT_MS\)/g;
+  const found = readdirSync(join(root, "src"))
+    .filter((name) => /\.tsx?$/.test(name))
+    .flatMap((name) => [...readFileSync(join(root, "src", name), "utf8").matchAll(wholeCall)].map((hit) => `src/${name}: ${hit[0].slice(0, 60).replace(/\s+/g, " ")}`));
+  assert.deepEqual(found, [], "use read() from src/within.ts, which gives up on no headers or a quiet body, not on a slow one");
+});
+
 // ---------------------------------------------------------------- The app, with a Worker
 
 let apiBase = "";
@@ -197,6 +205,35 @@ try {
       // library read, fails.
       window.__shareFails = null;
       window.__readFails = null;
+      // Fix round of PR #214: a path in __slow answers its headers at once, then "trickle" sends the real body, padded
+      // to 40 KB, in 20 chunks 1 s apart; "stall" sends no bytes until the path leaves __slow. Counted in __calls.slowed.
+      window.__calls.slowed = 0;
+      window.__slow = {};
+      const slowBody = async (path, reply, signal) => {
+        const text = await reply.text();
+        const bytes = new TextEncoder().encode(text + " ".repeat(Math.max(0, 40000 - text.length)));
+        const tick = () => new Promise((done) => setTimeout(done, 1000));
+        const body = new ReadableStream({
+          async start(out) {
+            if (window.__slow[path] === "stall") {
+              while (window.__slow[path] === "stall" && !signal?.aborted) await new Promise((done) => setTimeout(done, 200));
+              if (signal?.aborted) return out.error(new DOMException("aborted", "AbortError"));
+              out.enqueue(bytes);
+              return out.close();
+            }
+            const size = Math.ceil(bytes.length / 20);
+            for (let at = 0; at < bytes.length; at += size) {
+              await tick();
+              if (signal?.aborted) return out.error(new DOMException("aborted", "AbortError"));
+              out.enqueue(bytes.slice(at, at + size));
+            }
+            out.close();
+          },
+        });
+        const headers = new Headers(reply.headers);
+        headers.delete("content-length");
+        return new Response(body, { status: reply.status, headers });
+      };
       // A follow reads /api/bands, then each band's library once; any other library read is the step's own.
       let followReads = 0;
       window.__armRead = (how) => { followReads = 0; window.__readFails = how; };
@@ -227,6 +264,10 @@ try {
           const body = await reply.clone().json().catch(() => ({}));
           followReads = Array.isArray(body.bands) ? body.bands.length : 0;
           return reply;
+        }
+        if (window.__slow[path]) {
+          window.__calls.slowed += 1;
+          return slowBody(path, await fetchNext(input, init), init?.signal);
         }
         if (path === "/api/bands/library") {
           if (followReads > 0) followReads -= 1;
@@ -1159,6 +1200,87 @@ try {
       await release();
     }
     await openBand(blue.bandId);
+  });
+
+  // Fix round of PR #214 (verify P2, src/within.ts:7): the 15 s limit counts until headers, then only a body that goes
+  // quiet for 15 s. A big library on a slow link sends bytes for 20 s and still opens; a body that stops never does.
+  const slowed = () => site.evaluate<number>("window.__calls.slowed");
+  const slow = (path: string, how: "trickle" | "stall" | null) =>
+    site.evaluate(`${how ? `window.__slow[${js(path)}] = ${js(how)}` : `delete window.__slow[${js(path)}]`}; true`);
+  const LIBRARY_SHOWN = `!!${page(blue.bandId)}?.querySelector(".band-library-row, .band-library-songs-empty, .friends-list")`;
+
+  await check("Plan a gig whose /api/bands/library body trickles in over 20 s: the Setlist step opens, never the offline words", async () => {
+    await openBand(blue.bandId);
+    await section(blue.bandId, "Gigs");
+    const before = await slowed();
+    try {
+      await slow("/api/bands/library", "trickle");
+      await app.click("Plan a gig", page(blue.bandId));
+      const opened = await app
+        .until(`!!${step(blue.bandId)} && !${step(blue.bandId)}.textContent.includes("Loading") || (${plan(blue.bandId)}?.textContent ?? "").includes(${js(OFFLINE_WORDS)})`, "the step or the offline words", 40000)
+        .then(() => true, () => false);
+      assert.ok(opened, `the step within 40 s (plan screen shows: ${js(await planText(blue.bandId))})`);
+      assert.ok((await slowed()) > before, "/api/bands/library trickled");
+      assert.ok(!(await planText(blue.bandId)).includes(OFFLINE_WORDS), `no offline words (plan screen shows: ${js(await planText(blue.bandId))})`);
+      await atStep(blue.bandId);
+      await slow("/api/bands/library", null);
+      await app.click("Back to the band", plan(blue.bandId));
+      await onPage(blue.bandId);
+    } finally {
+      await slow("/api/bands/library", null);
+      if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+    }
+  });
+
+  await check("the band page whose /api/bands/library body trickles in over 20 s: Songs and Setlists show the library, never the offline words", async () => {
+    const before = await slowed();
+    try {
+      await slow("/api/bands/library", "trickle");
+      await site.evaluate(`location.hash = "#/bands"`);
+      await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      await app.until(`!!${page(blue.bandId)}?.querySelector(".band-tabs")`, "the band tabs", 15000);
+      for (const name of ["Songs", "Setlists"]) {
+        await section(blue.bandId, name);
+        const settled = await app
+          .until(`(${LIBRARY_SHOWN} && !${page(blue.bandId)}.textContent.includes("Loading")) || ${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)})`, "the library or the offline words", 40000)
+          .then(() => true, () => false);
+        const text = await pageText(blue.bandId);
+        assert.ok(settled && !text.includes(OFFLINE_WORDS), `${name}: the library within 40 s, no offline words (band page shows: ${js(text)})`);
+      }
+      assert.ok((await slowed()) > before, "/api/bands/library trickled");
+    } finally {
+      await slow("/api/bands/library", null);
+    }
+    await openBand(blue.bandId);
+  });
+
+  await check("Plan a gig whose /api/bands/library sends headers, then no bytes: the offline words and Try again by 32 s, then Try again opens the step", async () => {
+    await openBand(blue.bandId);
+    await section(blue.bandId, "Gigs");
+    const before = await slowed();
+    try {
+      await slow("/api/bands/library", "stall");
+      await app.click("Plan a gig", page(blue.bandId));
+      const shown = await app
+        .until(`(${plan(blue.bandId)}?.textContent ?? "").includes(${js(OFFLINE_WORDS)})`, "the offline words", 32000)
+        .then(() => true, () => false);
+      assert.ok(shown, `the offline words within 32 s (plan screen shows: ${js(await planText(blue.bandId))})`);
+      assert.ok((await slowed()) > before, "/api/bands/library stalled");
+      const buttons = await site.evaluate<{ text: string; height: number }[]>(
+        `[...${plan(blue.bandId)}.querySelectorAll("button")].map((b) => ({ text: b.textContent.trim(), height: b.getBoundingClientRect().height }))`,
+      );
+      assert.deepEqual(buttons.map((b) => b.text), ["Try again", "Back to the band"], "Try again, and Back to the band");
+      assert.ok(buttons.every((b) => b.height >= 44), `each is a 44 px box (${js(buttons)})`);
+      await slow("/api/bands/library", null);
+      await app.click("Try again", plan(blue.bandId));
+      await atStep(blue.bandId);
+      await app.click("Back to the band", plan(blue.bandId));
+      await onPage(blue.bandId);
+    } finally {
+      await slow("/api/bands/library", null);
+      if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+    }
   });
 
   await check("Get ready whose /api/bands/gig/pack never answers: the download words, and Get ready and Plan a gig tap again", async () => {

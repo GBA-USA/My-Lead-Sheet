@@ -7,7 +7,7 @@ import { lazySheet } from "./lazy-sheet";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { BLOCKED_WORDS, requestFollow, shareBlock, type FollowResult } from "./share-sync";
 import type { ShareChoice } from "./share-rule";
-import { ApiError, api } from "./sign-in-methods";
+import { ApiError } from "./sign-in-methods";
 import {
   backupAccount,
   isBuiltInSetlist,
@@ -20,7 +20,7 @@ import {
   SETLIST_ROW,
 } from "./storage";
 import type { Setlist } from "./types";
-import { READ_TIMEOUT_MS, within } from "./within";
+import { read } from "./within";
 import "./band-library.css";
 
 /**
@@ -217,7 +217,7 @@ export function GigSetlistPick({
   /** Reads the band's library fresh and plans from the row this setlist's share made. */
   const openShared = async (setlist: Setlist): Promise<string | null> => {
     try {
-      const raw = await within(api<WireBandLibrary>("/api/bands/library", { bandId }), READ_TIMEOUT_MS);
+      const raw = await read<WireBandLibrary>("/api/bands/library", { bandId });
       const fresh: BandLibrary = { ...raw, songs: raw.songs.map((item) => ({ ...item, song: songFromSent(item.song) })) };
       const row = fresh.setlists.find((item) => item.sharedBy === me && item.localId === setlist.id);
       if (!row) return WORDS.refused;

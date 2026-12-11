@@ -1,0 +1,345 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import type { LibraryFile, Song } from "../src/types.ts";
+import { startApi } from "./api-session.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
+import { openSite } from "./chrome.ts";
+
+/**
+ * Band setlists tab retired (cook band-setlists-tab-retire). A band page has Songs, Chat, Gigs and Members. The old ways
+ * into a band's Setlists (`#/band/<id>?s=setlists`, `#/band/<id>/setlists`, a band setlist code, Plan gig's "Go to
+ * Setlists") open Setlists, where Shared with me marks the rows they name (`aria-current="true"`). The sharer of a legacy
+ * band setlist (`localId` null) keeps Edit in its read-only view; a member, and a row the sharer's own setlist follows,
+ * get none. Real Worker (Miniflare) and headless Chrome.
+ */
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const js = (value: unknown) => JSON.stringify(value);
+
+const CASES = [
+  "four band tabs",
+  "old links open Setlists marked",
+  "gone setlist link has a way back",
+  "sharer keeps Edit on a legacy row only",
+  "the sharer's Save refused as changed shows the changed words",
+  "no answer keeps the edits with Try again",
+  "screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse",
+  "signed out is not trapped",
+] as const;
+
+/** LIBRARY_MESSAGES.changed and OFFLINE, as the player reads them (src/band-library.tsx, src/bands-model.ts). */
+const CHANGED = "Someone in the band changed it first. This is the latest; make your change again.";
+const OFFLINE = "Can't reach the server. Check your connection and try again.";
+const GONE = "That setlist isn't shared with you any more.";
+
+let failed = 0;
+const ran = new Set<string>();
+async function check(name: (typeof CASES)[number], run: () => Promise<void>) {
+  ran.add(name);
+  try {
+    await run();
+    console.log(`ok   ${name}`);
+  } catch (error) {
+    failed += 1;
+    console.log(`FAIL ${name}: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+  }
+}
+
+const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
+const chart = (index: number, title: string) => {
+  const { id: _id, copy: _copy, ...song } = seed.songs[index] as Omit<Song, "ref">;
+  return { ...song, title };
+};
+
+const stateDir = mkdtempSync(join(tmpdir(), "check-tab-retire-"));
+let apiBase = "";
+let site: Awaited<ReturnType<typeof openSite>> | null = null;
+let api: Awaited<ReturnType<typeof startApi>> | null = null;
+
+try {
+  site = await openSite(root, "check-tab-retire", () => apiBase);
+  api = await startApi({ APP_ORIGIN: site.origin.replace("127.0.0.1", "localhost"), RP_ID: "localhost", PASSWORD_PEPPER }, stateDir);
+  apiBase = api.base;
+} catch (error) {
+  for (const name of CASES) console.log(`FAIL ${name}: app or Worker did not start (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
+  await site?.close();
+  await api?.worker.dispose();
+  rmSync(stateDir, { recursive: true, force: true });
+  process.exit(1);
+}
+
+try {
+  const s = site;
+  const origin = s.origin.replace("127.0.0.1", "localhost");
+  const app = await appPage(s);
+  const size = async (width: number, height = 844) => {
+    await s.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 1024 });
+    await s.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`);
+  };
+  await size(390);
+
+  const appCalls = (path: string, body: object) =>
+    s.evaluate<{ status: number; body: any }>(
+      `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
+  const ok = async (path: string, body: object, what: string) => {
+    const reply = await appCalls(path, body);
+    assert.equal(reply.status, 200, `${what} (${js(reply.body).slice(0, 200)})`);
+    return reply.body;
+  };
+  const go = async (hash: string) => {
+    await s.evaluate(`location.hash = "#/songs"`);
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await s.evaluate(`location.hash = ${js(hash)}`);
+  };
+  const reloadAt = async (hash: string) => {
+    await s.evaluate(`window.__beforeReload = true; location.hash = ${js(hash)}; location.reload()`);
+    await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header [aria-label=Settings]")`, `the app after a reload at ${hash}`, 20000);
+  };
+  const sharedReady = `!!document.querySelector(".shared-setlists[data-ready=true]")`;
+  const rowNames = `[...document.querySelectorAll(".shared-setlist-row .song-title")].map((el) => el.textContent.trim())`;
+  const markedNames = () => s.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-row[aria-current=true] .song-title")].map((el) => el.textContent.trim())`);
+  const onSetlists = `location.hash.startsWith("#/setlists") && document.querySelector("#tab-setlists")?.getAttribute("aria-selected") === "true" && !!document.querySelector(".setlists-actions")`;
+  const waitRows = (names: string[], what: string) => app.until(`${onSetlists} && ${sharedReady} && ${js(names)}.every((name) => ${rowNames}.includes(name))`, what, 20000);
+  const rowSelector = (name: string) => `.shared-setlist-row[data-name=${js(name)}]`;
+  const openRow = async (name: string) => {
+    await s.evaluate(`document.querySelector(${js(rowSelector(name))}).click()`);
+    await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === ${js(name)}`, `${name} open read-only`, 15000);
+  };
+  const viewButtons = () => s.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlist-open button")].map((b) => b.textContent.trim())`);
+  const back = async () => {
+    await app.click("Back", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!document.querySelector(".shared-setlist-open") && ${sharedReady}`, "Shared with me again");
+  };
+  const setName = (text: string) =>
+    s.evaluate(`(() => {
+      const field = [...document.querySelectorAll(".shared-setlist-open label")].find((l) => l.textContent.trim() === "Setlist name").control;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${js(text)});
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+  const nameField = () => s.evaluate<string>(`[...document.querySelectorAll(".shared-setlist-open label")].find((l) => l.textContent.trim() === "Setlist name")?.control.value ?? ""`);
+  const serverSetlist = async (bandId: string, setlistId: string) =>
+    ((await ok("/api/bands/library", { bandId }, "the band library")).setlists as { setlistId: string; name: string; rev: number; songIds: string[] }[]).find((item) => item.setlistId === setlistId)!;
+  const tapAt = async (selector: string, how: "mouse" | "touch") => {
+    const box = await s.evaluate<{ x: number; y: number } | null>(`(() => {
+      const el = document.querySelector(${js(selector)});
+      if (!el) return null;
+      el.scrollIntoView({ block: "center" });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
+    assert.ok(box, `${selector} to tap`);
+    if (how === "mouse") {
+      for (const type of ["mousePressed", "mouseReleased"]) await s.send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
+    } else {
+      await s.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x, y: box.y }] });
+      await s.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    }
+    await settle(150);
+  };
+
+  // Pat signs up on this phone with Porch Set under Mine, makes Tab Band and Empty Band, and shares Legacy Set (no
+  // own setlist behind it) and Porch Set (followed from Mine). Mo joins Tab Band and shares Mo Set.
+  await s.send("Page.navigate", { url: `${origin}/#/songs` });
+  await app.library();
+  await s.evaluate(`(() => {
+    const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
+    lib.setlists = [...(lib.setlists || []).filter((each) => each.id < 950), { id: 951, name: "Porch Set", songIds: [] }];
+    localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+  })()`);
+  await reloadAt("#/songs");
+  await app.signUp("Pat Page");
+  const bandId = (await ok("/api/bands/create", { name: "Tab Band" }, "Pat makes Tab Band")).bandId as string;
+  const emptyId = (await ok("/api/bands/create", { name: "Empty Band" }, "Pat makes Empty Band")).bandId as string;
+  const invite = (await ok("/api/codes", { kind: "band", bandId }, "Pat's invite")).code as string;
+  const songA = (await ok("/api/bands/library/share-song", { bandId, song: chart(0, "Tab Alpha"), choice: "public", localId: null }, "Pat shares Tab Alpha")).songId as string;
+  const songB = (await ok("/api/bands/library/share-song", { bandId, song: chart(1, "Tab Bravo"), choice: "public", localId: null }, "Pat shares Tab Bravo")).songId as string;
+  const legacy = (await ok("/api/bands/library/share-setlist", { bandId, name: "Legacy Set", songIds: [songA, songB], tags: [], choice: "public", localId: null }, "Pat shares Legacy Set")).setlistId as string;
+  await ok("/api/bands/library/share-setlist", { bandId, name: "Porch Set", songIds: [], tags: [], choice: "public", localId: 951 }, "Pat shares Porch Set from Mine");
+  const mo = await passwordPlayer(api!.base, origin, "Mo Member", "momember");
+  assert.equal((await mo.call("/api/bands/join", { code: invite })).status, 200, "Mo joins Tab Band");
+  const songC = (await mo.call("/api/bands/library/share-song", { bandId, song: chart(2, "Tab Charlie"), choice: "public", localId: null })).body.songId as string;
+  assert.equal((await mo.call("/api/bands/library/share-setlist", { bandId, name: "Mo Set", songIds: [songC], tags: [], choice: "public", localId: null })).status, 200, "Mo shares Mo Set");
+  const BAND_ROWS = ["Legacy Set", "Mo Set", "Porch Set"];
+
+  await check("four band tabs", async () => {
+    for (const section of ["songs", "chat", "gigs", "members"]) {
+      await go(`#/band/${bandId}?s=${section}`);
+      await app.until(`document.querySelectorAll(".band-tabs [role=tab]").length > 0 && document.querySelector(".band-tabs [aria-selected=true]")?.textContent.trim().toLowerCase() === ${js(section)}`, `the band page on ${section}`, 15000);
+      assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], `the band tabs on ${section}`);
+    }
+    const buttons = await s.evaluate<string[]>(`[...document.querySelectorAll(".band-page button")].map((b) => b.textContent.trim())`);
+    for (const gone of ["+ Share a setlist", "+ New setlist", "Setlists"]) assert.ok(!buttons.includes(gone), `the band page has no ${gone}`);
+  });
+
+  await check("old links open Setlists marked", async () => {
+    for (const hash of [`#/band/${bandId}?s=setlists`, `#/band/${bandId}/setlists`]) {
+      await go(hash);
+      await waitRows(BAND_ROWS, `Setlists from ${hash}`);
+      await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 3`, `the band's rows marked from ${hash}`);
+      assert.deepEqual(await markedNames(), BAND_ROWS, `${hash} marks the band's setlists`);
+      assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".band-page")`)), `${hash} shows no band page`);
+    }
+    const link = (await mo.call("/api/codes", { kind: "band-setlist", bandId, setlistId: legacy })).body.link as string;
+    assert.ok(link, "Mo's code for Legacy Set");
+    await s.send("Page.navigate", { url: link });
+    await app.library();
+    await waitRows(BAND_ROWS, "Setlists from the setlist code");
+    await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, "one row marked from the code");
+    assert.deepEqual(await markedNames(), ["Legacy Set"], "the code marks Legacy Set");
+    await go(`#/band/${emptyId}/plan/gig_tabretire`);
+    await app.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Go to Setlists")`, "Plan gig's Go to Setlists", 15000);
+    await app.click("Go to Setlists");
+    await app.until(`${onSetlists} && location.hash.includes(${js(emptyId)})`, "Setlists from Plan gig");
+    assert.ok(!(await s.evaluate<boolean>(`!!document.querySelector(".band-page")`)), "Go to Setlists shows no band page");
+  });
+
+  await check("gone setlist link has a way back", async () => {
+    for (const hash of [`#/setlists?band=${bandId}&setlist=set_gone`, `#/setlists?band=band_gone&setlist=set_gone`]) {
+      await go(hash);
+      await app.until(`${onSetlists} && ${sharedReady} && document.querySelector(".shared-setlists-gone")?.textContent.includes(${js(GONE)})`, `the gone words at ${hash}`);
+      const way = await s.evaluate<{ text: string; href: string } | null>(`(() => { const a = document.querySelector(".shared-setlists-gone a"); return a && { text: a.textContent.trim(), href: a.getAttribute("href") }; })()`);
+      assert.deepEqual(way, { text: "Back to Bands", href: "#/bands" }, `${hash} offers a way back`);
+      assert.equal(await s.evaluate<number>(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length`), 0, "nothing marked");
+    }
+    await s.evaluate(`document.querySelector(".shared-setlists-gone a").click()`);
+    await app.until(`location.hash === "#/bands" && !!document.querySelector(".bands-tab")`, "Bands after the way back");
+  });
+
+  await check("sharer keeps Edit on a legacy row only", async () => {
+    await go("#/setlists");
+    await waitRows(BAND_ROWS, "Shared with me");
+    await openRow("Legacy Set");
+    assert.ok((await viewButtons()).includes("Edit"), "the sharer's legacy row offers Edit");
+    await back();
+    for (const name of ["Mo Set", "Porch Set"]) {
+      await openRow(name);
+      assert.ok(!(await viewButtons()).includes("Edit"), `${name} offers no Edit`);
+      await back();
+    }
+    await openRow("Legacy Set");
+    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+    assert.equal(await nameField(), "Legacy Set", "the editor holds the setlist");
+    await setName("Legacy Set Two");
+    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!document.querySelector(".band-library-edit") && document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Set Two"`, "the saved name in the view", 15000);
+    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Set Two", "the server holds the new name");
+    await back();
+    await app.until(`${rowNames}.includes("Legacy Set Two")`, "the renamed row");
+  });
+
+  await check("the sharer's Save refused as changed shows the changed words", async () => {
+    await go("#/setlists");
+    await waitRows(["Legacy Set Two"], "the renamed row");
+    await openRow("Legacy Set Two");
+    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+    await setName("Legacy Mine");
+    const now = await serverSetlist(bandId, legacy);
+    await ok("/api/bands/library/edit-setlist", { bandId, setlistId: legacy, base: now.rev, name: "Legacy Other", songIds: now.songIds, tags: [] }, "another phone of Pat's saves first");
+    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`document.querySelector(".shared-setlist-open [role=alert]")?.textContent.includes(${js(CHANGED)})`, "the changed words", 15000);
+    await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Other"`, "the latest name in the view", 15000);
+    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Other", "the refused save changed nothing");
+    await back();
+  });
+
+  await check("no answer keeps the edits with Try again", async () => {
+    await go("#/setlists");
+    await waitRows(["Legacy Other"], "the latest row");
+    await openRow("Legacy Other");
+    await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
+    await setName("Legacy Late");
+    // The save never answers, and never leaves the phone, so the first try lands nothing.
+    await s.evaluate(`(() => {
+      window.__hang = true; window.__edits = 0;
+      const real = window.__realFetch ?? window.fetch;
+      window.__realFetch = real;
+      window.fetch = function (input, init) {
+        if (String(input).includes("/api/bands/library/edit-setlist")) { window.__edits += 1; if (window.__hang) return new Promise(() => {}); }
+        return real.call(this, input, init);
+      };
+    })()`);
+    await app.click("Save", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`document.querySelector(".shared-setlist-open [role=alert]")?.textContent.includes(${js(OFFLINE)})`, "the offline words once the save times out", 25000);
+    assert.equal(await nameField(), "Legacy Late", "the edits stay in the editor");
+    assert.ok((await viewButtons()).includes("Try again"), "Try again is offered");
+    await s.evaluate(`window.__hang = false`);
+    await app.click("Try again", `document.querySelector(".shared-setlist-open")`);
+    await app.until(`!document.querySelector(".band-library-edit") && document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Late"`, "the saved name after Try again", 15000);
+    assert.equal(await s.evaluate<number>("window.__edits"), 2, "one hung save and one Try again");
+    assert.equal((await serverSetlist(bandId, legacy)).name, "Legacy Late", "the server holds the name once");
+    await s.evaluate(`window.fetch = window.__realFetch`);
+    await back();
+  });
+
+  await check("screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse", async () => {
+    for (const theme of ["day", "stage"]) {
+      for (const width of [360, 390, 768, 1024, 1280]) {
+        await size(width);
+        await go(`#/setlists?band=${bandId}&setlist=${legacy}`);
+        await waitRows(["Legacy Late"], `Setlists at ${width}`);
+        await s.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+        await app.until(`document.querySelectorAll(".shared-setlist-row[aria-current=true]").length === 1`, `the marked row at ${width} ${theme}`);
+        const seen = await s.evaluate<{ page: number; top: number; bottom: number; outline: string; color: string; height: number }>(`(() => {
+          const row = document.querySelector(".shared-setlist-row[aria-current=true]");
+          const r = row.getBoundingClientRect();
+          const style = getComputedStyle(row);
+          return { page: document.documentElement.scrollWidth, top: r.top, bottom: r.bottom, outline: style.outlineStyle, color: style.outlineColor, height: r.height };
+        })()`);
+        assert.ok(seen.page <= width, `no sideways scroll at ${width} ${theme} (${seen.page})`);
+        assert.ok(seen.top >= 0 && seen.bottom <= 844, `the marked row is in view at ${width} ${theme}`);
+        assert.equal(seen.outline, "solid", `the marked row is outlined at ${width} ${theme}`);
+        assert.ok(seen.height >= 44, `the marked row is a 44 px target at ${width} ${theme}`);
+        const how = width < 1024 ? "touch" : "mouse";
+        await tapAt(rowSelector("Legacy Late"), how);
+        await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Late"`, `the view by ${how} at ${width}`);
+        const edit = await s.evaluate<{ w: number; h: number; right: number } | null>(`(() => { const b = [...document.querySelectorAll(".shared-setlist-open button")].find((b) => b.textContent.trim() === "Edit"); if (!b) return null; const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, right: r.right }; })()`);
+        assert.ok(edit && edit.right <= width, `Edit fits at ${width} ${theme}`);
+        await back();
+      }
+    }
+    await s.evaluate(`delete document.documentElement.dataset.theme`);
+    await size(390);
+  });
+
+  await check("signed out is not trapped", async () => {
+    await app.openMenu();
+    await app.until(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].some((b) => b.textContent.trim() === "Account")`, "the Account row", 15000);
+    await app.pick("Account");
+    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the Account screen");
+    await app.click("Sign out", `document.querySelector(".account-sheet")`);
+    await app.until(`!localStorage.getItem("leadSheetsSignedIn")`, "signed out");
+    await s.evaluate(`document.querySelector(".account-sheet .account-close")?.click()`);
+    await app.closeMenu();
+    for (const hash of [`#/band/${bandId}?s=setlists`, `#/band/${bandId}/setlists`, `#/setlists?band=${bandId}&setlist=${legacy}`]) {
+      await go(hash);
+      await app.until(onSetlists, `Setlists signed out from ${hash}`);
+      assert.equal(await s.evaluate<boolean>(`!!document.querySelector("[role=dialog], .account-backdrop")`), false, `no sheet holds ${hash}`);
+      assert.equal(await s.evaluate<number>(`document.querySelectorAll(".shared-setlist-row").length`), 0, "no band row signed out");
+      await s.evaluate(`document.querySelector("#tab-songs").click()`);
+      await app.until(`location.hash === "#/songs" && !!document.querySelector(".song-list")`, "My Songs after a tap");
+    }
+  });
+
+  const errors = await app.errors();
+  if (errors.length > 0) console.log(`note page errors: ${errors.slice(0, 3).join(" | ")}`);
+} catch (error) {
+  failed += 1;
+  console.log(`FAIL setup: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+} finally {
+  await site?.close();
+  await api?.worker.dispose();
+  rmSync(stateDir, { recursive: true, force: true });
+}
+
+for (const name of CASES) if (!ran.has(name)) {
+  failed += 1;
+  console.log(`FAIL ${name}: did not run`);
+}
+process.exit(failed ? 1 : 0);

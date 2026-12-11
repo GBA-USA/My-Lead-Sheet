@@ -399,6 +399,9 @@ try {
       await p.ui.until(".setlist-builder-shares", `Shared with ${bandName}`);
       assert.ok((await p.ui.text(".setlist-builder-shares")).includes(`Shared with ${bandName}`), "sharing says so");
       await p.evaluate(`document.querySelector(".setlist-builder-close").click()`);
+      // Shared with me reads the band's setlists when Setlists opens, so open it again to see the share.
+      await p.route.go("#/songs");
+      await p.route.go("#/setlists");
       await p.ui.until(".shared-setlists[data-ready=true] .shared-setlist-row", SET_NAME);
       assert.deepEqual(await shownTexts(".shared-setlists .shared-setlist-row .song-title"), [SET_NAME], "the band's Setlists lists the shared set");
       const bandSetlistId = await p.evaluate<string>(`document.querySelector(".shared-setlist-row[data-name=${js(SET_NAME).replace(/"/g, '\\"')}]").dataset.key.split("/")[1]`);

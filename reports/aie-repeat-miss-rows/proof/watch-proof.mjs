@@ -67,7 +67,10 @@ try {
     plant(planted);
     const a = run(planted, "planted: 1bdb9eb and 4b5dceb lazy-sheet, check-usage-limits and check-account-delete unregistered");
     expect(a.status === 0, `planted copy exits 0 (got ${a.status})`);
-    const envHits = a.watch.filter(envRow).map((l) => l.match(/: (src\/[^:]+:\d+)\. Fix:/)?.[1]).sort();
+    const envHits = a.watch
+      .filter(envRow)
+      .map((l) => l.match(/: (src\/[^:]+:\d+)\. Fix:/)?.[1])
+      .sort();
     expect(
       JSON.stringify(envHits) === JSON.stringify(["src/lazy-sheet-old.tsx:33", "src/lazy-sheet-old.tsx:84", "src/lazy-sheet.tsx:79"]),
       `EC-67 row names each old read (got ${envHits.join(", ") || "none"})`,
@@ -92,7 +95,9 @@ try {
     const tree = copyOf(ref);
     const e = run(tree, `HEAD's check on ${ref} (${git("rev-parse", "--short", ref).trim()})`);
     console.log(`hits ${ref}: EC-67 row ${e.watch.filter(envRow).length}, EC-79 row ${e.watch.filter(scriptRow).length}`);
-    console.log(`ok lines ${e.lines.filter((l) => l.startsWith("ok  ")).length}, FAIL lines ${e.lines.filter((l) => l.startsWith("FAIL")).length}, exit ${e.status}`);
+    console.log(
+      `ok lines ${e.lines.filter((l) => l.startsWith("ok  ")).length}, FAIL lines ${e.lines.filter((l) => l.startsWith("FAIL")).length}, exit ${e.status}`,
+    );
     expect(e.status === 0, `exit 0 on ${ref}`);
   } else {
     expect(false, `unknown mode ${mode}`);

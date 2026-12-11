@@ -281,9 +281,7 @@ check(
   const comment = /^\s*(?:\/\/|\/\*|\*)/;
   const linesWhere = (files: string[], hit: (line: string) => boolean) =>
     files.flatMap((file) =>
-      (text.get(file) ?? "")
-        .split(/\r?\n/)
-        .flatMap((line, index) => (!comment.test(line) && hit(line) ? [`${file}:${index + 1}`] : [])),
+      (text.get(file) ?? "").split(/\r?\n/).flatMap((line, index) => (!comment.test(line) && hit(line) ? [`${file}:${index + 1}`] : [])),
     );
   const WATCH: { what: string; watch: true; fix: string; hits: () => string[] }[] = [
     {

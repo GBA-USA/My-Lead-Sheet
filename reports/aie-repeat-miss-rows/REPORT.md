@@ -114,7 +114,10 @@ happened, the rows catch it.
 ## Checks run (laptop, Windows; only the briefed ones)
 
 The worktree had no `node_modules`, so I ran `npm ci` first (q `[npm-ci] exit=0`). There is no `lint` script in
-package.json, only the watch-only `lint:report`, so I ran that instead.
+package.json, only the watch-only `lint:report`, so I ran that instead: `lint: 0 errors, 0 warnings; format: 1 files
+differ`. The one file is `scripts/check-one-copy.ts`, and every prettier hunk left in it sits at lines 42 to 211:
+the existing ONE_COPY rows and older cases, which already differed at base. The new WATCH block and the proof script
+are prettier-clean. Reformatting the old rows would edit existing rows, which the brief forbids.
 
 ## EVIDENCE
 
@@ -128,3 +131,4 @@ package.json, only the watch-only `lint:report`, so I ran that instead.
 | check:one-copy | `npm run check:one-copy` | q `[one-copy] exit=0`, `all passed` |
 | build | `npm run build` | q `[build] exit=0` |
 | check:portable | `npm run check:portable` | q `[portable] exit=0`, "check:portable passed" |
+| lint | no `lint` script; `npm run lint:report` | q `[lint-report] exit=0`, 0 errors, 0 warnings; the one format diff is the old rows, as noted above |

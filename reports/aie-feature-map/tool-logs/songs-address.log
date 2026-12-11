@@ -1,0 +1,4 @@
+ok   songs-address: parseHash("#/songs") is songs and the row lists #/songs
+ok   songs-address: parseHash("#/") is songs and the row lists #/
+ok   songs-address: parseHash("") is songs and the row lists (empty hash)
+ok   songs-address: trailing / is noted (#/songs/ is songs)

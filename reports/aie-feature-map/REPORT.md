@@ -39,19 +39,22 @@ Red runs the new cases from this head's `probes/cases.mjs` against a scratch wor
 
 | Finding | Fix | Case | Red at c97b644 | Green at fix |
 |---|---|---|---|---|
-| P2 paperwork, REPORT.md:27 and :54 gave a different total than the doc header | REPORT now reads every figure from the doc: header 1014 = table 1000 + banner 14; lines, bytes and sha256 updated | `count` | see Proof runs | see Proof runs |
-| P3 JSX text joined with an added space | `jsxText()` follows React's whitespace rule: adjacent text and expressions concatenate, element edges get a soft space | `exact-join` | see Proof runs | see Proof runs |
-| P3 two shapes for one dynamic name | `dyn()` prints `(dynamic: ${expr})` everywhere; template literals resolve partly | `dynamic-shape` | see Proof runs | see Proof runs |
-| P3 hard-wired source strings go stale silently | `ANCHORS` + `hit()`: exit 1 before writing, naming each missing anchor. Two dead hard-wires deleted (`liveRoute`, `sendSong.item(`) | `stale-anchor` | see Proof runs | see Proof runs |
-| P3 probe scripts uncommitted, logs UTF-16LE | `probes/cases.mjs` committed with `routes`, `twice`, `off`, `mutations`; logs rewritten as UTF-8 by `--logs` | `logs-utf8`, `mutations` | see Proof runs | see Proof runs |
-| P3 `songs` lists only `#/songs` | row is `#/songs \| #/ \| (empty hash)` plus a trailing-`/` note, all read from `parseHash` | `songs-address` | see Proof runs | see Proof runs |
-| P3 a field named only by `<label>`, `aria-labelledby` or `title` is never listed | `accessibleNames()` applies the four sources in browser order; select/textarea/option text is not a name | `field-names` | see Proof runs | see Proof runs |
+| P2 paperwork, REPORT.md:27 and :54 gave a different total than the doc header | REPORT now reads every figure from the doc: header 1014 = table 1000 + banner 14; lines, bytes and sha256 updated | `count` | FAIL 2: REPORT 952 vs doc 927, per-screen 938 vs table 913 | ok 4 |
+| P3 JSX text joined with an added space | `jsxText()` follows React's whitespace rule: adjacent text and expressions concatenate, element edges get a soft space | `exact-join` | FAIL 2: listed as `Take ${message.fromName} 's` | ok 2 |
+| P3 two shapes for one dynamic name | `dyn()` prints `(dynamic: ${expr})` everywhere; template literals resolve partly | `dynamic-shape` | FAIL 2: 14 names without `${...}` such as `(dynamic: label)`, 41 templates kept in quotes | ok 2 |
+| P3 hard-wired source strings go stale silently | `ANCHORS` + `hit()`: exit 1 before writing, naming each missing anchor. Two dead hard-wires deleted (`liveRoute`, `sendSong.item(`) | `stale-anchor` | FAIL 6: each src mutation exit=0 and a doc written | ok 7 (control run plus 6 mutations: exit=1, anchor named, no doc) |
+| P3 probe scripts uncommitted, logs UTF-16LE | `probes/cases.mjs` committed with `routes`, `twice`, `off`, `mutations`; logs rewritten as UTF-8 by `--logs` | `logs-utf8`, `mutations` | logs-utf8 FAIL 3: off/routes/twice.log are UTF-16LE. mutations: no committed script existed at c97b644 | ok 12 (11 UTF-8 logs); mutations ok 3 (M1 13 rows, M2 hashes differ, M3 sentinel overwritten) |
+| P3 `songs` lists only `#/songs` | row is `#/songs \| #/ \| (empty hash)` plus a trailing-`/` note, all read from `parseHash` | `songs-address` | FAIL 3: `#/`, empty hash, trailing `/` | ok 4 |
+| P3 a field named only by `<label>`, `aria-labelledby` or `title` is never listed | `accessibleNames()` applies the four sources in browser order; select/textarea/option text is not a name | `field-names` | FAIL 5: `Your @name` and 4 fixture names not listed | ok 8 |
 | P3 `.cook-report.md` (Neon) absent | not reproducible or fixable here: the runner consumed it before this pass. Nothing fabricated. | none | n/a | n/a |
 
 A bug found in-session: `return walkComponent(...)` inside a `ts.forEachChild` callback returned a truthy value, which stops `forEachChild` early and dropped about 60 controls. Every walker callback now returns void (EDGE-CASES row EC-135).
 
 ### Proof runs
-Filled in by the log commit after this one.
+- Red: `q: [red-c97b644-b] exit=1`, 23 FAIL lines, all 7 cases red. Run-folder log `tool-logs/20261210-222746-1771-red-c97b644-b.log`, copied to `reports/aie-feature-map/tool-logs/red-c97b644.log`. The scratch worktree of c97b644 was under %TEMP% and has been removed.
+- Green: `q: [green-b] exit=0`, `all ok`, 50 ok lines, 0 FAIL, all 12 cases. Run-folder log `tool-logs/20261210-222827-1164-green-b.log`. The per-case UTF-8 logs are in `reports/aie-feature-map/tool-logs/<case>.log`.
+- Running the probes found two probe bugs, each fixed in its own commit before the run that counts. `parseDoc` assumed LF and read 0 sections from the CRLF checkout of c97b644 (3bf4af4). The first red run, `20261210-222709-673-red-c97b644.log`, is superseded. `routes` cut the `Route` union at a member's first `;` (62041c8). The first green run, `20261210-222803-1925-green.log`, gave exit=1 on that line only.
+- Lint: `q: [lint] exit=0`, `20261210-222611-1380-lint.log`.
 
 ### COOK LESSONS
 - weakened-check: no existing check, `package.json` line, or `scripts/check-*.ts` file is touched (`git diff --stat c97b644` lists only `scripts/feature-map.ts`, `docs/FEATURE-MAP.md` and `reports/aie-feature-map/`). New cases were added; none removed.
@@ -65,10 +68,10 @@ Filled in by the log commit after this one.
 ## EVIDENCE
 | Objective | Proof | Result | Log |
 |---|---|---|---|
-| all routes listed | `probes/cases.mjs routes`: `src/route.ts` `Route` union (14 names) vs `docs/FEATURE-MAP.md` rows + exact header | see Proof runs | `reports/aie-feature-map/tool-logs/routes.log` |
-| deterministic | `probes/cases.mjs twice`: two runs, sha256 equal, LF only, equal to the doc committed at HEAD | see Proof runs; sha256 `fc526ab6462434384429eb532aafa3e4ef50d53fdabd5bea5f7055c1e1cec238`, 28,328 bytes | `reports/aie-feature-map/tool-logs/twice.log` |
-| off switch | `probes/cases.mjs off`: `FEATURE_MAP=0` with a sentinel doc and with no doc | see Proof runs | `reports/aie-feature-map/tool-logs/off.log` |
+| all routes listed | `probes/cases.mjs routes`: `src/route.ts` `Route` union (14 names) vs `docs/FEATURE-MAP.md` rows + exact header | ok (`q: [green-b] exit=0`) (a feature check, not a finding: no red run) | `reports/aie-feature-map/tool-logs/routes.log` |
+| deterministic | `probes/cases.mjs twice`: two runs, sha256 equal, LF only, equal to the doc committed at HEAD | ok (`q: [green-b] exit=0`): two runs equal, LF only, equal to the doc at HEAD; sha256 `fc526ab6462434384429eb532aafa3e4ef50d53fdabd5bea5f7055c1e1cec238`, 28,328 bytes | `reports/aie-feature-map/tool-logs/twice.log` |
+| off switch | `probes/cases.mjs off`: `FEATURE_MAP=0` with a sentinel doc and with no doc | ok (`q: [green-b] exit=0`) (a feature check, not a finding: no red run) | `reports/aie-feature-map/tool-logs/off.log` |
 | before/after | Screens and controls listed before vs after; `count` checks every figure here against the doc | 0 screens / 0 controls before; 14 screens / 1014 controls listed (344 unique accessible names) after | `reports/aie-feature-map/tool-logs/count.log` |
-| mutations (honest checks) | `probes/cases.mjs mutations` (M1-M3) and `stale-anchor` (6 src anchors) | see Proof runs | `reports/aie-feature-map/tool-logs/mutations.log`, `stale-anchor.log` |
-| fix pass 1 nits | `exact-join dynamic-shape songs-address field-names logs-utf8` | see Proof runs | `reports/aie-feature-map/tool-logs/<case>.log` |
+| mutations (honest checks) | `probes/cases.mjs mutations` (M1-M3) and `stale-anchor` (6 src anchors) | ok (`q: [green-b] exit=0`); red at c97b644 `q: [red-c97b644-b] exit=1` for stale-anchor (6 FAIL) | `reports/aie-feature-map/tool-logs/mutations.log`, `stale-anchor.log` |
+| fix pass 1 nits | `exact-join dynamic-shape songs-address field-names logs-utf8` | ok (`q: [green-b] exit=0`); red at c97b644 `q: [red-c97b644-b] exit=1` (all five red) | `reports/aie-feature-map/tool-logs/<case>.log` |
 | lint | `npx eslint scripts/feature-map.ts reports/aie-feature-map/probes/cases.mjs` | exit=0 (q log `20261210-222611-1380-lint.log`) | run folder tool-logs |

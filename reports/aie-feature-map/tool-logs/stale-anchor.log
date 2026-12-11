@@ -1,0 +1,7 @@
+ok   stale-anchor: unchanged src/: exit=0, doc written
+ok   stale-anchor: src/App.tsx: under !== hash -> hash !== under: exit=1, names "src/App.tsx: under !== hash": true, doc absent: true
+ok   stale-anchor: src/App.tsx: "learning" in teaching -> "learn" in teaching: exit=1, names "src/App.tsx: "learning" in teaching": true, doc absent: true
+ok   stale-anchor: src/App.tsx: <LiveGigStrip -> <LiveGigBar: exit=1, names "src/App.tsx: <LiveGigStrip>": true, doc absent: true
+ok   stale-anchor: src/App.tsx: {sendSong.sheet} -> {sendSong.panel}: exit=1, names "src/App.tsx: {sendSong.sheet}": true, doc absent: true
+ok   stale-anchor: src/song-editor-loader.tsx: <Sheets -> <SheetsView: exit=1, names "src/song-editor-loader.tsx: <Sheets>": true, doc absent: true
+ok   stale-anchor: src/gig-live.tsx: export function LiveGigStrip( -> export function LiveGigRibbon(: exit=1, names "src/gig-live.tsx#LiveGigStrip": true, doc absent: true

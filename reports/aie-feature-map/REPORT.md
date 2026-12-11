@@ -61,9 +61,23 @@ A bug found in-session: `return walkComponent(...)` inside a `ts.forEachChild` c
 - stale-ui, hit-target, state-machine: do not apply. This is a doc generator with no screen, control or state of its own.
 - data-shape: the source shapes the generator reads are its boundary. `ANCHORS` validates them before anything is written, and `stale-anchor` proves a changed shape fails loudly instead of producing a quietly shorter doc.
 
+## Fix round PR #216 (laptop check FAIL at 9f00a6b, Dec 10 2026)
+Exact failing item:
+- P2 `probes/cases.mjs:68` `routes` reads the doc raw and fails on a CRLF checkout: FIXED in 032a7ee. The fix is structural: `read()` is now the one place text is normalised (`\r\n` to `\n`), and the copies in `parseDoc` and `routes` are gone, so no case can read the doc raw. The new `crlf` case runs the five doc-reading cases (`routes count exact-join dynamic-shape songs-address`) with `--root` on a CRLF copy and an LF copy and needs exit 0 from both.
+  - Repro on this worktree (core.autocrlf=true, clean checkout, `file` reports `docs/FEATURE-MAP.md` as CRLF). At 9f00a6b: `q: [red-routes] exit=1` (`FAIL routes: header line`), run-folder log `20261210-230720-132-red-routes.log`.
+  - The `crlf` case was added before the fix and run against the old `read`: `q: [red-crlf] exit=1` (`FAIL crlf: CRLF copy: ... exit=1 (FAIL routes: header line)`; LF copy ok), log `20261210-230731-514-red-crlf.log`.
+  - After the fix, on the same CRLF checkout: `q: [green-routes] exit=0` (`20261210-230746-58-green-routes.log`) and `q: [green-crlf] exit=0` (`20261210-230747-79-green-crlf.log`).
+  - Every case in default order with `--logs`, `routes` first, CRLF doc confirmed before the run: `q: [green-all] exit=0`, `all ok`, 0 FAIL (`20261210-230750-1735-green-all.log`). The per-case logs in `tool-logs/` come from this run. Only `mutations.log` changed content (M2's hash is random by design). `crlf.log` is new.
+  - `twice` rewrote the doc as LF. I deleted it and checked it out again, and `file` reports it as CRLF.
+- Checks rerun: none. This fix touches only `reports/aie-feature-map/`. No `src/`, `package.json` or `check:*` script changed, so there is no build or check to rerun.
+- Nits not taken. The brief says "Do not touch anything else", so the `|` cells in the doc table, the `routes` names-only scope and the first-pass row without an id are left for the batch-end pass. Size, for the record: at 9f00a6b the diff was 17 files and 1,213 lines added against ba4e48c. Code plus doc is 794 (698 `scripts/feature-map.ts` + 96 `docs/FEATURE-MAP.md`), under 800. The rest is probes and proof logs. This round adds 27 lines and removes 7 (1,233 lines added in total).
+- COOK LESSONS. weakened-check: no case was removed or loosened, `crlf` was added, and `routes` keeps both its assertions. The normalising moved into `read` and still runs before every comparison. stale-ui, hit-target, state-machine: none apply (no UI or state). data-shape: the boundary is the text read, now normalised in one place.
+- FIX-PROOF: `CHECK=none`. The guard is the `crlf` probe case, not an npm script, because this PR's brief rejects a `package.json` line. It is red at 9f00a6b (`red-crlf`) and green at 032a7ee (`green-crlf`).
+
 ## EDGE-CASES rows
 - `feature-map` | `lazySheet(() => import(...).then((m) => m.X))` and `createElement`/`h` (`.ts` components like `src/shared-setlists.ts`) | Static feature map must follow lazy chunks and `h("button"|"a")` calls as well as JSX so `setlists`, `song`, and `songs` list all controls without a browser crawl.
 - EC-135 (fix pass 1), ready to paste in `reports/aie-feature-map/EDGE-CASES-row.md`.
+- EC-136 (fix round PR #216, CRLF checkout), ready to paste in the same file.
 
 ## EVIDENCE
 | Objective | Proof | Result | Log |
@@ -75,3 +89,4 @@ A bug found in-session: `return walkComponent(...)` inside a `ts.forEachChild` c
 | mutations (honest checks) | `probes/cases.mjs mutations` (M1-M3) and `stale-anchor` (6 src anchors) | ok (`q: [green-b] exit=0`); red at c97b644 `q: [red-c97b644-b] exit=1` for stale-anchor (6 FAIL) | `reports/aie-feature-map/tool-logs/mutations.log`, `stale-anchor.log` |
 | fix pass 1 nits | `exact-join dynamic-shape songs-address field-names logs-utf8` | ok (`q: [green-b] exit=0`); red at c97b644 `q: [red-c97b644-b] exit=1` (all five red) | `reports/aie-feature-map/tool-logs/<case>.log` |
 | lint | `npx eslint scripts/feature-map.ts reports/aie-feature-map/probes/cases.mjs` | exit=0 (q log `20261210-222611-1380-lint.log`) | run folder tool-logs |
+| routes on a CRLF checkout (fix round PR #216) | `probes/cases.mjs routes` first on a clean core.autocrlf checkout; `crlf` runs the doc-reading cases on CRLF and LF copies | red at 9f00a6b `q: [red-routes] exit=1`, `q: [red-crlf] exit=1`; green at 032a7ee `q: [green-routes] exit=0`, `q: [green-crlf] exit=0`, `q: [green-all] exit=0` | `reports/aie-feature-map/tool-logs/crlf.log`, `routes.log`; run folder tool-logs `20261210-2307*` |

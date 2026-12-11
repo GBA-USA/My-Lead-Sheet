@@ -698,3 +698,43 @@ REPIN-NEEDED: none.
 | fix4 class guard | "no screen puts READ_TIMEOUT_MS on a whole api() call ..." | its regex finds 6 at ee89c2e, 0 after (guard-proof, exit=0); ok in green-import-setlist |
 | fix4 build | `npm run build` | `q: [build] exit=0` |
 | fix4 covering checks | `npm run check:ux-band-page`, `npm run check:ux-plan-gig-route` | `q: [ux-band-page] exit=0` (21 ok), `q: [ux-plan-gig-route] exit=0` (13 ok) |
+
+## Fix round 5 (Deep verify 48714350026 at 26cd1d2, Dec 11 2026)
+
+Goal: a reply read through `read()` keeps the server's url, so code that reads `response.url` (the theme sweep's
+bait) works and the band page leaves Loading.
+
+Fix: src/within.ts quietFetch now returns the rebuilt reply with `url` defined from `response.url`
+(`Object.defineProperty`). Status, statusText, headers, the 15 s header limit and the 15 s no-bytes limit are as
+they were. No other change to `read()`, `api()`, the screens or scripts/check-ux-theme-sweep.ts.
+
+### Exact failing items
+
+- P1 CLASS=data-shape src/within.ts quietFetch, rebuilt reply has url "": FIXED in the commit on top of 26cd1d2
+  titled "import-setlist fix round 5: a reply read() rebuilds keeps the server's url". Proof: check:import-setlist
+  case "with json() reading new URL(this.url) as the theme bait does: ..." FAIL at 26cd1d2, ok after; check:ux-theme-sweep
+  exit=0.
+
+### Make it impossible
+
+Check level. The new case wraps `Response.prototype.json` as THEME_BAIT does and asserts every json() reply has a
+non-empty url, and that /api/bands/open, /api/bands/library and /api/me went through it. Any later rebuild that drops
+the url fails it. It fails at 26cd1d2 (red log below) and passes at the fix. FIX-PROOF.txt: CHECK=check:import-setlist,
+CLASS=data-shape.
+
+### Layout and scan
+
+No markup or CSS changed, so no layout change at 360/390/768/1024/1280 px, light or dark. `git diff 26cd1d2 --
+scripts package.json`: scripts/check-import-setlist.ts +38 -0, one new case, no existing case edited. package.json
+unchanged. REPIN-NEEDED: none.
+
+### Evidence
+
+| Objective | One proof | Result |
+|---|---|---|
+| fix5 new case red at head | check:import-setlist at 26cd1d2's src with the new case | `q: [import-setlist-red] exit=1`, 33 ok, 1 FAIL (the new case; band page showed "Something went wrong"), runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261211-080711/tool-logs/20261211-080827-103-import-setlist-red.log |
+| fix5 new case green | check:import-setlist with the fix | `q: [import-setlist-green] exit=0`, 34 ok, 0 FAIL, runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261211-080711/tool-logs/20261211-081403-447-import-setlist-green.log |
+| fix5 theme sweep | `npm run check:ux-theme-sweep` | `q: [ux-theme-sweep] exit=0`, 10 ok, 0 FAIL, runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261211-080711/tool-logs/20261211-081850-82-ux-theme-sweep.log |
+| fix5 band page | `npm run check:ux-band-page` | `q: [ux-band-page] exit=0`, 21 ok, 0 FAIL, runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261211-080711/tool-logs/20261211-082147-111-ux-band-page.log |
+| fix5 build | `npm run build` | `q: [build-fix] exit=0`, runs/My-Lead-Sheet_mlsb-ux-import-setlist-fix_20261211-080711/tool-logs/20261211-081344-418-build-fix.log (head build: `q: [build-head] exit=0`) |
+| fix5 edge case | reports/import-setlist/EDGE-CASES-row.md | EC-142 added |

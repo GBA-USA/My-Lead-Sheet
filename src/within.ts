@@ -27,7 +27,8 @@ async function quietFetch(input: RequestInfo | URL, init?: RequestInit): Promise
   const reader = response.body.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   for (let part = await quiet(reader.read()); !part.done; part = await quiet(reader.read())) chunks.push(part.value);
-  return new Response(new Blob(chunks), { status: response.status, statusText: response.statusText, headers: response.headers });
+  const reply = new Response(new Blob(chunks), { status: response.status, statusText: response.statusText, headers: response.headers });
+  return Object.defineProperty(reply, "url", { value: response.url });
 }
 
 /** `api()` for a screen's read, ending in a `timed-out` ApiError when the server goes quiet (see `quietFetch`). */

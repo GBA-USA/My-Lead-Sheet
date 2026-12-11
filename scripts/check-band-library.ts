@@ -316,7 +316,12 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await builderTap("Share");
   await app.until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`, `Shared ${worship.name} as Public`, 20000);
   await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
-  await app.until(`!document.querySelector(".setlist-builder") && !!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row")`, "Shared with me", 20000);
+  await app.until(`!document.querySelector(".setlist-builder")`, "the builder to close");
+  // Shared with me reads the band's setlists when Setlists opens, so open it again to see the share.
+  await site.evaluate(`location.hash = "#/songs"`);
+  await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+  await site.evaluate(`location.hash = "#/setlists"`);
+  await app.until(`!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row")`, "Shared with me", 20000);
   assert.deepEqual(await sharedNames(), [worship.name], "the setlist is on the band's Setlists");
   const afterSet = await library(mike, bandId);
   const bandSet = afterSet.setlists[0];

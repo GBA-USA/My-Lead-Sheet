@@ -1307,6 +1307,44 @@ try {
     await openBand(blue.bandId);
   });
 
+  // Fix round 5 of PR #214 (Deep verify 48714350026, check:ux-theme-sweep THEME_BAIT): a reply read() rebuilt after
+  // the body arrives keeps the server's url, so code that reads `response.url` inside json() still finds the path.
+  await check("with json() reading new URL(this.url) as the theme bait does: the band page leaves Loading, shows its tabs, Plan a gig opens, every /api reply has its url", async () => {
+    await site.evaluate(`(() => {
+      window.__jsonUrls = [];
+      window.__jsonNext = Response.prototype.json;
+      Response.prototype.json = async function () {
+        const body = await window.__jsonNext.call(this);
+        window.__jsonUrls.push(this.url);
+        new URL(this.url).pathname;
+        return body;
+      };
+      return true;
+    })()`);
+    try {
+      await site.evaluate(`location.hash = "#/bands"`);
+      await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      const left = await app
+        .until(`!!${page(blue.bandId)}?.querySelector(".band-tabs") && !${page(blue.bandId)}.textContent.includes("Loading")`, "the band tabs", 20000)
+        .then(() => true, () => false);
+      assert.ok(left, `the band page leaves Loading and shows its tabs (band page shows: ${js(await pageText(blue.bandId))})`);
+      await section(blue.bandId, "Gigs");
+      await app.click("Plan a gig", page(blue.bandId));
+      await atStep(blue.bandId);
+      const urls = await site.evaluate<string[]>("window.__jsonUrls");
+      const paths = urls.filter(Boolean).map((url) => new URL(url).pathname);
+      for (const path of ["/api/bands/open", "/api/bands/library", "/api/me"])
+        assert.ok(paths.includes(path), `${path} was read through json() (read: ${js(paths)})`);
+      assert.deepEqual(urls.filter((url) => !url), [], `every json() reply has a url (urls: ${js(urls)})`);
+      await app.click("Back to the band", plan(blue.bandId));
+      await onPage(blue.bandId);
+    } finally {
+      await site.evaluate(`Response.prototype.json = window.__jsonNext; true`);
+      if ((await hash()).includes("/plan/")) await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+    }
+  });
+
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {
   await site.close();

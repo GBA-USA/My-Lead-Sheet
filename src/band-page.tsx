@@ -200,7 +200,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const getReady = (item: GigView) =>
     run(async () => {
       try {
-        const pack = await downloadPack(me, bandId, item.gig.gigId);
+        const pack = await within(downloadPack(me, bandId, item.gig.gigId), READ_TIMEOUT_MS);
         setPacks((held) => ({ ...held, [pack.gig.gigId]: pack }));
       } catch (caught) {
         if (!unreachable(caught)) throw caught;
@@ -358,9 +358,25 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     </>
   );
 
+  /** The band answered but its library read failed: the offline view and one read again, not Loading for good. */
+  const libraryMissed = (offline: ReactNode) => (
+    <>
+      {offline}
+      <button
+        type="button"
+        className="account-secondary"
+        onClick={() => {
+          setError("");
+          void reloadLibrary().catch(loaded);
+        }}
+      >
+        Try again
+      </button>
+    </>
+  );
   const sections: Record<BandSection, () => ReactNode> = {
-    songs: () => (band ? libraryTab(band, "songs") : offlineSongs),
-    setlists: () => (band ? libraryTab(band, "setlists") : cannotReach),
+    songs: () => (!band ? offlineSongs : library || !cached ? libraryTab(band, "songs") : libraryMissed(offlineSongs)),
+    setlists: () => (!band ? cannotReach : library || !cached ? libraryTab(band, "setlists") : libraryMissed(cannotReach)),
     chat: () =>
       inbox.chats === null && !inbox.failed ? (
         loading

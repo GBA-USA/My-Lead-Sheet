@@ -42,7 +42,7 @@ const codeView = (code: string, tapped: boolean): SheetView | null => {
 };
 
 export const message = (error: unknown) => {
-  const reason = error instanceof ApiError ? (error.status >= 500 ? "offline" : error.reason) : "";
+  const reason = error instanceof ApiError ? (unreachable(error) ? "offline" : error.reason) : "";
   return MESSAGES[reason] ?? "Something went wrong. Try again.";
 };
 

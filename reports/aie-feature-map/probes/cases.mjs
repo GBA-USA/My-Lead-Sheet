@@ -26,7 +26,9 @@ function generate(root, env = {}) {
   return { code: r.status, out: `${r.stdout}${r.stderr}`.trim() };
 }
 
-function parseDoc(text) {
+function parseDoc(raw) {
+  // A Windows checkout (core.autocrlf) gives CRLF; the generator and the committed blob are LF (twice checks that).
+  const text = raw.replaceAll("\r\n", "\n");
   const header = /Controls listed: (\d+) \((\d+) unique/.exec(text);
   const rows = [...text.matchAll(/^\| `([^`]+)` \| `(.*)` \| (\d+) \|$/gm)].map((m) => ({ name: m[1], address: m[2], count: Number(m[3]) }));
   const global = /^Global banner[^:]*\): (.*)$/m.exec(text)?.[1] ?? "";

@@ -426,10 +426,13 @@ async function boxCases() {
       await atForm(bandId);
       assert.deepEqual([await valueOf(bandId, "Gig name"), await valueOf(bandId, "Venue")], ["Draft night", "Back room"], "the draft is back after a reload");
 
-      await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=setlists`)}`);
+      // A band setlist row has no Plan a gig now (pin list E): Gigs > Plan a gig > the Setlist step > Friday set.
+      await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=gigs`)}`);
       await onPage(bandId);
-      await app.until(`[...(${page(bandId)}?.querySelectorAll(".band-library-setlists li") ?? [])].some((li) => li.textContent.includes("Friday set"))`, "the Friday set row", 15000);
-      await app.click("Plan a gig", `[...${page(bandId)}.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Friday set"))`);
+      await app.click("Plan a gig", page(bandId));
+      const friday = `[...(${plan(bandId)}?.querySelectorAll('.gig-setlist-pick [data-group="band"] li button') ?? [])].find((b) => b.textContent.includes("Friday set"))`;
+      await app.until(`(${plan(bandId)}?.textContent ?? "").includes("Keep editing your draft?") || !!${friday}`, "the Friday set row", 15000);
+      if (await site.evaluate<boolean>(`!!${friday}`)) await site.evaluate(`${friday}.click()`);
       await app.until(`(${plan(bandId)}?.textContent ?? "").includes("Keep editing your draft?")`, "the draft offered back", 15000);
       await app.click("Keep editing", plan(bandId));
       await atForm(bandId);

@@ -1128,6 +1128,63 @@ try {
     await openBand(blue.bandId);
   });
 
+  await check("the band page whose /api/bands/library never answers: Songs and Setlists show the offline words, not Loading for good", async () => {
+    const before = await held();
+    try {
+      await hold(["/api/bands/library"]);
+      await site.evaluate(`location.hash = "#/bands"`);
+      await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
+      await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}`)}`);
+      await app.until(`!!${page(blue.bandId)}?.querySelector(".band-tabs")`, "the band tabs", 15000);
+      for (const name of ["Songs", "Setlists"]) {
+        await section(blue.bandId, name);
+        const shown = await app
+          .until(`${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading")`, "the offline words", 40000)
+          .then(() => true, () => false);
+        assert.ok(shown, `${name}: the offline words within 40 s (band page shows: ${js(await pageText(blue.bandId))})`);
+      }
+      assert.ok((await held()) > before, "/api/bands/library was held");
+      const again = await site.evaluate<{ name: string; height: number }[]>(
+        `[...${page(blue.bandId)}.querySelectorAll("button")].filter((b) => b.textContent.trim() === "Try again").map((b) => ({ name: b.textContent.trim(), height: b.getBoundingClientRect().height }))`,
+      );
+      assert.equal(again.length, 1, `one Try again (band page shows: ${js(await pageText(blue.bandId))})`);
+      assert.ok(again[0].height >= 44, `Try again is 44 px or more (${again[0].height})`);
+      await release();
+      await app.click("Try again", page(blue.bandId));
+      const back = await app
+        .until(`!${page(blue.bandId)}.textContent.includes(${js(OFFLINE_WORDS)}) && !${page(blue.bandId)}.textContent.includes("Loading") && !!${page(blue.bandId)}.querySelector(".band-library-row, .band-library-songs-empty, .friends-list")`, "the band's setlists", 20000)
+        .then(() => true, () => false);
+      assert.ok(back, `Try again loads the library (band page shows: ${js(await pageText(blue.bandId))})`);
+    } finally {
+      await release();
+    }
+    await openBand(blue.bandId);
+  });
+
+  await check("Get ready whose /api/bands/gig/pack never answers: the download words, and Get ready and Plan a gig tap again", async () => {
+    await openBand(blue.bandId);
+    await section(blue.bandId, "Gigs");
+    const card = `${page(blue.bandId)}?.querySelector(${js(`.gig-card[data-gig="${porchGig}"]`)})`;
+    await app.until(`!!${card}`, "the Porch night card", 15000);
+    const before = await held();
+    try {
+      await hold(["/api/bands/gig/pack"]);
+      await app.click("Get ready", card);
+      const shown = await app
+        .until(`${page(blue.bandId)}.textContent.includes("Can't download now")`, "the download words", 40000)
+        .then(() => true, () => false);
+      assert.ok(shown, `the download words within 40 s (band page shows: ${js(await pageText(blue.bandId))})`);
+      assert.ok((await held()) > before, "/api/bands/gig/pack was held");
+      const stuck = await site.evaluate<string[]>(
+        `[...${page(blue.bandId)}.querySelectorAll("button")].filter((b) => b.disabled && ["Get ready", "Plan a gig"].includes(b.textContent.trim())).map((b) => b.textContent.trim())`,
+      );
+      assert.deepEqual(stuck, [], "Get ready and Plan a gig are not left disabled");
+    } finally {
+      await release();
+    }
+    await openBand(blue.bandId);
+  });
+
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {
   await site.close();

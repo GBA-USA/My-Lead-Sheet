@@ -1,6 +1,6 @@
 // Cases for scripts/feature-map.ts and its REPORT. Not a package.json check (the brief rejects one); run by hand:
 //   node reports/aie-feature-map/probes/cases.mjs [--root <repo>] [--logs] [case ...]
-// Cases: routes twice off count exact-join dynamic-shape songs-address field-names stale-anchor logs-utf8
+// Cases: routes twice off mutations count exact-join dynamic-shape songs-address field-names stale-anchor logs-utf8
 // --logs writes each case's lines to reports/aie-feature-map/tool-logs/<case>.log as UTF-8. Exit 1 on any FAIL.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -42,7 +42,6 @@ function scratch(root, edit) {
   mkdirSync(join(dir, "scripts"));
   cpSync(join(root, "scripts/feature-map.ts"), join(dir, "scripts/feature-map.ts"));
   const modules = [join(root, "node_modules"), join(HERE, "../../../node_modules")].find((p) => existsSync(join(p, "typescript")));
-  cpSync; // node_modules is linked, never copied
   spawnSync(process.execPath, ["-e", "require('fs').symlinkSync(process.argv[1], process.argv[2], 'junction')", modules, join(dir, "node_modules")]);
   edit(dir);
   return {
@@ -91,6 +90,47 @@ const CASES = {
       ok(r2.code === 0 && !existsSync(doc), `missing doc not created, exit=${r2.code}`);
     } finally {
       s.done();
+    }
+  },
+  // The routes, twice and off cases are honest: each one-line generator mutation (M1-M3) shows the defect its case looks for.
+  mutations(ok) {
+    const GEN = "scripts/feature-map.ts";
+    const MUTATIONS = [
+      ["M1 drop first route", "const { routes, trailingSlash } = extractRoutes();", "const { routes: all, trailingSlash } = extractRoutes();\nconst routes = all.slice(1);", (dir) => {
+        const r = generate(dir);
+        const rows = parseDoc(read(dir, DOC)).rows.length;
+        return [r.code === 0 && rows === 13, `exit=${r.code}, ${rows} rows (routes wants 14)`];
+      }],
+      ["M2 timestamp", 'writeFileSync(OUT_FILE, output, "utf8");', 'writeFileSync(OUT_FILE, output + process.hrtime.bigint(), "utf8");', (dir) => {
+        generate(dir);
+        const one = sha(readFileSync(join(dir, DOC)));
+        generate(dir);
+        const two = sha(readFileSync(join(dir, DOC)));
+        return [one !== two, `run1 ${one.slice(0, 12)} vs run2 ${two.slice(0, 12)} (twice wants equal)`];
+      }],
+      ["M3 no off switch", 'if (process.env.FEATURE_MAP === "0") process.exit(0);', "", (dir) => {
+        const doc = join(dir, DOC);
+        mkdirSync(dirname(doc), { recursive: true });
+        writeFileSync(doc, "sentinel\n");
+        generate(dir, { FEATURE_MAP: "0" });
+        const kept = readFileSync(doc, "utf8") === "sentinel\n";
+        return [!kept, `sentinel overwritten: ${!kept} (off wants it kept)`];
+      }],
+    ];
+    for (const [label, from, to, observe] of MUTATIONS) {
+      let found = false;
+      const s = scratch(ROOT, (dir) => {
+        const f = join(dir, GEN);
+        const text = readFileSync(f, "utf8");
+        found = text.includes(from);
+        writeFileSync(f, text.replace(from, to));
+      });
+      try {
+        const [caught, detail] = observe(s.dir);
+        ok(found && caught, `${label}: mutation applied=${found}, caught: ${detail}`);
+      } finally {
+        s.done();
+      }
     }
   },
   // P2: every control count REPORT.md gives is the doc's own count (table rows plus the global banner).

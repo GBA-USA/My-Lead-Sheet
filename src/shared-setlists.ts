@@ -18,10 +18,9 @@ import {
 } from "./phone-db";
 import type { SetlistMark } from "./route";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
-import { api } from "./sign-in-methods";
 import { isSavedLink, songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
-import { READ_TIMEOUT_MS, within } from "./within";
+import { read } from "./within";
 
 /*
  * Shared with me as the player sees it: the section of rows and the two read-only views. This module loads after the
@@ -218,14 +217,17 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
 
   /** The band's setlists as the server has them now, onto the phone, so this view and its row show the latest. */
   const latest = () =>
-    api<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => holdSharedSetlists(userId, row.bandId, row.bandName, library.setlists));
+    read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => holdSharedSetlists(userId, row.bandId, row.bandName, library.setlists));
 
-  /** Saves against the rev this view shows. No answer keeps the edits for Try again; a refusal shows why and the latest. */
+  /**
+   * Saves against the rev this view shows. `read()` gives up at READ_TIMEOUT_MS with no answer (src/within.ts), which keeps
+   * the edits for Try again; a refusal shows why and the latest. A save that landed unseen comes back `changed`, not twice.
+   */
   const save = (fields: SetlistFields) => {
     setBusy(true);
     setError("");
     setSaved("");
-    within(api<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: row.setlist.setlistId, base: row.setlist.rev, ...fields }), READ_TIMEOUT_MS)
+    read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: row.setlist.setlistId, base: row.setlist.rev, ...fields })
       .then(
         () => {
           setUnsent(null);

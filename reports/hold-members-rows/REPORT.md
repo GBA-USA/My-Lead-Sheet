@@ -20,8 +20,11 @@ Commits:
   (L/…-hold-members-red.log, `q: [hold-members-red] exit=1`).
 - `7838f3d` the feature: src/band-page.tsx, worker/room-members.ts, worker/room.ts.
 - this report.
+- Self-check fix pass 1: `1244a4b` three new two-player cases (red), `89ef609` the fix (src/band-page.tsx), then
+  this report, FIX-PROOF.txt and EDGE-CASES-row.md. See "Fix pass 1" below.
 
 `L` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_hold-members-rows_20261212-153804/tool-logs`.
+`L2` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-self-fix1_20261212-162205/tool-logs`.
 
 ## What changed
 
@@ -89,8 +92,41 @@ tap on one of the row's links only closes it. Your own row gets no menu.
   formatted with prettier and re-run green (L/…-hold-members-fmt.log, exit=0). I did not rewrite old effects to silence
   rules they already broke, because that would change behaviour outside this brief.
 
+## Fix pass 1
+
+**P2 stale-ui (band-page.tsx:646), fixed.** A demoted admin's open page kept `isAdmin`, "Admin" on their row, Invite
+admin links, Make admin, Remove, Band settings and the admin menu choices until they left Members. Every tap got
+"Only a band admin can do that." and nothing re-read the band. Root cause: the page only learns its role from
+/api/bands/open on open, and no refusal path read it again. Fix, in one place: `failed` re-reads /api/bands/open when
+the refusal is in `OUT_OF_DATE` (`not-admin`, `last-admin`, `not-found`), the three answers that mean the page's band
+is out of date. The re-read swallows its own failure, so it cannot loop. `MemberMenu.send` sends those refusals to the
+page and closes the menu, because Try again cannot fix a refusal. Try again stays for offline and no answer.
+The row links (Make admin, Remove) already went through `failed`, so they catch up the same way.
+
+**P3 timed-out Remove that landed, fixed by the same change.** Try again (or a second Remove) gets 404 `not-found`; the
+menu closes, the page says "That isn't in the band any more." and the re-read drops the row.
+
+Red at `1244a4b` (code unchanged): all three new cases fail by name, `q: [hold-members-stale-red2] exit=1`
+(L2/20261212-162644-13533-hold-members-stale-red2.log). The page showed the words but kept "Sam RiveraAdmin", and the
+menu stayed open. The first red try (`[hold-members-stale-red] exit=1`) failed on a hard-coded row count under
+`HOLD_ONLY`; the cases now read the count from the server, so they also run alone.
+
+Nits:
+- RUN-LOCAL check:band-library and check:chat: run at the fix head and added to the evidence table.
+- `.hold-menu-row` `user-select: none`: not changed. On a phone, selecting text is a long press, the same gesture
+  that opens the menu; letting both run would put the system selection bar over the menu (inferred, not run). Left
+  for the owner if copying names matters more.
+- check-sql-audit.ts admin-only list: not changed. It is an existing check outside this brief's files, and the
+  route is covered by check:hold-members (403, 400, quoted ids) with one bound `?`. CoS can add the line.
+- make-admin pushes nothing (pre-existing): not fixed. A promotion produces no refusal, so this fix does not reach it;
+  the promoted player sees admin links on their next open of the page. It needs a push or a poll, which is a
+  separate change.
+
 ## QUESTIONS
-None. No existing check went red, so there is no REPIN-NEEDED.
+None. One change to this branch's own new check, made on purpose: "refused Remove admin: plain words, role stays"
+used to assert the question stays up with the words in the menu. A `not-admin` refusal now closes the menu, so the
+case asserts the menu closes, the page shows the same words, and the band is read again (a stronger assert), and keeps
+its role and list asserts. No other check changed.
 
 ## Evidence
 
@@ -102,4 +138,7 @@ None. No existing check went red, so there is no REPIN-NEEDED.
 | server decides | check:hold-members "member request gets 403" | ok in 3 runs (`exit=0` each); red at dcf4646; red without `asAdmin` (L/…-mut-asadmin.log, `exit=1`) |
 | failure cases | check:hold-members "a member sees Message only", "Cancel changes nothing", "a 20 px drag opens nothing", "lifting after a hold does not fire Message (EC-50)", "offline Remove admin…", "Remove admin with no answer…", "refused Remove admin…" | ok in 3 runs (`exit=0` each); each red at dcf4646 |
 | screens | check:hold-members "screens: 360-1280 px, light and dark, touch and mouse: 44 px rows and links, 48 px choices, menu on screen" | ok in 3 runs (`exit=0` each) |
+| stale page after demotion (fix 1, P2) | check:hold-members "demoted on another phone: a refused Make admin link brings the page up to date", "demoted on another phone: a refused hold-menu choice closes the menu and brings the page up to date" | red at 1244a4b (L2/…-hold-members-stale-red2.log, `exit=1`); ok at 89ef609, whole check (L2/…-hold-members-green-1.log, `exit=0`); runs 2-3 and the mutant: PENDING |
+| removed member, Remove again (fix 1, P3) | check:hold-members "a member who already left: Remove from band says so and the row goes" | red at 1244a4b (same log, `exit=1`); ok at 89ef609 (same green log, `exit=0`) |
+| neighbours (fix 1) | check:band-library, check:chat, check:ux-band-page, check:bands, one at a time | PENDING |
 | no regressions | check:bands, check:sql-audit, check:ux-band-page, check:e2e-walks, one at a time | `exit=0` each at the 7838f3d tree (L/…-bands, -sql-audit, -ux-band-page, -e2e-walks .log); build `exit=0` (L/…-build.log) |

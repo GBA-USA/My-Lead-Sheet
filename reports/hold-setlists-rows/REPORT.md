@@ -28,8 +28,14 @@ The runner's salvage verify at cab19ae failed `check:hold-setlists` exactly once
 
 The press point was off screen: y 1244.5 on an 844 px screen. cab19ae's `at()` scrolled the row into view and then
 waited until the row held still. If #sheet-scroll went back to the top in between, it accepted the row wherever it
-stopped, off screen included. src/App.tsx:224 resets #sheet-scroll on a page change, and a re-render can reset it too;
-both predate this branch.
+stopped, off screen included. **What reset #sheet-scroll in the runner was not found.** A probe (a scratch copy of
+the check that logs every `scrollTo`, `scrollTop=`, `scrollIntoView`, `focus` and big scroll event on #sheet-scroll, with
+stacks) ran twice on the laptop: `q: [probe-2] exit=0` (L3/20261212-100850-157829-probe-2.log) and `q: [probe-3] exit=0`
+(L3/20261212-101121-157868-probe-3.log, with a dump on every rescroll: none). No reset happened. The only writers it saw
+are base code that this branch does not touch: `scrollTo(0, 0)` on mount (src/App.tsx:224), and the chrome fold's
+`keepTop` restore (src/song-chrome.tsx:42-49). That restore writes back a scrollTop read at render when the chrome folds or
+unfolds; here it wrote back the live value, 766. Either one could reset the list in the runner's timing, but neither is
+proven to. src/hooks.ts:36 also calls `scrollTo(0, 0)`, only when the open song changes. The scratch file was deleted.
 
 - **Red on purpose (session 3).** A scratch copy of the check ran `#sheet-scroll.scrollTo(0, 0)` 60 ms after `at()`
   scrolled. It gave the runner's box byte for byte, plus scrollTop 0, `innerHeight` 844 and scrollHeight 2384:
@@ -92,6 +98,8 @@ Session 3 runs are on head src 19bb4b1 (unchanged) with the check at 0b1791e.
 | Red at commit 1 d267e41 (session 2, scratch worktree under %TEMP%) | exit=1, "check:hold-setlists: 19 failed" | L2/20261212-091226-156153-red-commit1.log |
 | Forced #sheet-scroll reset, old `at()` (session 3) | exit=1, the runner's FAIL byte for byte | L3/20261212-094644-157232-red-jump-scrolltop.log |
 | Forced #sheet-scroll reset, new `at()` (session 3) | exit=0, "all passed" | L3/20261212-094910-157262-green-jump-new-at.log |
+| Scroll-writer probe, run 1 (session 4, scratch copy) | `q: [probe-2] exit=0`, no reset logged | L3/20261212-100850-157829-probe-2.log |
+| Scroll-writer probe, run 2 (session 4, dumps on every rescroll) | `q: [probe-3] exit=0`, 0 rescrolls | L3/20261212-101121-157868-probe-3.log |
 | build (session 3, head) | `q: [build] exit=0`, main script 250.74 KB gz | L3/20261212-095343-157466-build.log |
 | **check:hold-setlists at head, run 1** | `q: [hold-head-1] exit=0` "check:hold-setlists: all passed" (20 ok) | L3/20261212-095355-157496-hold-head-1.log |
 | **check:hold-setlists at head, run 2** | `q: [hold-head-2] exit=0` "all passed" | L3/20261212-095556-157526-hold-head-2.log |

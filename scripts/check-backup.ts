@@ -478,20 +478,40 @@ sheetBase = sheetApi.base;
 try {
   const SONG_ONE = `${app.SCROLL_VERSIONS_KEY}.1`;
   const settle = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  /** Polls until `expression` holds; a wait that runs out throws with the expression, so it never passes silently. */
   const until = async (expression: string, ms = 15000) => {
     for (const end = Date.now() + ms; Date.now() < end; await settle(100)) if (await site.evaluate<boolean>(expression)) return true;
-    return false;
+    throw new Error(`waited ${ms} ms and this never held: ${expression}`);
   };
+  /** A wait whose answer a check reads: running out is a FAIL naming the expression, and the check after it still prints its own message. */
+  const seen = (expression: string, ms?: number) =>
+    until(expression, ms).then(
+      () => true,
+      (error: Error) => {
+        check(false, error.message);
+        return false;
+      },
+    );
   const PILL = `document.querySelector(".shell-header .version-pill")`;
   const MORE = `document.querySelector(".shell-header .song-line .version-more")`;
   const timingMenu = async () => {
-    await until(`!!${MORE}`);
+    // One version shows no More button; answer an empty list so the check reading it prints its own message.
+    if (!(await seen(`!!${MORE}`))) return [];
     await site.evaluate(`${MORE}.click()`);
     await until(`!!document.querySelector("[role=menuitemradio]")`);
     return site.evaluate<string[]>(`[...document.querySelectorAll("[role=menuitemradio]")].map((b) => b.textContent.replace("✓", "").trim())`);
   };
-  const backedUpOnB = () => until(`(() => { const state = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "{}"); return state.at != null && !Object.values(state.synced).some(([, print]) => print === "?"); })()`);
+  /** Phone B's last "Backed up" time, read before a sync starts so the wait below knows that sync has ended. */
+  const atOnB = () => site.evaluate<number | null>(`JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "{}").at ?? null`);
+  /** `at` moves only when a sync ends with nothing left to send, so a new `at` means the sync after `since` has landed. */
+  const backedUpOnB = (since: number | null) =>
+    seen(
+      `(() => { const state = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "{}"); return state.at != null && state.at !== ${JSON.stringify(since)} && !Object.values(state.synced).some(([, print]) => print === "?"); })()`,
+    );
   const versionsOnB = async () => (JSON.parse((await site.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SONG_ONE)})`)) ?? "{}").versions ?? []).map((item: ScrollVersion) => item.name);
+  /** True once phone B's stored timing for song 1 has `name` selected (null for Original); a tap on a version writes this before it redraws. */
+  const selectedOnB = (name: string | null) =>
+    `(() => { const stored = JSON.parse(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "{}"); return (stored.selected == null ? null : (stored.versions?.[stored.selected]?.name ?? "?")) === ${JSON.stringify(name)}; })()`;
 
   const phoneA = new Device(new Phone(sheetBase), iphone, sheetOrigin);
   phoneA.boot();
@@ -509,9 +529,9 @@ try {
   })()`);
   await site.send("Page.reload");
   await until(`!!document.querySelector(".shell-header")`);
-  await backedUpOnB();
+  await backedUpOnB(null);
   await site.evaluate(`location.hash = "#/song/1"`);
-  const hasPillBefore = await until(`!!${PILL}`);
+  const hasPillBefore = await seen(`!!${PILL}`);
   const before = await versionsOnB();
 
   phoneA.use();
@@ -522,9 +542,10 @@ try {
   app.saveScrollVersions(app.localRef(1), { versions: [...onlyA, version("Learned on iPad", 210)], selected: onlyA.length });
   await phoneA.sync();
 
+  const atBeforePull = await atOnB();
   await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-  const pulled = await until(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes("Learned on iPad")`);
-  await settle(300);
+  const pulled = await seen(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes("Learned on iPad")`);
+  await backedUpOnB(atBeforePull);
   const shown = await timingMenu();
   check(hasPillBefore && pulled && before.includes("Mine") && shown.includes("Learned on iPad"), `an open sheet's version list shows a version pulled from the other phone (${JSON.stringify(before)} then ${JSON.stringify(shown)})`);
   const tapped = await site.evaluate<boolean>(`(() => {
@@ -532,10 +553,10 @@ try {
     mine?.click();
     return !!mine;
   })()`);
-  await settle(300);
+  await seen(selectedOnB("Mine"));
+  const atBeforeTap = await atOnB();
   await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-  await settle(500);
-  await backedUpOnB();
+  await backedUpOnB(atBeforeTap);
   await phoneA.sync();
   phoneA.use();
   const onA = app.loadScrollVersions(app.localRef(1)).versions.map((item) => item.name);
@@ -565,13 +586,15 @@ try {
     await site.evaluate(`${pillPart("Original")}?.click()`);
     await until(`${pillPart("Original")}?.getAttribute("aria-checked") === "true"`);
     await site.send("Network.setBlockedURLs", { urls: [] });
+    const atBeforeSync = await atOnB();
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    const pulled = await until(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes(${JSON.stringify(fromA.name)})`);
-    await settle(300);
+    // When phone B's own offline version carries fromA's name, this holds before any pull, so the wait on `at` below is what waits for the merge.
+    const pulled = await seen(`(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "").includes(${JSON.stringify(fromA.name)})`);
+    await backedUpOnB(atBeforeSync);
     const merged = await inUseOnB();
     await site.evaluate(`${pillPart("My version")}?.click()`);
-    await until(`${pillPart("My version")}?.getAttribute("aria-checked") === "true"`, 3000);
-    await settle(200);
+    await seen(`${pillPart("My version")}?.getAttribute("aria-checked") === "true"`, 3000);
+    await seen(`JSON.parse(localStorage.getItem(${JSON.stringify(SONG_ONE)}) ?? "{}").selected != null`);
     return { before, pulled, merged, after: await inUseOnB() };
   };
 

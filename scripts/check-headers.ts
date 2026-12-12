@@ -145,8 +145,9 @@ try {
   chrome.kill();
   server.close();
   await new Promise((resolve) => (chrome.exitCode === null ? chrome.once("exit", resolve) : resolve(null)));
-  rmSync(profile, { recursive: true, force: true });
-  rmSync(out, { recursive: true, force: true });
+  // Chrome's helper processes can still be writing into the profile just after the main process exits (ENOTEMPTY), so retry the delete.
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(out, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 if (failures) {

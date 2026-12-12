@@ -95,6 +95,47 @@ Fix-pass runs (Edge on Windows, `CHROME` = msedge.exe; the box verify uses Chrom
 No src file changed in this pass (`git diff 444f0cb HEAD -- src worker package.json` is empty), so the regression
 checks from session 4 still stand.
 
+## Fix pass 2: Deep verify at 0728408 (Dec 12, session 6, corrective retry 2 of 2)
+
+GitHub Actions Deep verify run 48993821796 at 0728408 failed two checks. Fix-pass-2 logs: `L6/` =
+`C:\Users\order\cooks\runs\My-Lead-Sheet_hold-setlists-rows-s2_20261212-111122\tool-logs`.
+
+**check:import-setlist (shard 7): real, caused by this branch, fixed.** CI's FAIL line:
+`no screen puts READ_TIMEOUT_MS on a whole api() call, body included: reads go through read() in src/within.ts`,
+naming `src/library-lists.tsx: within(api("/api/bands/library/unshare-setlist", { bandId: i`. The Mine menu's Stop
+sharing wrapped a bare `api()` in `within(…, READ_TIMEOUT_MS)`. That rule came in with 26cd1d2 ("import-setlist fix
+round 4: a read's 15 s limit counts silence, not the download"). It also left the stalled request open after the
+menu said "Couldn't stop sharing", so a stop the player was told had failed could still land later.
+
+- Red first: d48be85 adds the case "Stop sharing that gets no answer lets go of its request when it gives up". It
+  wraps `fetch` at run time, never answers the unshare, and records whether the request's `signal` aborts. Existing
+  cases are unchanged. At 0728408's src it fails on "the stalled request is let go when the menu gives up". The
+  menu's words and the 15 s wait already pass there; only the abort is missing (`q: [red-letgo-0728408-b] exit=1`).
+  `check:import-setlist` at 0728408 fails with CI's line (`q: [red-import-setlist-0728408] exit=1`).
+- Fix: d15542c. Stop sharing calls `read("/api/bands/library/unshare-setlist", …)` from src/within.ts. `read()`
+  gives a `timed-out` ApiError (status 0, so the same "Couldn't stop sharing right now. Check your connection…"
+  words) after READ_TIMEOUT_MS of silence, and aborts the request. The import of `within`/`READ_TIMEOUT_MS` is gone.
+  This is the only src line that changed.
+
+**check:sync-rating (shard 2): not caused by this branch, not fixed here: REPIN-NEEDED (see QUESTIONS).** CI's
+FAIL line is case 4a, `B: Over the internet is rated (Not tried yet)` at scripts/check-sync-rating.ts:818. That is
+the open flake from PR #220 (`cook/flaky-sync-rating`, merged into mls-int-20261113 as b187311 with the script
+unchanged, "STOPPED after the baseline … REPIN-NEEDED"). Its HANDOFF lists red-then-green runs at 63df1b4, 5e142f3,
+d16f0b3, 26cd1d2, ad21dc4 and 79d6ffa. Deep verify run 48969984908 at cook/band-setlists-tab-retire dfca462, a branch
+without this work, failed check:sync-rating the same way. This branch changes no file on the Settings › Connection
+path (`git diff 56e0800 HEAD --stat -- src` lists only hold-menu.css, hold-menu.tsx, library-lists.tsx and
+shared-setlists.ts). scripts/check-sync-rating.ts and src/connection-setting.tsx are not owned files. PR #220 saw
+4a red 0 of 17 times on this laptop, so I could not write a case here that reproduces it. The rerun at this head is
+in the runs table below.
+
+Fix-pass-2 runs:
+
+| Run | `q` exit line | Result | Log |
+|---|---|---|---|
+| New case alone at 0728408 src (`HOLD_ONLY`) | `q: [red-letgo-0728408-b] exit=1` | FAIL "…: the stalled request is let go when the menu gives up" | L6/20261212-111459-163393-red-letgo-0728408-b.log |
+| check:import-setlist at 0728408 | `q: [red-import-setlist-0728408] exit=1` | FAIL "no screen puts READ_TIMEOUT_MS on a whole api() call…", the CI line; every other case ok | L6/20261212-111540-163425-red-import-setlist-0728408.log |
+| proof runs at the fix head | pending | filled in by the next commit | |
+
 EDGE-CASES: EC-147 (a friend's saved-link row under Shared with me: Live opens `#/live/<id>/0`, and Live is off at 0
 songs) is in EDGE-CASES-row.md, ready to paste.
 
@@ -113,7 +154,10 @@ songs) is in EDGE-CASES-row.md, ready to paste.
 | 7ae9522 | Fix-pass proof runs recorded in this REPORT and FIX-PROOF.txt. |
 | e8fa02e, 239f898 | EC-147 named here, deviations 9 and 10, this table. |
 | 021b6d4 | Prettier on the check and mutate.mjs (three long lines rewrapped), `ok {2}` for no-regex-spaces, deviation 11. |
-| next | The 021b6d4 reruns recorded in the fix-pass runs table. |
+| 0728408 | The 021b6d4 reruns recorded in the fix-pass runs table. |
+| d48be85 | Fix pass 2, check only: "Stop sharing that gets no answer lets go of its request when it gives up" (red at 0728408). |
+| d15542c | Fix pass 2: Stop sharing goes through `read()` from src/within.ts (check:import-setlist). |
+| next | Fix pass 2 paperwork (this REPORT, FIX-PROOF.txt, EC-148), then the proof-run results. |
 
 ## What was built
 
@@ -206,6 +250,7 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 | (extra) Stop sharing success | "Stop sharing lands: the band loses it, the menu closes, Mine keeps it" |
 | (fix pass 1) Show code from the menu, signed in | "signed in, Show code in the menu opens the setlist's code sheet" |
 | (fix pass 1) A friend's row under Shared with me: Live, and Live off at 0 songs | "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" |
+| (fix pass 2) Stop sharing with no answer lets go of its request (read() in src/within.ts) | "Stop sharing that gets no answer lets go of its request when it gives up" |
 
 ## DEVIATIONS
 
@@ -239,10 +284,25 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
     The new error was `no-regex-spaces` in mutate.mjs, and prettier flagged mutate.mjs and check-hold-setlists.ts.
     The next commit writes prettier to both, which only rewraps three long lines, and spells the regex `ok {2}`. The
     reruns after that commit are in the fix-pass runs table.
+12. **Fix pass 2: the brief's "within() at READ_TIMEOUT_MS" is now `read()`.** The brief names the no-answer limit
+    as `within()` at READ_TIMEOUT_MS. The base's check:import-setlist (26cd1d2) forbids exactly that call shape on a
+    whole `api()` call. `read()` still times out through `within()` at READ_TIMEOUT_MS (src/within.ts `quietFetch`),
+    and it also aborts the request. check:import-setlist was not one of this brief's named checks; CI Deep verify
+    caught it.
+13. **Fix pass 2: VERIFY.md.** The worktree started this session with an uncommitted VERIFY.md (a verifier's
+    "VERDICT: PASS" over the old FAIL text). It is not an owned file and not part of this branch's diff, so it was
+    copied to `%TEMP%\hsr-VERIFY.md.uncommitted` and restored with `git restore VERIFY.md` to leave a clean tree.
+14. **Fix pass 2: poteto-mode** was refused again by the Skill tool (`disable-model-invocation`); the brief was
+    worked directly.
 
 ## QUESTIONS
 
-None. No REPIN-NEEDED.
+- `REPIN-NEEDED check:sync-rating:818` Case 4a "B: Over the internet is rated (Not tried yet)" failed in Deep verify
+  run 48993821796 at 0728408 (shard 2). This is the open flake from PR #220, which stopped REPIN-NEEDED with the
+  script unchanged. The same check failed in run 48969984908 at dfca462, a branch without this work, and PR #220's
+  HANDOFF lists six more red commits. This branch changes nothing on the Settings › Connection path, and the script
+  and src/connection-setting.tsx are not owned here. Proposed owner: a flaky-sync-rating round 3 with PR #220's
+  repin ("poll the rows until rated, then the unchanged asserts" at 4a :815-:818 and 3c :650-:654).
 
 ## Evidence
 
@@ -254,4 +314,6 @@ None. No REPIN-NEEDED.
 | scroll safe | check:hold-setlists "swipe opens nothing" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 ("the drag did not open the builder") |
 | fix 1: Show code | check:hold-setlists "signed in, Show code in the menu opens the setlist's code sheet" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M1 and M2 (L5/…mutate-m1-m4.log, `exit=1` each) |
 | fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M3 and M4 (L5/…mutate-m1-m4.log, `exit=1` each) |
-| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at head (L3/…reg-setlist-builder, reg-list-rows, reg-shared-setlists, reg-shared-by-me .log) |
+| fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); fix-head runs pending |
+| fix 2: import-setlist rule | check:import-setlist "no screen puts READ_TIMEOUT_MS on a whole api() call, body included" | red at 0728408 (L6/…red-import-setlist-0728408.log, `exit=1`, CI's line); fix-head run pending |
+| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at head (L3/…reg-setlist-builder, reg-list-rows, reg-shared-setlists, reg-shared-by-me .log); fix-head runs pending |

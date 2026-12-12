@@ -1,0 +1,41 @@
+ok   G1 chords in place
+ok   G3 App.tsx
+ok   L9 property loop
+ok   G2 no stray change
+PROBE L1 scrollTop 0 -> 33 after 4ms
+ok   L1 opens where tapped
+ok   L22 a swipe survives a driver stall
+ok   L23 a slow stalled swipe lifts no chord
+ok   L24 a swipe scrolls with the finger
+ok   L2 typing moves chords with words
+ok   L3 deleting
+ok   L4 every way to end
+ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
+ok   L21 learned version with Heard bar row
+ok   L6 the pill switches words
+ok   L8 odd text
+ok   L10 a wrapped row
+ok   L11 transposed view
+ok   L15 keyboard room
+ok   L19 layout widths (360, 390, 768, 1024, 1280, 1440)
+ok   L16 privacy list
+ok   L17 the full editor says so
+ok   L18 a bad stored chart
+ok   L7 where it is off
+PROBE triggerSync t0=48713 before=1797099048103 after=1797099048807 waited=152ms oldExitAt=1ms polls=2
+PROBE triggerSync t0=50308 before=1797099048887 after=1797099050364 waited=159ms oldExitAt=1ms polls=2
+PROBE triggerSync t0=52447 before=1797099051848 after=1797099052476 waited=158ms oldExitAt=0ms polls=2
+PROBE triggerSync t0=54528 before=1797099054520 after=1797099054545 waited=159ms oldExitAt=0ms polls=2
+PROBE triggerSync t0=55104 before=1797099050364 after=1797099055127 waited=154ms oldExitAt=1ms polls=2
+ok   L12 two phones, real Worker
+PROBE triggerSync t0=58925 before=1797099058709 after=1797099059339 waited=473ms oldExitAt=1ms polls=4
+PROBE triggerSync t0=62376 before=1797099062180 after=1797099062791 waited=475ms oldExitAt=1ms polls=4
+PROBE triggerSync t0=63273 before=1797099059339 after=1797099063684 waited=469ms oldExitAt=2ms polls=4
+PROBE triggerSync t0=64155 before=1797099063412 after=1797099064995 waited=949ms oldExitAt=1ms polls=7
+PROBE triggerSync t0=65525 before=1797099063684 after=1797099065934 waited=482ms oldExitAt=3ms polls=4
+PROBE fetchlog A: ["58288 200 418ms sent=4 [] rows=4 rev=4 vrows=","58923 200 412ms sent=0 [] rows=0 rev=4 vrows=","63268 200 413ms sent=1 [leadSheetsScrollVersions.901@0] rows=1 rev=5 vrows=leadSheetsScrollVersions.901@5","65520 200 411ms sent=0 [] rows=1 rev=6 vrows=leadSheetsScrollVersions.901@6"]
+PROBE fetchlog B: ["61753 200 420ms sent=0 [] rows=4 rev=4 vrows=","62374 200 415ms sent=0 [] rows=0 rev=4 vrows=","62992 200 417ms sent=0 [] rows=0 rev=4 vrows=","64151 200 416ms sent=1 [leadSheetsScrollVersions.901@0] rows=1 rev=5 vrows=leadSheetsScrollVersions.901@5","64571 200 422ms sent=1 [leadSheetsScrollVersions.901@5] rows=1 rev=6 vrows=leadSheetsScrollVersions.901@6"]
+ok   L13 an older build's write
+ok   L14 a send carries no chart
+check:lyric-edit passed: L1-L24 and G1-G3 ok (property loop seed=20261202, 500 runs)

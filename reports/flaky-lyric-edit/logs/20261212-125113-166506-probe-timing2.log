@@ -1,0 +1,39 @@
+ok   G1 chords in place
+ok   G3 App.tsx
+ok   L9 property loop
+ok   G2 no stray change
+PROBE L1 scrollTop 0 -> 36 after 2ms
+ok   L1 opens where tapped
+ok   L22 a swipe survives a driver stall
+ok   L23 a slow stalled swipe lifts no chord
+ok   L24 a swipe scrolls with the finger
+ok   L2 typing moves chords with words
+ok   L3 deleting
+ok   L4 every way to end
+ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
+ok   L21 learned version with Heard bar row
+ok   L6 the pill switches words
+ok   L8 odd text
+ok   L10 a wrapped row
+ok   L11 transposed view
+ok   L15 keyboard room
+ok   L19 layout widths (360, 390, 768, 1024, 1280, 1440)
+ok   L16 privacy list
+ok   L17 the full editor says so
+ok   L18 a bad stored chart
+ok   L7 where it is off
+PROBE triggerSync before=1797097986505 after=1797097987125 waited=155ms oldExitAt=4ms polls=2
+PROBE triggerSync before=1797097987370 after=1797097988777 waited=154ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797097990355 after=1797097990955 waited=163ms oldExitAt=2ms polls=2
+PROBE triggerSync before=1797097992969 after=1797097993015 waited=162ms oldExitAt=0ms polls=2
+PROBE triggerSync before=1797097988777 after=1797097993607 waited=166ms oldExitAt=1ms polls=2
+ok   L12 two phones, real Worker
+PROBE triggerSync before=1797097995716 after=1797097996348 waited=157ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797097997910 after=1797097998583 waited=159ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797097996507 after=1797097999156 waited=153ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797097998756 after=1797097999744 waited=164ms oldExitAt=0ms polls=2
+PROBE triggerSync before=1797097999156 after=1797098000305 waited=155ms oldExitAt=1ms polls=2
+ok   L13 an older build's write
+ok   L14 a send carries no chart
+check:lyric-edit passed: L1-L24 and G1-G3 ok (property loop seed=20261202, 500 runs)

@@ -3,6 +3,7 @@ import { plural, SetlistEditor, type SetlistFields } from "./band-library";
 import { songFromSent, type BandSetlist, type WireBandLibrary } from "./band-library-model";
 import { BandSetlistView, SetlistSongLine } from "./band-setlist-view";
 import { message, unreachable } from "./bands-sheet";
+import { HoldMenu, useHoldMenu } from "./hold-menu";
 import { useEscape } from "./hooks";
 import {
   allOnPhone,
@@ -17,7 +18,7 @@ import {
   type CachedBandSong,
   type SharedSetlist,
 } from "./phone-db";
-import type { SetlistMark } from "./route";
+import { bandLiveHref, type SetlistMark } from "./route";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { isSavedLink, songByRef } from "./storage";
 import type { Setlist, Song } from "./types";
@@ -106,13 +107,21 @@ function SharedSetlists({
   const shown = rows.filter((row) => matches([row.setlist.name, row.bandName, row.setlist.sharedByName], query));
   const friendsShown = friends.filter((setlist) => matches([setlist.name, fromName(setlist)], query));
   const items = [
-    ...shown.map((row) => ({ key: sharedKey(row), name: row.setlist.name, songs: row.setlist.songIds.length, by: sharedByLine(row, userId), marked: isMarked(row, mark) })),
+    ...shown.map((row) => ({
+      key: sharedKey(row),
+      name: row.setlist.name,
+      songs: row.setlist.songIds.length,
+      by: sharedByLine(row, userId),
+      marked: isMarked(row, mark),
+      live: bandLiveHref(row.bandId, row.setlist.setlistId, 0),
+    })),
     ...friendsShown.map((setlist) => ({
       key: friendKey(setlist),
       name: setlist.name,
       songs: setlist.songRefs.length,
       by: `From ${fromName(setlist)}`,
       marked: false,
+      live: `#/live/${setlist.id}/0`,
     })),
   ];
   return h(
@@ -130,30 +139,73 @@ function SharedSetlists({
           : h(
               "ul",
               { className: "song-list" },
-              items.map(({ key, name, songs, by, marked }, index) => {
-                const count = plural(songs, "song");
-                return h(
-                  "li",
-                  { key },
-                  h(
-                    "button",
-                    {
-                      type: "button",
-                      className: "song-row shared-setlist-row",
-                      "data-key": key,
-                      "data-name": name,
-                      "aria-label": `${name}, ${count}, ${by}`,
-                      "aria-current": marked ? "true" : undefined,
-                      ref: marked && !items.slice(0, index).some((item) => item.marked) ? toMarked : undefined,
-                      onClick: () => onOpen(key),
-                    },
-                    h("span", { className: "song-title" }, name),
-                    h("span", { className: "song-artist shared-setlist-count" }, count),
-                    h("span", { className: "song-meta shared-setlist-by" }, by),
-                  ),
-                );
-              }),
+              items.map((item, index) =>
+                h(SharedRow, { key: item.key, item, first: item.marked && !items.slice(0, index).some((other) => other.marked), toMarked, onOpen }),
+              ),
             ),
+  );
+}
+
+/** Goes to `hash`, from a menu choice. */
+const openHash = (hash: string) => {
+  window.location.hash = hash;
+};
+
+type SharedItem = { key: string; name: string; songs: number; by: string; marked: boolean; live: string };
+
+/**
+ * One Shared with me row: a tap opens it read-only, and a hold, the menu key or a right-click opens its menu. Shared
+ * with you is read-only, so the menu has Live only, as the opened view does.
+ */
+function SharedRow({ item, first, toMarked, onOpen }: { item: SharedItem; first: boolean; toMarked: (row: HTMLButtonElement | null) => void; onOpen: (key: string) => void }) {
+  const { key, name, songs, by, marked, live } = item;
+  const menu = useHoldMenu<HTMLButtonElement>();
+  const { setRow } = menu;
+  const ref = useCallback(
+    (row: HTMLButtonElement | null) => {
+      setRow(row);
+      if (first) toMarked(row);
+    },
+    [first, toMarked, setRow],
+  );
+  const count = plural(songs, "song");
+  return h(
+    "li",
+    { className: "hold-menu-anchor" },
+    h(
+      "button",
+      {
+        type: "button",
+        className: "song-row shared-setlist-row hold-menu-row",
+        "data-key": key,
+        "data-name": name,
+        "aria-label": `${name}, ${count}, ${by}`,
+        "aria-current": marked ? "true" : undefined,
+        ref,
+        ...menu.row,
+        onClick: menu.tap(() => onOpen(key)),
+      },
+      h("span", { className: "song-title" }, name),
+      h("span", { className: "song-artist shared-setlist-count" }, count),
+      h("span", { className: "song-meta shared-setlist-by" }, by),
+    ),
+    menu.open
+      ? h(HoldMenu, {
+          label: name,
+          row: menu.rowNode,
+          onClose: menu.close,
+          items: [
+            {
+              label: "Live",
+              disabled: songs === 0,
+              onPick: () => {
+                menu.dismiss();
+                openHash(live);
+              },
+            },
+          ],
+        })
+      : null,
   );
 }
 

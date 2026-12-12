@@ -5,6 +5,7 @@ import { unreachable } from "./bands-sheet";
 import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
+import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
@@ -16,18 +17,21 @@ import { setlistsHref, songHref, type SetlistMark, type TabName } from "./route"
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
+import { codeOffer } from "./setlist-code-model";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
+import { requestFollow, useShareView } from "./share-sync";
 import type { SharedByMeSheet as SharedByMe } from "./shared-by-me";
 import type { SharedSetlistsArea as Area } from "./shared-setlists";
-import { api } from "./sign-in-methods";
+import { ApiError, api } from "./sign-in-methods";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
 import { SongSearch } from "./song-search";
 import { SongStartPanel } from "./song-start";
 import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";
-import { songByRef } from "./storage";
+import { isBuiltInSetlist, isSavedLink, removeOwnSetlist, songByRef } from "./storage";
 import type { Library, Setlist, Song, SongRef } from "./types";
+import { read } from "./within";
 
 const TABS: [TabName, string][] = [
   ["songs", "My Songs"],
@@ -446,6 +450,181 @@ function SharedOpenNote({ open, onClose, failed }: AreaProps & { failed: boolean
   );
 }
 
+/** A band row this account's own setlist feeds, as this phone saved it: Stop sharing sends one unshare for it. */
+type Stop = { bandId: string; bandName: string; setlistId: string };
+
+const HOLD = {
+  edit: "Edit",
+  live: "Live",
+  showCode: "Show code",
+  stopSharing: "Stop sharing",
+  deleteSetlist: "Delete setlist",
+  // The builder's words (src/setlist-builder.tsx MESSAGES), copied, since it exports none.
+  deleteAsk: "Delete this setlist? Your songs stay in My Songs.",
+  deleteStops: (bands: string) => ` It also stops sharing with ${bands}.`,
+  deleteYes: "Yes, delete",
+  saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
+  // Shared by me's words (src/shared-by-me.tsx), copied, since it exports none.
+  stopAsk: (name: string, bands: string) => `Stop sharing ${name} with ${bands}?`,
+  stopYes: "Yes, stop",
+  stopping: "Stopping…",
+  tryAgain: "Try again",
+  stopSignedOut: "You're signed out. Sign in and try again.",
+  stopOffline: "Couldn't stop sharing right now. Check your connection and try again.",
+  stopNotYours: "Only the person who shared this can stop sharing it.",
+  stopOther: "Couldn't stop sharing right now. Try again.",
+};
+
+/**
+ * Why a Stop sharing did not land, in Shared by me's words. The stop goes through `read()` (src/within.ts): no answer
+ * within READ_TIMEOUT_MS lets go of the request and reads as no signal.
+ */
+function stopWords(caught: unknown) {
+  if (!(caught instanceof ApiError)) return HOLD.stopOther;
+  if (caught.status === 401) return HOLD.stopSignedOut;
+  if (caught.status === 0 || caught.status >= 500 || caught.reason === "offline") return HOLD.stopOffline;
+  return caught.reason === "not-yours" ? HOLD.stopNotYours : HOLD.stopOther;
+}
+
+type MineMenuProps = {
+  setlist: Setlist;
+  bands: string[];
+  stops: Stop[];
+  onEdit: (trigger: HTMLElement | null) => void;
+  onShowCode?: (setlist: Setlist) => void;
+  onStopped: () => void;
+  onDeleted: () => void;
+};
+
+/**
+ * A Mine row's head: its name (a tap edits) and Live, and the hold menu. The menu offers Edit, Live, Show code (signed
+ * in, with songs), Stop sharing (while a band holds it) and Delete setlist (not for a built-in one). A friend's saved
+ * link is read-only: Live only.
+ */
+function MineHead(props: MineMenuProps) {
+  const { setlist, onEdit } = props;
+  const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
+  return (
+    <div className="setlist-head hold-menu-anchor">
+      <h2>
+        <button ref={setRow} type="button" className="setlist-name-btn hold-menu-row" {...row} onClick={tap((event) => onEdit(event.currentTarget))}>
+          {setlist.name}
+        </button>
+      </h2>
+      <a className="live-launch" href={`#/live/${setlist.id}/0`}>
+        Live
+      </a>
+      {open ? <MineMenu {...props} row={rowNode} close={close} dismiss={dismiss} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The open menu of a Mine row; its steps start over each time it opens. Delete asks first, in the builder's words, and
+ * leaves the phone at once, offline too; the follow (src/share-sync.ts) then unshares it from each band. Stop sharing
+ * asks first and sends one unshare per band still holding it; with no signal, no answer or a refusal it says so, the
+ * setlist stays shared, and Try again sends again only what did not land.
+ */
+function MineMenu({
+  setlist,
+  bands,
+  stops,
+  onEdit,
+  onShowCode,
+  onStopped,
+  onDeleted,
+  row,
+  close,
+  dismiss,
+}: MineMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+  const [step, setStep] = useState<"items" | "delete" | "stop">("items");
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const stopping = useRef(false);
+  /** Bands whose unshare answered ok since this menu opened, so Try again never sends those twice. */
+  const ended = useRef(new Set<string>());
+
+  const live = () => {
+    dismiss();
+    window.location.hash = `#/live/${setlist.id}/0`;
+  };
+  const items: HoldItem[] = isSavedLink(setlist)
+    ? [{ label: HOLD.live, onPick: live }]
+    : [
+        {
+          label: HOLD.edit,
+          onPick: () => {
+            dismiss();
+            onEdit(row());
+          },
+        },
+        { label: HOLD.live, onPick: live },
+        ...(onShowCode && codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false) === "show"
+          ? [
+              {
+                label: HOLD.showCode,
+                onPick: () => {
+                  dismiss();
+                  onShowCode(setlist);
+                },
+              },
+            ]
+          : []),
+        ...(stops.length > 0 ? [{ label: HOLD.stopSharing, onPick: () => setStep("stop") }] : []),
+        ...(isBuiltInSetlist(setlist.id) ? [] : [{ label: HOLD.deleteSetlist, danger: true, onPick: () => setStep("delete") }]),
+      ];
+
+  const remove = () => {
+    if (!removeOwnSetlist(setlist.id)) return setProblem(HOLD.saveFailed);
+    dismiss();
+    onDeleted();
+  };
+
+  /** One run at a time: a second tap before `busy` paints sends nothing. */
+  const stop = async () => {
+    if (stopping.current) return;
+    stopping.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      for (const item of stops) {
+        if (ended.current.has(item.bandId)) continue;
+        await read("/api/bands/library/unshare-setlist", { bandId: item.bandId, setlistId: item.setlistId });
+        ended.current.add(item.bandId);
+      }
+      onStopped();
+      close();
+    } catch (caught) {
+      setProblem(stopWords(caught));
+    } finally {
+      stopping.current = false;
+      setBusy(false);
+    }
+  };
+
+  const panel =
+    step === "delete" ? (
+      <HoldConfirm
+        ask={HOLD.deleteAsk + (bands.length > 0 ? HOLD.deleteStops(bands.join(", ")) : "")}
+        yes={HOLD.deleteYes}
+        problem={problem}
+        onYes={remove}
+        onCancel={close}
+      />
+    ) : step === "stop" ? (
+      <HoldConfirm
+        ask={HOLD.stopAsk(setlist.name, stops.map((item) => item.bandName).join(", "))}
+        yes={busy ? HOLD.stopping : problem ? HOLD.tryAgain : HOLD.stopYes}
+        busy={busy}
+        problem={problem}
+        onYes={() => void stop()}
+        onCancel={close}
+      />
+    ) : undefined;
+
+  return <HoldMenu label={setlist.name} items={items} panel={panel} row={row} onClose={close} />;
+}
+
 /**
  * Mine: this phone's setlists, which the builder edits. Signed in (`userId`), Shared with me follows. `onShowCode` is
  * there only while signed in, since a code is made on the server. `mark` is the band setlist an old band link or a code
@@ -477,6 +656,7 @@ export function SetlistList({
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId, mark);
+  const shares = useShareView();
   // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
   useEffect(() => {
     setOpened(null);
@@ -487,6 +667,25 @@ export function SetlistList({
   const openRow = userId && opened ? shared.rows.find((row) => sharedKey(row) === opened) : undefined;
   const friends = userId ? friendSetlists(setlists) : [];
   const openFriend = opened ? friends.find((setlist) => friendKey(setlist) === opened) : undefined;
+  /** The band rows this account's own setlist `id` feeds, as this phone saved them: what Stop sharing ends. */
+  const stopsOf = (id: number): Stop[] =>
+    userId
+      ? shared.rows
+          .filter((row) => row.setlist.sharedBy === userId && row.setlist.localId === id)
+          .map((row) => ({ bandId: row.bandId, bandName: row.bandName, setlistId: row.setlist.setlistId }))
+      : [];
+  /** The bands that hold own setlist `id`: what the follow last saw, and the band rows this phone saved. */
+  const bandsOf = (id: number) => {
+    const names = new Map<string, string>();
+    for (const item of userId && shares.owner === userId ? (shares.shared[id] ?? []) : []) names.set(item.bandId, item.name);
+    for (const stop of stopsOf(id)) names.set(stop.bandId, stop.bandName);
+    return [...names.values()];
+  };
+  /** After Stop sharing, Shared with me and the follow's view read the bands again. */
+  const stopped = () => {
+    shared.refresh();
+    if (userId) void requestFollow(userId);
+  };
 
   const closeShared = () => {
     const key = opened;
@@ -557,20 +756,15 @@ export function SetlistList({
         <div className="setlists">
           {shown.map((setlist) => (
             <section key={setlist.id} className="setlist" aria-label={setlist.name}>
-              <div className="setlist-head">
-                <h2>
-                  <button
-                    type="button"
-                    className="setlist-name-btn"
-                    onClick={(event) => openBuilder({ kind: "edit", id: setlist.id }, event.currentTarget)}
-                  >
-                    {setlist.name}
-                  </button>
-                </h2>
-                <a className="live-launch" href={`#/live/${setlist.id}/0`}>
-                  Live
-                </a>
-              </div>
+              <MineHead
+                setlist={setlist}
+                bands={bandsOf(setlist.id)}
+                stops={stopsOf(setlist.id)}
+                onEdit={(trigger) => openBuilder({ kind: "edit", id: setlist.id }, trigger)}
+                onShowCode={onShowCode}
+                onStopped={stopped}
+                onDeleted={() => requestAnimationFrame(() => newBtnRef.current?.focus())}
+              />
               {setlist.copy?.from ? <p className="setlist-from">From {setlist.copy.from.name}</p> : null}
               <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
               {setlist.songRefs.length === 0 ? (

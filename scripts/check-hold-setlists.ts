@@ -18,7 +18,7 @@ import { openSite } from "./chrome.ts";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Loose = any;
 type Reply = { status: number; body: Record<string, Loose> };
-type Box = { x: number; y: number; w: number; h: number; top: number; bottom: number; left: number; right: number; name: string };
+type Box = { x: number; y: number; w: number; h: number; top: number; bottom: number; left: number; right: number; name: string; hit: boolean };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
@@ -102,10 +102,19 @@ try {
       if (!el) return null;
       ${scroll ? `el.scrollIntoView({ block: "center" });` : ""}
       const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right, name: (el.getAttribute("aria-label") || el.textContent || "").trim() };
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return { x, y, w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right, name: (el.getAttribute("aria-label") || el.textContent || "").trim(), hit: el.contains(document.elementFromPoint(x, y)) };
     })()`);
+  /** Where to press `find`: on screen and still in the same place 120 ms later (a list that is still laying out moves a row out from under the press). `hit` says whether it is the top element at its middle. */
   const at = async (find: string, what: string, scroll = true) => {
-    const found = await box(find, scroll);
+    let found = await box(find, scroll);
+    for (const end = Date.now() + 3000; Date.now() < end;) {
+      await settle(120);
+      const again = await box(find, false);
+      const steady = !!found && !!again && Math.abs(again.x - found.x) < 1 && Math.abs(again.y - found.y) < 1;
+      found = again;
+      if (steady) break;
+    }
     assert.ok(found, `${what} on screen`);
     return found;
   };
@@ -323,9 +332,12 @@ try {
     try {
       await openSetlists();
       const spot = await at(mineRow("Porch Set"), "Porch Set");
+      assert.ok(spot.hit, `Porch Set is the top element under the press (${js(spot)})`);
       await site.evaluate(`(() => {
         const t = (window.__hold = { down: null, up: null, menu: null, upBeforeMenu: null });
-        addEventListener("pointerdown", (e) => { t.down ??= e.timeStamp; t.type = e.pointerType; }, { capture: true, once: true });
+        addEventListener("pointerdown", (e) => { t.down ??= e.timeStamp; t.type = e.pointerType; t.target = (e.target.closest("button")?.textContent ?? e.target.nodeName).trim().slice(0, 40); }, { capture: true, once: true });
+        t.ends = [];
+        for (const type of ["pointercancel", "pointerleave", "pointerout", "lostpointercapture"]) addEventListener(type, (e) => { if (t.menu === null) t.ends.push(type + "@" + Math.round(e.timeStamp)); }, { capture: true });
         addEventListener("pointerup", (e) => { t.up ??= e.timeStamp; }, { capture: true, once: true });
         const seen = new MutationObserver(() => {
           if (!document.querySelector(".hold-menu")) return;

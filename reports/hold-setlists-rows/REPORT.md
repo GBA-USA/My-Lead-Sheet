@@ -108,6 +108,8 @@ Session 3 runs are on head src 19bb4b1 (unchanged) with the check at 0b1791e.
 | Forced #sheet-scroll reset, new `at()` (session 3) | exit=0, "all passed" | L3/20261212-094910-157262-green-jump-new-at.log |
 | Scroll-writer probe, run 1 (session 4, scratch copy) | `q: [probe-2] exit=0`, no reset logged | L3/20261212-100850-157829-probe-2.log |
 | Scroll-writer probe, run 2 (session 4, dumps on every rescroll) | `q: [probe-3] exit=0`, 0 rescrolls | L3/20261212-101121-157868-probe-3.log |
+| check:hold-setlists at 7b924e6 (session 4, paperwork-only head) | `q: [hold-head-s4] exit=0` "all passed" | L3/20261212-101558-157950-hold-head-s4.log |
+| check:setlist-builder, list-rows, shared-setlists, shared-by-me at 7b924e6 (session 4) | `exit=0` each | L3/…reg-s4-setlist-builder, reg-s4-list-rows, reg-s4-shared-setlists, reg-s4-shared-by-me .log |
 | build (session 3, head) | `q: [build] exit=0`, main script 250.74 KB gz | L3/20261212-095343-157466-build.log |
 | **check:hold-setlists at head, run 1** | `q: [hold-head-1] exit=0` "check:hold-setlists: all passed" (20 ok) | L3/20261212-095355-157496-hold-head-1.log |
 | **check:hold-setlists at head, run 2** | `q: [hold-head-2] exit=0` "all passed" | L3/20261212-095556-157526-hold-head-2.log |

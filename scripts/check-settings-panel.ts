@@ -934,6 +934,61 @@ try {
     }
   });
 
+  await check("P24 a stale 401 from the sheet's opening account call does not sign out a player who signed in on the same sheet", async () => {
+    try {
+      await fresh("#/songs");
+      await pageAs(ana);
+      await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
+      await openPanel("My Songs, Ana signed in");
+      await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
+      await evaluate(`(() => {
+        const real = window.fetch;
+        let unsent = [];
+        let unanswered = [];
+        window.__heldMe = 0;
+        window.__meStatus = [];
+        window.__sendMe = () => { const go = unsent; unsent = []; go.forEach((each) => each()); return go.length; };
+        window.__answerMe = () => { window.fetch = real; const go = unanswered; unanswered = []; go.forEach((each) => each()); return go.length; };
+        window.fetch = function (input, init) {
+          const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+          if (path !== "/api/me" || ((init && init.method) || "GET") !== "GET") return real.apply(this, arguments);
+          window.__heldMe += 1;
+          const self = this, args = arguments;
+          return new Promise((sent) => unsent.push(sent)).then(() => real.apply(self, args)).then((r) => {
+            window.__meStatus.push(r.status);
+            return new Promise((done) => unanswered.push(() => done(r)));
+          });
+        };
+      })()`);
+      await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
+      await until(`!!${SHEET} && window.__heldMe >= 1`, "the account sheet and its unsent GET /api/me");
+      await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out", 15000);
+      await until(`${SHEET}?.dataset.step === "start"`, "signed out", 8000);
+      assert.notEqual(await evaluate<number>(`window.__sendMe()`), 0, "the sheet's GET /api/me was held");
+      await until(`window.__meStatus.length >= 1`, "the server's answer to the held GET /api/me", 8000);
+      assert.equal(await evaluate<number>(`window.__meStatus[0]`), 401, "the held GET /api/me reached the server after Sign out");
+      await tap(`__p5.button(${SHEET}, "Sign in with a password")`, "Sign in with a password");
+      await until(`${SHEET}?.dataset.step === "password"`, "the password step", 5000);
+      await evaluate(`(() => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+        const fill = (input, value) => { set.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); };
+        fill(${SHEET}.querySelector("input[autocomplete=username]"), ${js(bo.handle)});
+        fill(${SHEET}.querySelector("input[type=password]"), ${js(PASSWORD)});
+      })()`);
+      await until(`(() => { const out = __p5.button(${SHEET}, "Sign in"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign in", 8000);
+      await until(`${SHEET}?.dataset.step === "account" && /Bo Hart/.test(${SHEET}?.textContent ?? "")`, "Bo on the sheet's account step", 30000);
+      assert.notEqual(await evaluate<number>(`window.__answerMe()`), 0, "the stale 401 was still unanswered");
+      await sleep(2500);
+      const state = await evaluate<string>(`"sheet step=" + (${SHEET}?.dataset.step ?? "(no sheet)") + ", sheet says Bo=" + /Bo Hart/.test(${SHEET}?.textContent ?? "") + ", mark=" + localStorage.getItem("leadSheetsSignedIn")`);
+      console.log("P24 info: " + state + ", bo=" + bo.userId);
+      assert.equal(await evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`), bo.userId, `the stale 401 signed Bo out on this phone (${state})`);
+      assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 200, "the server still has Bo signed in");
+    } finally {
+      await evaluate(`(window.__sendMe?.(), window.__answerMe?.())`).catch(() => {});
+      await closeAccountSheet();
+    }
+  });
+
   await check("P9 shared phone", async () => {
     let done = false;
     try {

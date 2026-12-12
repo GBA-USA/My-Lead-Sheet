@@ -1,0 +1,3 @@
+CHECK=none
+CLASS=flaky-under-load
+WHY=No fix applied. The brief's step 1 (timing lines, check:mirror 4 at once, twice) did not reproduce either CI signature: case 4's hello came 46-221 ms after the socket opened and the room closed 4404 every time; case 3's silence age at Terry's strip read was 5-79 ms (4fe1724 restarts heardAt on step-down). At 4 at once the untouched script failed 4 of 4 (clean-a) on case 1 :299/:295 (8 ms bound, which the brief rules out), 2 :372, 9 :309, 3 :328 (Sam out of sync, not Terry's strip), t739u :339 and case 10. Alone it passed (base-solo-1 exit=0, mirror-solo-clean exit=0). Stopped at REPIN-NEEDED (see REPORT.md QUESTIONS). scripts/check-mirror.ts is unchanged (ASSERT-DIFF.txt empty).

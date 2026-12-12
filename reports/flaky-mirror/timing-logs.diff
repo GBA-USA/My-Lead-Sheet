@@ -1,0 +1,61 @@
+diff --git a/scripts/check-mirror.ts b/.verify-logs/flaky/check-mirror.instrumented.ts
+index 09690d0..c771cf5 100644
+--- a/scripts/check-mirror.ts
++++ b/.verify-logs/flaky/check-mirror.instrumented.ts
+@@ -156,7 +156,7 @@ window.harness = {
+     return {
+       leading: v.leading, route: v.route, confidence: v.confidence, heard: v.heard, steppedDown: v.steppedDown, offLineup: v.offLineup, refused: v.refused, asks: v.asks,
+       state: v.state && { rev: v.state.rev, epoch: v.state.epoch, leader: v.state.leader, backup: v.state.backup, key: v.state.current[v.state.current.length - 1].value, status: v.state.status },
+-      strip: strip(), flips, strips, beats, backwards, frame, bandErr: t === null ? null : t - (localNow() + opts.offset),
++      strip: strip(), flips, strips, beats, backwards, frame, bandErr: t === null ? null : t - (localNow() + opts.offset), heardAt: v.heardAt, local: localNow(),
+     };
+   },
+   close() { live?.close(); room?.close(); live = room = null; if (raf) cancelAnimationFrame(raf); raf = 0; },
+@@ -192,6 +192,8 @@ type View = {
+   backwards: number;
+   frame: number;
+   bandErr: number | null;
++  heardAt: number | null;
++  local: number;
+ };
+ 
+ const view = (site: Site) => site.evaluate<View>("window.harness.view()");
+@@ -275,13 +277,22 @@ async function realTabs() {
+       const ws = new WebSocket(ben.socketUrl(bandId), { headers: { origin, cookie: ben.cookie } } as unknown as string[]);
+       sockets.push(ws);
+       const received: { kind: string }[] = [];
+-      ws.addEventListener("message", (event) => received.push(JSON.parse(String(event.data))));
+-      const closed = new Promise<number>((done) => ws.addEventListener("close", (event) => done(event.code)));
+-      await until("Ben's hello", async () => received.length, (n) => n > 0, 5000);
+-      ws.send(js({ kind: "gig-state", gigId }));
+-      for (const end = Date.now() + 5000; ws.readyState === WebSocket.OPEN && Date.now() < end; ) await sleep(50);
+-      ws.close();
+-      assert.equal(await closed, 4404, "the room closes Ben's socket with 4404");
++      const t0 = Date.now();
++      const timing: string[] = [];
++      ws.addEventListener("open", () => timing.push(`open +${Date.now() - t0}`));
++      ws.addEventListener("error", (event) => timing.push(`error +${Date.now() - t0} ${String((event as { message?: string }).message ?? "")}`));
++      ws.addEventListener("message", (event) => (timing.push(`msg ${String(event.data).slice(0, 20)} +${Date.now() - t0}`), received.push(JSON.parse(String(event.data)))));
++      const closed = new Promise<number>((done) => ws.addEventListener("close", (event) => (timing.push(`close ${event.code} +${Date.now() - t0}`), done(event.code))));
++      try {
++        await until("Ben's hello", async () => received.length, (n) => n > 0, 5000);
++        ws.send(js({ kind: "gig-state", gigId }));
++        timing.push(`sent +${Date.now() - t0}`);
++        for (const end = Date.now() + 5000; ws.readyState === WebSocket.OPEN && Date.now() < end; ) await sleep(50);
++        ws.close();
++        assert.equal(await closed, 4404, "the room closes Ben's socket with 4404");
++      } finally {
++        console.log(`     TIMING case 4: ${timing.join(", ")} (readyState ${ws.readyState} at +${Date.now() - t0})`);
++      }
+       assert.ok(!received.some((m) => m.kind === "gig-state"), "the room sent Ben no state");
+     });
+ 
+@@ -320,6 +331,8 @@ async function realTabs() {
+       const stale = await call<{ ok: boolean }>(terrySite, `tap(${js({ kind: "goTo", key: order[2] })})`);
+       assert.ok(stale.ok, "Terry's phone, cut off, still applies its own tap");
+       const terryNow = await until("Terry steps down", () => view(terrySite), (v) => v.steppedDown && v.state?.leader === mike.userId, 15_000);
++      const firstDown = terryNow.strips.find((s) => s.key === "stepped-down" || s.words.startsWith("Mike"));
++      console.log(`     TIMING case 3: silence age ${terryNow.heardAt === null ? "null" : (terryNow.local - terryNow.heardAt).toFixed(0)} ms at the strip read, strip ${js(terryNow.strip.words)}, route ${terryNow.route}, strips since take-over ${js(terryNow.strips.slice(-4).map((s) => [s.key, s.heardAt === null ? null : Math.round(s.local - s.heardAt)]))}, first down ${js(firstDown && firstDown.key)}`);
+       assert.equal(terryNow.refused, "stale-epoch", "the room refused Terry's op as stale-epoch");
+       assert.equal(terryNow.strip.words, "Mike is leading");
+       assert.ok(terryNow.strip.askToLead, "Terry's strip has Ask to lead");

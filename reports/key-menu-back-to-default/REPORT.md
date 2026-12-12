@@ -62,6 +62,22 @@ Red run (`ccc68c0`, no feature): `q: [red-original-key] exit=1`, "14 failed". Th
 
 None. No existing check went red, so there is no REPIN-NEEDED.
 
+## Fix round: PR #223 laptop check (2026-12-12)
+
+Goal: give the pitch-class (`% 12`) part of `offDefault` a case that fails without it. Detached at `0f618d8`. Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-key-menu-back-to-default-fix_20261212-112417\tool-logs\`.
+
+- [x] **P2-1 (CLASS=state-machine): the pitch-class (`% 12`) branches of `offDefault` have no test.** FIXED in `c8c6527`, proved by check:original-key-button.
+  - The new case is "an octave from the default is the default: 12 ups from it hide the item". It seeds default −2, taps Transpose up 12 times, checks the key reads Bb major again, holds, and expects only `[Return to original key]`. It is additions only (8 lines).
+  - Red: with the reviewer's mutant on App.tsx:299 (`personal.transpose !== 0 && personal.transpose !== draft.semitones`) the case fails by name, `q: [red-mutant-final-original-key] exit=1`, "1 failed". Every other case stays ok, which confirms the gap the reviewer found.
+  - Green: on the real App.tsx, `q: [green-original-key] exit=0`, "all ok". Build: `q: [build] exit=0`.
+  - No product code changed. App.tsx:299 was already correct, so the case passes at `0f618d8` too. The red proof runs against the mutant, the only way an untested-but-correct branch can show red.
+
+Disagreement with the finding: the optional second assert (a seeded default of 12 or −12) cannot be reached. `src/personal-settings-model.ts:16-23` clamps the stored default to ±11 (`TRANSPOSE_LIMIT = 11`), so a seeded 12 opens in B major. Measured: `q: [red-mutant2-original-key]`, "the default +12 opens in B major". For every default the app can hold, `personal.transpose % 12 !== 0` equals `personal.transpose !== 0`. The first `% 12` is harmless and has no observable effect, so no test can catch its removal. I left it alone because the brief says to touch nothing else. The `% 12` that matters is on the key shown (`draft.semitones` is not clamped), and the new case covers it.
+
+Make it impossible: level 4 (check). Level 1 (structure) already holds, because the rule is one expression in one place (App.tsx:299) fed by one owner per value. The bug class was the missing case, not a second copy of the rule. FIX-PROOF.txt has CHECK, CLASS and WHY.
+
+This round ran under `/pstack:poteto-mode` (user-invoked). Per the brief, only `npm run build` and check:original-key-button ran, not `npm run verify`.
+
 ## Evidence
 
 Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_key-menu-back-to-default_20261212-101108\tool-logs\`. The code under test is `1fd8df1`.
@@ -80,3 +96,6 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_key-menu-back-to-default_20
 | chords stay over their syllables (CLAUDE.md rule 1) | `q: [chords] exit=0` (…103119-6301), "15584 chords over their notated syllables" | pass |
 | check after the band case moved to its own page (additions only) | red without the feature (start-head src checked out for one run): `q: [red2-original-key] exit=1`, "14 failed" incl. the band case (…103840-6437); green: `q: [okb-r1] exit=0`, `[okb-r2] exit=0`, `[okb-r3] exit=0` (…103302-6345, …103449-6375, …103642-6405) | pass ×3 |
 | final pass on the final code | `q: [final-build] exit=0`, `[final-ux-shell-settings] exit=0`, `[final-p5-cleanup] exit=0`, `[final-metronome-start] exit=0`, `[final-chords] exit=0`, `[final-original-key-button] exit=0` (…104033-6472 to …104518-6612) | pass |
+| P2-1 red: octave case fails without `% 12` | reviewer's mutant on App.tsx:299: `q: [red-mutant-final-original-key] exit=1`, "1 failed", only the new case (fix-round logs, 20261212-113241-6912) | red as required |
+| P2-1 green: octave case passes at c8c6527 | `q: [green-original-key] exit=0`, "all ok" (20261212-112959-6851) | pass |
+| P2-1 build | `q: [build] exit=0` (20261212-113216-6880) | pass |

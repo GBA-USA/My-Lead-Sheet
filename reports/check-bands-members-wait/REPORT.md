@@ -54,6 +54,17 @@ ok   Remove and Make admin work from Members
 
 So a timeout dumps the Members texts. Then the unchanged `deepEqual` runs once with no retry; it passed here only because the real list was correct. On a real lack of Dana or Mike, that same assert fails the check, and that is the REAL-RACE signal.
 
+## Fix effect proof (forced stale Members list)
+
+The race never fired on its own, so I forced it without touching `src/`. Two throwaway copies got one probe line straight after the `view("band")` that follows Back. The line taps Members, takes the Dana and Mike `li` nodes out of `.bands-members`, and puts the same nodes back 2 s later. One copy came from `origin/mls-int-20261113` (old one-shot read), the other from the fixed file. Each ran once with node; both were deleted and never committed, and `git status --porcelain` was empty after.
+
+| Copy | Exit | Log (tool-logs/) | What happened |
+|---|---|---|---|
+| old (one-shot read) | 1 | 20261212-165356-14765-stale-probe-old.log | `AssertionError: Mike and Dana are on Sam's Members`, `actual: [ 'Sam RiveraAdmin' ]`: exactly the flake in the HANDOFF |
+| fixed (poll then assert) | 0 | 20261212-165443-14788-stale-probe-fixed.log | `PROBE: Dana and Mike rows held back 2 s`, then `ok   Remove and Make admin work from Members`, `check:bands passed` |
+
+So the new wait turns a stale first read into a pass, and the assert stays as strict as before.
+
 ## Brief pass conditions
 
 | Brief condition (quoted) | Holds? | Proof |
@@ -83,6 +94,6 @@ So a timeout dumps the Members texts. Then the unchanged `deepEqual` runs once w
 
 | Objective | One proof | Result |
 |---|---|---|
-| no one-shot read | npm run check:bands: 10 of 10 exit 0, one after another | PASS: fixed file 10/10 `exit=0`, 16:39 to 16:50 (FIXED-10-RUNS.txt). Unchanged file was also 10/10 `exit=0` (UNCHANGED-10-RUNS.txt) |
+| no one-shot read | npm run check:bands: 10 of 10 exit 0, one after another | PASS: fixed file 10/10 `exit=0`, 16:39 to 16:50 (FIXED-10-RUNS.txt). Unchanged file was also 10/10 `exit=0` (UNCHANGED-10-RUNS.txt). Forced stale list: old exit=1, fixed exit=0 (Fix effect proof) |
 | nothing weakened | diff vs origin/mls-int-20261113: no assert text, expected value, cap or timeout changed (reports/check-bands-members-wait/ASSERT-DIFF.txt) | PASS: 5 lines added, 0 removed, 0 assert lines touched, 15000 view wait unchanged |
 | build | npm run build exit 0 | PASS: `q: [build] exit=0` (tool-logs/20261212-163819-14214-build.log) |

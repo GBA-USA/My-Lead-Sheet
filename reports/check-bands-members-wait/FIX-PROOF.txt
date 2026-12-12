@@ -13,6 +13,12 @@ Timeout path (forced; throwaway copy scripts/zz-timeout-probe.ts with a 4th name
   log tool-logs/20261212-165121-14719-bands-timeout-probe.log line 11:
   timed out waiting for Mike and Dana on Sam's Members at ...?s=members; Members shows ["Sam RiveraAdmin","Dana Drums","Mike Keys"]
   then "ok   Remove and Make admin work from Members": the dump prints, the unchanged assert runs once, no retry.
+Fix effect (forced stale list; throwaway copies, deleted, never committed): after Back + view("band"), tap Members,
+  detach the Dana and Mike rows, re-attach the same nodes 2 s later.
+  old one-shot read: exit=1  AssertionError: Mike and Dana are on Sam's Members, actual: [ 'Sam RiveraAdmin' ]
+                     (tool-logs/20261212-165356-14765-stale-probe-old.log)
+  fixed:             exit=0  "PROBE: Dana and Mike rows held back 2 s" ... "check:bands passed"
+                     (tool-logs/20261212-165443-14788-stale-probe-fixed.log)
 Build: npm run build exit=0 (tool-logs/20261212-163819-14214-build.log)
 Lint: package.json has no lint script.
 Diff: ASSERT-DIFF.txt. 0 removed lines, 0 assert lines changed, the 15000 view wait is unchanged, one new 20000 poll.

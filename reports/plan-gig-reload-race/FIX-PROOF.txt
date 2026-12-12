@@ -1,0 +1,23 @@
+plan-gig-reload-race FIX-PROOF (laptop, Windows, 2026-12-11)
+Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_plan-gig-reload-race_20261211-212647\tool-logs
+
+RED (test commit cab3e56 on base src, ad69bcd code):
+q: [gpr-base] exit=1  20261211-213102-1231-gpr-base.log
+FAIL Reload with another account signed in, the launch check still out: Plan gig shows Loading, then that account's screen, never the stale-tab words: Loading while the launch check is out (Plan gigYou're signed in as someone else in another tab. Reload to continue.ReloadBack to the band)
+1 failed  (the offline and hung guard cases: ok at base)
+
+GREEN (fix 381285c):
+q: [build] exit=0          20261211-213319-1780-build.log
+q: [gpr-fix] exit=0        20261211-213401-220-gpr-fix.log   check:gig-plan-record passed
+8 of 8, 4 at once twice, each 16 ok / 0 FAIL / "check:gig-plan-record passed":
+q: [gpr-r1-1] exit=0  q: [gpr-r1-2] exit=0  q: [gpr-r1-3] exit=0  q: [gpr-r1-4] exit=0   (21:36)
+q: [gpr-r2-1] exit=0  q: [gpr-r2-2] exit=0  q: [gpr-r2-3] exit=0  q: [gpr-r2-4] exit=0   (21:38)
+q: [p5-cleanup] exit=0          20261211-214129-1809-p5-cleanup.log
+q: [unsaved-edit-guard] exit=0  20261211-214141-1837-unsaved-edit-guard.log
+q: [routes] exit=0              20261211-214228-1865-routes.log
+q: [metronome-start] exit=0     20261211-214317-1893-metronome-start.log
+q: [import-setlist] exit=0      20261211-214651-885-import-setlist.log  (34 ok, 0 FAIL; both "a tab not reloaded after ..." cases ok)
+q: [build-final] exit=0         20261211-215200-1449-build-final.log
+
+App.tsx: 459 lines at ad69bcd, 459 at 381285c.
+No lint script in package.json.

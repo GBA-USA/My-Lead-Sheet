@@ -538,6 +538,127 @@ async function boxCases() {
       assert.ok(!(await formText(side.bandId)).includes(STALE), "not the stale-tab words, since Sam is still the one signed in");
     });
 
+    /**
+     * After a Reload, the app names the account it last saw (Sam) until its launch /api/me answers. `__launchMe` in
+     * sessionStorage shapes that launch read for the next document: "hold" keeps it out until `__releaseMe()`, "fail" makes
+     * it fail as with no signal. The launch read is the /api/me asked with no time limit (no abort signal); a screen's own
+     * read carries one. The plan screen's text is sampled every 50 ms from the start of the document.
+     */
+    const launchShim = (await site.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        const mode = sessionStorage.getItem("__launchMe");
+        if (!mode) return;
+        window.__seen = [];
+        window.__readsDone = 0;
+        window.__heldMe = [];
+        window.__releaseMe = () => { const held = window.__heldMe; window.__heldMe = []; for (const go of held) go(); return held.length; };
+        const fetchNext = window.fetch;
+        window.fetch = (input, init) => {
+          const url = String(input?.url ?? input);
+          const launch = /\\/api\\/me$/.test(url) && !init?.signal;
+          if (launch && mode === "fail") return Promise.reject(new TypeError("Failed to fetch"));
+          if (launch) return new Promise((done, fail) => window.__heldMe.push(() => fetchNext(input, init).then(done, fail)));
+          const answer = fetchNext(input, init);
+          if (/\\/api\\/(me|bands\\/open|bands\\/library)$/.test(url)) answer.then(() => (window.__readsDone += 1), () => {});
+          return answer;
+        };
+        setInterval(() => {
+          const text = document.querySelector('.band-page[data-view="plan"]')?.textContent ?? "(no plan screen)";
+          if (window.__seen.at(-1) !== text) window.__seen.push(text);
+        }, 50);
+      })();`,
+    })) as { identifier: string };
+    const samId = (await me())?.userId ?? "";
+    /** Puts `cookie` in the browser as this browser's session, Reloads with the launch read shaped by `mode`, and gives the cookie back to Sam after `run`. */
+    const asAnotherTab = async (cookie: string, mode: "hold" | "fail", run: () => Promise<void>) => {
+      const cookies = (await site.send("Network.getCookies", { urls: [origin] })).cookies as { name: string; value: string; domain: string; path: string; secure: boolean; httpOnly: boolean; sameSite?: string; expires: number }[];
+      const samCookie = cookies.find((c) => c.name === "mls_session");
+      assert.ok(samCookie, "Sam's session cookie in the browser");
+      const put = (value: string) => {
+        const { name, domain, path, secure, httpOnly, sameSite, expires } = samCookie;
+        return site.send("Network.setCookie", { name, value, domain, path, secure, httpOnly, ...(sameSite ? { sameSite } : {}), ...(expires > 0 ? { expires } : {}) });
+      };
+      try {
+        await put(cookie.split("=").slice(1).join("="));
+        assert.equal((await me())?.userId, dana.userId, "another tab signed Dana in on this browser");
+        assert.equal(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`), samId, "the app last saw Sam");
+        await site.evaluate(`sessionStorage.setItem("__launchMe", ${js(mode)})`);
+        await reload();
+        await run();
+      } finally {
+        await site.evaluate(`sessionStorage.removeItem("__launchMe"); window.__releaseMe?.()`);
+        await put(samCookie.value);
+        await reload();
+        await app.until(`localStorage.getItem("leadSheetsSignedIn") === ${js(samId)}`, "the app back on Sam", 20000);
+      }
+    };
+    const seen = () => site.evaluate<string[]>("window.__seen ?? []");
+    /** What runs off the side or is covered at each width, for the plan screen's words and buttons. */
+    const planFits = async (words: string, buttons: string[]) => {
+      const problems: string[] = [];
+      for (const width of [360, 390, 768, 1024, 1280]) {
+        await site.send("Emulation.setDeviceMetricsOverride", { width, height: width < 600 ? 844 : 800, deviceScaleFactor: 2, mobile: width < 600 });
+        await settle(300);
+        const found = await site.evaluate<string[]>(`(async () => {
+          const screen = ${plan(bandId)};
+          if (!screen) return ["no plan screen"];
+          const out = [];
+          if (document.documentElement.scrollWidth > innerWidth + 1) out.push("the page scrolls sideways");
+          const line = [...screen.querySelectorAll("*")].find((el) => el.children.length === 0 && el.textContent.trim() === ${js(words)});
+          const targets = [["the words", line], ...${js(buttons)}.map((text) => [text, [...screen.querySelectorAll("button")].find((b) => b.textContent.trim() === text)])];
+          for (const [what, el] of targets) {
+            if (!el) { out.push("no " + what); continue; }
+            el.scrollIntoView({ block: "center" });
+            await new Promise((done) => setTimeout(done, 150));
+            const box = el.getBoundingClientRect();
+            if (box.right > innerWidth + 1 || box.left < -1) out.push(what + " runs off the side");
+            const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            if (!hit || !(el === hit || el.contains(hit) || hit.contains(el))) out.push(what + " covered by " + (hit ? hit.tagName + "." + hit.className : "nothing"));
+          }
+          return out;
+        })()`);
+        problems.push(...found.map((p) => `${width}: ${p}`));
+        await app.shot(shots && `${shots}/gig-record-reload-${width}.png`);
+      }
+      await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      return problems;
+    };
+
+    await check("Reload with another account signed in, the launch check still out: Plan gig shows Loading, then that account's screen, never the stale-tab words", async () => {
+      await openPlan(bandId, setlistId);
+      await asAnotherTab(dana.cookie, "hold", async () => {
+        await app.until("window.__readsDone >= 3", "Plan gig's own reads of the band, its library and /api/me", 15000);
+        await sleep(1000);
+        const meanwhile = await site.evaluate<string>(`${plan(bandId)}?.textContent ?? ""`);
+        assert.ok(meanwhile.includes("Loading"), `Loading while the launch check is out (${meanwhile.slice(0, 120)})`);
+        assert.ok(await site.evaluate<number>("window.__releaseMe()") >= 1, "the launch /api/me was held");
+        await app.until(`(${plan(bandId)}?.textContent ?? "").includes("Only a band admin can do that.")`, "Dana's Plan gig screen", 15000);
+        await sleep(300);
+        const shown = await seen();
+        assert.deepEqual(shown.filter((text) => text.includes(STALE)), [], `the stale-tab words never show (${js(shown.map((text) => text.slice(0, 60)))})`);
+        assert.ok(!shown.some((text) => text.includes("Stale night") || text.includes("Gig name")), "and none of Sam's form");
+        assert.deepEqual(await planFits("Only a band admin can do that.", ["Back to the band"]), [], "Dana's screen fits at 360, 390, 768, 1024 and 1280");
+      });
+    });
+
+    await check("Reload with another account signed in and the launch check offline: Plan gig ends in the stale-tab words and Reload", async () => {
+      await openPlan(bandId, setlistId);
+      await asAnotherTab(dana.cookie, "fail", async () => {
+        await app.until(`(${plan(bandId)}?.textContent ?? "").includes(${js(STALE)})`, "the stale-tab words", 20000);
+        assert.ok(await site.evaluate<boolean>(`[...${plan(bandId)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Reload")`), "with a Reload button");
+      });
+    });
+
+    await check("Reload with another account signed in and the launch check hung: Plan gig ends in the stale-tab words and Reload, not Loading forever", async () => {
+      await openPlan(bandId, setlistId);
+      await asAnotherTab(dana.cookie, "hold", async () => {
+        await app.until(`(${plan(bandId)}?.textContent ?? "").includes(${js(STALE)})`, "the stale-tab words", 40000);
+        assert.ok(await site.evaluate<boolean>(`[...${plan(bandId)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Reload")`), "with a Reload button");
+        assert.deepEqual(await planFits(STALE, ["Reload", "Back to the band"]), [], "the words and Reload fit at 360, 390, 768, 1024 and 1280");
+      });
+    });
+    await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: launchShim.identifier });
+
     await check("at 344, 390, 820, 884 and 1280 the new plan fields, Send and the Past card fit uncovered", async () => {
       await needG1();
       const problems: string[] = [];

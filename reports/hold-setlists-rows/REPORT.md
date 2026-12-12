@@ -155,7 +155,18 @@ Fix-pass-2 runs:
 | check:theme-river-chip at 03938ff (C4 scans src/library-lists.tsx) | `q: [theme-river-chip-fix2] exit=0` | "theme-river-chip: all ok" | L6/20261212-114924-164308-theme-river-chip-fix2.log |
 
 check:chordpro-phone and check:theme-river name src/library-lists.tsx only in comments (no source scan or line cap), so
-the 3-line growth cannot move them; they were not run.
+the 3-line growth cannot move them; they were not run. The only src change since CI's red head is d15542c (`within(api…)`
+to `read()`). The checks that name `within`/`READ_TIMEOUT_MS` are check:import-setlist and check:hold-setlists (both green
+above), plus check:share-follow and check:teach, whose `within` is their own local helper with no source scan.
+
+check:sync-rating is not fixed here, and no repro case was added for it (deviation 15): the script and
+src/connection-setting.tsx are not owned. The one rerun ran green at d635702, after the fix, so on its own it cannot
+tell a flake from a cure. The case for "not this branch" is CI's own red at dfca462 (run 48969984908), a branch without
+this work. It may go red in CI again; `REPIN-NEEDED check:sync-rating:818` is in QUESTIONS.
+
+FIX-PROOF.txt CHECK is now `check:import-setlist` (was check:hold-setlists). The script is the same at 0728408 and HEAD
+(`git diff --stat 0728408 HEAD -- scripts/check-import-setlist.ts` is empty), it resolves its root with fileURLToPath,
+and it goes red to green only through the src fix. check:hold-setlists' new case did not exist at 0728408.
 
 The first red attempt, `q: [red-letgo-0728408] exit=1` (L6/20261212-111431-163358-red-letgo-0728408.log), failed on
 "Sunday Set offers Stop sharing": run alone, the case had not shared Sunday Set first. The case now begins with
@@ -320,7 +331,11 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
     "VERDICT: PASS" over the old FAIL text). It is not an owned file and not part of this branch's diff, so it was
     copied to `%TEMP%\hsr-VERIFY.md.uncommitted` and restored with `git restore VERIFY.md` to leave a clean tree.
 14. **Fix pass 2: poteto-mode** was refused again by the Skill tool (`disable-model-invocation`); the brief was
-    worked directly.
+    worked directly (again in session 7).
+15. **Fix pass 2: no repro case for check:sync-rating.** The retry brief asks for a case that reproduces each failure
+    before the fix. check:sync-rating is not fixed and has no new case: scripts/check-sync-rating.ts and
+    src/connection-setting.tsx are not owned, and the same case 4a was red at dfca462 (run 48969984908) without this
+    work. It may go red in CI again; see REPIN-NEEDED in QUESTIONS.
 
 ## QUESTIONS
 

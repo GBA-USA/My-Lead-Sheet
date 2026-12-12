@@ -7,15 +7,23 @@ Failed head 8e21ad4. Commits: 23e5f8a (check case only), daaf535 (product fix), 
 Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-band-setlists-tab-retire-fix-deep_20261211-175120\tool-logs\
 
 Finding A (P2 CLASS=stale-ui, src/shared-setlists.ts:101, src/library-lists.tsx:349-350)
-  Case: check-tab-retire "a slow first sync never reads as gone". Pat makes Late Band, Later Band and Off Band and
-        shares a setlist in each after the phone's last sync. A fetch gate holds /api/bands and /api/bands/library until
+  Case: check-tab-retire "a slow first sync never reads as gone". Pat makes Late Band and Later Band and shares a
+        setlist in each after the phone's last sync (Off Band waits for leg 4). A fetch gate holds /api/bands and /api/bands/library until
         the check releases it, and a MutationObserver records any moment `.shared-setlists-gone` exists. Four legs:
         1. `#/setlists?band=<late>&setlist=<lateSet>` with the sync held: no gone words; on release, Late Set is marked.
         2. `#/band/<later>/setlists` (band-only form): the same with Later Set.
-        3. With Setlists already open and synced, a new setlist is shared and its link is set straight into the hash:
-           no gone words while held; on release, Late Two is marked.
-        4. The sync fails as no signal (TypeError, as fetch throws offline): the No signal note shows and no gone words;
-           the `online` event brings Off Set, marked.
+        3. (round 4) `#/setlists?band=<late>&setlist=set_gone` until the gone words show, which proves Setlists answered
+           its own sync. Then the sync is held, Late Two is shared, and its link is set straight into the hash: the gone
+           words leave, Late Two is not among the rows and no gone words show while held; on release, Late Two is marked.
+           Red with the markKey resync removed (src/library-lists.tsx:359 deps, :362 judged).
+        4. (round 4) From My Songs, the sync fails as no signal (TypeError, as fetch throws offline); only then are Off
+           Band and Off Set made. Off Set is not among the rows, the No signal note is the only note and no gone words
+           show; the `online` event brings Off Set, marked.
+  Round 4 (check only, no src change): mutant q: [tab-retire-mutant-red] exit=1, "FAIL a slow first sync never reads
+        as gone: timed out waiting for the gone words leave for a link opened on Setlists while the sync is held"
+        (20261211-190122-511-tab-retire-mutant-red.log line 12). Restored: q: [tab-retire-restored] exit=0, 9 ok
+        (20261211-190231-640-tab-retire-restored.log); q: [build] exit=0 (20261211-190318-669-build.log).
+        Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-band-setlists-tab-retire-fix_20261211-184931\tool-logs\
   Head: q: [tab-retire-head] exit=1 at 23e5f8a (the case on the 8e21ad4 product code)
         "FAIL a slow first sync never reads as gone: no gone words while the sync for
         #/setlists?band=band_1ttV-d-dVf43CI8CuA3gsA&setlist=setlist_gAq4DBU3zo1YdNWcwRvPOA is held"

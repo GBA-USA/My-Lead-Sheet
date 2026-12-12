@@ -23,7 +23,8 @@ read is what the phone held before the band sync. `SharedSetlists` (src/shared-s
 "That setlist isn't shared with you any more." until the sync wrote the rows. With no signal it stayed that way. A
 second window: the sync resolves before the generation-triggered phone re-read lands, so a bare "synced" flag would
 still have judged against pre-sync rows. A third: the sync effect ran only on `[userId, syncTick]`, so a link set into
-the hash while Setlists stayed open was judged by an older sync.
+the hash while Setlists stayed open was judged by an older sync. Leg 3 of the check proves this one only since round 4
+(see the end of this report): before it, Setlists had not answered its own sync when the leg began, so nothing was judged.
 
 Data shape (daaf535):
 - `read: { userId, generation, rows }`, where `generation` is the phone generation the read ran for.
@@ -75,7 +76,7 @@ list's MAY-RE-PIN groups.
 
 | Edge case | Where | Covered by |
 |---|---|---|
-| A valid band setlist link (setlist form, band-only form, or set into the hash while Setlists is open) opened before this account's band sync answers, or with no signal: no gone words until the sync answers; with no signal, only the No signal note, and the row comes back marked when the signal returns | src/library-lists.tsx useSharedSetlists, src/shared-setlists.ts SharedSetlists | check-tab-retire "a slow first sync never reads as gone" |
+| A valid band setlist link (setlist form, band-only form, or set into the hash while Setlists is open) opened before this account's band sync answers, or with no signal: no gone words until the sync answers; with no signal, only the No signal note, and the row comes back marked when the signal returns | src/library-lists.tsx useSharedSetlists, src/shared-setlists.ts SharedSetlists | check-tab-retire "a slow first sync never reads as gone": legs 1-2 (held first sync, both link forms); leg 3 (Setlists synced, proven by gone words for `set_gone`, then the sync held before Late Two is shared and its link set into the hash: the gone words leave, Late Two is absent, none show; red with the markKey resync removed); leg 4 (Off Band and Off Set made with the sync already failing: Off Set absent, the No signal note is the only note) |
 
 No EDGE-CASES.md file exists in this repo, so the row lives here.
 
@@ -98,3 +99,35 @@ None found for this round.
 - Earlier nits stand: chordpro-phone IndexedDB reset, gig-plan-record dead Friday branch, `latest()` catch,
   `setlistsHref` encoding, and the PRE-EXISTING Shared with me sync with no read limit (library-lists.tsx, the sync in
   useSharedSetlists). With finding A fixed, a sync that never answers now shows no gone words rather than wrong ones.
+
+## Round 4: check-only fix (2026-12-11, focused re-check of 3c082d8)
+
+Goal: legs 3 and 4 of "a slow first sync never reads as gone" fail when the markKey resync is removed. No src/ change,
+no layout change, no other case or check file touched.
+
+Exact failing item:
+- P2 CLASS=stale-ui scripts/check-tab-retire.ts:387-406, legs 3 and 4 cannot fail. FIXED in 7b7a141, proven by
+  check:tab-retire. With the markKey mutant (src/library-lists.tsx:359 deps and :362 judged) the check is red on leg 3:
+  `q: [tab-retire-mutant-red] exit=1`, "FAIL a slow first sync never reads as gone: timed out waiting for the gone words
+  leave for a link opened on Setlists while the sync is held". Restored with git checkout:
+  `q: [tab-retire-restored] exit=0`, 9 ok; `q: [build] exit=0`. Logs and file names in FIX-PROOF.txt.
+- REPORT.md:25-26, :78 and FIX-PROOF.txt:15-18 overclaimed. FIXED in this paperwork commit: the third-window line, the
+  EDGE-CASES "Covered by" cell and FIX-PROOF legs 3 and 4 now say what each leg proves.
+
+Deviation from the handoff's DECIDED leg 3. Holding before the share alone kept the mutant green (measured,
+`q: [tab-retire-mutant] exit=0`, 9 ok). A React-state probe showed why. When leg 3 began, `answered` was null on the
+real code and on the mutant alike: Setlists, mounted in leg 2, had not yet answered its own sync. So `judged` was false
+whatever the markKey, and the leg never reached the path under test. Leg 3 now first opens
+`#/setlists?band=<late>&setlist=set_gone` and waits for the gone words, the one on-screen proof that this screen's sync
+has answered. After that it holds the sync, shares Late Two and sets its link. The asserts the handoff asked for are all
+in: Late Two absent, no gone words while held, Late Two marked on release. One more assert was added, that the gone words
+leave on the new link, and that is where the mutant goes red. Leg 4 follows the handoff as written. Leg 4 cannot catch
+the markKey mutant, because My Songs unmounts Setlists and the fresh mount syncs anyway. It now proves the no-signal
+path: Off Set absent, the No signal note the only note.
+
+Make it impossible: CHECK level. The precondition the leg depends on ("Setlists already synced") is now asserted on
+screen rather than assumed, and the mutant run proves the leg can fail. Structure or types would mean a src/ change,
+which this round rules out.
+
+Runs this round: check:tab-retire (mutant, then restored) and npm run build only. No other check was run. No other red
+check, so there is no REPIN-NEEDED.

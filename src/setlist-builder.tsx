@@ -28,6 +28,7 @@ import {
   type DragState,
 } from "./setlist-builder-model";
 import { SongLength } from "./band-setlist-view";
+import { setlistSong } from "./setlist-band-songs";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { CodeOfferButton } from "./setlist-code";
 import { codeOffer } from "./setlist-code-model";
@@ -35,7 +36,7 @@ import { CHOICES } from "./band-library";
 import { BLOCKED_WORDS, loadBands, requestFollow, shareBlock, useShareView, type FollowResult } from "./share-sync";
 import type { ShareChoice } from "./share-rule";
 import { SongRowText } from "./song-row";
-import { addOwnSetlist, backupAccount, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist, songByRef } from "./storage";
+import { addOwnSetlist, backupAccount, isBuiltInSetlist, isSavedLink, removeOwnSetlist, saveOwnSetlist } from "./storage";
 import type { Setlist, Song, SongRef } from "./types";
 import "./setlist-builder.css";
 
@@ -109,6 +110,7 @@ export function SetlistBuilder({
   target,
   setlists,
   songs,
+  held = [],
   onShowCode,
   onCreated,
   onClose,
@@ -116,6 +118,8 @@ export function SetlistBuilder({
   target: BuilderTarget;
   setlists: Setlist[];
   songs: Song[];
+  /** The band songs this phone holds, so a row naming one shows it. The picker adds own songs only. */
+  held?: Song[];
   onShowCode?: (setlist: Setlist) => void;
   onCreated: (id: number) => void;
   onClose: () => void;
@@ -821,7 +825,7 @@ export function SetlistBuilder({
             ) : (
               <ol className="setlist-builder-list" ref={listRef}>
                 {displayedItems.map((item, displayIndex) => {
-                  const song = songByRef(songs, item.ref);
+                  const song = setlistSong(songs, held, item.ref);
                   const isDragged = drag.kind === "dragging" && drag.index === item.origIndex;
                   const songLabel = song?.title ?? MESSAGES.missingSong;
                   const text = (
@@ -871,7 +875,7 @@ export function SetlistBuilder({
               </ol>
             )}
 
-            <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
+            <SetlistRuntimeTotal refs={setlist.songRefs} songs={[...songs, ...held]} />
 
             <div className="setlist-builder-footer">
               {readOnly ? null : (

@@ -9,6 +9,7 @@ Ruled out: re-pinning L22 or L23; a wait that only adds time.
 Decisions locked (planning grill): none needed
 Context budget: 200K
 Changes: none (test code only).
+EDGE-CASES: EC-149, ready to paste from reports/flaky-lyric-edit/EDGE-CASES-row.md (self-check fix pass 1). The jail blocks writing cooks/EDGE-CASES.md.
 
 # flaky-lyric-edit report (2026-12-12, laptop cook, Opus 5.5)
 
@@ -94,6 +95,25 @@ All local runs used Edge as `CHROME` on this Windows laptop. CI uses Chrome on L
    The rerun passed, and so did all 17 plain runs (19dc253 and e3cc81e). It looks like a tap-position flake,
    unrelated to `triggerSync`. Logged here, not chased.
 
+## Self-check fix pass 1 (paperwork)
+
+The self-check at 3e680c9 failed on one P2 of CLASS=paperwork. The flake fix added no EDGE-CASES row. Code was
+judged clean (the judge's own 400 ms L13 probe was green at head), so this pass changes only files under reports/.
+
+- Case first: `reports/flaky-lyric-edit/proof/edge-row.mjs` checks for the row file, one row, all 5 columns, the
+  next free id (EDGE-CASES.md plus every pending reports/*/EDGE-CASES-row.md), the CI runs and tests it must name,
+  the HANDOFF line, and this report carrying the row byte for byte. At 3e680c9 it exits 1 with 13 FAIL.
+- Fix: `EDGE-CASES-row.md` with EC-149. EDGE-CASES.md ends at EC-142, and pending row files claim up to EC-148
+  (hold-setlists-rows). cooks/EDGE-CASES.md is outside the write jail, so the CoS pastes the row.
+- Nits left as they are. The residual 1000 ms L13 path is still QUESTIONS 1 and needs a CoS call on re-triggering.
+  The 15 s `movedMs` bound only adds wait time when a sync can't end clean, and the unchanged asserts still decide.
+  The committed run logs are the evidence FIX-PROOF.txt cites, so removing them would leave its lines pointing
+  at nothing. The one L12 early-word run stays unchased (QUESTIONS 2).
+
+The row:
+
+| EC-149 | A check's "sync done" wait must wait for leadSheetsBackupV2.at to move off its pre-call value, not for `at` to be set. After a phone's first clean sync, `at` is always set (src/backup.ts:431), so triggerSync's old `at != null` exit returned at once (0-3 ms) and a later assert read a server that did not have the other phone's merge yet. Also, on a loaded runner a swipe's scroll can land after touchend, so poll scrollTop (up to 3 s) instead of reading it once. Still open: under about 1000 ms latency a write made while the phone's own sync is in flight is coalesced into that sync (src/backup.ts:448), `at` never moves, and the wait runs out at 15 s (REPORT QUESTIONS 1, needs a CoS call). | flaky-lyric-edit cook (19dc253 + e3cc81e, Dec 12 2026). CI run 48926490400 logs-shard-4 lyric-edit.log:25 "FAIL L13 an older build's write: Phone A had 1 versions, want 2" and CI run 48711814874 logs-shard-4 lyric-edit.log:5 "FAIL L1 ... (0 -> 0 ...)". With 400 ms latency on both phones (make-probe.mjs stress), L13 is red on base 56e0800 and green on head 3e680c9, where B's merge sync lands 946-961 ms after the call. | check:lyric-edit L13: triggerSync waits up to 15 s for `at` to move (6 s kept for a first sync), and the unchanged assert "Phone A had N versions, want 2" decides. check:lyric-edit L1: scrollTopAfterSwipe polls up to 3 s, and the unchanged `afterScroll > beforeScroll` assert decides. | Any cook that changes src/backup.ts `at` stamping, syncBackup coalescing or `running`, or scripts/check-lyric-edit.ts triggerSync or touchSwipe, or that writes a "wait for sync" or "read scroll after swipe" helper in another check. |
+
 ## Evidence table
 
 | Objective | Proof | Result |
@@ -104,3 +124,4 @@ All local runs used Edge as `CHROME` on this Windows laptop. CI uses Chrome on L
 | neighbours | `npm run check:backup` at e3cc81e | PASS: exit=0 (logs/*-backup-e3cc.log) |
 | failure paths kept | probe `fail` | PASS: L1 and L13 still fail with their old messages (logs/*-probe-fail*.log) |
 | build | `npm run build` at e3cc81e | PASS: exit=0 (logs/*-build-e3cc81e.log) |
+| EDGE-CASES row (fix pass 1) | `node reports/flaky-lyric-edit/proof/edge-row.mjs .` | RED at 3e680c9: exit=1, 13 FAIL (logs/*-edge-row-red-3e680c9.log); green after: see FIX-PROOF.txt |

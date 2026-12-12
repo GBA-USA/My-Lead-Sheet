@@ -18,6 +18,7 @@ import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { codeOffer } from "./setlist-code-model";
+import { heldSongHref, setlistSong, useHeldBandSongs } from "./setlist-band-songs";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
 import { requestFollow, useShareView } from "./share-sync";
 import type { SharedByMeSheet as SharedByMe } from "./shared-by-me";
@@ -629,7 +630,8 @@ function MineMenu({
  * Mine: this phone's setlists, which the builder edits. Signed in (`userId`), Shared with me follows. `onShowCode` is
  * there only while signed in, since a code is made on the server. `mark` is the band setlist an old band link or a code
  * named, marked in Shared with me; an old `#/band/...` address it came from becomes the Setlists one. Signed out, a
- * mark offers `onSignIn`.
+ * mark offers `onSignIn`. A band song an own setlist names shows from this phone's band songs and opens on its band
+ * screen; one the phone does not hold reads as missing.
  */
 export function SetlistList({
   setlists,
@@ -657,6 +659,7 @@ export function SetlistList({
   const mineHeadId = useId();
   const shared = useSharedSetlists(userId, mark);
   const shares = useShareView();
+  const held = useHeldBandSongs(userId);
   // A new link, or Setlists with no mark, shows the list again rather than a view opened before it.
   useEffect(() => {
     setOpened(null);
@@ -766,17 +769,17 @@ export function SetlistList({
                 onDeleted={() => requestAnimationFrame(() => newBtnRef.current?.focus())}
               />
               {setlist.copy?.from ? <p className="setlist-from">From {setlist.copy.from.name}</p> : null}
-              <SetlistRuntimeTotal refs={setlist.songRefs} songs={songs} />
+              <SetlistRuntimeTotal refs={setlist.songRefs} songs={[...songs, ...held]} />
               {setlist.songRefs.length === 0 ? (
                 <p className="setlist-empty">This setlist is empty.</p>
               ) : (
                 <ol>
                   {setlist.songRefs.map((ref, index) => {
-                    const song = songByRef(songs, ref);
+                    const song = setlistSong(songs, held, ref);
                     return (
                       <li key={`${setlist.id}-${ref}-${index}`}>
                         {song ? (
-                          <a className="song-row setlist-row" href={songHref(song.id, "setlists")}>
+                          <a className="song-row setlist-row" href={songByRef(songs, ref) ? songHref(song.id, "setlists") : heldSongHref(ref)}>
                             <span className="setlist-num">{index + 1}</span>
                             <span className="setlist-copy">
                               <SongRowText song={song} facts />
@@ -805,6 +808,7 @@ export function SetlistList({
           target={builder}
           setlists={setlists}
           songs={songs}
+          held={held}
           onShowCode={onShowCode}
           onCreated={(id) => setBuilder({ kind: "edit", id })}
           onClose={closeBuilder}

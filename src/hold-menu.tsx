@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useEscape, useHold } from "./hooks";
 import "./hold-menu.css";
 
@@ -7,21 +7,27 @@ export type HoldItem = { label: string; onPick: () => void; danger?: boolean; di
 
 /**
  * A row's hold menu. A half-second hold (`useHold`), the menu key, Shift+F10 or a right-click on the row opens it; a
- * tap keeps the row's own action, and a swipe or a lift after the hold opens nothing. Spread `row` on the row's button
- * and wrap its onClick in `tap`, so a tap on the row while the menu is open only closes it. `close()` puts focus back
- * on the row; `dismiss()` closes without moving focus, for a choice that opens something else.
+ * tap keeps the row's own action, and a swipe or a lift after the hold opens nothing. Spread `row` on the row's button,
+ * give it `setRow` as its ref, and wrap its onClick in `tap`, so a tap on the row while the menu is open only closes it.
+ * `rowNode()` is the row (for focus, outside events only). `close()` puts focus back on the row; `dismiss()` closes
+ * without moving focus, for a choice that opens something else.
  */
+// eslint-disable-next-line react-refresh/only-export-components -- the hook and the menu it drives are one piece
 export function useHoldMenu<T extends HTMLElement>() {
   const [open, setOpen] = useState(false);
-  const rowRef = useRef<T | null>(null);
+  const node = useRef<T | null>(null);
   const hold = useHold<T>(() => setOpen(true));
+  const setRow = useCallback((row: T | null) => {
+    node.current = row;
+  }, []);
+  const rowNode = useCallback(() => node.current, []);
   const dismiss = useCallback(() => setOpen(false), []);
   const close = useCallback(() => {
     setOpen(false);
-    rowRef.current?.focus({ preventScroll: true });
+    node.current?.focus({ preventScroll: true });
   }, []);
   const tap = (action: (event: MouseEvent<T>) => void) => (event: MouseEvent<T>) => (open ? close() : action(event));
-  return { open, close, dismiss, rowRef, tap, row: { ...hold, "aria-haspopup": "menu" as const, "aria-expanded": open } };
+  return { open, close, dismiss, setRow, rowNode, tap, row: { ...hold, "aria-haspopup": "menu" as const, "aria-expanded": open } };
 }
 
 /**
@@ -39,7 +45,7 @@ export function HoldMenu({
   label: string;
   items: HoldItem[];
   panel?: ReactNode;
-  row: RefObject<HTMLElement | null>;
+  row: () => HTMLElement | null;
   onClose: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -54,12 +60,12 @@ export function HoldMenu({
   useEffect(() => {
     const onPress = (event: PointerEvent) => {
       const target = event.target as Node;
-      if (rootRef.current?.contains(target) || row.current?.contains(target)) return;
+      if (rootRef.current?.contains(target) || row()?.contains(target)) return;
       onClose();
       // The press's own mousedown, later (after the lift for a finger), moves focus to the page when it lands on
       // nothing focusable. Bring it back to the row then, unless the press focused something of its own.
       const back = () => {
-        if (!document.activeElement || document.activeElement === document.body) row.current?.focus({ preventScroll: true });
+        if (!document.activeElement || document.activeElement === document.body) row()?.focus({ preventScroll: true });
       };
       const later = () => window.setTimeout(back, 0);
       document.addEventListener("pointerup", later, { capture: true, once: true });
@@ -80,7 +86,11 @@ export function HoldMenu({
     const choices = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
     const at = choices.indexOf(document.activeElement as HTMLButtonElement);
     const next =
-      event.key === "Home" ? 0 : event.key === "End" ? choices.length - 1 : (at + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length;
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? choices.length - 1
+          : (at + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length;
     choices[next]?.focus();
   };
 

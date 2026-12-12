@@ -146,6 +146,11 @@ function SharedSetlists({
   );
 }
 
+/** Goes to `hash`, from a menu choice. */
+const openHash = (hash: string) => {
+  window.location.hash = hash;
+};
+
 type SharedItem = { key: string; name: string; songs: number; by: string; marked: boolean; live: string };
 
 /**
@@ -155,13 +160,13 @@ type SharedItem = { key: string; name: string; songs: number; by: string; marked
 function SharedRow({ item, first, toMarked, onOpen }: { item: SharedItem; first: boolean; toMarked: (row: HTMLButtonElement | null) => void; onOpen: (key: string) => void }) {
   const { key, name, songs, by, marked, live } = item;
   const menu = useHoldMenu<HTMLButtonElement>();
-  const { rowRef } = menu;
+  const { setRow } = menu;
   const ref = useCallback(
     (row: HTMLButtonElement | null) => {
-      rowRef.current = row;
+      setRow(row);
       if (first) toMarked(row);
     },
-    [first, toMarked, rowRef],
+    [first, toMarked, setRow],
   );
   const count = plural(songs, "song");
   return h(
@@ -187,7 +192,7 @@ function SharedRow({ item, first, toMarked, onOpen }: { item: SharedItem; first:
     menu.open
       ? h(HoldMenu, {
           label: name,
-          row: rowRef,
+          row: menu.rowNode,
           onClose: menu.close,
           items: [
             {
@@ -195,7 +200,7 @@ function SharedRow({ item, first, toMarked, onOpen }: { item: SharedItem; first:
               disabled: songs === 0,
               onPick: () => {
                 menu.dismiss();
-                window.location.hash = live;
+                openHash(live);
               },
             },
           ],

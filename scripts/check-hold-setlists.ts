@@ -115,7 +115,9 @@ try {
   const builderOpen = () => site.evaluate<boolean>(`!!document.querySelector(".setlist-builder")`);
   const focusedIs = (find: string) => site.evaluate<boolean>(`document.activeElement === ${find}`);
   const focusName = () =>
-    site.evaluate<string>(`(() => { const el = document.activeElement; return el ? el.tagName + "." + el.className + " " + JSON.stringify((el.textContent ?? "").trim().slice(0, 30)) : "none"; })()`);
+    site.evaluate<string>(
+      `(() => { const el = document.activeElement; return el ? el.tagName + "." + el.className + " " + JSON.stringify((el.textContent ?? "").trim().slice(0, 30)) : "none"; })()`,
+    );
   const expectFocus = async (find: string, what: string) => assert.ok(await focusedIs(find), `${what} (focus on ${await focusName()})`);
 
   // ---- input
@@ -125,7 +127,9 @@ try {
     if (how === "touch") {
       await touch("touchStart", x, y);
       await touch("touchEnd");
-    } else for (const type of ["mousePressed", "mouseReleased"]) await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    } else
+      for (const type of ["mousePressed", "mouseReleased"])
+        await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     await settle(200);
   };
   const tap = async (find: string, what: string, how: "touch" | "mouse" = "touch") => {
@@ -166,7 +170,9 @@ try {
   /** A case's tidy-up: no menu, no builder, back on Setlists, network on, page writes allowed, unshares pass. */
   const tidy = async () => {
     await site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-    await site.evaluate(`(() => { if (window.__realSetItem) { Storage.prototype.setItem = window.__realSetItem; delete window.__realSetItem; } window.__unshareMode = "pass"; })()`);
+    await site.evaluate(
+      `(() => { if (window.__realSetItem) { Storage.prototype.setItem = window.__realSetItem; delete window.__realSetItem; } window.__unshareMode = "pass"; })()`,
+    );
     for (let i = 0; i < 3 && (await menuCount()) > 0; i++) await key("Escape", 27);
     if (await builderOpen()) {
       await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
@@ -184,7 +190,9 @@ try {
   const shot = (name: string) => {
     if (!SHOTS) return Promise.resolve();
     mkdirSync(SHOTS, { recursive: true });
-    return site.send("Page.captureScreenshot", { format: "png" }).then((reply: { data: string }) => writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64")));
+    return site
+      .send("Page.captureScreenshot", { format: "png" })
+      .then((reply: { data: string }) => writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64")));
   };
 
   // ---- boot, signed out
@@ -248,12 +256,21 @@ try {
     "Terry shares Porch Light",
   ).songId as string;
   const terrySet = ok(
-    await terry.call("/api/bands/library/share-setlist", { bandId: porch, name: "Terry Set", songIds: [terrySong], tags: [], choice: "public", localId: 2 }),
+    await terry.call("/api/bands/library/share-setlist", {
+      bandId: porch,
+      name: "Terry Set",
+      songIds: [terrySong],
+      tags: [],
+      choice: "public",
+      localId: 2,
+    }),
     "Terry shares Terry Set",
   ).setlistId as string;
   /** Whether Terry, on his own phone, still has `name` in Porch Band. */
   const terrySees = async (name: string) =>
-    ((ok(await terry.call("/api/bands/library", { bandId: porch }), "Terry's band library").setlists ?? []) as { name: string }[]).some((row) => row.name === name);
+    ((ok(await terry.call("/api/bands/library", { bandId: porch }), "Terry's band library").setlists ?? []) as { name: string }[]).some(
+      (row) => row.name === name,
+    );
 
   /** Sam makes `name` in the builder with two songs, and shares it with Porch Band when `share`. */
   const makeSetlist = async (name: string, share: boolean) => {
@@ -276,7 +293,11 @@ try {
       await app.click("Porch Band", `document.querySelector(".setlist-builder")`);
       await app.click("Public", `document.querySelector(".setlist-builder")`);
       await app.click("Share", `document.querySelector(".setlist-builder")`);
-      await until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`, `${name} shared with Porch Band`, 20000);
+      await until(
+        `document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`,
+        `${name} shared with Porch Band`,
+        20000,
+      );
       await waitFor(`Terry to see ${name}`, () => terrySees(name));
     }
     await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
@@ -445,7 +466,10 @@ try {
       await site.evaluate(`window.__taps = null`);
       // The same by mouse: its mousedown on plain text moves focus to the page, and the menu brings it back.
       await openMenu(mineRow("Porch Set"), "Porch Set", "mouse");
-      const headAgain = await at(`[...document.querySelectorAll(".setlists-part-head")].find((h) => h.textContent.trim() === "Mine")`, "the Mine heading");
+      const headAgain = await at(
+        `[...document.querySelectorAll(".setlists-part-head")].find((h) => h.textContent.trim() === "Mine")`,
+        "the Mine heading",
+      );
       await tapAt(headAgain.x, headAgain.y, "mouse");
       await settle(300);
       assert.equal(await menuCount(), 0, "an outside click closes the menu");
@@ -466,7 +490,11 @@ try {
       await openMenu(mineRow("Porch Set"), "Porch Set");
       await pick("Delete setlist");
       await until(`(document.querySelector(".hold-menu")?.textContent ?? "").includes(${js(WORDS.deleteAsk)})`, "the delete question");
-      assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`), WORDS.deleteAsk, "the builder's words, not shared");
+      assert.equal(
+        await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`),
+        WORDS.deleteAsk,
+        "the builder's words, not shared",
+      );
       await pick("Cancel");
       assert.equal(await menuCount(), 0, "Cancel closes the menu");
       assert.ok(await site.evaluate<boolean>(`!!(${mineRow("Porch Set")})`), "Porch Set is still in Mine");
@@ -533,12 +561,20 @@ try {
       await openMenu(mineRow("Friday Set"), "Friday Set");
       assert.deepEqual(await menuItems(), ["Edit", "Live", "Show code", "Stop sharing", "Delete setlist"], "a shared setlist's menu");
       await pick("Delete setlist");
-      assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`), WORDS.deleteAsk + WORDS.stopsPorch, "the builder's words, with the band");
+      assert.equal(
+        await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`),
+        WORDS.deleteAsk + WORDS.stopsPorch,
+        "the builder's words, with the band",
+      );
       await pick("Yes, delete");
       assert.equal(await site.evaluate<boolean>(`!!(${mineRow("Friday Set")})`), false, "Friday Set leaves Mine at once");
       assert.equal(await ownStored("Friday Set"), false, "and leaves the phone's storage");
       assert.equal(await menuCount(), 0, "the menu closed");
-      await until(`document.activeElement?.classList.contains("setlists-new-btn") && document.activeElement.textContent.trim() === "+ New setlist"`, "focus on + New setlist", 3000);
+      await until(
+        `document.activeElement?.classList.contains("setlists-new-btn") && document.activeElement.textContent.trim() === "+ New setlist"`,
+        "focus on + New setlist",
+        3000,
+      );
       await waitFor("Friday Set to leave Terry's phone", async () => !(await terrySees("Friday Set")));
     } finally {
       await tidy();
@@ -572,7 +608,8 @@ try {
     assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu-ask").textContent`), "Stop sharing Sunday Set with Porch Band?");
   };
   const yesButton = `[...document.querySelectorAll(".hold-menu .hold-menu-action")][0]`;
-  const problemIs = (words: string) => until(`document.querySelector(".hold-menu [role=alert]")?.textContent.trim() === ${js(words)}`, `the words ${js(words)}`, READ_TIMEOUT_MS + 5000);
+  const problemIs = (words: string) =>
+    until(`document.querySelector(".hold-menu [role=alert]")?.textContent.trim() === ${js(words)}`, `the words ${js(words)}`, READ_TIMEOUT_MS + 5000);
 
   await check("Stop sharing offline: plain words, Try again, still shared, one request per retry", async () => {
     try {
@@ -666,17 +703,33 @@ try {
             const row = await at(mineRow("Porch Set"), `Porch Set at ${where}`);
             assert.ok(row.w >= 44 && row.h >= 44 && row.name === "Porch Set", `the Mine row is a 44 px named hit box at ${where} (${js(row)})`);
             const shared = await at(sharedRow("Terry Set"), `Terry Set at ${where}`);
-            assert.ok(shared.w >= 44 && shared.h >= 44 && shared.name.startsWith("Terry Set"), `the Shared with me row is a 44 px named hit box at ${where}`);
+            assert.ok(
+              shared.w >= 44 && shared.h >= 44 && shared.name.startsWith("Terry Set"),
+              `the Shared with me row is a 44 px named hit box at ${where}`,
+            );
             await openMenu(mineRow("Porch Set"), `Porch Set at ${where}`, how);
             await settle(150);
-            const seen = await site.evaluate<{ items: { name: string; h: number; w: number }[]; menu: Box; vw: number; vh: number; bg: string; text: string }>(`(() => {
+            const seen = await site.evaluate<{
+              items: { name: string; h: number; w: number }[];
+              menu: Box;
+              vw: number;
+              vh: number;
+              bg: string;
+              text: string;
+            }>(`(() => {
               const menu = document.querySelector(".hold-menu");
               const r = menu.getBoundingClientRect();
               const items = [...menu.querySelectorAll("[role=menuitem]")].map((b) => ({ name: b.textContent.trim(), h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width }));
               return { items, menu: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }, vw: innerWidth, vh: innerHeight, bg: getComputedStyle(menu).backgroundColor, text: getComputedStyle(menu.querySelector("[role=menuitem]")).color };
             })()`);
-            assert.ok(seen.items.length === 4 && seen.items.every((item) => item.h >= 48 && item.w >= 44 && item.name), `48 px named choices at ${where} (${js(seen.items)})`);
-            assert.ok(seen.menu.left >= 0 && seen.menu.right <= seen.vw && seen.menu.top >= 0 && seen.menu.bottom <= seen.vh, `the menu is on screen at ${where} (${js(seen)})`);
+            assert.ok(
+              seen.items.length === 4 && seen.items.every((item) => item.h >= 48 && item.w >= 44 && item.name),
+              `48 px named choices at ${where} (${js(seen.items)})`,
+            );
+            assert.ok(
+              seen.menu.left >= 0 && seen.menu.right <= seen.vw && seen.menu.top >= 0 && seen.menu.bottom <= seen.vh,
+              `the menu is on screen at ${where} (${js(seen)})`,
+            );
             assert.match(seen.bg, /^rgb\(/, `a solid surface at ${where} (${seen.bg})`);
             if (width === 390 || width === 1024) await shot(`hold-menu-${width}-${look}-${how}`);
             await key("Escape", 27);
@@ -700,7 +753,11 @@ try {
 
   await check("no page errors", async () => {
     const errors = await app.errors();
-    assert.deepEqual(errors.filter((line) => !/Failed to fetch|NetworkError|offline/i.test(line)), [], "no page errors");
+    assert.deepEqual(
+      errors.filter((line) => !/Failed to fetch|NetworkError|offline/i.test(line)),
+      [],
+      "no page errors",
+    );
   });
 } finally {
   await site.close();

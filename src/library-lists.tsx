@@ -483,23 +483,7 @@ function stopWords(caught: unknown) {
   return caught.reason === "not-yours" ? HOLD.stopNotYours : HOLD.stopOther;
 }
 
-/**
- * A Mine row's head: its name (a tap edits) and Live, and the hold menu. The menu offers Edit, Live, Show code (signed
- * in, with songs), Stop sharing (while a band holds it) and Delete setlist (not for a built-in one). A friend's saved
- * link is read-only: Live only. Delete asks first, in the builder's words, and leaves the phone at once, offline too;
- * the follow (src/share-sync.ts) then unshares it from each band. Stop sharing asks first and sends one unshare per
- * band still holding it; with no signal, no answer or a refusal it says so, the setlist stays shared, and Try again
- * sends again only what did not land.
- */
-function MineHead({
-  setlist,
-  bands,
-  stops,
-  onEdit,
-  onShowCode,
-  onStopped,
-  onDeleted,
-}: {
+type MineMenuProps = {
   setlist: Setlist;
   bands: string[];
   stops: Stop[];
@@ -507,23 +491,58 @@ function MineHead({
   onShowCode?: (setlist: Setlist) => void;
   onStopped: () => void;
   onDeleted: () => void;
-}) {
-  const menu = useHoldMenu<HTMLButtonElement>();
+};
+
+/**
+ * A Mine row's head: its name (a tap edits) and Live, and the hold menu. The menu offers Edit, Live, Show code (signed
+ * in, with songs), Stop sharing (while a band holds it) and Delete setlist (not for a built-in one). A friend's saved
+ * link is read-only: Live only.
+ */
+function MineHead(props: MineMenuProps) {
+  const { setlist, onEdit } = props;
+  const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
+  return (
+    <div className="setlist-head hold-menu-anchor">
+      <h2>
+        <button ref={setRow} type="button" className="setlist-name-btn hold-menu-row" {...row} onClick={tap((event) => onEdit(event.currentTarget))}>
+          {setlist.name}
+        </button>
+      </h2>
+      <a className="live-launch" href={`#/live/${setlist.id}/0`}>
+        Live
+      </a>
+      {open ? <MineMenu {...props} row={rowNode} close={close} dismiss={dismiss} /> : null}
+    </div>
+  );
+}
+
+/**
+ * The open menu of a Mine row; its steps start over each time it opens. Delete asks first, in the builder's words, and
+ * leaves the phone at once, offline too; the follow (src/share-sync.ts) then unshares it from each band. Stop sharing
+ * asks first and sends one unshare per band still holding it; with no signal, no answer or a refusal it says so, the
+ * setlist stays shared, and Try again sends again only what did not land.
+ */
+function MineMenu({
+  setlist,
+  bands,
+  stops,
+  onEdit,
+  onShowCode,
+  onStopped,
+  onDeleted,
+  row,
+  close,
+  dismiss,
+}: MineMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
   const [step, setStep] = useState<"items" | "delete" | "stop">("items");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const stopping = useRef(false);
   /** Bands whose unshare answered ok since this menu opened, so Try again never sends those twice. */
   const ended = useRef(new Set<string>());
-  useEffect(() => {
-    if (menu.open) return;
-    setStep("items");
-    setProblem("");
-    ended.current.clear();
-  }, [menu.open]);
 
   const live = () => {
-    menu.dismiss();
+    dismiss();
     window.location.hash = `#/live/${setlist.id}/0`;
   };
   const items: HoldItem[] = isSavedLink(setlist)
@@ -532,8 +551,8 @@ function MineHead({
         {
           label: HOLD.edit,
           onPick: () => {
-            menu.dismiss();
-            onEdit(menu.rowRef.current);
+            dismiss();
+            onEdit(row());
           },
         },
         { label: HOLD.live, onPick: live },
@@ -542,7 +561,7 @@ function MineHead({
               {
                 label: HOLD.showCode,
                 onPick: () => {
-                  menu.dismiss();
+                  dismiss();
                   onShowCode(setlist);
                 },
               },
@@ -554,7 +573,7 @@ function MineHead({
 
   const remove = () => {
     if (!removeOwnSetlist(setlist.id)) return setProblem(HOLD.saveFailed);
-    menu.dismiss();
+    dismiss();
     onDeleted();
   };
 
@@ -571,7 +590,7 @@ function MineHead({
         ended.current.add(item.bandId);
       }
       onStopped();
-      menu.close();
+      close();
     } catch (caught) {
       setProblem(stopWords(caught));
     } finally {
@@ -587,7 +606,7 @@ function MineHead({
         yes={HOLD.deleteYes}
         problem={problem}
         onYes={remove}
-        onCancel={menu.close}
+        onCancel={close}
       />
     ) : step === "stop" ? (
       <HoldConfirm
@@ -596,23 +615,11 @@ function MineHead({
         busy={busy}
         problem={problem}
         onYes={() => void stop()}
-        onCancel={menu.close}
+        onCancel={close}
       />
     ) : undefined;
 
-  return (
-    <div className="setlist-head hold-menu-anchor">
-      <h2>
-        <button ref={menu.rowRef} type="button" className="setlist-name-btn hold-menu-row" {...menu.row} onClick={menu.tap((event) => onEdit(event.currentTarget))}>
-          {setlist.name}
-        </button>
-      </h2>
-      <a className="live-launch" href={`#/live/${setlist.id}/0`}>
-        Live
-      </a>
-      {menu.open ? <HoldMenu label={setlist.name} items={items} panel={panel} row={menu.rowRef} onClose={menu.close} /> : null}
-    </div>
-  );
+  return <HoldMenu label={setlist.name} items={items} panel={panel} row={row} onClose={close} />;
 }
 
 /**

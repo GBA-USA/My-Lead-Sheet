@@ -80,6 +80,18 @@ Deviation 4 no longer holds for the new case. The server answers `unknown` for a
 (worker/shares.ts:17), and `goneIn` (src/saved-links.ts) removes only `gone` ids, so a seeded link survives sign-in.
 The Mine saved-link case still runs signed out, unchanged.
 
+Fix-pass runs (Edge on Windows, `CHROME` = msedge.exe; the box verify uses Chrome on Linux):
+
+| Run | `q` exit line | Result | Log |
+|---|---|---|---|
+| New cases only at 1c35612 (`HOLD_ONLY`) | `q: [new-cases-head] exit=0` | 3 ok, "all passed" | L5/20261212-103054-159726-new-cases-head.log |
+| M1 to M4 (`mutate.mjs`) | `q: [mutate-m1-m4] exit=0` (the script's own exit) | M1 exit=1 "timed out waiting for Show code opens Porch Set's code sheet"; M2 exit=1 "the menu closed"; M3 exit=1 "timed out waiting for Live from Dana's row under Shared with me … #/live/901/1"; M4 exit=1 "with no songs, Live is off". Afterwards `git status` shows src clean | L5/20261212-103329-159779-mutate-m1-m4.log |
+| Full check at head, run 1 | `q: [hold-head-fix1] exit=0` | 22 ok, "check:hold-setlists: all passed" | L5/20261212-103533-159807-hold-head-fix1.log |
+| Full check at head, run 2 | `q: [hold-head-fix1-run2] exit=0` | "all passed" | L5/20261212-103800-159837-hold-head-fix1-run2.log |
+
+No src file changed in this pass (`git diff 444f0cb HEAD -- src worker package.json` is empty), so the regression
+checks from session 4 still stand.
+
 ## Commits
 
 | Commit | What |
@@ -218,6 +230,6 @@ None. No REPIN-NEEDED.
 | owner only | check:hold-setlists "shared row has Live only" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 |
 | delete revokes | check:hold-setlists "hold Delete leaves the bandmate's phone" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 |
 | scroll safe | check:hold-setlists "swipe opens nothing" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 ("the drag did not open the builder") |
-| fix 1: Show code | check:hold-setlists "signed in, Show code in the menu opens the setlist's code sheet" | PENDING (fix pass 1 runs) |
-| fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | PENDING (fix pass 1 runs) |
+| fix 1: Show code | check:hold-setlists "signed in, Show code in the menu opens the setlist's code sheet" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M1 and M2 (L5/…mutate-m1-m4.log, `exit=1` each) |
+| fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M3 and M4 (L5/…mutate-m1-m4.log, `exit=1` each) |
 | no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at head (L3/…reg-setlist-builder, reg-list-rows, reg-shared-setlists, reg-shared-by-me .log) |

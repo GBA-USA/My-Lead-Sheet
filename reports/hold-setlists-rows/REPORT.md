@@ -149,6 +149,13 @@ Fix-pass-2 runs:
 | npm run lint:report at d635702 | `q: [lint-report-fix2] exit=0` | "2 errors, 1 warnings; format: 4 files differ": the new case had one line prettier would wrap | L6/20261212-114220-163992-lint-report-fix2.log |
 | npm run lint:report at 96b025b (prettier on the new case's restore line) | `q: [lint-report-fix2-after] exit=0` | "2 errors, 1 warnings; format: 3 files differ", the base-only count | L6/20261212-114253-164108-lint-report-fix2-after.log |
 | New case alone at 96b025b | `q: [green-letgo-fix2-prettier] exit=0` | ok | L6/20261212-114257-164138-green-letgo-fix2-prettier.log |
+| **check:hold-setlists full at 03938ff** (after the 96b025b rewrap; session 7) | `q: [hold-03938ff] exit=0` | 23 ok, 0 FAIL, "all passed" | L6/20261212-114551-164215-hold-03938ff.log |
+| check:check-names at 03938ff | `q: [check-names-fix2] exit=0` | K1-K6 ok, "0 stale names" | L6/20261212-114832-164246-check-names-fix2.log |
+| check:song-search at 03938ff (its OWNED list reads src/library-lists.tsx) | `q: [song-search-fix2] exit=0` | "check:song-search: all ok" | L6/20261212-114837-164276-song-search-fix2.log |
+| check:theme-river-chip at 03938ff (C4 scans src/library-lists.tsx) | `q: [theme-river-chip-fix2] exit=0` | "theme-river-chip: all ok" | L6/20261212-114924-164308-theme-river-chip-fix2.log |
+
+check:chordpro-phone and check:theme-river name src/library-lists.tsx only in comments (no source scan or line cap), so
+the 3-line growth cannot move them; they were not run.
 
 The first red attempt, `q: [red-letgo-0728408] exit=1` (L6/20261212-111431-163358-red-letgo-0728408.log), failed on
 "Sunday Set offers Stop sharing": run alone, the case had not shared Sunday Set first. The case now begins with
@@ -334,7 +341,7 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 | scroll safe | check:hold-setlists "swipe opens nothing" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 ("the drag did not open the builder") |
 | fix 1: Show code | check:hold-setlists "signed in, Show code in the menu opens the setlist's code sheet" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M1 and M2 (L5/…mutate-m1-m4.log, `exit=1` each) |
 | fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M3 and M4 (L5/…mutate-m1-m4.log, `exit=1` each) |
-| fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); ok in 3 full runs at d635702 (L6/…hold-fix2-run1, -run2, -run3 .log, `exit=0` each, 23 ok) and alone at 96b025b |
+| fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); ok in 3 full runs at d635702 (L6/…hold-fix2-run1, -run2, -run3 .log, `exit=0` each, 23 ok), alone at 96b025b, and in a 4th full run at 03938ff (L6/…hold-03938ff.log, `exit=0`, 23 ok) |
 | fix 2: import-setlist rule | check:import-setlist "no screen puts READ_TIMEOUT_MS on a whole api() call, body included" | red at 0728408 (L6/…red-import-setlist-0728408.log, `exit=1`, CI's line); `exit=0` at d635702 (L6/…green-import-setlist-fix2.log) |
 | sync-rating (not this branch) | check:sync-rating 4a | `exit=0` at d635702 (L6/…sync-rating-fix2.log); the CI red is PR #220's open flake: REPIN-NEEDED in QUESTIONS |
 | no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at d635702 (L6/…reg-fix2-setlist-builder, reg-fix2-list-rows, reg-fix2-shared-setlists, reg-fix2-shared-by-me .log); build `exit=0` (L6/…build-fix2.log) |

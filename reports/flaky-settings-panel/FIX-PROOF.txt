@@ -1,0 +1,31 @@
+CHECK=check:settings-panel
+CLASS=race
+WHY=P9 clicked Sign out by script without waiting for it to be enabled; src/account.tsx:542 holds it disabled while the sheet is busy, so the click was dropped, the 8 s "signed out" wait ran out, and the open account sheet covered the Settings door for P3 and P11 (signed in).
+
+flaky-settings-panel FIX-PROOF (2026-12-12, laptop, Windows 11, Edge as CHROME, one fix round, test code only)
+Base: origin/mls-int-20261113 = a289035. Changed: scripts/check-settings-panel.ts only (plus this reports/flaky-settings-panel/ folder).
+Logs: reports/flaky-settings-panel/logs/ (copies of the q tool-logs of this run).
+
+Red before (outside): CI Deep verify shard 2, logs-shard-2/settings-panel.log of runs 48535241768 (0b60062, Dec 10) and
+48931163788 (3c63f18, Dec 12), both lines 22-24:
+  FAIL P9 shared phone: timed out waiting for signed out at #/settings/songs
+  FAIL P3 nothing lost (signed in): the Settings door on My Songs, signed in is covered where a finger would tap it at #/songs
+  FAIL P11 sizes (signed in): the Settings door on My Songs at 360 px is covered where a finger would tap it at #/songs
+The target case never went red here unmutated (base run: q: [base-settings-panel] exit=0), so these CI runs are the red-before,
+as the brief allows. The PR's CI Deep verify is the outside proof.
+
+Red before (here, simulated busy window; reports/flaky-settings-panel/mutate.mjs busy2s = Sign out disabled 2 s after the sheet opens):
+  base a289035 + busy2s: q: [mut-base-busy2s] exit=1, the same three FAIL lines as CI, word for word (logs/mut-base-busy2s.log:22-24)
+  head + busy2s:         q: [mut-head-busy2s] exit=0, P9, P3 and P11 ok (logs/mut-head-busy2s.log)
+Failure paths still fail (nothing hidden):
+  head + stuck (disabled for good):   q: [mut-head-stuck2] exit=1, only
+    FAIL P9 shared phone: timed out waiting for Sign out to be enabled at #/settings/songs (account sheet data-step=account, Sign out disabled)
+    P3 and P11 (signed in) ok: the finally closed the sheet. (mut-head-stuck.log is the first try of this mutant; it set the
+    disabled flag only from a 10 ms interval, the click got through before the first tick, and it passed. Fixed in mutate.mjs.)
+  head + swallow (enabled, clicked, the app never sees it): q: [mut-head-swallow] exit=1, only
+    FAIL P9 shared phone: timed out waiting for signed out at #/settings/songs (account sheet data-step=account, Sign out enabled): REAL-RACE Sign out was enabled and clicked, and the app did not sign out
+    P3 and P11 (signed in) ok.
+Green after: npm run check:settings-panel 8 of 8 exit=0, one after another (logs/serial-8x-summary.txt, logs/run8-1..8.log).
+Neighbours: npm run build exit=0, npm run check:account-library exit=0, npm run check:p5-cleanup exit=0.
+Nothing weakened: ASSERT-DIFF.txt (145 assert lines at base and head, identical; the 8000 ms "signed out" wait unchanged).
+A test-only fix reads holds=False in the harness by design (the app is unchanged); the mutants above are its proof.

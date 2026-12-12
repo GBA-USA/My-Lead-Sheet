@@ -1,0 +1,80 @@
+ASSERT-DIFF for scripts/check-settings-panel.ts: origin/mls-int-20261113 (a289035) vs cook/flaky-settings-panel (the fix commit's tree)
+Made 2026-12-12T19:29Z. Method: every line that asserts, waits (until), throws, or carries a 3-5 digit timeout, indent trimmed, sorted; comm of base vs head.
+
+A. Lines at base that are not at head, byte for byte:
+   - await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000);
+   Note: this one line is still at head with the same expression, the same text "signed out" and the same 8000 ms.
+   Only ".catch(async (error) => { throw new Error(`${error.message} (sheet state): REAL-RACE ...`) })" is appended, which rethrows
+   the original message as the prefix of the failure line. No assert text, expected value, cap or timeout ceiling changed.
+
+B. Lines new at head (added waits and failure messages; none replaces an assert):
+   + await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
+   + await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
+   + await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000).catch(async (error: Error) => {
+   + await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
+   + throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was enabled and clicked, and the app did not sign out`);
+   + throw new Error(`${error.message} (${await sheetState()})`);
+   The 15000 ms wait is new (the brief's bounded 15 s wait for Sign out to be enabled); the two 3000 ms waits are the finally's best-effort sheet close.
+
+C. assert.* lines: base 145, head 145; identical: yes
+   No retry, skip or loop around a check was added (grep -c 'retry\|skip' base/head: 0/0).
+
+D. git diff -w origin/mls-int-20261113 -- scripts/check-settings-panel.ts (whitespace-blind: P9's body moved one indent into try/finally):
+diff --git a/scripts/check-settings-panel.ts b/scripts/check-settings-panel.ts
+index 5321b69..de1f4bb 100644
+--- a/scripts/check-settings-panel.ts
++++ b/scripts/check-settings-panel.ts
+@@ -832,7 +832,26 @@ try {
+   const ana = await player("Ana O'Neil", "anaoneil");
+   const bo = await player("Bo Hart", "bohart");
+ 
++  const SHEET = `document.querySelector(".account-sheet")`;
++  /** The account sheet's step and the Sign out button's state, for a failure line. */
++  const sheetState = () =>
++    evaluate<string>(`(() => {
++      const sheet = ${SHEET};
++      if (!sheet) return "no account sheet";
++      const out = __p5.button(sheet, "Sign out");
++      return "account sheet data-step=" + (sheet.dataset.step ?? "(none)") + ", Sign out " + (out ? (out.disabled ? "disabled" : "enabled") : "not shown");
++    })()`).catch((error: Error) => `sheet state unreadable: ${error.message.split("\n")[0]}`);
++  /** Closes an account sheet left open, so a P9 failure stays in P9 and does not cover the Settings door for P3 and P11. */
++  const closeAccountSheet = async () => {
++    if (!(await evaluate<boolean>(`!!${SHEET}`).catch(() => false))) return;
++    await evaluate(`(() => { const sheet = ${SHEET}; (__p5.button(sheet, "Close") ?? __p5.button(sheet, "✕"))?.click(); })()`).catch(() => {});
++    await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
++    if (await evaluate<boolean>(`!!${SHEET}`).catch(() => false)) await key("Escape").catch(() => {});
++    await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
++  };
++
+   await check("P9 shared phone", async () => {
++    try {
+       await fresh("#/songs");
+       await pageAs(ana);
+       await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
+@@ -849,8 +868,14 @@ try {
+       assert.match(await transpose(), /^[−-]1$/, "Ana's Transpose");
+       await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
+       await until(`!!document.querySelector(".account-sheet")`, "the account sheet");
+-    await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Sign out").click()`);
+-    await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000);
++      // Sign out is disabled while the sheet is busy (src/account.tsx), and a click on a disabled button does nothing.
++      // So click it only once it shows and is enabled, both checked in the same turn as the click.
++      await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000).catch(async (error: Error) => {
++        throw new Error(`${error.message} (${await sheetState()})`);
++      });
++      await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
++        throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was enabled and clicked, and the app did not sign out`);
++      });
+       await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Close")?.click() ?? __p5.button(document.querySelector(".account-sheet"), "✕")?.click()`);
+       await until(`!document.querySelector(".account-sheet") && !!${PANEL}`, "back on the panel after signing out", 5000);
+       await until(`__p5.buttons(${PANEL}.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the signed-out Account rows", 8000);
+@@ -866,6 +891,9 @@ try {
+       assert.match(await transpose(), /^0$/, "Bo sees Ana's Transpose");
+       assert.deepEqual(await phoneWide(), anaPhone, "Bo's phone-wide settings differ from Ana's");
+       await closeBy("Escape");
++    } finally {
++      await closeAccountSheet();
++    }
+   });
+ 
+   await check("P3 nothing lost (signed in)", async () => {

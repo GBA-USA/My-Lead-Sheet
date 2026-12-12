@@ -541,15 +541,16 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
 /**
  * Shows the page, which runs a full backup sync, and waits for that sync to land. `at` is stamped at the end of every
  * clean sync, so after the first one it is always set: wait for it to move off the value it had before this call.
+ * The first sync keeps its `waitMs` for `at` to appear; a later sync waits up to `movedMs` for `at` to move.
  */
-async function triggerSync(site: Site, waitMs = 15000) {
+async function triggerSync(site: Site, waitMs = 6000, movedMs = 15000) {
   const before = await site.evaluate<number | null>(`(() => {
     const at = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")?.at ?? null;
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
     return at;
   })()`);
-  const end = Date.now() + waitMs;
+  const end = Date.now() + (before == null ? waitMs : movedMs);
   while (Date.now() < end) {
     const state = await site.evaluate<{ at: number | null } | null>(`JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")`);
     if (state?.at != null && state.at !== before) break;

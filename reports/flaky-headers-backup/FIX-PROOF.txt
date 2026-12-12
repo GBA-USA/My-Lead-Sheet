@@ -13,6 +13,10 @@ After, commit 75f893e, one after another (q exit lines in .verify-logs, logs/*-c
   check:backup   runs 1-8  exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0   (12-15 s each)
   check:headers  runs 1-8  exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0   (16-17 s each, "headers ok ... (270 views)")
 
+Resume session, same script code (69699d3), one after another:
+  check:headers  runs 1-8  exit=0 x8 (16-17 s, logs/*-t1h-*.log)    check:backup  runs 1-8  exit=0 x8 (12-14 s, logs/*-t1b-*.log)
+  npm run build exit=0, npm run check:lyric-edit exit=0; package.json has no lint script.
+
 Mutations (mutate.mjs; throwaway scripts/zz-backup-<name>.ts copies, deleted after each run; tracked files never written):
   base-slow          exit=1  FAIL "phone A took phone B's version name ...", "the merge renamed phone B's Scratch ...", "My version after a merge ... (got "Scratch on phone B", want "")"  = CI signature
   head-slow          exit=0  passed with the same 800 ms delay

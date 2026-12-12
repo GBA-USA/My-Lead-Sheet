@@ -1,0 +1,31 @@
+
+> lead-sheets@0.1.0 check:lyric-edit
+> tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts
+
+ok   G1 chords in place
+ok   G3 App.tsx
+ok   L9 property loop
+ok   G2 no stray change
+ok   L1 opens where tapped
+ok   L22 a swipe survives a driver stall
+ok   L23 a slow stalled swipe lifts no chord
+ok   L2 typing moves chords with words
+ok   L3 deleting
+ok   L4 every way to end
+ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
+ok   L21 learned version with Heard bar row
+ok   L6 the pill switches words
+ok   L8 odd text
+ok   L10 a wrapped row
+ok   L11 transposed view
+ok   L15 keyboard room
+ok   L19 layout widths (360, 390, 768, 1024, 1280, 1440)
+ok   L16 privacy list
+ok   L17 the full editor says so
+ok   L18 a bad stored chart
+ok   L7 where it is off
+ok   L12 two phones, real Worker
+ok   L13 an older build's write
+ok   L14 a send carries no chart
+check:lyric-edit passed: L1-L23 and G1-G3 ok (property loop seed=20261202, 500 runs)

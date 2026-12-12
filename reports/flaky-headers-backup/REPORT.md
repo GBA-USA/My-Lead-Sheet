@@ -77,6 +77,9 @@ After, on 75f893e, one after another, through q:
 - `npm run check:backup`: 8 of 8 `exit=0` (12-15 s each).
 - `npm run check:headers`: 8 of 8 `exit=0` (16-17 s each, `headers ok: ... across 15 songs x 3 widths x 6 text scales (270 views)`).
 - An earlier round on the same logic, before a Prettier-only rewrap, also read 8 of 8 for both checks.
+- Resume session (goal turn 1, on 69699d3, same script code as 75f893e), one after another through q:
+  `check:headers` 8 of 8 `exit=0` (16-17 s, 0 FAIL lines, logs/*-t1h-{1..8}.log) and `check:backup` 8 of 8 `exit=0`
+  (12-14 s, 0 FAIL lines, logs/*-t1b-{1..8}.log). That makes 16 of 16 for each check across two sessions.
 
 Mutations (`mutate.mjs`, throwaway `scripts/zz-backup-*.ts` copies deleted after each run):
 
@@ -91,10 +94,13 @@ A pull that never landed in 15 s while the Worker answered was not seen in any r
 
 Gates the goal names, on this box: `npm run build` exit=0, `npm run check:lyric-edit` exit=0,
 `npm run check:sync-check` exit=1 (`Missing script`), `npm run lint` exit=1 (`Missing script`). See QUESTIONS.
+The resumed session's goal names `build`, `check:headers`, `check:backup` and `check:lyric-edit`, plus `lint` only if
+package.json has it: build `exit=0` (logs/*-t1-build.log), lyric-edit `exit=0` (`L1-L23 and G1-G3 ok`, logs/*-t1-lyric.log),
+headers and backup 8 of 8 each as above. package.json has no `lint` script, so that gate does not apply.
 
 ## QUESTIONS
 
-1. `REPIN-NEEDED check:sync-check:- the goal asks for npm run check:sync-check to exit 0, but 92fd3ac ("groovist-reduction: tests first", Dec 6) removed the script and scripts/check-sync-check.ts from the base. It cannot pass without re-adding a check outside this brief's files.` This is not a red check: it does not exist. The briefed work was done, nothing was skipped for it, and the goal line should be re-pinned.
+1. `REPIN-NEEDED check:sync-check:- the goal asks for npm run check:sync-check to exit 0, but 92fd3ac ("groovist-reduction: tests first", Dec 6) removed the script and scripts/check-sync-check.ts from the base. It cannot pass without re-adding a check outside this brief's files.` This is not a red check: it does not exist. The briefed work was done, nothing was skipped for it, and the goal line should be re-pinned. (The resumed session's goal was re-pinned to `check:headers` and `check:backup` in its place; all pass.)
 2. package.json has no `lint` script, only `lint:report`, which exits 0 and reads `lint: 2 errors, 0 warnings; format: 2 files differ`.
    The 2 ESLint errors are the old `any` at check-headers.ts:56 and :68, which this change did not touch; lint:report lists them
    because it lints changed files. Prettier was already off on the base (304 lines in check-backup.ts, 49 in check-headers.ts) and is 299 / 49 at head.
@@ -106,6 +112,6 @@ Gates the goal names, on this box: `npm run build` exit=0, `npm run check:lyric-
 
 | Objective | One proof | Result |
 |---|---|---|
-| headers stable | npm run check:headers: 8 of 8 exit 0 (one after another) | PASS: 75f893e, 8 of 8 `exit=0` (logs/*-c75-headers-{1..8}.log); red-before CI 48909322498 ENOTEMPTY |
-| backup stable | npm run check:backup: 8 of 8 exit 0 (one after another) | PASS: 75f893e, 8 of 8 `exit=0` (logs/*-c75-backup-{1..8}.log); red-before CI 48799744479 att. 1 and local base-slow exit 1, head-slow exit 0 |
+| headers stable | npm run check:headers: 8 of 8 exit 0 (one after another) | PASS: 75f893e, 8 of 8 `exit=0` (logs/*-c75-headers-{1..8}.log), again 8 of 8 on resume (logs/*-t1h-*.log); red-before CI 48909322498 ENOTEMPTY |
+| backup stable | npm run check:backup: 8 of 8 exit 0 (one after another) | PASS: 75f893e, 8 of 8 `exit=0` (logs/*-c75-backup-{1..8}.log), again 8 of 8 on resume (logs/*-t1b-*.log); red-before CI 48799744479 att. 1 and local base-slow exit 1, head-slow exit 0 |
 | nothing weakened | git diff vs origin/mls-int-20261113 on both scripts: no assert text, expected value, cap or timeout ceiling changed (ASSERT-DIFF.txt) | PASS: 0 removed `check(` / FAIL / exit lines; 3000 and 15000 ceilings unchanged; never-pulled and never-at still fail with their old messages |

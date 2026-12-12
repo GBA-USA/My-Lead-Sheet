@@ -573,6 +573,81 @@ try {
     }
   });
 
+  // ======== two players: the band moves on while Sam's page is open
+  const pageError = (words: string, what: string) =>
+    until(`(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim() === ${js(words)}`, `${js(words)} on the page after ${what}`, 10000);
+  const notReloaded = async () => assert.equal(await site.evaluate<boolean>(`window.__noReload === true`), true, "with no page reload");
+  /** Terry, on his own phone, takes Sam's admin role while Sam's page still shows Sam as admin. */
+  const demoteSamElsewhere = async () => {
+    await site.evaluate(`window.__noReload = true`);
+    ok(await terry.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Terry removes Sam as admin on his own phone");
+    assert.ok((await memberTexts()).includes("Sam RiveraAdmin"), "Sam's open page still shows him as admin");
+  };
+  /** Sam's page after one refusal: the server's words, his own row without Admin, and no admin links or settings. */
+  const caughtUp = async (what: string) => {
+    await pageError(WORDS.notAdmin, what);
+    await until(`[...document.querySelectorAll(".bands-members li > span:first-child")].some((s) => s.textContent.trim() === "Sam Rivera")`, `Sam's row without Admin after ${what}`, 10000);
+    assert.deepEqual(await actionTexts(), [], `no Make admin or Remove links after ${what}`);
+    assert.equal(await site.evaluate<boolean>(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Band settings")`), false, `no Band settings after ${what}`);
+    assert.equal(await roleIn(mike, porch, mike.userId), "member", "Mike is still a member of the band");
+    await notReloaded();
+  };
+  /** Porch Band's Members as many rows as the server holds, so these cases also run alone under HOLD_ONLY. */
+  const openPorch = async () => openMembers(porch, (ok(await appCalls("/api/bands/open", { bandId: porch }), "Porch Band").members as unknown[]).length);
+  const reinstateSam = async () => {
+    ok(await terry.call("/api/bands/make-admin", { bandId: porch, userId: samId }), "Terry makes Sam an admin again");
+    await openPorch();
+  };
+
+  await check("demoted on another phone: a refused Make admin link brings the page up to date", async () => {
+    try {
+      await demoteSamElsewhere();
+      await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
+      await caughtUp("Make admin");
+    } finally {
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
+  await check("demoted on another phone: a refused hold-menu choice closes the menu and brings the page up to date", async () => {
+    try {
+      await demoteSamElsewhere();
+      await openMenu("Mike Keys");
+      assert.deepEqual(await menuItems(), ["Message", "Make admin", "Remove from band"], "the out-of-date menu still offers admin choices");
+      await pick("Remove from band");
+      await tap(yesButton, "Remove from band");
+      await until(`document.querySelectorAll(".hold-menu").length === 0`, "the menu to close", 10000);
+      await caughtUp("Remove from band");
+      await openMenu("Mike Keys");
+      assert.deepEqual(await menuItems(), ["Message"], "the menu now offers Message only");
+    } finally {
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
+  await check("a member who already left: Remove from band says so and the row goes", async () => {
+    try {
+      ok(await ann.call("/api/bands/join", { code: porchCode }), "Ann joins Porch Band");
+      await openPorch();
+      const rows = (await memberTexts()).length;
+      await site.evaluate(`window.__noReload = true`);
+      await openMenu("Ann Horn");
+      await pick("Remove from band");
+      ok(await terry.call("/api/bands/remove", { bandId: porch, userId: ann.userId }), "Terry removes Ann on his own phone first");
+      await tap(yesButton, "Remove from band");
+      await until(`document.querySelectorAll(".hold-menu").length === 0`, "the menu to close", 10000);
+      await pageError("That isn't in the band any more.", "Remove from band");
+      await until(`document.querySelectorAll(".band-page .bands-members li").length === ${rows - 1}`, "Ann's row to go", 10000);
+      assert.ok(!(await memberTexts()).includes("Ann Horn"), "Ann is off the list");
+      await notReloaded();
+    } finally {
+      await tidy();
+      await openPorch();
+    }
+  });
+
   await check("a member sees Message only", async () => {
     try {
       await openMembers(side, 3);

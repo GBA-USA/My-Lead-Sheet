@@ -938,6 +938,23 @@ try {
   });
 
   // ---------------------------------------------------------------------------
+  // L24 L1's swipe moves the sheet with the finger. L1 read 0 -> 0 on CI at e56d449, twice, with the move heard
+  // 118 ms after the start: touches stamped 0.5 s or more ahead of real time scroll Chrome 5 px of a 30 px swipe,
+  // and one 5 px correction undid that. Two swipes in a row, so a clock that drifts ahead shows on the second.
+  // ---------------------------------------------------------------------------
+  await test("L24 a swipe scrolls with the finger", async () => {
+    await seedAndOpen(siteA, pageA, `#/song/${MAIN_ID}`);
+    for (const swipe of ["first", "second"]) {
+      await siteA.evaluate(`document.getElementById("sheet-scroll").scrollTop = 0`);
+      await settle(60);
+      await armSwipeGap(siteA);
+      await touchSwipe(siteA, 180, 500, -30);
+      const moved = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+      expect(moved >= 15, `the ${swipe} 30 px swipe scrolled the sheet ${moved} px, want at least half the finger's travel (${await swipeGap(siteA)})`);
+    }
+  });
+
+  // ---------------------------------------------------------------------------
   // L2 typing moves chords with words
   // ---------------------------------------------------------------------------
   await test("L2 typing moves chords with words", async () => {

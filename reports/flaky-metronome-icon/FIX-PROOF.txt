@@ -1,0 +1,20 @@
+flaky-metronome-icon fix proof (2026-12-12, Windows laptop, Edge headless)
+logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_flaky-metronome-icon_20261212-133609\tool-logs\
+
+red-before (scratch, sleep(60) -> sleep(0)): exit=1 FAIL M4 ... off in day: the icon reaches 1.09:1 against its button, under 3  (20261212-133741-9364-red-before-sleep0.log)
+failure kept (scratch, dot icon = its background in contrast): exit=1 FAIL M4 ... dot in contrast: the icon reaches 1.00:1 against its button, under 3  (20261212-133839-9398-failure-low-contrast.log)
+
+check:metronome-icon, 8 sequential runs:
+q: [icon-run1] exit=0  20261212-133854-9424-icon-run1.log
+q: [icon-run2] exit=0  20261212-134259-9491-icon-run2.log
+q: [icon-run3] exit=0  20261212-134726-9607-icon-run3.log
+q: [icon-run4] exit=0  20261212-135147-9677-icon-run4.log
+q: [icon-run5] exit=0  20261212-135553-9709-icon-run5.log
+q: [icon-run6] exit=0  20261212-135948-9739-icon-run6.log
+q: [icon-run7] exit=0  20261212-140334-9769-icon-run7.log
+q: [icon-run8] exit=0  20261212-140737-9799-icon-run8.log
+
+build:                     q: [build] exit=0               20261212-141144-9830-build.log
+check:ux-metronome-sheet:  q: [ux-metronome-sheet] exit=0  20261212-141206-9860-ux-metronome-sheet.log
+check:metronome-start:     q: [metronome-start] exit=0     20261212-141355-9890-metronome-start.log
+lint: no lint script in package.json

@@ -454,7 +454,7 @@ if (!CAPTURE && !existsSync(join(root, "scripts/check-edit-cleanup.ts"))) {
   }
 }
 
-const captured = { appLines: read("src/App.tsx").split("\n").length, appMax: Math.max(...read("src/App.tsx").split("\n").map((line) => line.length)), pureDigest, pureOut: pure.out, pureInputs: pure.inputs, structure: screen?.structure ?? null, colors: screen?.colors ?? null, steps: screen?.steps ?? null };
+const captured = { appLines: read("src/App.tsx").split("\n").length, appMax: Math.max(...read("src/App.tsx").split("\n").map((line) => line.replace(/\r$/, "").length)), pureDigest, pureOut: pure.out, pureInputs: pure.inputs, structure: screen?.structure ?? null, colors: screen?.colors ?? null, steps: screen?.steps ?? null };
 
 if (CAPTURE) {
   const { writeFileSync } = await import("node:fs");
@@ -521,7 +521,8 @@ const r2 = dead.length === 0 && lineCss.length > 0 && unusedClass.length === 0;
 report(r2, "R2 dead styles gone", dead.length ? `src/styles.css still names ${dead.join(", ")}` : !lineCss ? "the version line's styles are not in src/version-line.css" : `src/version-line.css names ${unusedClass.join(", ")} with no user under src/`);
 
 const appLines = app.split("\n").length;
-const appMax = Math.max(...app.split("\n").map((line) => line.length));
+// A CRLF checkout (Windows) ends each line with "\r"; measure the line without it.
+const appMax = Math.max(...app.split("\n").map((line) => line.replace(/\r$/, "").length));
 const lineBudget = (PINS?.appLines ?? captured.appLines) - 20;
 const maxBudget = PINS?.appMax ?? captured.appMax;
 const r3 = appLines <= lineBudget && appMax <= maxBudget;

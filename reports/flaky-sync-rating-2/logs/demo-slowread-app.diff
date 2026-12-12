@@ -1,0 +1,13 @@
+diff --git a/src/connection-setting.tsx b/src/connection-setting.tsx
+index bba261d..8fd9b12 100644
+--- a/src/connection-setting.tsx
++++ b/src/connection-setting.tsx
+@@ -76,7 +76,7 @@ function ConnectionSheet({ choice, onChoose, onClose }: { choice: RouteChoice; o
+ 
+   /** This phone's saved history, read again after anything that writes it. A phone that can't keep it shows Not tried yet. */
+   const refresh = useCallback(() => {
+-    loadSummaries(syncHistoryStore, Date.now()).then(setSummaries, () => setSummaries({}));
++    loadSummaries(syncHistoryStore, Date.now()).then((read) => new Promise<typeof read>((ok) => setTimeout(() => ok(read), 1500))).then(setSummaries, () => setSummaries({})); // RACE DEMO: slow re-read
+   }, []);
+   useEffect(refresh, [refresh]);
+   useEffect(() => {

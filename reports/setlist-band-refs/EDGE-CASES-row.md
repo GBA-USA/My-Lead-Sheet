@@ -1,0 +1,9 @@
+# setlist-band-refs: EDGE-CASES row, ready to paste
+
+On Dec 12 2026 the highest id claimed was EC-149, in wt-mls-flaky-lyric-edit/reports/flaky-lyric-edit/EDGE-CASES-row.md.
+cooks/EDGE-CASES.md, cooks/reports/*/ and the other reports/*/EDGE-CASES-row.md files stop at EC-148. Paste this as EC-150 or
+as the next free id. Grep all of them again first.
+
+| ID | Edge case | Where found | Test | Who must check |
+|----|-----------|-------------|------|----------------|
+| EC-150 | An own setlist can name a band song by its ref `<bandId>/<songId>`. Every screen that shows that setlist has to resolve the ref from the band songs this phone holds, not from own songs alone: the Setlists row, the Setlists and builder totals, the builder row, and Live (stageSetOf). The lookup has to run again on every phone-db change (band left or cleared, sign-out), so an open list goes back to "Missing from this library" with no reload. A band row links by bandSongHref, never by songHref(song.id), because a held band song's id is 0, which gives `#/song/0`. On #/live a band song gets the band header's menu: no Edit, Delete, Song data or Send. madeHere is true for id 0, so the menu has to ask whether the song is an own song. | setlist-band-refs cook, Dec 12 2026 (src/setlist-band-songs.ts; songByRef in src/storage.ts finds own songs only) | check:setlist-band-refs: "list shows the band song", "tapping a band row opens the band song", "builder shows the band song", "Live opens the band song", "Live band song has no Edit or Delete", "clearing the band updates the list", "not held reads Missing", "signed out reads Missing". Mutations M1 to M8 in reports/setlist-band-refs/mutate.mjs each turn one red. | Any cook that lets an own setlist, a search result or a share name a band song by ref (hold-band-songs-rows "Add to a setlist", sharing a setlist with band refs, later Live or gig work). |

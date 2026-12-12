@@ -1,0 +1,56 @@
+flaky-sync-rating-2 FIX-PROOF (2026-12-12, laptop, Windows 11, Edge as CHROME, fix 413a40d on 56e0800 = origin/mls-int-20261113)
+
+Before (unchanged script, npm run check:sync-rating, 8 runs one after another, 12:02:58-12:14:27):
+  sync-rating-base-1  exit=0   53 ok  0 FAIL
+  sync-rating-base-2  exit=0   53 ok  0 FAIL
+  sync-rating-base-3  exit=0   53 ok  0 FAIL
+  sync-rating-base-4  exit=0   53 ok  0 FAIL
+  sync-rating-base-5  exit=0   53 ok  0 FAIL
+  sync-rating-base-6  exit=0   53 ok  0 FAIL
+  sync-rating-base-7  exit=0   53 ok  0 FAIL
+  sync-rating-base-8  exit=0   53 ok  0 FAIL
+  => no in-scope case (3c, 3e, 3f, 4a, 4h, 4i) went red here. Per the brief, the CI red runs in SOURCE are the red-before
+     (run 48993821796; heads 63df1b4, 5e142f3, d16f0b3, 26cd1d2, ad21dc4, 79d6ffa).
+  (An earlier loop, sync-rating-before-1..8, exited 1 in 2 s each: 'tsc' is not recognized, node_modules was missing in
+   the new worktree. Not a test result; npm ci was run and the baseline repeated as sync-rating-base-1..8.)
+
+Red-before on this laptop, forced (scratch worktree under %TEMP%, src/connection-setting.tsx refresh re-read delayed
+1.5 s, logs/demo-slowread-app.diff; not committed):
+  demo-slowread-old-script    exit=1  FAIL 3c, 3e, 3f, 3h, 4a ("A: Wi-Fi link is rated (Not tried yet)"), 4h
+  demo-slowread-fixed-script  exit=1  FAIL 3h only (:741 at base, outside this brief's sites; see REPORT QUESTIONS)
+                                      3c, 3e, 3f, 4a, 4h, 4i ok
+
+After (fixed script 413a40d, npm run check:sync-rating, 8 runs one after another, 12:16:04-12:27:18):
+  sync-rating-after-1  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-2  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-3  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-4  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-5  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-6  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-7  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after-8  exit=0   53 ok  0 FAIL  0 poll timeouts
+  => 8 of 8 exit 0. No REAL-RACE.
+
+Neighbours / gates:
+  build        q: [build] exit=0
+  check:time   q: [check-time] exit=0
+  lint         no "lint" script in package.json
+
+Logs: reports/flaky-sync-rating-2/logs/ (copies of the q logs in runs/My-Lead-Sheet_flaky-sync-rating-2_20261212-120107/tool-logs).
+
+Second commit 7e8bb02 (3h: same poll in testNowFailing, after ms is measured). Final script.
+Forced slow re-read, final script:
+  demo-slowread-fixed-script-v2  exit=0   53 ok  0 FAIL  0 poll timeouts   (every case, 3h included)
+After (final script 7e8bb02, npm run check:sync-rating, 8 runs one after another, 12:35:54-12:47:16):
+  sync-rating-after2-1  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-2  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-3  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-4  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-5  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-6  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-7  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-8  exit=0   53 ok  0 FAIL  0 poll timeouts
+  => 8 of 8 exit 0. No REAL-RACE.
+Neighbours at 7e8bb02:
+  build2       q: [build2] exit=0
+  check:time   q: [check-time2] exit=0

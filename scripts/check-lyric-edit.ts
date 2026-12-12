@@ -348,6 +348,16 @@ async function touchSwipe(site: Site, x: number, startY: number, deltaY: number,
   await settle(180);
 }
 
+/** The sheet's scrollTop once it passes `before`, or its last value after `waitMs`. A loaded runner can apply a swipe's scroll frames after touchend. */
+async function scrollTopAfterSwipe(site: Site, before: number, waitMs = 3000): Promise<number> {
+  const end = Date.now() + waitMs;
+  for (;;) {
+    const top = await site.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+    if (top > before || Date.now() >= end) return top;
+    await settle(50);
+  }
+}
+
 /**
  * Stamps, in the page, the real time between a swipe's touchstart and its first touchmove. The app's chord hold
  * timer runs in real time, so a gap past 500 ms means the page heard the moves late. Passive, so it cannot block a scroll.
@@ -528,15 +538,22 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
   await page.closeMenu();
 }
 
-async function triggerSync(site: Site, waitMs = 6000) {
-  await site.evaluate(`(() => {
+/**
+ * Shows the page, which runs a full backup sync, and waits for that sync to land. `at` is stamped at the end of every
+ * clean sync, so after the first one it is always set: wait for it to move off the value it had before this call.
+ * The first sync keeps its `waitMs` for `at` to appear; a later sync waits up to `movedMs` for `at` to move.
+ */
+async function triggerSync(site: Site, waitMs = 6000, movedMs = 15000) {
+  const before = await site.evaluate<number | null>(`(() => {
+    const at = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")?.at ?? null;
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
+    return at;
   })()`);
-  const end = Date.now() + waitMs;
+  const end = Date.now() + (before == null ? waitMs : movedMs);
   while (Date.now() < end) {
     const state = await site.evaluate<{ at: number | null } | null>(`JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")`);
-    if (state?.at != null) break;
+    if (state?.at != null && state.at !== before) break;
     await settle(150);
   }
   await settle(400);
@@ -856,7 +873,7 @@ try {
     const beforeScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
     await armSwipeGap(siteA);
     await touchSwipe(siteA, 180, 500, -30);
-    const afterScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+    const afterScroll = await scrollTopAfterSwipe(siteA, beforeScroll);
     expect((await inputState(siteA)).count === 0, "a 30 px vertical swipe opened typing");
     expect(afterScroll > beforeScroll, `a 30 px vertical swipe did not scroll the sheet (${beforeScroll} -> ${afterScroll}; ${await swipeGap(siteA)})`);
 

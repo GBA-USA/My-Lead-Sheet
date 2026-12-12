@@ -13,6 +13,7 @@ import {
   onPhoneChange,
   phoneGeneration,
   sharedKey,
+  sharedSetlistsOnPhone,
   type CachedBandSong,
   type SharedSetlist,
 } from "./phone-db";
@@ -208,8 +209,11 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
   const [busy, setBusy] = useState(false);
   /** The last save had no answer: the editor keeps the edits and its submit says Try again. */
   const [unanswered, setUnanswered] = useState(false);
+  /** What this view's last good save returned, shown until the phone's row catches up with its rev. */
+  const [fresh, setFresh] = useState<BandSetlist | null>(null);
   useEscape(onBack);
-  const editable = row.setlist.sharedBy === userId && row.setlist.localId === null;
+  const setlist = fresh && fresh.setlistId === row.setlist.setlistId && fresh.rev > row.setlist.rev ? fresh : row.setlist;
+  const editable = setlist.sharedBy === userId && setlist.localId === null;
 
   useEffect(() => {
     let current = true;
@@ -230,20 +234,36 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => holdSharedSetlists(userId, row.bandId, row.bandName, library.setlists));
 
   /**
+   * The saved setlist into this band's rows on the phone, in place of an older rev, so its row and the next Edit have it
+   * even when `latest()` fails. Only on a phone that holds this account's band data: it never claims another account's.
+   */
+  const onPhone = async (done: BandSetlist) => {
+    if (!heldFor(userId)) return;
+    const band = (await sharedSetlistsOnPhone(userId)).filter((item) => item.bandId === row.bandId).map((item) => item.setlist);
+    const there = band.find((item) => item.setlistId === done.setlistId);
+    const kept = there && there.rev > done.rev ? there : done;
+    await holdSharedSetlists(userId, row.bandId, row.bandName, [...band.filter((item) => item.setlistId !== done.setlistId), kept]);
+  };
+
+  /**
    * Saves against the rev this view shows. `read()` gives up at READ_TIMEOUT_MS with no answer (src/within.ts), which keeps
    * the edits for Try again; a refusal shows why and the latest. A save that landed unseen comes back `changed`, not twice.
+   * A good save shows its reply at once and puts it on the phone before `latest()`, so a failed follow-up read keeps it.
    */
   const save = (fields: SetlistFields) => {
     setBusy(true);
     setError("");
     setSaved("");
-    read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: row.setlist.setlistId, base: row.setlist.rev, ...fields })
+    read<BandSetlist>("/api/bands/library/edit-setlist", { bandId: row.bandId, setlistId: setlist.setlistId, base: setlist.rev, ...fields })
       .then(
-        () => {
+        (done) => {
           setUnanswered(false);
           setEditing(false);
-          setSaved(`Saved ${fields.name}.`);
-          return latest();
+          setFresh(done);
+          setSaved(`Saved ${done.name}.`);
+          return onPhone(done)
+            .catch(() => {})
+            .then(latest);
         },
         (caught: unknown) => {
           setError(message(caught));
@@ -263,7 +283,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
       "div",
       { className: "shared-setlist-open", "data-key": sharedKey(row) },
       h(SetlistEditor, {
-        setlist: row.setlist,
+        setlist,
         songs: held ?? [],
         busy,
         saveLabel: unanswered ? WORDS.tryAgain : undefined,
@@ -281,7 +301,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     return h(
       "div",
       { className: "shared-setlist-open", "data-key": sharedKey(row) },
-      h("p", { className: "account-note", role: "status" }, WORDS.opening(row.setlist.name)),
+      h("p", { className: "account-note", role: "status" }, WORDS.opening(setlist.name)),
     );
 
   return h(
@@ -290,7 +310,7 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     h(BandSetlistView, {
       bandId: row.bandId,
       bandName: row.bandName,
-      setlist: row.setlist,
+      setlist,
       songs: held,
       packs: {},
       gig: undefined,

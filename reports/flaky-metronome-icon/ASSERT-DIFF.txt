@@ -1,0 +1,51 @@
+# git diff origin/mls-int-20261113 -- scripts/check-metronome-icon.ts (base a289035)
+# assert/expected/cap/timeout lines removed (lines starting '-' that hold assert, toFixed, >= 3, 2000, until, sleep ceiling):
+#   none
+# removed lines in total:
+-        await sleep(60);
+
+# full diff:
+diff --git a/scripts/check-metronome-icon.ts b/scripts/check-metronome-icon.ts
+index d73e9b9..68a2cd9 100644
+--- a/scripts/check-metronome-icon.ts
++++ b/scripts/check-metronome-icon.ts
+@@ -448,13 +448,38 @@ try {
+         const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+         return (hi + 0.05) / (lo + 0.05);
+       })()`);
++    /** The computed colours contrast() reads: the background of the button and every element above it, and the mark's stroke and fill. */
++    const colours = () =>
++      phone.evaluate<string>(`(() => {
++        const button = document.querySelector(${js(METRONOME_ICON)});
++        const backgrounds = [];
++        for (let el = button; el; el = el.parentElement) backgrounds.push(getComputedStyle(el).backgroundColor);
++        const style = getComputedStyle(button.querySelector("svg :is(path, circle, line, rect, polyline, polygon, ellipse)"));
++        return "background " + backgrounds.join(" > ") + "; mark stroke " + style.stroke + " fill " + style.fill;
++      })()`);
++    /**
++     * A theme switch starts the button's 150 ms background-color transition (src/song-controls.css .metronome-pill), so
++     * a read soon after it can see the old theme's background (CI, Dec 1 to Dec 10: "off in day ... 1.09:1"). Waits
++     * until the background and the mark's colour read the same on two reads 50 ms apart, at most 2 s, then measures.
++     */
++    const settled = async (what: string) => {
++      const end = Date.now() + 2000;
++      let last = await colours();
++      for (;;) {
++        await sleep(50);
++        const next = await colours();
++        if (next === last) return;
++        if (Date.now() >= end) throw new Error(`${what}: the button's colours still change after 2 s, read ${js(last)} then ${js(next)}`);
++        last = next;
++      }
++    };
+     for (const [index, state] of (["off", "sound", "dot", "both"] as State[]).entries()) {
+       if (index > 0) await phone.stepTo(state, `tap ${index}`);
+       shapes[state] = await shape();
+       assert.ok(shapes[state], `${state}: the icon draws a shape`);
+       for (const theme of ["stage", "day", "contrast"]) {
+         await phone.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
+-        await sleep(60);
++        await settled(`${state} in ${theme}`);
+         const ratio = await contrast();
+         assert.ok(ratio >= 3, `${state} in ${theme}: the icon reaches ${ratio.toFixed(2)}:1 against its button, under 3`);
+       }

@@ -1,0 +1,19 @@
+ok   cooks/EDGE-CASES.md lists EC rows (last EC-142)
+     263 pending row files claim up to EC-148; next free EC-149
+FAIL reports/flaky-lyric-edit/EDGE-CASES-row.md exists in the branch
+FAIL the row file holds exactly one EC row (found 0)
+FAIL the row fills all 5 columns (found 1)
+FAIL the row id EC-? is the next free id EC-149 (or already pasted)
+FAIL Edge case names triggerSync, leadSheetsBackupV2.at and backup.ts:431
+FAIL Edge case names the L1 scrollTop poll
+FAIL Where it bit names 48926490400
+FAIL Where it bit names 48711814874
+FAIL Where it bit names 56e0800
+FAIL Where it bit names had 1 versions, want 2
+FAIL Test names check:lyric-edit L1 and L13
+FAIL Trigger names src/backup.ts and triggerSync
+ok   REPORT.md starts with HANDOFF
+FAIL the HANDOFF names the row id and the row file
+ok   REPORT.md carries the same row byte for byte
+ok   FIX-PROOF.txt sits beside REPORT.md
+13 FAIL

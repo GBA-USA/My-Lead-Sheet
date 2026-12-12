@@ -1,15 +1,17 @@
-ASSERT-DIFF: git diff origin/mls-int-20261113 -- scripts/check-sync-rating.ts (base 56e0800)
+ASSERT-DIFF: git diff origin/mls-int-20261113 HEAD -- scripts/check-sync-rating.ts (base 56e0800, head 7e8bb02)
 Removed lines (every '-' line in the diff; none is an assert, expected value, cap or timeout):
 -  const testNowWhileSlow = async (set: () => void) => {
 -    const after = await testNowWhileSlow(() => (slow.healthMs = 700));
 -    const after = await testNowWhileSlow(() => (slow.stunMs = 700));
+-  const testNowFailing = async (set: () => void) => {
+-      const after = await testNowFailing(() => (fail.stun = true));
 
-Asserts (is.* / assert*) and until/150 s/60 s/30 s/3500 ms lines in the base that are not byte-identical in the new file:
+Asserts (is.* / assert*) and until/150 s/60 s/30 s/20 s/3500 ms/12 s/6 s lines in the base that are not byte-identical in the head:
   0 missing of 172 base lines
 
 Full diff:
 diff --git a/scripts/check-sync-rating.ts b/scripts/check-sync-rating.ts
-index 682e6fd..ed4531f 100644
+index 682e6fd..0d3b56b 100644
 --- a/scripts/check-sync-rating.ts
 +++ b/scripts/check-sync-rating.ts
 @@ -574,6 +574,20 @@ try {
@@ -73,7 +75,33 @@ index 682e6fd..ed4531f 100644
      is.match(after.status, /^Tested/);
      is.ok(RATED.includes(after.internet.word), `Over the internet is rated (${after.internet.word})`);
    });
-@@ -811,8 +827,16 @@ try {
+@@ -709,7 +725,7 @@ try {
+   // A probe that goes on past its length while it is short of 3 round trips must stop at its first failed try, or a
+   // phone online to a dead server or a silent STUN server tests for good. 6 s is the 0.5 s length plus one 2 s STUN wait
+   // with room to spare; a probe that never stops reaches the 20 s wait instead.
+-  const testNowFailing = async (set: () => void) => {
++  const testNowFailing = async (set: () => void, asserted?: string) => {
+     await goSettings(phoneB, { syncTestMs: "500" });
+     await openConnection(phoneB);
+     const before = { rows: await rows(phoneB), saved: await store(phoneB) };
+@@ -719,6 +735,7 @@ try {
+       const started = Date.now();
+       await phoneB.app.until(`/^(Tested|Can't test now)/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 20_000);
+       const ms = Date.now() - started;
++      if (asserted) await rowsShow(phoneB, [asserted], rated, "a rating");
+       return { ms, before, status: await status(phoneB, "test-status"), rows: await rows(phoneB), saved: (await store(phoneB)) ?? [] };
+     } finally {
+       fail.health = fail.stun = false;
+@@ -735,7 +752,7 @@ try {
+ 
+   await check("3h. Test now with a STUN server that never answers saves the internet row as a failed try within 6 s", async () => {
+     try {
+-      const after = await testNowFailing(() => (fail.stun = true));
++      const after = await testNowFailing(() => (fail.stun = true), "Server");
+       is.ok(after.ms < 6000, `Test now ended ${after.ms} ms after the tap, want under 6000`);
+       is.match(after.status, /^Tested/);
+       is.ok(RATED.includes(after.rows.find((row) => row.name === "Server")!.word), "the server row is still rated");
+@@ -811,8 +828,16 @@ try {
      await openConnection(phoneB);
      await scanLink(phoneB, link);
      for (const phone of [phoneA, phoneB]) await phone.app.until(`/^Done/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, `${phone.name} to finish`, 60_000);
@@ -90,7 +118,7 @@ index 682e6fd..ed4531f 100644
        for (const name of ["Wi-Fi link", "Over the internet", "Server"]) {
          const row = await rowOf(phone, name);
          is.ok(RATED.includes(row.word), `${phone.name}: ${name} is rated (${row.word})`);
-@@ -863,6 +887,7 @@ try {
+@@ -863,6 +888,7 @@ try {
      for (const phone of [phoneA, phoneB]) {
        is.match(await bandmateStatus(phone), /^Done/, `${phone.name} reaches Done`);
        await closeBandmate(phone);
@@ -98,7 +126,7 @@ index 682e6fd..ed4531f 100644
        const row = await rowOf(phone, "Server");
        is.ok(RATED.includes(row.word), `${phone.name}: Server is rated when each of its pings takes over 0.5 s (${row.word})`);
      }
-@@ -890,6 +915,8 @@ try {
+@@ -890,6 +916,8 @@ try {
      for (const phone of [phoneA, phoneB]) {
        is.match(await bandmateStatus(phone), /^Done/, `${phone.name} reaches Done on the routes that answered`);
        await closeBandmate(phone);

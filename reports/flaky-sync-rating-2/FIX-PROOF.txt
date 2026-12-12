@@ -37,3 +37,20 @@ Neighbours / gates:
   lint         no "lint" script in package.json
 
 Logs: reports/flaky-sync-rating-2/logs/ (copies of the q logs in runs/My-Lead-Sheet_flaky-sync-rating-2_20261212-120107/tool-logs).
+
+Second commit 7e8bb02 (3h: same poll in testNowFailing, after ms is measured). Final script.
+Forced slow re-read, final script:
+  demo-slowread-fixed-script-v2  exit=0   53 ok  0 FAIL  0 poll timeouts   (every case, 3h included)
+After (final script 7e8bb02, npm run check:sync-rating, 8 runs one after another, 12:35:54-12:47:16):
+  sync-rating-after2-1  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-2  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-3  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-4  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-5  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-6  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-7  exit=0   53 ok  0 FAIL  0 poll timeouts
+  sync-rating-after2-8  exit=0   53 ok  0 FAIL  0 poll timeouts
+  => 8 of 8 exit 0. No REAL-RACE.
+Neighbours at 7e8bb02:
+  build2       q: [build2] exit=0
+  check:time   q: [check-time2] exit=0

@@ -722,6 +722,42 @@ try {
     }
   });
 
+  // Deep verify at 0728408 (check:import-setlist): a screen's timed request goes through read() in src/within.ts, which
+  // lets go of the request when it gives up. A bare within(api(...)) leaves it open, so a stop the player was told failed
+  // could still land later.
+  await check("Stop sharing that gets no answer lets go of its request when it gives up", async () => {
+    try {
+      await sharedArrives("Sunday Set");
+      await stopSunday();
+      const before = await unshares();
+      await site.evaluate(`(() => {
+        window.__letGo = "not sent";
+        const prev = window.fetch;
+        window.__fetchBeforeLetGo = prev;
+        window.fetch = (input, init) => {
+          const url = String(input && input.url ? input.url : input);
+          if (!url.includes("/api/bands/library/unshare-setlist")) return prev(input, init);
+          window.__unshares += 1;
+          const signal = init && init.signal;
+          window.__letGo = signal ? "held" : "no way to let go";
+          return new Promise((_, fail) => signal && signal.addEventListener("abort", () => { window.__letGo = "let go"; fail(new DOMException("stopped", "AbortError")); }));
+        };
+      })()`);
+      const started = Date.now();
+      await tap(yesButton, "Yes, stop");
+      await problemIs(WORDS.stopOffline);
+      const waited = Date.now() - started;
+      assert.ok(waited >= READ_TIMEOUT_MS - 1000, `it waits out READ_TIMEOUT_MS before saying so (${waited} ms)`);
+      assert.equal(await site.evaluate<string>(`window.__letGo`), "let go", "the stalled request is let go when the menu gives up");
+      assert.equal((await unshares()) - before, 1, "one request");
+      assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Try again");
+      assert.ok(await terrySees("Sunday Set"), "Sunday Set is still shared");
+    } finally {
+      await site.evaluate(`(() => { if (window.__fetchBeforeLetGo) { window.fetch = window.__fetchBeforeLetGo; delete window.__fetchBeforeLetGo; } })()`);
+      await tidy();
+    }
+  });
+
   await check("Stop sharing lands: the band loses it, the menu closes, Mine keeps it", async () => {
     try {
       await stopSunday();

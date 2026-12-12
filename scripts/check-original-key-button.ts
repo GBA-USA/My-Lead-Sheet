@@ -54,7 +54,7 @@ function expect(ok: boolean, detail: string): asserts ok {
   if (!ok) throw new Error(detail);
 }
 
-let site = await openSite(root, "check-original-key-button");
+const site = await openSite(root, "check-original-key-button");
 const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
 async function until(expression: string, what: string, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await evaluate<boolean>(expression)) return;
@@ -437,15 +437,30 @@ try {
 
   await check("a shared band song: Back to my default changes this player's key only", async () => {
     execFileSync(process.execPath, [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", "worker"], { cwd: root, stdio: "inherit" });
+    // Its own Chrome page, whose /api goes on to a real Worker; the page above stays as it was.
     let apiBase = "";
-    await site.close();
-    site = await openSite(root, "check-original-key-button-band", () => apiBase);
-    const origin = site.origin.replace("127.0.0.1", "localhost");
+    const band = await openSite(root, "check-original-key-button-band", () => apiBase);
+    const origin = band.origin.replace("127.0.0.1", "localhost");
     const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
     apiBase = api.base;
+    const on = <T>(expression: string) => band.evaluate<T>(expression);
+    const wait = async (expression: string, what: string, ms = 15000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await on<boolean>(expression)) return;
+      throw new Error(`timed out waiting for ${what} at ${await on<string>("location.hash")}`);
+    };
+    const finger = async (expression: string, what: string, ms: number) => {
+      const at = await on<{ x: number; y: number } | null>(`(() => { const el = ${expression}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      expect(!!at, `no ${what} on screen`);
+      await band.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+      await sleep(ms);
+      await band.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(250);
+    };
+    const bandKey = () => on<string>(`document.querySelector(".controls .key-name")?.textContent?.trim() ?? ""`);
+    const keyUp = () => finger(`document.querySelector(".controls [aria-label='Transpose up']")`, "Transpose up", 60);
     try {
-      await site.send("Page.enable");
-      await width(390);
+      await band.send("Page.enable");
+      await band.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
       const terry = await passwordPlayer(api.base, origin, "Terry Keys", "terrykeys");
       const sam = await passwordPlayer(api.base, origin, "Sam Rivera", "samrivera");
       const bandId = (await terry.call("/api/bands/create", { name: "The Porch Lights" })).body.bandId as string;
@@ -456,28 +471,28 @@ try {
       const songId = shared.body.songId as string;
       const terrySees = async () => js((await terry.call("/api/bands/library", { bandId }, { "x-song-shape": "chordpro" })).body.songs);
 
-      await site.send("Network.clearBrowserCookies");
+      await band.send("Network.clearBrowserCookies");
       const [cookieName, cookieValue] = sam.cookie.split(/=(.*)/s);
-      await site.send("Network.setCookie", { name: cookieName, value: cookieValue, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
-      await site.send("Page.navigate", { url: `${origin}/#/songs` });
-      await until(`document.readyState === "complete"`, "the page");
+      await band.send("Network.setCookie", { name: cookieName, value: cookieValue, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
+      await band.send("Page.navigate", { url: `${origin}/#/songs` });
+      await wait(`document.readyState === "complete"`, "the page");
       const seed = js({ "": { chordStyle: "notes", transpose: -2, clickAsked: true } });
-      await evaluate(`localStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem("leadSheetsPersonal", ${js(seed)}); localStorage.setItem("leadSheetsSignedIn", "1"); 0`);
-      await site.send("Page.reload");
-      await until(`localStorage.getItem("leadSheetsSignedIn") === ${js(sam.userId)}`, "Sam's account to answer", 15000);
-      const joined = await evaluate<number>(`fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json", "x-song-shape": "chordpro" }, body: ${js(js({ code }))} }).then((r) => r.status)`);
+      await on(`localStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem("leadSheetsPersonal", ${js(seed)}); localStorage.setItem("leadSheetsSignedIn", "1"); 0`);
+      await band.send("Page.reload");
+      await wait(`localStorage.getItem("leadSheetsSignedIn") === ${js(sam.userId)}`, "Sam's account to answer");
+      const joined = await on<number>(`fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json", "x-song-shape": "chordpro" }, body: ${js(js({ code }))} }).then((r) => r.status)`);
       expect(joined === 200, `joining the band answered ${joined}`);
-      await evaluate(`location.hash = ${js(`#/band/${bandId}?s=songs`)}`);
-      await until(`document.querySelectorAll(".band-library-songs li").length === 1`, "the band's songs", 15000);
-      await evaluate(`location.hash = ${js(`#/band/${bandId}/song/${songId}`)}`);
-      await until(`!!document.querySelector("article.sheet") && !!${READOUT}`, "the band song", 15000);
+      await on(`location.hash = ${js(`#/band/${bandId}?s=songs`)}`);
+      await wait(`document.querySelectorAll(".band-library-songs li").length === 1`, "the band's songs");
+      await on(`location.hash = ${js(`#/band/${bandId}/song/${songId}`)}`);
+      await wait(`!!document.querySelector("article.sheet") && !!${READOUT}`, "the band song");
       await sleep(400);
-      expect((await keyName()) === DEFAULT_KEY, `Sam's band song opened in ${await keyName()}, not ${DEFAULT_KEY}`);
-      for (let step = 0; step < 3; step += 1) await tapControl("Transpose up");
-      const up = await keyName();
+      expect((await bandKey()) === DEFAULT_KEY, `Sam's band song opened in ${await bandKey()}, not ${DEFAULT_KEY}`);
+      for (let step = 0; step < 3; step += 1) await keyUp();
+      const up = await bandKey();
       expect(up !== DEFAULT_KEY, `+3 reads ${up}`);
       const before = await terrySees();
-      await evaluate(`(() => {
+      await on(`(() => {
         window.__writes = [];
         const send = window.fetch;
         window.fetch = (input, init) => {
@@ -492,15 +507,17 @@ try {
         };
         return 0;
       })()`);
-      await holdReadout();
-      expect(js(await items()) === js([ITEM, MINE]), `the hold on the band song shows ${js(await items())}`);
-      await tapOn(MINE_EL, MINE);
-      expect((await keyName()) === DEFAULT_KEY, `the pick on the band song shows ${await keyName()}`);
+      await finger(READOUT, "key readout", 700);
+      const shown = await on<string[]>(ITEMS);
+      expect(js(shown) === js([ITEM, MINE]), `the hold on the band song shows ${js(shown)}`);
+      await finger(MINE_EL, MINE, 60);
+      expect((await bandKey()) === DEFAULT_KEY, `the pick on the band song shows ${await bandKey()}`);
       await sleep(500);
-      const writes = await evaluate<string[]>(`window.__writes`);
+      const writes = await on<string[]>(`window.__writes`);
       expect(writes.length === 0, `the pick sent ${js(writes)}`);
       expect((await terrySees()) === before, "Terry's band library changed after Sam's pick");
     } finally {
+      await band.close();
       await api.worker.dispose();
     }
   });

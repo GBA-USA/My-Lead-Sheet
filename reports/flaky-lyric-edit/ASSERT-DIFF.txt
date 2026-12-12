@@ -1,0 +1,81 @@
+ASSERT-DIFF: git diff origin/mls-int-20261113 e3cc81e -- scripts/check-lyric-edit.ts
+origin/mls-int-20261113 = a289035; its scripts/check-lyric-edit.ts is byte-identical to the merge-base 56e0800's: yes
+Generated 2026-12-12T18:11:40Z.
+
+== changed lines containing expect( / Failed / throw / process.exit / failures (assert text or verdict) ==
+(none)
+
+== removed lines containing a number (an existing cap, timeout or expected value that changed) ==
+-async function triggerSync(site: Site, waitMs = 6000) {
+
+== added lines containing a number ==
++async function scrollTopAfterSwipe(site: Site, before: number, waitMs = 3000): Promise<number> {
++    await settle(50);
++async function triggerSync(site: Site, waitMs = 6000, movedMs = 15000) {
++    const at = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")?.at ?? null;
+
+== reading ==
+No assert, assert message, expected value, cap or existing timeout ceiling changed. The one removed line with a number is the triggerSync signature; it comes back with the same waitMs = 6000 plus a new parameter.
+triggerSync keeps waitMs = 6000 (its old ceiling, for a first sync, when `at` is still null). The new movedMs = 15000 bounds
+the new wait for a later sync to move `at`; before, that wait did not exist (0 s, then settle(400)). L1's assert
+`afterScroll > beforeScroll` and its message are byte-identical; only the read before it became a poll of up to 3 s
+(new, waitMs = 3000). Both new waits fall through silently when they run out, so the unchanged assert still decides.
+
+== full diff ==
+diff --git a/scripts/check-lyric-edit.ts b/scripts/check-lyric-edit.ts
+index 1c22a28..a6b93bc 100644
+--- a/scripts/check-lyric-edit.ts
++++ b/scripts/check-lyric-edit.ts
+@@ -348,6 +348,16 @@ async function touchSwipe(site: Site, x: number, startY: number, deltaY: number,
+   await settle(180);
+ }
+ 
++/** The sheet's scrollTop once it passes `before`, or its last value after `waitMs`. A loaded runner can apply a swipe's scroll frames after touchend. */
++async function scrollTopAfterSwipe(site: Site, before: number, waitMs = 3000): Promise<number> {
++  const end = Date.now() + waitMs;
++  for (;;) {
++    const top = await site.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
++    if (top > before || Date.now() >= end) return top;
++    await settle(50);
++  }
++}
++
+ /**
+  * Stamps, in the page, the real time between a swipe's touchstart and its first touchmove. The app's chord hold
+  * timer runs in real time, so a gap past 500 ms means the page heard the moves late. Passive, so it cannot block a scroll.
+@@ -528,15 +538,22 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
+   await page.closeMenu();
+ }
+ 
+-async function triggerSync(site: Site, waitMs = 6000) {
+-  await site.evaluate(`(() => {
++/**
++ * Shows the page, which runs a full backup sync, and waits for that sync to land. `at` is stamped at the end of every
++ * clean sync, so after the first one it is always set: wait for it to move off the value it had before this call.
++ * The first sync keeps its `waitMs` for `at` to appear; a later sync waits up to `movedMs` for `at` to move.
++ */
++async function triggerSync(site: Site, waitMs = 6000, movedMs = 15000) {
++  const before = await site.evaluate<number | null>(`(() => {
++    const at = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")?.at ?? null;
+     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+     document.dispatchEvent(new Event("visibilitychange"));
++    return at;
+   })()`);
+-  const end = Date.now() + waitMs;
++  const end = Date.now() + (before == null ? waitMs : movedMs);
+   while (Date.now() < end) {
+     const state = await site.evaluate<{ at: number | null } | null>(`JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")`);
+-    if (state?.at != null) break;
++    if (state?.at != null && state.at !== before) break;
+     await settle(150);
+   }
+   await settle(400);
+@@ -856,7 +873,7 @@ try {
+     const beforeScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+     await armSwipeGap(siteA);
+     await touchSwipe(siteA, 180, 500, -30);
+-    const afterScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
++    const afterScroll = await scrollTopAfterSwipe(siteA, beforeScroll);
+     expect((await inputState(siteA)).count === 0, "a 30 px vertical swipe opened typing");
+     expect(afterScroll > beforeScroll, `a 30 px vertical swipe did not scroll the sheet (${beforeScroll} -> ${afterScroll}; ${await swipeGap(siteA)})`);
+ 

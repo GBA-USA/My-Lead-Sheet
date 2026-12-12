@@ -393,6 +393,9 @@ try {
   await check("menu key and right-click open the menu; Escape closes it, focus back on the row", async () => {
     try {
       await openBand(porch, "Porch Light");
+      // useHold (src/hooks.ts) drops a contextmenu within HOLD_ECHO_MS (1 s) of its own hold as that hold's echo, and the
+      // case before ends a mouse hold on this row about a second ago; a menu key is a fresh press after that window.
+      await settle(1100);
       await site.evaluate(`${songRow("Porch Light")}.focus()`);
       await key("ContextMenu", 93);
       await until(`document.querySelectorAll(".hold-menu").length === 1`, "the menu from the menu key", 3000);

@@ -574,6 +574,20 @@ try {
   };
   const DAY = 86_400_000;
   const status = (phone: Phone, slot: string) => phone.site.evaluate<string>(`document.querySelector("[data-slot=${slot}]")?.textContent ?? ""`);
+  /**
+   * The rows read the saved history again after Test now or a Close (`refresh` in src/connection-setting.tsx), and that read
+   * is async: it can land after the status reads Tested or the sheet has closed. A case that reads the rows then first waits
+   * up to 20 s for the named rows to show what was saved. On a timeout it prints the rows and the store and returns, and the
+   * case's own asserts run unchanged and say what is wrong.
+   */
+  const rowsShow = async (phone: Phone, names: string[], shows: (row: Row) => boolean, what: string) => {
+    for (const end = Date.now() + 20_000; ; await settle(100)) {
+      const read = await rows(phone);
+      if (names.every((name) => read.some((row) => row.name === name && shows(row)))) return;
+      if (Date.now() >= end) return void console.log(`     ${phone.name}: after 20 s ${names.join(", ")} still do not show ${what}\n     rows(${phone.name}) ${js(read)}\n     store(${phone.name}) ${js(await store(phone))}`);
+    }
+  };
+  const rated = (row: Row) => RATED.includes(row.word);
 
   await check("2b. Settings > Connection shows a rating on all four rows where today there is none", async () => {
     await goSettings(phoneA);
@@ -648,6 +662,7 @@ try {
     const before = stun.stats.answered;
     await phoneA.app.click("Test now");
     await phoneA.app.until(`/^Tested/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 30_000);
+    await rowsShow(phoneA, ["Server", "Over the internet"], rated, "a rating");
     const server = await rowOf(phoneA, "Server");
     const internet = await rowOf(phoneA, "Over the internet");
     is.ok(RATED.includes(server.word), `Server is rated (${server.word})`);
@@ -680,13 +695,14 @@ try {
 
   // Test now runs for a length of wall time but is judged on a count (3 round trips). Each answer below comes after the
   // whole length has passed, so only the count, never the clock or the machine's speed, decides whether a row is rated.
-  const testNowWhileSlow = async (set: () => void) => {
+  const testNowWhileSlow = async (set: () => void, asserted: string) => {
     await goSettings(phoneB, { syncTestMs: "500" });
     await openConnection(phoneB);
     set();
     try {
       await phoneB.app.click("Test now");
       await phoneB.app.until(`/^(Tested|Can't test now)/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 30_000);
+      await rowsShow(phoneB, [asserted], rated, "a rating");
       return { status: await status(phoneB, "test-status"), server: await rowOf(phoneB, "Server"), internet: await rowOf(phoneB, "Over the internet") };
     } finally {
       slow.healthMs = slow.stunMs = 0;
@@ -695,13 +711,13 @@ try {
   };
 
   await check("3e. Test now rates the server when every /api/health answers after the test's length", async () => {
-    const after = await testNowWhileSlow(() => (slow.healthMs = 700));
+    const after = await testNowWhileSlow(() => (slow.healthMs = 700), "Server");
     is.match(after.status, /^Tested/, "a server that answers every try late is not Can't test now");
     is.ok(RATED.includes(after.server.word), `Server is rated (${after.server.word})`);
   });
 
   await check("3f. Test now rates the internet when every STUN answer comes after the test's length", async () => {
-    const after = await testNowWhileSlow(() => (slow.stunMs = 700));
+    const after = await testNowWhileSlow(() => (slow.stunMs = 700), "Over the internet");
     is.match(after.status, /^Tested/);
     is.ok(RATED.includes(after.internet.word), `Over the internet is rated (${after.internet.word})`);
   });
@@ -709,7 +725,7 @@ try {
   // A probe that goes on past its length while it is short of 3 round trips must stop at its first failed try, or a
   // phone online to a dead server or a silent STUN server tests for good. 6 s is the 0.5 s length plus one 2 s STUN wait
   // with room to spare; a probe that never stops reaches the 20 s wait instead.
-  const testNowFailing = async (set: () => void) => {
+  const testNowFailing = async (set: () => void, asserted?: string) => {
     await goSettings(phoneB, { syncTestMs: "500" });
     await openConnection(phoneB);
     const before = { rows: await rows(phoneB), saved: await store(phoneB) };
@@ -719,6 +735,7 @@ try {
       const started = Date.now();
       await phoneB.app.until(`/^(Tested|Can't test now)/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 20_000);
       const ms = Date.now() - started;
+      if (asserted) await rowsShow(phoneB, [asserted], rated, "a rating");
       return { ms, before, status: await status(phoneB, "test-status"), rows: await rows(phoneB), saved: (await store(phoneB)) ?? [] };
     } finally {
       fail.health = fail.stun = false;
@@ -735,7 +752,7 @@ try {
 
   await check("3h. Test now with a STUN server that never answers saves the internet row as a failed try within 6 s", async () => {
     try {
-      const after = await testNowFailing(() => (fail.stun = true));
+      const after = await testNowFailing(() => (fail.stun = true), "Server");
       is.ok(after.ms < 6000, `Test now ended ${after.ms} ms after the tap, want under 6000`);
       is.match(after.status, /^Tested/);
       is.ok(RATED.includes(after.rows.find((row) => row.name === "Server")!.word), "the server row is still rated");
@@ -811,8 +828,16 @@ try {
     await openConnection(phoneB);
     await scanLink(phoneB, link);
     for (const phone of [phoneA, phoneB]) await phone.app.until(`/^Done/.test(${bandmateDialog}?.querySelector("[data-slot=bandmate-status]")?.textContent ?? "")`, `${phone.name} to finish`, 60_000);
+    // Both phones save every route before they show Done (src/sync-bandmate.tsx save), so a route missing from the store
+    // at Done is the app's race, not the rows' slow read: it fails here at once, never waits.
+    for (const phone of [phoneA, phoneB]) {
+      const atDone = (await store(phone)) ?? [];
+      const missing = ["internet", "server", "wifi"].filter((route) => !atDone.some(([key]) => key === `${route}/${local(Date.now())}`));
+      if (missing.length) throw new Error(`REAL-RACE ${phone.name} shows Done with no saved ${missing.join(", ")} row: store(${phone.name}) ${js(atDone)}`);
+    }
     for (const phone of [phoneA, phoneB]) {
       await closeBandmate(phone);
+      await rowsShow(phone, ["Wi-Fi link", "Over the internet", "Server"], rated, "a rating");
       for (const name of ["Wi-Fi link", "Over the internet", "Server"]) {
         const row = await rowOf(phone, name);
         is.ok(RATED.includes(row.word), `${phone.name}: ${name} is rated (${row.word})`);
@@ -863,6 +888,7 @@ try {
     for (const phone of [phoneA, phoneB]) {
       is.match(await bandmateStatus(phone), /^Done/, `${phone.name} reaches Done`);
       await closeBandmate(phone);
+      await rowsShow(phone, ["Server"], rated, "a rating");
       const row = await rowOf(phone, "Server");
       is.ok(RATED.includes(row.word), `${phone.name}: Server is rated when each of its pings takes over 0.5 s (${row.word})`);
     }
@@ -890,6 +916,8 @@ try {
     for (const phone of [phoneA, phoneB]) {
       is.match(await bandmateStatus(phone), /^Done/, `${phone.name} reaches Done on the routes that answered`);
       await closeBandmate(phone);
+      // One failed try still reads Not tried yet, as the row did before the store was read: its saved source is what shows it.
+      await rowsShow(phone, ["Server"], (row) => row.age === "tested with a bandmate today", "its saved failed try");
       is.ok(!RATED.includes((await rowOf(phone, "Server")).word), `${phone.name}: Server is not rated`);
       const server = ((await store(phone)) ?? []).find(([key]) => key === `server/${local(Date.now())}`)?.[1];
       is.deepEqual(server && [server.tries, server.source], [[false], "bandmate"], `${phone.name}: the server row is one failed try (${js(server)})`);

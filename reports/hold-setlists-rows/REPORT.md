@@ -59,6 +59,27 @@ src/hooks.ts:36 also calls `scrollTo(0, 0)`, only when the open song changes. Th
   cause: a press that lands where the row no longer is.
 - No product code changed in session 3. src is the same as at 19bb4b1.
 
+## Self-check fix pass 1 (Dec 12, session 5)
+
+The verify said FAIL on two P2 test gaps. Fix-pass logs: `L5/` =
+`C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-hold-setlists-rows-self-fix1-s2_20261212-102833\tool-logs`.
+
+| Finding | New or changed case | Fail-before |
+|---|---|---|
+| P2 library-lists.tsx:562: no case picks "Show code" | "signed in, Show code in the menu opens the setlist's code sheet": hold Porch Set (2 songs), pick Show code, the `.setlist-code-sheet` titled Porch Set opens with 2 song ticks, the menu is closed, no builder, Escape closes the sheet | M1 (no `onShowCode`), M2 (no `dismiss()`) |
+| P2 shared-setlists.ts:124 and :200: no case holds a friend row under Shared with me | "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off": two saved links from Dana (2 songs, 0 songs) seeded signed in. Dana Picks's row reads "From Dana", its menu is ["Live"], and Live goes to exactly `#/live/<id>/0`. Dana Empty's menu is ["Live"] with Live disabled, and a tap on it stays on `#/setlists` | M3 (`/0` → `/1`), M4 (`disabled: false`) |
+| P3 nit: screens measured only the Mine menu | "screens" also opens Terry Set's Shared with me menu at 360 and 1280 px (day, stage, touch, mouse): one 48 px Live, on screen, Escape closes it | none (same CSS) |
+| P3 nit: Mine Live on at 0 songs, Shared Live off | not changed: the base Mine Live link was already on at 0 songs; the brief did not ask to change it | n/a |
+
+The product was already right, so this pass changes only the check. The new cases pass at the old head too. A
+FIX-PROOF harness run will read `holds=False` by construction. Their fail-before is by mutation:
+`node reports/hold-setlists-rows/mutate.mjs` breaks one rule at a time, runs only the matching cases (`HOLD_ONLY`), and
+restores the file from memory.
+
+Deviation 4 no longer holds for the new case. The server answers `unknown` for a copy id it never shared
+(worker/shares.ts:17), and `goneIn` (src/saved-links.ts) removes only `gone` ids, so a seeded link survives sign-in.
+The Mine saved-link case still runs signed out, unchanged.
+
 ## Commits
 
 | Commit | What |
@@ -69,6 +90,8 @@ src/hooks.ts:36 also calls `scrollTo(0, 0)`, only when the open song changes. Th
 | cab19ae | Check only: `at()` waits for a steady box; the timed case records the press target and cancel events. |
 | 0b1791e | Check only (session 3): `at()` scrolls to a row again when it settles off screen and asserts the spot is on screen; the timed case asserts the press target. |
 | 0abc155, c41dcbe, 73cdaeb + next | This paperwork (73cdaeb and the next commit: the reset trigger was not found, two probe runs): reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
+| 1c35612 | Check only (self-check fix pass 1): the Show code case, the friend saved-link case under Shared with me, and the Shared with me menu in "screens"; tidy() closes a code sheet. |
+| next | Fix-pass paperwork and `reports/hold-setlists-rows/mutate.mjs` (M1 to M4). |
 
 ## What was built
 
@@ -159,11 +182,14 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 | Theme tokens only | "hold-menu.css uses theme tokens only" |
 | (extra) Row tap and the menu's Edit and Live still open the setlist | "a tap still opens the builder; Edit and Live in the menu open the setlist" |
 | (extra) Stop sharing success | "Stop sharing lands: the band loses it, the menu closes, Mine keeps it" |
+| (fix pass 1) Show code from the menu, signed in | "signed in, Show code in the menu opens the setlist's code sheet" |
+| (fix pass 1) A friend's row under Shared with me: Live, and Live off at 0 songs | "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" |
 
 ## DEVIATIONS
 
 1. **`/pstack:poteto-mode` could not be loaded.** The Skill tool refused it in every session, session 3 included
-   (`disable-model-invocation`: it is reserved for user invocation). I worked the brief directly.
+   (`disable-model-invocation`: it is reserved for user invocation). I worked the brief directly. In fix pass 1 the
+   brief arrived as the slash command itself, so the mode was loaded.
 2. **History was split after the fact.** Session 0 committed the src work before any check. The branch was never
    pushed, so session 1 ran `git reset --soft 56e0800` and recommitted: commit 1 holds the check and the package.json
    line only, and commit 2 holds the src. Red was proven at commit 1 in a scratch worktree under %TEMP%.
@@ -192,4 +218,6 @@ None. No REPIN-NEEDED.
 | owner only | check:hold-setlists "shared row has Live only" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 |
 | delete revokes | check:hold-setlists "hold Delete leaves the bandmate's phone" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 |
 | scroll safe | check:hold-setlists "swipe opens nothing" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 ("the drag did not open the builder") |
+| fix 1: Show code | check:hold-setlists "signed in, Show code in the menu opens the setlist's code sheet" | PENDING (fix pass 1 runs) |
+| fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | PENDING (fix pass 1 runs) |
 | no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at head (L3/…reg-setlist-builder, reg-list-rows, reg-shared-setlists, reg-shared-by-me .log) |

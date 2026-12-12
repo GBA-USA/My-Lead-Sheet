@@ -1,0 +1,50 @@
+
+> lead-sheets@0.1.0 check:time
+> node --experimental-strip-types scripts/check-time.ts
+
+ok   the modeled routes (wifi,internet,server) are exactly the product routes (wifi,internet,server)
+ok   wifi: estimate error p95 0.56 ms within modeled 0.6 ms (+10%), max 1.0 ms
+ok   internet: estimate error p95 4.38 ms within modeled 4.3 ms (+10%), max 8.6 ms
+ok   server: estimate error p95 5.71 ms within modeled 5.5 ms (+10%), max 10.0 ms
+ok   wifi -> internet: the switch moves band time at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   wifi -> server: the switch moves band time at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   internet -> server: the switch moves band time at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   server -> wifi: the switch moves band time at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   wifi: handoff step max 1.0 ms (p95 0.7) under the click max 10 ms
+ok   wifi: across the handoff band time slews at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   internet: handoff step max 7.5 ms (p95 5.1) under the click max 18 ms
+ok   internet: across the handoff band time slews at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   server: handoff step max 11.3 ms (p95 7.0) under the click max 20 ms
+ok   server: across the handoff band time slews at most 1.006 ms per second (slew allows 1, plus float noise)
+ok   two Wi-Fi link phones 10 minutes offline stay within 2 ms of each other (max 1.69 ms, p95 0.89 ms, 400 pairs)
+ok   an 80 ms correction quiets the click until it lands
+ok   the 80 ms correction steps on a bar line (0.23 ms from it)
+ok   after the bar line the click plays again
+ok   under 8 pings the phone says Syncing
+ok   8 steady pings make it Synced
+ok   a spread over 8 ms for under 10 s keeps it Synced (synced,synced,synced,synced,synced,synced,synced,synced,synced,synced,synced)
+ok   a spread over 8 ms from 2.8 s to 12.8 s says Out of sync (out-of-sync,out-of-sync,out-of-sync)
+ok   the 10 s count starts at the first full window of 8, not the first ping (synced,synced,out-of-sync,out-of-sync)
+ok   lead per slowest route matches sync-budget.out (150, 190, 260 ms)
+ok   a mixed lineup's lead comes from its slowest route
+ok   lead stays between 150 and 400 ms
+ok   snap: next song, click stopped: now + lead (150, want 150)
+ok   snap: next song, click running: the next bar line (14000, want 14000)
+ok   snap: next song exactly on a bar line lands on it (14000, want 14000)
+ok   snap: page turn, click stopped: now + lead (5150, want 5150)
+ok   snap: page turn, click running: one beat before the next bar line (13500, want 13500)
+ok   snap: page turn too close to beat 4 waits a bar, still one beat early (15500, want 15500)
+ok   snap: count in, click stopped: the grid starts at now + lead (850, want 850)
+ok   snap: count in, click running: the next bar line (14000, want 14000)
+ok   snap: tempo change: the next bar line (14000, want 14000)
+ok   snap: start scroll during the count-in: the downbeat after it (12000, want 12000)
+ok   snap: start scroll mid-song: the next bar line (14000, want 14000)
+ok   snap: stop: the next beat (12500, want 12500)
+ok   snap: stop exactly on a beat lands on it (12500, want 12500)
+ok   before the grid starts there is no beat
+ok   the count-in is bar -1
+ok   bar 0 beat 0 is the downbeat after the count-in
+ok   after a tempo change the bars keep counting and the beat is 600 ms
+ok   a flip goes in the frame whose display time is closest to at
+ok   a change that arrives late flips in the next frame
+check:time passed

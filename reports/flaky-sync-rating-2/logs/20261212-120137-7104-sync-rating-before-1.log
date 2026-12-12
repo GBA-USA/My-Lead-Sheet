@@ -1,0 +1,6 @@
+
+> lead-sheets@0.1.0 check:sync-rating
+> tsc -p worker && node --experimental-strip-types scripts/check-sync-rating.ts
+
+'tsc' is not recognized as an internal or external command,
+operable program or batch file.

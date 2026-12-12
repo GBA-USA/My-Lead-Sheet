@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { startApi } from "./api-session.ts";
+import { PASSWORD_PEPPER, passwordPlayer } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -9,6 +12,9 @@ import { openSite } from "./chrome.ts";
  * key", which puts the song in the key it is written in. Escape or a tap outside closes it. No new button shows on the
  * song screen. Settings' Transpose note says when the default applies and what the hold does. Song 10 is written in
  * C major; the Transpose default is seeded at −2, so it opens in Bb major.
+ *
+ * Under it, "Back to my default" puts the song at Settings' Transpose default, only while that default is neither the key
+ * shown nor the written key. Arrow keys move between the two. On a shared band song the pick changes only this player's key.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -22,6 +28,9 @@ const ITEM = "Return to original key";
 const READOUT = `document.querySelector(".controls .key-readout")`;
 const MENU = `document.querySelector(".key-menu[role=menu]")`;
 const ITEM_EL = `[...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.trim() === ${js(ITEM)} && b.getClientRects().length)`;
+const MINE = "Back to my default";
+const MINE_EL = ITEM_EL.replace(js(ITEM), js(MINE));
+const ITEMS = `[...document.querySelectorAll(".key-menu [role=menuitem]")].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim())`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = [
   ["day", "light"],
@@ -309,6 +318,216 @@ try {
     const note = await evaluate<string>(`document.querySelector(".settings [role=group][aria-label=Transpose]").parentElement.querySelector(".settings-note")?.textContent ?? ""`);
     for (const words of ["when you open it", "when you tap the key", "Tap and hold the key", "written key"]) expect(note.includes(words), `the note ${js(note)} does not say ${js(words)}`);
     expect(!/Original Key/.test(note), `the note still names a button: ${js(note)}`);
+  });
+
+  const items = () => evaluate<string[]>(ITEMS);
+  const focused = () => evaluate<string>(`document.activeElement?.textContent?.trim() ?? ""`);
+  /** A mouse: a right-click on the readout opens the menu, a left click picks. */
+  async function click(expression: string, what: string, button: "left" | "right" = "left") {
+    const at = await centerOf(expression, what);
+    await site.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+    await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button, buttons: button === "left" ? 1 : 2, clickCount: 1 });
+    await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button, buttons: 0, clickCount: 1 });
+    await sleep(250);
+  }
+
+  await check("Back to my default sets the Settings default", async () => {
+    await fresh();
+    const before = await personal();
+    for (let step = 0; step < 3; step += 1) await tapControl("Transpose up");
+    const up = await keyName();
+    await holdReadout();
+    expect(js(await items()) === js([ITEM, MINE]), `the hold at ${up} shows ${js(await items())}`);
+    expect((await keyName()) === up, `the hold itself changed the key to ${await keyName()}`);
+    await tapOn(MINE_EL, MINE);
+    expect((await keyName()) === DEFAULT_KEY, `choosing ${js(MINE)} shows ${await keyName()}, not ${DEFAULT_KEY}`);
+    expect(!(await menuOpen()), "the menu is still open after the pick");
+    expect((await active()).includes("key-readout"), `after the pick focus is on ${js(await active())}, not the readout`);
+    expect((await personal()) === before, `the stored default changed: ${await personal()}`);
+  });
+
+  await check("in the written key, off the default, Back to my default shows and goes to the default", async () => {
+    await fresh();
+    await holdReadout();
+    await tapOn(ITEM_EL, ITEM);
+    expect((await keyName()) === WRITTEN, `the written key reads ${await keyName()}`);
+    await holdReadout();
+    expect(js(await items()) === js([ITEM, MINE]), `the hold in the written key shows ${js(await items())}`);
+    await tapOn(MINE_EL, MINE);
+    expect((await keyName()) === DEFAULT_KEY, `the pick shows ${await keyName()}`);
+  });
+
+  await check("key shown = default hides the item", async () => {
+    await fresh();
+    await holdReadout();
+    expect(js(await items()) === js([ITEM]), `at the default the hold shows ${js(await items())}`);
+    await key("Escape", "Escape", 27);
+    expect(!(await menuOpen()) && (await active()).includes("key-readout"), `after Escape the menu is open ${await menuOpen()}, focus on ${js(await active())}`);
+    expect((await keyName()) === DEFAULT_KEY, `Escape changed the key to ${await keyName()}`);
+    await tapControl("Transpose up");
+    await tapOn(READOUT, "key readout");
+    expect((await keyName()) === DEFAULT_KEY, `the tap went to ${await keyName()}, not ${DEFAULT_KEY}`);
+  });
+
+  await check("the default is the written key: the item is absent and a tap still returns to it", async () => {
+    await fresh(0);
+    for (let step = 0; step < 2; step += 1) await tapControl("Transpose up");
+    const up = await keyName();
+    expect(up !== WRITTEN, `+2 reads ${up}`);
+    await holdReadout();
+    expect(js(await items()) === js([ITEM]), `with default 0 the hold shows ${js(await items())}`);
+    await key("Escape", "Escape", 27);
+    expect(!(await menuOpen()) && (await active()).includes("key-readout"), `after Escape the menu is open ${await menuOpen()}, focus on ${js(await active())}`);
+    expect((await keyName()) === up, `Escape changed the key to ${await keyName()}`);
+    await tapOn(READOUT, "key readout");
+    expect((await keyName()) === WRITTEN, `the tap went to ${await keyName()}, not ${WRITTEN}`);
+  });
+
+  await check("an octave from the default is the default: 12 ups from it hide the item", async () => {
+    await fresh();
+    for (let step = 0; step < 12; step += 1) await tapControl("Transpose up");
+    expect((await keyName()) === DEFAULT_KEY, `−2 then +12 reads ${await keyName()}`);
+    await holdReadout();
+    expect(js(await items()) === js([ITEM]), `an octave above the default the hold shows ${js(await items())}`);
+  });
+
+  await check("arrow keys move between the items and Enter picks", async () => {
+    await fresh();
+    await tapControl("Transpose up");
+    await holdReadout();
+    expect((await focused()) === ITEM, `the menu opened with focus on ${js(await focused())}`);
+    const moves: [string, string, number, string][] = [
+      ["ArrowDown", "ArrowDown", 40, MINE],
+      ["ArrowDown", "ArrowDown", 40, ITEM],
+      ["ArrowUp", "ArrowUp", 38, MINE],
+      ["Home", "Home", 36, ITEM],
+      ["End", "End", 35, MINE],
+    ];
+    for (const [name, code, keyCode, want] of moves) {
+      await key(name, code, keyCode);
+      expect((await focused()) === want, `${name} put focus on ${js(await focused())}, not ${js(want)}`);
+    }
+    await key("Enter", "Enter", 13, 0, "\r");
+    expect((await keyName()) === DEFAULT_KEY, `Enter on ${js(MINE)} shows ${await keyName()}`);
+    expect(!(await menuOpen()) && (await active()).includes("key-readout"), `after Enter the menu is open ${await menuOpen()}, focus on ${js(await active())}`);
+  });
+
+  for (const pixels of WIDTHS) {
+    for (const [theme, look] of THEMES) {
+      const input = theme === "day" ? "touch" : "mouse";
+      await check(`at ${pixels} px in ${look} by ${input}, Back to my default sits on screen, 48 px tall, readable, and sets the default`, async () => {
+        await width(pixels);
+        await fresh(-2, theme);
+        await tapControl("Transpose up");
+        if (input === "touch") await holdReadout();
+        else await click(READOUT, "key readout", "right");
+        expect(js(await items()) === js([ITEM, MINE]), `the menu shows ${js(await items())}`);
+        const box = await evaluate<{ top: number; left: number; right: number; bottom: number; w: number; h: number; vw: number; vh: number; hit: boolean; color: string; bg: string; scroll: number; inline: string }>(`(() => {
+          const item = ${MINE_EL};
+          const r = item.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return { top: r.top, left: r.left, right: r.right, bottom: r.bottom, w: r.width, h: r.height, vw: innerWidth, vh: innerHeight, hit: item.contains(hit), color: getComputedStyle(item).color, bg: getComputedStyle(${MENU}).backgroundColor, scroll: document.documentElement.scrollWidth, inline: item.getAttribute("style") ?? "" };
+        })()`);
+        expect(box.h >= 48 && box.w >= 48, `the item is ${box.w} x ${box.h}`);
+        expect(box.left >= 0 && box.right <= box.vw && box.top >= 0 && box.bottom <= box.vh, `the item sits at ${js(box)} off the ${box.vw} x ${box.vh} screen`);
+        expect(box.hit, "the item is covered at its middle");
+        expect(box.scroll <= box.vw, `the page scrolls sideways (${box.scroll} > ${box.vw})`);
+        expect(box.inline === "", `the item carries an inline style ${js(box.inline)}`);
+        expect(contrast(box.color, box.bg) >= 4.5, `the item's text ${box.color} on ${box.bg} reads at ${contrast(box.color, box.bg).toFixed(2)}:1`);
+        if (input === "touch") await tapOn(MINE_EL, MINE);
+        else await click(MINE_EL, MINE);
+        expect((await keyName()) === DEFAULT_KEY, `the pick shows ${await keyName()}`);
+        expect(!(await menuOpen()), "the menu is still open after the pick");
+      });
+    }
+  }
+  await width(390);
+
+  await check("a shared band song: Back to my default changes this player's key only", async () => {
+    execFileSync(process.execPath, [join(root, "node_modules", "typescript", "bin", "tsc"), "-p", "worker"], { cwd: root, stdio: "inherit" });
+    // Its own Chrome page, whose /api goes on to a real Worker; the page above stays as it was.
+    let apiBase = "";
+    const band = await openSite(root, "check-original-key-button-band", () => apiBase);
+    const origin = band.origin.replace("127.0.0.1", "localhost");
+    const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+    apiBase = api.base;
+    const on = <T>(expression: string) => band.evaluate<T>(expression);
+    const wait = async (expression: string, what: string, ms = 15000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await on<boolean>(expression)) return;
+      throw new Error(`timed out waiting for ${what} at ${await on<string>("location.hash")}`);
+    };
+    const finger = async (expression: string, what: string, ms: number) => {
+      const at = await on<{ x: number; y: number } | null>(`(() => { const el = ${expression}; if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      expect(!!at, `no ${what} on screen`);
+      await band.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+      await sleep(ms);
+      await band.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await sleep(250);
+    };
+    const bandKey = () => on<string>(`document.querySelector(".controls .key-name")?.textContent?.trim() ?? ""`);
+    const keyUp = () => finger(`document.querySelector(".controls [aria-label='Transpose up']")`, "Transpose up", 60);
+    try {
+      await band.send("Page.enable");
+      await band.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 2, mobile: true });
+      const terry = await passwordPlayer(api.base, origin, "Terry Keys", "terrykeys");
+      const sam = await passwordPlayer(api.base, origin, "Sam Rivera", "samrivera");
+      const bandId = (await terry.call("/api/bands/create", { name: "The Porch Lights" })).body.bandId as string;
+      const code = (await terry.call("/api/codes", { kind: "band", bandId })).body.code as string;
+      const chordpro = ["{title: Harbor Bell Hymn}", "{key: C}", "{tempo: 80}", "[C]Bell on the [F]harbor [C]wall", "[F]Ring for the [G]ones who [C]call"].join("\n");
+      const shared = await terry.call("/api/bands/library/share-song", { bandId, song: { chordpro }, choice: "public", localId: null }, { "x-song-shape": "chordpro" });
+      expect(shared.status === 200, `the band share answered ${shared.status}`);
+      const songId = shared.body.songId as string;
+      const terrySees = async () => js((await terry.call("/api/bands/library", { bandId }, { "x-song-shape": "chordpro" })).body.songs);
+
+      await band.send("Network.clearBrowserCookies");
+      const [cookieName, cookieValue] = sam.cookie.split(/=(.*)/s);
+      await band.send("Network.setCookie", { name: cookieName, value: cookieValue, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
+      await band.send("Page.navigate", { url: `${origin}/#/songs` });
+      await wait(`document.readyState === "complete"`, "the page");
+      const seed = js({ "": { chordStyle: "notes", transpose: -2, clickAsked: true } });
+      await on(`localStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem("leadSheetsPersonal", ${js(seed)}); localStorage.setItem("leadSheetsSignedIn", "1"); 0`);
+      await band.send("Page.reload");
+      await wait(`localStorage.getItem("leadSheetsSignedIn") === ${js(sam.userId)}`, "Sam's account to answer");
+      const joined = await on<number>(`fetch("/api/bands/join", { method: "POST", headers: { "content-type": "application/json", "x-song-shape": "chordpro" }, body: ${js(js({ code }))} }).then((r) => r.status)`);
+      expect(joined === 200, `joining the band answered ${joined}`);
+      await on(`location.hash = ${js(`#/band/${bandId}?s=songs`)}`);
+      await wait(`document.querySelectorAll(".band-library-songs li").length === 1`, "the band's songs");
+      await on(`location.hash = ${js(`#/band/${bandId}/song/${songId}`)}`);
+      await wait(`!!document.querySelector("article.sheet") && !!${READOUT}`, "the band song");
+      await sleep(400);
+      expect((await bandKey()) === DEFAULT_KEY, `Sam's band song opened in ${await bandKey()}, not ${DEFAULT_KEY}`);
+      for (let step = 0; step < 3; step += 1) await keyUp();
+      const up = await bandKey();
+      expect(up !== DEFAULT_KEY, `+3 reads ${up}`);
+      const before = await terrySees();
+      await on(`(() => {
+        window.__writes = [];
+        const send = window.fetch;
+        window.fetch = (input, init) => {
+          const method = String(init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+          if (method !== "GET") window.__writes.push(method + " " + String(input instanceof Request ? input.url : input));
+          return send(input, init);
+        };
+        const say = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+          if (String(data).includes(${js(songId)})) window.__writes.push("socket " + String(data).slice(0, 120));
+          return say.call(this, data);
+        };
+        return 0;
+      })()`);
+      await finger(READOUT, "key readout", 700);
+      const shown = await on<string[]>(ITEMS);
+      expect(js(shown) === js([ITEM, MINE]), `the hold on the band song shows ${js(shown)}`);
+      await finger(MINE_EL, MINE, 60);
+      expect((await bandKey()) === DEFAULT_KEY, `the pick on the band song shows ${await bandKey()}`);
+      await sleep(500);
+      const writes = await on<string[]>(`window.__writes`);
+      expect(writes.length === 0, `the pick sent ${js(writes)}`);
+      expect((await terrySees()) === before, "Terry's band library changed after Sam's pick");
+    } finally {
+      await band.close();
+      await api.worker.dispose();
+    }
   });
 } finally {
   await site.close();

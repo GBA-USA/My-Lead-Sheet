@@ -5,6 +5,7 @@ REJECTED: Editing any expected value or assert text; any src/ edit; widening the
 DONE MEANS: every evidence row passes; REPORT.md opens with this HANDOFF and ends with the evidence table.
 SOURCE (f5e8ba2, Dec 12): scripts/check-bands.ts members() :187-190, the read :274; Dec 11 scan VETTING.md (one-shot read, rate unproven). CI history: 54 runs and 0 reds in the Dec 9 count; the only earlier flake in this file was the random-band-code name fragment (PR 196, a different cause).
 NEEDS TERRY: none
+EDGE ROW: EC-153 is ready to paste in reports/check-bands-members-wait/EDGE-CASES-row.md (fix round 1). The jail blocks writes to cooks/EDGE-CASES.md, so the CoS pastes it.
 
 # check-bands-members-wait report
 
@@ -84,10 +85,27 @@ So the new wait turns a stale first read into a pass, and the assert stays as st
 | "No push, deploy, Live, main, Brian's repo, Access or secrets" | yes | only a local commit on `cook/check-bands-members-wait` |
 | "One fix round" | yes | one commit of the fix |
 
+## Fix round 1 (verify of 7fa2aa25: paperwork-only FAIL)
+
+The code is unchanged. This round touches only files under `reports/check-bands-members-wait/`.
+
+Repro first: `cooks/reports/check-bands-members-wait/proof/paperwork.mjs <tree>` checks both findings. It lives outside the branch, beside the other cooks' proof tools. It computes the next free EC id from EDGE-CASES.md and every pending `reports/*/EDGE-CASES-row.md`.
+- At 7fa2aa25: `q: [paperwork-before] exit=1`, 13 FAIL (tool-logs/20261212-173636-185767-paperwork-before.log). After the last edit to the tool, it was rerun on a `git archive 7fa2aa2` copy: `q: [paperwork-before-final] exit=1`, 13 FAIL (tool-logs/20261212-173841-185862-paperwork-before-final.log).
+- After the fix: `q: [paperwork-after] exit=0`, all ok (tool-logs/20261212-174046-185887-paperwork-after.log).
+
+| Failing item | Answer |
+|---|---|
+| P2 CLASS=paperwork: no EDGE-CASES row for a flake-fix cook | FIXED in the fix-round-1 commit ("reports: check-bands-members-wait fix round 1, EC-153 row and CHECK= line"). `reports/check-bands-members-wait/EDGE-CASES-row.md` holds EC-153, ready to paste. EDGE-CASES.md ends at EC-151 and the pending row files reach EC-152. Proven by paperwork.mjs (red before, green after). The row is below. |
+| P2 CLASS=paperwork: FIX-PROOF.txt has no `CHECK=` first line | FIXED in the same commit. FIX-PROOF.txt now opens with `CHECK=check:bands`, `CLASS=stale-ui` and `WHY=...`, followed by the original proof text. Proven by paperwork.mjs. `npm run check:bands` exits 0 at this tree (tool-logs/20261212-173712-185829-check-bands.log). |
+
+| EC-153 | A check reads a list once right after a navigation (Back, then view("band")) and asserts it exactly, while the page can still show the list from before the last change. A one-shot `members()` read of a stale Members list sees only "Sam RiveraAdmin" and fails although the app is right. Poll for the expected entries with the file's own `app.until` (up to 20 s), then run the unchanged exact assert once: no retry, no skip. | check-bands-members-wait cook, Dec 12 2026 (scripts/check-bands.ts "Mike and Dana are on Sam's Members", the read at :274 on f5e8ba2; Dec 11 scan VETTING.md one-shot read, 0 reds in 54 CI runs); PR #230 fix round 1 | check:bands "Mike and Dana are on Sam's Members". A forced stale list (Dana and Mike rows detached, re-attached 2 s later) fails the old one-shot read (actual ['Sam RiveraAdmin']) and passes with the poll. A forced fourth name prints the timeout dump and the unchanged assert still fails. | Any check that reads a list or text once right after a navigation, Back, tab switch or another actor's change, then asserts it exactly. |
+
+Make it impossible: the class is a stale UI read, and check:bands is where it is encoded (the poll plus the unchanged exact assert). The forced stale-list probe already shows that check red on the old read and green on the fix. A test-only fix reads holds=False in the FIX-PROOF harness by design. The paperwork class itself cannot be encoded in the repo, because EDGE-CASES.md lives in cooks/ and not in the repo, so paperwork.mjs is its lever.
+
 ## Files
 
 - `scripts/check-bands.ts` (the fix)
-- `reports/check-bands-members-wait/REPORT.md`, `FIX-PROOF.txt`, `ASSERT-DIFF.txt`, `UNCHANGED-10-RUNS.txt`, `FIXED-10-RUNS.txt`
+- `reports/check-bands-members-wait/REPORT.md`, `FIX-PROOF.txt`, `EDGE-CASES-row.md`, `ASSERT-DIFF.txt`, `UNCHANGED-10-RUNS.txt`, `FIXED-10-RUNS.txt`
 - Full logs: `C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/`
 
 ## Evidence
@@ -96,4 +114,6 @@ So the new wait turns a stale first read into a pass, and the assert stays as st
 |---|---|---|
 | no one-shot read | npm run check:bands: 10 of 10 exit 0, one after another | PASS: fixed file 10/10 `exit=0`, 16:39 to 16:50 (FIXED-10-RUNS.txt). Unchanged file was also 10/10 `exit=0` (UNCHANGED-10-RUNS.txt). Forced stale list: old exit=1, fixed exit=0 (Fix effect proof) |
 | nothing weakened | diff vs origin/mls-int-20261113: no assert text, expected value, cap or timeout changed (reports/check-bands-members-wait/ASSERT-DIFF.txt) | PASS: 5 lines added, 0 removed, 0 assert lines touched, 15000 view wait unchanged |
-| build | npm run build exit 0 | PASS: `q: [build] exit=0` (tool-logs/20261212-163819-14214-build.log) |
+| build | npm run build exit 0 | PASS: `q: [build] exit=0` (tool-logs/20261212-163819-14214-build.log). Fix round 1: `q: [build] exit=0` (tool-logs/20261212-173700-185799-build.log) |
+| fix round 1: check:bands still green | npm run check:bands exit 0 | PASS: `q: [check-bands] exit=0`, 12 ok lines, "check:bands passed" (tool-logs/20261212-173712-185829-check-bands.log) |
+| fix round 1: paperwork | node cooks/reports/check-bands-members-wait/proof/paperwork.mjs . | PASS: exit=1 at 7fa2aa25 (13 FAIL), exit=0 after the fix |

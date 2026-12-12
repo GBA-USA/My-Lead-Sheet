@@ -753,7 +753,9 @@ try {
       assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Try again");
       assert.ok(await terrySees("Sunday Set"), "Sunday Set is still shared");
     } finally {
-      await site.evaluate(`(() => { if (window.__fetchBeforeLetGo) { window.fetch = window.__fetchBeforeLetGo; delete window.__fetchBeforeLetGo; } })()`);
+      await site.evaluate(
+        `(() => { if (window.__fetchBeforeLetGo) { window.fetch = window.__fetchBeforeLetGo; delete window.__fetchBeforeLetGo; } })()`,
+      );
       await tidy();
     }
   });

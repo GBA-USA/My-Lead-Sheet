@@ -8,4 +8,15 @@ Changed this pass: src/account.tsx (acted ref), scripts/check-settings-panel.ts 
 reports/flaky-settings-panel/ (this file, REPORT.md, EDGE-CASES-row.md, meslow-p9.mjs).
 Logs: reports/flaky-settings-panel/logs/fix1-*.log (copies of this pass's q tool-logs).
 
-Results: pending, filled in after the proof runs (paperwork committed first, per the runner rule).
+Paperwork committed first (58525fe), then the runs (fix1-proof.sh, serial).
+
+Red before (src/account.tsx at 67b762b, scratch tree):
+  new check:                 q: [fix1-old-src-new-check] exit=1
+    FAIL P22 a late account reply that lands after Sign out does not put the account back on the sheet: after the late reply: account sheet data-step=account, Sign out not shown
+  judge probe, old check:    q: [fix1-old-src-old-check-meslow] exit=1, FAIL P9 (REAL-RACE) and FAIL P3 nothing lost (signed in)
+  judge probe, new check:    q: [fix1-old-src-new-check-meslow] exit=1, FAIL P22 and P9 only; P3 and P11 (signed in) ok
+  (each scratch run also prints FAIL R1, which needs git history; the scratch tree has none)
+Green after (worktree, fixed src):
+  npm run check:settings-panel: q: [fix1-check_settings-panel] exit=0
+  judge probe, new check:       q: [fix1-head-meslow] exit=0
+Neighbours: check:account, check:account-library, check:ux-passkey-msg-fix, check:ux-shell-settings, check:p5-cleanup all exit=0.

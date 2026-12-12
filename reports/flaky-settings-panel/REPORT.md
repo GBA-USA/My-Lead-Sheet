@@ -32,7 +32,7 @@ Branch cook/flaky-settings-panel on origin/mls-int-20261113 (a289035). Laptop (W
 
 ## How it was proven
 
-Paperwork was committed before any proof run (runner rule). Results: see the evidence table, filled in after the runs.
+Paperwork was committed before any proof run (58525fe, runner rule). Results are in the evidence table.
 
 - Fail before: the new check (P22 and the P9 finally) against src/account.tsx at 67b762b, in a scratch tree under %TEMP%.
 - Finding 2 fail before / pass after: meslow-p9.mjs (the judge's probe, anchored on P9) on the 67b762b check and on the new
@@ -44,6 +44,10 @@ Paperwork was committed before any proof run (runner rule). Results: see the evi
 - This round edits src/account.tsx, outside round 1's "test only" scope. The judge routed the finding there ("needs an src/
   fix, not another test-only round"), and the fix brief says "fix the code".
 - `pstack:poteto-mode`: loaded this time through the slash command.
+- The three scratch runs also print `FAIL R1 ... src/route.ts at c37ec28 could not be read from git`. The scratch tree is a
+  `git archive` with no .git, so R1 cannot read history there. R1 passes in the worktree runs.
+- `check:account-delete` has a script file but no package.json entry ("Missing script"), so it was not run.
+- Proof runner: fix1-proof.sh (serial; the scratch tree at 67b762b was deleted after the runs).
 - Not run here: the full `npm run verify` (laptop rule) and CI Deep verify (no push).
 
 ## QUESTIONS
@@ -54,11 +58,11 @@ None.
 
 | Objective | One proof | Result |
 |---|---|---|
-| finding 1 red before | new check, src at 67b762b (scratch) | pending |
-| finding 2 red before | meslow-p9 on the 67b762b check, src at 67b762b | pending |
-| finding 2 fixed | meslow-p9 on the new check, src at 67b762b | pending |
-| finding 1 fixed | `npm run check:settings-panel` on the worktree | pending |
-| CI order on the fixed app | meslow-p9 on the new check, fixed src | pending |
-| neighbours | account, account-delete, account-library, ux-passkey-msg-fix, ux-shell-settings, p5-cleanup | pending |
+| finding 1 red before | new check, src at 67b762b (scratch) | `q: [fix1-old-src-new-check] exit=1`: `FAIL P22 ...: after the late reply: account sheet data-step=account, Sign out not shown`; P9, P3, P11 ok (logs/fix1-old-src-new-check.log:23-26) |
+| finding 2 red before | meslow-p9 on the 67b762b check, src at 67b762b | `q: [fix1-old-src-old-check-meslow] exit=1`: P9 REAL-RACE and `FAIL P3 nothing lost (signed in): timed out waiting for the signed-in Account group`, the judge's lines (logs/fix1-old-src-old-check-meslow.log:23-24) |
+| finding 2 fixed | meslow-p9 on the new check, src at 67b762b | `q: [fix1-old-src-new-check-meslow] exit=1`: P22 and P9 fail (the app bug is still there), and `ok P3 nothing lost (signed in)`, `ok P11 sizes (signed in)` (logs/fix1-old-src-new-check-meslow.log:23-26) |
+| finding 1 fixed | `npm run check:settings-panel` on the worktree | `q: [fix1-check_settings-panel] exit=0`, P22, P9, P3, P11 ok (logs/fix1-check_settings-panel.log:26-29) |
+| CI order on the fixed app | meslow-p9 on the new check, fixed src | `q: [fix1-head-meslow] exit=0`, P22, P9, P3, P11 ok (logs/fix1-head-meslow.log:22-25) |
+| neighbours | `npm run check:` account, account-library, ux-passkey-msg-fix, ux-shell-settings, p5-cleanup | all five `exit=0` (logs/fix1-summary.txt) |
 | types | `npx tsc --noEmit -p .`, `npx tsc -p worker --noEmit` | both `exit=0` |
-| scope | `git diff --stat origin/mls-int-20261113...HEAD` | pending |
+| scope | `git diff --stat origin/mls-int-20261113...HEAD` | src/account.tsx (12 lines), scripts/check-settings-panel.ts, reports/flaky-settings-panel/ only |

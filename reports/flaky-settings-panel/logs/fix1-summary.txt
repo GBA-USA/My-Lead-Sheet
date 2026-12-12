@@ -1,0 +1,13 @@
+scratch src acted lines: 0
+q: [fix1-old-src-new-check] exit=1 lines=37 bytes=1845 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-144825-173058-fix1-old-src-new-check.log
+q: [fix1-old-src-old-check-meslow] exit=1 lines=36 bytes=1924 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-144946-173100-fix1-old-src-old-check-meslow.log
+q: [fix1-old-src-new-check-meslow] exit=1 lines=37 bytes=2038 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145114-173142-fix1-old-src-new-check-meslow.log
+meslow-p9: inserted before line 913 of C:/Users/order/cooks/wt-mls-flaky-settings-panel/scripts/check-settings-panel.ts
+q: [fix1-head-meslow] exit=0 lines=36 bytes=1668 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145238-173183-fix1-head-meslow.log
+q: [fix1-check_settings-panel] exit=0 lines=40 bytes=1794 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145356-173222-fix1-check_settings-panel.log
+q: [fix1-check_account] exit=0 lines=37 bytes=1770 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145516-173268-fix1-check_account.log
+q: [fix1-check_account-library] exit=0 lines=25 bytes=1403 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145526-173330-fix1-check_account-library.log
+q: [fix1-check_ux-passkey-msg-fix] exit=0 lines=37 bytes=2989 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145700-173379-fix1-check_ux-passkey-msg-fix.log
+q: [fix1-check_ux-shell-settings] exit=0 lines=18 bytes=1227 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145711-173411-fix1-check_ux-shell-settings.log
+q: [fix1-check_p5-cleanup] exit=0 lines=13 bytes=451 full log: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-flaky-settings-panel-self-fix1_20261212-144443/tool-logs/20261212-145753-173449-fix1-check_p5-cleanup.log
+done

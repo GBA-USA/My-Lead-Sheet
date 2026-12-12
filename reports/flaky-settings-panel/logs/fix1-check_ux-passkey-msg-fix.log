@@ -1,0 +1,37 @@
+
+> lead-sheets@0.1.0 check:ux-passkey-msg-fix
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-passkey-msg-fix.ts
+
+ok   on the main host Face ID or fingerprint makes an account
+ok   on the main host the passkey flow is unchanged: making the account shows no error ()
+ok   Sign out
+ok   Sign in with the passkey the phone made
+ok   on the main host the passkey flow is unchanged: the browser was asked to make then use one passkey for localhost (create,get)
+ok   Sign out again
+ok   tap Face ID or fingerprint when the browser refuses with a SecurityError
+ok   a passkey SecurityError shows Open the main address to use Face ID or fingerprint, with that address (Open localhost to use Face ID or fingerprint.)
+ok   a passkey SecurityError links to the main address (https://localhost/#/settings/songs)
+ok   on a host the Worker refuses as wrong-origin, tap Face ID or fingerprint
+ok   a host the server refuses says to open the main address, not Something went wrong (Sign-in only works at Groovist's main address. Open that address and try again.)
+ok   on a host that is not the passkey rp id, tap Face ID or fingerprint
+ok   on a host that is not the passkey rp id, the passkey buttons say so before the browser prompt (Open localhost to use Face ID or fingerprint.; browser asked 0 times)
+ok   the wrong-address message links to https://localhost (https://localhost/#/settings/songs)
+ok   at 344px the message and its link fit inside the sheet and the link can be tapped (page 344, sheet 12..332..323..832, link 68..126..738..755)
+ok   at 390px the message and its link fit inside the sheet and the link can be tapped (page 390, sheet 12..378..340..832, link 68..126..755..772)
+ok   at 820px the message and its link fit inside the sheet and the link can be tapped (page 820, sheet 200..620..357..832, link 256..314..755..772)
+ok   at 884px the message and its link fit inside the sheet and the link can be tapped (page 884, sheet 232..652..357..832, link 288..346..755..772)
+ok   at 1280px the message and its link fit inside the sheet and the link can be tapped (page 1280, sheet 430..850..413..888, link 486..544..811..828)
+ok   Password and Google sign-in are still offered next to the message (✕, Sign in with Face ID or fingerprint, Continue with Google, Sign in with a password, New here? Create an account, Forgot your login?)
+ok   Create an account opens
+ok   tap Face ID or fingerprint on Create
+ok   on a host that is not the passkey rp id, the create passkey button says so before the browser prompt (Open localhost to use Face ID or fingerprint.; browser asked 0 times)
+ok   Close the sheet
+ok   a visitor who sees the message can close the sheet and keep using the app
+ok   Make a password
+ok   Make account
+ok   Password sign-in still works on a host that is not the passkey rp id
+ok   Sign out of the password account
+ok   no page errors ()
+ok   Continue with Google
+ok   Google sign-in still works on a host that is not the passkey rp id
+all passed

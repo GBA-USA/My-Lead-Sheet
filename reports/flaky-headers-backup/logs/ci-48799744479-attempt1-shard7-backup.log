@@ -1,0 +1,3 @@
+FAIL the merge renamed phone B's Scratch and kept B's Spare after it ({"names":["Mine","Learned on iPad","Learned on iPad later","Mine on phone B","Take on phone B","Take on phone B · another phone","Scratch on phone B","Spare on phone B"],"name":null})
+FAIL My version after a merge that renamed phone B's version, with a newer B version after it, is the renamed version B used, not the newest (got "Scratch on phone B · another phone", want "")
+check:backup failed (2)

@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 lint:report
+> node scripts/lint-report.mjs
+
+lint: 2 errors, 0 warnings; format: 2 files differ

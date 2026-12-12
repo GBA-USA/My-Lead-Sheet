@@ -1,0 +1,6 @@
+FAIL waited 15000 ms and this never held: (localStorage.getItem("leadSheetsScrollVersions.1") ?? "").includes("Learned on iPad")
+FAIL waited 15000 ms and this never held: !!document.querySelector(".shell-header .song-line .version-more")
+FAIL an open sheet's version list shows a version pulled from the other phone (["Mine"] then [])
+FAIL waited 15000 ms and this never held: (() => { const stored = JSON.parse(localStorage.getItem("leadSheetsScrollVersions.1") ?? "{}"); return (stored.selected == null ? null : (stored.versions?.[stored.selected]?.name ?? "?")) === "Mine"; })()
+FAIL tapping a version on the open sheet keeps the pulled version on both phones (A ["Mine","Learned on iPad"], B ["Mine"])
+check:backup failed (5)

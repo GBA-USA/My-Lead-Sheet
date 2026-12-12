@@ -1,0 +1,40 @@
+# node reports/setlist-band-refs/mutate.mjs at 20defe0 (src), run through q: [mutate] exit=0
+# full log: /c/Users/order/cooks/runs/My-Lead-Sheet_setlist-band-refs_20261212-153039/tool-logs/20261212-155556-178056-mutate.log
+M1 KILLED src/stage-bar.tsx: "setlistSong(library.songs, held, setlist.songRefs[index])" -> "setlistSong(library.songs, [], setlist.songRefs[index])"
+   wanted red: Live opens the band song
+   FAIL Live opens the band song: timed out waiting for Next to Harbor Fog at http://localhost:52430/#/live/901/1
+   FAIL Live band song has no Edit or Delete: timed out waiting for Live on Harbor Fog at http://localhost:52430/#/live/901/1
+M2 KILLED src/library-lists.tsx: "href={songByRef(songs, ref) ? songHref(song.id, \"setlists\") : heldSongHref(ref)}" -> "href={songHref(song.id, \"setlists\")}"
+   wanted red: tapping a band row opens the band song
+   FAIL tapping a band row opens the band song: no row opens #/song/0 (["#/song/11?from=setlists","#/song/8?from=setlists","#/song/10?from=setlists","#/song/9?from=setlists","#/song/10?from=setlists","#/song/11?from=setlists","#/song/9?from=setlists","#/song/8?from=setlists","#/song/901?from=setlists","#/song/0?from=setlists","#/song/902?from=setlists","#/song/901?from=setlists","#/song/902?from=setlists","#/song/0?from=setlists","#/song/901?from=setlists","#/song/902?from=setlists"])
+M3 KILLED src/App.tsx: "notOwn = notOwnSong(route, library.songs, activeSong)" -> "notOwn = bandRoute || !!gigRoute"
+   wanted red: Live band song has no Edit or Delete
+   FAIL Live band song has no Edit or Delete: Edit not offered ([{"text":"Send to a friend…","disabled":false},{"text":"Song timing","disabled":false},{"text":"Edit","disabled":false},{"text":"Delete","disabled":false}])
+M4 KILLED src/setlist-builder.tsx: "songs={[...songs, ...held]}" -> "songs={songs}"
+   wanted red: builder shows the band song
+   FAIL builder shows the band song: the builder total counts it
+M5 KILLED src/setlist-builder.tsx: "setlistSong(songs, held, item.ref)" -> "setlistSong(songs, [], item.ref)"
+   wanted red: builder shows the band song
+   FAIL builder shows the band song: builder titles
+   FAIL screens: 360 to 1280 px, light and dark: TypeError: Cannot read properties of null (reading 'getBoundingClientRect')
+M6 KILLED src/library-lists.tsx: "songs={[...songs, ...held]}" -> "songs={songs}"
+   wanted red: list shows the band song
+   FAIL list shows the band song: the total counts its 3:20 (3:15 + 3:20 + 3:00)
+   FAIL builder shows the band song: builder titles
+M7 KILLED src/library-lists.tsx: "const song = setlistSong(songs, held, ref);" -> "const song = setlistSong(songs, [], ref);"
+   wanted red: list shows the band song
+   FAIL list shows the band song: Band Mix titles
+   FAIL tapping a band row opens the band song: the band row links to the band song
+   FAIL screens: 360 to 1280 px, light and dark: TypeError: Cannot read properties of null (reading 'getBoundingClientRect')
+   FAIL clearing the band updates the list: timed out waiting for both band songs shown at http://localhost:60347/#/setlists
+   FAIL signed out reads Missing: timed out waiting for Owl Song shown at http://localhost:60347/#/setlists
+M8 KILLED src/setlist-band-songs.ts: "? `${userId}/${generation}` : null" -> "? userId : null"
+   wanted red: clearing the band updates the list
+   FAIL list shows the band song: Band Mix titles
+   FAIL tapping a band row opens the band song: the band row links to the band song
+   FAIL builder shows the band song: builder titles
+   FAIL Live opens the band song: timed out waiting for Next to Harbor Fog at http://localhost:62591/#/live/901/1
+   FAIL Live band song has no Edit or Delete: timed out waiting for Live on Harbor Fog at http://localhost:62591/#/live/901/1
+   FAIL screens: 360 to 1280 px, light and dark: TypeError: Cannot read properties of null (reading 'getBoundingClientRect')
+   FAIL clearing the band updates the list: timed out waiting for both band songs shown at http://localhost:62591/#/setlists
+8 of 8 killed

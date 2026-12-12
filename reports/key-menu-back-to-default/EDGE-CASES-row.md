@@ -1,0 +1,7 @@
+# Proposed EDGE-CASES.md row for key-menu-back-to-default
+
+Added by CoS on 2026-12-12 (11:55 AM ET) from the PR 223 fix round 1 review (P2 paperwork: the fix round added no EDGE-CASES row). The CoS should paste it after the last row in EDGE-CASES.md and give it the next free id (EC-145 at the time of writing; EC-143 and EC-144 are pending from PR 222).
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|----|-----------|--------------|----------------------|----------------------------------------|
+| EC-145 | A key or transpose offset compared with plain `!==` treats keys an octave apart as different, but they read as the same key name. Transpose up 12 times from the Settings default (-2, Bb major) shows Bb major again, and the hold menu must not offer "Back to my default" there. The pitch-class (`% 12`) part of `offDefault` (src/App.tsx:299, `(personal.transpose - draft.semitones) % 12 !== 0`) had no case, so the reviewer's mutant without `% 12` passed every check. | key-menu-back-to-default fix round 1 (Dec 12, 2026), laptop check P2-1 on PR 223 | check:original-key-button "an octave from the default is the default: 12 ups from it hide the item" (red on the no-`% 12` mutant, green on the real App.tsx) | Any cook that shows, hides or compares a key, transpose amount or capo position against a stored default or the written key: add a case 12 semitones away that must count as the same key. |

@@ -93,10 +93,17 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     onGone(words);
   };
 
+  /** The band as the server holds it now; another admin can change this player's role while the page is open. */
+  const reread = () =>
+    read<BandView>("/api/bands/open", { bandId }).then((next) => {
+      setBand(next);
+      return next;
+    });
+
   const failed = (caught: unknown) => {
     if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
     if (caught instanceof ApiError && (caught.reason === "not-a-member" || caught.reason === "no-band")) return void gone(MESSAGES[caught.reason]);
-    if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) read<BandView>("/api/bands/open", { bandId }).then(setBand, () => {});
+    if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) reread().catch(() => {});
     setError(message(caught));
   };
 
@@ -179,8 +186,17 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   /** The band as it is now, each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if (view.name === "band") read<BandView>("/api/bands/open", { bandId }).then(setBand, loaded);
+    if (view.name === "band") reread().catch(loaded);
   }, [view.name]);
+
+  /** Back in view after the phone was put down, so a role changed meanwhile shows before Invite or an admin link is tapped. */
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === "visible") reread().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
   useEffect(() => {
     if (band && rawSongs) holdBandSongs(me, bandId, band.name, rawSongs, library?.aliases ?? {}).catch(() => {});
@@ -221,6 +237,11 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       if (done) setNotice(done);
     });
 
+  /**
+   * The link stops working once its maker is no longer an admin, so each Invite asks the server whether this player still
+   * is. A share sheet has to open inside the tap (iOS), so there the answer arrives just after it; a copy waits for it.
+   * With no signal the link this phone holds is copied.
+   */
   const shareInvite = () => {
     setError("");
     setNotice("");
@@ -229,7 +250,20 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       setError(invite.problem ? message(invite.problem) : "Making the link. Try again in a moment.");
       return invite.retry();
     }
-    shareLink(invite.shown.link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied"));
+    const { link } = invite.shown;
+    const send = () => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied"));
+    const sheet = !!navigator.share;
+    if (sheet) send();
+    reread().then(
+      (now) => {
+        if (now.role !== "admin") setError(ASK_AN_ADMIN);
+        else if (!sheet) send();
+      },
+      (caught) => {
+        if (!unreachable(caught)) failed(caught);
+        else if (!sheet) send();
+      },
+    );
   };
 
   const name = band?.name ?? cached?.[0]?.bandName ?? "Band";

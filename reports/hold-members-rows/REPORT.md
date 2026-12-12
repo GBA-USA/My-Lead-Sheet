@@ -22,6 +22,8 @@ Commits:
 - this report.
 - Self-check fix pass 1: `1244a4b` three new two-player cases (red), `89ef609` the fix (src/band-page.tsx), then
   this report, FIX-PROOF.txt and EDGE-CASES-row.md. See "Fix pass 1" below.
+- Laptop fix pass 2: `5e39182` four new cases (red), then one commit with the fix (src/band-page.tsx) and this
+  paperwork. See "Fix pass 2" below.
 
 `L` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_hold-members-rows_20261212-153804/tool-logs`.
 `L2` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-self-fix1_20261212-162205/tool-logs`.
@@ -123,6 +125,67 @@ Nits:
   the promoted player sees admin links on their next open of the page. It needs a push or a poll, which is a
   separate change.
 
+## Fix pass 2 (laptop check of PR #233 at 452b365)
+
+`L3` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-fix_20261212-181110/tool-logs`.
+
+**Exact failing item: P2 stale-ui src/band-page.tsx:224, a demoted admin's Invite copies a dead link. FIXED.**
+Red cases in `5e39182`. The fix and this paperwork are in the commit after it.
+- Root cause: the page learned its role from /api/bands/open only on open, on a return to the band view, and after an
+  admin tap was refused. Invite never asks the server, so nothing refused it and the stale `isAdmin` and
+  `invite.shown` stood.
+- Fix, src/band-page.tsx only. One `reread()` is now the only way the page reads the band. `failed`, the return to the
+  band view, a new listener for the page coming back into view (`visibilitychange`), and Invite all use it.
+- Invite asks the server on every tap. With no share sheet, Invite copies only after the answer. If this player is no
+  longer an admin, it copies nothing, says "Only a band admin can do that. Ask an admin to send you the link.", and
+  the page drops Admin from their row, the admin links and Band settings, with no reload. With no signal it copies
+  the link this phone holds, as before.
+- A share sheet must open inside the tap (iOS). check:ux-band-page pins this ("navigator.share ran inside the tap,
+  before any await"), so the sheet still opens first. Then the same words and the same catch-up follow. A second tap
+  shares nothing.
+- Back in view after the phone was down, the page reads the band again. A demotion made meanwhile shows before Invite
+  is tapped, and the share sheet does not open.
+- Server pin: a band code made by an admin who is later demoted is 410 `code-stopped` for both
+  `/api/bands/code` (preview) and `/api/bands/join`. The admin's own code still previews 200, so the stop is about
+  the demotion.
+
+New cases in check:hold-members:
+- "a band code made by an admin who is later demoted is code-stopped" (server).
+- "demoted on another phone: Invite copies no dead link and the page catches up". It first proves an admin's Invite
+  copies the link.
+- "demoted on another phone: the share sheet still opens in the tap, then the page says only an admin can invite".
+- "demoted on another phone: coming back to the page shows the band as it is now".
+
+Proof:
+- Red at `5e39182` (product code as at 452b365): the three screen cases fail by name,
+  `q: [hold-invite-red] exit=1` (L3/20261212-181521-16140-hold-invite-red.log). The server case passes there, since
+  the server already refused. Deleting `|| inviter.role !== "admin"` from `preview` turns it red,
+  `q: [mut-inviter-role] exit=1` (L3/20261212-181701-16174-mut-inviter-role.log), tree restored.
+- Green at the fix: whole check, 25 ok and 0 FAIL in each of two runs, `q: [hold-members-green-1] exit=0`
+  (L3/20261212-182011-16334-hold-members-green-1.log) and `q: [hold-members-green-2] exit=0`
+  (L3/20261212-182426-16430-hold-members-green-2.log).
+- check:ux-band-page exit=0, 21 ok (L3/20261212-182300-16364-ux-band-page.log). It is not named in the finding. I ran it
+  because this fix changes the Invite code it pins (share inside the tap, Link copied). `npm run build` exit=0
+  (L3/20261212-181905-16280-build.log). Nothing else ran. No full suite and no `npm run verify`.
+
+Limits, said plainly:
+- Share-sheet phones only: if the demotion lands while the page stays in view, the sheet can still carry the old link,
+  because it must open before any answer. The page says so right after and refuses the next tap. Only a push from the
+  Room could close that gap, and even a push leaves a short one. That is a bigger change than this round allows.
+- With no answer, the copy waits up to READ_TIMEOUT_MS (15 s). After about 5 s a browser may refuse a clipboard write
+  that is no longer inside the tap, and then no "Link copied" shows (inferred, not run).
+- Each Invite tap and each return to view costs one /api/bands/open read. The "no reload of the band" count in
+  "Remove admin makes them a member on both phones" still holds, since that case neither taps Invite nor hides the
+  page.
+- The back-in-view case fires `visibilitychange` on a visible page. Headless Edge cannot hide the tab, and the handler
+  reads only `visibilityState === "visible"`.
+- Lint: `npx eslint src/band-page.tsx` has 1 error at the head (react-hooks/set-state-in-effect on the
+  `reloadLibrary` effect, line 175 at 452b365) and the same 1 error here. This fix adds one exhaustive-deps warning
+  on the new mount-only effect, the same pattern as the file's other mount effects.
+
+Nits from this check: none is on this round's list of exact failing items, so none was changed. The re-promote nit
+(Sam's pre-demotion link works again after Make admin) is an owner call. Reset link is the tool that ends it for good.
+
 ## QUESTIONS
 None. One change to this branch's own new check, made on purpose: "refused Remove admin: plain words, role stays"
 used to assert the question stays up with the words in the menu. A `not-admin` refusal now closes the menu, so the
@@ -143,3 +206,6 @@ its role and list asserts. No other check changed.
 | removed member, Remove again (fix 1, P3) | check:hold-members "a member who already left: Remove from band says so and the row goes" | red at 1244a4b (same log, `exit=1`); ok at 89ef609 (same green log, `exit=0`) |
 | neighbours (fix 1) | check:band-library, check:chat (incl. "Message from a band's Members list opens the DM"), check:ux-band-page, check:bands | chat, ux-band-page, bands `exit=0` at 2ff241c (L2/…-fix1-chat, -fix1-ux-band-page, -fix1-bands .log). band-library `exit=1` once (L2/…-fix1-band-library.log: "the shared song is on the band's Songs" read empty right after the Shared notice) while my hold-members run overlapped it; rerun alone `exit=0`, 14 ok (L2/…-fix1-band-library-rerun.log). Load flake, not this change: that step raises no refusal, so `failed` never runs |
 | no regressions | check:bands, check:sql-audit, check:ux-band-page, check:e2e-walks, one at a time | `exit=0` each at the 7838f3d tree (L/…-bands, -sql-audit, -ux-band-page, -e2e-walks .log); build `exit=0` (L/…-build.log) |
+| demoted admin's Invite (fix 2, P2 src/band-page.tsx:224) | check:hold-members "demoted on another phone: Invite copies no dead link and the page catches up", "demoted on another phone: the share sheet still opens in the tap, then the page says only an admin can invite", "demoted on another phone: coming back to the page shows the band as it is now" | red at 5e39182 (L3/20261212-181521-16140-hold-invite-red.log, `exit=1`, all three by name); ok at the fix, whole check twice (L3/…-hold-members-green-1.log and -green-2.log, `exit=0` each, 25 ok, 0 FAIL) |
+| demoted admin's code stops (fix 2, server) | check:hold-members "a band code made by an admin who is later demoted is code-stopped" | ok at 5e39182 and at the fix (same logs); red with `inviter.role !== "admin"` deleted from `preview` (L3/20261212-181701-16174-mut-inviter-role.log, `exit=1`), tree restored |
+| no regressions (fix 2) | `npm run build`, check:ux-band-page (pins share inside the tap and Link copied) | build `exit=0` (L3/20261212-181905-16280-build.log); ux-band-page `exit=0`, 21 ok (L3/20261212-182300-16364-ux-band-page.log) |

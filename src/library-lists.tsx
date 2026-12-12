@@ -31,7 +31,7 @@ import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";
 import { isBuiltInSetlist, isSavedLink, removeOwnSetlist, songByRef } from "./storage";
 import type { Library, Setlist, Song, SongRef } from "./types";
-import { READ_TIMEOUT_MS, within } from "./within";
+import { read } from "./within";
 
 const TABS: [TabName, string][] = [
   ["songs", "My Songs"],
@@ -475,7 +475,10 @@ const HOLD = {
   stopOther: "Couldn't stop sharing right now. Try again.",
 };
 
-/** Why a Stop sharing did not land, in Shared by me's words. No answer within READ_TIMEOUT_MS reads as no signal. */
+/**
+ * Why a Stop sharing did not land, in Shared by me's words. The stop goes through `read()` (src/within.ts): no answer
+ * within READ_TIMEOUT_MS lets go of the request and reads as no signal.
+ */
 function stopWords(caught: unknown) {
   if (!(caught instanceof ApiError)) return HOLD.stopOther;
   if (caught.status === 401) return HOLD.stopSignedOut;
@@ -586,7 +589,7 @@ function MineMenu({
     try {
       for (const item of stops) {
         if (ended.current.has(item.bandId)) continue;
-        await within(api("/api/bands/library/unshare-setlist", { bandId: item.bandId, setlistId: item.setlistId }), READ_TIMEOUT_MS);
+        await read("/api/bands/library/unshare-setlist", { bandId: item.bandId, setlistId: item.setlistId });
         ended.current.add(item.bandId);
       }
       onStopped();

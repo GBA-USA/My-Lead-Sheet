@@ -229,7 +229,7 @@ async function appChecks() {
     await app.click("Not now");
     await view("band");
     assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step], .bands-sheet")`)), "after Not now the sign-in sheet closes itself, with no Join step on the way");
-    assert.deepEqual(await app.texts(".band-page .band-tabs [role=tab]"), ["Songs", "Setlists", "Chat", "Gigs", "Members"], "the band page's sections are Songs, Setlists, Chat, Gigs and Members, in that order");
+    assert.deepEqual(await app.texts(".band-page .band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band page's sections are Songs, Chat, Gigs and Members, in that order");
     await noticed("You joined The Blue Notes\\.");
     assert.deepEqual(await members(), ["Terry BassAdmin", "Sam Rivera"], "Sam is in the band, with Terry as its admin");
     assert.deepEqual(await namesIn(terry, blueNotes), ["Terry Bass (admin)", "Sam Rivera"], "and Terry's phone sees Sam joined");

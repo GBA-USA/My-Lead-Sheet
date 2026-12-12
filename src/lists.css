@@ -110,6 +110,12 @@ button.shared-setlist-row {
   cursor: pointer;
 }
 
+/* The row an old band link or a setlist code named. */
+button.shared-setlist-row[aria-current="true"] {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+
 .shared-setlist-by {
   overflow-wrap: anywhere;
 }

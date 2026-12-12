@@ -217,11 +217,12 @@ try {
   const SECTION_READY: Record<string, string> = {
     Members: `${page}.textContent.includes("Mike Keys")`,
     Songs: `${page}.querySelectorAll(".band-library-songs li").length >= 25`,
-    Setlists: `${page}.querySelectorAll(".band-library-setlists li").length >= 7`,
+    Setlists: `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row").length >= 7`,
     Chat: `${page}.textContent.includes("Note 24 about the Friday set")`,
     Gigs: `${page}.textContent.includes("Saturday at the Pier")`,
   };
   const section = async (name: string) => {
+    if (name === "Setlists") return bandSetlists();
     await openBand();
     await app.click(name, `${page}?.querySelector(".band-tabs")`);
     await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
@@ -242,10 +243,17 @@ try {
   const samTune = bandSong("Sam Tune", samSong.body.songId);
   const mySong = () => go("#/song/1", `!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".controls")`, "My Songs lead sheet");
   const mySetlists = () => go("#/setlists", `document.querySelectorAll(".setlists .setlist").length >= ${seed.setlists.length + extra.length}`, "My setlists");
+  // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); the old link lands there.
+  const bandSetlists = async () => {
+    await go("#/songs", `!!document.querySelector(".song-list")`, "My Songs");
+    await go(`#/band/${bandId}?s=setlists`, SECTION_READY.Setlists, "the band's setlists in Shared with me");
+    await painted(6);
+  };
   const bandSetlist = async () => {
-    await section("Setlists");
-    await openRow(".band-library-setlists", "Friday set");
-    await app.until(`${page}?.dataset.view === "setlist" && ${page}.querySelectorAll(".band-setlist-songs li").length === 25`, "the band setlist view");
+    await bandSetlists();
+    const tapped = await site.evaluate<boolean>(`(() => { const row = document.querySelector('.shared-setlist-row[data-name="Friday set"]'); row?.click(); return !!row; })()`);
+    assert.ok(tapped, "a Friday set row in Shared with me");
+    await app.until(`document.querySelectorAll(".shared-setlist-open .band-setlist-songs li").length === 25`, "the band setlist view");
     await painted(6);
   };
 
@@ -266,10 +274,12 @@ try {
   });
 
   await check("every other route whose top is taller than 120 px at 390 folds; list that route set in the check", async () => {
-    const ROUTES: { what: string; open: () => Promise<void>; folds: boolean }[] = [
+    const ROUTES: { what: string; open: () => Promise<void>; folds: boolean; likeMySetlists?: boolean }[] = [
       { what: "My Songs list", open: () => go("#/songs", `!!document.querySelector(".song-list")`, "My Songs"), folds: false },
       { what: "Bands list", open: () => go("#/bands", `document.querySelectorAll(".bands-tab .song-row").length >= 12`, "the Bands tab"), folds: false },
-      ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: true })),
+      // The band's Setlists stop is now Setlists > Shared with me, the My setlists page, which folds with a small top as the
+      // setlist screen case above measures (cook band-setlists-tab-retire): it must fold, and its top stays at most TALL.
+      ...Object.keys(SECTION_READY).map((name) => ({ what: `band page ${name}`, open: () => section(name), folds: true, likeMySetlists: name === "Setlists" })),
       { what: "Messages", open: () => go("#/messages", `document.querySelectorAll(".messages .chat-row-preview").length >= 2`, "Messages"), folds: false },
       { what: "band chat room", open: () => go(`#/messages/${bandId}`, `!!document.querySelector(".room") && document.querySelector(".room").textContent.includes("Note 24")`, "the band room"), folds: false },
       { what: "Settings", open: () => go("#/settings", `!!document.querySelector(".settings")`, "Settings"), folds: false },
@@ -282,7 +292,12 @@ try {
       await toTop();
       const rest = await reach();
       const top = await site.evaluate<number>(`Math.max(__look.reach(), document.querySelector(".band-page .band-tabs")?.getBoundingClientRect().bottom ?? 0)`);
-      if (top > TALL !== route.folds) wrong.push(`${route.what}: its top is ${Math.round(top)} px, so it ${top > TALL ? "should" : "should not"} be in the folding set`);
+      if (route.likeMySetlists ? top > TALL : top > TALL !== route.folds)
+        wrong.push(
+          route.likeMySetlists
+            ? `${route.what}: its top is ${Math.round(top)} px; Setlists, which it opens now, keeps a top of at most ${TALL} px`
+            : `${route.what}: its top is ${Math.round(top)} px, so it ${top > TALL ? "should" : "should not"} be in the folding set`,
+        );
       const room = await site.evaluate<number>(`(() => { const el = document.getElementById("sheet-scroll"); return el.scrollHeight - el.clientHeight; })()`);
       await scrollBy(600, 20);
       const down = await reach();
@@ -344,7 +359,7 @@ try {
       { what: "band song", open: terrySong },
       { what: "My setlists", open: mySetlists },
       { what: "band setlist view", open: bandSetlist },
-      { what: "band page Setlists", open: () => section("Setlists") },
+      { what: "band page Setlists", open: bandSetlists },
     ];
     type Heading = { what: string; top: number; bottom: number; reach: number; inView: boolean; under: string[] };
     const wrong: string[] = [];

@@ -346,7 +346,8 @@ try {
     await nothingPending("after the gig link");
 
     await open((await linkOf(terry, { kind: "band-setlist", bandId, setlistId })).link);
-    await waitFor(`!!document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"][aria-current="true"]`)})`, "the landed setlist, marked");
+    // A band setlist code opens Setlists > Shared with me with its row marked (cook band-setlists-tab-retire).
+    await waitFor(`!!document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${bandId}/${setlistId}"][aria-current="true"]`)})`, "the landed setlist, marked");
     await nothingPending("after the band setlist link");
 
     const copy = await linkOf(terry, { kind: "my-setlist", choice: "public", name: "Porch set", songs: [{ song: chart(1, "Porch Song"), copyId: null }], setlistCopyId: null });

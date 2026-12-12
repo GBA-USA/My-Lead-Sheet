@@ -1,0 +1,39 @@
+
+> lead-sheets@0.1.0 check:import-setlist
+> tsc -p worker && node --experimental-strip-types scripts/check-import-setlist.ts
+
+ok   seeded 500+ loop: each setlist is listed once, in one group
+ok   no screen puts READ_TIMEOUT_MS on a whole api() call, body included: reads go through read() in src/within.ts
+ok   no setlists shows only Create
+ok   Plan a gig opens the Setlist step
+ok   a band setlist pick opens the plan form from it
+ok   own setlist is shared, then planned
+ok   failed share makes no gig
+ok   a setlist the band can't take says why and asks nothing
+ok   an offline or signed-out share says so and plans nothing
+ok   a share that lands, then its read fails (offline): the step says it is shared, and Try again plans without a second share
+ok   a share that lands, then its read fails (signed-out): the step says it is shared, and Try again plans without a second share
+ok   a share that lands, then its read never answers: the step stops waiting, and Try again and Cancel can be tapped
+ok   an empty name is refused and stores nothing
+ok   new setlist shows on the Setlists tab
+ok   Plan again with a gone setlist opens the same step, keeping what was typed
+ok   a non-admin member sees no step
+ok   at 360, 390, 768, 1024 and 1280, light and dark, every control has a named 44 px hit box and nothing spills
+ok   a finger tap at 390 and a mouse click at 1280 on a band row open the form
+ok   a reload after another account signed in on this browser plans as that account, never with the cached account's draft
+ok   a tab not reloaded after Terry, an admin signed in on this browser: Plan a gig says so and offers Reload
+ok   a tab not reloaded after Mike, a member signed in on this browser: Plan a gig says so and offers Reload
+ok   Plan a gig whose open read /api/me never answers: the offline words, Try again and Back to the band, then Try again opens the step
+ok   Plan a gig whose open read /api/bands/open never answers: the offline words, Try again and Back to the band, then Try again opens the step
+ok   Plan a gig whose open read /api/bands/library never answers: the offline words, Try again and Back to the band, then Try again opens the step
+ok   Send refused, then the who-is-signed-in read never answers: the not-admin words and Send works again
+ok   the band page whose /api/bands/open never answers: its header and the offline words, not Loading for good
+ok   the band page's Gigs whose /api/bands/gig/list never answers: the offline words, not Loading for good
+ok   the band page whose /api/bands/library never answers: Songs and Setlists show the offline words, not Loading for good
+ok   Plan a gig whose /api/bands/library body trickles in over 20 s: the Setlist step opens, never the offline words
+ok   the band page whose /api/bands/library body trickles in over 20 s: Songs and Setlists show the library, never the offline words
+ok   Plan a gig whose /api/bands/library sends headers, then no bytes: the offline words and Try again by 32 s, then Try again opens the step
+ok   Get ready whose /api/bands/gig/pack never answers: the download words, and Get ready and Plan a gig tap again
+ok   with json() reading new URL(this.url) as the theme bait does: the band page leaves Loading, shows its tabs, Plan a gig opens, every /api reply has its url
+ok   no page errors
+check:import-setlist passed

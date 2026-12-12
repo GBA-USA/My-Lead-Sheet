@@ -150,6 +150,7 @@
                     "check:ux-theme-tokens":  "node --experimental-strip-types scripts/check-ux-theme-tokens.ts",
                     "check:version-pill":  "node --experimental-strip-types scripts/check-version-pill.ts",
                     "check:view-pill":  "node --experimental-strip-types scripts/check-view-pill.ts",
+                    "check:tab-retire":  "tsc -p worker && node --experimental-strip-types scripts/check-tab-retire.ts",
                     "dev":  "vite",
                     "lint:report":  "node scripts/lint-report.mjs",
                     "preview":  "vite preview",

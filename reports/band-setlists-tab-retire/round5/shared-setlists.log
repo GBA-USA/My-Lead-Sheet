@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:shared-setlists
+> tsc -p worker && node --experimental-strip-types scripts/check-shared-setlists.ts
+
+ok   S11 package.json keeps the verify order of every check the PR base 99920ad had
+ok   S6 version 3 keeps version 2 data (band songs, gig packs, sync history)
+     S10 seed 6189333 (0x5e7115), 520 runs
+     S10 520 runs, 1299 steps (253 empty holds, 486 keeps, 265 account switches; from version 2: 89 stayed 2, 171 went to 3) in 16062 ms
+ok   S10 a seeded property loop: 520 runs of random band setlist lists through holdSharedSetlists and keepBandsOnPhone, from a version 2 and a version 3 phone, keep the store equal to the model after every step
+ok   S0 signed out: Mine only, no Shared with me
+ok   S1 Mine and Shared with me, with the sharer label
+ok   S2 a tap opens a shared setlist read-only, and Live plays song 1 (also after a reload)
+ok   S12 Shared with me's code blocked: the section says it couldn't load, Mine still works, and it loads once the signal is back
+ok   S7 screens: 360, 390, 768, 1024, 1280, 1440 px, light and dark, touch and mouse, 44 px named hit boxes
+ok   S3 shared rows show with the server stopped, and Live still plays song 1
+ok   S4 account B sees no row of account A (EC-05)
+ok   S5 a left band's rows drop with no reload
+ok   S8 a friend's kept setlist shows From Dana in Shared with me, opens read-only, and Live plays song 1
+ok   S9 the signal coming back resyncs: the No signal note clears, a setlist shared while offline shows, once
+ok   S13 a search finds a friend's setlist by who sent it, when its name does not hold that name
+check:shared-setlists passed

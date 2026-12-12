@@ -182,6 +182,26 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
     assert.ok(fit.page <= WIDTH && fit.left >= 0 && fit.right <= WIDTH, `${what} fits the phone with no sideways scroll (${JSON.stringify(fit)})`);
   };
   const tab = (name: string) => app.click(name, `document.querySelector(".band-tabs")`);
+  // The band's setlists live under Setlists > Shared with me (cook band-setlists-tab-retire); Mine's builder shares one.
+  const sharedNames = () => app.texts(".shared-setlist-row .song-title");
+  const inBuilder = (label: string) => `[...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled)`;
+  const builderTap = async (label: string) => {
+    await app.until(`!!${inBuilder(label)}`, `${label} in the builder`, 15000);
+    await site.evaluate(`${inBuilder(label)}.click()`);
+    await settle();
+  };
+  const openShared = async (name: string) => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+    await site.evaluate(`location.hash = "#/setlists"`);
+    await app.until(`!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[data-name=${JSON.stringify(name).replace(/"/g, '\\"')}]")`, `${name} in Shared with me`, 20000);
+    await site.evaluate(`document.querySelector(".shared-setlist-row[data-name=${JSON.stringify(name).replace(/"/g, '\\"')}]").click()`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, `${name} open`, 15000);
+  };
+  const typeShared = async (label: string, text: string) => {
+    await site.evaluate(`[...document.querySelectorAll(".shared-setlist-open label")].find((l) => l.textContent.trim() === ${JSON.stringify(label)}).control.focus()`);
+    await site.send("Input.insertText", { text });
+  };
   const setField = async (by: "label" | "select", target: string, value: string) => {
     const field =
       by === "label"
@@ -210,7 +230,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await app.click("Create band");
   await view("band");
   const bandId = await site.evaluate<string>(`document.querySelector(".bands-sheet, .band-page").dataset.band`);
-  assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Setlists", "Chat", "Gigs", "Members"], "the band screen has Songs, Setlists, Chat, Gigs and Members tabs");
+  assert.deepEqual(await app.texts(".band-tabs [role=tab]"), ["Songs", "Chat", "Gigs", "Members"], "the band screen has Songs, Chat, Gigs and Members tabs");
 
   const fireAway = seed.songs[0].title;
   await tab("Songs");
@@ -254,7 +274,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   ] as const) {
     assert.equal((await mike.call("/api/bands/library/share-song", { bandId, song, choice, localId: 5 })).status, 200, `Mike shares ${song.title} as ${choice}`);
   }
-  await tab("Setlists");
+  await tab("Gigs");
   await tab("Songs");
   await app.until(`document.querySelectorAll(".band-library-songs li").length === 3`, "Mike's songs on Sam's screen");
   assert.deepEqual(await rows("songs"), ["Alley Cat", "Back Porch Blues", fireAway], "songs list A-Z");
@@ -287,13 +307,22 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await app.click("Open");
   await view("band");
   const worship = seed.setlists[0];
-  await tab("Setlists");
-  await app.click("+ Share a setlist");
-  await pickMine(worship.name);
-  await app.click("Public");
-  await app.click("Share");
-  await noticed(`Shared ${worship.name} as Public`);
-  assert.deepEqual(await rows("setlists"), [worship.name], "the setlist is on the band's Setlists");
+  await site.evaluate(`location.hash = "#/setlists"`);
+  await app.until(`!!document.querySelector(".setlists-actions") && [...document.querySelectorAll(".setlist-name-btn")].some((b) => b.textContent.trim() === ${JSON.stringify(worship.name)})`, "Mine");
+  await site.evaluate(`[...document.querySelectorAll(".setlist-name-btn")].find((b) => b.textContent.trim() === ${JSON.stringify(worship.name)}).click()`);
+  await builderTap("Share with a band");
+  await builderTap("Porch Band");
+  await builderTap("Public");
+  await builderTap("Share");
+  await app.until(`document.querySelector(".setlist-builder-shares")?.textContent.includes("Shared with Porch Band")`, `Shared ${worship.name} as Public`, 20000);
+  await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
+  await app.until(`!document.querySelector(".setlist-builder")`, "the builder to close");
+  // Shared with me reads the band's setlists when Setlists opens, so open it again to see the share.
+  await site.evaluate(`location.hash = "#/songs"`);
+  await app.until(`!!document.querySelector(".song-list")`, "My Songs");
+  await site.evaluate(`location.hash = "#/setlists"`);
+  await app.until(`!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row")`, "Shared with me", 20000);
+  assert.deepEqual(await sharedNames(), [worship.name], "the setlist is on the band's Setlists");
   const afterSet = await library(mike, bandId);
   const bandSet = afterSet.setlists[0];
   assert.deepEqual(
@@ -303,34 +332,40 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   );
   pass("Share a setlist copies its songs into the band and asks Private or Public");
 
-  const latest = await mike.call("/api/bands/library/edit-setlist", { bandId, setlistId: bandSet.setlistId, base: 1, name: "Mike's rename", songIds: bandSet.songIds, tags: [] });
+  // A legacy band setlist (no setlist of Sam's behind it), which only its sharer edits, from Shared with me.
+  const legacy = (await site.evaluate<{ setlistId: string }>(`fetch("/api/bands/library/share-setlist", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ bandId, name: "Porch Worship", songIds: bandSet.songIds, tags: [], choice: "public", localId: null }))} }).then((r) => r.json())`)).setlistId;
+  const latest = await mike.call("/api/bands/library/edit-setlist", { bandId, setlistId: legacy, base: 1, name: "Mike's rename", songIds: bandSet.songIds, tags: [] });
   assert.equal(latest.body.error, "not-yours", "Mike can't rename Sam's setlist");
+  await site.evaluate(`location.hash = ${JSON.stringify(`#/band/${bandId}?s=members`)}`);
+  await view("band");
   await tab("Members");
   await app.click("Make admin", "document.querySelectorAll('.bands-members li')[1]");
   await noticed("Mike Keys is now an admin\\.");
-  await tab("Setlists");
-  await app.click("Edit", row("setlists", worship.name));
-  const renamed = await mike.call("/api/bands/library/edit-setlist", { bandId, setlistId: bandSet.setlistId, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] });
-  assert.deepEqual([renamed.status, renamed.body.error, (renamed.body = await site.evaluate(`fetch("/api/bands/library/edit-setlist", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ bandId, setlistId: bandSet.setlistId, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] }))} }).then((r) => r.json())`)).name], [403, "not-yours", "Sunday Worship"], "Mike, now an admin, is refused, so Sam makes the same edit from his other phone meanwhile");
-  await app.type("Setlist name", " (late)");
-  await app.click("Save");
-  await app.until(`/changed it first/.test(document.querySelector(".bands-sheet [role=alert], .band-page [role=alert]")?.textContent ?? "")`, "the changed-first message");
-  assert.deepEqual(await rows("setlists"), ["Sunday Worship"], "Sam's stale edit is not saved, and Sam sees Mike's version");
-  assert.equal((await library(mike, bandId)).setlists[0].name, "Sunday Worship", "the server kept Mike's edit");
-  await app.click("Edit", row("setlists", "Sunday Worship"));
+  await openShared("Porch Worship");
+  await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
+  const renamed = await mike.call("/api/bands/library/edit-setlist", { bandId, setlistId: legacy, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] });
+  assert.deepEqual([renamed.status, renamed.body.error, (renamed.body = await site.evaluate(`fetch("/api/bands/library/edit-setlist", { method: "POST", headers: { "content-type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ bandId, setlistId: legacy, base: 1, name: "Sunday Worship", songIds: bandSet.songIds.slice(1), tags: ["Church"] }))} }).then((r) => r.json())`)).name], [403, "not-yours", "Sunday Worship"], "Mike, now an admin, is refused, so Sam makes the same edit from his other phone meanwhile");
+  await typeShared("Setlist name", " (late)");
+  await app.click("Save", `document.querySelector(".shared-setlist-open")`);
+  await app.until(`/changed it first/.test(document.querySelector(".shared-setlist-open [role=alert]")?.textContent ?? "")`, "the changed-first message");
+  await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Sunday Worship"`, "the latest in the view", 15000);
+  assert.deepEqual(await app.texts(".shared-setlist-open .band-setlist-view h3"), ["Sunday Worship"], "Sam's stale edit is not saved, and Sam sees Mike's version");
+  assert.equal((await library(mike, bandId)).setlists.find((item) => item.setlistId === legacy)!.name, "Sunday Worship", "the server kept Mike's edit");
+  await app.click("Edit", `document.querySelector(".shared-setlist-open")`);
   await app.click("Move down", `document.querySelector(".band-library-edit li")`);
-  await app.click("Save");
-  await noticed("Saved Sunday Worship");
-  const saved = (await library(mike, bandId)).setlists[0];
+  await app.click("Save", `document.querySelector(".shared-setlist-open")`);
+  await app.until(`/Saved Sunday Worship/.test(document.querySelector(".shared-setlist-saved")?.textContent ?? "")`, "the notice Saved Sunday Worship");
+  const saved = (await library(mike, bandId)).setlists.find((item) => item.setlistId === legacy)!;
   assert.deepEqual([saved.rev, saved.songIds], [3, [renamed.body.songIds[1], renamed.body.songIds[0], ...renamed.body.songIds.slice(2)]], "an edit from the latest rev moves the song");
-  await app.click("Church", `document.querySelector(".band-library-chips")`);
-  assert.deepEqual(await rows("setlists"), ["Sunday Worship"], "the Church tag chip keeps it");
-  await app.click("Shared by me", `document.querySelector(".band-library-chips")`);
-  assert.deepEqual(await rows("setlists"), ["Sunday Worship"], "and so does Shared by me, since Sam shared it");
+  // The band Setlists tab's filters went with the tab (pin list F): no Church tag chip, no Shared by me chip.
+  assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-library-chips, .band-library-chip")`), false, "no Church tag chip: the band's filters went with the tab");
+  assert.equal(await site.evaluate<boolean>(`[...document.querySelectorAll(".shared-setlist-open button")].some((b) => b.textContent.trim() === "Shared by me")`), false, "and no Shared by me chip in the view");
   await app.shot(shots && `${shots}/band-library-setlists.png`);
   await fitsPhone("the band's Setlists");
   pass("setlist edits from an old rev are refused and the phone shows the latest");
 
+  await site.evaluate(`location.hash = ${JSON.stringify(`#/band/${bandId}?s=members`)}`);
+  await view("band");
   await tab("Members");
   assert.deepEqual(await app.texts(".bands-members li > span:first-child"), ["Mike KeysAdmin", "Sam RiveraAdmin"], "Members still lists the band");
   await settle();

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BandLibraryTab } from "./band-library";
-import { songFromSent, type BandLibrary, type BandSetlist, type WireBandLibrary, type WireBandSong } from "./band-library-model";
-import { BandSetlistView, dropSetlists, holdSetlists } from "./band-setlist-view";
+import { songFromSent, type BandLibrary, type WireBandLibrary, type WireBandSong } from "./band-library-model";
+import { dropSetlists, holdSetlists } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
 import { OFFLINE, type BandView } from "./bands-model";
 import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding } from "./bands-sheet";
@@ -12,7 +12,7 @@ import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gi
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
 import { useGigRefresh } from "./hooks";
-import { NextGigCard, nextGig } from "./next-gig-card";
+import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, type CachedBandSong } from "./phone-db";
 import { Room } from "./room";
 import { BAND_SECTIONS, bandHref, bandPlanHref, bandSongHref, gigHref, sectionOf, type BandSection } from "./route";
@@ -20,9 +20,9 @@ import { ApiError, api } from "./sign-in-methods";
 import { read, READ_TIMEOUT_MS, within } from "./within";
 import "./friends.css";
 
-type PageView = { name: "band" } | { name: "invite" } | { name: "settings" } | { name: "setlist"; setlistId: string };
+type PageView = { name: "band" } | { name: "invite" } | { name: "settings" };
 
-const SECTION_LABELS: Record<BandSection, string> = { songs: "Songs", setlists: "Setlists", chat: "Chat", gigs: "Gigs", members: "Members" };
+const SECTION_LABELS: Record<BandSection, string> = { songs: "Songs", chat: "Chat", gigs: "Gigs", members: "Members" };
 
 /** What a member who isn't an admin sees on Invite and Show as QR, with no request to the server. */
 const ASK_AN_ADMIN = `${MESSAGES["not-admin"]} Ask an admin to send you the link.`;
@@ -43,8 +43,8 @@ type PageProps = {
 };
 
 /**
- * One band's page at `#/band/:bandId`: Invite, the next gig, the status strip's slot, and the sections Songs, Setlists,
- * Chat, Gigs and Members, the open one kept in the hash. `onGone` lands on Bands with the words once the player is out.
+ * One band's page at `#/band/:bandId`: Invite, the next gig, the status strip's slot, and the sections Songs, Chat, Gigs
+ * and Members, the open one kept in the hash. The band's setlists live under Setlists > Shared with me. `onGone` lands on Bands with the words once the player is out.
  */
 export function BandPage(props: PageProps) {
   return props.me ? <BandScreen {...props} me={props.me} /> : <SignInToBands onSignIn={props.onSignIn} />;
@@ -62,7 +62,6 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const [packs, setPacks] = useState<Record<string, GigPack>>({});
   const [cached, setCached] = useState<CachedBandSong[] | null>(null);
   const [cachedAliases, setCachedAliases] = useState<Record<string, string>>({});
-  const [editing, setEditing] = useState<BandSetlist | undefined>(undefined);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [inviteRound, setInviteRound] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -72,10 +71,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   /** Only an admin's phone asks for the invite code, since the server refuses anyone else. */
   const invite = useCode(isAdmin ? { kind: "band", bandId } : null);
 
-  const toSection = (next: BandSection) => {
-    setEditing(undefined);
-    window.location.replace(bandHref(bandId, next));
-  };
+  const toSection = (next: BandSection) => window.location.replace(bandHref(bandId, next));
 
   const go = (next: PageView) => {
     setError("");
@@ -319,21 +315,16 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     </>
   );
 
-  const libraryTab = (shown: BandView, tab: "songs" | "setlists") => (
+  const libraryTab = (shown: BandView) => (
     <BandLibraryTab
       band={shown}
       me={me}
-      tab={tab}
       library={library}
       reload={() => reloadLibrary().then(() => {})}
       busy={busy}
       run={run}
       notify={setNotice}
       onOpenSong={(item) => (window.location.hash = bandSongHref(bandId, item.songId))}
-      onOpenSetlist={(setlist) => go({ name: "setlist", setlistId: setlist.setlistId })}
-      onPlanGig={isAdmin ? (setlist) => planFrom(setlist.setlistId) : undefined}
-      landed={landing?.setlistId}
-      editing={editing}
       onError={failed}
     />
   );
@@ -375,8 +366,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     </>
   );
   const sections: Record<BandSection, () => ReactNode> = {
-    songs: () => (!band ? offlineSongs : library || !cached ? libraryTab(band, "songs") : libraryMissed(offlineSongs)),
-    setlists: () => (!band ? cannotReach : library || !cached ? libraryTab(band, "setlists") : libraryMissed(cannotReach)),
+    songs: () => (!band ? offlineSongs : library || !cached ? libraryTab(band) : libraryMissed(offlineSongs)),
     chat: () =>
       inbox.chats === null && !inbox.failed ? (
         loading
@@ -497,34 +487,6 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       ) : (
         loading
       ),
-    setlist: () => {
-      const setlist = view.name === "setlist" ? library?.setlists.find((item) => item.setlistId === view.setlistId) : undefined;
-      if (!band || !library || !setlist) return library ? <p className="account-note">That isn't in the band any more.</p> : loading;
-      return (
-        <BandSetlistView
-          bandId={bandId}
-          bandName={band.name}
-          setlist={setlist}
-          songs={library.songs}
-          packs={packs}
-          gig={nextGig((gigs ?? []).filter((item) => item.gig.setlistId === setlist.setlistId))}
-          busy={busy}
-          onDownload={getReady}
-          onBack={() => go({ name: "band" })}
-          onEdit={
-            setlist.sharedBy === me
-              ? () => {
-                  go({ name: "band" });
-                  window.location.replace(bandHref(bandId, "setlists"));
-                  setEditing({ ...setlist });
-                }
-              : undefined
-          }
-          onPlan={isAdmin ? () => planFrom(setlist.setlistId) : undefined}
-          onCodeError={failed}
-        />
-      );
-    },
   };
 
   if (!band && !cached) {

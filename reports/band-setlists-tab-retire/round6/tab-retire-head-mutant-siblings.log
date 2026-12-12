@@ -1,0 +1,16 @@
+
+> lead-sheets@0.1.0 check:tab-retire
+> tsc -p worker && node --experimental-strip-types scripts/check-tab-retire.ts
+
+ok   four band tabs
+ok   old links open Setlists marked
+ok   gone setlist link has a way back
+ok   sharer keeps Edit on a legacy row only
+ok   the sharer's Save refused as changed shows the changed words
+ok   no answer keeps the edits with Try again
+ok   screens: 360, 390, 768, 1024, 1280 px, light and dark, touch and mouse
+ok   a slow first sync never reads as gone
+FAIL a good Save keeps its name when the follow-up read fails: the band's other row Mo Set stays (["Late Set","Late Two","Later Set","Off Set","Legacy Kept"])
+FAIL a Save answered late keeps the newer rev on the phone: timed out waiting for the row the last save left at http://localhost:53853/#/setlists
+FAIL a Save answered after an account switch leaves the new account's rows: timed out waiting for the row the last save left at http://localhost:53853/#/setlists
+ok   signed out is not trapped

@@ -128,6 +128,15 @@ try {
     site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
   const view = (name: string) => app.until(`document.querySelector(".bands-sheet, .band-page")?.dataset.view === ${js(name)} && !document.querySelector(".bands-sheet, .band-page").textContent.includes("Loading")`, `the ${name} view`, 15000);
   const tab = (name: string) => app.click(name, `document.querySelector(".band-tabs")`);
+  /** A band setlist row has no Plan a gig now (pin list E): Gigs > Plan a gig > the Setlist step > that setlist. */
+  const stepRow = (name: string) => `[...document.querySelectorAll('.gig-setlist-pick [data-group="band"] li button')].find((b) => b.textContent.includes(${js(name)}))`;
+  const planFromStep = async (name: string) => {
+    await tab("Gigs");
+    await app.click("Plan a gig", "document.querySelector('.band-page')");
+    await app.until(`!!${stepRow(name)}`, `${name} on the Setlist step`, 15000);
+    await site.evaluate(`${stepRow(name)}.click()`);
+    await settle();
+  };
   /** Taps the first enabled button whose text starts with `start` inside `scope`. */
   const tap = async (start: string, scope = "document.querySelector('.bands-sheet, .band-page')") => {
     const tapped = await site.evaluate<boolean>(`(() => { const el = [...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim().startsWith(${js(start)}) && !b.disabled); el?.click(); return !!el; })()`);
@@ -222,9 +231,7 @@ try {
   };
   await check("an admin or the leader plans a gig from a band setlist and the card is pinned in the band chat", async () => {
     await openBand();
-    await tab("Setlists");
-    await app.until(`document.querySelectorAll(".band-library-setlists li").length === 1`, "the Friday set on the band's Setlists");
-    await tap("Plan a gig", `[...document.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Friday set"))`);
+    await planFromStep("Friday set");
     await app.until(`[...document.querySelectorAll("[role=dialog] label")].some((l) => l.textContent.trim() === "Gig name")`, "the Plan a gig form");
     await setField("Gig name", "Friday at the Elks");
     await setField("Date", "2026-11-20");
@@ -249,8 +256,7 @@ try {
     assert.deepEqual([...first.gig.lineup].sort(), members, "everyone is on the lineup of the gig planned with no changes");
     await reset();
     await openBand();
-    await tab("Setlists");
-    await tap("Plan a gig", `[...document.querySelectorAll(".band-library-setlists li")].find((li) => li.textContent.includes("Friday set"))`);
+    await planFromStep("Friday set");
     await app.until(`document.querySelectorAll("[role=dialog] input[role=switch]").length === 4`, "one lineup switch per member");
     assert.equal(await site.evaluate<number>(`[...document.querySelectorAll("[role=dialog] input[role=switch]")].filter((s) => s.checked).length`), 4, "all four switches start on");
     const flipped = await site.evaluate<boolean>(`(() => { const s = [...document.querySelectorAll("[role=dialog] input[role=switch]")].find((s) => (s.closest("label") ?? s.closest("li") ?? s.parentElement).textContent.includes("Dana Drums")); s?.click(); return !!s; })()`);

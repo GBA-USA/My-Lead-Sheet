@@ -587,7 +587,9 @@ try {
     { name: "signed in song", hash: SONG, ready: `!!document.querySelector(".sheet")`, kind: "song" },
     { name: "Send sheet", hash: SONG, ready: `!!document.querySelector(".send-btn")`, tap: `document.querySelector(".send-btn")`, opened: `!!document.querySelector(".send-song-sheet")` },
     { name: "song with a change", hash: SONG, ready: `!!document.querySelector("[aria-label='Transpose up']")`, tap: `document.querySelector("[aria-label='Transpose up']")`, opened: `location.hash === ${js(SONG)} ? ((location.hash = "#/songs"), false) : !!${QUESTION}` },
-    ...["Songs", "Setlists", "Chat", "Gigs", "Members"].map(sectionStop),
+    // Four band tabs; the band's setlists open under Setlists > Shared with me by the old link (cook band-setlists-tab-retire).
+    ...["Songs", "Chat", "Gigs", "Members"].map(sectionStop),
+    { name: "band Setlists in Shared with me", hash: `#/band/${bandId}?s=setlists`, ready: `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[aria-current=true]")` },
     { name: "band status panel", hash: `#/band/${bandId}`, ready: `${bandReady} && !!document.querySelector(".band-status-face")`, tap: `document.querySelector(".band-status-face")`, opened: `!!document.querySelector(".band-status-sheet")` },
     { name: "band invite QR", hash: `#/band/${bandId}`, ready: bandReady, tap: button("Show as QR", bandPage), opened: `${bandPage}?.dataset.view === "invite"` },
     { name: "plan gig", hash: `#/band/${bandId}/plan/${gigId}?setlist=${setlistId}`, ready: `!!document.querySelector(".plan-gig")` },

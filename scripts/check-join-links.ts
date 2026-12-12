@@ -301,13 +301,15 @@ try {
     await copyOn(`document.querySelector(".friends-sheet")`, "friend Share link");
     await app.click("✕", `document.querySelector(".friends-sheet")`);
 
-    await openBand(lowTides);
-    await app.click("Setlists", `document.querySelector(".band-tabs")`);
-    const harbor = `document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"]`)})`;
+    // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); Show code is in the opened view.
+    await site.evaluate(`location.hash = ${js(`#/band/${lowTides}?s=setlists`)}`);
+    const harbor = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${lowTides}/${setlistId}"]`)})`;
     await waitFor(`!!${harbor}`, "the Harbor set row");
+    await site.evaluate(`${harbor}.click()`);
+    await waitFor(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the Harbor set view");
     await fromNoLinks();
-    await app.click("Show code", harbor);
-    await copyOn(bandPage, "band setlist Show code");
+    await app.click("Show code", `document.querySelector(".shared-setlist-open")`);
+    await copyOn(`document.querySelector(".shared-setlist-open")`, "band setlist Show code");
 
     await site.send("Page.navigate", { url: `${origin}/?load=${(loads += 1)}#/songs` });
     await app.library();
@@ -371,7 +373,7 @@ try {
     }
 
     await paste(".bands-sheet", (await linkOf(terry, { kind: "band-setlist", bandId: lowTides, setlistId })).link);
-    await waitFor(`!!document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"][aria-current="true"]`)})`, "the pasted setlist, open and marked");
+    await waitFor(`!!document.querySelector(${js(`.shared-setlist-row[data-key="${lowTides}/${setlistId}"][aria-current="true"]`)})`, "the pasted setlist, open and marked");
 
     const date = new Date(Date.now() + 7 * DAY_MS).toISOString().slice(0, 10);
     const gigId = ok(await terry.call("/api/bands/gig/plan", { bandId: lowTides, setlistId, name: "Harbor night", date }), "Terry plans a gig with Sam on the lineup").gig.gigId as string;
@@ -441,20 +443,30 @@ try {
     const membersOnly = "Only members of The Low Tides can open this code.";
     const emptyId = ok(await terry.call("/api/bands/library/share-setlist", { bandId: lowTides, name: "Empty set", songIds: [], tags: [], choice: "public", localId: null }), "Terry shares an empty setlist")
       .setlistId as string;
-    const row = (id: string) => `document.querySelector(${js(`.band-library-setlists [data-setlist="${id}"]`)})`;
-    await openBand(lowTides);
-    await app.click("Setlists", `document.querySelector(".band-tabs")`);
+    // Each row opens its read-only view in Setlists > Shared with me, where Show code is (cook band-setlists-tab-retire).
+    const row = (id: string) => `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${lowTides}/${id}"]`)})`;
+    const view = `document.querySelector(".shared-setlist-open")`;
+    const openRow = async (id: string) => {
+      await site.evaluate(`${row(id)}.click()`);
+      await waitFor(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the opened band setlist");
+    };
+    await site.evaluate(`location.hash = "#/songs"`);
+    await site.evaluate(`location.hash = ${js(`#/band/${lowTides}?s=setlists`)}`);
     await waitFor(`!!${row(emptyId)} && !!${row(setlistId)}`, "the Harbor and Empty set rows");
-    assert.ok(!(await site.evaluate<string[]>(`[...${row(emptyId)}.querySelectorAll("button")].map((b) => b.textContent.trim())`)).includes("Show code"), "an empty setlist has no Show code");
-    assert.match(await site.evaluate<string>(`${row(emptyId)}.textContent`), /Add a song first/, "and says Add a song first");
+    await openRow(emptyId);
+    assert.ok(!(await site.evaluate<string[]>(`[...${view}.querySelectorAll("button")].map((b) => b.textContent.trim())`)).includes("Show code"), "an empty setlist has no Show code");
+    assert.match(await site.evaluate<string>(`${view}.textContent`), /Add a song first/, "and says Add a song first");
+    await app.click("Back", view);
+    await waitFor(`!!${row(setlistId)}`, "the Harbor set row again");
+    await openRow(setlistId);
 
     const before = (await site.evaluate<string[]>("window.__calls")).length;
     await site.evaluate("window.__links = []");
-    await app.click("Show code", row(setlistId));
-    await waitFor(`!!document.querySelector(".band-page .codes-qr svg") && window.__links.length > 0`, "the Harbor set code and the server's first reply");
+    await app.click("Show code", view);
+    await waitFor(`!!document.querySelector(".shared-setlist-open .codes-qr svg") && window.__links.length > 0`, "the Harbor set code and the server's first reply");
     const upFront = await site.evaluate<{ line: boolean; first: boolean }>(`(() => {
-      const line = [...document.querySelectorAll(".band-page p")].find((p) => p.textContent.trim() === ${js(membersOnly)});
-      const qr = document.querySelector(".band-page .codes-qr");
+      const line = [...document.querySelectorAll(".shared-setlist-open p")].find((p) => p.textContent.trim() === ${js(membersOnly)});
+      const qr = document.querySelector(".shared-setlist-open .codes-qr");
       return { line: !!line, first: !!line && !!(line.compareDocumentPosition(qr) & Node.DOCUMENT_POSITION_FOLLOWING) };
     })()`);
     assert.deepEqual(upFront, { line: true, first: true }, `the code page says ${js(membersOnly)} above the code`);
@@ -483,12 +495,20 @@ try {
       await app.click("Show as QR", bandPage);
       await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the invite link");
       await fitsAt(width, "the invite page");
-      await openBand(lowTides);
-      await app.click("Setlists", `document.querySelector(".band-tabs")`);
-      await waitFor(`!!document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"]`)})`, "the Harbor set row");
-      await app.click("Show code", `document.querySelector(${js(`.band-library-setlists [data-setlist="${setlistId}"]`)})`);
-      await waitFor(`!!document.querySelector(".band-page .codes-link")`, "the band setlist code");
-      await fitsAt(width, "the band setlist code page");
+      await site.evaluate(`location.hash = "#/songs"`);
+      await site.evaluate(`location.hash = ${js(`#/band/${lowTides}?s=setlists`)}`);
+      const harborRow = `document.querySelector(${js(`.shared-setlists[data-ready=true] .shared-setlist-row[data-key="${lowTides}/${setlistId}"]`)})`;
+      await waitFor(`!!${harborRow}`, "the Harbor set row");
+      await site.evaluate(`${harborRow}.click()`);
+      await waitFor(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the Harbor set view");
+      await app.click("Show code", `document.querySelector(".shared-setlist-open")`);
+      await waitFor(`!!document.querySelector(".shared-setlist-open .codes-link")`, "the band setlist code");
+      // fitsAt measures a sheet or the band page; this code page is in Setlists, so the same measure runs on its view.
+      const fit = await site.evaluate<{ page: number; right: number }>(`(() => {
+        const box = document.querySelector(".shared-setlist-open").getBoundingClientRect();
+        return { page: document.documentElement.scrollWidth, right: Math.max(box.right, ...[...document.querySelectorAll(".codes-link, .account-input, button")].map((el) => el.getBoundingClientRect().right)) };
+      })()`);
+      assert.ok(fit.page <= width && fit.right <= width + 0.5, `the band setlist code page at ${width} px has no sideways scroll (${js(fit)})`);
       await app.openBands();
       await sheetView(".bands-sheet", "list");
       await app.click("Scan a code", `document.querySelector(".bands-sheet")`);

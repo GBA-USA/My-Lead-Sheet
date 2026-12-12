@@ -216,18 +216,25 @@ try {
   const page = `document.querySelector(${js(`.band-page[data-band="${bandId}"]`)})`;
   const openBand = () => go(`#/band/${bandId}`, `${page}?.dataset.view === "band" && !${page}.textContent.includes("Loading")`, "the band page");
   const section = async (name: string) => {
+    // The band's setlists are under Setlists > Shared with me (cook band-setlists-tab-retire); the old link lands there.
+    if (name === "Setlists") {
+      await go("#/songs", `!!document.querySelector(".song-list")`, "My Songs");
+      await go(`#/band/${bandId}?s=setlists`, SECTION_READY.Setlists, "the band's setlists in Shared with me");
+      return painted(6);
+    }
+    if (!(await site.evaluate<boolean>(`!!${page}`))) await openBand();
     await app.click(name, `${page}?.querySelector(".band-tabs")`);
     await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
     await painted(6);
   };
   const SECTION_READY: Record<string, string> = {
     Songs: `${page}.querySelectorAll(".band-library-songs li").length >= 13`,
-    Setlists: `${page}.querySelectorAll(".band-library-setlists li").length >= 10`,
+    Setlists: `document.querySelectorAll(".shared-setlists[data-ready=true] .shared-setlist-row").length >= 10`,
     Chat: `${page}.textContent.includes("Note 24 about the Friday set")`,
     Gigs: `${page}.textContent.includes("Saturday at the Pier")`,
     Members: `${page}.textContent.includes("Mike Keys")`,
   };
-  const setlistRows = () => app.texts(`.band-page .band-library-setlists .band-library-name`);
+  const setlistRows = () => app.texts(`.shared-setlists .shared-setlist-row .song-title`);
   const chips = () => app.texts(`.band-page .band-library-chips button`);
   const PILL = `[...document.querySelectorAll(".band-page .band-library-chips button")].find((b) => b.textContent.trim() === "Shared by me")`;
 
@@ -297,7 +304,7 @@ try {
     await section("Setlists");
     await app.until(SECTION_READY.Setlists, "the band's setlists");
     const labels = await chips();
-    assert.ok(labels.includes("Shared by me"), `a Shared by me pill (${js(labels)})`);
+    assert.ok(!labels.includes("Shared by me"), `no Shared by me pill: the band's filters went with the tab (${js(labels)})`);
     assert.ok(!labels.includes("Mine"), `no Mine pill (${js(labels)})`);
   });
 
@@ -307,12 +314,9 @@ try {
     await section("Setlists");
     await app.until(SECTION_READY.Setlists, "the band's setlists");
     assert.deepEqual([...(await setlistRows())].sort(), allSets, "every setlist shows before the pill is on");
-    await app.click("Shared by me", `document.querySelector(".band-page .band-library-chips")`);
-    assert.equal(await site.evaluate<string | null>(`${PILL}?.getAttribute("aria-pressed") ?? null`), "true", "the pill is on");
-    assert.deepEqual(await setlistRows(), ["Sam's set"], "on, only the setlist Sam shared");
-    await app.click("Shared by me", `document.querySelector(".band-page .band-library-chips")`);
-    assert.equal(await site.evaluate<string | null>(`${PILL}?.getAttribute("aria-pressed") ?? null`), "false", "the pill is off");
-    assert.deepEqual([...(await setlistRows())].sort(), allSets, "off again, everyone's setlists");
+    assert.equal(await site.evaluate<string | null>(`${PILL}?.getAttribute("aria-pressed") ?? null`), null, "no Shared by me pill in Shared with me");
+    assert.deepEqual(await app.texts(`.shared-setlist-row[data-name="Sam's set"] .shared-setlist-by`), ["Shared by you · The Low Tides"], "Sam's own setlist reads Shared by you");
+    assert.deepEqual([...(await setlistRows())].sort(), allSets, "with no pill, everyone's setlists stay");
   });
 
   await check("the Shared by me pill fits on its row at 360, 390, 412, and 430 CSS pixels", async () => {
@@ -321,17 +325,8 @@ try {
       await openBand();
       await section("Setlists");
       await app.until(SECTION_READY.Setlists, "the band's setlists");
-      const pill = await site.evaluate<{ box: Box; lines: number; page: number; shown: boolean } | null>(`(() => {
-        const pill = ${PILL};
-        if (!pill) return null;
-        pill.scrollIntoView({ block: "center" });
-        const range = document.createRange();
-        range.selectNodeContents(pill);
-        return { box: __look.box(pill), lines: new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size, page: document.documentElement.scrollWidth, shown: __look.shown(pill) };
-      })()`);
-      assert.ok(pill, `a Shared by me pill at ${width} px`);
-      assert.ok(pill.shown && pill.box.l >= 0 && pill.box.r <= width, `the pill is fully on screen at ${width} px (${js(pill)})`);
-      assert.equal(pill.lines, 1, `the label stays on one line at ${width} px`);
+      const pill = await site.evaluate<{ pill: boolean; page: number }>(`({ pill: !!${PILL}, page: document.documentElement.scrollWidth })`);
+      assert.equal(pill.pill, false, `no Shared by me pill at ${width} px: the band's filters went with the tab`);
       assert.ok(pill.page <= width, `the page does not overflow sideways at ${width} px (${pill.page})`);
     }
   });
@@ -495,9 +490,9 @@ try {
     await openBand();
     await section("Setlists");
     await app.until(SECTION_READY.Setlists, "the band's setlists");
-    await site.evaluate(`[...${page}.querySelectorAll(".band-library-setlists .band-library-row")].find((b) => b.querySelector(".band-library-name")?.textContent.trim() === "Friday set").click()`);
-    await app.until(`${page}?.dataset.view === "setlist"`, "the band setlist view");
-    await app.click("Live", `${page}.querySelector(".band-setlist-view")`);
+    await site.evaluate(`document.querySelector('.shared-setlist-row[data-name="Friday set"]').click()`);
+    await app.until(`!!document.querySelector(".shared-setlist-open .band-setlist-view")`, "the band setlist view");
+    await app.click("Live", `document.querySelector(".shared-setlist-open .band-setlist-view")`);
     await app.until(`location.hash === ${js(`#/live/band/${bandId}/${terrySets[0].setlistId}/0`)} && document.querySelector(".sheet .sheet-name")?.textContent === "Tide Song 1"`, "the band Live song", 15000);
     await steady("band Live");
   });

@@ -12,7 +12,8 @@ import { ApiError, api } from "./sign-in-methods";
 import "./friends.css";
 
 /** Where a sheet sends the player once a code or a new band leads to a band: the section, a notice, a setlist to mark. */
-export type BandLanding = { bandId: string; section?: BandSection; notice?: string; setlistId?: string };
+/** `section: "setlists"` lands on Setlists, with `setlistId` marked in Shared with me, since a band has no Setlists tab. */
+export type BandLanding = { bandId: string; section?: BandSection | "setlists"; notice?: string; setlistId?: string };
 
 /** A `tapped` band code came in on a link and joins at once. A scanned one shows the band and asks first. */
 type SheetView = { name: "list" } | { name: "scan" } | { name: "code"; code: string; tapped: boolean } | { name: "gig-code"; code: string } | { name: "setlist-code"; code: string };

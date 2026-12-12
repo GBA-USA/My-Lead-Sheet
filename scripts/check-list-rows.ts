@@ -452,18 +452,19 @@ try {
     assert.equal(planned.status, 200, `Terry plans Harbor Night (${js(planned.body)})`);
 
     await s.evaluate(`location.hash = ${js(`#/band/${bandId}?s=setlists`)}`);
+    // The old link opens Setlists > Shared with me (cook band-setlists-tab-retire), where Bay Set opens read-only.
     await app.until(
-      `[...document.querySelectorAll(".band-library-setlists .band-library-name")].some((el) => el.textContent.trim() === "Bay Set")`,
+      `!!document.querySelector(".shared-setlists[data-ready=true] .shared-setlist-row[data-name='Bay Set']")`,
       "Bay Set in band Setlists",
       15000,
     );
-    await s.evaluate(`[...document.querySelectorAll(".band-library-setlists .band-library-row")].find((b) => b.querySelector(".band-library-name")?.textContent.trim() === "Bay Set").click()`);
-    await app.until(`document.querySelector(".band-page")?.dataset.view === "setlist" && document.querySelectorAll(".band-setlist-songs li").length === 3`, "Bay Set view", 15000);
+    await s.evaluate(`document.querySelector(".shared-setlist-row[data-name='Bay Set']").click()`);
+    await app.until(`!!document.querySelector(".shared-setlist-open") && document.querySelectorAll(".band-setlist-songs li").length === 3`, "Bay Set view", 15000);
 
-    // Lineup phone downloads the gig pack automatically (or tap Download if still shown), so Downloaded ✓ shows on rows 0 and 1
+    // Shared with me's view carries Show code and Live only (pin list F): no Downloaded ✓; the songs this phone holds show.
     await app.until(
-      `[...document.querySelectorAll(".band-setlist-songs li")].slice(0, 2).every((li) => li.textContent.includes("Downloaded ✓"))`,
-      "Downloaded ✓ on each remaining song in Bay Set",
+      `[...document.querySelectorAll(".band-setlist-songs li")].slice(0, 2).every((li) => !!li.querySelector(".song-artist"))`,
+      "each remaining song in Bay Set, read from this phone",
       15000,
     );
 
@@ -479,13 +480,13 @@ try {
     assert.equal(rows[0].name, "Harbor Fog");
     assert.equal(rows[0].artist, "Terry Bass");
     assert.equal(rows[0].meta, "A major · ~96 bpm");
-    assert.ok(rows[0].text.includes("Downloaded ✓"), `row 0 Downloaded ✓ (${js(rows[0].text)})`);
+    assert.ok(!rows[0].text.includes("Downloaded ✓"), `row 0 has no Downloaded ✓ in Shared with me (${js(rows[0].text)})`);
 
     assert.equal(rows[1].name, "Pier Lights");
     assert.equal(rows[1].artist, "Terry Bass");
     assert.equal(rows[1].meta, "D minor");
     assert.ok(!/bpm|tempo|—|-/i.test(rows[1].meta ?? ""), `no dash/bpm on band setlist row 1 (${js(rows[1].meta)})`);
-    assert.ok(rows[1].text.includes("Downloaded ✓"), `row 1 Downloaded ✓ (${js(rows[1].text)})`);
+    assert.ok(!rows[1].text.includes("Downloaded ✓"), `row 1 has no Downloaded ✓ in Shared with me (${js(rows[1].text)})`);
 
     assert.equal(rows[2].name, "A song no longer in the band");
     assert.equal(rows[2].meta, null, "removed band song shows no facts");

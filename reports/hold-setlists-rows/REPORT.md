@@ -106,7 +106,9 @@ songs) is in EDGE-CASES-row.md, ready to paste.
 | 0b1791e | Check only (session 3): `at()` scrolls to a row again when it settles off screen and asserts the spot is on screen; the timed case asserts the press target. |
 | 0abc155, c41dcbe, 73cdaeb + next | This paperwork (73cdaeb and the next commit: the reset trigger was not found, two probe runs): reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
 | 1c35612 | Check only (self-check fix pass 1): the Show code case, the friend saved-link case under Shared with me, and the Shared with me menu in "screens"; tidy() closes a code sheet. |
-| next | Fix-pass paperwork and `reports/hold-setlists-rows/mutate.mjs` (M1 to M4). |
+| dad54a1 | Fix-pass paperwork and `reports/hold-setlists-rows/mutate.mjs` (M1 to M4). |
+| 7ae9522 | Fix-pass proof runs recorded in this REPORT and FIX-PROOF.txt. |
+| e8fa02e + next | EC-147 named here, deviations 9 and 10, this table. |
 
 ## What was built
 

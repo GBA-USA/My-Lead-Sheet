@@ -159,8 +159,9 @@ the 3-line growth cannot move them; they were not run. The only src change since
 to `read()`). The checks that name `within`/`READ_TIMEOUT_MS` are check:import-setlist and check:hold-setlists (both green
 above), plus check:share-follow and check:teach, whose `within` is their own local helper with no source scan.
 
-check:sync-rating is not fixed here, and no repro case was added for it (deviation 15): the script and
-src/connection-setting.tsx are not owned. To tell a flake from a cure, session 7 ran it at both code states:
+check:sync-rating is not fixed here (deviation 15): the script, src/sync-bandmate.tsx and src/connection-setting.tsx
+are not owned. Its repro is `reports/hold-setlists-rows/repro-sync-rating.mjs` (below). To tell a flake from a cure,
+session 7 ran it at both code states:
 
 | Run | q line | Result | Log |
 |---|---|---|---|
@@ -169,9 +170,26 @@ src/connection-setting.tsx are not owned. To tell a flake from a cure, session 7
 | check:sync-rating at 3daa0b5, run 3 | `q: [sync-rating-3daa0b5-run3] exit=0` | "all checks passed" | L6/20261212-120331-164446-sync-rating-3daa0b5-run3.log |
 | **check:sync-rating with 0728408's src** (CI's red head: `git checkout 0728408 -- src/library-lists.tsx`, the only src/worker/scripts-under-test difference, restored after; status clean) | `q: [sync-rating-0728408-src] exit=0` | "all checks passed" | L6/20261212-120446-164483-sync-rating-0728408-src.log |
 
-The red head's code passes here too, so d15542c did not cure anything: CI's 4a red does not reproduce from this
-branch's code on demand, which matches the PR #220 flake, and CI's red at dfca462 (run 48969984908) came from a branch
-without this work. It may go red in CI again; `REPIN-NEEDED check:sync-rating:818` is in QUESTIONS.
+The red head's code passes here too, so d15542c did not cure anything, and CI's red at dfca462 (run 48969984908) came
+from a branch without this work.
+
+**Repro (8ded139, session 7).** CI's line cannot come from reading too early: both phones save all three routes before
+they show Done (src/sync-bandmate.tsx:106-108 and :239-240) and every refresh() runs after that, so a stale read would
+fail first on `A: Wi-Fi link`. It comes from the bandmate test's internet route ending with too few pings (the
+STUN/UDP link not up in time on a loaded box), saved as a failed try with no numbers. Phone A already has today's
+internet numbers from its Test now cases; `saveRun` (src/sync-history.ts:69-70) keeps them and stamps the source
+"bandmate", so A's rows pass. Phone B has no internet history, so `rateRoute` reads Not tried yet.
+`repro-sync-rating.mjs` makes exactly that happen: R1 edits src/sync-bandmate.tsx in memory
+(`pings.length >= ENOUGH_PINGS && route !== "internet"`), runs the unchanged check, restores the file.
+
+| Run | q line | Result | Log |
+|---|---|---|---|
+| **R1 repro at 8ded139** | `q: [repro-sync-rating-r1] exit=0` (the script's own exit: 0 = the check went red with CI's line) | check exit=1, 1 FAIL, only 4a: `AssertionError [ERR_ASSERTION]: B: Over the internet is rated (Not tried yet)`, CI's line; `git status` clean after | L6/20261212-120929-164598-repro-sync-rating-r1.log |
+| unmutated check, same code | see the 3daa0b5 runs above | `exit=0` x3 | as above |
+
+So the flake is the internet measurement, not the row read: PR #220's planned poll would not fix it. That fix
+belongs to a cook that owns src/sync-bandmate.tsx or the check. It may go red in CI again;
+`REPIN-NEEDED check:sync-rating:818` is in QUESTIONS.
 
 FIX-PROOF.txt CHECK is now `check:import-setlist` (was check:hold-setlists). The script is the same at 0728408 and HEAD
 (`git diff --stat 0728408 HEAD -- scripts/check-import-setlist.ts` is empty), it resolves its root with fileURLToPath,
@@ -341,12 +359,12 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
     copied to `%TEMP%\hsr-VERIFY.md.uncommitted` and restored with `git restore VERIFY.md` to leave a clean tree.
 14. **Fix pass 2: poteto-mode** was refused again by the Skill tool (`disable-model-invocation`); the brief was
     worked directly (again in session 7).
-15. **Fix pass 2: no repro case for check:sync-rating.** The retry brief asks for a case that reproduces each failure
-    before the fix. check:sync-rating is not fixed and has no new case: scripts/check-sync-rating.ts and
-    src/connection-setting.tsx are not owned, and the same case 4a was red at dfca462 (run 48969984908) without this
-    work. A run with 0728408's src (CI's red head) passes locally (`q: [sync-rating-0728408-src] exit=0`), as do 3 runs
-    at 3daa0b5, so no case can reproduce it from this branch's code. It may go red in CI again; see REPIN-NEEDED in
-    QUESTIONS.
+15. **Fix pass 2: check:sync-rating is reproduced, not fixed.** The retry brief asks for a case that reproduces each
+    failure before the fix. The repro is a proof script, `reports/hold-setlists-rows/repro-sync-rating.mjs` (like
+    `mutate.mjs`), not a new check case. scripts/check-sync-rating.ts and src/sync-bandmate.tsx are not owned, and a
+    case in check:hold-setlists would be red at head with no fix this branch may make. It turns the unchanged check red
+    with CI's exact line (`q: [repro-sync-rating-r1] exit=0`). Unmutated, the check is green 3x at 3daa0b5 and with
+    0728408's src. The fix is not made here. It may go red in CI again; see REPIN-NEEDED in QUESTIONS.
 
 ## QUESTIONS
 
@@ -354,8 +372,11 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
   run 48993821796 at 0728408 (shard 2). This is the open flake from PR #220, which stopped REPIN-NEEDED with the
   script unchanged. The same check failed in run 48969984908 at dfca462, a branch without this work, and PR #220's
   HANDOFF lists six more red commits. This branch changes nothing on the Settings › Connection path, and the script
-  and src/connection-setting.tsx are not owned here. Proposed owner: a flaky-sync-rating round 3 with PR #220's
-  repin ("poll the rows until rated, then the unchanged asserts" at 4a :815-:818 and 3c :650-:654).
+  and src/connection-setting.tsx are not owned here. Proposed owner: a flaky-sync-rating round 3. Session 7's repro
+  (repro-sync-rating.mjs R1) shows CI's 4a line comes from the bandmate test's internet route ending with too few
+  pings, not from reading the rows early, so PR #220's planned poll at :815-:818 would not fix 4a. It could still fix
+  3c :650-:654. Round 3 should decide whether a failed internet run on phone B is a test-environment miss (give the
+  STUN link more time in the check) or an app bug (src/sync-bandmate.tsx).
 
 ## Evidence
 
@@ -369,5 +390,5 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 | fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M3 and M4 (L5/…mutate-m1-m4.log, `exit=1` each) |
 | fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); ok in 3 full runs at d635702 (L6/…hold-fix2-run1, -run2, -run3 .log, `exit=0` each, 23 ok), alone at 96b025b, and in a 4th full run at 03938ff (L6/…hold-03938ff.log, `exit=0`, 23 ok) |
 | fix 2: import-setlist rule | check:import-setlist "no screen puts READ_TIMEOUT_MS on a whole api() call, body included" | red at 0728408 (L6/…red-import-setlist-0728408.log, `exit=1`, CI's line); `exit=0` at d635702 (L6/…green-import-setlist-fix2.log) |
-| sync-rating (not this branch) | check:sync-rating 4a | `exit=0` at d635702 (L6/…sync-rating-fix2.log), 3x at 3daa0b5 (L6/…sync-rating-3daa0b5-run1..3.log) and with CI's red-head src 0728408 (L6/…sync-rating-0728408-src.log): no local repro; the CI red is PR #220's open flake: REPIN-NEEDED in QUESTIONS |
+| sync-rating (not this branch) | check:sync-rating 4a | `exit=0` at d635702 (L6/…sync-rating-fix2.log), 3x at 3daa0b5 (L6/…sync-rating-3daa0b5-run1..3.log) and with CI's red-head src 0728408 (L6/…sync-rating-0728408-src.log); red with CI's exact line under repro-sync-rating.mjs R1 (L6/…repro-sync-rating-r1.log): a failed internet measurement, not this branch; REPIN-NEEDED in QUESTIONS |
 | no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at d635702 (L6/…reg-fix2-setlist-builder, reg-fix2-list-rows, reg-fix2-shared-setlists, reg-fix2-shared-by-me .log); build `exit=0` (L6/…build-fix2.log) |

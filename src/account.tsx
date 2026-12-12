@@ -54,7 +54,8 @@ const signedInMark = () => {
 /**
  * The signed-in account. Only a phone that signed in before asks the server on load, so signed-out use calls no API.
  * Each time the phone learns it is signed out, band data leaves with the account (PLAN.md 10), even on a launch whose
- * session had already ended. A launch with no answer, such as one with no signal, keeps it, and `owner` still names
+ * session had already ended. A launch with no answer, such as one with no signal or a reply cut off mid-body (which `api`
+ * reads as `{}`, with no `account` key), keeps it, and `owner` still names
  * the account from the mark, so its changes on this phone stay its own.
  */
 export function useAccount(): { account: Account | null; setAccount: (account: Account | null) => void; checking: boolean; owner: Owner } {
@@ -74,7 +75,7 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
     if (!checking) return;
     api<SignedIn>("/api/me")
       .then(
-        (reply) => remember(reply.account),
+        (reply) => "account" in reply && remember(reply.account),
         (error) => error instanceof ApiError && error.status === 401 && remember(null),
       )
       .finally(() => setChecking(false));

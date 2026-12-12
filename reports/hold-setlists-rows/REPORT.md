@@ -160,9 +160,18 @@ to `read()`). The checks that name `within`/`READ_TIMEOUT_MS` are check:import-s
 above), plus check:share-follow and check:teach, whose `within` is their own local helper with no source scan.
 
 check:sync-rating is not fixed here, and no repro case was added for it (deviation 15): the script and
-src/connection-setting.tsx are not owned. The one rerun ran green at d635702, after the fix, so on its own it cannot
-tell a flake from a cure. The case for "not this branch" is CI's own red at dfca462 (run 48969984908), a branch without
-this work. It may go red in CI again; `REPIN-NEEDED check:sync-rating:818` is in QUESTIONS.
+src/connection-setting.tsx are not owned. To tell a flake from a cure, session 7 ran it at both code states:
+
+| Run | q line | Result | Log |
+|---|---|---|---|
+| check:sync-rating at 3daa0b5, run 1 | `q: [sync-rating-3daa0b5-run1] exit=0` | 53 ok, 4a ok, "all checks passed" | L6/20261212-115206-164374-sync-rating-3daa0b5-run1.log |
+| check:sync-rating at 3daa0b5, run 2 | `q: [sync-rating-3daa0b5-run2] exit=0` | "all checks passed" | L6/20261212-120222-164415-sync-rating-3daa0b5-run2.log |
+| check:sync-rating at 3daa0b5, run 3 | `q: [sync-rating-3daa0b5-run3] exit=0` | "all checks passed" | L6/20261212-120331-164446-sync-rating-3daa0b5-run3.log |
+| **check:sync-rating with 0728408's src** (CI's red head: `git checkout 0728408 -- src/library-lists.tsx`, the only src/worker/scripts-under-test difference, restored after; status clean) | `q: [sync-rating-0728408-src] exit=0` | "all checks passed" | L6/20261212-120446-164483-sync-rating-0728408-src.log |
+
+The red head's code passes here too, so d15542c did not cure anything: CI's 4a red does not reproduce from this
+branch's code on demand, which matches the PR #220 flake, and CI's red at dfca462 (run 48969984908) came from a branch
+without this work. It may go red in CI again; `REPIN-NEEDED check:sync-rating:818` is in QUESTIONS.
 
 FIX-PROOF.txt CHECK is now `check:import-setlist` (was check:hold-setlists). The script is the same at 0728408 and HEAD
 (`git diff --stat 0728408 HEAD -- scripts/check-import-setlist.ts` is empty), it resolves its root with fileURLToPath,
@@ -335,7 +344,9 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 15. **Fix pass 2: no repro case for check:sync-rating.** The retry brief asks for a case that reproduces each failure
     before the fix. check:sync-rating is not fixed and has no new case: scripts/check-sync-rating.ts and
     src/connection-setting.tsx are not owned, and the same case 4a was red at dfca462 (run 48969984908) without this
-    work. It may go red in CI again; see REPIN-NEEDED in QUESTIONS.
+    work. A run with 0728408's src (CI's red head) passes locally (`q: [sync-rating-0728408-src] exit=0`), as do 3 runs
+    at 3daa0b5, so no case can reproduce it from this branch's code. It may go red in CI again; see REPIN-NEEDED in
+    QUESTIONS.
 
 ## QUESTIONS
 
@@ -358,5 +369,5 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 | fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M3 and M4 (L5/…mutate-m1-m4.log, `exit=1` each) |
 | fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); ok in 3 full runs at d635702 (L6/…hold-fix2-run1, -run2, -run3 .log, `exit=0` each, 23 ok), alone at 96b025b, and in a 4th full run at 03938ff (L6/…hold-03938ff.log, `exit=0`, 23 ok) |
 | fix 2: import-setlist rule | check:import-setlist "no screen puts READ_TIMEOUT_MS on a whole api() call, body included" | red at 0728408 (L6/…red-import-setlist-0728408.log, `exit=1`, CI's line); `exit=0` at d635702 (L6/…green-import-setlist-fix2.log) |
-| sync-rating (not this branch) | check:sync-rating 4a | `exit=0` at d635702 (L6/…sync-rating-fix2.log); the CI red is PR #220's open flake: REPIN-NEEDED in QUESTIONS |
+| sync-rating (not this branch) | check:sync-rating 4a | `exit=0` at d635702 (L6/…sync-rating-fix2.log), 3x at 3daa0b5 (L6/…sync-rating-3daa0b5-run1..3.log) and with CI's red-head src 0728408 (L6/…sync-rating-0728408-src.log): no local repro; the CI red is PR #220's open flake: REPIN-NEEDED in QUESTIONS |
 | no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at d635702 (L6/…reg-fix2-setlist-builder, reg-fix2-list-rows, reg-fix2-shared-setlists, reg-fix2-shared-by-me .log); build `exit=0` (L6/…build-fix2.log) |

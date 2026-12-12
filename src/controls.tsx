@@ -125,13 +125,16 @@ function NotationSwitch({ value, onChange }: { value: Notation; onChange: (next:
   return <SegmentedPill className="notes-switch" label="Chord view" options={NOTATION_LABELS} value={value} onChange={onChange} />;
 }
 
-/** The one item a hold on the key readout opens. */
+/** The first item a hold on the key readout opens. */
 export const WRITTEN_KEY_ITEM = "Return to original key";
+/** The second, there only while Settings' Transpose default is neither the key shown nor the written key. */
+export const MY_DEFAULT_ITEM = "Back to my default";
 
 /**
  * Key − and +, and the readout. A tap puts the song back at Settings' Transpose default (`onOriginal`). A hold, the menu
- * key, Shift+F10 or a right-click opens one choice under it, Return to original key, which puts the song in the key it is
- * written in (`onWritten`). Escape or a tap outside closes that choice; a tap on the readout while it is open only closes it.
+ * key, Shift+F10 or a right-click opens a menu under it: Return to original key, which puts the song in the key it is
+ * written in (`onWritten`), then, with `offDefault`, Back to my default, which does what the tap does. Escape or a tap
+ * outside closes the menu; a tap on the readout while it is open only closes it.
  */
 export function TransposeStrip({
   keyLabel,
@@ -139,12 +142,14 @@ export function TransposeStrip({
   onUp,
   onOriginal,
   onWritten,
+  offDefault = false,
 }: {
   keyLabel: string;
   onDown: () => void;
   onUp: () => void;
   onOriginal: () => void;
   onWritten: () => void;
+  offDefault?: boolean;
 }) {
   const [menu, setMenu] = useState(false);
   const readout = useRef<HTMLButtonElement>(null);
@@ -180,23 +185,38 @@ export function TransposeStrip({
             closeToReadout();
             onWritten();
           }}
+          onDefault={
+            offDefault
+              ? () => {
+                  closeToReadout();
+                  onOriginal();
+                }
+              : undefined
+          }
         />
       ) : null}
     </div>
   );
 }
 
-/** The readout's menu, under the strip's left edge. It takes focus as it opens, so the menu key and Enter choose it. */
+const MENU_STEPS: Partial<Record<string, "next" | "back" | "first" | "last">> = { ArrowDown: "next", ArrowUp: "back", Home: "first", End: "last" };
+
+/**
+ * The readout's menu, under the strip's left edge. Its first item takes focus as it opens, so the menu key and Enter
+ * choose it; Up and Down (round the ends), Home and End move between the items.
+ */
 function KeyMenu({
   readout,
   onClose,
   onEscape,
   onWritten,
+  onDefault,
 }: {
   readout: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onEscape: () => void;
   onWritten: () => void;
+  onDefault?: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const itemRef = useRef<HTMLButtonElement>(null);
@@ -211,11 +231,25 @@ function KeyMenu({
     document.addEventListener("pointerdown", onPress, true);
     return () => document.removeEventListener("pointerdown", onPress, true);
   }, [onClose, readout]);
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const step = MENU_STEPS[event.key];
+    const items = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? [])];
+    if (!step || !items.length) return;
+    event.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = { next: at + 1, back: at - 1, first: 0, last: items.length - 1 }[step];
+    items[(next + items.length) % items.length].focus();
+  };
   return (
-    <div ref={rootRef} className="menu menu-start key-menu" role="menu" aria-label="Key">
+    <div ref={rootRef} className="menu menu-start key-menu" role="menu" aria-label="Key" onKeyDown={onKeyDown}>
       <button ref={itemRef} type="button" role="menuitem" onClick={onWritten}>
         {WRITTEN_KEY_ITEM}
       </button>
+      {onDefault ? (
+        <button type="button" role="menuitem" onClick={onDefault}>
+          {MY_DEFAULT_ITEM}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -391,6 +425,7 @@ export function SongControls({
   onTransposeUp,
   onOriginalKey,
   onWrittenKey,
+  offDefault,
   notation,
   onNotation,
   scrolling,
@@ -404,6 +439,8 @@ export function SongControls({
   onTransposeUp: () => void;
   onOriginalKey: () => void;
   onWrittenKey: () => void;
+  /** Settings' Transpose default is neither the key shown nor the written key, so the key menu offers Back to my default. */
+  offDefault?: boolean;
   notation: Notation;
   onNotation: (next: Notation) => void;
   scrolling: boolean;
@@ -415,7 +452,7 @@ export function SongControls({
   return (
     <div className="controls">
       <div className="control-row">
-        <TransposeStrip keyLabel={keyLabel} onDown={onTransposeDown} onUp={onTransposeUp} onOriginal={onOriginalKey} onWritten={onWrittenKey} />
+        <TransposeStrip keyLabel={keyLabel} onDown={onTransposeDown} onUp={onTransposeUp} onOriginal={onOriginalKey} onWritten={onWrittenKey} offDefault={offDefault} />
         <NotationSwitch value={notation} onChange={onNotation} />
       </div>
       {take ?? (

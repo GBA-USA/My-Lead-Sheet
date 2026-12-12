@@ -88,6 +88,9 @@ Fix-pass runs (Edge on Windows, `CHROME` = msedge.exe; the box verify uses Chrom
 | M1 to M4 (`mutate.mjs`) | `q: [mutate-m1-m4] exit=0` (the script's own exit) | M1 exit=1 "timed out waiting for Show code opens Porch Set's code sheet"; M2 exit=1 "the menu closed"; M3 exit=1 "timed out waiting for Live from Dana's row under Shared with me … #/live/901/1"; M4 exit=1 "with no songs, Live is off". Afterwards `git status` shows src clean | L5/20261212-103329-159779-mutate-m1-m4.log |
 | Full check at head, run 1 | `q: [hold-head-fix1] exit=0` | 22 ok, "check:hold-setlists: all passed" | L5/20261212-103533-159807-hold-head-fix1.log |
 | Full check at head, run 2 | `q: [hold-head-fix1-run2] exit=0` | "all passed" | L5/20261212-103800-159837-hold-head-fix1-run2.log |
+| lint:report after the prettier commit 021b6d4 (deviation 11) | `q: [lint-report-fix1-after] exit=0` | "lint: 2 errors, 1 warnings; format: 3 files differ", the base-only count from session 3 | L5/20261212-104418-159987-lint-report-fix1-after.log |
+| Full check at 021b6d4 | `q: [hold-head-021b6d4] exit=0` | both new cases ok, "check:hold-setlists: all passed" | L5/20261212-104433-160026-hold-head-021b6d4.log |
+| M1 to M4 at 021b6d4 | `q: [mutate-m1-m4-021b6d4] exit=0` (the script's own exit) | M1, M2, M3, M4 each exit=1 with the same FAIL lines as above. Afterwards `git status` shows src clean | L5/20261212-104658-160056-mutate-m1-m4-021b6d4.log |
 
 No src file changed in this pass (`git diff 444f0cb HEAD -- src worker package.json` is empty), so the regression
 checks from session 4 still stand.
@@ -108,7 +111,9 @@ songs) is in EDGE-CASES-row.md, ready to paste.
 | 1c35612 | Check only (self-check fix pass 1): the Show code case, the friend saved-link case under Shared with me, and the Shared with me menu in "screens"; tidy() closes a code sheet. |
 | dad54a1 | Fix-pass paperwork and `reports/hold-setlists-rows/mutate.mjs` (M1 to M4). |
 | 7ae9522 | Fix-pass proof runs recorded in this REPORT and FIX-PROOF.txt. |
-| e8fa02e + next | EC-147 named here, deviations 9 and 10, this table. |
+| e8fa02e, 239f898 | EC-147 named here, deviations 9 and 10, this table. |
+| 021b6d4 | Prettier on the check and mutate.mjs (three long lines rewrapped), `ok {2}` for no-regex-spaces, deviation 11. |
+| next | The 021b6d4 reruns recorded in the fix-pass runs table. |
 
 ## What was built
 

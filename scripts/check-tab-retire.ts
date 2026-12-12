@@ -334,8 +334,6 @@ try {
     const lateSet = await share(late, "Late Set");
     const later = (await ok("/api/bands/create", { name: "Later Band" }, "Pat makes Later Band")).bandId as string;
     await share(later, "Later Set");
-    const off = (await ok("/api/bands/create", { name: "Off Band" }, "Pat makes Off Band")).bandId as string;
-    const offSet = await share(off, "Off Set");
     // The band sync (/api/bands, /api/bands/library) waits for the check, or fails as no signal. A watcher notes any
     // moment the gone words show.
     await s.evaluate(`(() => {
@@ -383,12 +381,17 @@ try {
         assert.deepEqual(await markedNames(), [name], `${hash} marks ${name}`);
         await noGone(`for ${hash}`);
       }
-      // A link opened while Setlists is already open and synced, for a setlist shared since.
+      // A link opened while Setlists is already open and synced, for a setlist shared since. The gone words for a setlist
+      // Late Band never had show only once this screen's own sync has answered.
+      await s.evaluate(`location.hash = ${js(`#/setlists?band=${late}&setlist=set_gone`)}`);
+      await app.until(`${onSetlists} && ${sharedReady} && document.querySelector(".shared-setlists-gone")?.textContent.includes(${js(GONE)})`, "Setlists synced: the gone words for a setlist Late Band never had", 15000);
+      await s.evaluate(`window.__hold()`);
       const lateTwo = await share(late, "Late Two");
-      await s.evaluate(`window.__goneSeen = false; window.__hold()`);
       await s.evaluate(`location.hash = ${js(`#/setlists?band=${late}&setlist=${lateTwo}`)}`);
-      await app.until(`${onSetlists} && ${sharedReady} && location.hash.includes(${js(lateTwo)})`, "Setlists at the new link", 15000);
+      await app.until(`${onSetlists} && ${sharedReady} && location.hash.includes(${js(lateTwo)}) && !document.querySelector(".shared-setlists-gone")`, "the gone words leave for a link opened on Setlists while the sync is held", 15000);
+      await s.evaluate(`window.__goneSeen = false`);
       await settle(600);
+      assert.ok(!(await s.evaluate<string[]>(rowNames)).includes("Late Two"), "Late Two is not on the phone while the sync is held");
       await noGone("for a link opened on Setlists while the sync is held");
       await s.evaluate(`window.__release()`);
       await waitRows(["Late Two"], "Late Two after the sync answers");
@@ -398,9 +401,14 @@ try {
       // No signal: the phone cannot tell, so it says no signal and not gone; the signal back brings the row.
       await toSongs();
       await s.evaluate(`window.__gateMode = "fail"`);
+      const off = (await ok("/api/bands/create", { name: "Off Band" }, "Pat makes Off Band")).bandId as string;
+      const offSet = await share(off, "Off Set");
       await s.evaluate(`location.hash = ${js(`#/setlists?band=${off}&setlist=${offSet}`)}`);
       await app.until(`${onSetlists} && ${sharedReady} && [...document.querySelectorAll(".shared-setlists-note")].some((p) => p.textContent.includes("No signal"))`, "the no-signal words", 15000);
       await settle(400);
+      assert.ok(!(await s.evaluate<string[]>(rowNames)).includes("Off Set"), "Off Set is not on the phone with no signal");
+      const notes = await s.evaluate<string[]>(`[...document.querySelectorAll(".shared-setlists-note")].map((p) => p.textContent.trim())`);
+      assert.ok(notes.length === 1 && notes[0].includes("No signal"), `only the No signal note shows (${js(notes)})`);
       await noGone("with no signal");
       await s.evaluate(`window.__gateMode = "open"; window.dispatchEvent(new Event("online"))`);
       await waitRows(["Off Set"], "Off Set once the signal is back");

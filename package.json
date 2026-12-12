@@ -53,6 +53,7 @@
                     "check:headless-edit":  "node --experimental-strip-types scripts/check-headless-edit.ts",
                     "check:headless-text-size":  "node --experimental-strip-types scripts/check-headless-text-size.ts",
                     "check:heard":  "node --experimental-strip-types scripts/check-heard.ts",
+                    "check:hold-setlists":  "tsc -p worker && node --experimental-strip-types scripts/check-hold-setlists.ts",
                     "check:import-setlist":  "tsc -p worker && node --experimental-strip-types scripts/check-import-setlist.ts",
                     "check:join-links":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-join-links.ts",
                     "check:leader-drawer":  "node --experimental-strip-types scripts/check-leader-drawer.ts",

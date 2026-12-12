@@ -1,0 +1,168 @@
+## HANDOFF
+GOAL: A half-second hold on a Setlists row opens a menu. Mine: Edit, Live, Show code, Stop sharing (when shared), Delete setlist. Shared with me: Live only. This cook builds the one hold menu later cooks reuse.
+DECIDED: Opus high (shared component; Delete is a revoke). After shared-by-me and band-setlists-tab-retire. Brian Dec 8 (m_mxequt5ued31976aba, m_mxexhdxu2e4148a6a7).
+REJECTED: a visible Delete button; Copy to my Setlists; Edit or Delete on a shared row.
+Ruled out: edits to src/hooks.ts; a new delete route; removing the builder's own Delete.
+DONE MEANS: each evidence row passes; the report starts with this HANDOFF, ends with the evidence table.
+SOURCE (8f233d3, Dec 11; re-read at your start head): src/hooks.ts:439 useHold, :519 onContextMenu; src/library-lists.tsx:439 SetlistList, :314 useSharedSetlists; src/storage.ts:755 removeOwnSetlist (share-sync then unshares, src/share-sync.ts:155, :294); src/shared-by-me.tsx:18-19 unshare routes, :178 confirm words (copy; nothing is exported); src/share-sync.ts:385 useShareView (which bands hold it); src/controls.tsx:190 KeyMenu (menu pattern).
+NEEDS TERRY: none
+Decisions locked (planning grill): hold menus come last; Delete is owner-only; shared is read-only.
+Context budget: 200K
+Changes: adds a hold/Menu-key/right-click menu on Setlists rows (Mine and Shared with me); no row tap, route or existing selector changes.
+
+---
+
+# hold-setlists-rows: REPORT
+
+Branch `cook/hold-setlists-rows` (local only, not pushed). Base 56e0800 (= origin/mls-int-20261113).
+This is the escalated retry (session 3, Opus 5.5) in the same worktree. Laptop (Windows 11) with headless Edge as `CHROME`.
+Every run went through `q`. Logs:
+- `L2/` = `C:\Users\order\cooks\runs\My-Lead-Sheet_hold-setlists-rows_20261212-085455\tool-logs` (sessions 1 and 2)
+- `L3/` = `C:\Users\order\cooks\runs\My-Lead-Sheet_hold-setlists-rows-s2_20261212-094051\tool-logs` (session 3)
+
+## Why the earlier attempt stopped, and the fix
+
+The runner's salvage verify at cab19ae failed `check:hold-setlists` exactly once (`verify-check_hold-setlists.out`, 19 ok):
+
+    FAIL hold opens the setlist menu: Porch Set is the top element under the press ({"x":65.203125,"y":1244.5,...,"hit":false})
+
+The press point was off screen: y 1244.5 on an 844 px screen. cab19ae's `at()` scrolled the row into view and then
+waited until the row held still. If #sheet-scroll went back to the top in between, it accepted the row wherever it
+stopped, off screen included. src/App.tsx:224 resets #sheet-scroll on a page change, and a re-render can reset it too;
+both predate this branch.
+
+- **Red on purpose (session 3).** A scratch copy of the check ran `#sheet-scroll.scrollTo(0, 0)` 60 ms after `at()`
+  scrolled. It gave the runner's box byte for byte, plus scrollTop 0, `innerHeight` 844 and scrollHeight 2384:
+  `q: [red-jump-scrolltop] exit=1`, L3/20261212-094644-157232-red-jump-scrolltop.log.
+- **First guess, ruled out.** The builder's frame-late focus return to the New button (library-lists.tsx `closeBuilder`)
+  does not move Porch Set off screen: `q: [red-jump-old-at] exit=0`, L3/20261212-094427-157203-red-jump-old-at.log.
+- **Fix, check only (0b1791e).** When a row holds still off screen, `at()` scrolls to it again, for up to 5 s. With
+  scrolling on, it asserts the spot is inside the viewport, and names the y values it scrolled away from. The timed
+  case also asserts the pointerdown landed on "Porch Set". The earlier attempt recorded that target but never checked it.
+- **Green with the same forced reset:** `q: [green-jump-new-at] exit=0`, L3/20261212-094910-157262-green-jump-new-at.log.
+  The scratch file was deleted afterward.
+- The earlier one-off failure at 19bb4b1 (pointerdown seen, no menu; L2/20261212-092857-156964-hold1.log) fits the same
+  cause: a press that lands where the row no longer is.
+- No product code changed in session 3. src is the same as at 19bb4b1.
+
+## Commits
+
+| Commit | What |
+|---|---|
+| d267e41 | Commit 1: `scripts/check-hold-setlists.ts` plus the one `package.json` line (`check:hold-setlists`). Cases only, red by name. |
+| 3fe487d | The hold menu: new `src/hold-menu.tsx`, `src/hold-menu.css`; `src/library-lists.tsx` (Mine rows); `src/shared-setlists.ts` (Shared with me rows). |
+| 19bb4b1 | Lint refactor and prettier. The hook returns a callback ref and getter instead of a ref object (React Compiler `react-hooks/refs`). The menu steps moved into a child that mounts only while the menu is open. |
+| cab19ae | Check only: `at()` waits for a steady box; the timed case records the press target and cancel events. |
+| 0b1791e | Check only (session 3): `at()` scrolls to a row again when it settles off screen and asserts the spot is on screen; the timed case asserts the press target. |
+| (next) | This paperwork: reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
+
+## What was built
+
+- **`useHoldMenu()` (src/hold-menu.tsx).** Wraps `useHold` from src/hooks.ts, which is untouched.
+  - A half-second hold, the Menu key or a right-click opens the menu.
+  - The row's own tap is unchanged. A tap while the menu is open only closes it.
+  - A lift after a hold opens nothing, and neither does a 20 px move (touch or mouse).
+- **`HoldMenu`.** A plain menu (`role=menu`) on a solid theme surface with 48 px items.
+  - Focus goes to the first item. Arrow keys, Home and End move between items.
+  - `useEscape` or an outside pointerdown closes it. Focus then returns to the row once that press is over (EC-145).
+- **`HoldConfirm`.** The question, an error line (`role=alert`), a danger Yes and Cancel. Cancel closes the whole menu.
+- **Mine rows** (src/library-lists.tsx):
+  - **Your own setlist:** Edit, Live, Show code (signed in, when the code offer is "show"), Stop sharing (when a band on
+    this phone holds it, shared by you) and Delete setlist (not built in).
+  - **A saved-link setlist (`isSavedLink`):** Live only.
+  - **Delete:** asks in the builder's words, "Delete this setlist? Your songs stay in My Songs." When the setlist is
+    shared it adds "It also stops sharing with {bands}." It calls `removeOwnSetlist`, the builder's path, so the row
+    leaves this phone at once, offline too. share-sync's follow unshares it on its next run. If the local write is
+    refused, the row stays and the menu shows the builder's saveFailed words.
+- **Stop sharing:** asks in Shared by me's words, then sends `POST /api/bands/library/unshare-setlist` for each band,
+  inside `within(..., READ_TIMEOUT_MS)`.
+  - A ref guard stops a double tap from sending twice.
+  - Try again resends only to bands that did not land, so each retry is one request per band.
+  - The failure words are copied from shared-by-me's `MESSAGES.stop`.
+  - On success the list refreshes, the follow is asked to run, and the menu closes.
+- **Shared with me rows** (src/shared-setlists.ts): each row has the same hold, and its menu is Live only. Live is
+  disabled when the setlist has 0 songs.
+
+## Runs
+
+Session 3 runs are on head src 19bb4b1 (unchanged) with the check at 0b1791e.
+
+| Run | `q` exit line | Log |
+|---|---|---|
+| Red at commit 1 d267e41 (session 2, scratch worktree under %TEMP%) | exit=1, "check:hold-setlists: 19 failed" | L2/20261212-091226-156153-red-commit1.log |
+| Forced #sheet-scroll reset, old `at()` (session 3) | exit=1, the runner's FAIL byte for byte | L3/20261212-094644-157232-red-jump-scrolltop.log |
+| Forced #sheet-scroll reset, new `at()` (session 3) | exit=0, "all passed" | L3/20261212-094910-157262-green-jump-new-at.log |
+| SESSION3_RUNS | | |
+
+**Lint.** package.json has no `lint` script, so `npm run lint` exits 1 with `Missing script: "lint"`. `lint:report` is
+watch-only and always exits 0 (scripts/lint-report.mjs:1-3). It reports "2 errors, 1 warnings; format: 3 files differ",
+all from base:
+- The 2 errors and 1 warning are in src/library-lists.tsx at 137, 659 and 661 (two `react-hooks/set-state-in-effect`,
+  one `exhaustive-deps` on `mark`).
+- `git show 56e0800:src/library-lists.tsx | npx eslint --stdin` gives the same three at base lines 133, 482 and 484.
+- `prettier --check` on the base blobs of package.json, src/library-lists.tsx and src/shared-setlists.ts reports a
+  difference for all three ("base … prettier DIFFERS", session 3).
+- The new files hold-menu.tsx, hold-menu.css and check-hold-setlists.ts have 0 findings and pass prettier.
+
+The branch adds no new findings. I did not reformat whole files the brief owns only in part (package.json is one line).
+
+**Screens.** The "screens" case asserts 360, 390, 768, 1024 and 1280 px, light and dark, touch and mouse, 48 px choices,
+44 px named rows and the menu inside the viewport. Session 2 took eight shots (390 and 1024 px × day and stage ×
+touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo. They are not committed.
+
+## Required test cases → check case
+
+| Brief case | check:hold-setlists case |
+|---|---|
+| Happy: hold, Delete, confirm: gone here and on the bandmate's phone | "hold Delete leaves the bandmate's phone" |
+| Built-in has no Delete | "signed out, a built-in setlist has no Delete"; "signed in, a built-in setlist has no Delete" |
+| Saved-link setlist under Mine shows Live only | "a saved-link setlist under Mine shows Live only" |
+| Shared row has Live only | "shared row has Live only" |
+| Cancel keeps it | "Cancel keeps it" |
+| A 20 px drag opens nothing | "swipe opens nothing" (touch down and across, and a mouse drag, each held past 0.5 s) |
+| Lifting after a hold does not open the setlist (EC-47, EC-50, EC-61) | "lifting after a hold does not open the setlist (EC-47, EC-50, EC-61)" |
+| Delete works like the builder's: the row leaves at once, offline too; share-sync unshares on its next follow | "Delete offline leaves this phone at once; the follow unshares it on reconnect" |
+| A refused local write keeps the row with the saveFailed words | "a refused local write keeps the row with the saveFailed words" |
+| Stop sharing offline: plain words, Try again, still shared, one request per retry | "Stop sharing offline: plain words, Try again, still shared, one request per retry" |
+| Stop sharing with no answer (within() at READ_TIMEOUT_MS) | "Stop sharing with no answer: plain words after the read timeout, still shared" |
+| Stop sharing refused | "Stop sharing refused: plain words, Try again, still shared" |
+| Menu opens while the finger is down, from real event times, with a lower bound | "hold opens the setlist menu": pointerdown `timeStamp` to the `.hold-menu` MutationObserver `performance.now()`, no lift before the menu, 450 ≤ gap < 1000 ms, the press on Porch Set |
+| Screens 360/390, 768/1024, 1280; light/dark; touch/mouse; 44 px named hit boxes | "screens: 360-1280 px, light and dark, touch and mouse: 48 px choices, 44 px named rows, menu on screen" |
+| Escape or an outside tap closes it; focus returns to the row | "menu key and right-click open the menu; Escape and an outside tap close it, focus back on the row" |
+| Theme tokens only | "hold-menu.css uses theme tokens only" |
+| (extra) Row tap and the menu's Edit and Live still open the setlist | "a tap still opens the builder; Edit and Live in the menu open the setlist" |
+| (extra) Stop sharing success | "Stop sharing lands: the band loses it, the menu closes, Mine keeps it" |
+
+## DEVIATIONS
+
+1. **`/pstack:poteto-mode` could not be loaded.** The Skill tool refused it in every session, session 3 included
+   (`disable-model-invocation`: it is reserved for user invocation). I worked the brief directly.
+2. **History was split after the fact.** Session 0 committed the src work before any check. The branch was never
+   pushed, so session 1 ran `git reset --soft 56e0800` and recommitted: commit 1 holds the check and the package.json
+   line only, and commit 2 holds the src. Red was proven at commit 1 in a scratch worktree under %TEMP%.
+3. **Network stalls and refusals come from a fetch wrapper in the page, not the CDP Fetch domain.** These are the
+   no-answer stall and the 403 `not-yours` refusal. `scripts/chrome.ts` exposes no CDP event stream. The wrapper also
+   counts unshare requests for the "one request per retry" assertion.
+4. **The saved-link case runs signed out.** Signed in, the server's saved-link sweep could drop the link seeded into
+   localStorage before the menu is checked.
+5. **Lint:** see Runs. The delta is zero; `npm run lint` is a missing script.
+6. **Paperwork location.** Session 2 wrote its paperwork to `cooks/reports/hold-setlists-rows/`, outside the repo.
+   Session 3 writes and commits it at `reports/hold-setlists-rows/` in the worktree, as sibling cooks do (for example
+   reports/band-setlists-tab-retire on int).
+7. **EDGE-CASES ids.** reports/flaky-headers-backup on int claims EC-143 and EC-144. The outside-tap focus row (session
+   2's "EC-143") is now EC-145, and the scroll-reset row is EC-146. Both are in EDGE-CASES-row.md, ready to paste.
+8. **The Nov 13 social plan is box-only and was not read here.** I saw no conflict between CLAUDE.md and the brief.
+
+## QUESTIONS
+
+None. No REPIN-NEEDED.
+
+## Evidence
+
+| Objective | One proof | Result |
+|---|---|---|
+| hold opens menu | check:hold-setlists "hold opens the setlist menu" | EVIDENCE_HOLD |
+| owner only | check:hold-setlists "shared row has Live only" | EVIDENCE_OWNER |
+| delete revokes | check:hold-setlists "hold Delete leaves the bandmate's phone" | EVIDENCE_DELETE |
+| scroll safe | check:hold-setlists "swipe opens nothing" | EVIDENCE_SWIPE |
+| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | EVIDENCE_REG |

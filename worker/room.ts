@@ -172,6 +172,10 @@ export class Room extends DurableObject<Env> {
     return bandRoom.makeAdmin(this.band, adminId, userId);
   }
 
+  removeAdmin(adminId: string, userId: string) {
+    return bandRoom.removeAdmin(this.band, adminId, userId);
+  }
+
   removeMember(adminId: string, userId: string, now: number) {
     const band = bandRoom.remove(this.band, adminId, userId, now);
     gigRoom.dropMember(this.band, userId);

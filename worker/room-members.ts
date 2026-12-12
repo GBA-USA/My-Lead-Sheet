@@ -147,6 +147,15 @@ export const bandRoom = {
     return view(band, adminId);
   },
 
+  /** Makes an admin a member again; a member stays one, so the same call twice gives the same view. The band always keeps an admin. */
+  removeAdmin(band: Band, adminId: string, userId: string): BandView {
+    asAdmin(band.sql, adminId);
+    const target = activeTarget(band.sql, userId);
+    if (target.role === "admin" && activeAdmins(band.sql) === 1) throw refused("last-admin");
+    band.sql.exec(`UPDATE members SET role = 'member' WHERE user_id = ?`, userId);
+    return view(band, adminId);
+  },
+
   remove(band: Band, adminId: string, userId: string, now: number): BandView {
     asAdmin(band.sql, adminId);
     if (userId === adminId) throw refused("yourself");
@@ -296,6 +305,11 @@ export const BAND_ROUTES: Record<string, Route> = {
   async "POST /api/bands/make-admin"(c) {
     const bandId = bandIdIn(c.body);
     return { body: await fromRoom(roomOf(c, bandId).makeAdmin(signedIn(c).user_id, userIdIn(c.body))) };
+  },
+
+  async "POST /api/bands/remove-admin"(c) {
+    const bandId = bandIdIn(c.body);
+    return { body: await fromRoom(roomOf(c, bandId).removeAdmin(signedIn(c).user_id, userIdIn(c.body))) };
   },
 
   async "POST /api/bands/remove"(c) {

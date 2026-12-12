@@ -383,6 +383,14 @@ try {
     expect((await keyName()) === WRITTEN, `the tap went to ${await keyName()}, not ${WRITTEN}`);
   });
 
+  await check("an octave from the default is the default: 12 ups from it hide the item", async () => {
+    await fresh();
+    for (let step = 0; step < 12; step += 1) await tapControl("Transpose up");
+    expect((await keyName()) === DEFAULT_KEY, `−2 then +12 reads ${await keyName()}`);
+    await holdReadout();
+    expect(js(await items()) === js([ITEM]), `an octave above the default the hold shows ${js(await items())}`);
+  });
+
   await check("arrow keys move between the items and Enter picks", async () => {
     await fresh();
     await tapControl("Transpose up");

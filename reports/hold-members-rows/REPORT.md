@@ -83,6 +83,12 @@ tap on one of the row's links only closes it. Your own row gets no menu.
 - Not run here (laptop rule): full `npm run verify`. CI Deep verify on Linux is the gate. Also ran, all exit 0:
   check:one-copy, check:portable.
 
+- **Lint report.** `npm run lint:report` is the repo's watch-only lint and always exits 0. On this diff it prints
+  `lint: 1 errors, 5 warnings`, all already at base in old `BandScreen` code; the whole repo has 223 errors and 138
+  warnings. Format: the four existing files already fail prettier at base. My new scripts/check-hold-members.ts was
+  formatted with prettier and re-run green (L/…-hold-members-fmt.log, exit=0). I did not rewrite old effects to silence
+  rules they already broke, because that would change behaviour outside this brief.
+
 ## QUESTIONS
 None. No existing check went red, so there is no REPIN-NEEDED.
 

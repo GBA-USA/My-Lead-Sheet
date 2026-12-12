@@ -81,7 +81,8 @@ try {
   const rowOf = (name: string) =>
     `[...document.querySelectorAll(".band-page .bands-members li")].find((li) => li.firstElementChild?.firstChild?.textContent.trim() === ${js(name)})`;
   const nameOf = (name: string) => `${rowOf(name)}?.firstElementChild`;
-  const rowButton = (name: string, label: string) => `[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].find((b) => b.textContent.trim() === ${js(label)})`;
+  const rowButton = (name: string, label: string) =>
+    `[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].find((b) => b.textContent.trim() === ${js(label)})`;
   const menuButton = (label: string) => `[...document.querySelectorAll(".hold-menu button")].find((b) => b.textContent.trim() === ${js(label)})`;
 
   const box = (find: string, scroll = true) =>
@@ -96,7 +97,7 @@ try {
   /** Where to press `find`: on screen and still in the same place 120 ms later (a list still laying out moves a row). */
   const at = async (find: string, what: string, scroll = true) => {
     let found = await box(find, scroll);
-    for (const end = Date.now() + 5000; Date.now() < end; ) {
+    for (const end = Date.now() + 5000; Date.now() < end;) {
       await settle(120);
       const again = await box(find, false);
       const steady = !!found && !!again && Math.abs(again.x - found.x) < 1 && Math.abs(again.y - found.y) < 1;
@@ -107,7 +108,8 @@ try {
       found = await box(find, true);
     }
     assert.ok(found, `${what} on screen`);
-    if (scroll) assert.ok(found.top >= 0 && found.bottom <= (await site.evaluate<number>("innerHeight")), `${what} held still on screen (${js(found)})`);
+    if (scroll)
+      assert.ok(found.top >= 0 && found.bottom <= (await site.evaluate<number>("innerHeight")), `${what} held still on screen (${js(found)})`);
     return found;
   };
   const menuItems = () => site.evaluate<string[]>(`[...document.querySelectorAll(".hold-menu [role=menuitem]")].map((b) => b.textContent.trim())`);
@@ -115,7 +117,9 @@ try {
   const askText = () => site.evaluate<string>(`document.querySelector(".hold-menu-ask")?.textContent ?? ""`);
   const focusedIs = (find: string) => site.evaluate<boolean>(`document.activeElement === ${find}`);
   const focusName = () =>
-    site.evaluate<string>(`(() => { const el = document.activeElement; return el ? el.tagName + "." + el.className + " " + JSON.stringify((el.textContent ?? "").trim().slice(0, 30)) : "none"; })()`);
+    site.evaluate<string>(
+      `(() => { const el = document.activeElement; return el ? el.tagName + "." + el.className + " " + JSON.stringify((el.textContent ?? "").trim().slice(0, 30)) : "none"; })()`,
+    );
   const expectFocus = async (find: string, what: string) => assert.ok(await focusedIs(find), `${what} (focus on ${await focusName()})`);
   const calls = () => site.evaluate<{ dm: number; removeAdmin: number; open: number }>(`({ ...window.__calls })`);
   const memberTexts = () => app.texts(".bands-members li > span:first-child");
@@ -128,7 +132,9 @@ try {
     if (how === "touch") {
       await touch("touchStart", x, y);
       await touch("touchEnd");
-    } else for (const type of ["mousePressed", "mouseReleased"]) await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    } else
+      for (const type of ["mousePressed", "mouseReleased"])
+        await site.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     await settle(200);
   };
   const tap = async (find: string, what: string, how: "touch" | "mouse" = "touch") => {
@@ -167,7 +173,9 @@ try {
   const shot = (name: string) => {
     if (!SHOTS) return Promise.resolve();
     mkdirSync(SHOTS, { recursive: true });
-    return site.send("Page.captureScreenshot", { format: "png" }).then((reply: { data: string }) => writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64")));
+    return site
+      .send("Page.captureScreenshot", { format: "png" })
+      .then((reply: { data: string }) => writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64")));
   };
 
   // ---- boot: Sam signs up on this phone and makes Porch Band; Terry (made admin), Mike and Dana join it.
@@ -301,12 +309,21 @@ try {
       assert.deepEqual(await menuItems(), ["Message", "Remove admin", "Remove from band"], "an admin's menu on another admin");
       assert.equal(await menuCount(), 1, "one menu");
       assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu").getAttribute("role")`), "menu");
-      assert.equal(await site.evaluate<string>(`document.querySelector(".hold-menu").getAttribute("aria-label")`), "Terry Bass", "the menu is named for the row");
+      assert.equal(
+        await site.evaluate<string>(`document.querySelector(".hold-menu").getAttribute("aria-label")`),
+        "Terry Bass",
+        "the menu is named for the row",
+      );
       await expectFocus(menuButton("Message"), "the first choice takes focus");
       // The menu sits outside the row's name and its visible links, so what check:bands reads is unchanged.
       assert.deepEqual(await memberTexts(), closedNames, "the names read the same with the menu open");
       assert.deepEqual(await actionTexts(), closedActions, "the visible links read the same with the menu open");
-      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".bands-members li > span:first-child .hold-menu, .bands-members .friends-actions .hold-menu")`), false);
+      assert.equal(
+        await site.evaluate<boolean>(
+          `!!document.querySelector(".bands-members li > span:first-child .hold-menu, .bands-members .friends-actions .hold-menu")`,
+        ),
+        false,
+      );
       await key("Escape", 27);
       await openMenu("Mike Keys");
       assert.deepEqual(await menuItems(), ["Message", "Make admin", "Remove from band"], "an admin's menu on a member");
@@ -320,7 +337,11 @@ try {
       await hold(nameOf("Sam Rivera"), "Sam's own row");
       await settle(300);
       assert.equal(await menuCount(), 0, "a hold on your own row opens nothing");
-      assert.equal(await site.evaluate<number>(`${rowOf("Sam Rivera")}.querySelectorAll("button").length`), 0, "your own row has no Message and no Remove");
+      assert.equal(
+        await site.evaluate<number>(`${rowOf("Sam Rivera")}.querySelectorAll("button").length`),
+        0,
+        "your own row has no Message and no Remove",
+      );
     } finally {
       await tidy();
     }
@@ -585,14 +606,26 @@ try {
             }
             await openMenu("Mike Keys", how);
             await settle(150);
-            const seen = await site.evaluate<{ items: { name: string; h: number; w: number }[]; menu: Box; vw: number; vh: number; bg: string }>(`(() => {
+            const seen = await site.evaluate<{
+              items: { name: string; h: number; w: number }[];
+              menu: Box;
+              vw: number;
+              vh: number;
+              bg: string;
+            }>(`(() => {
               const menu = document.querySelector(".hold-menu");
               const r = menu.getBoundingClientRect();
               const items = [...menu.querySelectorAll("[role=menuitem]")].map((b) => ({ name: b.textContent.trim(), h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width }));
               return { items, menu: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }, vw: innerWidth, vh: innerHeight, bg: getComputedStyle(menu).backgroundColor };
             })()`);
-            assert.ok(seen.items.length === 3 && seen.items.every((item) => item.h >= 48 && item.w >= 44 && item.name), `48 px named choices at ${where} (${js(seen.items)})`);
-            assert.ok(seen.menu.left >= 0 && seen.menu.right <= seen.vw && seen.menu.top >= 0 && seen.menu.bottom <= seen.vh, `the menu is on screen at ${where} (${js(seen)})`);
+            assert.ok(
+              seen.items.length === 3 && seen.items.every((item) => item.h >= 48 && item.w >= 44 && item.name),
+              `48 px named choices at ${where} (${js(seen.items)})`,
+            );
+            assert.ok(
+              seen.menu.left >= 0 && seen.menu.right <= seen.vw && seen.menu.top >= 0 && seen.menu.bottom <= seen.vh,
+              `the menu is on screen at ${where} (${js(seen)})`,
+            );
             assert.match(seen.bg, /^rgb\(/, `a solid surface at ${where} (${seen.bg})`);
             if (width === 390 || width === 1024) await shot(`hold-members-${width}-${look}-${how}`);
             await key("Escape", 27);
@@ -615,7 +648,11 @@ try {
 
   await check("no page errors", async () => {
     const errors = await app.errors();
-    assert.deepEqual(errors.filter((line) => !/Failed to fetch|NetworkError|offline|AbortError|stopped/i.test(line)), [], "no page errors");
+    assert.deepEqual(
+      errors.filter((line) => !/Failed to fetch|NetworkError|offline|AbortError|stopped/i.test(line)),
+      [],
+      "no page errors",
+    );
   });
 } finally {
   await site.close();

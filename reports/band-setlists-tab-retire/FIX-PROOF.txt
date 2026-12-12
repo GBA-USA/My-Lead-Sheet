@@ -1,4 +1,25 @@
 CHECK=check:tab-retire
+CLASS=state-machine
+WHY=A sharer's save that answered after a sign-out and a new sign-up ran latest() as the new account and claimed the phone for the old one, clearing the new account's Shared with me; the one write both onPhone and latest() use now checks the phone is still this account's. Cases added so the three onPhone mutants (siblings dropped, older rev kept, ownership guard removed) each fail.
+
+FIX-PROOF: band-setlists-tab-retire, self-check fix pass 1 (2026-12-12), branch cook/band-setlists-tab-retire
+Failed head 9b59ff1. Logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-band-setlists-tab-retire-fix4-self-fix1_20261212-025832\tool-logs\
+(copied to round6/ here).
+
+P2-1 data-shape (src/shared-setlists.ts:245, mutant `[kept]`)
+  Case: "a good Save keeps its name when the follow-up read fails" asserts Mo Set and Porch Set stay after back().
+  Red: q: [tab-retire-head-mutant-siblings] exit=1, "the band's other row Mo Set stays (["Late Set","Late Two","Later Set","Off Set","Legacy Kept"])".
+P2-2 state-machine (src/shared-setlists.ts:241, guard removed)
+  Case: "a Save answered after an account switch leaves the new account's rows".
+  Red at head with no mutant: q: [tab-retire-head] exit=1, "Lee's row Legacy Switch stays ([])" (latest() claimed the phone for Pat).
+  Fix: hold() in BandOpen, heldFor(userId) right before holdSharedSetlists, used by latest() and onPhone().
+P2-3 state-machine (src/shared-setlists.ts:244, mutant `const kept = done;`)
+  Case: "a Save answered late keeps the newer rev on the phone".
+  Red: q: [tab-retire-head-mutant-norev] exit=1, "the view keeps the newer rev".
+Post-fix runs: see REPORT.md "Evidence (round 6)".
+
+=== earlier round (deep fix, 2026-12-11) ===
+CHECK=check:tab-retire
 CLASS=stale-ui
 WHY=Shared with me judged a link gone as soon as the phone read its rows, before the band sync wrote a band or setlist newer than the last sync; the gone words now wait for this account's sync for this mark to answer and the phone read to hold what it wrote.
 

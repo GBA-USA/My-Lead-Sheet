@@ -229,20 +229,21 @@ function BandOpen({ row, userId, onBack }: { row: SharedSetlist; userId: string;
     };
   }, [row.bandId, userId, phone]);
 
-  /** The band's setlists as the server has them now, onto the phone, so this view and its row show the latest. */
-  const latest = () =>
-    read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => holdSharedSetlists(userId, row.bandId, row.bandName, library.setlists));
-
   /**
-   * The saved setlist into this band's rows on the phone, in place of an older rev, so its row and the next Edit have it
-   * even when `latest()` fails. Only on a phone that holds this account's band data: it never claims another account's.
+   * `setlists` as this band's rows on the phone, only while the phone's band data is still this account's. A save that
+   * answers after a sign-out or an account switch writes nothing, since claiming the phone clears the other account's data.
    */
+  const hold = (setlists: BandSetlist[]) => (heldFor(userId) ? holdSharedSetlists(userId, row.bandId, row.bandName, setlists) : undefined);
+
+  /** The band's setlists as the server has them now, onto the phone, so this view and its row show the latest. */
+  const latest = () => read<WireBandLibrary>("/api/bands/library", { bandId: row.bandId }).then((library) => hold(library.setlists));
+
+  /** The saved setlist into this band's rows on the phone, in place of an older rev, so its row and the next Edit have it even when `latest()` fails. */
   const onPhone = async (done: BandSetlist) => {
-    if (!heldFor(userId)) return;
     const band = (await sharedSetlistsOnPhone(userId)).filter((item) => item.bandId === row.bandId).map((item) => item.setlist);
     const there = band.find((item) => item.setlistId === done.setlistId);
     const kept = there && there.rev > done.rev ? there : done;
-    await holdSharedSetlists(userId, row.bandId, row.bandName, [...band.filter((item) => item.setlistId !== done.setlistId), kept]);
+    await hold([...band.filter((item) => item.setlistId !== done.setlistId), kept]);
   };
 
   /**

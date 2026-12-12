@@ -328,3 +328,61 @@ POST /api/bands/library by 1.5 s); round5/*.log are the probe runs. The probe fi
 | new case can fail | save() reverted (`git checkout HEAD~1 -- src/shared-setlists.ts`): `q: [revert-save] exit=1`, "FAIL a good Save keeps its name when the follow-up read fails: timed out waiting for the saved name in the view"; restored with `git checkout HEAD -- src/shared-setlists.ts`, tree clean | PASS |
 | nothing weakened | ASSERT-DIFF.txt: 1 line removed (the :292 read, now an app.until with the same value and words); no assert, expected value or cap removed | PASS |
 | neighbours | `q: [shared-setlists] exit=0` (round5/shared-setlists.log); `q: [import-setlist] exit=0` (round5/import-setlist.log). Also `q: [build] exit=0` (round5/build.log). No lint script in package.json | PASS |
+
+## Round 6: onPhone mutants killed; a late save never claims a switched phone (2026-12-12, self-check of 9b59ff1)
+
+Goal: the three onPhone mutants that check:tab-retire let through now each fail a case, and a save that answers after
+an account switch leaves the new account's Shared with me alone. Source: VERIFY.md in this worktree (three P2s, P3 nits).
+
+What was wrong.
+- Finding 1 (data-shape, :245) and finding 3 (state-machine, :244): the code was right, but no case would fail if it
+  broke. "a good Save keeps its name..." never looked at the band's other rows, and no case put a newer rev on the
+  phone before the save's answer arrived.
+- Finding 2 (state-machine, :241): no case switched account while a save was in flight. Writing that case showed a
+  real bug at 9b59ff1, the P3 nit on latest() (:233-234). Pat's save answers after Pat signs out and Lee signs up and
+  joins Tab Band. onPhone's guard stops its own write, but `latest()` then reads Tab Band as Lee, succeeds, and calls
+  `holdSharedSetlists(Pat, ...)`. Its `claimPhone(Pat)` clears the phone, so Lee's Shared with me goes empty.
+  onPhone's guard also ran before an await, which left the same window open (P3 nit).
+
+Fix (src/shared-setlists.ts, BandOpen only). A single `hold(setlists)` writes this band's rows only while
+`heldFor(userId)`. It checks right before `holdSharedSetlists`, whose `claimPhone` compares the owner in the same tick.
+Both `latest()` and `onPhone()` write through it. onPhone's early `if (!heldFor(userId)) return` is gone: on a phone
+that is not this account's, `sharedSetlistsOnPhone` returns [] and `hold` writes nothing. No Worker, SQL or other src
+change.
+
+Check (scripts/check-tab-retire.ts, 12 cases):
+- "a good Save keeps its name when the follow-up read fails": after back(), Mo Set and Porch Set are still rows (finding 1).
+- New "a Save answered late keeps the newer rev on the phone" (finding 3). Pat saves Legacy Slow. The save lands but
+  the page holds its answer, and Pat taps Cancel. Another phone of Pat's saves Legacy Newer, and an `online` sync brings
+  it into the view. Then every band library read fails and the answer is released. The view and row keep Legacy
+  Newer, the next Edit opens Legacy Newer, and its save (Legacy Last) is not refused.
+- New "a Save answered after an account switch leaves the new account's rows" (finding 2, plus the latest() nit).
+  Pat saves Legacy Switch with the answer held. Pat signs out. Lee Late signs up on this phone with the app's own
+  sign-up, joins Tab Band and opens Setlists. Then the answer is released. The case waits for the follow-up read to
+  answer, so it cannot pass because the read timed out first. Lee's Legacy Switch, Mo Set and Porch Set rows stay.
+  The answer was held 2761 ms at head, under the 15000 ms read limit.
+- "signed out is not trapped": its sign-out steps moved unchanged into a `signOut()` helper the new case shares. No
+  assert, expected value or cap was removed or loosened.
+
+Red on head (9b59ff1 src, the new check; logs in round6/):
+- `q: [tab-retire-head] exit=1`. "FAIL a Save answered after an account switch leaves the new account's rows: Lee's
+  row Legacy Switch stays ([])". The other 11 are ok (round6/tab-retire-head.log).
+- Finding 1 mutant `[kept]`: `q: [tab-retire-head-mutant-siblings] exit=1`. "FAIL a good Save keeps its name when the
+  follow-up read fails: the band's other row Mo Set stays (["Late Set","Late Two","Later Set","Off Set","Legacy Kept"])".
+  The two later save cases cascade, since the second save never ran (round6/tab-retire-head-mutant-siblings.log).
+- Finding 3 mutant `const kept = done;`: `q: [tab-retire-head-mutant-norev] exit=1`. "FAIL a Save answered late keeps
+  the newer rev on the phone: the view keeps the newer rev" (round6/tab-retire-head-mutant-norev.log).
+- Each mutant was put in with sed and removed with `git checkout -- src/shared-setlists.ts`, and the tree was clean
+  before the fix.
+
+Green after, the finding 2 mutant on the fix, and the neighbours: see "Evidence (round 6)" below, filled in after the
+proof runs.
+
+Not chased (P3, unchanged, for CoS): the saveSharedSetlists race in src/library-lists.tsx (outside BandOpen and outside
+this brief's files), and the edit-setlist reply that has no shownSongIds survivor mapping (worker/room-library.ts:343
+vs :261, a Worker reply shape, inferred, not run).
+
+The Skill tool loaded poteto-mode this round. Principles that shaped it:
+- Test Behavior, Not Implementation: every new assert reads rows, titles or the editor, never IndexedDB or the owner key.
+- Fix Root Causes: the account-switch case found the guard missing on latest(), so the fix guards the one write both paths use.
+- Subtract Before You Add: onPhone's own guard was deleted, not kept as a second copy.

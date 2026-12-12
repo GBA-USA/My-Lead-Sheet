@@ -134,7 +134,25 @@ Fix-pass-2 runs:
 |---|---|---|---|
 | New case alone at 0728408 src (`HOLD_ONLY`) | `q: [red-letgo-0728408-b] exit=1` | FAIL "…: the stalled request is let go when the menu gives up" | L6/20261212-111459-163393-red-letgo-0728408-b.log |
 | check:import-setlist at 0728408 | `q: [red-import-setlist-0728408] exit=1` | FAIL "no screen puts READ_TIMEOUT_MS on a whole api() call…", the CI line; every other case ok | L6/20261212-111540-163425-red-import-setlist-0728408.log |
-| proof runs at the fix head | pending | filled in by the next commit | |
+| build at d635702 | `q: [build-fix2] exit=0` | main script 250.74 KB gz (unchanged) | L6/20261212-112344-163522-build-fix2.log |
+| New case alone at d635702 (`HOLD_ONLY`) | `q: [green-letgo-fix2] exit=0` | ok, "all passed" | L6/20261212-112353-163551-green-letgo-fix2.log |
+| check:import-setlist at d635702 | `q: [green-import-setlist-fix2] exit=0` | "ok no screen puts READ_TIMEOUT_MS on a whole api() call…", "check:import-setlist passed" | L6/20261212-112436-163581-green-import-setlist-fix2.log |
+| **check:hold-setlists at d635702, run 1** | `q: [hold-fix2-run1] exit=0` | 23 ok, 0 FAIL, "all passed" | L6/20261212-112926-163614-hold-fix2-run1.log |
+| **check:hold-setlists at d635702, run 2** | `q: [hold-fix2-run2] exit=0` | 23 ok, 0 FAIL, "all passed" | L6/20261212-113205-163676-hold-fix2-run2.log |
+| **check:hold-setlists at d635702, run 3** | `q: [hold-fix2-run3] exit=0` | 23 ok, 0 FAIL, "all passed" | L6/20261212-113443-163735-hold-fix2-run3.log |
+| check:setlist-builder at d635702 | `q: [reg-fix2-setlist-builder] exit=0` | "all passed" | L6/20261212-113734-163809-reg-fix2-setlist-builder.log |
+| check:list-rows at d635702 | `q: [reg-fix2-list-rows] exit=0` | passed | L6/20261212-113941-163839-reg-fix2-list-rows.log |
+| check:shared-setlists at d635702 | `q: [reg-fix2-shared-setlists] exit=0` | passed | L6/20261212-113957-163869-reg-fix2-shared-setlists.log |
+| check:shared-by-me at d635702 | `q: [reg-fix2-shared-by-me] exit=0` | passed | L6/20261212-114034-163899-reg-fix2-shared-by-me.log |
+| check:sync-rating at d635702 (the one rerun, CLAUDE.md rule 5) | `q: [sync-rating-fix2] exit=0` | "sync-rating: all checks passed", 4a ok: consistent with the PR #220 flake | L6/20261212-114109-163930-sync-rating-fix2.log |
+| npm run lint | `q: [lint-fix2] exit=1` | `Missing script: "lint"`: package.json has no lint script | L6/20261212-114217-163962-lint-fix2.log |
+| npm run lint:report at d635702 | `q: [lint-report-fix2] exit=0` | "2 errors, 1 warnings; format: 4 files differ": the new case had one line prettier would wrap | L6/20261212-114220-163992-lint-report-fix2.log |
+| npm run lint:report at 96b025b (prettier on the new case's restore line) | `q: [lint-report-fix2-after] exit=0` | "2 errors, 1 warnings; format: 3 files differ", the base-only count | L6/20261212-114253-164108-lint-report-fix2-after.log |
+| New case alone at 96b025b | `q: [green-letgo-fix2-prettier] exit=0` | ok | L6/20261212-114257-164138-green-letgo-fix2-prettier.log |
+
+The first red attempt, `q: [red-letgo-0728408] exit=1` (L6/20261212-111431-163358-red-letgo-0728408.log), failed on
+"Sunday Set offers Stop sharing": run alone, the case had not shared Sunday Set first. The case now begins with
+`sharedArrives("Sunday Set")`, and the `-b` run above is the real red-before.
 
 EDGE-CASES: EC-147 (a friend's saved-link row under Shared with me: Live opens `#/live/<id>/0`, and Live is off at 0
 songs) is in EDGE-CASES-row.md, ready to paste.
@@ -157,7 +175,9 @@ songs) is in EDGE-CASES-row.md, ready to paste.
 | 0728408 | The 021b6d4 reruns recorded in the fix-pass runs table. |
 | d48be85 | Fix pass 2, check only: "Stop sharing that gets no answer lets go of its request when it gives up" (red at 0728408). |
 | d15542c | Fix pass 2: Stop sharing goes through `read()` from src/within.ts (check:import-setlist). |
-| next | Fix pass 2 paperwork (this REPORT, FIX-PROOF.txt, EC-148), then the proof-run results. |
+| d635702 | Fix pass 2 paperwork (this REPORT, FIX-PROOF.txt, EC-148). |
+| 96b025b | Prettier rewraps the new case's restore line (lint:report back to the base count). |
+| next | Fix pass 2 proof-run results in this REPORT. |
 
 ## What was built
 
@@ -314,6 +334,7 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
 | scroll safe | check:hold-setlists "swipe opens nothing" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 ("the drag did not open the builder") |
 | fix 1: Show code | check:hold-setlists "signed in, Show code in the menu opens the setlist's code sheet" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M1 and M2 (L5/…mutate-m1-m4.log, `exit=1` each) |
 | fix 1: friend row Live | check:hold-setlists "signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off" | ok in 2 full runs at head 1c35612 check / 19bb4b1 src (L5/…hold-head-fix1, -fix1-run2 .log, `exit=0` each); red under M3 and M4 (L5/…mutate-m1-m4.log, `exit=1` each) |
-| fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); fix-head runs pending |
-| fix 2: import-setlist rule | check:import-setlist "no screen puts READ_TIMEOUT_MS on a whole api() call, body included" | red at 0728408 (L6/…red-import-setlist-0728408.log, `exit=1`, CI's line); fix-head run pending |
-| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at head (L3/…reg-setlist-builder, reg-list-rows, reg-shared-setlists, reg-shared-by-me .log); fix-head runs pending |
+| fix 2: Stop sharing lets go | check:hold-setlists "Stop sharing that gets no answer lets go of its request when it gives up" | red at 0728408 src (L6/…red-letgo-0728408-b.log, `exit=1`); ok in 3 full runs at d635702 (L6/…hold-fix2-run1, -run2, -run3 .log, `exit=0` each, 23 ok) and alone at 96b025b |
+| fix 2: import-setlist rule | check:import-setlist "no screen puts READ_TIMEOUT_MS on a whole api() call, body included" | red at 0728408 (L6/…red-import-setlist-0728408.log, `exit=1`, CI's line); `exit=0` at d635702 (L6/…green-import-setlist-fix2.log) |
+| sync-rating (not this branch) | check:sync-rating 4a | `exit=0` at d635702 (L6/…sync-rating-fix2.log); the CI red is PR #220's open flake: REPIN-NEEDED in QUESTIONS |
+| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at d635702 (L6/…reg-fix2-setlist-builder, reg-fix2-list-rows, reg-fix2-shared-setlists, reg-fix2-shared-by-me .log); build `exit=0` (L6/…build-fix2.log) |

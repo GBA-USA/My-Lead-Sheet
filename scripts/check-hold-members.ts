@@ -28,6 +28,7 @@ const READ_TIMEOUT_MS = 15_000;
 const WORDS = {
   offline: "Can't reach the server. Check your connection and try again.",
   notAdmin: "Only a band admin can do that.",
+  askAnAdmin: "Only a band admin can do that. Ask an admin to send you the link.",
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
   removeAsk: (name: string) => `Remove ${name} from the band?`,
 };
@@ -270,6 +271,22 @@ try {
     assert.deepEqual(second, first, "the same call twice gives the same band view");
     assert.equal((first.members as { userId: string; role: string }[]).find((m) => m.userId === mike.userId)?.role, "member");
     assert.equal(await roleIn("sam", porch, terry.userId), "admin", "Terry is untouched");
+  });
+
+  await check("a band code made by an admin who is later demoted is code-stopped", async () => {
+    const duo = ok(await mike.call("/api/bands/create", { name: "Mike Duo" }), "Mike makes Mike Duo").bandId as string;
+    const mikeCode = ok(await mike.call("/api/codes", { kind: "band", bandId: duo }), "Mike's code").code as string;
+    ok(await dana.call("/api/bands/join", { code: mikeCode }), "Dana joins Mike Duo");
+    ok(await mike.call("/api/bands/make-admin", { bandId: duo, userId: dana.userId }), "Mike makes Dana an admin");
+    const danaCode = ok(await dana.call("/api/codes", { kind: "band", bandId: duo }), "Dana's code").code as string;
+    assert.equal(ok(await ann.call("/api/bands/code", { code: danaCode }), "Dana's link while she is admin").name, "Mike Duo");
+    ok(await mike.call("/api/bands/remove-admin", { bandId: duo, userId: dana.userId }), "Mike removes Dana as admin");
+    const preview = await ann.call("/api/bands/code", { code: danaCode });
+    assert.deepEqual([preview.status, preview.body.error], [410, "code-stopped"], "Dana's link is stopped once she is not an admin");
+    const join = await ann.call("/api/bands/join", { code: danaCode });
+    assert.deepEqual([join.status, join.body.error], [410, "code-stopped"], "and joining with it is refused");
+    assert.equal(await roleIn(mike, duo, ann.userId), "out", "Ann is not in Mike Duo");
+    assert.equal(ok(await ann.call("/api/bands/code", { code: mikeCode }), "Mike's own link").name, "Mike Duo", "an admin's link still works");
   });
 
   // ======== the screen
@@ -594,8 +611,8 @@ try {
     assert.ok((await memberTexts()).includes("Sam RiveraAdmin"), "Sam's open page still shows him as admin");
   };
   /** Sam's page after one refusal: the server's words, his own row without Admin, and no admin links or settings. */
-  const caughtUp = async (what: string) => {
-    await pageError(WORDS.notAdmin, what);
+  const caughtUp = async (what: string, words = WORDS.notAdmin) => {
+    await pageError(words, what);
     await until(
       `[...document.querySelectorAll(".bands-members li > span:first-child")].some((s) => s.textContent.trim() === "Sam Rivera")`,
       `Sam's row without Admin after ${what}`,
@@ -641,6 +658,82 @@ try {
       await openMenu("Mike Keys");
       assert.deepEqual(await menuItems(), ["Message"], "the menu now offers Message only");
     } finally {
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
+  const inviteButton = `[...document.querySelectorAll(".band-page-top button")].find((b) => b.textContent.trim() === "Invite")`;
+  const noticeText = () => site.evaluate<string>(`document.querySelector(".bands-notice")?.textContent ?? ""`);
+  /** A phone with no share sheet: Invite copies, and the copied text is kept in `__copied`. */
+  const copyOnly = () =>
+    site.evaluate(
+      `(() => { window.__copied = null; Object.defineProperty(navigator, "share", { configurable: true, value: undefined }); Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (text) => { window.__copied = text; return Promise.resolve(); } } }); })()`,
+    );
+  /** A phone with a share sheet: each share's link lands in `__shared`. */
+  const shareSheet = () =>
+    site.evaluate(
+      `(() => { window.__shared = []; Object.defineProperty(navigator, "share", { configurable: true, value: (data) => { window.__shared.push(data.url); return Promise.resolve(); } }); })()`,
+    );
+  const realNavigator = () => site.evaluate(`(() => { delete navigator.share; delete navigator.clipboard; })()`);
+
+  await check("demoted on another phone: Invite copies no dead link and the page catches up", async () => {
+    try {
+      await copyOnly();
+      for (let i = 0; i < 5 && !(await noticeText()).includes("Link copied"); i++) {
+        await tap(inviteButton, "Invite");
+        await settle(500);
+      }
+      assert.ok(String(await site.evaluate("window.__copied")).startsWith(`${origin}/c/`), "while Sam is admin, Invite copies the band's link");
+      await demoteSamElsewhere();
+      await copyOnly();
+      await tap(inviteButton, "Invite");
+      await caughtUp("Invite", WORDS.askAnAdmin);
+      assert.equal(await site.evaluate("window.__copied"), null, "no link was copied");
+      assert.ok(!(await noticeText()).includes("Link copied"), "and the page does not say Link copied");
+    } finally {
+      await realNavigator();
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
+  await check("demoted on another phone: the share sheet still opens in the tap, then the page says only an admin can invite", async () => {
+    try {
+      await demoteSamElsewhere();
+      await shareSheet();
+      assert.equal(
+        await site.evaluate<number>(`(() => { ${inviteButton}.click(); return window.__shared.length; })()`),
+        1,
+        "the share sheet opens inside the tap",
+      );
+      await caughtUp("Invite", WORDS.askAnAdmin);
+      await tap(inviteButton, "Invite");
+      assert.equal(await site.evaluate<number>("window.__shared.length"), 1, "a second Invite shares nothing");
+    } finally {
+      await realNavigator();
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
+  await check("demoted on another phone: coming back to the page shows the band as it is now", async () => {
+    try {
+      await demoteSamElsewhere();
+      await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+      await until(
+        `[...document.querySelectorAll(".bands-members li > span:first-child")].some((s) => s.textContent.trim() === "Sam Rivera")`,
+        "Sam's row without Admin once the page is back in view",
+        10000,
+      );
+      assert.deepEqual(await actionTexts(), [], "no Make admin or Remove links");
+      await shareSheet();
+      await tap(inviteButton, "Invite");
+      await pageError(WORDS.askAnAdmin, "Invite");
+      assert.equal(await site.evaluate<number>("window.__shared.length"), 0, "Invite shares nothing");
+      await notReloaded();
+    } finally {
+      await realNavigator();
       await tidy();
       await reinstateSam();
     }

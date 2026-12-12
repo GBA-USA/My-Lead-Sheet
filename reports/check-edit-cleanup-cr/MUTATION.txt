@@ -1,0 +1,4 @@
+N=400 CRLF exit=1 | FAIL R3 App.tsx room: src/App.tsx has 461 lines (want at most 464) and longest line 400 (want at most 372) | C:/Users/order/cooks/runs/My-Lead-Sheet_check-edit-cleanup-cr_20261212-161004/tool-logs/20261212-161142-178976-mut-400-crlf.log
+N=373 CRLF exit=1 | FAIL R3 App.tsx room: src/App.tsx has 461 lines (want at most 464) and longest line 373 (want at most 372) | C:/Users/order/cooks/runs/My-Lead-Sheet_check-edit-cleanup-cr_20261212-161004/tool-logs/20261212-161202-179060-mut-373-crlf.log
+N=372 CRLF exit=0 | ok   R3 App.tsx room | C:/Users/order/cooks/runs/My-Lead-Sheet_check-edit-cleanup-cr_20261212-161004/tool-logs/20261212-161221-179096-mut-372-crlf.log
+src/App.tsx restored byte-identical

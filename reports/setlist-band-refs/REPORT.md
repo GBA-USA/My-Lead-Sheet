@@ -101,6 +101,23 @@ under load (Mirror Next timing). The one rerun passed, so this is a flake, not a
 
 There is no `lint` script in package.json (only `lint:report`), so the goal's lint condition does not apply.
 
+### Final-head runs (session 1, at 49d4580; src unchanged since 20defe0)
+
+The exit lines below are q's own `q: [label] exit=N` lines. The build log for this head is `…-final-build.log`: built,
+0 FAIL lines.
+
+| Check | q line |
+|---|---|
+| check:setlist-band-refs | `q: [final3-setlist-band-refs] exit=0` |
+| check:list-rows | `q: [final3-list-rows] exit=0` |
+| check:setlist-builder | `q: [final3-setlist-builder] exit=0` |
+| check:shared-setlists | `q: [final3-shared-setlists] exit=0` |
+| check:stage | `q: [final3-stage] exit=0` |
+| check:metronome-start | `q: [final3-metronome-start] exit=0` |
+| check:theme-river-chip | `q: [final2-theme-river-chip] exit=0` |
+| check:one-copy | `q: [final2-one-copy] exit=0` |
+| check:mirror (not briefed) | `q: [final3-mirror] exit=0`, so it is green at the final head too, consistent with the one red run being a flake |
+
 ## Mutations (reports/setlist-band-refs/mutate.mjs; output in mutations.txt)
 
 Each mutation undoes one line of the fix in place, runs the check once, then restores the file.

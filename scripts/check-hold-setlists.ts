@@ -105,17 +105,32 @@ try {
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
       return { x, y, w: r.width, h: r.height, top: r.top, bottom: r.bottom, left: r.left, right: r.right, name: (el.getAttribute("aria-label") || el.textContent || "").trim(), hit: el.contains(document.elementFromPoint(x, y)) };
     })()`);
-  /** Where to press `find`: on screen and still in the same place 120 ms later (a list that is still laying out moves a row out from under the press). `hit` says whether it is the top element at its middle. */
+  /**
+   * Where to press `find`: on screen and still in the same place 120 ms later. A list that is still laying out moves a
+   * row, and #sheet-scroll can go back to the top after the scroll here (runner verify, Dec 12: Porch Set steady at
+   * y 1244 of 844, scrollTop 0), so a row that holds still off screen is scrolled to again. `hit` says whether it is the
+   * top element at its middle; a menu's backdrop may cover it on purpose, so only the timed case asserts it.
+   */
   const at = async (find: string, what: string, scroll = true) => {
     let found = await box(find, scroll);
-    for (const end = Date.now() + 3000; Date.now() < end;) {
+    const rescrolled: number[] = [];
+    for (const end = Date.now() + 5000; Date.now() < end;) {
       await settle(120);
       const again = await box(find, false);
       const steady = !!found && !!again && Math.abs(again.x - found.x) < 1 && Math.abs(again.y - found.y) < 1;
       found = again;
-      if (steady) break;
+      if (!steady || !found) continue;
+      const onScreen = await site.evaluate<boolean>(`${found.top} >= 0 && ${found.bottom} <= innerHeight`);
+      if (onScreen || !scroll) break;
+      rescrolled.push(Math.round(found.y));
+      found = await box(find, true);
     }
     assert.ok(found, `${what} on screen`);
+    if (scroll)
+      assert.ok(
+        found.top >= 0 && found.bottom <= (await site.evaluate<number>("innerHeight")),
+        `${what} held still on screen (${js(found)}, scrolled to again from y ${rescrolled.join(", ") || "none"})`,
+      );
     return found;
   };
   const menuItems = () => site.evaluate<string[]>(`[...document.querySelectorAll(".hold-menu [role=menuitem]")].map((b) => b.textContent.trim())`);
@@ -358,6 +373,7 @@ try {
       await settle(250);
       assert.ok(timed?.down !== null && timed?.menu, `the menu opened while the finger was down (${js(timed)})`);
       assert.equal(timed.type, "touch", "a finger pressed");
+      assert.equal((timed as { target?: string }).target, "Porch Set", "the finger pressed Porch Set");
       assert.equal(timed.upBeforeMenu, false, "no lift before the menu");
       assert.ok(stillDown, "the finger was still down when the menu showed");
       const gap = timed.menu - timed.down!;

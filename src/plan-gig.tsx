@@ -7,11 +7,13 @@ import { fitDraft, newDraft, planBody, type GigDraft, type GigView, type KeptDra
 import { GigSetlistPick } from "./gig-setlist-pick";
 import { bandPlanHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
-import { read, within } from "./within";
+import { READ_TIMEOUT_MS, read, within } from "./within";
 import "./friends.css";
 
 type PlanProps = {
   me: string | null;
+  /** True while the app's launch /api/me is still out, so `me` may be the account it last saw, not the one signed in. */
+  checking: boolean;
   bandId: string;
   gigId: string;
   setlistId: string | null;
@@ -45,9 +47,11 @@ const sendWords = (error: unknown) => (error instanceof ApiError && error.status
  */
 type Load = null | "stale" | { band: BandView; library: BandLibrary; opening: Opening };
 
-function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProps & { me: string }) {
+function PlanGig({ me, checking, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProps & { me: string }) {
   const titleId = useId();
   const [loaded, setLoaded] = useState<Load>(null);
+  /** A launch /api/me with no answer by the read limit no longer holds the stale-tab words back. */
+  const [waited, setWaited] = useState(false);
   const [problem, setProblem] = useState<unknown>(null);
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -87,6 +91,17 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
     ]).then(([band, library, signedIn]) => setLoaded(signedIn === me ? { band, library, opening: openingFor(band, library) } : "stale"), refused);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- PlanGigScreen is keyed by owner, band and gig, so bandId is fixed; refused is a new closure each render
   }, [round]);
+
+  /**
+   * Just after a reload `me` is the account the app last saw, and its launch /api/me may still be out. Its answer re-keys
+   * this screen for the account signed in now, so `stale` waits for it, at most the read limit, then shows.
+   */
+  const holding = loaded === "stale" && checking && !waited;
+  useEffect(() => {
+    if (!holding) return;
+    const timer = setTimeout(() => setWaited(true), READ_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [holding]);
 
   /** The form as typed, kept for this account and gig while it differs from a new one. */
   const keep = (draft: GigDraft, changed: boolean) => (changed ? keepDraft(me, { bandId, gigId, setlistId, savedAt: Date.now(), draft }) : dropDraft(me, gigId));
@@ -154,7 +169,7 @@ function PlanGig({ me, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProp
       return unreachable(problem)
         ? stop(OFFLINE, <button type="button" className="account-secondary" onClick={() => setRound((n) => n + 1)}>Try again</button>)
         : stop(message(problem));
-    if (!loaded) return <p className="account-note">Loading…</p>;
+    if (!loaded || holding) return <p className="account-note">Loading…</p>;
     if (loaded === "stale")
       return stop(STALE_TAB, <button type="button" className="account-secondary" onClick={() => location.reload()}>Reload</button>);
     const { band, library, opening } = loaded;

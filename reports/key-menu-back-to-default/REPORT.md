@@ -1,0 +1,64 @@
+# REPORT: key-menu-back-to-default
+
+## HANDOFF
+
+GOAL: The key readout's hold menu, under "Return to original key", also offers "Back to my default" (the Settings Transpose default), only when that default differs from the key shown and from the written key (else it repeats "Return to original key"). The tap is unchanged.
+DECIDED: Opus high (off Neon, Terry card t1623s7558). Client-only. Brian Dec 8 (m_mxequt5ued31976aba item 2). After band-setlists-tab-retire.
+REJECTED: renaming "Return to original key"; a visible new button; a change to the tap.
+DONE MEANS: every evidence row passes; REPORT.md opens with this HANDOFF, ends with the evidence table.
+SOURCE (8f233d3, Dec 11; re-read at your start head): src/controls.tsx:129 WRITTEN_KEY_ITEM, :136-188 TransposeStrip (a tap calls onOriginal = the Settings default), :190-221 KeyMenu, :392-418 prop pass-through; src/App.tsx:299; check-original-key-button.ts:195, :240 stay valid.
+NEEDS TERRY: none
+Ruled out: edits to src/hooks.ts; src/hold-menu.tsx (the key menu is its own).
+Decisions locked (planning grill): a player's key is saved only for that player.
+Context budget: 200K
+Changes: adds one KeyMenu item "Back to my default"; no existing item, label or selector changes.
+
+## What changed
+
+Start head `56e0800` (= origin/mls-int-20261113). The source lines named in the brief were re-read there and still match.
+
+- `ccc68c0` adds the new cases to `scripts/check-original-key-button.ts` (commit 1, red by name).
+- `1fd8df1` adds the feature:
+  - `src/controls.tsx`: adds `MY_DEFAULT_ITEM = "Back to my default"`. `TransposeStrip` takes `offDefault?: boolean` (default false). With it, `KeyMenu` shows a second `menuitem` under `WRITTEN_KEY_ITEM` that closes the menu to the readout and calls `onOriginal`, the same handler the tap uses. Up and Down (round the ends), Home and End move focus between the items, using the file's `SegmentedPill` step-map pattern. `SongControls` passes `offDefault` through.
+  - `src/App.tsx:299`: the same line gains `offDefault={personal.transpose % 12 !== 0 && (personal.transpose - draft.semitones) % 12 !== 0}`. That means the default is not the written key, and the default is not the key shown (compared by pitch class, the way `displayKeyLabel` decides a key). App.tsx is 459 lines before and after.
+- Not changed: the tap (`onOriginal`), the readout's aria-label, `WRITTEN_KEY_ITEM` and its selectors, `src/hooks.ts`, `src/hold-menu.tsx`, CSS. The new button has no inline style; the existing `.key-menu button { min-height: 48px }` rule and `.menu button` size it.
+- Saving: the pick calls the same `songVersion.set({ semitones: personal.transpose })` as the tap, so the existing per-player saving applies. On a band song, nothing is stored or sent.
+
+## New cases (scripts/check-original-key-button.ts)
+
+1. "Back to my default sets the Settings default": default −2, +3 (Db major), hold. The menu is `[Return to original key, Back to my default]`. The pick shows Bb major, the menu closes, focus goes to the readout, and the stored default is unchanged.
+2. "in the written key, off the default, Back to my default shows and goes to the default".
+3. "key shown = default hides the item": the menu is only `[Return to original key]`. Escape closes it with focus on the readout. After +1, a tap still returns to the default.
+4. "the default is the written key: the item is absent and a tap still returns to it" (default 0, +2).
+5. "arrow keys move between the items and Enter picks": Down, Down (wraps), Up (wraps), Home, End, then Enter → the default, focus on the readout.
+6. 5 widths × 2 looks (360, 390, 768, 1024, 1280 px, which includes the unfolded-Fold widths 768 and 1024; light uses touch, dark uses a mouse right-click to open and a left click to pick). The item is on screen, at least 48 × 48, not covered, causes no sideways scroll, has no inline style, and reads at ≥ 4.5:1 contrast. The pick sets the default.
+7. "a shared band song: Back to my default changes this player's key only". This case uses a real Worker (Miniflare). Terry shares a C chart to a band; Sam (Transpose default −2) joins and opens the band song in Bb major, goes +3, holds and picks. Sam's key reads Bb major, the page sent no non-GET fetch and no socket message naming the song, and Terry's `/api/bands/library` songs are byte-identical before and after.
+
+Red run (`ccc68c0`, no feature): `q: [red-original-key] exit=1`, "14 failed". The failures are cases 1, 2, 5, all 10 in case 6, and 7, each by name. Cases 3 and 4 already pass before the feature, because today's menu has no second item; they guard the hiding rule from here on. All 26 existing cases stayed ok.
+
+## Notes and disagreements
+
+- The brief asks for the `pstack:poteto-mode` skill. The Skill tool refused it ("disable-model-invocation … reserved for explicit user invocation"), so this session ran without it.
+- The worktree had no `node_modules`; I ran `npm ci` (exit 0). npm reported that the install scripts for esbuild and workerd were not run; the build and the Worker started anyway.
+- "scripts/check-original-key-button.ts (new cases only)": besides the new cases, one existing line changed, `const site` → `let site`. The band case needs a Chrome page that forwards `/api` to a Worker, so it swaps the page in, and the `finally` closes whichever page is open. The new imports (`execFileSync`, `startApi`, `passwordPlayer`) and the band case's own `tsc -p worker` follow CLAUDE.md's "a check that starts the Worker begins with tsc -p worker". It runs inside that one case, so the Chrome-only cases before it are unchanged. The old :195 (focus on Return to original key when the menu key opens it) and :240 (no visible "original key" button with the menu closed) are unchanged and still pass; they are now at :204 and :249, after the 9 added header lines.
+- Windows laptop: per CLAUDE.md I ran only the new cases and the briefed checks, not the full `npm run verify`. CI Deep verify on Linux is the gate.
+- package.json has no `lint` script, so there is no lint step.
+
+## QUESTIONS
+
+None. No existing check went red, so there is no REPIN-NEEDED.
+
+## Evidence
+
+Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_key-menu-back-to-default_20261212-101108\tool-logs\`. The code under test is `1fd8df1`.
+
+| Objective | One proof | Result |
+|---|---|---|
+| new cases red first | `q: [red-original-key] exit=1` at ccc68c0, "14 failed" by name (20261212-101501-5990) | red as required |
+| sets the default | check:original-key-button "Back to my default sets the Settings default": `q: [green1-original-key] exit=0`, `[green2-original-key] exit=0`, `[green3-original-key] exit=0` (…101810-6064, …102016-6094, …102214-6123), "all ok" | pass ×3 |
+| hidden when equal | check:original-key-button "key shown = default hides the item" ok in the same 3 runs (with "the default is the written key: the item is absent…") | pass ×3 |
+| band song: this player only | "a shared band song: Back to my default changes this player's key only" ok in the same 3 runs | pass ×3 |
+| screens 360/390/768/1024/1280, light/dark, touch/mouse | the 10 "at N px in light by touch / dark by mouse" cases ok in the same 3 runs | pass ×3 |
+| tap unchanged | check:ux-shell-settings `q: [ux-shell-settings] exit=0` (…102720-6213), "Transpose default −1 … the readout tap returns to the default" ok | pass |
+| repo guards (EC-107) | check:p5-cleanup `q: [p5-cleanup] exit=0` (C4 no constant inline style ok); check:metronome-start `q: [metronome-start] exit=0` (G1 App.tsx no more lines than base ok) | pass |
+| build | `q: [build] exit=0` (…101747-6034; `tsc --noEmit && vite build`) | pass |

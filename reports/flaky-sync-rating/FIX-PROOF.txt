@@ -1,23 +1,22 @@
-flaky-sync-rating FIX-PROOF (2026-12-12, laptop, HEAD aa362cf = origin/mls-int-20261113)
+flaky-sync-rating FIX-PROOF (2026-12-12, round 2, laptop, Windows 11, Edge as CHROME, HEAD 5a54758 on aa362cf = origin/mls-int-20261113)
 
-NO FIX APPLIED. Stopped after the baseline on REPIN-NEEDED (see REPORT.md QUESTIONS).
-scripts/check-sync-rating.ts is unchanged (ASSERT-DIFF.txt is empty).
+NO FIX APPLIED. Stopped after the baseline on REPIN-NEEDED check:sync-rating:653 (case 3c; see REPORT.md QUESTIONS).
+scripts/check-sync-rating.ts is unchanged (ASSERT-DIFF.txt is empty, 0 bytes).
 
-Baseline, unchanged script, npm run check:sync-rating, 4 at once, twice (q exit lines):
-  before1-1  exit=1  FAIL 3e (:699), 3h (:739 10771 ms > 6000)   4a ok
-  before1-2  exit=0                                              4a ok
-  before1-3  exit=1  FAIL 3e (:699), 3h (:739 9204 ms > 6000)    4a ok
-  before1-4  exit=1  FAIL 3h (:739 10039 ms > 6000)              4a ok
-  before2-1  exit=1  FAIL 2b (:579 / until :531)                 4a ok
-  before2-2  exit=1  FAIL 2b, 2c (:595 / until :535)             4a ok
-  before2-3  exit=1  FAIL 2b, 2c, 3e (:699)                      4a ok
-  before2-4  exit=1  FAIL 2b, 2c, 3c (:650)                      4a ok
-Solo, unchanged script:
-  sync-rating-solo  exit=0  (53 ok, 0 FAIL)
-Neighbours:
-  build             exit=0
-  check:time        exit=0
-  check:sync-check  exit=1  npm error Missing script: "check:sync-check" (removed in 8446316, 2026-12-06)
-  lint              no "lint" script in package.json
+Baseline: unchanged script, npm run check:sync-rating, 8 runs one after another (q exit lines):
+  sync-rating-before-1  exit=0                                                   4a ok
+  sync-rating-before-2  exit=0                                                   4a ok
+  sync-rating-before-3  exit=0                                                   4a ok
+  sync-rating-before-4  exit=0                                                   4a ok
+  sync-rating-before-5  exit=0                                                   4a ok
+  sync-rating-before-6  exit=1  FAIL 3c :653 "Server is rated (Not tried yet)"   4a ok
+  sync-rating-before-7  exit=0                                                   4a ok
+  sync-rating-before-8  exit=0                                                   4a ok
+  => 7 of 8 exit 0. 4a: 8 of 8 ok (0 red-before here). The one red is 3c, outside this brief.
+Neighbours / gates:
+  build        exit=0
+  check:time   exit=0
+  lint         no "lint" script in package.json (only lint:report)
 
-Logs: reports/flaky-sync-rating/logs/
+Logs: reports/flaky-sync-rating/logs/*-sync-rating-before-{1..8}.log
+Round 1 logs (4 at once, previous session) are kept beside them as *-before1-*, *-before2-*, *-solo, *-check-time, *-check-sync-check.

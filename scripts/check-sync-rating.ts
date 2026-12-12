@@ -725,7 +725,7 @@ try {
   // A probe that goes on past its length while it is short of 3 round trips must stop at its first failed try, or a
   // phone online to a dead server or a silent STUN server tests for good. 6 s is the 0.5 s length plus one 2 s STUN wait
   // with room to spare; a probe that never stops reaches the 20 s wait instead.
-  const testNowFailing = async (set: () => void) => {
+  const testNowFailing = async (set: () => void, asserted?: string) => {
     await goSettings(phoneB, { syncTestMs: "500" });
     await openConnection(phoneB);
     const before = { rows: await rows(phoneB), saved: await store(phoneB) };
@@ -735,6 +735,7 @@ try {
       const started = Date.now();
       await phoneB.app.until(`/^(Tested|Can't test now)/.test(document.querySelector("[data-slot=test-status]")?.textContent ?? "")`, "Test now to finish", 20_000);
       const ms = Date.now() - started;
+      if (asserted) await rowsShow(phoneB, [asserted], rated, "a rating");
       return { ms, before, status: await status(phoneB, "test-status"), rows: await rows(phoneB), saved: (await store(phoneB)) ?? [] };
     } finally {
       fail.health = fail.stun = false;
@@ -751,7 +752,7 @@ try {
 
   await check("3h. Test now with a STUN server that never answers saves the internet row as a failed try within 6 s", async () => {
     try {
-      const after = await testNowFailing(() => (fail.stun = true));
+      const after = await testNowFailing(() => (fail.stun = true), "Server");
       is.ok(after.ms < 6000, `Test now ended ${after.ms} ms after the tap, want under 6000`);
       is.match(after.status, /^Tested/);
       is.ok(RATED.includes(after.rows.find((row) => row.name === "Server")!.word), "the server row is still rated");

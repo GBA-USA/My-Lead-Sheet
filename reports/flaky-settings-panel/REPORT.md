@@ -1,13 +1,58 @@
 ## HANDOFF
 GOAL: check:settings-panel stops failing at P9, and P3 and P11 no longer inherit it, without the account sheet hiding a sign-out the server reports.
 DECIDED (fix pass 2, after the laptop verify FAIL at 351b0fd): the sheet's opening GET /api/me reply is dropped only once the sheet has set the account itself. Every account write in the sheet goes through one `setAccount`, which records that. A tap that changes no account (Delete account, Cancel, Add a way) no longer hides the reply, so a 401 after such a tap signs the panel out again.
+DECIDED (fix pass 3, after the laptop verify FAIL at f1fbb30): no product change (CoS: the code fix is right). P24 turns the error-path gate's reason into a check: a stale 401 must not sign out a player who signed in on the same sheet.
 REJECTED: only deleting `|| acted.current` from the error path (the verify's suggested fix). It works for V1, but it keeps "any tap" as the rule and leaves a stale 401 able to undo a sign-in made while the reply was held. A request counter or AbortController is also out, because the sheet sends /api/me once, at mount.
-DONE MEANS: each of the three failing items is FIXED with a check that shows it; REPORT.md ends with the evidence table.
-SOURCE: verify of 351b0fd (runs/..._mlsb-ux-flaky-settings-panel-verify, wt-verify-pr228/reports/mlsb-ux-flaky-settings-panel-verify/REPORT.md and make-probe.mjs).
+DONE MEANS: each of the two pass 3 failing items is FIXED with a check that shows it; REPORT.md ends with the evidence table.
+SOURCE: verify of f1fbb30 (wt-verify-pr228/reports/mlsb-ux-flaky-settings-panel-verify/REPORT.md and make-probe.mjs, probe V2).
 NEEDS TERRY: none
-Changes this pass: src/account.tsx, scripts/check-settings-panel.ts (P23), reports/flaky-settings-panel/.
+Changes this pass: scripts/check-settings-panel.ts (P24, +55 lines) and reports/flaky-settings-panel/. No src change.
 
-## Outcome: fixed, fix pass 2
+## Outcome: fixed, fix pass 3
+
+Laptop (Windows 11, Edge as CHROME), worktree wt-fix-deep-pr228, detached at f1fbb30. Commits c248910 (P24), 9bf237b
+(EDGE-CASES row, FIX-PROOF, fix3-proof.sh, mut-error-gate.mjs), ca2271f (fix3 logs, ASSERT-DIFF) and the REPORT commit
+after them. Not pushed.
+
+### Failing items
+
+1. **P2 CLASS=stale-ui src/account.tsx:249: FIXED in c248910. Proved by `check:settings-panel` case P24.**
+   - P24 is the verify's probe V2, pasted as it is (the String.raw body was evaluated, not hand unescaped, and is contained
+     verbatim in the check after the V2 to P24 rename). Ana is signed in with the panel open. She taps Account, and the
+     sheet's GET /api/me is held. She taps Sign out, the held GET goes out and the server answers 401, she signs in as Bo
+     with a password on the same sheet, and then the 401 lands. Bo must still be signed in.
+   - Green at c248910: 8 of 8 serial runs `q: [fix3-run8-N] exit=0`, each with P24, P22, P23, P9, P3 and P11 (signed in) ok
+     and 0 FAIL lines (logs/fix3-summary.txt:2-9). logs/fix3-run8-1.log:28 reads "P24 info: sheet step=account, sheet says
+     Bo=true".
+   - Red with the two error-path gates removed (mut-error-gate.mjs swaps only gates 2 and 3, :249 and :253, for
+     `if (!live) return;`, and `accountSet.current` reads drop from 5 to 3): `q: [fix3-mut-no-error-gate] exit=1`, with
+     P24 as the only FAIL: "the stale 401 signed Bo out on this phone (sheet step=start, sheet says Bo=false ...)"
+     (logs/fix3-summary.txt:10-11, logs/fix3-mut-no-error-gate.log:29). P22, P23 and P9 stay ok.
+   - Red with base a289035's src/account.tsx (no gates): `q: [fix3-base-src-new-check] exit=1`, FAIL P22 (log:26) and
+     FAIL P24 (log:29), P23 and P9 ok (logs/fix3-summary.txt:12-13).
+   - The head can't be red. f1fbb30's product code already has the right gates, so the case can only fail against a
+     mutant or base src. This is the red the finding asked for.
+   - The runner's FIX-PROOF test will log holds=False, and that is expected. Read from the script:
+     C:\Users\guard\cooks\laptop-cycle.ps1 Test-FixProof (:1203-1209, Invoke-CheckAt :1179-1198) overlays the files changed
+     under scripts/ (and tests, package.json) between the failed head and the new head onto the failed head f1fbb30,
+     and needs a non-zero exit there. f1fbb30's src already passes P24, so that run is green. FIX-PROOF.txt now names
+     `CHECK=check:settings-panel` exactly. Pass 2's "(case P23, with P22)" suffix caused the runner's "no npm script" error.
+
+2. **P2 CLASS=paperwork reports/flaky-settings-panel/EDGE-CASES-row.md:9: FIXED in 9bf237b.**
+   The Test cell now names P22 (late 200 after Sign out), P23 (late 401 after a tap that set no account) and P24 (late 401
+   after Sign out and a sign-in as Bo on the same sheet). It states the rule: the opening GET /api/me reply, 200 or 401, is
+   dropped only once this sheet has written the account itself (the `accountSet` ref, set only by `setAccount`). The
+   Trigger cell reads "drop the opening read's reply only once this sheet has written the account itself, and test the
+   401 and 200 replies both ways". The `acted` wording is gone (0 matches), and the header says fix pass 3.
+
+### Scope and what did not change
+- Only `check:settings-panel` ran. src/ is unchanged (`git diff --stat f1fbb30 HEAD -- src scripts package.json` shows only
+  scripts/check-settings-panel.ts, +55), so no neighbour check covers a changed file. No `npm run verify` (laptop rule).
+- The verify's P3 nits (:245 success path still moves a step after a no-account tap; :504 loading screen after P23's
+  Cancel; the inverted assert messages in P22 and P23; the fix2-summary "(head has 4)" label) are untouched, because the
+  brief says to touch nothing else.
+
+## Fix pass 2 (history)
 
 Laptop (Windows 11, Edge as CHROME), worktree wt-fix-pr228, detached at 351b0fd. Not pushed. Code commit 007f60e, paperwork in the commit after it.
 
@@ -51,9 +96,11 @@ Laptop (Windows 11, Edge as CHROME), worktree wt-fix-pr228, detached at 351b0fd.
 - VERIFY.md at the repo root holds other PRs' verdicts. That predates this PR, and it is not this round's file.
 
 ## Make this bug impossible
-FIX-PROOF.txt: CHECK=check:settings-panel (P23, with P22), CLASS=stale-ui. The structure is the encoding. There is one
+FIX-PROOF.txt: CHECK=check:settings-panel, CLASS=stale-ui. The structure is the encoding. There is one
 function (`setAccount`) for "the sheet changed the account", and both reply paths read the one flag it sets. A new account
 write in the sheet that skips `setAccount` would leave a late reply able to undo it, and P22 catches that for sign-out.
+Since pass 3, each gate has its own case. P22 guards the success gate, P24 guards the error-path gates (:249, :253), and
+P23 guards against the gate widening back to "any tap".
 No lint rule was added. Telling a sheet-made `onAccount` call apart from the opening reply's call needs the code's
 meaning, not its syntax.
 
@@ -82,3 +129,8 @@ None.
 | nothing weakened | ASSERT-DIFF.txt at 007f60e | assert lines base 145, head 152, 0 base asserts missing; only removed wait line still present with a rethrowing `.catch` |
 | build and types | `npm run build` (tsc --noEmit + vite build) | `q: [build] exit=0` (logs/fix2-build.log); `tsc -p worker` ran first in every check run |
 | scope | `git diff --stat 351b0fd HEAD` | src/account.tsx, scripts/check-settings-panel.ts, reports/flaky-settings-panel/ only |
+| pass 3: P24 green, 8 of 8 | fix3-proof.sh, 8 serial runs at c248910 | `q: [fix3-run8-1..8] exit=0` x8, P24 ok=1, FAIL lines=0 each (logs/fix3-summary.txt:2-9) |
+| pass 3: P24 red, error-path gates removed | mutant via mut-error-gate.mjs (reads 5 to 3) | `q: [fix3-mut-no-error-gate] exit=1`, only `FAIL P24 ... the stale 401 signed Bo out on this phone` (logs/fix3-summary.txt:11, logs/fix3-mut-no-error-gate.log:29) |
+| pass 3: P24 red, base src | new check, src/account.tsx at a289035 | `q: [fix3-base-src-new-check] exit=1`, FAIL P22 and P24 (logs/fix3-summary.txt:13, log:26 and :29) |
+| pass 3: nothing weakened | ASSERT-DIFF.txt at c248910 | assert lines base 145, head 157 (152 at f1fbb30), 0 base asserts missing; `check(` cases base 28, head 31; retry or skip words 0/0 |
+| pass 3: scope | `git diff --stat f1fbb30 HEAD -- src scripts package.json` | scripts/check-settings-panel.ts only, +55; src/ untouched |

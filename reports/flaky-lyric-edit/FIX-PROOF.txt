@@ -1,0 +1,11 @@
+CHECK=check:lyric-edit
+CLASS=other
+WHY=L1 read scrollTop once right after the swipe, and triggerSync stopped waiting once leadSheetsBackupV2.at was set (true after the first sync), so later calls waited only settle(400). L1 now polls scrollTop up to 3 s, and triggerSync waits up to 15 s for `at` to move off its value before the call. Test code only. holds=False on the base is expected for a test-only fix; the proof is the CI red runs plus the probes below.
+
+Laptop, Windows 11, Edge as CHROME, head 19dc253 (fix) on base origin/mls-int-20261113 56e0800:
+  red (CI, from the brief's SOURCE)  6a1d09b, 4fe1724, ad21dc4: L1 "0 -> 0" (ad21dc4: first move heard 118 ms after start); 1237ec0: L13 "Phone A had 1 versions, want 2" (logs-shard-4 of runs 48711814874, 48926490400). Never red on this laptop (syncs land in ~160 ms here, inside the old settle(400)).
+  build 19dc253                     npm run build             exit=0  (logs/20261212-121620-165497-build.log)
+  green 19dc253 x9 (1 + 8 serial)   npm run check:lyric-edit  exit=0 every run, L1 and L13 ok, 0 FAIL (logs/*-lyric-1.log, logs/*-lyric-run1..8.log)
+  neighbour 19dc253                 npm run check:backup      exit=0  (logs/20261212-124257-166264-backup.log)
+  probe timing (make-probe.mjs timing)  exit=0: 10/10 triggerSync calls had the old exit ready at 0-10 ms; the new wait held 151-170 ms until its own sync stamped `at` (logs/*-probe-timing.log)
+  probe fail   (make-probe.mjs fail)    exit=1: "FAIL L1 ... did not scroll the sheet (0 -> 0; page heard no touchmove)" after a 3041 ms poll; "FAIL L13 ... Phone A had 1 versions, want 2" after two 15 s TIMEOUTs (Phone A offline). L14 also fails there, because Phone A stays offline (mutation side effect) (logs/*-probe-fail.log)

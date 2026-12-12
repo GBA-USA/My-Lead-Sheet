@@ -1,0 +1,81 @@
+ASSERT-DIFF: git diff origin/mls-int-20261113 (56e0800) 19dc253 -- scripts/check-lyric-edit.ts
+Generated 2026-12-12T17:25:12Z.
+
+== changed lines containing expect( / Failed / throw / process.exit / failures (assert text or verdict) ==
+(none)
+
+== changed lines containing a number (caps, timeouts, expected values) ==
++async function scrollTopAfterSwipe(site: Site, before: number, waitMs = 3000): Promise<number> {
++    await settle(50);
+-async function triggerSync(site: Site, waitMs = 6000) {
++async function triggerSync(site: Site, waitMs = 15000) {
++    const at = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")?.at ?? null;
+
+== full diff ==
+diff --git a/scripts/check-lyric-edit.ts b/scripts/check-lyric-edit.ts
+index 1c22a28..746b775 100644
+--- a/scripts/check-lyric-edit.ts
++++ b/scripts/check-lyric-edit.ts
+@@ -348,6 +348,16 @@ async function touchSwipe(site: Site, x: number, startY: number, deltaY: number,
+   await settle(180);
+ }
+ 
++/** The sheet's scrollTop once it passes `before`, or its last value after `waitMs`. A loaded runner can apply a swipe's scroll frames after touchend. */
++async function scrollTopAfterSwipe(site: Site, before: number, waitMs = 3000): Promise<number> {
++  const end = Date.now() + waitMs;
++  for (;;) {
++    const top = await site.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
++    if (top > before || Date.now() >= end) return top;
++    await settle(50);
++  }
++}
++
+ /**
+  * Stamps, in the page, the real time between a swipe's touchstart and its first touchmove. The app's chord hold
+  * timer runs in real time, so a gap past 500 ms means the page heard the moves late. Passive, so it cannot block a scroll.
+@@ -528,15 +538,21 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
+   await page.closeMenu();
+ }
+ 
+-async function triggerSync(site: Site, waitMs = 6000) {
+-  await site.evaluate(`(() => {
++/**
++ * Shows the page, which runs a full backup sync, and waits for that sync to land. `at` is stamped at the end of every
++ * clean sync, so after the first one it is always set: wait for it to move off the value it had before this call.
++ */
++async function triggerSync(site: Site, waitMs = 15000) {
++  const before = await site.evaluate<number | null>(`(() => {
++    const at = JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")?.at ?? null;
+     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+     document.dispatchEvent(new Event("visibilitychange"));
++    return at;
+   })()`);
+   const end = Date.now() + waitMs;
+   while (Date.now() < end) {
+     const state = await site.evaluate<{ at: number | null } | null>(`JSON.parse(localStorage.getItem("leadSheetsBackupV2") ?? "null")`);
+-    if (state?.at != null) break;
++    if (state?.at != null && state.at !== before) break;
+     await settle(150);
+   }
+   await settle(400);
+@@ -856,7 +872,7 @@ try {
+     const beforeScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
+     await armSwipeGap(siteA);
+     await touchSwipe(siteA, 180, 500, -30);
+-    const afterScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
++    const afterScroll = await scrollTopAfterSwipe(siteA, beforeScroll);
+     expect((await inputState(siteA)).count === 0, "a 30 px vertical swipe opened typing");
+     expect(afterScroll > beforeScroll, `a 30 px vertical swipe did not scroll the sheet (${beforeScroll} -> ${afterScroll}; ${await swipeGap(siteA)})`);
+ 
+
+== reading ==
+No expect(...) line, assert message, expected value or cap changed. L1's assert `afterScroll > beforeScroll`
+and its message are byte-identical; only the line that reads afterScroll changed (one read -> poll up to 3 s).
+L13's asserts are untouched.
+
+One wait bound moved: triggerSync's `waitMs` 6000 -> 15000. The brief's DECIDED fix asks for "bounded 15 s";
+the evidence row says "no timeout ceiling changed". They conflict, and I followed the decided fix. Why this is not
+a loosening: the bound gates no assert. Old and new loops both fall through silently when it runs out, and the next
+assert then judges the stored state. The old 6 s only ever applied to the first sync (`at == null`). Every later
+call waited 0 s plus settle(400), which is the bug. A sync that never moves `at` still fails with the old message
+(probe-fail log: 2 x "TIMEOUT ... waited=14854ms", then "FAIL L13 ... Phone A had 1 versions, want 2").

@@ -401,3 +401,29 @@ The Skill tool loaded poteto-mode this round. Principles that shaped it:
 
 Not run, per the runner rule: the full `npm run verify`. CI Deep verify on Linux is the gate. VERIFY.md (the runner's
 findings file, changed in the worktree) is left uncommitted.
+
+## Round 7: pin "the saved name shows at once" (check only)
+
+Finding (verify of 4e5a110, P2 stale-ui): the `fresh` override in src/shared-setlists.ts:213-215 shows the save's reply
+until the phone's row catches up with its rev. No case pinned it. With `fresh` off, the view showed the old title for a
+moment after Save and check:tab-retire stayed green.
+
+Check only (scripts/check-tab-retire.ts, "a good Save keeps its name when the follow-up read fails"). Just before Save,
+`window.__titles = []` and a MutationObserver on document.body (subtree, childList, characterData) records the trimmed
+text of `.shared-setlist-open .band-setlist-view h3` on every change. After the "the saved name in the view" wait, the
+observer is disconnected and the case asserts the titles never include "Legacy Later": "the old name never shows after
+Save". 11 lines added, none removed. No src change, and no other case or check file was edited.
+
+The Skill tool refused poteto-mode this round (disable-model-invocation: only the user can start it), so it was not
+loaded. The brief was followed as written.
+
+### Evidence (round 7, Windows, quiet runner, src at 4e5a110; logs in round7/)
+
+| Objective | Proof | Result |
+|---|---|---|
+| new assert can fail | Mutant line 215 `const setlist = fresh && false ? fresh : row.setlist;`: `q: [tab-retire-mutant-nofresh] exit=1`, "FAIL a good Save keeps its name when the follow-up read fails: the old name never shows after Save (["Legacy Later","Legacy Kept"])". The two later save cases cascade because the second save never ran. Restored with `git checkout -- src`, and `git status --short` then showed only ` M scripts/check-tab-retire.ts` (tab-retire-mutant-nofresh.log) | PASS |
+| green at head | Five runs in a row: `q: [tab-retire-head-1..5] exit=0`, each 12 ok, 0 FAIL (tab-retire-head-1.log ... tab-retire-head-5.log) | PASS |
+| nothing weakened | `git diff scripts/check-tab-retire.ts` adds 11 lines and removes 0 (ASSERT-DIFF.txt) | PASS |
+| neighbour | `q: [shared-setlists] exit=0`, 14 ok, 0 FAIL (shared-setlists.log); `q: [build] exit=0` (build.log). No lint script in package.json | PASS |
+
+Not run, per the runner rule: the full `npm run verify`. CI Deep verify on Linux is the gate.

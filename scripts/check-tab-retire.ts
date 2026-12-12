@@ -445,9 +445,20 @@ try {
       await app.until(`!!document.querySelector(".shared-setlist-open .band-library-edit")`, "the setlist editor");
       await setName("Legacy Kept");
       await s.evaluate(`window.__libraryFails = 0`);
+      // Every title the view shows from Save on: the save's reply shows at once, so the old name never comes back.
+      await s.evaluate(`(() => {
+        window.__titles = [];
+        window.__titleWatch = new MutationObserver(() => {
+          const t = document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim();
+          if (t) window.__titles.push(t);
+        });
+        window.__titleWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
+      })()`);
       await app.click("Save", `document.querySelector(".shared-setlist-open")`);
       await app.until(`!document.querySelector(".band-library-edit") && window.__libraryFails > 0`, "the follow-up read after the save, failed", 15000);
       await app.until(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() === "Legacy Kept"`, "the saved name in the view", 15000);
+      const titles = await s.evaluate<string[]>(`(() => { window.__titleWatch.disconnect(); return window.__titles; })()`);
+      assert.ok(!titles.includes("Legacy Later"), `the old name never shows after Save (${js(titles)})`);
       await settle(400);
       assert.equal(await s.evaluate<string>(`document.querySelector(".shared-setlist-open .band-setlist-view h3")?.textContent.trim() ?? ""`), "Legacy Kept", "the view keeps the saved name once the follow-up read failed");
       assert.ok((await s.evaluate<string>(`document.querySelector(".shared-setlist-saved")?.textContent ?? ""`)).includes("Saved Legacy Kept."), "the saved words");

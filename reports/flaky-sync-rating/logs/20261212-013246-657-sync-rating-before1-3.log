@@ -1,0 +1,67 @@
+
+> lead-sheets@0.1.0 check:sync-rating
+> tsc -p worker && node --experimental-strip-types scripts/check-sync-rating.ts
+
+ok rateRoute: spread 1.5 p99 80 -> Best
+ok rateRoute: spread 4 p99 200 -> Better
+ok rateRoute: spread 7.5 p99 300 -> Good
+ok rateRoute: spread 9 p99 100 -> Not steady
+ok rateRoute: spread 1.5 p99 80 lateRate 0.02 -> Not steady
+ok rateRoute: spread 2 p99 400 -> Not steady
+ok rateRoute: undefined -> Not tried yet
+ok rateRoute: tries [] -> Not tried yet
+ok rateRoute: ageDays 31 -> Not tried yet
+ok rateRoute: tries [true, false, false] -> Can't connect here
+ok rateRoute: tries [false, true] with 1.5 p99 80 -> Best
+ok autoRoute: picks wifi when wifi Best
+ok autoRoute: picks internet when wifi Can't connect here and internet Better
+ok autoRoute: null when all missing
+ok rowText: auto -> Best · Wi-Fi link
+ok rowText: wifi with empty map -> Not tried yet · test with a bandmate
+ok applyTestNow: fills server and internet, wifi stays absent
+ok applyTestNow: rowText wifi still Not tried yet · test with a bandmate
+ok applyTestNow: does not mutate input
+ok   1a. a gig's per-route summary is saved under route/day with its source, and nothing else
+ok   1b. a second run on the same day replaces its numbers and adds its tries
+ok   1c. only the last 30 days are kept
+ok   1d. the newest days count most
+ok   1e. a summary read back carries its age and its source in words, and routes with no history are absent
+ok   1f. two failed tries on different days read as Can't connect here, and a later good one clears it
+ok   5a. each rating shows its age and source in words
+ok   5b. rowText for a saved summary reads 'Best · tested at Friday's gig'
+ok   3a. round trips become a spread and a p99, and only the last 32 count
+ok   4a. pings between two phones become the clock spread and a p99
+ok   3i. one rule decides whether a probe or a route's pings try again: time left, or every try answered and short of the count
+ok   3b. the test seams read only stun urls, a test length and a timeout from the address
+ok   2a. the rating table uses the shared route words and names three routes
+ok   6a. a rating is per phone and route: no network name is read anywhere
+ok   6b. the data list names the sync history as phone data with no venue or network in it
+ok   0. the machine has an address for host candidates
+ok   4b. a sync-check code is made for a signed-in phone, opens to one room name, and shows no person
+ok   4c. a sync-check code never makes a friend request, and a friend code never starts a measurement
+ok   4d. a stopped or made-up sync-check code is refused kindly, with no name in the reply
+ok   2b. Settings > Connection shows a rating on all four rows where today there is none
+ok   2c. each row reads this phone's saved history: a rating, its age and its source
+ok   2d. with history on every row, each row keeps its name and line readable at 360 and 390 wide
+ok   3c. Test now fills the server and internet rows and leaves the Wi-Fi link as 'Not tried yet · test with a bandmate'
+ok   3d. Test now with no network says Can't test now and leaves every row alone
+FAIL 3e. Test now rates the server when every /api/health answers after the test's length
+     AssertionError [ERR_ASSERTION]: a server that answers every try late is not Can't test now
+         at file:///C:/Users/guard/cooks/wt-mls-flaky-sync-rating/scripts/check-sync-rating.ts:699:8
+         at async check (file:///C:/Users/guard/cooks/wt-mls-flaky-sync-rating/scripts/check-sync-rating.ts:171:5)
+         at async file:///C:/Users/guard/cooks/wt-mls-flaky-sync-rating/scripts/check-sync-rating.ts:697:3
+ok   3f. Test now rates the internet when every STUN answer comes after the test's length
+ok   3g. Test now on a phone that is online while every /api/health fails says Can't test now within 6 s
+FAIL 3h. Test now with a STUN server that never answers saves the internet row as a failed try within 6 s
+     AssertionError [ERR_ASSERTION]: Test now ended 9204 ms after the tap, want under 6000
+         at file:///C:/Users/guard/cooks/wt-mls-flaky-sync-rating/scripts/check-sync-rating.ts:739:10
+         at async check (file:///C:/Users/guard/cooks/wt-mls-flaky-sync-rating/scripts/check-sync-rating.ts:171:5)
+         at async file:///C:/Users/guard/cooks/wt-mls-flaky-sync-rating/scripts/check-sync-rating.ts:736:3
+ok   4e. a signed-out phone is told to sign in and can close the sheet and carry on
+ok   4f. a bandmate who never answers times out with Your bandmate's phone didn't answer
+ok   4a. Test with a bandmate measures every route between two phones through one scanned code
+ok   4g. the scanning phone drops out mid-test and rescans the same code: both phones reach Done
+ok   4h. the server route is rated when phone B's room socket turns late once the server test starts
+ok   4i. a server route whose pongs are all lost ends on its share and is saved as a failed try
+WARN leftover temp folder C:\Users\guard\AppData\Local\Temp\check-sync-rating-a-chrome-NmTEMZ: EPERM
+sync-rating: 2 FAIL

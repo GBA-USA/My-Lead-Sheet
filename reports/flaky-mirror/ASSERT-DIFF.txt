@@ -1,0 +1,2 @@
+git diff origin/mls-int-20261113 -- scripts/check-mirror.ts (at the report commit):
+(end of diff; empty means no assert text, expected value, cap or timeout ceiling changed)

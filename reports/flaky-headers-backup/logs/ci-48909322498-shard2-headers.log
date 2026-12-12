@@ -1,0 +1,15 @@
+node:fs:1282
+  return binding.rmSync(getValidatedPath(path), opts.maxRetries, opts.recursive, opts.retryDelay);
+                 ^
+
+Error: ENOTEMPTY, Directory not empty: '/tmp/check-headers-chrome-nEXPhH'
+    at rmSync (node:fs:1282:18)
+    at file:///home/runner/work/My-Lead-Sheet/My-Lead-Sheet/scripts/check-headers.ts:148:3
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  errno: 39,
+  code: 'ENOTEMPTY',
+  path: '/tmp/check-headers-chrome-nEXPhH',
+  syscall: 'rm'
+}
+
+Node.js v24.22.3

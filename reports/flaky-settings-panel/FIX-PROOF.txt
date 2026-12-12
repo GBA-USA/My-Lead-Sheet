@@ -1,22 +1,3 @@
-CHECK=check:settings-panel
-CLASS=race
-WHY=The account sheet's opening GET /api/me could answer after the player's Sign out reply; src/account.tsx:239 then put the account and the account step back, so P9's "signed out" wait ran out with nobody signed in and P3 and P11 (signed in) went red after it. P22 forces that order; P9's finally now signs Bo in when P9 fails.
-
-flaky-settings-panel FIX-PROOF, fix pass 1 (2026-12-12, laptop, Windows 11, Edge as CHROME)
-Base: origin/mls-int-20261113 = a289035. Prior head: 67b762b (test-only round, judged FAIL).
-Changed this pass: src/account.tsx (acted ref), scripts/check-settings-panel.ts (P22, P9 finally, REAL-RACE wording),
-reports/flaky-settings-panel/ (this file, REPORT.md, EDGE-CASES-row.md, meslow-p9.mjs).
-Logs: reports/flaky-settings-panel/logs/fix1-*.log (copies of this pass's q tool-logs).
-
-Paperwork committed first (58525fe), then the runs (fix1-proof.sh, serial).
-
-Red before (src/account.tsx at 67b762b, scratch tree):
-  new check:                 q: [fix1-old-src-new-check] exit=1
-    FAIL P22 a late account reply that lands after Sign out does not put the account back on the sheet: after the late reply: account sheet data-step=account, Sign out not shown
-  judge probe, old check:    q: [fix1-old-src-old-check-meslow] exit=1, FAIL P9 (REAL-RACE) and FAIL P3 nothing lost (signed in)
-  judge probe, new check:    q: [fix1-old-src-new-check-meslow] exit=1, FAIL P22 and P9 only; P3 and P11 (signed in) ok
-  (each scratch run also prints FAIL R1, which needs git history; the scratch tree has none)
-Green after (worktree, fixed src):
-  npm run check:settings-panel: q: [fix1-check_settings-panel] exit=0
-  judge probe, new check:       q: [fix1-head-meslow] exit=0
-Neighbours: check:account, check:account-library, check:ux-passkey-msg-fix, check:ux-shell-settings, check:p5-cleanup all exit=0.
+CHECK=check:settings-panel (case P23, with P22)
+CLASS=stale-ui
+WHY=Every account write in the account sheet goes through setAccount, and the sheet's opening GET /api/me reply (success or 401) is dropped only once setAccount has run, so a tap that changes no account can no longer hide a 401 (P23 red at 351b0fd, green at 007f60e).

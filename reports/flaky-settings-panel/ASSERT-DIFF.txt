@@ -1,30 +1,47 @@
-ASSERT-DIFF for scripts/check-settings-panel.ts: origin/mls-int-20261113 (a289035) vs cook/flaky-settings-panel (the fix commit's tree)
-Made 2026-12-12T19:29Z. Method: every line that asserts, waits (until), throws, or carries a 3-5 digit timeout, indent trimmed, sorted; comm of base vs head.
+ASSERT-DIFF for scripts/check-settings-panel.ts: origin/mls-int-20261113 (a289035) vs 007f60e (fix pass 2)
+Made 2026-12-12T21:10Z by reports/flaky-settings-panel/fix2-proof.sh. Method: every line that asserts, waits (until), throws, or carries a 3-5 digit number, indent trimmed, sorted; comm of base vs head.
 
 A. Lines at base that are not at head, byte for byte:
    - await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000);
-   Note: this one line is still at head with the same expression, the same text "signed out" and the same 8000 ms.
-   Only ".catch(async (error) => { throw new Error(`${error.message} (sheet state): REAL-RACE ...`) })" is appended, which rethrows
-   the original message as the prefix of the failure line. No assert text, expected value, cap or timeout ceiling changed.
 
-B. Lines new at head (added waits and failure messages; none replaces an assert):
+B. Lines new at head:
+   + assert.equal(
+   + assert.equal((await ana.call("/api/auth/sign-out-everywhere", {})).status, 200, "Ana's other phone signs out everywhere");
+   + assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "the server still has Ana signed in");
+   + assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "this phone's session is still alive on the server");
+   + assert.equal(await evaluate<string>(`${SHEET}?.dataset.step ?? "(no sheet)"`), "start", `after the late reply: ${await sheetState()}`);
+   + assert.notEqual(await evaluate<number>(`window.__releaseMe()`), 0, "the sheet sent no GET /api/me before the tap, so nothing was late");
+   + assert.notEqual(await evaluate<string>(`window.__meLate`), "answered 0", "the sheet sent no GET /api/me before Sign out, so nothing was late");
+   + await check("P23 a 401 that answers the sheet's opening account call after a tap still signs the panel out", async () => {
+   + await sleep(500);
+   + await sleep(500);
+   + await until(`!!${SHEET} && window.__heldMe >= 1`, "the account sheet and its held GET /api/me");
+   + await until(`!!${SHEET}`, "the account sheet");
    + await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
    + await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
+   + await until(`${SHEET}?.dataset.step === "delete"`, "the delete step", 5000);
+   + await until(`(() => { const out = __p5.button(${SHEET}, "Delete account"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Delete account", 8000);
    + await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000).catch(async (error: Error) => {
+   + await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000);
+   + await until(`(window.__meLate ?? "").startsWith("answered")`, "the held account reply", 8000);
+   + await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
+   + await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
+   + await until(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the panel to show Sign in after the server answered 401", 5000).catch(async (error: Error) => {
    + await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
-   + throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was enabled and clicked, and the app did not sign out`);
+   + throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was clicked while enabled, and the sheet did not stay signed out`);
    + throw new Error(`${error.message} (${await sheetState()})`);
-   The 15000 ms wait is new (the brief's bounded 15 s wait for Sign out to be enabled); the two 3000 ms waits are the finally's best-effort sheet close.
+   + throw new Error(`${error.message}: the panel still shows Ana signed in (Account buttons=${rows})`);
 
-C. assert.* lines: base 145, head 145; identical: yes
-   No retry, skip or loop around a check was added (grep -c 'retry\|skip' base/head: 0/0).
+C. assert.* lines: base 145, head 152; base assert lines missing at head: 0
+   check( cases: base 28, head 30
+   retry or skip words: base 0, head 0
 
-D. git diff -w origin/mls-int-20261113 -- scripts/check-settings-panel.ts (whitespace-blind: P9's body moved one indent into try/finally):
+D. git diff -w a289035 HEAD -- scripts/check-settings-panel.ts
 diff --git a/scripts/check-settings-panel.ts b/scripts/check-settings-panel.ts
-index 5321b69..de1f4bb 100644
+index 5321b69..222d297 100644
 --- a/scripts/check-settings-panel.ts
 +++ b/scripts/check-settings-panel.ts
-@@ -832,7 +832,26 @@ try {
+@@ -832,7 +832,111 @@ try {
    const ana = await player("Ana O'Neil", "anaoneil");
    const bo = await player("Bo Hart", "bohart");
  
@@ -46,12 +63,97 @@ index 5321b69..de1f4bb 100644
 +    await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
 +  };
 +
++  await check("P22 a late account reply that lands after Sign out does not put the account back on the sheet", async () => {
++    try {
++      await fresh("#/songs");
++      await pageAs(ana);
++      await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
++      await openPanel("My Songs, Ana signed in");
++      await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
++      // The order CI hit: the sheet's opening GET /api/me answers 20 ms after the Sign out reply.
++      await evaluate(`(() => {
++        const real = window.fetch;
++        let held = [];
++        window.__meLate = "waiting";
++        window.fetch = function (input, init) {
++          const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
++          const reply = real.apply(this, arguments);
++          if (path === "/api/me" && ((init && init.method) || "GET") === "GET") return reply.then((r) => new Promise((done) => held.push(() => done(r))));
++          if (path !== "/api/auth/sign-out") return reply;
++          return reply.then((r) => {
++            setTimeout(() => { window.fetch = real; const go = held; held = []; go.forEach((each) => each()); window.__meLate = "answered " + go.length; }, 20);
++            return r;
++          });
++        };
++      })()`);
++      await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
++      await until(`!!${SHEET}`, "the account sheet");
++      await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000);
++      await until(`(window.__meLate ?? "").startsWith("answered")`, "the held account reply", 8000);
++      assert.notEqual(await evaluate<string>(`window.__meLate`), "answered 0", "the sheet sent no GET /api/me before Sign out, so nothing was late");
++      await sleep(500);
++      assert.equal(await evaluate<string>(`${SHEET}?.dataset.step ?? "(no sheet)"`), "start", `after the late reply: ${await sheetState()}`);
++      assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "the server still has Ana signed in");
++      await closeAccountSheet();
++      assert.equal(
++        await evaluate<string>(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join()`),
++        "Sign in",
++        "the panel shows Ana signed in after she signed out",
++      );
++      await closeBy("Escape");
++    } finally {
++      await closeAccountSheet();
++    }
++  });
++
++  await check("P23 a 401 that answers the sheet's opening account call after a tap still signs the panel out", async () => {
++    try {
++      await fresh("#/songs");
++      await pageAs(ana);
++      await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
++      await openPanel("My Songs, Ana signed in");
++      await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
++      assert.equal((await ana.call("/api/auth/sign-out-everywhere", {})).status, 200, "Ana's other phone signs out everywhere");
++      assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "this phone's session is still alive on the server");
++      await evaluate(`(() => {
++        const real = window.fetch;
++        let held = [];
++        window.__heldMe = 0;
++        window.__releaseMe = () => { window.fetch = real; const go = held; held = []; go.forEach((each) => each()); return go.length; };
++        window.fetch = function (input, init) {
++          const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
++          const reply = real.apply(this, arguments);
++          if (path !== "/api/me" || ((init && init.method) || "GET") !== "GET") return reply;
++          window.__heldMe += 1;
++          return reply.then((r) => new Promise((done) => held.push(() => done(r))));
++        };
++      })()`);
++      await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
++      await until(`!!${SHEET} && window.__heldMe >= 1`, "the account sheet and its held GET /api/me");
++      await until(`(() => { const out = __p5.button(${SHEET}, "Delete account"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Delete account", 8000);
++      await until(`${SHEET}?.dataset.step === "delete"`, "the delete step", 5000);
++      assert.notEqual(await evaluate<number>(`window.__releaseMe()`), 0, "the sheet sent no GET /api/me before the tap, so nothing was late");
++      await sleep(500);
++      await tap(`__p5.button(${SHEET}, "Cancel")`, "Cancel");
++      await closeAccountSheet();
++      await until(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the panel to show Sign in after the server answered 401", 5000).catch(async (error: Error) => {
++        const rows = await evaluate<string>(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join()`).catch(() => "unreadable");
++        throw new Error(`${error.message}: the panel still shows Ana signed in (Account buttons=${rows})`);
++      });
++      await closeBy("Escape");
++    } finally {
++      await evaluate(`window.__releaseMe?.()`).catch(() => {});
++      await closeAccountSheet();
++    }
++  });
++
    await check("P9 shared phone", async () => {
++    let done = false;
 +    try {
        await fresh("#/songs");
        await pageAs(ana);
        await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
-@@ -849,8 +868,14 @@ try {
+@@ -849,8 +953,14 @@ try {
        assert.match(await transpose(), /^[−-]1$/, "Ana's Transpose");
        await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
        await until(`!!document.querySelector(".account-sheet")`, "the account sheet");
@@ -63,17 +165,20 @@ index 5321b69..de1f4bb 100644
 +        throw new Error(`${error.message} (${await sheetState()})`);
 +      });
 +      await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
-+        throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was enabled and clicked, and the app did not sign out`);
++        throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was clicked while enabled, and the sheet did not stay signed out`);
 +      });
        await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Close")?.click() ?? __p5.button(document.querySelector(".account-sheet"), "✕")?.click()`);
        await until(`!document.querySelector(".account-sheet") && !!${PANEL}`, "back on the panel after signing out", 5000);
        await until(`__p5.buttons(${PANEL}.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the signed-out Account rows", 8000);
-@@ -866,6 +891,9 @@ try {
+@@ -866,6 +976,12 @@ try {
        assert.match(await transpose(), /^0$/, "Bo sees Ana's Transpose");
        assert.deepEqual(await phoneWide(), anaPhone, "Bo's phone-wide settings differ from Ana's");
        await closeBy("Escape");
++      done = true;
 +    } finally {
 +      await closeAccountSheet();
++      // P3 and P11 (signed in) need Bo signed in, which a P9 failure after the server sign-out leaves undone.
++      if (!done) await pageAs(bo).catch(() => {});
 +    }
    });
  

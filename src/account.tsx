@@ -210,6 +210,8 @@ export function AccountSheet({
   const [secret, setSecret] = useState("");
   const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
   const [returned] = useState(googleReturn);
+  // Set by the player's first tap. The sheet's opening /api/me reply is older than that tap, so it must not undo it.
+  const acted = useRef(false);
 
   useEffect(() => {
     if (returned === null) return;
@@ -229,22 +231,22 @@ export function AccountSheet({
     );
     api<SignedIn>("/api/me").then(
       async (reply) => {
-        if (!live) return;
+        if (!live || acted.current) return;
         onAccount(reply.account);
         if (returned === "new") {
           const offered = await configured;
-          if (live) setStep(afterCreate(reply.account, offered));
+          if (live && !acted.current) setStep(afterCreate(reply.account, offered));
           return;
         }
         setStep({ name: "account" });
         if (returned !== null && returned !== "in" && returned !== "linked") setError(message(new ApiError(returned)));
       },
       async (caught) => {
-        if (!live) return;
+        if (!live || acted.current) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
         if (signedOut) onAccount(null);
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
-        if (!live) return;
+        if (!live || acted.current) return;
         setStep((current) => (current.name === "loading" || (signedOut && current.name === "account") ? { name: "start" } : current));
         if (returned !== null) setError(message(new ApiError(returned)));
       },
@@ -261,6 +263,7 @@ export function AccountSheet({
   }, [invite, account, step.name]);
 
   const go = (next: Step) => {
+    acted.current = true;
     setError("");
     setSecret("");
     if (next.name === "make-password") setHandle((current) => current || handleFromName(name));
@@ -268,6 +271,7 @@ export function AccountSheet({
   };
 
   const run = async (work: () => Promise<void>) => {
+    acted.current = true;
     setBusy(true);
     setError("");
     try {

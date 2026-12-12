@@ -850,7 +850,51 @@ try {
     await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
   };
 
+  await check("P22 a late account reply that lands after Sign out does not put the account back on the sheet", async () => {
+    try {
+      await fresh("#/songs");
+      await pageAs(ana);
+      await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
+      await openPanel("My Songs, Ana signed in");
+      await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
+      // The order CI hit: the sheet's opening GET /api/me answers 20 ms after the Sign out reply.
+      await evaluate(`(() => {
+        const real = window.fetch;
+        let held = [];
+        window.__meLate = "waiting";
+        window.fetch = function (input, init) {
+          const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+          const reply = real.apply(this, arguments);
+          if (path === "/api/me" && ((init && init.method) || "GET") === "GET") return reply.then((r) => new Promise((done) => held.push(() => done(r))));
+          if (path !== "/api/auth/sign-out") return reply;
+          return reply.then((r) => {
+            setTimeout(() => { window.fetch = real; const go = held; held = []; go.forEach((each) => each()); window.__meLate = "answered " + go.length; }, 20);
+            return r;
+          });
+        };
+      })()`);
+      await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
+      await until(`!!${SHEET}`, "the account sheet");
+      await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000);
+      await until(`(window.__meLate ?? "").startsWith("answered")`, "the held account reply", 8000);
+      assert.notEqual(await evaluate<string>(`window.__meLate`), "answered 0", "the sheet sent no GET /api/me before Sign out, so nothing was late");
+      await sleep(500);
+      assert.equal(await evaluate<string>(`${SHEET}?.dataset.step ?? "(no sheet)"`), "start", `after the late reply: ${await sheetState()}`);
+      assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "the server still has Ana signed in");
+      await closeAccountSheet();
+      assert.equal(
+        await evaluate<string>(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join()`),
+        "Sign in",
+        "the panel shows Ana signed in after she signed out",
+      );
+      await closeBy("Escape");
+    } finally {
+      await closeAccountSheet();
+    }
+  });
+
   await check("P9 shared phone", async () => {
+    let done = false;
     try {
       await fresh("#/songs");
       await pageAs(ana);
@@ -874,7 +918,7 @@ try {
         throw new Error(`${error.message} (${await sheetState()})`);
       });
       await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
-        throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was enabled and clicked, and the app did not sign out`);
+        throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was clicked while enabled, and the sheet did not stay signed out`);
       });
       await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Close")?.click() ?? __p5.button(document.querySelector(".account-sheet"), "✕")?.click()`);
       await until(`!document.querySelector(".account-sheet") && !!${PANEL}`, "back on the panel after signing out", 5000);
@@ -891,8 +935,11 @@ try {
       assert.match(await transpose(), /^0$/, "Bo sees Ana's Transpose");
       assert.deepEqual(await phoneWide(), anaPhone, "Bo's phone-wide settings differ from Ana's");
       await closeBy("Escape");
+      done = true;
     } finally {
       await closeAccountSheet();
+      // P3 and P11 (signed in) need Bo signed in, which a P9 failure after the server sign-out leaves undone.
+      if (!done) await pageAs(bo).catch(() => {});
     }
   });
 

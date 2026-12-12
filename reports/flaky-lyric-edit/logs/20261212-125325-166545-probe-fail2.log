@@ -1,0 +1,39 @@
+ok   G1 chords in place
+ok   G3 App.tsx
+ok   L9 property loop
+ok   G2 no stray change
+PROBE L1 scrollTop 0 -> 0 after 3017ms
+FAIL L1 opens where tapped: a 30 px vertical swipe did not scroll the sheet (0 -> 0; page heard no touchmove)
+ok   L22 a swipe survives a driver stall
+ok   L23 a slow stalled swipe lifts no chord
+ok   L24 a swipe scrolls with the finger
+ok   L2 typing moves chords with words
+ok   L3 deleting
+ok   L4 every way to end
+ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
+ok   L21 learned version with Heard bar row
+ok   L6 the pill switches words
+ok   L8 odd text
+ok   L10 a wrapped row
+ok   L11 transposed view
+ok   L15 keyboard room
+ok   L19 layout widths (360, 390, 768, 1024, 1280, 1440)
+ok   L16 privacy list
+ok   L17 the full editor says so
+ok   L18 a bad stored chart
+ok   L7 where it is off
+PROBE triggerSync before=1797098121218 after=1797098121831 waited=153ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797098122057 after=1797098123530 waited=159ms oldExitAt=3ms polls=2
+PROBE triggerSync before=1797098125065 after=1797098125694 waited=165ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797098127702 after=1797098127754 waited=165ms oldExitAt=1ms polls=2
+PROBE triggerSync before=1797098123530 after=1797098128354 waited=153ms oldExitAt=1ms polls=2
+ok   L12 two phones, real Worker
+PROBE triggerSync before=1797098130397 after=1797098131029 waited=152ms oldExitAt=0ms polls=2
+PROBE triggerSync before=1797098132558 after=1797098133162 waited=158ms oldExitAt=2ms polls=2
+PROBE triggerSync TIMEOUT before=1797098131178 after=1797098131178 waited=14970ms oldExitAt=0ms
+PROBE triggerSync before=1797098133433 after=1797098149343 waited=165ms oldExitAt=3ms polls=2
+PROBE triggerSync TIMEOUT before=1797098131178 after=1797098131178 waited=14924ms oldExitAt=1ms
+FAIL L13 an older build's write: Phone A had 1 versions, want 2 (["My version"])
+FAIL L14 a send carries no chart: a Sign in with a password button to tap
+check:lyric-edit failed (3 cases)

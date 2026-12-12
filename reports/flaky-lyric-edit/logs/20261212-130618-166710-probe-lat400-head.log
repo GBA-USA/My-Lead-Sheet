@@ -1,0 +1,41 @@
+ok   G1 chords in place
+ok   G3 App.tsx
+ok   L9 property loop
+ok   G2 no stray change
+PROBE L1 scrollTop 0 -> 36 after 5ms
+ok   L1 opens where tapped
+ok   L22 a swipe survives a driver stall
+ok   L23 a slow stalled swipe lifts no chord
+ok   L24 a swipe scrolls with the finger
+ok   L2 typing moves chords with words
+ok   L3 deleting
+ok   L4 every way to end
+ok   L5 saved in My version, Original untouched
+ok   L20 typing back to Original asks nothing
+ok   L21 learned version with Heard bar row
+ok   L6 the pill switches words
+ok   L8 odd text
+ok   L10 a wrapped row
+ok   L11 transposed view
+ok   L15 keyboard room
+ok   L19 layout widths (360, 390, 768, 1024, 1280, 1440)
+ok   L16 privacy list
+ok   L17 the full editor says so
+ok   L18 a bad stored chart
+ok   L7 where it is off
+PROBE triggerSync t0=892461 before=1797098891843 after=1797098892494 waited=164ms oldExitAt=10ms polls=2
+PROBE triggerSync t0=894121 before=1797098892656 after=1797098894141 waited=153ms oldExitAt=1ms polls=2
+PROBE triggerSync t0=896335 before=1797098895724 after=1797098896353 waited=163ms oldExitAt=1ms polls=2
+PROBE triggerSync t0=898414 before=1797098898382 after=1797098898466 waited=165ms oldExitAt=1ms polls=2
+PROBE triggerSync t0=898995 before=1797098894141 after=1797098899016 waited=161ms oldExitAt=1ms polls=2
+FAIL L12 two phones, real Worker: Phone B My version showed "Paper boats on old a silver tide", want "Paper boats on a old silver tide"
+PROBE triggerSync t0=902808 before=1797098902589 after=1797098903227 waited=467ms oldExitAt=1ms polls=4
+PROBE triggerSync t0=906392 before=1797098906173 after=1797098906805 waited=472ms oldExitAt=3ms polls=4
+PROBE triggerSync t0=907275 before=1797098903227 after=1797098907696 waited=474ms oldExitAt=0ms polls=4
+PROBE triggerSync t0=908164 before=1797098907409 after=1797098909025 waited=946ms oldExitAt=1ms polls=7
+PROBE triggerSync t0=909527 before=1797098907696 after=1797098909951 waited=473ms oldExitAt=1ms polls=4
+PROBE fetchlog A: ["902178 200 408ms sent=4 [] rows=4 rev=4 vrows=","902811 200 413ms sent=0 [] rows=0 rev=4 vrows=","907274 200 420ms sent=1 [leadSheetsScrollVersions.901@0] rows=1 rev=5 vrows=leadSheetsScrollVersions.901@5","909531 200 412ms sent=0 [] rows=1 rev=6 vrows=leadSheetsScrollVersions.901@6"]
+PROBE fetchlog B: ["905763 200 404ms sent=0 [] rows=4 rev=4 vrows=","906395 200 408ms sent=0 [] rows=0 rev=4 vrows=","906981 200 426ms sent=0 [] rows=0 rev=4 vrows=","908168 200 413ms sent=1 [leadSheetsScrollVersions.901@0] rows=1 rev=5 vrows=leadSheetsScrollVersions.901@5","908586 200 436ms sent=1 [leadSheetsScrollVersions.901@5] rows=1 rev=6 vrows=leadSheetsScrollVersions.901@6"]
+ok   L13 an older build's write
+ok   L14 a send carries no chart
+check:lyric-edit failed (1 case)

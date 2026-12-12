@@ -1,11 +1,14 @@
 CHECK=check:lyric-edit
 CLASS=other
-WHY=L1 read scrollTop once right after the swipe, and triggerSync stopped waiting once leadSheetsBackupV2.at was set (true after the first sync), so later calls waited only settle(400). L1 now polls scrollTop up to 3 s, and triggerSync waits up to 15 s for `at` to move off its value before the call. Test code only. holds=False on the base is expected for a test-only fix; the proof is the CI red runs plus the probes below.
+WHY=L1 read scrollTop once right after the swipe, and triggerSync stopped waiting once leadSheetsBackupV2.at was set (true after the first sync), so later calls waited only settle(400). L1 now polls scrollTop up to 3 s. triggerSync waits for `at` to move off its value before the call: up to the unchanged 6 s for a first sync, up to 15 s for a later one. Test code only. holds=False on the base is expected for a test-only fix; the proof is the red/green below.
 
-Laptop, Windows 11, Edge as CHROME, head 19dc253 (fix) on base origin/mls-int-20261113 56e0800:
-  red (CI, from the brief's SOURCE)  6a1d09b, 4fe1724, ad21dc4: L1 "0 -> 0" (ad21dc4: first move heard 118 ms after start); 1237ec0: L13 "Phone A had 1 versions, want 2" (logs-shard-4 of runs 48711814874, 48926490400). Never red on this laptop (syncs land in ~160 ms here, inside the old settle(400)).
-  build 19dc253                     npm run build             exit=0  (logs/20261212-121620-165497-build.log)
-  green 19dc253 x9 (1 + 8 serial)   npm run check:lyric-edit  exit=0 every run, L1 and L13 ok, 0 FAIL (logs/*-lyric-1.log, logs/*-lyric-run1..8.log)
-  neighbour 19dc253                 npm run check:backup      exit=0  (logs/20261212-124257-166264-backup.log)
-  probe timing (make-probe.mjs timing)  exit=0: 10/10 triggerSync calls had the old exit ready at 0-10 ms; the new wait held 151-170 ms until its own sync stamped `at` (logs/*-probe-timing.log)
-  probe fail   (make-probe.mjs fail)    exit=1: "FAIL L1 ... did not scroll the sheet (0 -> 0; page heard no touchmove)" after a 3041 ms poll; "FAIL L13 ... Phone A had 1 versions, want 2" after two 15 s TIMEOUTs (Phone A offline). L14 also fails there, because Phone A stays offline (mutation side effect) (logs/*-probe-fail.log)
+Laptop, Windows 11, Edge as CHROME. Fix commits 19dc253 + e3cc81e; merge-base 56e0800 (origin/mls-int-20261113 now a289035, same check file):
+  red  CI run 48711814874 (ad21dc4) shard-4 lyric-edit.log:5   "FAIL L1 opens where tapped: a 30 px vertical swipe did not scroll the sheet (0 -> 0; page heard the first move 118 ms after the start)"
+  red  CI run 48926490400 (1237ec0) shard-4 lyric-edit.log:25  "FAIL L13 an older build's write: Phone A had 1 versions, want 2 (["My version"])"
+  red  base 56e0800 + 400 ms latency in L13 (make-probe.mjs stress, LAT=400)  exit=1 "FAIL L13 ... Phone A had 1 versions, want 2" (logs/*-probe-lat400-base.log)
+  green head + 400 ms latency in L13 (make-probe.mjs stress-timing, LAT=400)  L13 ok twice; B's merge sync landed after 946-949 ms; the old exit fired at 0-3 ms (logs/*-probe-lat400-head*.log)
+  build e3cc81e                 npm run build             exit=0  (logs/*-build-e3cc81e.log)
+  green e3cc81e x8 serial       npm run check:lyric-edit  exit=0 every run, L1 and L13 ok, 0 FAIL (logs/*-lyric-e3cc-run1..8.log)
+  neighbour e3cc81e             npm run check:backup      exit=0  (logs/*-backup-e3cc.log)
+  failure paths (make-probe.mjs fail)  exit=1 with the old messages: L1 "(0 -> 0; ...)" after a 3041 ms poll; L13 "Phone A had 1 versions, want 2" after 15 s TIMEOUTs (logs/*-probe-fail*.log)
+  L1 never went red on this box (20x CPU throttle on the swipe still scrolled); its red before is the CI run above.

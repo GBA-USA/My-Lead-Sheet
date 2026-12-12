@@ -198,6 +198,7 @@ try {
       `(() => { if (window.__realSetItem) { Storage.prototype.setItem = window.__realSetItem; delete window.__realSetItem; } window.__unshareMode = "pass"; })()`,
     );
     for (let i = 0; i < 3 && (await menuCount()) > 0; i++) await key("Escape", 27);
+    await site.evaluate(`document.querySelector(".setlist-code-sheet .account-close")?.click()`);
     if (await builderOpen()) {
       await site.evaluate(`document.querySelector(".setlist-builder-close")?.click()`);
       await until(`!document.querySelector(".setlist-builder")`, "the builder to close");
@@ -454,6 +455,25 @@ try {
       await openMenu(mineRow("Porch Set"), "Porch Set");
       await pick("Live");
       await until(`/^#\\/live\\/\\d+\\/0$/.test(location.hash)`, "Live opens the setlist live");
+    } finally {
+      await tidy();
+    }
+  });
+
+  await check("signed in, Show code in the menu opens the setlist's code sheet", async () => {
+    try {
+      await openMenu(mineRow("Porch Set"), "Porch Set");
+      await pick("Show code");
+      await until(`document.querySelector(".setlist-code-sheet h2")?.textContent.trim() === "Porch Set"`, "Show code opens Porch Set's code sheet", 5000);
+      assert.equal(await menuCount(), 0, "the menu closed");
+      assert.equal(
+        await site.evaluate<number>(`document.querySelectorAll(".setlist-code-sheet .setlist-code-songs input[type=checkbox]").length`),
+        2,
+        "the sheet lists Porch Set's two songs",
+      );
+      assert.equal(await builderOpen(), false, "Show code opened no builder");
+      await key("Escape", 27);
+      await until(`!document.querySelector(".setlist-code-sheet")`, "Escape closes the code sheet", 3000);
     } finally {
       await tidy();
     }
@@ -719,6 +739,43 @@ try {
     }
   });
 
+  await check("signed in, a friend's saved link under Shared with me: Live opens it, and with no songs Live is off", async () => {
+    try {
+      // Two saved links from Dana; the server never shared these copy ids, so it answers them unknown and the phone keeps them.
+      const picksId = await site.evaluate<number>(`(() => {
+        const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}");
+        lib.setlists ??= [];
+        const id = Math.max(900, ...lib.setlists.map((s) => s.id)) + 1;
+        const from = { name: "Dana" };
+        lib.setlists.push({ id, name: "Dana Picks", songIds: [1, 2], copy: { id: "copy-dana-picks-in", canSendOn: true, from, link: true } });
+        lib.setlists.push({ id: id + 1, name: "Dana Empty", songIds: [], copy: { id: "copy-dana-empty-in", canSendOn: true, from, link: true } });
+        localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
+        return id;
+      })()`);
+      await site.send("Page.reload");
+      await app.library();
+      await openSetlists();
+      await until(`!!(${sharedRow("Dana Picks")}) && !!(${sharedRow("Dana Empty")})`, "Dana's saved links under Shared with me");
+      assert.match(await site.evaluate<string>(`${sharedRow("Dana Picks")}.getAttribute("aria-label")`), /2 songs, From Dana$/, "Dana Picks reads From Dana");
+      await openMenu(sharedRow("Dana Picks"), "Dana Picks under Shared with me");
+      assert.deepEqual(await menuItems(), ["Live"], "a friend's row under Shared with me offers Live only");
+      await pick("Live");
+      await until(`location.hash === ${js(`#/live/${picksId}/0`)}`, "Live from Dana's row under Shared with me");
+      await tidy();
+      await openMenu(sharedRow("Dana Empty"), "Dana Empty under Shared with me");
+      assert.deepEqual(await menuItems(), ["Live"], "the empty one offers Live only");
+      assert.equal(await site.evaluate<boolean>(`${menuButton("Live")}.disabled`), true, "with no songs, Live is off");
+      const spot = await at(menuButton("Live"), "the off Live", false);
+      await tapAt(spot.x, spot.y);
+      await settle(300);
+      assert.equal(await site.evaluate<string>("location.hash"), "#/setlists", "the off Live goes nowhere");
+      await key("Escape", 27);
+      assert.equal(await menuCount(), 0, "Escape closes the menu");
+    } finally {
+      await tidy();
+    }
+  });
+
   await check("screens: 360-1280 px, light and dark, touch and mouse: 48 px choices, 44 px named rows, menu on screen", async () => {
     try {
       for (const width of [360, 390, 768, 1024, 1280])
@@ -762,6 +819,26 @@ try {
             if (width === 390 || width === 1024) await shot(`hold-menu-${width}-${look}-${how}`);
             await key("Escape", 27);
             assert.equal(await menuCount(), 0, `Escape closes it at ${where}`);
+            if (width !== 360 && width !== 1280) continue;
+            // The Shared with me row's menu, at the narrowest and widest screens.
+            await openMenu(sharedRow("Terry Set"), `Terry Set at ${where}`, how);
+            await settle(150);
+            const other = await site.evaluate<{ items: { name: string; h: number; w: number }[]; menu: Box; vw: number; vh: number }>(`(() => {
+              const menu = document.querySelector(".hold-menu");
+              const r = menu.getBoundingClientRect();
+              const items = [...menu.querySelectorAll("[role=menuitem]")].map((b) => ({ name: b.textContent.trim(), h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width }));
+              return { items, menu: { top: r.top, bottom: r.bottom, left: r.left, right: r.right }, vw: innerWidth, vh: innerHeight };
+            })()`);
+            assert.ok(
+              other.items.length === 1 && other.items[0].name === "Live" && other.items[0].h >= 48 && other.items[0].w >= 44,
+              `the Shared with me menu has one 48 px Live at ${where} (${js(other.items)})`,
+            );
+            assert.ok(
+              other.menu.left >= 0 && other.menu.right <= other.vw && other.menu.top >= 0 && other.menu.bottom <= other.vh,
+              `the Shared with me menu is on screen at ${where} (${js(other)})`,
+            );
+            await key("Escape", 27);
+            assert.equal(await menuCount(), 0, `Escape closes the Shared with me menu at ${where}`);
           }
       // Day and stage paint the menu differently.
       const colours: string[] = [];

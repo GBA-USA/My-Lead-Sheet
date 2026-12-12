@@ -893,6 +893,47 @@ try {
     }
   });
 
+  await check("P23 a 401 that answers the sheet's opening account call after a tap still signs the panel out", async () => {
+    try {
+      await fresh("#/songs");
+      await pageAs(ana);
+      await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
+      await openPanel("My Songs, Ana signed in");
+      await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
+      assert.equal((await ana.call("/api/auth/sign-out-everywhere", {})).status, 200, "Ana's other phone signs out everywhere");
+      assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "this phone's session is still alive on the server");
+      await evaluate(`(() => {
+        const real = window.fetch;
+        let held = [];
+        window.__heldMe = 0;
+        window.__releaseMe = () => { window.fetch = real; const go = held; held = []; go.forEach((each) => each()); return go.length; };
+        window.fetch = function (input, init) {
+          const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
+          const reply = real.apply(this, arguments);
+          if (path !== "/api/me" || ((init && init.method) || "GET") !== "GET") return reply;
+          window.__heldMe += 1;
+          return reply.then((r) => new Promise((done) => held.push(() => done(r))));
+        };
+      })()`);
+      await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
+      await until(`!!${SHEET} && window.__heldMe >= 1`, "the account sheet and its held GET /api/me");
+      await until(`(() => { const out = __p5.button(${SHEET}, "Delete account"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Delete account", 8000);
+      await until(`${SHEET}?.dataset.step === "delete"`, "the delete step", 5000);
+      assert.notEqual(await evaluate<number>(`window.__releaseMe()`), 0, "the sheet sent no GET /api/me before the tap, so nothing was late");
+      await sleep(500);
+      await tap(`__p5.button(${SHEET}, "Cancel")`, "Cancel");
+      await closeAccountSheet();
+      await until(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the panel to show Sign in after the server answered 401", 5000).catch(async (error: Error) => {
+        const rows = await evaluate<string>(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join()`).catch(() => "unreadable");
+        throw new Error(`${error.message}: the panel still shows Ana signed in (Account buttons=${rows})`);
+      });
+      await closeBy("Escape");
+    } finally {
+      await evaluate(`window.__releaseMe?.()`).catch(() => {});
+      await closeAccountSheet();
+    }
+  });
+
   await check("P9 shared phone", async () => {
     let done = false;
     try {

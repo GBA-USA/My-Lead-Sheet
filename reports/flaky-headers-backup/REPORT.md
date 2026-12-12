@@ -10,6 +10,30 @@ Decisions locked (planning grill): none needed
 Context budget: 200K
 Changes: none (test code only).
 
+## Fix round, PR #222 (2026-12-12, laptop, Opus 5.5)
+
+Goal: get `check:lyric-edit` green at the PR head e56d449. It failed in CI Deep verify runs 48962649962 and 48964478752.
+The fix changes test code only, `scripts/check-lyric-edit.ts`. There are no `src/` edits and no package.json edits.
+Not pushed.
+
+| Failing item | Answer |
+|---|---|
+| Failing checks: check:lyric-edit | FIXED in `be001f1`. The proof is `npm run check:lyric-edit`, case L24, added in `abc46ca`. Red at the head: `q: [l24-red] exit=1`, `FAIL L24 a swipe scrolls with the finger: the first 30 px swipe scrolled the sheet 5 px`. Green after the fix: `q: [lyric-green] exit=0`, `check:lyric-edit passed: L1-L24 and G1-G3 ok`. `npm run build` gives `exit=0`. |
+
+- What failed. L1 read `a 30 px vertical swipe did not scroll the sheet (0 -> 0; page heard the first move ~118 ms after the start)`.
+  It failed in both CI runs. This failure is in base code, not in PR #222's diff, which only touches `check-headers.ts` and `check-backup.ts`.
+  The merge e56d449 brought no `src/` or `scripts/` change. 418ad5d passed with the same files.
+- Why it failed (measured on local Edge). `touchClock` started at `Date.now()/1000 + 100`, so every touch was stamped more than 100 s ahead of real time.
+  A 30 px swipe stamped 0.5 s or more ahead scrolls 5 px every time. Stamped within 0.1 s of now, it scrolls 31-36 px.
+  With a 5 px margin, a single scroll correction from the browser (5 then 0, with no JS write, caught twice in about 100 swipes) leaves L1 at 0.
+- Fix. `sendTouch` is now the one `Input.dispatchTouchEvent` call in the check, and it waits until real time reaches a stamp before it sends it.
+  `nextGesture` starts each gesture at least 1 s after the last stamp, which is past the 400 ms double-tap window and the 500 ms hold window.
+  L22 and L23 still stall the driver for 700 ms between touchstart and the moves, and both pass.
+- No assert, expected value or timeout changed. L24 was added and no case was removed.
+- Runtime. 2m55s at `be001f1`, against 2m41s for the base run before L24. The extra is the gesture waits, at most 1 s per gesture (inferred).
+  CI ran this check in 76 s, and its cap is 480 s.
+- Not run, per the brief: the full suite and `npm run verify`. CI Deep verify on Linux is the gate.
+
 # flaky-headers-backup report (2026-12-12, laptop cook, Opus 5.5)
 
 Branch `cook/flaky-headers-backup`, fix commit `75f893e` on `b187311` (= `origin/mls-int-20261113`). Test code only:
@@ -114,4 +138,5 @@ headers and backup 8 of 8 each as above. package.json has no `lint` script, so t
 |---|---|---|
 | headers stable | npm run check:headers: 8 of 8 exit 0 (one after another) | PASS: 75f893e, 8 of 8 `exit=0` (logs/*-c75-headers-{1..8}.log), again 8 of 8 on resume (logs/*-t1h-*.log); red-before CI 48909322498 ENOTEMPTY |
 | backup stable | npm run check:backup: 8 of 8 exit 0 (one after another) | PASS: 75f893e, 8 of 8 `exit=0` (logs/*-c75-backup-{1..8}.log), again 8 of 8 on resume (logs/*-t1b-*.log); red-before CI 48799744479 att. 1 and local base-slow exit 1, head-slow exit 0 |
+| lyric-edit green (fix round) | npm run check:lyric-edit: L24 red at e56d449+abc46ca, green at be001f1 | PASS: red `exit=1` (logs/20261212-062204-4565-l24-red.log, L24 5 px), green `exit=0` with L1/L22/L23/L24 ok (logs/20261212-062625-4673-lyric-green.log); build `exit=0` (logs/20261212-062608-4643-build.log) |
 | nothing weakened | git diff vs origin/mls-int-20261113 on both scripts: no assert text, expected value, cap or timeout ceiling changed (ASSERT-DIFF.txt) | PASS: 0 removed `check(` / FAIL / exit lines; 3000 and 15000 ceilings unchanged; never-pulled and never-at still fail with their old messages |

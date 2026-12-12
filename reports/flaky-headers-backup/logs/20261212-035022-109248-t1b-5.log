@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 check:backup
+> tsc -p worker && node --experimental-strip-types scripts/check-backup.ts
+
+check:backup passed: first upload, byte-equal restore, two-way edits, conflict rule, per-song data across a moved song, held-back keys, the key allowlist and caps, an open sheet after a pull, signed-out and other-account cases

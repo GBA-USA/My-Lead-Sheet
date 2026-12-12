@@ -1,0 +1,38 @@
+CHECK=npm run check:lyric-edit (case L24)
+CLASS=other
+WHY=The check stamped touches 100 s ahead of real time, so Chrome scrolled a 30 px swipe only 5 px and one browser correction left L1 at 0; touches now go through one sendTouch that never sends a future stamp.
+
+Fix round for PR #222 (2026-12-12, laptop, Edge as CHROME; fix commit be001f1, L24 added in abc46ca, both on e56d449):
+  red  e56d449 + L24 (abc46ca)  npm run check:lyric-edit  exit=1  "FAIL L24 a swipe scrolls with the finger: the first 30 px swipe scrolled the sheet 5 px" (logs/20261212-062204-4565-l24-red.log)
+  green be001f1                 npm run check:lyric-edit  exit=0  L1, L22, L23, L24 ok, "passed: L1-L24 and G1-G3 ok" (logs/20261212-062625-4673-lyric-green.log)
+  build be001f1                 npm run build             exit=0  (logs/20261212-062608-4643-build.log)
+  Structure: sendTouch is the only Input.dispatchTouchEvent in the check, and it waits for real time to reach a stamp before it sends it.
+
+Earlier round (75f893e), its proof lines kept as written:
+CHECK (earlier round)=check:backup check:headers
+CLASS (earlier round)=other
+WHY (earlier round)=Test-only fix for two flaky checks; src/ is untouched, so a run at the failed heads with these check files overlaid passes as well, and holds=False is expected by construction. Red-before comes from CI, plus one local reproduction. check:headers died in its finally on ad69bcd (CI run 48909322498, shard 2: "Error: ENOTEMPTY, Directory not empty: '/tmp/check-headers-chrome-nEXPhH'") because rmSync of the Chrome profile had no retries while Chrome's helper still wrote; both rmSync calls now pass maxRetries 5 / retryDelay 100, and Node retries ENOTEMPTY/EBUSY/EPERM with them. check:backup was red on 8f233d3 (CI run 48799744479 attempt 1, shard 7, 14 s): "FAIL the merge renamed phone B's Scratch and kept B's Spare after it" with phone B's pre-merge list. In the notNewest and renamed cases phone B's own offline version carries phone A's name, so the `pulled` wait held before any pull and a fixed 300 ms settle read the list before the merge landed. Local red-before: mutate.mjs base-slow (unchanged base script, phone B's page fetch delayed 800 ms) exits 1 with the same FAIL lines; head-slow (this commit, same delay) exits 0. Fix: until() throws naming its expression; check-fed waits go through seen() (a timeout is a FAIL and the check still prints its own message); backedUpOnB(since) waits for `at` to move past the value read before the sync started; a tap waits for the stored selection it writes. No assert text, expected value, cap or timeout ceiling changed (ASSERT-DIFF.txt).
+
+flaky-headers-backup FIX-PROOF (2026-12-12, laptop, Windows 11, Edge as CHROME with the mute import only, no path shim needed;
+fix commit 75f893e on b187311 = origin/mls-int-20261113)
+
+Baseline, unchanged script, npm run check:backup, 8 runs one after another (logs/*-base-check_backup-{1..8}.log):
+  runs 1-8: each log ends "check:backup passed: ..." (exit 0), 0 FAIL lines. The target never went red on this laptop,
+  so the red CI runs above are the red-before, plus the base-slow reproduction below.
+
+After, commit 75f893e, one after another (q exit lines in .verify-logs, logs/*-c75-*.log):
+  check:backup   runs 1-8  exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0   (12-15 s each)
+  check:headers  runs 1-8  exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0 exit=0   (16-17 s each, "headers ok ... (270 views)")
+
+Resume session, same script code (69699d3), one after another:
+  check:headers  runs 1-8  exit=0 x8 (16-17 s, logs/*-t1h-*.log)    check:backup  runs 1-8  exit=0 x8 (12-14 s, logs/*-t1b-*.log)
+  npm run build exit=0, npm run check:lyric-edit exit=0; package.json has no lint script.
+
+Mutations (mutate.mjs; throwaway scripts/zz-backup-<name>.ts copies, deleted after each run; tracked files never written):
+  base-slow          exit=1  FAIL "phone A took phone B's version name ...", "the merge renamed phone B's Scratch ...", "My version after a merge ... (got "Scratch on phone B", want "")"  = CI signature
+  head-slow          exit=0  passed with the same 800 ms delay
+  head-never-pulled  exit=1  FAIL waited 15000 ms ... includes("Learned on iPad"), then the old message "an open sheet's version list shows a version pulled from the other phone (["Mine"] then [])"
+  head-never-at      exit=1  FAIL waited 15000 ms ... state.at !== <n> ... (x3), each followed by its case's old message
+
+Gates on this box: npm run build exit=0; npm run check:lyric-edit exit=0; npm run check:sync-check exit=1 "Missing script"
+(removed from package.json in 92fd3ac, Dec 6); npm run lint exit=1 "Missing script" (only lint:report exists, exit 0).

@@ -386,3 +386,18 @@ The Skill tool loaded poteto-mode this round. Principles that shaped it:
 - Test Behavior, Not Implementation: every new assert reads rows, titles or the editor, never IndexedDB or the owner key.
 - Fix Root Causes: the account-switch case found the guard missing on latest(), so the fix guards the one write both paths use.
 - Subtract Before You Add: onPhone's own guard was deleted, not kept as a second copy.
+
+### Evidence (round 6, Windows, quiet runner, code at fea570b; logs in round6/)
+
+| Objective | Proof | Result |
+|---|---|---|
+| P2-1 case can fail | `[kept]` mutant at 9b59ff1: `q: [tab-retire-head-mutant-siblings] exit=1`, "the band's other row Mo Set stays" (tab-retire-head-mutant-siblings.log) | PASS |
+| P2-3 case can fail | `const kept = done;` at 9b59ff1: `q: [tab-retire-head-mutant-norev] exit=1`, "the view keeps the newer rev" (tab-retire-head-mutant-norev.log) | PASS |
+| P2-2 red before | `q: [tab-retire-head] exit=1` at 9b59ff1 src, "Lee's row Legacy Switch stays ([])", 11 ok (tab-retire-head.log) | PASS |
+| green after | `q: [tab-retire-fix] exit=0`, 12 ok; rerun `q: [tab-retire-fix-2] exit=0`, 12 ok. Answer held 2739 and 2731 ms, under the 15000 ms read limit (tab-retire-fix.log, tab-retire-fix-2.log) | PASS |
+| P2-2 case can fail on the fix | guard removed from hold(): `q: [tab-retire-fix-mutant-noheld] exit=1`; onPhone alone writing unguarded: `q: [tab-retire-fix-mutant-onphone-unguarded] exit=1`. Both "Lee's row Legacy Switch stays ([])". Restored with `git checkout -- src/shared-setlists.ts` each time (tab-retire-fix-mutant-*.log) | PASS |
+| nothing weakened | `git diff 9b59ff1 fea570b -- scripts/check-tab-retire.ts` removes one line, the `check("signed out is not trapped"` opener, which comes back below the new cases. Its sign-out steps now sit word for word in `signOut()`. No assert, expected value or cap removed | PASS |
+| neighbours | `q: [shared-setlists] exit=0`, 0 FAIL (shared-setlists.log); `q: [build] exit=0` (build.log); `npx tsc --noEmit` exit=0 (tsc.log) | PASS |
+
+Not run, per the runner rule: the full `npm run verify`. CI Deep verify on Linux is the gate. VERIFY.md (the runner's
+findings file, changed in the worktree) is left uncommitted.

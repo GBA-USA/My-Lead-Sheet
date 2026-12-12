@@ -16,7 +16,8 @@ P2-2 state-machine (src/shared-setlists.ts:241, guard removed)
 P2-3 state-machine (src/shared-setlists.ts:244, mutant `const kept = done;`)
   Case: "a Save answered late keeps the newer rev on the phone".
   Red: q: [tab-retire-head-mutant-norev] exit=1, "the view keeps the newer rev".
-Post-fix runs: see REPORT.md "Evidence (round 6)".
+Green: q: [tab-retire-fix] exit=0 and q: [tab-retire-fix-2] exit=0, 12 ok each. On the fix, q: [tab-retire-fix-mutant-noheld] exit=1 and
+  q: [tab-retire-fix-mutant-onphone-unguarded] exit=1. Neighbours: q: [shared-setlists] exit=0, q: [build] exit=0. Table: REPORT.md "Evidence (round 6)".
 
 === earlier round (deep fix, 2026-12-11) ===
 CHECK=check:tab-retire

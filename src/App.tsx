@@ -37,7 +37,7 @@ import { FOLDS, SongChromeRoom, SongChromeSlot, useSongChrome } from "./song-chr
 import { SongEditors, type SongEdit } from "./song-editor-loader";
 import { BandSongNotes } from "./song-notes";
 import { useSongPage } from "./song-page";
-import { GigStageBar, stageSetOf } from "./stage-bar";
+import { GigStageBar, stageSetOf } from "./stage-bar"; import { notOwnSong, useHeldBandSongs } from "./setlist-band-songs";
 import { SongScales, useSongTextSize } from "./song-text-size";
 import { loadLibrary, loadPersonal, loadSongData, localRef, madeHere, savePersonal, songByRef, tempoText, withSongData } from "./storage";
 import { TakeBar, useFollowTempo, VersionExit } from "./teach";
@@ -166,12 +166,12 @@ export function App() {
   }, [invite, account, checking, entering, accountOpen]);
 
   const back = backHref(route) ?? (under === hash ? null : under);
-  const play = useBandPlay(route, owner ?? null);
+  const play = useBandPlay(route, owner ?? null), held = useHeldBandSongs(owner ?? null);
   const { live, pack, position, following, sink, unread } = useGigStage({ me: owner ?? null, route: gigRoute, personal, setPersonal });
-  const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position) : null;
+  const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position, held) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const activeSong = route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song;
-  const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs);
+  const text = useSongTextSize(owner ?? null, activeSong?.ref ?? null, library.songs), notOwn = notOwnSong(route, library.songs, activeSong);
 
   const performance = useScrolling(activeSong?.ref ?? null);
   const later = {
@@ -281,8 +281,8 @@ export function App() {
           )}
           {activeSong ? <TextSizeButtons {...text.steps} /> : null}
           {activeSong ? (
-            <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={bandRoute || gigRoute ? undefined : () => setEditing("timing")} {...((route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
-              {bandRoute || gigRoute ? null : sendSong.item(activeSong, closeMenu)}
+            <OverflowMenu label="More" size="shell" open={menu === "shell"} onToggle={() => toggleMenu("shell")} onClose={closeMenu} onSongData={notOwn ? undefined : () => setEditing("timing")} {...(!notOwn && (route.name === "song" || route.name === "live") && madeHere(activeSong) ? { onEdit: () => setEditing("chart"), onDelete: () => setEditing("delete") } : {})}>
+              {notOwn ? null : sendSong.item(activeSong, closeMenu)}
             </OverflowMenu>
           ) : null}
           <SettingsDoor account={account} owner={owner} unread={unread(inbox.chats, inbox.unread)} />

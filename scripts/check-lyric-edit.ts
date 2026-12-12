@@ -253,8 +253,32 @@ async function test(name: string, run: () => Promise<void> | void) {
 // -----------------------------------------------------------------------------
 // Browser helpers (360 x 740, touch emulation, event-clock touch dispatch)
 // -----------------------------------------------------------------------------
-let touchClock = Math.floor(Date.now() / 1000) + 100;
+type TouchPoint = { x: number; y: number; id: number };
+
+/** The event time, in seconds, of the last touch sent. Only `nextGesture` and `sendTouch` move it. */
+let touchClock = Date.now() / 1000;
+/** Event time between gestures, past the app's double-tap (400 ms) and hold (500 ms) windows. */
+const GESTURE_GAP_S = 1;
 let navSeq = 0;
+
+/**
+ * Touches carry their own event times, so a stalled driver cannot turn a quick swipe into a hold. A time ahead of the
+ * real clock is never sent: Chrome scrolls touches stamped 0.5 s or more ahead only 5 px of a 30 px swipe (L24).
+ */
+async function sendTouch(site: Site, type: "touchStart" | "touchMove" | "touchEnd", touchPoints: TouchPoint[], at: number) {
+  const early = at * 1000 - Date.now();
+  if (early > 0) await settle(early);
+  touchClock = Math.max(touchClock, at);
+  await site.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: at });
+}
+
+/** The event time a new gesture starts at, once the real clock has reached it. */
+async function nextGesture(): Promise<number> {
+  const at = Math.max(touchClock + GESTURE_GAP_S, Date.now() / 1000);
+  const early = at * 1000 - Date.now();
+  if (early > 0) await settle(early);
+  return at;
+}
 
 async function setViewport(site: Site, width: number, height = 740) {
   await site.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
@@ -294,56 +318,33 @@ async function seedAndOpen(site: Site, page: Awaited<ReturnType<typeof appPage>>
 async function touchTap(site: Site, x: number, y: number, atSec: number) {
   const rx = Math.round(x);
   const ry = Math.round(y);
-  await site.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: rx, y: ry, id: 1 }],
-    timestamp: atSec,
-  });
-  await site.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-    timestamp: atSec + 0.02,
-  });
+  await sendTouch(site, "touchStart", [{ x: rx, y: ry, id: 1 }], atSec);
+  await sendTouch(site, "touchEnd", [], atSec + 0.02);
 }
 
 async function doubleTap(site: Site, x: number, y: number, gapMs = 120) {
-  touchClock += 2;
-  await touchTap(site, x, y, touchClock);
-  touchClock += gapMs / 1000;
-  await touchTap(site, x, y, touchClock);
+  const t = await nextGesture();
+  await touchTap(site, x, y, t);
+  await touchTap(site, x, y, t + gapMs / 1000);
   await settle(150);
 }
 
 async function doubleTapTwoPoints(site: Site, x1: number, y1: number, x2: number, y2: number, gapMs = 120) {
-  touchClock += 2;
-  await touchTap(site, x1, y1, touchClock);
-  touchClock += gapMs / 1000;
-  await touchTap(site, x2, y2, touchClock);
+  const t = await nextGesture();
+  await touchTap(site, x1, y1, t);
+  await touchTap(site, x2, y2, t + gapMs / 1000);
   await settle(150);
 }
 
-async function touchSwipe(site: Site, x: number, startY: number, deltaY: number) {
-  touchClock += 2;
+async function touchSwipe(site: Site, x: number, startY: number, deltaY: number, start?: number) {
+  let t = start ?? (await nextGesture());
   const steps = 6;
-  await site.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: Math.round(x), y: Math.round(startY), id: 1 }],
-    timestamp: touchClock,
-  });
+  await sendTouch(site, "touchStart", [{ x: Math.round(x), y: Math.round(startY), id: 1 }], t);
   for (let i = 1; i <= steps; i += 1) {
-    touchClock += 0.016;
-    await site.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: Math.round(x), y: Math.round(startY + (deltaY * i) / steps), id: 1 }],
-      timestamp: touchClock,
-    });
+    t += 0.016;
+    await sendTouch(site, "touchMove", [{ x: Math.round(x), y: Math.round(startY + (deltaY * i) / steps), id: 1 }], t);
   }
-  touchClock += 0.016;
-  await site.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-    timestamp: touchClock,
-  });
+  await sendTouch(site, "touchEnd", [], t + 0.016);
   await settle(180);
 }
 
@@ -837,8 +838,7 @@ try {
     const sPt = await charCenter(siteA, ".chart .pair .lyrics", sIndex);
 
     // Single tap opens nothing
-    touchClock += 2;
-    await touchTap(siteA, sPt.x, sPt.y, touchClock);
+    await touchTap(siteA, sPt.x, sPt.y, await nextGesture());
     await settle(120);
     expect((await inputState(siteA)).count === 0, "a single tap opened typing");
 
@@ -895,8 +895,9 @@ try {
     await settle(60);
     const beforeScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
     await armSwipeGap(siteA);
+    const start = await nextGesture();
     stallDriver(700);
-    await touchSwipe(siteA, 180, 500, -30);
+    await touchSwipe(siteA, 180, 500, -30, start);
     const afterScroll = await siteA.evaluate<number>(`document.getElementById("sheet-scroll").scrollTop`);
     expect((await inputState(siteA)).count === 0, "a 30 px vertical swipe opened typing");
     expect(afterScroll > beforeScroll, `a 30 px swipe with the driver stalled 700 ms did not scroll the sheet (${beforeScroll} -> ${afterScroll}; ${await swipeGap(siteA)})`);
@@ -917,17 +918,15 @@ try {
     })`;
     const before = await siteA.evaluate<{ chords: string; lifted: number; dialog: boolean }>(chordState);
     await armSwipeGap(siteA);
-    touchClock += 2;
+    const t0 = await nextGesture();
     stallDriver(700);
-    await siteA.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 180, y: 500, id: 1 }], timestamp: touchClock });
+    await sendTouch(siteA, "touchStart", [{ x: 180, y: 500, id: 1 }], t0);
     for (let i = 1; i <= 6; i += 1) {
-      touchClock += 0.12;
-      await siteA.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 180, y: 500 - 10 * i, id: 1 }], timestamp: touchClock });
+      await sendTouch(siteA, "touchMove", [{ x: 180, y: 500 - 10 * i, id: 1 }], t0 + 0.12 * i);
     }
     await settle(60);
     const moving = await siteA.evaluate<{ chords: string; lifted: number; dialog: boolean }>(chordState);
-    touchClock += 0.016;
-    await siteA.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], timestamp: touchClock });
+    await sendTouch(siteA, "touchEnd", [], t0 + 0.12 * 6 + 0.016);
     await settle(180);
     const after = await siteA.evaluate<{ chords: string; lifted: number; dialog: boolean }>(chordState);
     const gap = await swipeGap(siteA);
@@ -1058,8 +1057,7 @@ try {
     // 2. Tap on the header (must commit via blur)
     await startEdit("two ");
     const hdr = await elementCenter(siteA, ".shell-header .shell-title");
-    touchClock += 2;
-    await touchTap(siteA, hdr.x, hdr.y, touchClock);
+    await touchTap(siteA, hdr.x, hdr.y, await nextGesture());
     await settle(180);
     await assertClosed("header tap");
     expect((await firstPair(siteA)).lyrics === "Paper boats on a two silver tide", "header tap did not keep text");
@@ -1165,8 +1163,7 @@ try {
     await checkScrollAndViewRestored("blur (header tap) from top", "top", async () => {
       await siteA.send("Input.insertText", { text: "warm " });
       const hdr2 = await elementCenter(siteA, ".shell-header .shell-title");
-      touchClock += 2;
-      await touchTap(siteA, hdr2.x, hdr2.y, touchClock);
+      await touchTap(siteA, hdr2.x, hdr2.y, await nextGesture());
       await settle(180);
     });
     await checkScrollAndViewRestored("Escape from top", "top", async () => {
@@ -2060,8 +2057,7 @@ try {
 
     // Next tap (on neutral title area, not Back) clears the hint
     const neutral = await elementCenter(siteA, ".sheet-title");
-    touchClock += 2;
-    await touchTap(siteA, neutral.x, neutral.y, touchClock);
+    await touchTap(siteA, neutral.x, neutral.y, await nextGesture());
     await settle(150);
     const cleared = await siteA.evaluate<boolean>(`![...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.trim() === ${js(SWITCH_HINT)})`);
     expect(cleared, "next tap did not clear Switch to Chords hint");
@@ -2309,4 +2305,4 @@ if (failures > 0) {
   console.error(`check:lyric-edit failed (${failures} case${failures === 1 ? "" : "s"})`);
   process.exit(1);
 }
-console.log(`check:lyric-edit passed: L1-L23 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);
+console.log(`check:lyric-edit passed: L1-L24 and G1-G3 ok (property loop seed=${SEED}, ${PROP_COUNT} runs)`);

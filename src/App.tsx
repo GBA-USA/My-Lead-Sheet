@@ -296,7 +296,7 @@ export function App() {
             keyLabel={displayKeyLabel(shownSong, draft.semitones)}
             onTransposeDown={() => songVersion.set((current) => ({ semitones: current.semitones - 1 }))}
             onTransposeUp={() => songVersion.set((current) => ({ semitones: current.semitones + 1 }))}
-            onOriginalKey={() => songVersion.set({ semitones: personal.transpose })} onWrittenKey={() => songVersion.set({ semitones: 0 })}
+            onOriginalKey={() => songVersion.set({ semitones: personal.transpose })} onWrittenKey={() => songVersion.set({ semitones: 0 })} offDefault={personal.transpose % 12 !== 0 && (personal.transpose - draft.semitones) % 12 !== 0}
             notation={draft.notation}
             onNotation={(notation) => songVersion.set({ notation })}
             scrolling={performance.scrolling}

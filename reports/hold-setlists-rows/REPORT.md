@@ -228,7 +228,12 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
    M1 to M4 (`reports/hold-setlists-rows/mutate.mjs`) break each rule once and each turns the matching case red.
 10. **Fix pass 1: commit order.** The `new-cases-head` run happened after the check commit 1c35612 and before the
     paperwork commit dad54a1. The brief asks for paperwork to be committed before any proof run. The run is at
-    1c35612, whose check and src are the same as at the head.
+    1c35612, whose src is the same as at the head. The check differs only by the prettier rewrap in deviation 11.
+11. **Fix pass 1: lint delta.** `q: [lint-report-fix1] exit=0` (L5/20261212-104334-159935-lint-report-fix1.log)
+    read "3 errors, 1 warnings; format: 5 files differ" against session 3's "2 errors, 1 warnings; 3 files differ".
+    The new error was `no-regex-spaces` in mutate.mjs, and prettier flagged mutate.mjs and check-hold-setlists.ts.
+    The next commit writes prettier to both, which only rewraps three long lines, and spells the regex `ok {2}`. The
+    reruns after that commit are in the fix-pass runs table.
 
 ## QUESTIONS
 

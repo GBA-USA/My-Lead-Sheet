@@ -464,7 +464,11 @@ try {
     try {
       await openMenu(mineRow("Porch Set"), "Porch Set");
       await pick("Show code");
-      await until(`document.querySelector(".setlist-code-sheet h2")?.textContent.trim() === "Porch Set"`, "Show code opens Porch Set's code sheet", 5000);
+      await until(
+        `document.querySelector(".setlist-code-sheet h2")?.textContent.trim() === "Porch Set"`,
+        "Show code opens Porch Set's code sheet",
+        5000,
+      );
       assert.equal(await menuCount(), 0, "the menu closed");
       assert.equal(
         await site.evaluate<number>(`document.querySelectorAll(".setlist-code-sheet .setlist-code-songs input[type=checkbox]").length`),
@@ -756,7 +760,11 @@ try {
       await app.library();
       await openSetlists();
       await until(`!!(${sharedRow("Dana Picks")}) && !!(${sharedRow("Dana Empty")})`, "Dana's saved links under Shared with me");
-      assert.match(await site.evaluate<string>(`${sharedRow("Dana Picks")}.getAttribute("aria-label")`), /2 songs, From Dana$/, "Dana Picks reads From Dana");
+      assert.match(
+        await site.evaluate<string>(`${sharedRow("Dana Picks")}.getAttribute("aria-label")`),
+        /2 songs, From Dana$/,
+        "Dana Picks reads From Dana",
+      );
       await openMenu(sharedRow("Dana Picks"), "Dana Picks under Shared with me");
       assert.deepEqual(await menuItems(), ["Live"], "a friend's row under Shared with me offers Live only");
       await pick("Live");

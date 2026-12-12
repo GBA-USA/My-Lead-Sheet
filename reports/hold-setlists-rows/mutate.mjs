@@ -11,7 +11,12 @@ const MUTATIONS = {
   // Show code opens the sheet but leaves the menu open.
   M2: { file: "src/library-lists.tsx", from: /dismiss\(\);(\r?\n\s*)onShowCode\(setlist\);/, to: "$1onShowCode(setlist);", only: "Show code" },
   // A friend's row under Shared with me goes to the wrong Live address.
-  M3: { file: "src/shared-setlists.ts", from: /live: `#\/live\/\$\{setlist\.id\}\/0`,/, to: "live: `#/live/${setlist.id}/1`,", only: "saved link under Shared" },
+  M3: {
+    file: "src/shared-setlists.ts",
+    from: /live: `#\/live\/\$\{setlist\.id\}\/0`,/,
+    to: "live: `#/live/${setlist.id}/1`,",
+    only: "saved link under Shared",
+  },
   // A Shared with me row with no songs keeps Live on.
   M4: { file: "src/shared-setlists.ts", from: /disabled: songs === 0,/, to: "disabled: false,", only: "saved link under Shared" },
 };
@@ -30,7 +35,7 @@ for (const label of labels) {
       shell: true,
       timeout: 600_000,
     });
-    const fails = `${run.stdout}`.split(/\r?\n/).filter((line) => /^(FAIL|ok  )/.test(line));
+    const fails = `${run.stdout}`.split(/\r?\n/).filter((line) => /^(FAIL|ok {2})/.test(line));
     console.log(`${label} ${file} exit=${run.status}\n  ${fails.join("\n  ")}`);
   } finally {
     writeFileSync(file, before);

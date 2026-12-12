@@ -30,6 +30,9 @@ const ASK_AN_ADMIN = `${MESSAGES["not-admin"]} Ask an admin to send you the link
 
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 
+/** Refusals that mean the page's band is out of date: another admin took this player's role, kept the last admin, or the member already left. */
+const OUT_OF_DATE = new Set(["not-admin", "last-admin", "not-found"]);
+
 /** `me` is the signed-in player, known from this phone while the server can't be reached; null when signed out. */
 type PageProps = {
   me: string | null;
@@ -93,6 +96,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const failed = (caught: unknown) => {
     if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
     if (caught instanceof ApiError && (caught.reason === "not-a-member" || caught.reason === "no-band")) return void gone(MESSAGES[caught.reason]);
+    if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) read<BandView>("/api/bands/open", { bandId }).then(setBand, () => {});
     setError(message(caught));
   };
 
@@ -585,8 +589,9 @@ function MemberRow(props: MemberRowProps) {
 /**
  * The open menu of a Members row; its steps start over each time it opens. Everyone gets Message; an admin also gets
  * Make admin or Remove admin, and Remove from band. Both removes ask first and go through `read()` (src/within.ts), so
- * no answer within READ_TIMEOUT_MS lets go of the request. Offline, no answer or a refusal says why in plain words, the
- * role stays, and Try again sends once more. The server decides who may; the menu only hides what it would refuse.
+ * no answer within READ_TIMEOUT_MS lets go of the request. Offline or no answer says why in plain words, the role stays,
+ * and Try again sends once more. A refusal that means the page is out of date closes the menu, and the page says why and
+ * reads the band again. The server decides who may; the menu only hides what it would refuse.
  */
 function MemberMenu({
   member,
@@ -641,6 +646,10 @@ function MemberMenu({
     } catch (caught) {
       if (caught instanceof ApiError && (caught.status === 401 || caught.reason === "not-a-member" || caught.reason === "no-band")) {
         dismiss();
+        return onFailed(caught);
+      }
+      if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) {
+        close();
         return onFailed(caught);
       }
       setProblem(message(caught));

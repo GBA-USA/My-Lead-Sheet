@@ -509,10 +509,16 @@ try {
   await check("refused Remove admin: plain words, role stays", async () => {
     try {
       await askRemoveTerry();
+      const before = await calls();
       await site.evaluate(`window.__removeAdminMode = "refuse"`);
       await tap(yesButton, "Remove admin");
-      await problemIs(WORDS.notAdmin);
-      assert.ok((await askText()).includes("Terry Bass"), "the question stays up");
+      await until(
+        `(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim() === ${js(WORDS.notAdmin)}`,
+        "the words on the page",
+        10000,
+      );
+      assert.equal(await menuCount(), 0, "a refusal Try again can't fix closes the menu");
+      await until(`window.__calls.open > ${before.open}`, "the band read again", 10000);
       assert.equal(await roleIn(terry, porch, terry.userId), "admin", "Terry is still an admin");
       assert.deepEqual((await memberTexts()).slice(0, 2), ["Sam RiveraAdmin", "Terry BassAdmin"], "the list still shows Terry as admin");
     } finally {
@@ -575,7 +581,11 @@ try {
 
   // ======== two players: the band moves on while Sam's page is open
   const pageError = (words: string, what: string) =>
-    until(`(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim() === ${js(words)}`, `${js(words)} on the page after ${what}`, 10000);
+    until(
+      `(document.querySelector(".band-page > .account-error")?.textContent ?? "").trim() === ${js(words)}`,
+      `${js(words)} on the page after ${what}`,
+      10000,
+    );
   const notReloaded = async () => assert.equal(await site.evaluate<boolean>(`window.__noReload === true`), true, "with no page reload");
   /** Terry, on his own phone, takes Sam's admin role while Sam's page still shows Sam as admin. */
   const demoteSamElsewhere = async () => {
@@ -586,14 +596,23 @@ try {
   /** Sam's page after one refusal: the server's words, his own row without Admin, and no admin links or settings. */
   const caughtUp = async (what: string) => {
     await pageError(WORDS.notAdmin, what);
-    await until(`[...document.querySelectorAll(".bands-members li > span:first-child")].some((s) => s.textContent.trim() === "Sam Rivera")`, `Sam's row without Admin after ${what}`, 10000);
+    await until(
+      `[...document.querySelectorAll(".bands-members li > span:first-child")].some((s) => s.textContent.trim() === "Sam Rivera")`,
+      `Sam's row without Admin after ${what}`,
+      10000,
+    );
     assert.deepEqual(await actionTexts(), [], `no Make admin or Remove links after ${what}`);
-    assert.equal(await site.evaluate<boolean>(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Band settings")`), false, `no Band settings after ${what}`);
+    assert.equal(
+      await site.evaluate<boolean>(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Band settings")`),
+      false,
+      `no Band settings after ${what}`,
+    );
     assert.equal(await roleIn(mike, porch, mike.userId), "member", "Mike is still a member of the band");
     await notReloaded();
   };
   /** Porch Band's Members as many rows as the server holds, so these cases also run alone under HOLD_ONLY. */
-  const openPorch = async () => openMembers(porch, (ok(await appCalls("/api/bands/open", { bandId: porch }), "Porch Band").members as unknown[]).length);
+  const openPorch = async () =>
+    openMembers(porch, (ok(await appCalls("/api/bands/open", { bandId: porch }), "Porch Band").members as unknown[]).length);
   const reinstateSam = async () => {
     ok(await terry.call("/api/bands/make-admin", { bandId: porch, userId: samId }), "Terry makes Sam an admin again");
     await openPorch();

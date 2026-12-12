@@ -1,0 +1,8 @@
+npm error Missing script: "check:sync-check"
+npm error
+npm error Did you mean this?
+npm error   npm run check:sync-rating # run the "check:sync-rating" package script
+npm error
+npm error To see a list of scripts, run:
+npm error   npm run
+npm error A complete log of this run can be found in: C:\Users\guard\AppData\Local\npm-cache\_logs\2026-12-12T06_44_21_008Z-debug-0.log

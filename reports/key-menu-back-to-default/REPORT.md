@@ -44,6 +44,20 @@ Red run (`ccc68c0`, no feature): `q: [red-original-key] exit=1`, "14 failed". Th
 - Windows laptop: per CLAUDE.md I ran only the new cases and the briefed checks, not the full `npm run verify`. CI Deep verify on Linux is the gate.
 - package.json has no `lint` script, so there is no lint step.
 
+## Brief pass conditions, one by one
+
+- Item only when the default differs from both the key shown and the written key: cases 1–4 (shows off the default, shows in the written key, absent at the default, absent when the default is 0).
+- The tap is unchanged: case 3 and case 4 tap back to the default, and check:ux-shell-settings's readout-tap case passes.
+- "A pick sets that key and closes the menu. Arrow keys move between the items": cases 1 and 5.
+- Rejected items not done: "Return to original key" keeps its label and selectors (the 26 existing cases pass); no new visible button (the existing "no new button" case passes); no change to the tap.
+- A shared band song changes only this player's key: case 7.
+- Screens 360/390, 768/1024, 1280; light/dark; touch/mouse: case 6.
+- Owned files only: `git diff --stat origin/mls-int-20261113...HEAD` lists src/controls.tsx, src/App.tsx, scripts/check-original-key-button.ts and this folder.
+- App.tsx has no more lines than at the start (459 = 459; metronome-start G1). controls.tsx has no literal inline style (p5-cleanup C4; case 6 asserts no `style` attribute on the item).
+- Commit 1 is the new cases, red by name; then green 3 runs: ccc68c0 red, then 4 green runs at 1fd8df1/e17b5b1.
+- Rules: nothing pushed or deployed; no wrangler remote; Live, main and Brian's repo untouched; theme tokens only (no CSS changed).
+- CLAUDE.md rule 1 (check:chords green for anything touching the sheet or layout): check:chords exit 0.
+
 ## QUESTIONS
 
 None. No existing check went red, so there is no REPIN-NEEDED.
@@ -62,3 +76,5 @@ Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_key-menu-back-to-default_20
 | tap unchanged | check:ux-shell-settings `q: [ux-shell-settings] exit=0` (…102720-6213), "Transpose default −1 … the readout tap returns to the default" ok | pass |
 | repo guards (EC-107) | check:p5-cleanup `q: [p5-cleanup] exit=0` (C4 no constant inline style ok); check:metronome-start `q: [metronome-start] exit=0` (G1 App.tsx no more lines than base ok) | pass |
 | build | `q: [build] exit=0` (…101747-6034; `tsc --noEmit && vite build`) | pass |
+| check at the paperwork head e17b5b1 | `q: [original-key-button] exit=0` (…102929-6272), "all ok" (4th green run; the only exit=1 is the intended red run at ccc68c0) | pass |
+| chords stay over their syllables (CLAUDE.md rule 1) | `q: [chords] exit=0` (…103119-6301), "15584 chords over their notated syllables" | pass |

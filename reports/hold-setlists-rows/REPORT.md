@@ -54,7 +54,7 @@ both predate this branch.
 | 19bb4b1 | Lint refactor and prettier. The hook returns a callback ref and getter instead of a ref object (React Compiler `react-hooks/refs`). The menu steps moved into a child that mounts only while the menu is open. |
 | cab19ae | Check only: `at()` waits for a steady box; the timed case records the press target and cancel events. |
 | 0b1791e | Check only (session 3): `at()` scrolls to a row again when it settles off screen and asserts the spot is on screen; the timed case asserts the press target. |
-| (next) | This paperwork: reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
+| 0abc155 + next | This paperwork: reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
 
 ## What was built
 
@@ -92,7 +92,16 @@ Session 3 runs are on head src 19bb4b1 (unchanged) with the check at 0b1791e.
 | Red at commit 1 d267e41 (session 2, scratch worktree under %TEMP%) | exit=1, "check:hold-setlists: 19 failed" | L2/20261212-091226-156153-red-commit1.log |
 | Forced #sheet-scroll reset, old `at()` (session 3) | exit=1, the runner's FAIL byte for byte | L3/20261212-094644-157232-red-jump-scrolltop.log |
 | Forced #sheet-scroll reset, new `at()` (session 3) | exit=0, "all passed" | L3/20261212-094910-157262-green-jump-new-at.log |
-| SESSION3_RUNS | | |
+| build (session 3, head) | `q: [build] exit=0`, main script 250.74 KB gz | L3/20261212-095343-157466-build.log |
+| **check:hold-setlists at head, run 1** | `q: [hold-head-1] exit=0` "check:hold-setlists: all passed" (20 ok) | L3/20261212-095355-157496-hold-head-1.log |
+| **check:hold-setlists at head, run 2** | `q: [hold-head-2] exit=0` "all passed" | L3/20261212-095556-157526-hold-head-2.log |
+| **check:hold-setlists at head, run 3** | `q: [hold-head-3] exit=0` "all passed" | L3/20261212-095758-157556-hold-head-3.log |
+| check:setlist-builder | `q: [reg-setlist-builder] exit=0` "all passed" | L3/20261212-100003-157587-reg-setlist-builder.log |
+| check:list-rows | `q: [reg-list-rows] exit=0` "check:list-rows passed" | L3/20261212-100209-157617-reg-list-rows.log |
+| check:shared-setlists | `q: [reg-shared-setlists] exit=0` "check:shared-setlists passed" | L3/20261212-100224-157647-reg-shared-setlists.log |
+| check:shared-by-me | `q: [reg-shared-by-me] exit=0` "check:shared-by-me passed" | L3/20261212-100300-157677-reg-shared-by-me.log |
+| npm run lint | `q: [lint] exit=1` `Missing script: "lint"`; `has "lint": false` | L3/20261212-100335-157710-lint.log |
+| npm run lint:report | `q: [lint-report] exit=0` "lint: 2 errors, 1 warnings; format: 3 files differ" (all base, below) | L3/20261212-095126-157303-lint-report.log |
 
 **Lint.** package.json has no `lint` script, so `npm run lint` exits 1 with `Missing script: "lint"`. `lint:report` is
 watch-only and always exits 0 (scripts/lint-report.mjs:1-3). It reports "2 errors, 1 warnings; format: 3 files differ",
@@ -161,8 +170,8 @@ None. No REPIN-NEEDED.
 
 | Objective | One proof | Result |
 |---|---|---|
-| hold opens menu | check:hold-setlists "hold opens the setlist menu" | EVIDENCE_HOLD |
-| owner only | check:hold-setlists "shared row has Live only" | EVIDENCE_OWNER |
-| delete revokes | check:hold-setlists "hold Delete leaves the bandmate's phone" | EVIDENCE_DELETE |
-| scroll safe | check:hold-setlists "swipe opens nothing" | EVIDENCE_SWIPE |
-| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | EVIDENCE_REG |
+| hold opens menu | check:hold-setlists "hold opens the setlist menu" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41; forced scroll reset red with the old `at()`, green with the new one |
+| owner only | check:hold-setlists "shared row has Live only" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 |
+| delete revokes | check:hold-setlists "hold Delete leaves the bandmate's phone" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 |
+| scroll safe | check:hold-setlists "swipe opens nothing" | ok in 3 runs at head 0b1791e check / 19bb4b1 src (L3/…hold-head-1, -2, -3 .log, `exit=0` each); red at d267e41 ("the drag did not open the builder") |
+| no regressions | queue checks exit 0: check:setlist-builder, check:list-rows, check:shared-setlists, check:shared-by-me | `exit=0` each at head (L3/…reg-setlist-builder, reg-list-rows, reg-shared-setlists, reg-shared-by-me .log) |

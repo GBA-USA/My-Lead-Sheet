@@ -832,40 +832,68 @@ try {
   const ana = await player("Ana O'Neil", "anaoneil");
   const bo = await player("Bo Hart", "bohart");
 
+  const SHEET = `document.querySelector(".account-sheet")`;
+  /** The account sheet's step and the Sign out button's state, for a failure line. */
+  const sheetState = () =>
+    evaluate<string>(`(() => {
+      const sheet = ${SHEET};
+      if (!sheet) return "no account sheet";
+      const out = __p5.button(sheet, "Sign out");
+      return "account sheet data-step=" + (sheet.dataset.step ?? "(none)") + ", Sign out " + (out ? (out.disabled ? "disabled" : "enabled") : "not shown");
+    })()`).catch((error: Error) => `sheet state unreadable: ${error.message.split("\n")[0]}`);
+  /** Closes an account sheet left open, so a P9 failure stays in P9 and does not cover the Settings door for P3 and P11. */
+  const closeAccountSheet = async () => {
+    if (!(await evaluate<boolean>(`!!${SHEET}`).catch(() => false))) return;
+    await evaluate(`(() => { const sheet = ${SHEET}; (__p5.button(sheet, "Close") ?? __p5.button(sheet, "✕"))?.click(); })()`).catch(() => {});
+    await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
+    if (await evaluate<boolean>(`!!${SHEET}`).catch(() => false)) await key("Escape").catch(() => {});
+    await until(`!${SHEET}`, "the account sheet to close", 3000).catch(() => {});
+  };
+
   await check("P9 shared phone", async () => {
-    await fresh("#/songs");
-    await pageAs(ana);
-    await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
-    await openPanel("My Songs, Ana signed in");
-    await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
-    await shot("panel-over-list-signed-in");
-    await tap(`__p5.radio("Chords", "Nashville")`, "Nashville");
-    await tap(`${PANEL}.querySelector("[aria-label='Transpose default down']")`, "Transpose down");
-    await tap(`__p5.switchNamed("Metronome sound")`, "Metronome sound");
-    const phoneWide = async () => ({ theme: await evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`), sound: await switchState("Metronome sound") });
-    const anaPhone = await phoneWide();
-    const transpose = () => evaluate<string>(`${PANEL}?.querySelector("[role=group][aria-label=Transpose]")?.textContent.replace(/[^0-9+\\-−]/g, "") ?? ""`);
-    assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Nashville", "Ana's Chords");
-    assert.match(await transpose(), /^[−-]1$/, "Ana's Transpose");
-    await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
-    await until(`!!document.querySelector(".account-sheet")`, "the account sheet");
-    await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Sign out").click()`);
-    await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000);
-    await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Close")?.click() ?? __p5.button(document.querySelector(".account-sheet"), "✕")?.click()`);
-    await until(`!document.querySelector(".account-sheet") && !!${PANEL}`, "back on the panel after signing out", 5000);
-    await until(`__p5.buttons(${PANEL}.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the signed-out Account rows", 8000);
-    assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Chords", "signed out the panel shows Ana's Chords");
-    assert.match(await transpose(), /^0$/, "signed out the panel shows Ana's Transpose");
-    assert.deepEqual(await phoneWide(), anaPhone, "signing out changed a setting kept for the phone");
-    await closeBy("Escape");
-    await doorOnScreen("My Songs, signed out after Ana", "guest");
-    await pageAs(bo);
-    await openPanel("My Songs, Bo signed in");
-    await until(`/Signed in as Bo Hart/.test(${PANEL}?.textContent ?? "")`, "Bo in the Account group", 8000);
-    assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Chords", "Bo sees Ana's Chords");
-    assert.match(await transpose(), /^0$/, "Bo sees Ana's Transpose");
-    assert.deepEqual(await phoneWide(), anaPhone, "Bo's phone-wide settings differ from Ana's");
-    await closeBy("Escape");
+    try {
+      await fresh("#/songs");
+      await pageAs(ana);
+      await doorOnScreen("My Songs, Ana signed in", { initial: "A" });
+      await openPanel("My Songs, Ana signed in");
+      await until(`/Signed in as Ana O'Neil/.test(${PANEL}?.textContent ?? "")`, "Ana in the Account group", 8000);
+      await shot("panel-over-list-signed-in");
+      await tap(`__p5.radio("Chords", "Nashville")`, "Nashville");
+      await tap(`${PANEL}.querySelector("[aria-label='Transpose default down']")`, "Transpose down");
+      await tap(`__p5.switchNamed("Metronome sound")`, "Metronome sound");
+      const phoneWide = async () => ({ theme: await evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`), sound: await switchState("Metronome sound") });
+      const anaPhone = await phoneWide();
+      const transpose = () => evaluate<string>(`${PANEL}?.querySelector("[role=group][aria-label=Transpose]")?.textContent.replace(/[^0-9+\\-−]/g, "") ?? ""`);
+      assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Nashville", "Ana's Chords");
+      assert.match(await transpose(), /^[−-]1$/, "Ana's Transpose");
+      await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
+      await until(`!!document.querySelector(".account-sheet")`, "the account sheet");
+      // Sign out is disabled while the sheet is busy (src/account.tsx), and a click on a disabled button does nothing.
+      // So click it only once it shows and is enabled, both checked in the same turn as the click.
+      await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000).catch(async (error: Error) => {
+        throw new Error(`${error.message} (${await sheetState()})`);
+      });
+      await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
+        throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was enabled and clicked, and the app did not sign out`);
+      });
+      await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Close")?.click() ?? __p5.button(document.querySelector(".account-sheet"), "✕")?.click()`);
+      await until(`!document.querySelector(".account-sheet") && !!${PANEL}`, "back on the panel after signing out", 5000);
+      await until(`__p5.buttons(${PANEL}.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the signed-out Account rows", 8000);
+      assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Chords", "signed out the panel shows Ana's Chords");
+      assert.match(await transpose(), /^0$/, "signed out the panel shows Ana's Transpose");
+      assert.deepEqual(await phoneWide(), anaPhone, "signing out changed a setting kept for the phone");
+      await closeBy("Escape");
+      await doorOnScreen("My Songs, signed out after Ana", "guest");
+      await pageAs(bo);
+      await openPanel("My Songs, Bo signed in");
+      await until(`/Signed in as Bo Hart/.test(${PANEL}?.textContent ?? "")`, "Bo in the Account group", 8000);
+      assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Chords", "Bo sees Ana's Chords");
+      assert.match(await transpose(), /^0$/, "Bo sees Ana's Transpose");
+      assert.deepEqual(await phoneWide(), anaPhone, "Bo's phone-wide settings differ from Ana's");
+      await closeBy("Escape");
+    } finally {
+      await closeAccountSheet();
+    }
   });
 
   await check("P3 nothing lost (signed in)", async () => {

@@ -92,6 +92,9 @@ Fix-pass runs (Edge on Windows, `CHROME` = msedge.exe; the box verify uses Chrom
 No src file changed in this pass (`git diff 444f0cb HEAD -- src worker package.json` is empty), so the regression
 checks from session 4 still stand.
 
+EDGE-CASES: EC-147 (a friend's saved-link row under Shared with me: Live opens `#/live/<id>/0`, and Live is off at 0
+songs) is in EDGE-CASES-row.md, ready to paste.
+
 ## Commits
 
 | Commit | What |
@@ -215,8 +218,15 @@ touch and mouse) to `cooks/reports/hold-setlists-rows/shots/`, outside the repo.
    Session 3 writes and commits it at `reports/hold-setlists-rows/` in the worktree, as sibling cooks do (for example
    reports/band-setlists-tab-retire on int).
 7. **EDGE-CASES ids.** reports/flaky-headers-backup on int claims EC-143 and EC-144. The outside-tap focus row (session
-   2's "EC-143") is now EC-145, and the scroll-reset row is EC-146. Both are in EDGE-CASES-row.md, ready to paste.
+   2's "EC-143") is now EC-145, and the scroll-reset row is EC-146. Fix pass 1 adds EC-147 (a friend's row under
+   Shared with me). All three are in EDGE-CASES-row.md, ready to paste.
 8. **The Nov 13 social plan is box-only and was not read here.** I saw no conflict between CLAUDE.md and the brief.
+9. **Fix pass 1: the fail-before is by mutation, not on the head.** The brief asked to show each new case failing on
+   the current head. Neither does, because both findings were test gaps and the product was already right. Mutations
+   M1 to M4 (`reports/hold-setlists-rows/mutate.mjs`) break each rule once and each turns the matching case red.
+10. **Fix pass 1: commit order.** The `new-cases-head` run happened after the check commit 1c35612 and before the
+    paperwork commit dad54a1. The brief asks for paperwork to be committed before any proof run. The run is at
+    1c35612, whose check and src are the same as at the head.
 
 ## QUESTIONS
 

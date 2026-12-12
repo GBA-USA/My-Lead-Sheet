@@ -31,11 +31,19 @@ waited until the row held still. If #sheet-scroll went back to the top in betwee
 stopped, off screen included. **What reset #sheet-scroll in the runner was not found.** A probe (a scratch copy of
 the check that logs every `scrollTo`, `scrollTop=`, `scrollIntoView`, `focus` and big scroll event on #sheet-scroll, with
 stacks) ran twice on the laptop: `q: [probe-2] exit=0` (L3/20261212-100850-157829-probe-2.log) and `q: [probe-3] exit=0`
-(L3/20261212-101121-157868-probe-3.log, with a dump on every rescroll: none). No reset happened. The only writers it saw
-are base code that this branch does not touch: `scrollTo(0, 0)` on mount (src/App.tsx:224), and the chrome fold's
-`keepTop` restore (src/song-chrome.tsx:42-49). That restore writes back a scrollTop read at render when the chrome folds or
-unfolds; here it wrote back the live value, 766. Either one could reset the list in the runner's timing, but neither is
-proven to. src/hooks.ts:36 also calls `scrollTo(0, 0)`, only when the open song changes. The scratch file was deleted.
+(L3/20261212-101121-157868-probe-3.log, with a dump on every rescroll: none). No reset happened. It saw three writers,
+all base code (each is on origin/mls-int-20261113 unchanged):
+- `scrollTo(0, 0)` in src/App.tsx:224. The effect's deps are `[under]`, so it runs on mount and on a page change. Seen once, at load.
+- The chrome fold's `keepTop` restore, src/song-chrome.tsx:42-49. It writes back a scrollTop read at render when the chrome
+  folds or unfolds. Here it wrote 766, the value from before the fold, while scrollTop was already 826 (scrollHeight
+  2384 to 2444), so it undid the fold's 60 px shift.
+- The builder's frame-late focus return to the New button, `closeBuilder` in src/library-lists.tsx:705-711 (int line 509).
+  It has no `preventScroll`. The last one came 34 ms before the check's `scrollIntoView` of Porch Set. Session 3 forced
+  this one late, after `at()`, and Porch Set stayed on screen (red-jump-old-at, exit=0, below).
+
+The only focus call this branch adds is the menu Delete's `onDeleted` focus to New (library-lists.tsx:763), and the
+timed case does not delete. Any of these could reset the list in the runner's timing, but none is proven to.
+src/hooks.ts:36 also calls `scrollTo(0, 0)`, only when the open song changes. The scratch file was deleted.
 
 - **Red on purpose (session 3).** A scratch copy of the check ran `#sheet-scroll.scrollTo(0, 0)` 60 ms after `at()`
   scrolled. It gave the runner's box byte for byte, plus scrollTop 0, `innerHeight` 844 and scrollHeight 2384:
@@ -60,7 +68,7 @@ proven to. src/hooks.ts:36 also calls `scrollTo(0, 0)`, only when the open song 
 | 19bb4b1 | Lint refactor and prettier. The hook returns a callback ref and getter instead of a ref object (React Compiler `react-hooks/refs`). The menu steps moved into a child that mounts only while the menu is open. |
 | cab19ae | Check only: `at()` waits for a steady box; the timed case records the press target and cancel events. |
 | 0b1791e | Check only (session 3): `at()` scrolls to a row again when it settles off screen and asserts the spot is on screen; the timed case asserts the press target. |
-| 0abc155 + next | This paperwork: reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
+| 0abc155, c41dcbe, 73cdaeb + next | This paperwork (73cdaeb and the next commit: the reset trigger was not found, two probe runs): reports/hold-setlists-rows/REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md. |
 
 ## What was built
 

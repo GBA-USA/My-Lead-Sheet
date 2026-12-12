@@ -275,3 +275,56 @@ All hunks:
 | ux-plan-gig-route | :275 | :282 | F (:273) | assert.ok(after.length === LATE.length && after.every((row) => row.includes("Download") && !row.includes("D... | assert.ok(after.length === LATE.length && after.every((row) => !row.includes("Download")), `no row flips to... |
 | ux-plan-gig-route | :308-310 | :315-317 | C (:308) | await section(tides.bandId, "Setlists"); (+2 more) | await site.evaluate(`location.hash = ${js(`#/band/${tides.bandId}?s=setlists`)}`); (+2 more) |
 | ux-theme-sweep | :590 | :590-592 | A (:590) | ...["Songs", "Setlists", "Chat", "Gigs", "Members"].map(sectionStop), | // Four band tabs; the band's setlists open under Setlists > Shared with me by the old link (cook band-setl... (+2 more) |
+
+## Round 5: the sharer's Save shows the saved name; check:tab-retire stops racing (2026-12-12, from verify of 2e92cd7)
+
+Source: state\verify-band-setlists-tab-retire-pr218-findings.md, P2 stale-ui and P2 paperwork.
+
+What was wrong. After the sharer's good Save, BandOpen dropped the edit-setlist reply and showed the phone's pre-save
+`row` until `latest()` (a second /api/bands/library read) wrote the phone. If that read was slow, the view showed the
+old title. If it failed, `.catch(() => {})` left the title, the row and the rev stale until the next Setlists sync,
+and the next Edit sent the old rev, so it was refused as "changed". check:tab-retire read the title once with no wait
+at :292, so it raced that window.
+
+Fix (src/shared-setlists.ts, BandOpen only):
+- `save()` keeps the reply in `fresh` and the view, editor and loading words show `setlist`: `fresh` while its rev is
+  newer than the phone row's, else the row. So the saved name and rev are on screen in the same render that closes
+  the editor, and the next Edit sends the saved rev.
+- Before `latest()`, `onPhone()` writes the reply into this band's rows on the phone (`holdSharedSetlists`, which
+  wakes the Shared with me reader). It never puts back an older rev than the phone has, and it writes only on a
+  phone that already holds this account's band data (`heldFor`), so a late save never claims a phone another account
+  has since taken. A failed phone write still runs `latest()`.
+- No change to src/App.tsx or any other src file.
+
+Check (scripts/check-tab-retire.ts):
+- :292 now waits for the title with `app.until`, the same expected value and words, with the 15000 ms cap :244 uses.
+- New case "a good Save keeps its name when the follow-up read fails". Every /api/bands/library read on the page fails as
+  no signal, starting before Setlists opens. The sharer saves Legacy Kept, and the follow-up read is seen to fail. Then:
+  the view shows and keeps Legacy Kept, the server holds it (read as Mo, off the page), and the Shared with me row shows
+  it. The next Edit opens Legacy Kept, and its save (Legacy Kept Two) is not refused.
+- Earlier cases untouched. ASSERT-DIFF.txt: one line removed (the :292 one-shot read, replaced by the wait), no
+  assert, expected value or cap removed.
+
+Paperwork: EDGE-CASES-row.md holds the deep fix round's row (copied byte for byte from §EDGE-CASES :79) and this
+round's row.
+
+Not chased (P3): a band sync begun before the save can still land after it and write the older rows back to the phone.
+The view keeps the saved name (`fresh` has the newer rev), but the list row can show the old name until the next sync.
+That write happens in src/library-lists.tsx saveSharedSetlists, outside save() and outside this brief's files. It was
+there before this round.
+
+The poteto-mode skill named at the top of the brief could not be loaded: the Skill tool refuses it (it is marked for
+user invocation only), so this round followed the brief directly.
+
+Probe files: round5/make-probe.mjs builds the probe (a copy of the check whose `window.__hang = false` line also delays
+POST /api/bands/library by 1.5 s); round5/*.log are the probe runs. The probe file itself was deleted after use.
+
+### Evidence (round 5, Windows, quiet runner)
+
+| Objective | Proof | Result |
+|---|---|---|
+| red before, green after | Probe at 2e92cd7 (HEAD check and src): `q: [probe-before] exit=1`, "FAIL no answer keeps the edits with Try again: the view shows the name the editor held" (round5/probe-before.log). Same probe on the fix: `q: [probe-after] exit=0`, 10 ok (round5/probe-after.log). HEAD's old one-shot check on the fixed src: `q: [probe-oldcheck-newsrc] exit=0` (round5/probe-oldcheck-newsrc.log), so the name is on screen at once | PASS |
+| flake gone | `npm run check:tab-retire` 8 times one after another: `q: [tab-retire-x8-1..8] exit=0` each, 8 of 8, 10 ok every run (round5/tab-retire-x8-*.log) | PASS |
+| new case can fail | save() reverted (`git checkout HEAD~1 -- src/shared-setlists.ts`): `q: [revert-save] exit=1`, "FAIL a good Save keeps its name when the follow-up read fails: timed out waiting for the saved name in the view"; restored with `git checkout HEAD -- src/shared-setlists.ts`, tree clean | PASS |
+| nothing weakened | ASSERT-DIFF.txt: 1 line removed (the :292 read, now an app.until with the same value and words); no assert, expected value or cap removed | PASS |
+| neighbours | `q: [shared-setlists] exit=0` (round5/shared-setlists.log); `q: [import-setlist] exit=0` (round5/import-setlist.log). Also `q: [build] exit=0` (round5/build.log). No lint script in package.json | PASS |

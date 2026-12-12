@@ -7,7 +7,7 @@ import { latest, position, type GigState, type Refusal, type SongKey, type UserI
 import { mayTakeOver, type LeaderHeard, type LiveGig, type OpBody } from "./gig-live-model";
 import { useEscape, useScrollSpeed } from "./hooks";
 import { bandLiveHref, type Route } from "./route";
-import { songByRef } from "./storage";
+import { setlistSong } from "./setlist-band-songs";
 import type { Library, Song } from "./types";
 import "./stage.css";
 
@@ -17,15 +17,16 @@ export type StageSet = { count: number; index: number; song: Song | undefined; g
 /**
  * The set behind each stage route, or null when the route has none to run: a setlist not in the library, a band setlist
  * this phone has not opened, or a gig with no pack on this phone. An empty setlist is a set with no songs. The gig view
- * itself has no song up; the gig-mode sheet has the one at the position.
+ * itself has no song up; the gig-mode sheet has the one at the position. An own setlist plays a band song it names
+ * from `held`, the band songs this phone holds.
  */
-export function stageSetOf(route: Route, library: Library, play: BandPlay, pack: GigPack | null | undefined, position: GigPosition): StageSet | null {
+export function stageSetOf(route: Route, library: Library, play: BandPlay, pack: GigPack | null | undefined, position: GigPosition, held: Song[] = []): StageSet | null {
   if (route.name === "live") {
     const setlist = library.setlists.find((set) => set.id === route.setlistId);
     if (!setlist) return null;
     const count = setlist.songRefs.length;
     const index = Math.min(Math.max(route.index, 0), Math.max(count - 1, 0));
-    const song = count > 0 ? songByRef(library.songs, setlist.songRefs[index]) : undefined;
+    const song = count > 0 ? setlistSong(library.songs, held, setlist.songRefs[index]) : undefined;
     return { count, index, song, go: (next) => (window.location.hash = `#/live/${route.setlistId}/${next}`), caption: `${setlist.name} · ${index + 1}/${count}` };
   }
   if (route.name === "band-live") {

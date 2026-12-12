@@ -1,0 +1,30 @@
+=== fixed run 1 16:39:02
+q: [bands-fixed-1] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163903-14289-bands-fixed-1.log
+ok   Remove and Make admin work from Members
+=== fixed run 2 16:40:22
+q: [bands-fixed-2] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164022-14369-bands-fixed-2.log
+ok   Remove and Make admin work from Members
+=== fixed run 3 16:41:33
+q: [bands-fixed-3] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164134-14432-bands-fixed-3.log
+ok   Remove and Make admin work from Members
+=== fixed run 4 16:42:46
+q: [bands-fixed-4] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164246-14481-bands-fixed-4.log
+ok   Remove and Make admin work from Members
+=== fixed run 5 16:43:50
+q: [bands-fixed-5] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164350-14512-bands-fixed-5.log
+ok   Remove and Make admin work from Members
+=== fixed run 6 16:44:52
+q: [bands-fixed-6] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164453-14543-bands-fixed-6.log
+ok   Remove and Make admin work from Members
+=== fixed run 7 16:45:58
+q: [bands-fixed-7] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164558-14574-bands-fixed-7.log
+ok   Remove and Make admin work from Members
+=== fixed run 8 16:47:06
+q: [bands-fixed-8] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164707-14605-bands-fixed-8.log
+ok   Remove and Make admin work from Members
+=== fixed run 9 16:48:11
+q: [bands-fixed-9] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164812-14636-bands-fixed-9.log
+ok   Remove and Make admin work from Members
+=== fixed run 10 16:49:15
+q: [bands-fixed-10] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-164915-14667-bands-fixed-10.log
+ok   Remove and Make admin work from Members

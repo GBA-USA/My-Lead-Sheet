@@ -1,0 +1,16 @@
+check-bands-members-wait FIX-PROOF (2026-12-12, laptop, Windows 11, base f5e8ba2 = origin/mls-int-20261113)
+
+Change: scripts/check-bands.ts, 5 added lines before the "Mike and Dana are on Sam's Members" assert (was :274, now :279).
+  After Back and view("band"): tap Members, poll with the file's own app.until (20000 ms) until the list shows
+  "Sam RiveraAdmin", "Dana Drums" and "Mike Keys". On timeout, log the until error plus the Members texts, then the
+  unchanged assert runs (and fails). No retry, no skip, no assert or expected value or cap touched.
+
+Before (unchanged file, 10 one after another): 10 of 10 exit=0   -> UNCHANGED-10-RUNS.txt
+  (an earlier batch of 10 at 16:22 all exited 1 in about 2 s: "'tsc' is not recognized". The new worktree had no
+  node_modules. Fixed with `npm ci` (exit=0); a probe run then exited 0. That batch is setup noise, not the race.)
+After (fixed file, 10 one after another):     10 of 10 exit=0, no "timed out waiting for Mike and Dana" line -> FIXED-10-RUNS.txt
+Build: npm run build exit=0 (tool-logs/20261212-163819-14214-build.log)
+Lint: package.json has no lint script.
+Diff: ASSERT-DIFF.txt. 0 removed lines, 0 assert lines changed, the 15000 view wait is unchanged, one new 20000 poll.
+
+Full logs: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/

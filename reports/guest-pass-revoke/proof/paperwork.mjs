@@ -48,7 +48,7 @@ for (const [objective, proof] of [["QR gone after revoke", '"qr closes"'], ["rev
 }
 
 const proofLines = read(join(folder, "FIX-PROOF.txt")).split("\n");
-check(proofLines[0] === "CHECK=check:guest-pass-revoke", `FIX-PROOF.txt line 1 is CHECK=check:guest-pass-revoke (is ${JSON.stringify(proofLines[0])})`);
+check(/^CHECK=check:(guest-pass-revoke|send-song)$/.test(proofLines[0] ?? ""), `FIX-PROOF.txt line 1 is CHECK=check:guest-pass-revoke (self-fix 1) or check:send-song (CI fix round) (is ${JSON.stringify(proofLines[0])})`);
 check(/^CLASS=(state-machine|layout-width|origin-host|stale-ui|data-shape|paperwork|other)$/.test(proofLines[1] ?? ""), "FIX-PROOF.txt line 2 is CLASS=<one tag>");
 check(/^WHY=\S.{20,}$/.test(proofLines[2] ?? ""), "FIX-PROOF.txt line 3 is WHY=<one sentence>");
 

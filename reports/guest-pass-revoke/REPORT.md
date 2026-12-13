@@ -5,6 +5,7 @@ REJECTED: Worker or pass-rule changes; the date picker question (Claude saw none
 Ruled out: Make admin confirm (cook member-confirms); D41 (cook gig-end-first-open owns gig-view.tsx).
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
 STATUS (self-check fix pass 1, Opus, Dec 13 2026): DONE. All 3 evidence rows PASS at 5ed0626 (product tree identical to 4069765 and 13a6e1b outside scripts/check-guest-pass-revoke.ts). Each case has a bite-proof mutation with its log. Product code unchanged this pass. Runs used Edge on Windows (the box verify uses Chrome on Linux); no full verify, per the runner rule.
+STATUS (CI fix round, Opus, Dec 13 2026): check:send-song FIXED test-only (a reproduced /api/me race in `openDm`). check:sync-rating WHY NOT (known 4a CI flake, EC-105). See "CI fix round". Product code unchanged.
 EDGE-CASES: pending row EC-163 in reports/guest-pass-revoke/EDGE-CASES-row.md (cooks/EDGE-CASES.md is outside the write jail).
 
 ## What changed
@@ -50,9 +51,25 @@ Each mutation runs in its own scratch worktree under %TEMP% (`bash reports/guest
 | M6a | `src/account.css` `.account-link` min-height 44px -> 24px | none expected after the probe: survived, Cancel stretches to 64 px | exit 0 | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-113843-303957-mutate-M6.log` |
 | M6b | `src/guest-pass.tsx` strips both button classes only | none expected after the probe: survived, `.band-page button` holds 48 px | exit 0 | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-113944-304047-mutate-M6.log` |
 
+## CI fix round (Deep verify 49162392856 at e6692d4)
+The merge of mls-int 367f40d into a6601e8 failed two checks. Each side had passed Deep verify alone (runs 49136029886 and 49136319273). The merge changes no file outside this PR's own (`git diff --stat 367f40d e6692d4` lists only `src/guest-pass.tsx`, the new check, one `package.json` line and reports).
+
+| Failing item | Answer | Fail before | Pass after |
+|---|---|---|---|
+| check:send-song | FIXED in the commit that adds this section, test-only (`scripts/check-send-song.ts`). Cause: `openDm` tapped Settings' Messages row right after a reload. `src/settings.tsx:227` shows that row only once `/api/me` has answered (EC-77 class). The update case now holds the page's `/api/me` reply 1500 ms (`SLOW_ME`), and `openDm` waits up to 15 s for the Messages row before it taps. | Head product code with the new case and the old `openDm`: exit 1, the CI line `FAIL an update offers ...: a Messages button to tap`, `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix_20261213-163527\tool-logs\20261213-163947-319965-send-song-repro-before.log` | exit 0 twice: `...\20261213-164023-320027-send-song-after.log`, `...\20261213-164047-320083-send-song-after-2.log` |
+| check:sync-rating | WHY NOT: no change. 4a ("B: Over the internet is rated (Not tried yet)") is the known CI-runner WebRTC flake, EC-105/EC-103, on the brief's known-flaky list. This PR's only product change is inside `GuestPasses` and `endLine`. `GuestPasses` is mounted only from the gig plan (`src/gig-plan.tsx:403`), and 4a never opens it. 4a does not reproduce here. | Head e6692d4: exit 0, `...\20261213-163712-319802-sync-rating-head.log` | Final tree: exit 0, 53 ok, `...\20261213-164209-320168-sync-rating-after.log` |
+
+`npm run build` at e6692d4: built, `...\20261213-163639-319732-build-head.log`. The `...` in this section stands for `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix_20261213-163527\tool-logs`. Runs used Edge on Windows (the box verify uses Chrome on Linux). No full suite, per the brief.
+
+Conflict to note: the HANDOFF says "never edit an existing check". This round's brief overrides it for tests ("add a test or check case that reproduces it"; "plus tests, lint rules and checks"), so `scripts/check-send-song.ts` is edited. No case is removed or weakened. `proof/paperwork.mjs` line 51 now also accepts `CHECK=check:send-song`, because FIX-PROOF.txt names this round's check.
+
+No new EDGE-CASES row: this is a repeat of EC-77 (a check taps a control the app shows only after `/api/me`). The PR's EC-163 is already in EDGE-CASES.md (line 121).
+
 ## EVIDENCE
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
 | QR gone after revoke | check:guest-pass-revoke "qr closes" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114201-304245-head-5ed0626-run3.log` |
 | revoke asks | check:guest-pass-revoke "cancel keeps" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114201-304245-head-5ed0626-run3.log` |
 | end date | check:guest-pass-revoke "end line date" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114201-304245-head-5ed0626-run3.log` |
+| CI send-song race | check:send-song "an update offers Keep mine, Take Terry's or Keep both, and Keep both leaves two songs" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix_20261213-163527\tool-logs\20261213-164047-320083-send-song-after-2.log` |
+| CI sync-rating 4a | check:sync-rating "4a. Test with a bandmate measures every route between two phones through one scanned code" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix_20261213-163527\tool-logs\20261213-164209-320168-sync-rating-after.log` |

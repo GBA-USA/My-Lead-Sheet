@@ -334,6 +334,7 @@ try {
         for (const btn of box.buttons) {
           assert.ok(btn.shown && btn.left >= 0 && btn.right <= width + 0.5, `${label} ${js(btn.label)} at ${width}px ${theme}: inside viewport (${js(btn)})`);
           assert.notEqual(btn.color, btn.bg, `${label} ${js(btn.label)} at ${width}px ${theme}: text readable against button fill`);
+          assert.ok(btn.bottom - btn.top >= 43.5, `${label} ${js(btn.label)} at ${width}px ${theme}: 44 px tap target (height ${btn.bottom - btn.top})`);
         }
         if (box.buttons.length === 2) {
           const [a, b] = box.buttons;

@@ -1,0 +1,16 @@
+CHECK=check:guest-pass-revoke
+CLASS=paperwork
+WHY=The P2 was missing paperwork (no reports/guest-pass-revoke/ at 13a6e1b), and the P3 nit was a coverage gap in a tap target the CSS already sizes, so the product code is unchanged; holds=False by design, and the fail-before proofs are reports/guest-pass-revoke/proof/paperwork.mjs on the 13a6e1b tree and mutation M6 in reports/guest-pass-revoke/mutate.sh.
+
+Self-check fix pass 1 (Dec 13 2026).
+Finding 1 (P2 paperwork, reports/guest-pass-revoke/REPORT.md:1):
+  Reproduce: proof/paperwork.mjs checks REPORT.md (HANDOFF first, a bite-proof row with an existing log per case,
+  EVIDENCE last with PASS rows whose logs exist and hold the ok line), FIX-PROOF.txt lines 1-3 and the EC row file.
+  13a6e1b tree: 25 FAIL, exit=1 (log 20261213-113450-303580-paperwork-base-13a6e1b.log).
+  After: see REPORT.md "Fix pass 1 proof" for the head run.
+Finding 2 (P3 coverage, scripts/check-guest-pass-revoke.ts:293):
+  Reproduce: the sweep now asserts each listed button is at least 44 px tall (43.5 for subpixel rounding).
+  The head CSS already gives 44 px, so the fail-before is mutation M6 (.account-link min-height 44px -> 24px).
+Finding 3 (P3, src/guest-pass.tsx:282): no change. A failed revoke closing the ask is the intended behaviour and the
+  check pins it at scripts/check-guest-pass-revoke.ts:506.
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs

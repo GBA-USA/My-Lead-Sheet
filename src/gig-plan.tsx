@@ -24,6 +24,7 @@ import {
   type GigKind,
   type GigPlan,
   type GigView,
+  todayOf,
   type KeptDraft,
 } from "./gig-plan-model";
 import { useMetronome } from "./metronome-view";
@@ -41,7 +42,12 @@ export const newGigId = () => `gig_${toBase64Url(crypto.getRandomValues(new Uint
 
 const dayOf = (date: string) => new Date(`${date}T00:00:00`);
 const daysUntil = (date: string) => Math.round((dayOf(date).getTime() - new Date().setHours(0, 0, 0, 0)) / DAY_MS);
-export const shownDate = (date: string) => dayOf(date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+/** The gig's day as the next-gig card prints it, "Sat, Jan 9", with the year too when it is not the year at `now`. */
+export const shownDate = (date: string, now = new Date()) =>
+  dayOf(date).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(dayOf(date).getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+
+/** Under the Date field when the day picked is before today. Send to band still sends it: the band may log a gig after the fact. */
+export const PASSED_DAY = "That day has passed.";
 
 /** Keeps an unsent plan on this phone for this account, or drops it. A refused write leaves the form as it is. */
 export const keepDraft = (owner: string, kept: KeptDraft) => writeRaw(gigDraftKey(owner, kept.gigId), JSON.stringify(kept));
@@ -95,11 +101,14 @@ export function GigPlanForm({
   onDraft,
   onSend,
   onCancel,
+  today = todayOf(new Date()),
 }: {
   band: BandView;
   me: string;
   setlistName: string;
   start: GigDraft;
+  /** This phone's day as `YYYY-MM-DD`: the date picker opens at it and an earlier day gets the passed-day note. */
+  today?: string;
   busy: boolean;
   failure: SendFailure | null;
   onDraft: (draft: GigDraft, changed: boolean) => void;
@@ -109,6 +118,7 @@ export function GigPlanForm({
   const formId = useId();
   const nameId = `${formId}-name`;
   const dateId = `${formId}-date`;
+  const passedId = `${formId}-date-passed`;
   const leaderId = `${formId}-leader`;
   const backupId = `${formId}-backup`;
   const [draft, dispatch] = useReducer(draftReducer, start);
@@ -117,6 +127,7 @@ export function GigPlanForm({
   const reloading = useRef(false);
   const nameOf = (userId: string) => band.members.find((member) => member.userId === userId)?.name ?? "";
   const problem = draftProblem(draft);
+  const passed = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) && draft.date < today;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!problem) onSend(draft);
@@ -143,7 +154,8 @@ export function GigPlanForm({
   };
 
   return (
-    <form className="account-form gig-plan" onSubmit={submit}>
+    // noValidate: the picker's min is a hint, and a past day still sends (the Worker takes any valid date).
+    <form className="account-form gig-plan" onSubmit={submit} noValidate>
       <p className="account-note">From {setlistName}</p>
       <div className="gig-plan-kind" role="radiogroup" aria-label="Gig or rehearsal">
         {(Object.keys(KIND_WORDS) as GigKind[]).map((kind) => (
@@ -167,7 +179,20 @@ export function GigPlanForm({
       <label className="account-field" htmlFor={dateId}>
         Date
       </label>
-      <input id={dateId} className="account-input" type="date" value={draft.date} onChange={(event) => dispatch({ type: "date", date: event.target.value })} />
+      <input
+        id={dateId}
+        className="account-input"
+        type="date"
+        min={today}
+        aria-describedby={passed ? passedId : undefined}
+        value={draft.date}
+        onChange={(event) => dispatch({ type: "date", date: event.target.value })}
+      />
+      {passed ? (
+        <p id={passedId} className="account-note gig-plan-passed">
+          {PASSED_DAY}
+        </p>
+      ) : null}
       {DETAIL_FIELDS.map(({ field, label, input, placeholder }) => {
         const id = `${formId}-${field}`;
         const props = { id, className: "account-input", value: draft[field], placeholder, onChange: (event: { target: { value: string } }) => dispatch({ type: "detail", field, value: event.target.value }) };

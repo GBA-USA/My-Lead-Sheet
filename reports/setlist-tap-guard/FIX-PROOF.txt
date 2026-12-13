@@ -1,0 +1,30 @@
+CHECK=check:setlist-tap-guard
+CLASS=state-machine
+WHY=The creatingRef reset on handleCreate's failed-write path (src/setlist-builder.tsx:418) had no case; new case 7 "full phone: a refused Save shows the words and the next Save makes one setlist" makes setItem throw for leadSheetsLibraryV2, taps Save, sees the save-failed words, restores setItem, taps Save and gets exactly 1 setlist. The head code was already right, so this is a test-only fix: holds=False by design, and the fail-before is mutation M7 (reports/setlist-tap-guard/mutate.sh drops the reset).
+
+Self-fix round 2 (P2 state-machine, src/setlist-builder.tsx:418):
+  Reproduce: case 7 added, product code unchanged.
+  Head 52462c0 with the reset: 7/7 ok, exit=0 (log 20261213-085044-289447-head-52462c0.log).
+  M7, reset removed: only case 7 FAIL "timed out waiting for Save after room frees opens the new setlist", exit=1 (log 20261213-085245-289553-mutate-M7.log).
+  Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-setlist-tap-guard-self-fix1-s2_20261213-084850\tool-logs
+
+Round 1 proof, kept below.
+Finding 1 (P2 paperwork): reports/setlist-tap-guard/REPORT.md now opens with the HANDOFF, has the
+commit-1 red-by-name table, a bite-proof row per case (mutate.sh M1..M6) and ends with the
+EVIDENCE table. FIX-PROOF.txt and EDGE-CASES-row.md (EC-158) sit beside it.
+
+Finding 2 (P2 other, src/setlist-builder.tsx:573):
+  Reproduce: d158c58 adds case 6 (sync double click on Yes, delete) with product code unchanged.
+  Head d158c58, guard present: 6/6 ok, exit=0 (log head-d158c58).
+  Same tree, guard removed: 6/6 ok, exit=0 (log mut-no-deletingRef). The finding holds: no case
+  depends on the guard, and nothing a player sees depends on it either.
+  Fix: delete deletingRef (declaration, the check in confirmDelete and its 7 resets). confirmDelete
+  is back to the base 34742ca text. Case 6 stays as the behaviour pin for a double Yes, delete.
+  Fail-before for case 6: mutation M6 (delete runs but reports saveFailed) turns only case 6 red,
+  exit=1 (log 20261213-064024-277877-mutate-M6.log). Fix head caefbf2: 6/6 ok in 3 runs.
+
+P3 nit (commitAdd success paths no longer cleared addingRef): M4 put the reset back, 6/6 ok,
+exit=0, so the removal was behaviour-neutral hidden state. Both resets are restored and commitAdd
+matches base 34742ca.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-setlist-tap-guard-self-fix1_20261213-062647\tool-logs

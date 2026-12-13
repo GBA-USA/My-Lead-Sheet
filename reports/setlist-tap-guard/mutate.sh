@@ -28,7 +28,7 @@ run_one() {
   git worktree remove --force "$dir" 2>/dev/null
   git worktree add -q --detach "$dir" "$REV" || return 2
   cmd //c mklink //J "$(cygpath -w "$dir/node_modules")" "$(cygpath -w "$PWD/node_modules")" >/dev/null
-  (cd "$dir" && perl -0pi -e "$expr" "$file" && git diff --quiet -- "$file") && { echo "$id: substitution did not change $file"; git worktree remove --force "$dir"; return 2; }
+  (cd "$dir" && perl -pi -e 's/\r$//' "$file" && perl -0pi -e "$expr" "$file" && git diff --quiet -- "$file") && { echo "$id: substitution did not change $file"; git worktree remove --force "$dir"; return 2; }
   echo "== $id must turn red: $want"
   (cd "$dir" && git diff -U0 -- "$file" | grep '^[-+] ')
   (cd "$dir" && q -l "mutate-$id" -- npm run check:setlist-tap-guard) | grep -E '^(ok|FAIL) |exit|log' | cut -c1-220

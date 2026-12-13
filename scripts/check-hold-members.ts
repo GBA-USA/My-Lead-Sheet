@@ -739,6 +739,65 @@ try {
     }
   });
 
+  const showButton = (label: string) => `[...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === ${js(label)})`;
+  const viewName = () => site.evaluate<string>(`document.querySelector(".band-page")?.dataset.view ?? ""`);
+  /** Sam opens Show as QR and his code shows; Ann's phone opens the shown link, so its payload is a live Porch Band code. */
+  const openQr = async () => {
+    await tap(showButton("Show as QR"), "Show as QR");
+    await until(`!!(${showButton("Copy link")}) && !!document.querySelector(".band-page .codes-link")`, "Sam's code on Show as QR", 10000);
+    const link = await site.evaluate<string>(`document.querySelector(".band-page .codes-link").textContent.trim()`);
+    const code = link.split("/c/")[1] ?? "";
+    assert.equal(ok(await ann.call("/api/bands/code", { code }), "the shown link while Sam is admin").name, "Porch Band");
+    return code;
+  };
+  /** Terry demotes Sam while Show as QR is open; the shown link is dead from here on, and Sam's view still offers it. */
+  const demoteOnQr = async (code: string) => {
+    await site.evaluate(`window.__noReload = true`);
+    ok(await terry.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Terry removes Sam as admin on his own phone");
+    const preview = await ann.call("/api/bands/code", { code });
+    assert.deepEqual([preview.status, preview.body.error], [410, "code-stopped"], "the shown link is stopped now");
+    assert.equal(await viewName(), "invite", "Sam's Show as QR is still open");
+  };
+  const qrGone = async (what: string) => {
+    assert.equal(await viewName(), "band", `Show as QR closed after ${what}`);
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".band-page .codes-qr")`), false, `no QR code left on screen after ${what}`);
+  };
+
+  await check("demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up", async () => {
+    try {
+      await copyOnly();
+      const code = await openQr();
+      await demoteOnQr(code);
+      await tap(showButton("Copy link"), "Copy link");
+      await caughtUp("Copy link", WORDS.askAnAdmin);
+      assert.equal(await site.evaluate("window.__copied"), null, "no link was copied");
+      await qrGone("Copy link");
+    } finally {
+      await realNavigator();
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
+  await check("demoted on another phone: Show as QR's Share link opens in the tap, then the page says only an admin can invite", async () => {
+    try {
+      await shareSheet();
+      const code = await openQr();
+      await demoteOnQr(code);
+      assert.equal(
+        await site.evaluate<number>(`(() => { ${showButton("Share link")}.click(); return window.__shared.length; })()`),
+        1,
+        "the share sheet opens inside the tap",
+      );
+      await caughtUp("Share link", WORDS.askAnAdmin);
+      await qrGone("Share link");
+    } finally {
+      await realNavigator();
+      await tidy();
+      await reinstateSam();
+    }
+  });
+
   await check("a member who already left: Remove from band says so and the row goes", async () => {
     try {
       ok(await ann.call("/api/bands/join", { code: porchCode }), "Ann joins Porch Band");

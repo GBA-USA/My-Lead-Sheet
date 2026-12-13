@@ -257,6 +257,47 @@ try {
     assert.equal(await site.evaluate<boolean>("window.__noReload === true"), true, "the page never reloaded");
     await noErrors();
   });
+
+  await check("signed-in relaunch: with /api/me unreachable, then answering, a signed-in phone is never told to sign in", async () => {
+    await site.send("Page.enable");
+    const { identifier } = await site.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `window.__promptSeen = false;
+        new MutationObserver(() => { if (document.querySelector(".songs-sign-in")) window.__promptSeen = true; }).observe(document, { childList: true, subtree: true });`,
+    });
+    const relaunch = async () => {
+      await site.send("Page.reload");
+      await app.library();
+      await app.until(`document.querySelectorAll(".song-list .song-title").length > 0`, "My Songs after the relaunch");
+    };
+    const seen = () => site.evaluate<boolean>("window.__promptSeen || !!document.querySelector('.songs-sign-in')");
+    try {
+      await site.send("Network.setBlockedURLs", { urls: ["*/api/me*"] });
+      try {
+        await relaunch();
+        assert.ok(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`), "the phone still holds its signed-in mark");
+        assert.equal(await seen(), false, "no prompt at first paint while /api/me is unreachable");
+        await settle(3000);
+        assert.equal(await seen(), false, "no prompt 3 s on while /api/me is unreachable");
+        await search(MISS);
+        assert.equal(await searchEmpty(), `Nothing matches "${MISS}"`, "Nothing matches while /api/me is unreachable");
+        assert.equal(await prompt(), null, "no prompt under an empty search while /api/me is unreachable");
+        assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`), false, "no sign-in sheet");
+        await search("");
+      } finally {
+        await site.send("Network.setBlockedURLs", { urls: [] });
+      }
+      await relaunch();
+      await app.until(
+        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === ${js(WORDS.add)})`,
+        "+ Add a song once /api/me answers",
+        8000,
+      );
+      assert.equal(await seen(), false, "no prompt from first paint to the /api/me answer");
+    } finally {
+      await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    }
+    await noErrors();
+  });
 } finally {
   await site.close();
   await worker.dispose();

@@ -131,10 +131,12 @@ export function SongBody({
  */
 /**
  * `onEdit` opens the song editor ("+ Add a song" only while signed in). `onSend` gives a song's Send to a friend, or
- * none. `onImport` is there only while signed in; files dragged onto the page go to it.
+ * none. `onImport` is there only while signed in; files dragged onto the page go to it. Signed out, `onSignIn` is
+ * offered where "+ Add a song" would be, and under a search that finds nothing.
  */
-export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: Song[]; userId: string | null; onEdit?: (edit: SongEdit) => void; onSend?: SendOf; onImport?: (files: File[]) => void }) {
+export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: { songs: Song[]; userId: string | null; onEdit?: (edit: SongEdit) => void; onSend?: SendOf; onImport?: (files: File[]) => void; onSignIn?: () => void }) {
   const onAdd = userId && onEdit ? () => onEdit("new") : undefined;
+  const signIn = !userId && onSignIn ? onSignIn : undefined;
   const [said, setSaid] = useState("");
   const bandRows = useBandRows(userId);
   const [query, setQuery] = useState("");
@@ -215,6 +217,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: S
           <SongSearch songs={songs} />
         </>
       ) : null}
+      {signIn && !searching ? <SignInToAdd words={SIGN_IN.add} onSignIn={signIn} /> : null}
       {searching ? <SearchChips keys={keys} bands={bands} chips={chips} onChange={setChips} /> : null}
       <p className="song-list-note" role="status">
         {said}
@@ -223,9 +226,12 @@ export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: S
       {!searching ? (
         <ul className="song-list">{songs.map(row)}</ul>
       ) : groups.length === 0 ? (
-        <p className="search-empty" role="status">
-          {query.trim() ? `Nothing matches "${query.trim()}"` : "Nothing matches"}
-        </p>
+        <>
+          <p className="search-empty" role="status">
+            {query.trim() ? `Nothing matches "${query.trim()}"` : "Nothing matches"}
+          </p>
+          {signIn ? <SignInToAdd words={SIGN_IN.notFound} onSignIn={signIn} /> : null}
+        </>
       ) : (
         groups.map((group, index) => (
           <section key={index} className="search-group" aria-label={group.label}>
@@ -238,6 +244,24 @@ export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: S
         Privacy
       </a>
     </>
+  );
+}
+
+const SIGN_IN = {
+  add: "Sign in to add songs",
+  notFound: "Sign in to add songs you don't see.",
+  button: "Sign in",
+};
+
+/** Signed out, where "+ Add a song" would be: adding stays signed-in only, so this says how. */
+function SignInToAdd({ words, onSignIn }: { words: string; onSignIn: () => void }) {
+  return (
+    <p className="shared-setlists-note songs-sign-in">
+      {words}{" "}
+      <button type="button" className="account-link" onClick={onSignIn}>
+        {SIGN_IN.button}
+      </button>
+    </p>
   );
 }
 

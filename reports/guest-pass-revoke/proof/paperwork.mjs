@@ -24,7 +24,7 @@ check(report.startsWith("## HANDOFF\n"), "REPORT.md starts with ## HANDOFF");
 const handoff = report.split(/\n## (?!HANDOFF)/)[0];
 check(handoff.includes(goal) && handoff.includes(doneMeans), "the HANDOFF carries the brief's GOAL and DONE MEANS lines");
 
-const cases = ['"end line date" pure', '"end line date" in app', '"qr closes"', "revoking a different pass", '"cancel keeps"', "offline revoke failure"];
+const cases = ['"end line date" pure', '"end line date" in app', '"qr closes"', "revoking a different pass", '"cancel keeps"', "offline revoke failure", "stalled revoke"];
 const bite = report.split(/\n## /).find((s) => s.startsWith("Bite proof")) ?? "";
 for (const name of cases) {
   const row = bite.split("\n").find((l) => l.startsWith("| M") && l.includes(name)) ?? "";
@@ -62,12 +62,17 @@ const pending = pendingFiles.flatMap((f) => [...read(f).matchAll(/\bEC-(\d+)\b/g
 const next = Math.max(...landed, ...pending) + 1;
 const rowFile = read(join(folder, "EDGE-CASES-row.md"));
 const rows = rowFile.split("\n").filter((l) => /^\| EC-\d+ \|/.test(l));
-check(rows.length === 1, `reports/${slug}/EDGE-CASES-row.md holds exactly one EC row (found ${rows.length})`);
-const cells = (rows[0] ?? "").split(/ \| /).map((c) => c.replace(/^\| |\s*\|$/g, "").trim());
-check(cells.length === 5 && cells.every((c) => c.length > 0), `the row fills all 5 columns (found ${cells.length})`);
-const id = Number((cells[0] ?? "").slice(3));
-check(id === next || landed.includes(id), `the row id ${cells[0] || "(none)"} is the next free id EC-${next} (or already appended)`);
-check(handoff.includes(cells[0] || "EC-?") && handoff.includes("EDGE-CASES-row.md"), "the HANDOFF names the row id and the row file");
+check(rows.length >= 1, `reports/${slug}/EDGE-CASES-row.md holds at least one EC row (found ${rows.length})`);
+const fresh = [];
+for (const row of rows) {
+  const cells = row.split(/ \| /).map((c) => c.replace(/^\| |\s*\|$/g, "").trim());
+  check(cells.length === 5 && cells.every((c) => c.length > 0), `${cells[0]} fills all 5 columns (found ${cells.length})`);
+  const id = Number((cells[0] ?? "").slice(3));
+  if (landed.includes(id)) continue;
+  check(id === next + fresh.length, `the new row id ${cells[0]} is the next free id EC-${next + fresh.length}`);
+  fresh.push(cells[0]);
+  check(handoff.includes(cells[0]) && handoff.includes("EDGE-CASES-row.md"), `the HANDOFF names ${cells[0]} and the row file`);
+}
 
 console.log(failed ? `${failed} FAIL` : "all ok");
 process.exit(failed ? 1 : 0);

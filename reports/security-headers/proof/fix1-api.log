@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 check:api
+> tsc -p worker && node --experimental-strip-types scripts/check-api.ts
+
+check:api passed: capsFor defaults, default backup cap 429, health, Pages forwarding, Room answers, intro relay, ping relay with stamps, room isolation, bad messages, close

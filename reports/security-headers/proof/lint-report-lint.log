@@ -1,0 +1,34 @@
+base: origin/mls-int-20261113 (merge base 367f40d86af12cf4def4cfbcf11b9150c6f0c5e0)
+changed files (18):
+  functions/api/[[path]].ts
+  functions/c/[[path]].ts
+  package.json
+  public/_headers
+  reports/security-headers/mutate-results.txt
+  reports/security-headers/mutate.mjs
+  reports/security-headers/shots/gig-day-1024.png
+  reports/security-headers/shots/gig-day-1280.png
+  reports/security-headers/shots/gig-day-360.png
+  reports/security-headers/shots/gig-day-390.png
+  reports/security-headers/shots/gig-day-768.png
+  reports/security-headers/shots/gig-stage-1024.png
+  reports/security-headers/shots/gig-stage-1280.png
+  reports/security-headers/shots/gig-stage-360.png
+  reports/security-headers/shots/gig-stage-390.png
+  reports/security-headers/shots/gig-stage-768.png
+  scripts/check-security-headers.ts
+  vite.config.ts
+
+eslint: 5 files
+rules by count:
+
+prettier --check: 18 files (unknown types and .prettierignore skipped)
+Checking formatting...
+[warn] package.json
+[warn] vite.config.ts
+[warn] Code style issues found in 2 files. Run Prettier with --write to fix.
+differs: package.json
+differs: vite.config.ts
+
+seconds: 1.7
+summary: lint: 0 errors, 0 warnings; format: 2 files differ

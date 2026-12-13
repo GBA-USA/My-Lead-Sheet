@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:friends
+> tsc -p worker && node --experimental-strip-types scripts/check-friends.ts
+
+ok   an @name request waits for accept
+ok   a code scanned in person sends a request that waits for accept, never instant friends
+ok   a link code sends a pre-approved request
+ok   decline drops a request, and asking each other makes friends
+ok   an expired or stopped code is refused
+ok   a blocked user can't add you any way
+ok   signed out, there is no Friends item and the app is unchanged
+ok   signed in, Settings offers Friends, also after a reload
+ok   Add by @name sends a request that waits for accept
+ok   a request waiting in Requests can be accepted
+ok   Show my code shows a working in-person code that sends a request, and Stop this code ends it
+ok   Block from Requests keeps that player out
+ok   Share link sends a pre-approved request
+ok   a friend can be blocked, after a second tap
+ok   signing out takes Friends away again
+ok   a signed-out visitor on a friend link is asked to sign in once, and closing drops the invite
+check:friends passed

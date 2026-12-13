@@ -1,0 +1,14 @@
+
+> lead-sheets@0.1.0 check:codes
+> tsc -p worker && node --experimental-strip-types scripts/check-codes.ts
+
+ok   a friend code is a signed /c/ link with its kind and end time and no names
+ok   a link opened in a plain browser lands on the screen for its kind
+ok   each kind this server makes lands on its screen
+ok   a tampered code is refused at the link and in the app
+ok   Stop this code is the owner's alone and holds
+ok   an expired code is refused
+ok   the scanner reads a code from a fake camera feed
+ok   the same link opens from a plain browser address, lands on Friends and adds the friend at once
+ok   a tampered link opened in a browser says it doesn't work
+check:codes passed

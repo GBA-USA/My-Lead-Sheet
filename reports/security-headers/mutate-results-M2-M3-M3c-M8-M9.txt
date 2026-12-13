@@ -1,0 +1,19 @@
+M2 functions/c returns the Worker's answer bare (its helper goes too, or tsc -p worker's noUnusedLocals stops the run): exit 1
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: a functions/c 200 has X-Content-Type-Options: nosniff
+  FAIL a 101 or WebSocket response comes back untouched from each Function (same object), while a 200 from it gains the headers: a functions/c 200 on the room path gains nosniff
+  FAIL each Function file loads straight into Node with no bundler, as check:codes and check:api import it, and still secures a 200: a natively imported functions/c 200 has X-Content-Type-Options: nosniff
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: a share link's redirect has X-Content-Type-Options: nosniff
+
+M3 functions/api's withSecurityHeaders loses its 101/WebSocket guard: exit 1
+  FAIL a 101 or WebSocket response comes back untouched from each Function (same object), while a 200 from it gains the headers: init["status"] must be in the range of 200 to 599, inclusive.
+
+M3c functions/c's withSecurityHeaders loses its 101/WebSocket guard: exit 1
+  FAIL a 101 or WebSocket response comes back untouched from each Function (same object), while a 200 from it gains the headers: init["status"] must be in the range of 200 to 599, inclusive.
+
+M8 functions/c's own copy drifts from _headers and functions/api (its CSP drops frame-ancestors): exit 1
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: a functions/c 200's report-only CSP sets frame-ancestors (read "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-
+  FAIL each Function file loads straight into Node with no bundler, as check:codes and check:api import it, and still secures a 200: a natively imported functions/c 200's report-only CSP sets frame-ancestors (read "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: a share link's redirect's report-only CSP sets frame-ancestors (read "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-
+
+M9 functions/c imports its helper from functions/api again with no extension (the b84d0e2 shape check:codes died on): exit 1
+  FAIL each Function file loads straight into Node with no bundler, as check:codes and check:api import it, and still secures a 200: functions/c does not load in Node: Cannot find module 'C:\Users\order\cooks\wt-mls-security-headers\functions\api\[[path]]' imported from C:\Users\order\cooks\wt-mls-sec

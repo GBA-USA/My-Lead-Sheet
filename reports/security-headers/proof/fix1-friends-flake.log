@@ -1,0 +1,4 @@
+codes minted: 200000
+links the check-friends.ts:207 assert would fail: 399 (0.200% of runs)
+example: http://localhost:8787/c/friend-now.zT9y5PWx737qQaFO.1797188890543.PRsaMCgM.jZDHlVNtUtKHtW8VgRgyMArcLWEjP60cFa1obKBf0Tg
+matched: saM

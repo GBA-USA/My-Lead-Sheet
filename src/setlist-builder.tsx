@@ -154,7 +154,6 @@ export function SetlistBuilder({
   const activePointerRef = useRef<{ id: number; el: HTMLElement | null } | null>(null);
   const creatingRef = useRef(false);
   const addingRef = useRef(false);
-  const deletingRef = useRef(false);
 
   const setDragSync = useCallback((next: DragState) => {
     dragRef.current = next;
@@ -189,7 +188,6 @@ export function SetlistBuilder({
       setPickerQuery("");
       setPickedOrder([]);
       creatingRef.current = false;
-      deletingRef.current = false;
       cancelDrag();
       nameInputRef.current?.focus();
     }
@@ -231,7 +229,6 @@ export function SetlistBuilder({
     setShareChoice(null);
     creatingRef.current = false;
     addingRef.current = false;
-    deletingRef.current = false;
     cancelDrag();
   }, [target.kind, target.kind === "edit" ? target.id : -1, cancelDrag]);
 
@@ -400,7 +397,6 @@ export function SetlistBuilder({
       setShareChoice(null);
       setError("");
       addingRef.current = false;
-      deletingRef.current = false;
       return;
     }
     onClose();
@@ -570,10 +566,8 @@ export function SetlistBuilder({
   };
 
   const confirmDelete = () => {
-    if (!setlist || deletingRef.current) return;
-    deletingRef.current = true;
+    if (!setlist) return;
     if (!removeOwnSetlist(setlist.id)) {
-      deletingRef.current = false;
       setError(MESSAGES.saveFailed);
       return;
     }
@@ -641,7 +635,6 @@ export function SetlistBuilder({
                   setPickerQuery("");
                   setError("");
                   addingRef.current = false;
-                  deletingRef.current = false;
                 }}
               >
                 <BackIcon />
@@ -783,7 +776,6 @@ export function SetlistBuilder({
                 type="button"
                 className="account-secondary"
                 onClick={() => {
-                  deletingRef.current = false;
                   setView("songs");
                   setError("");
                 }}
@@ -931,7 +923,6 @@ export function SetlistBuilder({
                     type="button"
                     className="account-secondary setlist-builder-delete"
                     onClick={() => {
-                      deletingRef.current = false;
                       setError("");
                       setView("delete");
                     }}

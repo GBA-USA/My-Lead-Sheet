@@ -1,0 +1,18 @@
+CHECK=check:setlist-tap-guard
+CLASS=other
+WHY=The deletingRef guard in confirmDelete handled no reachable state: with it removed the new case "real delete: synchronous double Yes, delete removes one setlist with no error" and every other case stayed green (log mut-no-deletingRef, exit=0), because the second same-tick call finds the setlist gone (removeOwnSetlist returns false) inside a sheet that is already closing, so the guard was deleted and the case stays as the pin, with its own fail-before by mutation M6 (reports/setlist-tap-guard/mutate.sh) since a test-only gap reads holds=False by design.
+
+Finding 1 (P2 paperwork): reports/setlist-tap-guard/REPORT.md now opens with the HANDOFF, has the
+commit-1 red-by-name table, a bite-proof row per case (mutate.sh M1..M6) and ends with the
+EVIDENCE table. FIX-PROOF.txt and EDGE-CASES-row.md (EC-158) sit beside it.
+
+Finding 2 (P2 other, src/setlist-builder.tsx:573):
+  Reproduce: d158c58 adds case 6 (sync double click on Yes, delete) with product code unchanged.
+  Head d158c58, guard present: 6/6 ok, exit=0 (log head-d158c58).
+  Same tree, guard removed: 6/6 ok, exit=0 (log mut-no-deletingRef). The finding holds: no case
+  depends on the guard, and nothing a player sees depends on it either.
+  Fix: delete deletingRef (declaration, the check in confirmDelete and its 7 resets). confirmDelete
+  is back to the base 34742ca text. Case 6 stays as the behaviour pin for a double Yes, delete.
+  Fail-before for case 6: mutation M6 (delete refused) must turn it red. Result in REPORT.md.
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-setlist-tap-guard-self-fix1_20261213-062647\tool-logs

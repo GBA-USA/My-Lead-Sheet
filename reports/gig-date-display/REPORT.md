@@ -227,6 +227,21 @@ REPIN-NEEDED check:song-paste:1578 CI Deep verify 49112508506 case 21 timed out 
 
 EDGE-CASES: row EC-160 in `EDGE-CASES-row.md`.
 
+Final proof runs of the retry, at 5ff3063 (src unchanged since 0b2939a), all through `q`, one at a time, same tool-logs folder:
+
+| Check | q exit | Log |
+|---|---|---|
+| npm run build | 0 | 20261213-083554-288783-final-build.log |
+| check:gig-date-display (16 ok) | 0 | 20261213-083602-288816-final-check_gig-date-display.log |
+| check:band-status | 0 | 20261213-083622-288851-final-check_band-status.log |
+| check:gig-plan-record | 0 | 20261213-083637-288885-final-check_gig-plan-record.log |
+| check:gig-plan | 0 (4th green run on head) | 20261213-083756-288931-final-check_gig-plan.log |
+| check:ux-plan-gig-route | 0 (unedited) | 20261213-083818-288965-final-check_ux-plan-gig-route.log |
+| npm run lint | 1: `Missing script: "lint"` (package.json has no lint script) | 20261213-083844-288999-final-lint.log |
+| npm run lint:report | 0: `lint: 1 errors, 8 warnings; format: 4 files differ`, identical to fix round 1's final line. The 1 error is the base's set-state-in-effect at plan-gig.tsx:98 (base :78) | 20261213-083852-289035-final-lint-report.log |
+
+Branch delta now: the owned files, the reports/gig-date-display paperwork, and VERIFY.md (committed at the CoS's request, fb2f705). Rule flips: none. REPIN-NEEDED: check:guest:961 (fix round 1), check:gig-plan:205 and check:song-paste:1578 (this round). Full `npm run verify` was not run (runner rule).
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

@@ -1,6 +1,78 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { CloseMark } from "./close-mark";
+import { HOLD_TIP_KEY } from "./data-kinds";
 import { useEscape, useHold } from "./hooks";
+import { readRaw, writeRaw } from "./storage";
 import "./hold-menu.css";
+
+const TIP = { words: "Hold for more", close: "Close tip" };
+
+/**
+ * Whether the Hold for more tip is gone: read from the phone once per visit, then kept here. A write the browser
+ * refuses still puts it away until the page loads again, with no second write and no reread (EC-29).
+ */
+let tipGone: boolean | null = null;
+const tipWatchers = new Set<() => void>();
+const tipShown = () => {
+  tipGone ??= readRaw(HOLD_TIP_KEY) !== null;
+  return !tipGone;
+};
+const watchTip = (watcher: () => void) => {
+  tipWatchers.add(watcher);
+  return () => {
+    tipWatchers.delete(watcher);
+  };
+};
+/** The tip goes for good on this phone, for every account: one write, on its close button or the first hold menu. */
+function putTipAway() {
+  if (!tipShown()) return;
+  tipGone = true;
+  writeRaw(HOLD_TIP_KEY, "1");
+  for (const watcher of tipWatchers) watcher();
+}
+
+const TIP_STYLE: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  margin: "8px 16px 0",
+  padding: "0 0 0 14px",
+  background: "var(--surface)",
+  border: "1px solid var(--panel-border)",
+  borderRadius: 12,
+  color: "var(--text)",
+  fontSize: 15,
+};
+const TIP_CLOSE_STYLE: CSSProperties = {
+  display: "grid",
+  placeItems: "center",
+  width: 44,
+  height: 44,
+  flex: "none",
+  padding: 0,
+  border: "var(--control-border)",
+  borderRadius: 999,
+  background: "transparent",
+  color: "var(--text-dim)",
+};
+
+/**
+ * One plain line above My Songs or Setlists on a phone that has never opened a hold menu: "Hold for more", and a
+ * 44 px close button. Shown once for the whole app; nothing on a server render, which has no phone.
+ */
+export function HoldTip() {
+  const shown = useSyncExternalStore(watchTip, tipShown, () => false);
+  if (!shown) return null;
+  return (
+    <div className="hold-tip" role="note" style={TIP_STYLE}>
+      {TIP.words}
+      <button type="button" className="hold-tip-close" aria-label={TIP.close} style={TIP_CLOSE_STYLE} onClick={putTipAway}>
+        <CloseMark />
+      </button>
+    </div>
+  );
+}
 
 /** One choice in a hold menu. `danger` colours a choice that removes something. */
 export type HoldItem = { label: string; onPick: () => void; danger?: boolean; disabled?: boolean };
@@ -17,6 +89,10 @@ export function useHoldMenu<T extends HTMLElement>() {
   const [open, setOpen] = useState(false);
   const node = useRef<T | null>(null);
   const hold = useHold<T>(() => setOpen(true));
+  // The first hold menu anywhere in the app puts the Hold for more tip away.
+  useEffect(() => {
+    if (open) putTipAway();
+  }, [open]);
   const setRow = useCallback((row: T | null) => {
     node.current = row;
   }, []);

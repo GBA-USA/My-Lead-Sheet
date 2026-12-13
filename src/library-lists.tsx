@@ -7,7 +7,7 @@ import { newMsgId } from "./chat-model";
 import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
-import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
+import { HoldConfirm, HoldMenu, HoldTip, useHoldMenu, type HoldItem } from "./hold-menu";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
@@ -219,6 +219,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: S
       <p className="song-list-note" role="status">
         {said}
       </p>
+      {(searching ? groups.length : songs.length) > 0 ? <HoldTip /> : null}
       {!searching ? (
         <ul className="song-list">{songs.map(row)}</ul>
       ) : groups.length === 0 ? (
@@ -1083,6 +1084,8 @@ export function SetlistList({
       ) : setlists.length === 0 ? (
         <p className="search-empty" role="status">No setlists yet.</p>
       ) : (
+        <>
+        <HoldTip />
         <div className="setlists">
           {shown.map((setlist) => (
             <section key={setlist.id} className="setlist" aria-label={setlist.name}>
@@ -1126,9 +1129,10 @@ export function SetlistList({
             </section>
           ))}
         </div>
+        </>
       )}
       </div>
-      {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
+      {area ?<SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
       {userId && sharedByMeFor === userId ? <SharedByMeSheet key={userId} userId={userId} onBandChanged={shared.refresh} onClose={closeSharedByMe} /> : null}
       {builder ? (
         <SetlistBuilder

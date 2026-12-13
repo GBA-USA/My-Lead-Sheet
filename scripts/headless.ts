@@ -78,6 +78,8 @@ export interface HeadlessOptions {
   animations?: "off" | "on";
   reducedMotion?: boolean;
   hash?: string;
+  /** Start as a phone that never saw the Hold for more tip (openSite's `showHoldTip`). */
+  showHoldTip?: boolean;
 }
 
 export interface HeadlessPage {
@@ -155,7 +157,7 @@ export async function openHeadless(root: string, options: HeadlessOptions = {}):
   process.env.VITE_GROOVIST_TEST = "1";
   let site: Site;
   try {
-    site = await openSite(root, name, options.apiBase, options.flags ?? []);
+    site = await openSite(root, name, options.apiBase, options.flags ?? [], { showHoldTip: options.showHoldTip });
   } finally {
     if (previousFlag === undefined) delete process.env.VITE_GROOVIST_TEST;
     else process.env.VITE_GROOVIST_TEST = previousFlag;

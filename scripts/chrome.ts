@@ -6,6 +6,7 @@ import type { Duplex } from "node:stream";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { builtSite, removeDir } from "./build-cache.ts";
+import { HOLD_TIP_KEY } from "../src/data-kinds.ts";
 
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
 const TYPES: Record<string, string> = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".woff2": "font/woff2", ".woff": "font/woff", ".svg": "image/svg+xml" };
@@ -45,8 +46,10 @@ function bridge(request: IncomingMessage, socket: Duplex, head: Buffer, apiBase:
  * Builds the app (once per distinct build, see scripts/build-cache.ts; MLS_BUILD_CACHE=0 builds every time), serves it on a free port, and opens one tab of headless Chrome on DevTools.
  * With `apiBase`, requests and socket upgrades under /api/ and code links under /c/ go on to the API it returns, so the page talks to a real Worker.
  * `flags` go on Chrome's command line, for example a fake camera.
+ * The tab starts as a phone that has seen the Hold for more tip (each new page seeds HOLD_TIP_KEY when it is unset), so
+ * no check sees the tip unless it passes `showHoldTip` (check:hold-tip).
  */
-export async function openSite(root: string, name: string, apiBase?: () => string, flags: string[] = []): Promise<Site> {
+export async function openSite(root: string, name: string, apiBase?: () => string, flags: string[] = [], options: { showHoldTip?: boolean } = {}): Promise<Site> {
   const built = await builtSite(root, name);
   const out = built.dir;
   const server = createServer((request, response) => {
@@ -119,6 +122,10 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
 
   const { targetId } = await send("Target.createTarget", { url: "about:blank" });
   sessionId = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
+  if (!options.showHoldTip) {
+    const key = JSON.stringify(HOLD_TIP_KEY);
+    await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, "1"); } catch {}` });
+  }
 
   const close = async () => {
     socket.close();

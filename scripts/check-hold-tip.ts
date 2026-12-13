@@ -397,7 +397,7 @@ try {
     const joined = await appCalls("/api/bands/join", { code });
     assert.equal(joined.status, 200, `Dana joins Porch Band (${js(joined.body)})`);
 
-    await site.evaluate(`localStorage.removeItem(${js(KEY)}); location.hash = ${js(`#/band/${porch}`)}`);
+    await site.evaluate(`localStorage.removeItem(${js(KEY)}); location.hash = ${js(`#/band/${porch}?s=songs`)}`);
     await reload();
     await until(`!!(${bandSongRow})`, "Porch Light on Band Songs", 20000);
     await settle(300);
@@ -406,11 +406,13 @@ try {
     await until(`document.querySelectorAll(".band-page .bands-members li").length >= 2`, "the Members list", 15000);
     assert.equal(await tips(), 0, "Members shows no tip");
     assert.equal(await stored(), null, "the flag is still unset");
-    await site.evaluate(`location.hash = ${js(`#/band/${porch}`)}`);
+    await site.evaluate(`location.hash = ${js(`#/band/${porch}?s=songs`)}`);
+    await until(`!!(${bandSongRow})`, "Porch Light on Band Songs again", 15000);
     await hold(bandSongRow, "Porch Light");
     await until(`document.querySelectorAll(".hold-menu").length === 1`, "the band song hold menu", 3000);
     assert.equal(await stored(), "1", "a Band Songs hold menu stores the flag");
     await key("Escape", 27);
+    await reload();
     await openSongs();
     assert.equal(await tips(), 0, "so My Songs shows no tip after it");
   });

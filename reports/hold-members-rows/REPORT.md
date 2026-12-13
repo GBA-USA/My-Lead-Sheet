@@ -25,8 +25,8 @@ Commits:
 - Laptop fix pass 2: `5e39182` four new cases (red), then one commit with the fix (src/band-page.tsx) and this
   paperwork. See "Fix pass 2" below.
 - Laptop deep fix pass 3: `801b05d` two new cases (red), `5b9193f` the fix (src/band-page.tsx, src/codes.tsx), then
-  three paperwork-only commits (reports/ only): `9d95cbe`, `681c071` and the commit that adds this line. The head
-  is that last commit. See "Fix pass 3" below.
+  paperwork-only commits (reports/ only) from `9d95cbe` on, including `681c071` and `aa05d1a`. The head is the last
+  of them, and `git diff --stat 5b9193f..HEAD` lists only reports/ files. See "Fix pass 3" below.
 
 `L` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_hold-members-rows_20261212-153804/tool-logs`.
 `L2` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-self-fix1_20261212-162205/tool-logs`.

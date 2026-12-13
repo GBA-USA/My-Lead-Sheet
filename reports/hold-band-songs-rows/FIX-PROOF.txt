@@ -13,7 +13,7 @@ q: [final-green-3] exit=0       full check:hold-band-songs: 22 ok, 0 FAIL   L/20
 Not rerun (fix brief): check:band-library, check:list-rows. Deep verify passed all 149 checks at 4d3a3d6; the merge gate full suite is the regression proof.
 
 DEEP FIX round (PR 234), from PR head 5971b8b. Check-only fix: a "401" mode in the __unshareMode stub, WORDS.stopSignedOut,
-one new case "Stop sharing signed out (401)". No product code changed. Fix commit: DEEPFIX_COMMIT.
+one new case "Stop sharing signed out (401)". No product code changed. Fix commit: 5e875dc.
 Logs (L2/) are in C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-hold-band-songs-rows-fix-deep_20261212-204745\tool-logs.
 
 q: [mutant-401-old-check] exit=0   5971b8b check, HOLD_ONLY "Stop sharing", band-library.tsx:226 returns HOLD.stopOther: 6 ok (the gap)   L2/20261212-205215-20140-mutant-401-old-check.log

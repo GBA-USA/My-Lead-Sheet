@@ -23,7 +23,7 @@ Branch `cook/gig-date-display` off `origin/mls-int-20261113` (merge base 2a4f8e8
 - **Plan gig form:** the Date picker opens at today (this phone's own day, `min` = `todayOf(now)`). Picking or typing a day before today shows "That day has passed." right under the field (`aria-describedby` points at it). Send to band still sends it: the form is `noValidate`, so `min` is only a picker hint and the Worker still takes any valid date.
 - **Next gig card:** a planned gig dated before today is no longer Next when a gig today or later exists. When every planned gig has passed, the card shows the latest one with "Date passed" and the same buttons as before (Start gig / Plan gig for an admin, Open gig for a lineup member). No new End control. A live gig always wins and is never marked passed.
 - **Year:** the card's date names the year only when it is not this phone's current year: "Sat, Jan 9, 2027" seen in 2026, "Wed, Dec 30, 2026" seen on Jan 1 2027, "Sat, Dec 19" seen in 2026. `gigLine` is unchanged (its pins are byte-identical in three time zones).
-- **Plan gig screen with no band setlist:** while Mine lists one of this account's own setlists, the screen no longer also says "No setlist in this band yet. Share a setlist first." With Mine empty, that exact line and Go to Setlists stay (check:ux-plan-gig-route 248-259 green, unedited).
+- **Plan gig screen with no band setlist:** while Mine lists one of this account's own setlists, the screen no longer also says "No setlist in this band yet. Share a setlist first.", and Go to Setlists stays under it (fix round). With Mine empty, that exact line and Go to Setlists stay (check:ux-plan-gig-route 248-259 green, unedited).
 
 ## Files (only the owned ones)
 
@@ -32,10 +32,10 @@ Branch `cook/gig-date-display` off `origin/mls-int-20261113` (merge base 2a4f8e8
 | src/gig-plan-model.ts | new `todayOf(now)`: the phone's local `YYYY-MM-DD` (local getters, never `toISOString`). `gigLine` untouched. |
 | src/gig-plan.tsx | `shownDate(date, now = new Date())` adds `year: "numeric"` only for another year; `GigPlanForm` takes `today` (default `todayOf(new Date())`), sets `min={today}`, `noValidate`, and shows `PASSED_DAY` under Date for a well-formed day `< today`. |
 | src/next-gig-card.tsx | `nextGig(gigs, today)`: live, else the soonest planned with `date >= today`, else the latest planned. `NextGigCard` takes `now` (default `new Date()`), prints `shownDate(gig.date, now)` and "Date passed" for a planned gig dated before today. |
-| src/plan-gig.tsx | `useShowsMine(screen)` reads whether the Setlist step shows `[data-group="mine"]` (a MutationObserver on the screen); NO_BAND_SETLIST + Go to Setlists show only when the band has no setlist **and** Mine is not shown. |
-| scripts/check-gig-date-display.ts | new, 15 named cases (8 pure with an injected clock, 7 in headless Edge with the page clock and zone fixed). |
+| src/plan-gig.tsx | `useShowsMine(screen)` reads whether the Setlist step shows `[data-group="mine"]` (a MutationObserver on the screen). When the band has no setlist, Go to Setlists always shows, and NO_BAND_SETLIST shows only while Mine is not shown (fix round: bab3ae1 hid the button too, see "Fix round 1"). |
+| scripts/check-gig-date-display.ts | new, 16 named cases (8 pure with an injected clock, 8 in headless Edge with the page clock and zone fixed; the 16th, "go to setlists beside mine", is the fix round's). |
 | package.json | one line: `check:gig-date-display`. |
-| reports/gig-date-display/ | this report and EDGE-CASES-row.md (EC-157, ready to paste). |
+| reports/gig-date-display/ | this report, FIX-PROOF.txt (fix round) and EDGE-CASES-row.md (EC-159 and EC-157, ready to paste). |
 
 `git diff --stat origin/mls-int-20261113...HEAD` lists exactly those files (see the end of the transcript and the Evidence table).
 
@@ -134,7 +134,34 @@ package.json has no `lint` script (`npm run lint` -> `Missing script: "lint"`, l
 
 ## EDGE-CASES
 
-`reports/gig-date-display/EDGE-CASES-row.md`: EC-157 (wrong-day "today" from the clock or zone; extreme zones and year end), ready to paste into cooks/EDGE-CASES.md.
+`reports/gig-date-display/EDGE-CASES-row.md`: EC-157 (wrong-day "today" from the clock or zone; extreme zones and year end) and EC-159 (fix round: hiding contradicting words took the button beside them too), ready to paste into cooks/EDGE-CASES.md. EC-158 is claimed by setlist-tap-guard's pending row.
+
+## Fix round 1 (CI Deep verify failed at bab3ae1: check:tab-retire, check:guest)
+
+Corrective retry 2 of 2 (babysitter, Terry t730u). GitHub Actions run 49105452077 failed `check:guest` (shard 3) and `check:tab-retire` (shard 6); shard logs downloaded with `gh run download` to %TEMP%.
+
+**check:tab-retire: real, caused by this branch, fixed.**
+- CI: `FAIL old links open Setlists marked: timed out waiting for Plan gig's Go to Setlists at .../#/band/<id>/plan/gig_tabretire`.
+- Cause: that account has its own setlists (Mine is listed) and opens Plan gig for a band with no setlist. bab3ae1 hid NO_BAND_SETLIST **and** Go to Setlists whenever Mine showed (`library.setlists.length === 0 && !showsMine`), so the screen lost its way to Setlists. The brief asked only that the screen not say "No setlist in this band yet" beside Mine.
+- Reproduced first, on bab3ae1 with the product unchanged:
+  - `q: [tab-retire-red] exit=1`, the CI FAIL line byte-for-byte (`tool-logs/20261213-071324-279897-tab-retire-red.log`).
+  - New case in check:gig-date-display (existing cases unedited): **"go to setlists beside mine"**: a band with no setlist keeps Go to Setlists while Mine is listed, and tapping it opens Setlists for that band. `q: [gdd-red-newcase] exit=1`, `FAIL "go to setlists beside mine": ... timed out waiting for Go to Setlists beside Mine (Plan gigSetlistMinePorch set2 songs...)`, the other 15 ok (`tool-logs/20261213-071254-279865-gdd-red-newcase.log`).
+- Fix (`src/plan-gig.tsx`, one condition): with no band setlist, `{toSetlists}` always renders, and only the `<p>{NO_BAND_SETLIST}</p>` sits behind `showsMine ? null : ...`. "mine and no setlist" (unedited) still asserts the words are gone beside Mine.
+- After: see the fix-round rows in the table below.
+
+**check:guest: not caused by this branch; passes here; no product change.**
+- CI: `FAIL a guest who opened the band chat by its own link is taken to Messages with the band's words when the pass is revoked ...: timed out waiting for the band chat closed and "This pass was ended by the band" ... {"chatOpen":false,"alerts":["Friday at the Elks is live · Join gig...","This pass has ended."],"roomSockets":1}`.
+- The chat did close, but with "This pass has ended." (reason `guest` or `pass-ended`) instead of `pass-revoked`. That word comes from the Worker's close reason (`worker/room.ts:340`) or, when a chat read is refused first, from `guestIn` (`worker/room-guest.ts:101-108`: chat access is not a gig object, so a read refused mid-revoke hears `guest`), mapped in `src/chat.tsx:20,199-203`. No file this branch changes is on that path. The five src/script files of this branch are the gig date, next-gig card and Plan gig screens.
+- On bab3ae1 here: `q: [guest-head1] exit=0`, every case ok including that one (`tool-logs/20261213-070838-279783-guest-head1.log`). It also did not fail in the 8 other failed Deep verify runs of Dec 13 (send-song, mirror, setlist-builder, links, fanout, sync-rating). So it is a timing race between the revoke's socket close and a chat read, outside this cook's owned files (CLAUDE.md rule 5: the rerun tells them apart). A fix belongs in worker/room-guest.ts or src/chat.tsx, which this brief does not own. No REPIN-NEEDED: the check is right, the race is real but not this branch's.
+- After the fix: see the table below.
+
+**VERIFY.md:** the worktree held an uncommitted VERIFY.md (a verifier's `VERDICT: PASS` for bab3ae1, written over the base's tracked copy). It is not this brief's file, so it is not committed. I copied it to `C:/Users/order/cooks/reports/gig-date-display/VERIFY-bab3ae1.md` and restored the tracked copy, so `git status` is clean and the diff holds only owned files.
+
+Fix-round runs (all through `q`, Edge on Windows, unshimmed; logs in `C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/`):
+
+| Check | q exit | Log |
+|---|---|---|
+| PENDING | | filled in after the proof runs |
 
 ## EVIDENCE
 

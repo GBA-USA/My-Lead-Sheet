@@ -20,8 +20,8 @@ import { openSite } from "./chrome.ts";
  * - `nextGig(gigs, today)`: a live gig, else the soonest planned gig dated today or later, else the latest planned one.
  *   The card marks a passed planned gig "Date passed" and keeps its buttons.
  * - `shownDate(date, now)` names the year only when it is not the year at `now`. `gigLine` is unchanged.
- * - The Plan gig screen with no band setlist says "No setlist in this band yet. Share a setlist first." and Go to
- *   Setlists only while Mine is empty; with Mine listed it does not say it.
+ * - The Plan gig screen with no band setlist says "No setlist in this band yet. Share a setlist first." only while Mine
+ *   is empty; with Mine listed it does not say it. Go to Setlists stays either way (check:tab-retire taps it beside Mine).
  *
  * Set SHOTS to a folder to keep the screens (360, 390, 768, 1024, 1280 px, day and stage looks).
  */
@@ -541,6 +541,19 @@ try {
       await sweep("mine-no-band-setlist", `${plan(empty)}?.querySelector('.gig-setlist-pick [data-group="mine"]')`);
     },
   );
+
+  await check('"go to setlists beside mine": a band with no setlist keeps Go to Setlists while Mine is listed, and it opens Setlists', async () => {
+    const empty = (await appCalls("/api/bands/create", { name: "Bare Room" })).body.bandId as string;
+    await openPlan(empty, null);
+    await app.until(`!!${plan(empty)}?.querySelector('.gig-setlist-pick [data-group="mine"]')`, "Mine with Porch set");
+    await app.until(
+      `[...${plan(empty)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Go to Setlists")`,
+      `Go to Setlists beside Mine (${await textOf(plan(empty))})`,
+      5000,
+    );
+    await app.click("Go to Setlists", plan(empty));
+    await app.until(`location.hash.startsWith("#/setlists") && location.hash.includes(${js(empty)})`, "Setlists for the band");
+  });
 
   await check("no page errors", async () =>
     assert.deepEqual([...earlierErrors, ...(await app.errors())], [], "the page logged no errors, before or after the reload"),

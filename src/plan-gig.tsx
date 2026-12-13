@@ -199,9 +199,9 @@ function PlanGig({ me, checking, bandId, gigId, setlistId, onSignedOut, onDone }
       return (
         <>
           <GigSetlistPick me={me} bandId={bandId} bandName={band.name} library={library} gone={setlistId !== null} onPicked={(picked, fresh) => pick(picked, fresh)} />
-          {library.setlists.length === 0 && !showsMine ? (
+          {library.setlists.length === 0 ? (
             <>
-              <p className="account-note">{NO_BAND_SETLIST}</p>
+              {showsMine ? null : <p className="account-note">{NO_BAND_SETLIST}</p>}
               {toSetlists}
             </>
           ) : null}

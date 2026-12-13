@@ -7,6 +7,7 @@ import { toBase64Url } from "./password";
 import { qrSvg } from "./qr-svg";
 import { gigHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
+import { within } from "./within";
 
 /**
  * Guest passes (PLAN.md 7.14): the admin's Guests panel on a gig card, and the sheet a fill-in player lands on from a
@@ -14,6 +15,8 @@ import { ApiError, api } from "./sign-in-methods";
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long Yes, revoke waits with no answer before it lets go and shows the offline line. `api()` itself never gives up. */
+const SEND_TIMEOUT_MS = 15_000;
 
 /** The pass screen says plainly what a pass can't do. */
 export const SCREENSHOT_LINE = "A pass ends on the band's terms, but a phone that never opens the app again keeps its copy, and nothing can stop a screenshot.";
@@ -268,7 +271,7 @@ export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
   const revoke = (passId: string) => {
     setRevoking(passId);
     setError("");
-    return api("/api/bands/guests/revoke", { bandId, passId })
+    return within(api("/api/bands/guests/revoke", { bandId, passId }), SEND_TIMEOUT_MS)
       .then(
         () => {
           setView((current) => (typeof current === "object" && current.pass.passId === passId ? "list" : current));

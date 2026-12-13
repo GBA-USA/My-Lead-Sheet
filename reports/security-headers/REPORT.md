@@ -25,7 +25,7 @@ the user can start it). I worked the brief without it.
 |---|---|
 | `public/_headers` (new) | `/*`: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Content-Security-Policy-Report-Only: …` |
 | `functions/api/[[path]].ts` | exports `SECURITY_HEADERS` (the same four) and `withSecurityHeaders(response)`; `onRequest` returns `withSecurityHeaders(await env.API.fetch(request))` |
-| `functions/c/[[path]].ts` | imports `withSecurityHeaders` from `../api/[[path]]` (one home, no copy) and wraps its answer the same way |
+| `functions/c/[[path]].ts` | its own `SECURITY_HEADERS` and `withSecurityHeaders`, the same four headers and the same 101 guard, and it wraps its answer the same way. Fix round 1 changed this: the first version imported them from `../api/[[path]]`, and that broke check:codes (see "Fix round 1") |
 | `vite.config.ts` | **one line outside the owned files**: `"_headers"` added to `NOT_PRECACHED` (see below) |
 | `scripts/check-security-headers.ts` (new) + `package.json` (one line) | `check:security-headers` |
 | `reports/security-headers/` | this report, FIX-PROOF.txt, mutate.mjs and its results, shots/, proof/ logs |
@@ -134,6 +134,12 @@ Results: mutate-results.txt. Log: proof/20261213-131154-307647-v2-mutate.log. Ea
 | M5 | vite.config.ts precaches `_headers` again | offline cache; boots with headers ("the offline worker installed and active" times out) |
 | M6 | `withSecurityHeaders` drops the status | Function case ("redirect stays a 302"); boots (band link never reaches sign-in); share link |
 | M7 | `_headers` and the Functions disagree on the referrer rule | Function compare only |
+| M3c | (fix round 1) functions/c's own `withSecurityHeaders` loses its 101/WebSocket guard | 101 / WebSocket (functions/c) |
+| M8 | (fix round 1) functions/c's own copy drifts: its CSP drops `frame-ancestors 'none'` | Function compare (functions/c) |
+| M9 | (fix round 1) functions/c imports from `../api/[[path]]` again with no extension, the b84d0e2 shape | the new "loads straight into Node" case |
+
+In fix round 1, M2 now just unwraps the call; its import edit had nothing left to remove. Only M2, M3, M3c, M8 and M9 were
+re-run (`ONLY=…`), into mutate-results-M2-M3-M3c-M8-M9.txt. mutate-results.txt is the M1-M7 run at b84d0e2 code.
 
 Under several mutations, "share link" also fails on "Sam makes a band (signed-out)". That is a knock-on failure: the boot
 case failed before signing Sam in. Its own first asserts (the share link's 302 and headers) run before that, and M2 and M6
@@ -172,7 +178,7 @@ and no `content-security-policy:` line. Then, in a browser on the Preview:
 | check:one-copy | q exit=0, "all passed" (2 WATCH lines are base, unrelated files) | proof/20261213-130356-307133-one-copy.log |
 
 The brief's check map lists only check:security-headers as RUN-LOCAL, with no MAY-RE-PIN and no WATCH entries.
-Rule flips: none. REPIN-NEEDED: none.
+Rule flips: none. REPIN-NEEDED: one, from fix round 1. It is in the next section.
 
 ## Lint
 
@@ -200,6 +206,38 @@ The goal judge fails "only files the brief needs" on it every turn. Pick one:
 
 Do not ship public/_headers without the line. Decision needed from Terry or the CoS.
 
+## Fix round 1 (CI Deep verify failed at b84d0e2: check:codes, check:friends)
+
+CI logs: run 49146830393, artifacts logs-shard-5 (codes.log) and logs-shard-1 (friends.log).
+
+**check:codes: my bug, fixed.** check-codes.ts:6 imports `functions/c/[[path]].ts` straight into Node
+(`--experimental-strip-types`). My functions/c imported `withSecurityHeaders` from `../api/[[path]]`, with no file extension.
+Node cannot resolve that, so the check died with ERR_MODULE_NOT_FOUND before its first case. My own check missed it because
+it bundles each Function with esbuild, and esbuild resolves the import. A `.ts` ending is no way out:
+`tsc -p worker` (moduleResolution bundler, a config I do not own) refuses it without allowImportingTsExtensions.
+- Test first: a new check:security-headers case, "each Function file loads straight into Node with no bundler, as
+  check:codes and check:api import it, and still secures a 200". It does a native `import()` of each Function file, then
+  asserts the four headers on a 200. At b84d0e2 product code it is red by name, with the same error CI showed. The other 6
+  cases stayed ok (tool-logs `20261213-135059-309264-red-native-head.log`, q exit=1). check:codes itself is red at b84d0e2
+  too (`…-135124-309303-codes-red-head.log`, ERR_MODULE_NOT_FOUND).
+- Fix: functions/c is self-contained again, as at base. It holds its own copy of the four headers and of the 101/WebSocket
+  guard. That is a second copy, and it is safe: each Function's answer must equal the built `_headers` value by value
+  ("each Function response carries the same headers as the built _headers"). So a drift in either copy turns the check red
+  (mutation M8 below). check:one-copy does not list this helper.
+- After the fix: see the EVIDENCE rows "check:codes green" and "Functions load in Node".
+
+**check:friends: not caused by this diff; REPIN-NEEDED.** The failing assert is check-friends.ts:207,
+`assert.ok(!/sam|rivera/i.test(shownLink), "with no name in it")`, on Sam's friend-now QR link. That link is
+`<origin>/c/friend-now.<codeId>.<expiresAt>.<nonce>.<HMAC>`, with about 67 random base64url characters. Any 3 of them can
+spell "sam" in any case. `node reports/security-headers/friends-flake.mjs 200000` mints links of the same shape: 366 of
+200,000 fail that assert (0.183%). Its example matched "sAm". check:friends imports no Function and reads no `_headers` or
+service-worker list. This diff touches no friends, codes or QR code. Per CLAUDE.md rule 5, I ran it once more on this head;
+the result is in EVIDENCE.
+
+`REPIN-NEEDED check:friends:207 the regex runs over the random, signed code text, so ~0.18% of runs fail on chance letters (for example "sAm"); it should test the decoded payload fields, not the base64. Not owned by this cook.`
+
+EDGE-CASES rows (pending paste): reports/security-headers/EDGE-CASES-row.md, EC-164 (codes) and EC-165 (friends).
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -211,4 +249,10 @@ Do not ship public/_headers without the line. Decision needed from Terry or the 
 | offline install not broken by _headers | "the offline cache leaves _headers out" ok ×3, again at cb2a293; M5 red | PASS | reports/security-headers/proof/20261213-131511-307817-t1-check.log |
 | build | `npm run build` q exit=0 at cb2a293 | PASS | reports/security-headers/proof/20261213-131501-307788-t1-build.log |
 | Preview smoke command written (brief: "write the Preview smoke command the CoS should run after deploy; you never deploy") | "Preview smoke for the CoS" section above; the deployed result is the CoS step after deploy, not a pass condition of this cook | PASS | reports/security-headers/REPORT.md ("Preview smoke for the CoS") |
+| fix 1: Functions load in Node (CI check:codes cause) | new case "each Function file loads straight into Node…" red at b84d0e2 product code, green ×3 after; M9 red | PASS | reports/security-headers/proof/fix1-red-native-head.log, proof/fix1-green-1.log, proof/fix1-green-2.log, proof/fix1-green-3.log, proof/fix1-mutate.log |
+| fix 1: check:codes green | `npm run check:codes` red at b84d0e2 (ERR_MODULE_NOT_FOUND), exit 0 after | PASS | reports/security-headers/proof/fix1-codes-red-head.log, proof/fix1-codes.log |
+| fix 1: check:api green (also imports a Function into Node) | `npm run check:api` exit 0 | PASS | reports/security-headers/proof/fix1-api.log |
+| fix 1: check:friends not caused by this diff | friends-flake.mjs: 366/200,000 random links fail check-friends.ts:207 (0.183%); one rerun of check:friends at this head; REPIN-NEEDED check:friends:207 | PASS | reports/security-headers/proof/fix1-friends-flake.log, proof/fix1-friends.log |
+| fix 1: build | `npm run build` exit 0 after the fix | PASS | reports/security-headers/proof/fix1-build.log |
+| fix 1: no copy or portability regressions | check:one-copy and check:portable exit 0 | PASS | reports/security-headers/proof/fix1-one-copy.log, proof/fix1-portable.log |
 | vite.config.ts line is needed (owned-files exception) | wrangler IGNORE_LIST holds "_headers" (cli.js:302528-302532), so /_headers is 404 on Pages; with the line reverted the built sw.js precaches "_headers" (grep exit 0), with it the count is 0; M5 red | PASS | reports/security-headers/proof/20261213-131622-307872-t1-novite-build.log |

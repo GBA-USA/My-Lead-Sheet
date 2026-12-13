@@ -17,16 +17,21 @@ const MUTATIONS = [
   { id: "M1", what: "_headers drops nosniff", edits: [[HEADERS, "  X-Content-Type-Options: nosniff\n", ""]] },
   {
     id: "M2",
-    what: "functions/c returns the Worker's answer bare (its import goes too, or tsc -p worker stops the run)",
+    what: "functions/c returns the Worker's answer bare (its helper goes too, or tsc -p worker's noUnusedLocals stops the run)",
     edits: [
-      [C, `import { withSecurityHeaders } from "../api/[[path]]";\n`, ""],
       [C, "withSecurityHeaders(await env.API.fetch(request))", "env.API.fetch(request)"],
+      [C, "function withSecurityHeaders(", "export function withSecurityHeaders("],
     ],
   },
   {
     id: "M3",
-    what: "withSecurityHeaders loses its 101/WebSocket guard",
+    what: "functions/api's withSecurityHeaders loses its 101/WebSocket guard",
     edits: [[API, "  if (response.status === 101 || response.webSocket) return response;\n", ""]],
+  },
+  {
+    id: "M3c",
+    what: "functions/c's withSecurityHeaders loses its 101/WebSocket guard",
+    edits: [[C, "  if (response.status === 101 || response.webSocket) return response;\n", ""]],
   },
   { id: "M4", what: "_headers makes the CSP blocking", edits: [[HEADERS, "Content-Security-Policy-Report-Only:", "Content-Security-Policy:"]] },
   {
@@ -49,10 +54,22 @@ const MUTATIONS = [
     what: "_headers and the Functions disagree on the referrer rule",
     edits: [[HEADERS, "Referrer-Policy: strict-origin-when-cross-origin", "Referrer-Policy: no-referrer"]],
   },
+  {
+    id: "M8",
+    what: "functions/c's own copy drifts from _headers and functions/api (its CSP drops frame-ancestors)",
+    edits: [[C, `; frame-ancestors 'none'",`, `",`]],
+  },
+  {
+    id: "M9",
+    what: "functions/c imports its helper from functions/api again with no extension (the b84d0e2 shape check:codes died on)",
+    edits: [[C, "interface Env {", `import { withSecurityHeaders as fromApi } from "../api/[[path]]";\nvoid fromApi;\ninterface Env {`]],
+  },
 ];
 
+// ONLY=M2,M8 runs just those mutations and writes mutate-results-M2-M8.txt instead.
+const only = process.env.ONLY?.split(",");
 const out = [];
-for (const mutation of MUTATIONS) {
+for (const mutation of MUTATIONS.filter((m) => !only || only.includes(m.id))) {
   const saved = new Map();
   try {
     for (const [file, from, to] of mutation.edits) {
@@ -70,5 +87,5 @@ for (const mutation of MUTATIONS) {
     for (const [path, text] of saved) writeFileSync(path, text);
   }
 }
-writeFileSync(join(root, "reports", "security-headers", "mutate-results.txt"), out.join("\n"));
+writeFileSync(join(root, "reports", "security-headers", only ? `mutate-results-${only.join("-")}.txt` : "mutate-results.txt"), out.join("\n"));
 console.log(out.join("\n"));

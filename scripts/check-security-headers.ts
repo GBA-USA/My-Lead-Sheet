@@ -260,6 +260,20 @@ await check("a 101 or WebSocket response comes back untouched from each Function
   }
 });
 
+await check("each Function file loads straight into Node with no bundler, as check:codes and check:api import it, and still secures a 200", async () => {
+  for (const name of FUNCTIONS) {
+    const file = pathToFileURL(join(root, "functions", name, "[[path]].ts")).href;
+    let onRequest: OnRequest;
+    try {
+      onRequest = ((await import(file)) as { onRequest: OnRequest }).onRequest;
+    } catch (error) {
+      throw new Error(`functions/${name} does not load in Node: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);
+    }
+    const { answer } = await callFunction(onRequest, new Request(`https://app.test/${name}/x`), () => new Response("{}", { status: 200 }));
+    assertSecured((header) => answer.headers.get(header), `a natively imported functions/${name} 200`);
+  }
+});
+
 // ---- the app in headless Chrome, served with the headers ----
 
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };

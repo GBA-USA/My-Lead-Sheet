@@ -532,6 +532,47 @@ try {
       assert.equal(stillListed, false, `${theme}: setlist removed from Setlists screen`);
     }
   });
+
+  // ---------------------------------------------------------------- Case 6: Synchronous double Yes, delete
+  await check("real delete: synchronous double Yes, delete removes one setlist with no error", async () => {
+    await setViewport(SCREENS[0]);
+    await setTheme("day");
+    const made: string[] = [];
+    for (const name of ["Sync Delete Keep", "Sync Delete Gone"]) {
+      await openNewBuilder();
+      await setInputValue('.setlist-builder input[aria-label="Setlist name"]', name);
+      const saveBox = await buttonBox("Save");
+      await tapTouch(saveBox.x, saveBox.y);
+      await app.until(`document.querySelector(".setlist-builder h2")?.textContent?.trim() === ${js(name)}`, `${name} opens`);
+      made.push(name);
+    }
+    const before = (await readLibrary()).setlists.length;
+    const delBox = await buttonBox("Delete setlist");
+    await tapTouch(delBox.x, delBox.y);
+    await app.until(`!!document.querySelector(".setlist-builder-confirm")`, "delete ask opens");
+    await s.evaluate(`(() => {
+      window.__tapGuardErrors = [];
+      window.__tapGuardErrObs?.disconnect();
+      const sample = () => {
+        for (const el of document.querySelectorAll(".setlist-builder .account-error")) window.__tapGuardErrors.push(el.textContent.trim());
+      };
+      window.__tapGuardErrObs = new MutationObserver(sample);
+      window.__tapGuardErrObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+      const yes = [...document.querySelectorAll(".setlist-builder button")].find((b) => b.textContent.trim() === "Yes, delete");
+      if (!yes) throw new Error("Yes, delete missing");
+      yes.click();
+      yes.click();
+      sample();
+    })()`);
+    await app.until(`!document.querySelector(".setlist-builder[role=dialog]")`, "dialog closes after double Yes, delete");
+    await sleep(150);
+    const errors = await s.evaluate<string[]>(`(() => { window.__tapGuardErrObs?.disconnect(); return window.__tapGuardErrors; })()`);
+    assert.deepEqual(errors, [], `double Yes, delete shows no error (got ${js(errors)})`);
+    assert.equal((await setlistsNamed(made[1])).length, 0, "the open setlist is deleted");
+    assert.equal((await setlistsNamed(made[0])).length, 1, "the other setlist is kept");
+    assert.equal((await readLibrary()).setlists.length, before - 1, "exactly one setlist removed");
+    assert.equal(await s.evaluate<boolean>(`!!document.querySelector("[role=dialog]")`), false, "no dialog reopens");
+  });
 } finally {
   await site?.close();
   apiServer?.close();

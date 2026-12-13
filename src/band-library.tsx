@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   SONG_SORTS,
+  bandSongRef,
   parseTags,
   visibleSongs,
   type BandLibrary,
@@ -14,14 +15,19 @@ import {
 } from "./band-library-model";
 import type { BandView } from "./bands-model";
 import { chartAlreadyShared } from "./chart-key";
-import { newMsgId } from "./chat-model";
+import { bandSongLine, newMsgId } from "./chat-model";
+import { queueMessage } from "./chat-queue";
 import { songToChordPro } from "./chordpro";
+import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
+import { bandHref } from "./route";
 import { matchingSongs } from "./search";
+import { SetlistPicker } from "./setlist-picker";
 import type { ShareChoice } from "./share-rule";
-import { api } from "./sign-in-methods";
+import { ApiError, api } from "./sign-in-methods";
 import { SongRowText } from "./song-row";
 import { loadLibrary } from "./storage";
 import type { Song } from "./types";
+import { read } from "./within";
 import "./band-library.css";
 
 /**
@@ -198,6 +204,125 @@ export function SetlistEditor({
   );
 }
 
+/** A band song's hold menu, in the words Shared by me uses for Stop sharing (src/shared-by-me.tsx). */
+const HOLD = {
+  open: "Open",
+  shareInChat: "Share in chat",
+  addToSetlist: "Add to a setlist",
+  stopSharing: "Stop sharing",
+  stopAsk: (title: string, band: string) => `Stop sharing ${title} with ${band}?`,
+  stopYes: "Yes, stop",
+  stopping: "Stopping…",
+  tryAgain: "Try again",
+  stopSignedOut: "You're signed out. Sign in and try again.",
+  stopOffline: "Couldn't stop sharing right now. Check your connection and try again.",
+  stopNotYours: "Only the person who shared this can stop sharing it.",
+  stopOther: "Couldn't stop sharing right now. Try again.",
+};
+
+/** Why a Stop sharing did not land. It goes through `read()` (src/within.ts): no answer within READ_TIMEOUT_MS reads as no signal. */
+function stopWords(caught: unknown) {
+  if (!(caught instanceof ApiError)) return HOLD.stopOther;
+  if (caught.status === 401) return HOLD.stopSignedOut;
+  if (caught.status === 0 || caught.status >= 500 || caught.reason === "offline") return HOLD.stopOffline;
+  return caught.reason === "not-yours" ? HOLD.stopNotYours : HOLD.stopOther;
+}
+
+type SongMenuProps = { item: BandSong; band: BandView; me: string; onOpenSong: (song: BandSong) => void; onStopped: (item: BandSong) => void; notify: (text: string) => void };
+
+/** A band song row: a tap opens the song, a hold (or the menu key, or a right-click) opens its menu. */
+function BandSongRow(props: SongMenuProps) {
+  const { item, onOpenSong } = props;
+  const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
+  return (
+    <li className="hold-menu-anchor">
+      <button ref={setRow} type="button" className="band-library-row hold-menu-row" {...row} onClick={tap(() => onOpenSong(item))}>
+        <SongRowText song={item.song} facts titleClass="band-library-name" />
+        <small>
+          Shared by {item.sharedByName}
+          {item.sharedAs === "private" ? " · Private" : ""}
+        </small>
+      </button>
+      <span className="friends-actions">{lockFor(item)}</span>
+      {open ? <BandSongMenu {...props} row={rowNode} close={close} dismiss={dismiss} /> : null}
+    </li>
+  );
+}
+
+/**
+ * The open menu of a band song; its steps start over each time it opens. Open, Share in chat (a card in the band's
+ * chat, queued so it goes once the phone has signal) and Add to a setlist (by reference, src/setlist-picker.tsx) for
+ * every member. Stop sharing only on the player's own song, whatever their role: it asks first, sends one unshare per
+ * tap, and with no signal, no answer or a refusal says so and keeps the song in the band.
+ */
+function BandSongMenu({ item, band, me, onOpenSong, onStopped, notify, row, close, dismiss }: SongMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+  const [step, setStep] = useState<"items" | "pick" | "stop">("items");
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const stopping = useRef(false);
+  const title = item.song.title;
+
+  const shareInChat = () => {
+    queueMessage({ msgId: newMsgId(), roomId: band.bandId, text: bandSongLine(item.song), at: Date.now(), from: me, card: { kind: "band-song", songId: item.songId } });
+    dismiss();
+    window.location.replace(bandHref(band.bandId, "chat"));
+  };
+  const items: HoldItem[] = [
+    {
+      label: HOLD.open,
+      onPick: () => {
+        dismiss();
+        onOpenSong(item);
+      },
+    },
+    { label: HOLD.shareInChat, onPick: shareInChat },
+    { label: HOLD.addToSetlist, onPick: () => setStep("pick") },
+    ...(item.sharedBy === me ? [{ label: HOLD.stopSharing, onPick: () => setStep("stop") }] : []),
+  ];
+
+  /** One run at a time: a second tap before `busy` paints sends nothing. */
+  const stop = async () => {
+    if (stopping.current) return;
+    stopping.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      await read("/api/bands/library/unshare-song", { bandId: band.bandId, songId: item.songId });
+      dismiss();
+      onStopped(item);
+    } catch (caught) {
+      setProblem(stopWords(caught));
+    } finally {
+      stopping.current = false;
+      setBusy(false);
+    }
+  };
+
+  const panel =
+    step === "pick" ? (
+      <SetlistPicker
+        songRef={bandSongRef(band.bandId, item.songId)}
+        title={title}
+        onDone={(said) => {
+          close();
+          notify(said);
+        }}
+        onCancel={close}
+      />
+    ) : step === "stop" ? (
+      <HoldConfirm
+        ask={HOLD.stopAsk(title, band.name)}
+        yes={busy ? HOLD.stopping : problem ? HOLD.tryAgain : HOLD.stopYes}
+        busy={busy}
+        problem={problem}
+        onYes={() => void stop()}
+        onCancel={close}
+      />
+    ) : undefined;
+
+  return <HoldMenu label={title} items={items} panel={panel} row={row} onClose={close} />;
+}
+
 export function BandLibraryTab({ band, me, library, reload, busy, run, notify, onOpenSong, onError }: Props) {
   const [mode, setMode] = useState<Mode>({ name: "list" });
   const [query, setQuery] = useState("");
@@ -270,6 +395,11 @@ export function BandLibraryTab({ band, me, library, reload, busy, run, notify, o
     setMode({ name: "pick" });
   };
   const shown = visibleSongs(band.bandId, library.songs, query, songSort);
+  /** A Stop sharing that landed: say so and load the band again, so the song leaves this list. */
+  const stopped = (item: BandSong) => {
+    notify(`Stopped sharing ${item.song.title} with ${band.name}.`);
+    reload().catch(onError);
+  };
   return (
     <>
       <button type="button" className="account-primary" onClick={openPicker}>
@@ -286,16 +416,7 @@ export function BandLibraryTab({ band, me, library, reload, busy, run, notify, o
           </div>
           <ul className="friends-list band-library-songs">
             {shown.map((item) => (
-              <li key={item.songId}>
-                <button type="button" className="band-library-row" onClick={() => onOpenSong(item)}>
-                  <SongRowText song={item.song} facts titleClass="band-library-name" />
-                  <small>
-                    Shared by {item.sharedByName}
-                    {item.sharedAs === "private" ? " · Private" : ""}
-                  </small>
-                </button>
-                <span className="friends-actions">{lockFor(item)}</span>
-              </li>
+              <BandSongRow key={item.songId} item={item} band={band} me={me} onOpenSong={onOpenSong} onStopped={stopped} notify={notify} />
             ))}
           </ul>
           {shown.length === 0 ? <p className="account-note">No band songs match.</p> : null}

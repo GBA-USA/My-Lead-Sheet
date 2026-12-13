@@ -85,10 +85,10 @@ The SHOTS pass of the check saved the dead-link page and the Try again page at 3
 ## EDGE-CASES
 
 No row in cooks/EDGE-CASES.md covers deep links or a signed-out visitor never trapped. Two ready-to-paste rows are in `reports/band-page-dead-ends/EDGE-CASES-row.md`, because cooks/EDGE-CASES.md is outside this cook's jail:
-- EC-157: a deep link with a malformed id; 5xx gets Try again; no answer keeps the offline words.
-- EC-158: answers after Sign out, and a preview or switched account on the same page.
+- EC-161: a deep link with a malformed id; 5xx gets Try again; no answer keeps the offline words.
+- EC-162: answers after Sign out, and a preview or switched account on the same page.
 
-EC-156 was the highest number taken on Dec 13 2026; re-check before pasting.
+The first pass named them EC-157 and EC-158. Other cooks have taken both since, so fix pass 1 renumbered them. EC-160 was the highest number taken at 10:40 on Dec 13 2026, so re-check before pasting.
 
 ## Lint
 
@@ -104,6 +104,24 @@ The new check and the mutation runner are eslint and prettier clean. Branch delt
 - Files changed against origin/mls-int-20261113: package.json (one line), scripts/check-band-dead-ends.ts, src/band-page.tsx, and this folder (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md, proof/mutate.mjs). src/bands-model.ts needed no change.
 - No CLAUDE.md conflicts with the brief came up. "Never run wrangler" is honored as no CLI: the checks start the Worker in-process through `startApi`, as every Worker check does.
 
+## Self-check fix pass 1 (Dec 13 2026)
+
+The verify said FAIL with two P2 findings. Both are fixed or pinned in one commit on top of c980796. The Skill tool loaded pstack:poteto-mode this time, through the runner's slash command.
+
+**P2-1, `stranger` held for the whole mount (src/band-page.tsx:101,126).** On a shared phone, Jon opens band X and signs out, then Kim, a real member of X, opens X with no reload. Kim's page starts as a stranger, since the page last showed X to Jon. When an admin removed Kim, the next gig read answered 403 not-a-member, `gone("")` ran, and Kim landed on Bands with no words. The fix is one line in `reread()`: the band read that answers proves this account is in the band, so it sets `stranger.current = false`. Every later not-a-member is a real removal and says "You're not in this band any more." The preview stranger in "sign out mid-read" never gets a band read, so it still lands with no words.
+- New case: check:band-dead-ends "removed after a shared-phone switch". The admin is a password player on the Worker. Jon signs up in the browser, joins and opens X, then signs out from Settings. Kim signs up from Songs (a fresh virtual authenticator, as check:ux-invite-links does, with no reload, so the module state stays), joins X and opens it. The admin removes Kim, and a `visibilitychange` makes the page read its gigs. The case wants Bands and the not-a-member words.
+- Red on c980796: `FAIL ... Kim sees "You're not in this band any more." (seen [])`, exit=1 (log `20261213-102651-295492-red-head-3.log`). The two runs before it were red on test setup (Kim's passkey create on the shared authenticator), not on the bug, and that is why the fresh authenticator was added.
+- Mutation M7 drops the new line, and the case goes red again.
+
+**P2-2, the no-band, no-cache refusal branch had no test (src/band-page.tsx:585).** The branch already shipped in dec5c03, so there was no code to fix, only a missing pin. New case: check:band-dead-ends "busy with nothing held". `/api/bands/open` answers `429 busy` while the library and gigs read normally, so the page has no band and nothing cached. The case wants Try again and Back to bands, the refusal's words in `.account-error`, no Loading, no gone page, no band header and the hash still on the band. Then Try again reads the band and Back to bands leaves. The case is green on c980796 as well, since the behavior was there. Mutation M8 puts back `{loading}` in that branch, and the case goes red.
+
+**Nits, not changed.**
+- P3 `key={me}` on BandScreen: not added. Pre-existing pattern, and no case can drive an account switch with no signed-out render in between, so the change would ship untested. The case above covers the real shared-phone path, which goes through the signed-out render.
+- P3 `loaded()` with no `alive` check: unchanged, harmless on a gone screen, as stated above.
+- P3 SHOTS-only layout: the width and theme pass stays opt-in. It needs 20 screenshots and adds minutes, and the brief does not ask for it in the plain run.
+
+check:band-dead-ends now loads PASSWORD_PEPPER into both local Workers (for the password admin). That is the check-only pepper from scripts/app-page.ts, not a secret.
+
 ## EVIDENCE
 
 Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_band-page-dead-ends_20261213-092217\tool-logs\`.
@@ -114,3 +132,5 @@ Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_band-page-dead-ends_2026121
 | 500 offers Try again | check:band-dead-ends "500 try again": ok ×3, red on base, M2 bites | PASS | same three green logs; red-base-final; 20261213-094859-294234-final-mutate-M2.log |
 | no false toast | check:band-dead-ends "sign out mid-read": ok ×3, red on base (toast reproduced with PREVIEW_OPEN_ACCESS=1), M3 and M4 bite | PASS | same three green logs; red-base-final; 20261213-095008-294269-final-mutate-M3.log, 20261213-095052-294300-final-mutate-M4.log |
 | offline unchanged | check:band-dead-ends "never answers": ok ×3, M5 bites; check:import-setlist (file unedited) exit 0 | PASS | same three green logs; 20261213-095137-294331-final-mutate-M5.log; 20261213-095933-294637-watch-import-setlist.log |
+| shared-phone removed member keeps the words (fix 1, P2-1) | check:band-dead-ends "removed after a shared-phone switch": red on c980796 (seen []), green on the fix, M7 bites | PENDING | red: tool-logs of this run, 20261213-102651-295492-red-head-3.log |
+| no-band refusal shows words, Try again, Back to bands (fix 1, P2-2) | check:band-dead-ends "busy with nothing held": green on both, M8 bites | PENDING | red-head-3 (green on c980796) |

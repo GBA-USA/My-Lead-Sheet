@@ -97,7 +97,10 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       alive.current = false;
     };
   }, []);
-  /** Another account had this very band page open just before this one, as after Sign out on it: this account never knew the band here. */
+  /**
+   * Another account had this very band page open just before this one, as after Sign out on it: this account never knew the band here.
+   * Once the band reads for this account it is a member, so a later not-a-member means it was removed and says so.
+   */
   const stranger = useRef(lastShown !== null && lastShown.bandId === bandId && lastShown.me !== me);
   useEffect(() => {
     lastShown = { bandId, me };
@@ -115,6 +118,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   /** The band as the server holds it now; another admin can change this player's role while the page is open. */
   const reread = () =>
     read<BandView>("/api/bands/open", { bandId }).then((next) => {
+      stranger.current = false;
       setBand(next);
       return next;
     });

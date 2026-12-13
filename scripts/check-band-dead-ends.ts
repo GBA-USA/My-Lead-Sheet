@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
-import { appPage, settle, WIDTH } from "./app-page.ts";
+import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -15,7 +15,11 @@ import { openSite } from "./chrome.ts";
  * - 500 try again: `/api/bands/open` answering 500 shows the page with a Try again that reads the band again.
  * - sign out mid-read: Sign out while the band reads are slow, with PREVIEW_OPEN_ACCESS=1 and without it: no
  *   "not in this band" or "You left" words, ever.
+ * - busy with nothing held: a refusal that is not a gone band (`429 busy`), with no band and no cache, shows its words,
+ *   Try again and Back to bands, not Loading.
  * - never answers: `/api/bands/open` with no answer keeps the header and the offline words, not the gone page.
+ * - removed after a shared-phone switch: one account opens the band and signs out, a real member opens it next on the
+ *   same phone, an admin removes them, and they land on Bands with "You're not in this band any more."
  *
  * The page's band reads are held, slowed or answered by a `fetch` wrapper the page loads before the app. Signs a
  * browser in with a virtual passkey. Set SHOTS to a folder to save the dead-link page and the Try again page at 360,
@@ -29,6 +33,7 @@ const js = (value: unknown) => JSON.stringify(value);
 const GONE_WORDS = "This band isn't there any more.";
 const OFFLINE_WORDS = "Can't reach the server. Check your connection and try again.";
 const RAW_WORDS = "Something went wrong";
+const REMOVED_WORDS = "You're not in this band any more.";
 const STRANGER_WORDS = /not in this band|You left/;
 
 let failed = 0;
@@ -76,7 +81,7 @@ const PAGE_SCRIPT = `
 let apiBase = "";
 const site = await openSite(root, "check-band-dead-ends", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const vars = { APP_ORIGIN: origin, RP_ID: "localhost" };
+const vars = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
 const open = await startApi({ ...vars, PREVIEW_OPEN_ACCESS: "1" });
 const closed = await startApi(vars);
 
@@ -212,7 +217,38 @@ try {
     },
   );
 
-  await check("never answers: /api/bands/open with no answer keeps the header and the offline words, not the gone page", async () => {
+  await check(
+    "busy with nothing held: /api/bands/open refused 429 busy, with no band and no cache, shows the words with Try again and Back to bands, not Loading",
+    async () => {
+      await forgetWords();
+      await rules({ "/api/bands/open": { kind: "reply", status: 429, body: { error: "busy" } } });
+      try {
+        await goTo(`#/band/${bandId}`);
+        const both = `["Try again", "Back to bands"].every((t) => [...(${page}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === t))`;
+        const shown = await app.until(both, "Try again and Back to bands", 10000).then(
+          () => true,
+          () => false,
+        );
+        assert.ok(shown, `Try again and Back to bands within 10 s (page shows ${js(await pageText())}, buttons ${js(await buttons())})`);
+        await settle(600);
+        const text = await pageText();
+        assert.ok(!text.includes("Loading"), `no Loading (${js(text)})`);
+        assert.ok(!text.includes(GONE_WORDS), `not the gone page (${js(text)})`);
+        assert.ok(!(await site.evaluate<boolean>(`!!${page}.querySelector("h2")`)), `no band header, since no band read (${js(text)})`);
+        const said = await site.evaluate<string>(`${page}.querySelector(".account-error")?.textContent ?? ""`);
+        assert.ok(said.length > 0, `the refusal's words show (${js(text)})`);
+        assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
+      } finally {
+        await rules({});
+      }
+      await app.click("Try again", page);
+      await onBand(bandId, "Dead Ends");
+      assert.ok(!(await buttons()).includes("Back to bands"), "Back to bands leaves once the band reads");
+      assert.deepEqual(await words(), [], "no notice on the way");
+    },
+  );
+
+  await check("never answers:/api/bands/open with no answer keeps the header and the offline words, not the gone page", async () => {
     await forgetWords();
     await rules({ "/api/bands/open": { kind: "hold" } });
     try {
@@ -291,6 +327,68 @@ try {
         "no preview: the band link asks to sign in, never trapped",
         10000,
       );
+      apiBase = open.base;
+    },
+  );
+
+  await check(
+    "removed after a shared-phone switch: Jon opens the band and signs out, Kim (a real member) opens it on the same phone, the admin removes Kim, and Kim lands on Bands with the not-a-member words",
+    async () => {
+      const admin = await passwordPlayer(closed.base, origin, "Ivy Cole", "ivycole");
+      const shared = (await admin.call("/api/bands/create", { name: "Shared Phone" })).body.bandId as string;
+      const code = (await admin.call("/api/codes", { kind: "band", bandId: shared })).body.code as string;
+      await freshPlayer(closed, "Jon Hale", "Jon Band");
+      assert.equal((await inPage("/api/bands/join", { code })).status, 200, "Jon joins Shared Phone");
+      await goTo(`#/band/${shared}`);
+      await onBand(shared, "Shared Phone");
+      await app.openMenu();
+      await app.pick("Account");
+      await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "Jon's account screen");
+      await app.click("Sign out");
+      await app.until(`document.querySelector(".account-sheet")?.dataset.step !== "account"`, "Jon signed out");
+      await site.evaluate(
+        `document.querySelector(".account-sheet") && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`,
+      );
+      await app.closeMenu();
+      // Kim signs in away from the band page, so the first band page Kim sees on this phone is this band, as a member.
+      await site.evaluate(`location.hash = "#/songs"`);
+      await settle(300);
+      // Kim's own Face ID on the shared phone (as check:ux-invite-links does); no reload, so the app keeps running as it was.
+      await site.send("WebAuthn.disable");
+      await site.send("WebAuthn.enable");
+      await site.send("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      });
+      await app.signUp("Kim Lau").catch(async (error) => {
+        const sheet = await site.evaluate<string>(
+          `(() => { const s = document.querySelector(".account-sheet"); return s ? s.dataset.step + ": " + s.textContent : "no sheet"; })()`,
+        );
+        throw new Error(`${error instanceof Error ? error.message : String(error)} (sheet ${js(sheet.slice(0, 300))})`);
+      });
+      const kim = await me();
+      assert.ok(kim, "Kim is signed in");
+      assert.equal((await inPage("/api/bands/join", { code })).status, 200, "Kim joins Shared Phone");
+      await goTo(`#/band/${shared}`);
+      await onBand(shared, "Shared Phone");
+      await forgetWords();
+      assert.equal((await admin.call("/api/bands/remove", { bandId: shared, userId: kim.userId })).status, 200, "Ivy removes Kim");
+      // Back in view: the page reads its gigs again, and the server now refuses Kim.
+      await site.evaluate(`document.dispatchEvent(new Event("visibilitychange")); true`);
+      const landed = await app.until(`location.hash === "#/bands"`, "Bands after the refusal", 20000).then(
+        () => true,
+        () => false,
+      );
+      assert.ok(landed, `Kim lands on Bands within 20 s (at ${await hash()}, page shows ${js(await pageText())})`);
+      await settle(600);
+      const seen = await words();
+      assert.ok(seen.includes(REMOVED_WORDS), `Kim sees ${js(REMOVED_WORDS)} (seen ${js(seen)})`);
       apiBase = open.base;
     },
   );

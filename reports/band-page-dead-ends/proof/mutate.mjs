@@ -1,5 +1,5 @@
 // Bite proof for check:band-dead-ends: apply one mutation to src/band-page.tsx, run the check, restore the file byte for byte.
-// Usage (from the worktree root): node reports/band-page-dead-ends/proof/mutate.mjs <M1|M2|M3|M4|M5|M6>
+// Usage (from the worktree root): node reports/band-page-dead-ends/proof/mutate.mjs <M1|M2|M3|M4|M5|M6|M7|M8>
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -30,6 +30,12 @@ const MUTANTS = {
     "the dead-link page has no Back to bands",
     '<p className="account-note">{MESSAGES["no-band"]}</p>\n        {backToBands}\n',
     '<p className="account-note">{MESSAGES["no-band"]}</p>\n',
+  ],
+  M7: ["an account that reads the band stays a stranger, so its removal says nothing", "      stranger.current = false;\n", ""],
+  M8: [
+    "a refusal with no band and nothing held shows Loading for good again",
+    "        {error ? (\n          <>\n            {tryAgain}\n            {backToBands}\n          </>\n        ) : (\n          loading\n        )}\n",
+    "        {loading}\n",
   ],
 };
 

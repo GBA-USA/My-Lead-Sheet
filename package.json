@@ -76,6 +76,7 @@
                     "check:lint-watch":  "node --experimental-strip-types scripts/check-lint-watch.ts",
                     "check:look-ahead":  "node --experimental-strip-types scripts/check-look-ahead.ts",
                     "check:lyric-edit":  "tsc -p worker && node --experimental-strip-types scripts/check-lyric-edit.ts",
+                    "check:member-confirms":  "tsc -p worker && node --experimental-strip-types scripts/check-member-confirms.ts",
                     "check:metronome":  "node --experimental-strip-types scripts/check-metronome.ts",
                     "check:metronome-icon":  "tsc -p worker && node --experimental-strip-types scripts/check-metronome-icon.ts",
                     "check:metronome-start":  "tsc -p worker && node --experimental-strip-types scripts/check-metronome-start.ts",

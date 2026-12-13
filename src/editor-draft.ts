@@ -10,7 +10,8 @@ const FIELDS = ["title", "artist", "keyRoot", "keyMode", "bpm", "timeSignature",
 
 /**
  * An unsaved Edit of an own song, kept on this phone for one account (or the signed-out player): the form, and `over`,
- * a print of the saved song the edit started from, so a Save can tell the song was saved somewhere else since.
+ * a print of the saved song the edit started from, so a Save can tell the song was saved somewhere else since. A new
+ * song not yet saved is kept the same way under `NEW_SONG`, over "" since it started from no song.
  */
 export type KeptEdit = { form: Form; over: string };
 
@@ -27,6 +28,15 @@ export function parseKept(raw: string | null): KeptEdit | null {
     return null;
   }
 }
+
+/**
+ * The ref a new song not yet saved is kept under, beside the kept edits of own songs: one per owner on this phone. No
+ * saved song has it: this phone's own songs are `local/<id>` and a band's are `band_<22 letters>/<id>`.
+ */
+export const NEW_SONG: SongRef = "new/song";
+
+/** A new song worth keeping: something typed in its title, artist or chart. A key, BPM or time signature alone is not. */
+export const typedNew = (form: Form) => [form.title, form.artist, form.chart].some((text) => text.trim() !== "");
 
 /** Where an owner's kept edit of a song lives, or null while the phone cannot name its account, when nothing is kept. */
 const keyOf = (owner: Owner, ref: SongRef) => (owner === undefined ? null : editDraftKey(owner, ref));

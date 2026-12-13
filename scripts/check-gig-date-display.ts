@@ -305,6 +305,8 @@ const THEMES = ["day", "stage"];
 if (shots) mkdirSync(shots, { recursive: true });
 
 let apiBase = "";
+/** Page errors from documents the check has since reloaded away from. */
+const earlierErrors: string[] = [];
 const site = await openSite(root, "check-gig-date-display", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
@@ -526,6 +528,8 @@ try {
       lib.setlists.push({ id: Math.max(900, ...lib.setlists.map((s) => s.id)) + 1, name: "Porch set", songIds: ${js(seed.songs.slice(0, 2).map((song) => song.id))} });
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
     })()`);
+      // A reload starts a new window.__errors, so keep what the band pages logged before it for "no page errors".
+      earlierErrors.push(...(await app.errors()));
       await site.send("Page.reload");
       await app.library();
       await openPlan(empty, null);
@@ -538,7 +542,9 @@ try {
     },
   );
 
-  await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
+  await check("no page errors", async () =>
+    assert.deepEqual([...earlierErrors, ...(await app.errors())], [], "the page logged no errors, before or after the reload"),
+  );
 } finally {
   await site.close();
   await worker.dispose();

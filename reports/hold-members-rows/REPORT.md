@@ -194,6 +194,10 @@ Nits from this check: none is on this round's list of exact failing items, so no
 
 **Exact failing item: P2 stale-ui src/band-page.tsx:472, a demoted admin's open Show as QR still copies a dead link.
 FIXED in `5b9193f`, proven by check:hold-members.** Red cases in `801b05d`.
+- WHY NOT for the Share half of the CoS wording ("nothing copied and 410 path unreachable"): Copy link copies
+  nothing once the role is gone. Share link cannot meet the same bar, because the share sheet must open inside the
+  tap (iOS refuses a later one), before the server answers. The sheet carries the old link once. The page then refuses
+  and closes the view, and the next tap shares nothing. This is the share-sheet limit already accepted in fix 2.
 - Root cause: fix pass 2 put the "still an admin?" question inside `shareInvite`, so only the header Invite asked it.
   Show as QR's Copy link and Share link live in the shared `ShowCode` (src/codes.tsx) and sent `shown.link` at once.
   Nothing on that view asks the server, and the return-to-band re-read runs only for the band view.
@@ -208,8 +212,21 @@ FIXED in `5b9193f`, proven by check:hold-members.** Red cases in `801b05d`.
 
 Sweep of every place that copies or shares a band code (`kind: "band"` in src/): the header Invite (`invite` in
 `useCode`, src/band-page.tsx:76) and Show as QR (`ShowCode request={{ kind: "band" }}`). Both now go through
-`asAdmin`. No other src/ file asks for or shows a band code. Guest passes (src/guest-pass.tsx) are a different kind
-and this branch changes nothing about who may make them.
+`asAdmin`. No other src/ file asks for or shows a band code.
+
+Worker side of the sweep (read, not run). Of the kinds in `MINTERS` (worker/codes.ts:56-64), only `band` stops
+working when its maker loses the admin role. `bandRoom.preview` refuses `code-stopped` unless the maker is still an
+active admin (worker/room-members.ts:120-124), and `join` calls it first (:129). The other codes an admin makes only
+check the opener when they are redeemed:
+- `gig` mints only for an admin (`requireGigAdmin`, worker/room-gig.ts:419-423), but `POST /api/bands/gig/code`
+  (:616-621) goes to `viaLink` (:382-387). That checks only that the opener is active and on the lineup or an admin.
+- `band-setlist` (`bandSetlistTarget`, worker/room-library.ts:740-745) redeems through `POST /api/bands/setlist-code`
+  (:857-862) and `openSetlistByCode(opener, setlistId)`. The maker is never read.
+- Guest passes (`kind: "guest"`, src/guest-pass.tsx) are made by an admin (worker/room-guest.ts:167-168). `claim` and
+  `open` go through `usable` (:153-162), which checks pass, claim, revoke and gig state, never `created_by`'s role.
+
+So a gig link, band setlist code or guest pass shown before a demotion stays live afterward. None of them becomes
+the dead link this finding is about, and none needs a new case or a gate.
 
 New cases in check:hold-members, both two-player (Terry demotes Sam through the API while Sam's Show as QR is open):
 - "demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up". First it proves
@@ -243,6 +260,10 @@ Limits, said plainly:
   fix-2 share-sheet limit.
 - The share-sheet limit from fix 2 now covers Show as QR's Share link too. The sheet opens in the tap with the old
   link, then the page refuses and closes the view.
+- (inferred, not run) Show as QR's Copy link now writes the clipboard after a network wait, for every admin and on
+  every browser, Safari and iOS included. Safari may refuse a clipboard write made after an await. If it does, the
+  existing fallback shows "Select the link above and copy it." (pinned in check:join-links, "when the clipboard is
+  refused, Copy link selects the link"), and nothing is copied silently.
 
 Nits: none is on this round's list of exact failing items, so none was changed.
 

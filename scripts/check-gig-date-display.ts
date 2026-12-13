@@ -86,7 +86,8 @@ const card = (gigs: GigView[], now: Date, viewer = band, me = "u-terry") =>
   m.renderToStaticMarkup(h(m.NextGigCard, { band: viewer, me, gigs, packs: {}, library: null, busy: false, onStart: noop, onOpen: noop, onPlan: noop, now }));
 const nextOn = (html: string) => /data-next-gig="([^"]+)"/.exec(html)?.[1] ?? null;
 const titleOf = (html: string) => /<h3>(.*?)<\/h3>/.exec(html)?.[1] ?? "";
-const buttonsOf = (html: string) => [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+/** The card's own buttons, not the band status faces under it. */
+const buttonsOf = (html: string) => [...html.slice(0, html.indexOf("</section>")).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
 /** A local wall-clock moment in whatever time zone the process is in now. */
 const local = (y: number, mo: number, d: number, hh = 12, mm = 0, ss = 0) => new Date(y, mo - 1, d, hh, mm, ss);
 

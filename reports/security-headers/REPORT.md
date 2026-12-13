@@ -218,8 +218,8 @@ it bundles each Function with esbuild, and esbuild resolves the import. A `.ts` 
 - Test first: a new check:security-headers case, "each Function file loads straight into Node with no bundler, as
   check:codes and check:api import it, and still secures a 200". It does a native `import()` of each Function file, then
   asserts the four headers on a 200. At b84d0e2 product code it is red by name, with the same error CI showed. The other 6
-  cases stayed ok (tool-logs `20261213-135059-309264-red-native-head.log`, q exit=1). check:codes itself is red at b84d0e2
-  too (`…-135124-309303-codes-red-head.log`, ERR_MODULE_NOT_FOUND).
+  cases stayed ok (proof/fix1-red-native-head.log, q exit=1). check:codes itself is red with the b84d0e2 functions/c:
+  proof/fix1-codes-red-head.log, q exit=1, ERR_MODULE_NOT_FOUND.
 - Fix: functions/c is self-contained again, as at base. It holds its own copy of the four headers and of the 101/WebSocket
   guard. That is a second copy, and it is safe: each Function's answer must equal the built `_headers` value by value
   ("each Function response carries the same headers as the built _headers"). So a drift in either copy turns the check red
@@ -229,12 +229,13 @@ it bundles each Function with esbuild, and esbuild resolves the import. A `.ts` 
 **check:friends: not caused by this diff; REPIN-NEEDED.** The failing assert is check-friends.ts:207,
 `assert.ok(!/sam|rivera/i.test(shownLink), "with no name in it")`, on Sam's friend-now QR link. That link is
 `<origin>/c/friend-now.<codeId>.<expiresAt>.<nonce>.<HMAC>`, with about 67 random base64url characters. Any 3 of them can
-spell "sam" in any case. `node reports/security-headers/friends-flake.mjs 200000` mints links of the same shape: 366 of
-200,000 fail that assert (0.183%). Its example matched "sAm". check:friends imports no Function and reads no `_headers` or
+spell "sam" in any case. `node reports/security-headers/friends-flake.mjs 200000` mints links of the same shape on check-friends'
+`localhost` origin: 399 of 200,000 fail that assert (0.200%; proof/fix1-friends-flake.log). Its example matched "saM". An
+earlier run on a 127.0.0.1 origin gave 366 (0.183%). check:friends imports no Function and reads no `_headers` or
 service-worker list. This diff touches no friends, codes or QR code. Per CLAUDE.md rule 5, I ran it once more on this head;
 the result is in EVIDENCE.
 
-`REPIN-NEEDED check:friends:207 the regex runs over the random, signed code text, so ~0.18% of runs fail on chance letters (for example "sAm"); it should test the decoded payload fields, not the base64. Not owned by this cook.`
+`REPIN-NEEDED check:friends:207 the regex runs over the random, signed code text, so ~0.2% of runs fail on chance letters (for example "saM"); it should test the decoded payload fields, not the base64. Not owned by this cook.`
 
 EDGE-CASES rows (pending paste): reports/security-headers/EDGE-CASES-row.md, EC-164 (codes) and EC-165 (friends).
 
@@ -250,9 +251,9 @@ EDGE-CASES rows (pending paste): reports/security-headers/EDGE-CASES-row.md, EC-
 | build | `npm run build` q exit=0 at cb2a293 | PASS | reports/security-headers/proof/20261213-131501-307788-t1-build.log |
 | Preview smoke command written (brief: "write the Preview smoke command the CoS should run after deploy; you never deploy") | "Preview smoke for the CoS" section above; the deployed result is the CoS step after deploy, not a pass condition of this cook | PASS | reports/security-headers/REPORT.md ("Preview smoke for the CoS") |
 | fix 1: Functions load in Node (CI check:codes cause) | new case "each Function file loads straight into Node…" red at b84d0e2 product code, green ×3 after; M9 red | PASS | reports/security-headers/proof/fix1-red-native-head.log, proof/fix1-green-1.log, proof/fix1-green-2.log, proof/fix1-green-3.log, proof/fix1-mutate.log |
-| fix 1: check:codes green | `npm run check:codes` red at b84d0e2 (ERR_MODULE_NOT_FOUND), exit 0 after | PASS | reports/security-headers/proof/fix1-codes-red-head.log, proof/fix1-codes.log |
+| fix 1: check:codes green | `npm run check:codes` with the b84d0e2 functions/c: q exit=1, ERR_MODULE_NOT_FOUND; at 0c90f8b: q exit=0, "check:codes passed" | PASS | reports/security-headers/proof/fix1-codes-red-head.log, proof/fix1-codes.log |
 | fix 1: check:api green (also imports a Function into Node) | `npm run check:api` exit 0 | PASS | reports/security-headers/proof/fix1-api.log |
-| fix 1: check:friends not caused by this diff | friends-flake.mjs: 366/200,000 random links fail check-friends.ts:207 (0.183%); one rerun of check:friends at this head; REPIN-NEEDED check:friends:207 | PASS | reports/security-headers/proof/fix1-friends-flake.log, proof/fix1-friends.log |
+| fix 1: check:friends not caused by this diff | friends-flake.mjs: 399/200,000 random links fail check-friends.ts:207 (0.200%); the one rerun of check:friends at 0c90f8b: q exit=0, 14 ok, "Show my code…" included; REPIN-NEEDED check:friends:207 | PASS | reports/security-headers/proof/fix1-friends-flake.log, proof/fix1-friends.log |
 | fix 1: build | `npm run build` exit 0 after the fix | PASS | reports/security-headers/proof/fix1-build.log |
 | fix 1: no copy or portability regressions | check:one-copy and check:portable exit 0 | PASS | reports/security-headers/proof/fix1-one-copy.log, proof/fix1-portable.log |
 | vite.config.ts line is needed (owned-files exception) | wrangler IGNORE_LIST holds "_headers" (cli.js:302528-302532), so /_headers is 404 on Pages; with the line reverted the built sw.js precaches "_headers" (grep exit 0), with it the count is 0; M5 red | PASS | reports/security-headers/proof/20261213-131622-307872-t1-novite-build.log |

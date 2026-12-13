@@ -101,7 +101,7 @@ Case 6 did not exist at 3e0a66c; its red is M6 below.
 | M3 | drop `if (creatingRef.current) return;` | synchronous double Save | only case 3 FAIL "synchronous double-click on Save creates strictly 1 setlist", exit=1 |
 | M5 | Delete setlist deletes at once, no ask | real delete | FAIL "timed out waiting for day: delete ask opens" (also 2, 4, 6), exit=1 |
 | M6 | Yes, delete deletes but reports saveFailed | synchronous double Yes, delete | only case 6 FAIL "double Yes, delete shows no error (got [\"This phone couldn't save the setlist. ...\"])", exit=1 |
-| M7 (round 2) | drop `creatingRef.current = false;` on the failed-write path | full phone | PENDING |
+| M7 (round 2) | drop `creatingRef.current = false;` on the failed-write path | full phone | only case 7 FAIL "timed out waiting for Save after room frees opens the new setlist"; cases 1-6 ok, exit=1 |
 | M4 (neutrality, at caefbf2 it put the reset back) | addingRef reset after a successful Add | none expected | 6/6 ok, exit=0 |
 
 M4 is what decided the P3 nit: putting the reset back changes nothing a case or a player can see
@@ -129,4 +129,4 @@ the reset again, the state before this pass, and is expected to stay green.
 | fast taps never reach Delete or Share | check:setlist-tap-guard "double and triple tap" (signed out and signed in, all widths, day and stage) + "synchronous double Save creates one setlist"; 3/3 runs green at caefbf2, red at 3e0a66c, red under M2/M3 | PASS | tool-logs/20261213-063403-276533-head-caefbf2-run1.log, -063621-277041-...-run2.log, -063822-277492-...-run3.log; 20261213-062956-275930-commit1-3e0a66c.log |
 | delete still works | check:setlist-tap-guard "real delete" + "real delete: synchronous double Yes, delete removes one setlist with no error"; 3/3 green at caefbf2, red under M5/M6 | PASS | same three head logs; tool-logs/20261213-063930-277732-mutate-M5.log, 20261213-064024-277877-mutate-M6.log |
 | final head (addingRef resets restored) still green | check:setlist-tap-guard at ce48192: 6/6 ok, exit=0; check:setlist-builder at ce48192: exit=0; M4 at ce48192 (reset dropped again): 6/6 ok, exit=0 | PASS | tool-logs/20261213-064403-278086-head-ce48192.log, 20261213-064604-278215-setlist-builder-ce48192.log, 20261213-065454-278690-mutate-M4.log |
-| a refused Save does not block the next Save | check:setlist-tap-guard case 7 green at head, red under M7 | PENDING | PENDING |
+| a refused Save does not block the next Save | check:setlist-tap-guard at 52462c0: 7/7 ok, exit=0; M7 at 52462c0: only case 7 FAIL, exit=1 | PASS | runs/My-Lead-Sheet_mlsb-ux-setlist-tap-guard-self-fix1-s2_20261213-084850/tool-logs/20261213-085044-289447-head-52462c0.log, 20261213-085245-289553-mutate-M7.log |

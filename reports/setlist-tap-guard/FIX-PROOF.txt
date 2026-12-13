@@ -4,8 +4,9 @@ WHY=The creatingRef reset on handleCreate's failed-write path (src/setlist-build
 
 Self-fix round 2 (P2 state-machine, src/setlist-builder.tsx:418):
   Reproduce: case 7 added, product code unchanged.
-  Head with the reset: case 7 ok (log: PENDING).
-  M7, reset removed: case 7 FAIL (log: PENDING).
+  Head 52462c0 with the reset: 7/7 ok, exit=0 (log 20261213-085044-289447-head-52462c0.log).
+  M7, reset removed: only case 7 FAIL "timed out waiting for Save after room frees opens the new setlist", exit=1 (log 20261213-085245-289553-mutate-M7.log).
+  Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-setlist-tap-guard-self-fix1-s2_20261213-084850\tool-logs
 
 Round 1 proof, kept below.
 Finding 1 (P2 paperwork): reports/setlist-tap-guard/REPORT.md now opens with the HANDOFF, has the

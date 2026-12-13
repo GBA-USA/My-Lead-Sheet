@@ -357,19 +357,26 @@ try {
   });
 
   await check("End asks once, ends the gig for everyone (a second phone's open returns ended), and lands on the band page", async () => {
-    await go(`#/gig/${bandId}/${friday}`, `!!${gigViewOf(friday)}`, "Friday's gig view");
-    await onGigView(friday);
-    await app.click("End");
-    await app.until(`document.body.textContent.includes("End the gig for everyone?")`, "the question");
-    await app.click("Keep going");
-    assert.ok(!(await site.evaluate<boolean>(`document.body.textContent.includes("End the gig for everyone?")`)), "Keep going withdraws the question");
-    assert.equal(viewOf(await open(mike, friday), "Mike reads the gig").gig.status, "planned", "nothing ended yet");
-    await app.click("End");
-    await app.until(`document.body.textContent.includes("End the gig for everyone?")`, "the question again");
-    await app.click("Yes, end");
-    await app.until(`location.hash.startsWith(${js(`#/band/${bandId}`)})`, "landing on the band page", 15000);
-    assert.equal(viewOf(await open(mike, friday), "Mike's phone opens the gig").gig.status, "ended", "the gig is over for everyone");
-    await app.until(`${card}?.dataset.nextGig === ${js(sunday)}`, "the next gig card moves on to Sunday", 15000);
+    // A planned gig is the admin's to end, so Sam ends Friday as an admin, and is a member again after.
+    assert.equal((await terry.call("/api/bands/make-admin", { bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
+    try {
+      await go(`#/gig/${bandId}/${friday}`, `!!${gigViewOf(friday)}`, "Friday's gig view");
+      await onGigView(friday);
+      await app.until(`[...${gigViewOf(friday)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "End")`, "End for an admin");
+      await app.click("End");
+      await app.until(`document.body.textContent.includes("End the gig for everyone?")`, "the question");
+      await app.click("Keep going");
+      assert.ok(!(await site.evaluate<boolean>(`document.body.textContent.includes("End the gig for everyone?")`)), "Keep going withdraws the question");
+      assert.equal(viewOf(await open(mike, friday), "Mike reads the gig").gig.status, "planned", "nothing ended yet");
+      await app.click("End");
+      await app.until(`document.body.textContent.includes("End the gig for everyone?")`, "the question again");
+      await app.click("Yes, end");
+      await app.until(`location.hash.startsWith(${js(`#/band/${bandId}`)})`, "landing on the band page", 15000);
+      assert.equal(viewOf(await open(mike, friday), "Mike's phone opens the gig").gig.status, "ended", "the gig is over for everyone");
+      await app.until(`${card}?.dataset.nextGig === ${js(sunday)}`, "the next gig card moves on to Sunday", 15000);
+    } finally {
+      assert.equal((await terry.call("/api/bands/remove-admin", { bandId, userId: sam.userId })).status, 200, "Sam is a member again");
+    }
   });
 
   await check("a non-leader's direct end is refused with not-allowed", async () => {
@@ -408,7 +415,7 @@ try {
     assert.ok(!(await packsOnPhone()).some((pack) => pack.gig.gigId === late), "this phone has no pack for the Late show yet");
     await go(`#/gig/${bandId}/${late}`, `!!${gigViewOf(late)}`, "the Late show's gig view");
     await onGigView(late);
-    await app.until(`${gigViewOf(late)}.textContent.includes(${js(NOT_ON_PHONE)})`, "the not-on-this-phone line");
+    await app.until(`${gigViewOf(late)}.textContent.includes(${js("Getting this gig ready")})`, "the first-open line");
     assert.ok(!(await has(".gig-now .gig-title")), "no song is Now before the pack is here");
     await app.click("Get ready", gigViewOf(late));
     await app.until(`document.querySelector(".gig-now .gig-title")?.textContent === ${js(TITLES[0])}`, "the first song as Now once the pack is on the phone", 15000);

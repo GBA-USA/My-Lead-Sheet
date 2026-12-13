@@ -183,7 +183,7 @@ try {
     const body = { bandId, gigId: plannedA };
     assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin, cookie: bo.cookie }, body)), [403, "not-allowed"], "Bo's raw request with the app's headers");
     assert.deepEqual(refusal(await raw({ cookie: bo.cookie }, body)), [403, "wrong-origin"], "Bo's raw request with no Origin is stopped before the Room");
-    assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin }, body)), [401, "not-signed-in"], "a raw request with no session header ends nothing");
+    assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin }, body)), [401, "signed-out"], "a raw request with no session header ends nothing");
     assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin, cookie: mike.cookie }, body)), [403, "not-allowed"], "Mike's raw request");
     assert.equal(await statusOf(plannedA), "planned", "Planned A is still planned");
   });

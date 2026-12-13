@@ -19,7 +19,9 @@ import { tempoText } from "./storage";
 
 const MESSAGES: Record<string, string> = {
   "gig-ended": "That gig is over.",
-  "not-found": "That gig isn't in the band any more.",
+  "not-found": "This gig isn't there any more.",
+  // A gig id that is no gig id at all, from a link cut short or made up, is a gig that isn't there.
+  "bad-request": "This gig isn't there any more.",
   "not-a-member": "You're not in this band any more.",
   "no-band": "This band isn't there any more.",
   "not-on-lineup": "This gig is for tonight's lineup.",
@@ -32,6 +34,9 @@ const NEEDS_CONNECTION = "Needs a connection";
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 const FOLLOWING = "Following the leader starts when the gig goes live.";
 const NOT_ON_PHONE = "This song isn't on this phone.";
+const GETTING_READY = "Getting this gig ready";
+// A guest's way in is the pass, not the band, so a guest whose pass is over is told so and offered no way to the band.
+const PASS_OVER = new Set([MESSAGES["pass-revoked"], MESSAGES["pass-ended"], MESSAGES.guest]);
 
 const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status >= 500);
 const message = (error: unknown) => (error instanceof ApiError && MESSAGES[error.reason]) || "Something went wrong. Try again.";
@@ -118,7 +123,7 @@ export function GigSongMissing({ bandId, gigId, pack }: { bandId: string; gigId:
  * so it opens with no signal. The band's view is read once for who is admin. `gig/open` is read through `useGigRefresh`,
  * so a gig going live shuts Band status for a member, and a gig ending says so, without a reload.
  * Whoever may move the set gets the set rows as buttons and the bottom Prev and Next; a member reads the following
- * line. End is for the leader, the backup or an admin, asks once, and needs a connection.
+ * line. End is for an admin, and for the leader or the backup unless the gig reads planned; it asks once and needs a connection.
  */
 export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onSignedOut }: Props) {
   const titleId = useId();
@@ -208,9 +213,11 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
         <p className="account-note" role="alert">
           {problem}
         </p>
-        <a className="account-link" href={bandHref(bandId)}>
-          Back to the band
-        </a>
+        {opened?.guest || PASS_OVER.has(problem) ? null : (
+          <a className="account-link" href={bandHref(bandId)}>
+            Back to the band
+          </a>
+        )}
       </section>
     );
   }
@@ -219,9 +226,11 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
   const songs = (pack?.songs ?? []).map((item) => bandSong(bandId, item.songId, item.song));
   const now = songs[position.index];
   const next = songs[position.index + 1];
-  const mayEnd = gig !== undefined && (gig.leader === me || gig.backup === me || band?.role === "admin");
   // A roster comes only for a live gig, so holding one says the gig went live before the next read of the gig does.
   const status = roster && opened?.gig.status === "planned" ? "live" : (opened?.gig.status ?? "planned");
+  // A planned gig is the admin's to end; the leader and the backup may end it once it is live, as the Room decides. Until
+  // this phone has read the gig it can't tell planned from live, so they keep End then, which the Room still judges.
+  const mayEnd = gig !== undefined && (band?.role === "admin" || ((gig.leader === me || gig.backup === me) && !(opened && status === "planned")));
   const line = !online && !error ? NEEDS_CONNECTION : error;
   const meta = (song: (typeof songs)[number]) => `${displayKeyLabel(song, 0)} · ${tempoText(song.tempo)}`;
 
@@ -253,7 +262,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
       {pack === undefined ? <p className="account-note">Loading…</p> : null}
       {pack === null ? (
         <>
-          <p className="account-note">{NOT_ON_PHONE}</p>
+          <p className="account-note">{GETTING_READY}</p>
           <button type="button" className="account-primary" disabled={busy} onClick={getReady}>
             Get ready
           </button>

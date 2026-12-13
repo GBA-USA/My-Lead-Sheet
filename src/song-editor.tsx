@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type R
 import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
-import { dropKeptEdit, loadKeptEdit, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
+import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { useMetronome } from "./metronome-view";
@@ -78,6 +78,19 @@ const EDIT_WORDS = {
   changed: "This song changed since you opened it here: it was saved in another tab or window. Replace with mine puts your version in its place. Cancel keeps the saved one and drops yours.",
   kept: "You have changes to this song that you haven't saved.",
   originalChart: "You are editing the Original. Your version keeps its own words and chords.",
+};
+
+/** The same notes for a new song not yet saved, which has no saved song to change. "not-kept" says what an Edit's says. */
+const NEW_WORDS = {
+  restored: "Your new song from before is back. It isn't saved yet.",
+  "other-tab": "A new song is open in another tab or window too. What you type here is kept only in this tab until you save.",
+  "not-kept": EDIT_WORDS["not-kept"],
+};
+
+/** Cancel or Escape on a typed new song. */
+const ASK_WORDS = {
+  kept: "Keep this song as a draft? It isn't saved yet. The next + Add a song opens on it.",
+  unkept: "This phone isn't keeping a copy of this song, so closing loses it. Discard it?",
 };
 
 /** One paste: the raw text, what the box held before it, and which reading of it the box shows. */
@@ -186,6 +199,23 @@ export function SongEditors({
     picker.current = userId;
     if (editing === "import") onClose();
   }, [userId]);
+  /**
+   * A new song kept from before a reload opens again over My Songs, once a page load, when the account it belongs to is
+   * the one signed in. Leaving the page closes it and keeps it, as a tab or Back closes + Add a song.
+   */
+  const [newAgain, setNewAgain] = useState(false);
+  const [lookedForNew, setLookedForNew] = useState(false);
+  // Looked for once, as soon as the account is known: state set while rendering, so React draws the editor in the same pass.
+  if (!lookedForNew && owner !== undefined && !(owner !== null && userId === null)) {
+    setLookedForNew(true);
+    setNewAgain(owner !== null && owner === userId && editing === null && parseHash(window.location.hash).name === "songs" && loadKeptEdit(owner, NEW_SONG) !== null);
+  }
+  useEffect(() => {
+    if (!newAgain) return;
+    const left = () => setNewAgain(false);
+    window.addEventListener("hashchange", left);
+    return () => window.removeEventListener("hashchange", left);
+  }, [newAgain]);
   /** The song whose kept edit Keep editing opened. Another song, or none, ends it. */
   const [reopened, setReopened] = useState<SongRef | null>(null);
   const [dropped, setDropped] = useState(0);
@@ -214,7 +244,13 @@ export function SongEditors({
     const editor = (start: Draft, done: (songId: number | null) => void): ReactNode => <SongEditor songs={songs} start={start} onSaved={done} onClose={() => done(null)} />;
     return <SongImport key={userId} songs={songs} files={files} editor={editor} onClose={onClose} />;
   }
-  if (editing === "new") return <SongEditor songs={songs} onClose={onClose} />;
+  if (editing === "new" || (newAgain && editing === null)) {
+    const closeNew = () => {
+      setNewAgain(false);
+      onClose();
+    };
+    return <SongEditor songs={songs} owner={owner} onClose={closeNew} />;
+  }
   if (!song) return null;
   if (editing === "chart") return <SongEditor song={song} songs={songs} owner={owner} onTempo={(tempo) => onTempo(song, tempo)} onClose={onClose} />;
   if (typeof editing === "object" && editing !== null) {
@@ -268,15 +304,20 @@ function SongEditor({
   /** Takes a new song's id in place of opening it. */
   onSaved?: (id: number) => void;
   initialPaste?: string;
-  /** Whose kept unsaved edit of `song` this editor opens on and keeps. A new song keeps none. */
+  /**
+   * Whose kept unsaved edit this editor opens on and keeps: of `song`, or of the new song + Add a song writes. A new
+   * song from `start`, such as a row of Import files, keeps none.
+   */
   owner?: Owner;
   onTempo?: (tempo: number | null) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
   const ids = { title: useId(), artist: useId(), key: useId(), mode: useId(), time: useId(), chart: useId(), hint: useId(), details: useId(), pasteHere: useId() };
+  /** Where this editor's unsaved change is kept: the song's own place, or the new song's. */
+  const keptRef = song?.ref ?? (start ? null : NEW_SONG);
   const [initial] = useState(() => {
-    const loaded = song ? loadKeptEdit(owner, song.ref) : null;
+    const loaded = keptRef ? loadKeptEdit(owner, keptRef) : null;
     const over = loaded?.kept.over ?? printOf(song && songByRef(songs, song.ref));
     return { ...initialEditor(song, initialPaste, start, loaded?.kept.form), over, raw: loaded?.raw ?? null };
   });
@@ -310,9 +351,17 @@ function SongEditor({
   const chartRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLElement>(null);
   const parsed = useMemo(() => parseSheet(form.chart), [form.chart]);
-  /** A change Save would store, kept on this phone while it lasts. A chart of nothing but spaces is nothing to keep. */
-  const unsaved = Boolean(song) && form.chart.trim() !== "" && changedFrom(saved.form, form, saved.sections, parsed.sections);
-  const keeping = useKeptEdit(owner, song?.ref ?? null, unsaved ? { form, over: initial.over } : null, initial.raw);
+  /**
+   * A change Save would store, kept on this phone while it lasts. A chart of nothing but spaces is nothing to keep. A
+   * new song is kept once it has a title, artist or chart typed.
+   */
+  const unsaved = song
+    ? form.chart.trim() !== "" && changedFrom(saved.form, form, saved.sections, parsed.sections)
+    : keptRef !== null && typedNew(form);
+  const keeping = useKeptEdit(owner, keptRef, unsaved ? { form, over: initial.over } : null, initial.raw);
+  /** Cancel or Escape on a typed new song waits here for Keep draft or Discard. */
+  const [asking, setAsking] = useState(false);
+  const askRef = useRef<HTMLDivElement>(null);
   /** Save found the song saved somewhere else since this edit began, and waits for Replace with mine. */
   const [savedElsewhere, setSavedElsewhere] = useState(false);
   const tempo = parseBpm(form.bpm);
@@ -339,13 +388,26 @@ function SongEditor({
     setLookup({ kind: "idle" });
   };
 
-  /** Cancel, or Escape: the change is thrown away, kept copy and all. The saved song stays as it is. */
+  /**
+   * Cancel, or Escape: the change is thrown away, kept copy and all. The saved song stays as it is. A new song with
+   * something typed asks first: Keep draft closes and keeps it for the next + Add a song, Discard throws it away.
+   */
   const cancel = () => {
+    if (!song && keptRef !== null && unsaved) return setAsking(true);
+    discard();
+  };
+  const discard = () => {
     keeping.drop();
     onClose();
   };
 
-  useEscape(cancel);
+  // Escape while the question is up takes it back, so the player is where they were, with nothing lost.
+  useEscape(() => (asking ? setAsking(false) : cancel()));
+  useEffect(() => {
+    if (!asking) return;
+    askRef.current?.scrollIntoView({ block: "nearest" });
+    askRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [asking]);
   useEffect(() => searcher.stop, [searcher]);
   // The place to paste comes on screen, with the cursor in the box, each time Paste a sheet finds nothing.
   useEffect(() => {
@@ -364,6 +426,7 @@ function SongEditor({
     setForm((current) => ({ ...current, [field]: next }));
     setProblem("");
     setHave(null);
+    setAsking(false);
     // A detail the player is typing stays on the page.
     if (DETAILS.includes(field)) setDetailsWanted(true);
     // A chart the player writes is no paste: the box stops waiting for one.
@@ -460,6 +523,8 @@ function SongEditor({
     if (!song) {
       const id = addOwnSong(stored());
       if (id === null) return setProblem(NOT_SAVED);
+      // Saved, so the kept draft has done its work.
+      keeping.drop();
       if (onSaved) return onSaved(id);
       window.location.hash = songHref(id, "songs");
       return;
@@ -527,7 +592,7 @@ function SongEditor({
         {song && hasChart(song.ref) ? <p className="song-editor-hint">{EDIT_WORDS.originalChart}</p> : null}
         {keeping.unkept || (initial.raw !== null && unsaved) ? (
           <p className="song-editor-hint" role="status">
-            {EDIT_WORDS[keeping.unkept ?? "restored"]}
+            {(song ? EDIT_WORDS : NEW_WORDS)[keeping.unkept ?? "restored"]}
           </p>
         ) : null}
         {short ? (
@@ -700,6 +765,23 @@ function SongEditor({
             <span className="song-editor-problem">{EDIT_WORDS.changed}</span>
             <button type="button" onClick={() => save(true)}>
               Replace with mine
+            </button>
+          </div>
+        ) : null}
+        {asking ? (
+          <div className="song-editor-paste-actions song-editor-capo song-editor-ask" role="alert" ref={askRef}>
+            <span className="song-editor-hint">{keeping.unkept ? ASK_WORDS.unkept : ASK_WORDS.kept}</span>
+            {keeping.unkept ? (
+              <button type="button" onClick={() => setAsking(false)}>
+                Keep editing
+              </button>
+            ) : (
+              <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={onClose}>
+                Keep draft
+              </button>
+            )}
+            <button type="button" onClick={discard}>
+              Discard
             </button>
           </div>
         ) : null}

@@ -23,7 +23,7 @@ const WORKER = "sw.js";
 const WORKER_BUILD_LINE = 'const BUILD = { version: "dev", files: [] };';
 const PUBLISHED = "build.json";
 /** build.json stays out of the worker's cache: a cached copy would always match the worker that holds it, so a page could never see it is behind. */
-const NOT_PRECACHED = new Set([WORKER, "404.html", PUBLISHED]);
+const NOT_PRECACHED = new Set([WORKER, "404.html", PUBLISHED, "_headers"]);
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 const BUILD_ENV = "MLS_BUILD_ID";

@@ -1555,6 +1555,7 @@ if (site) {
       const seen = await s.evaluate<{ editor: boolean; sheet: boolean; title: string | null }>(`({ editor: !!${editor}, sheet: !!${sheet}, title: ${editorField("Title")}?.value ?? null })`);
       await closeImport();
       await s.evaluate(`${button("Cancel", editor)}?.click()`);
+      await s.evaluate(`${button("Discard", `document.querySelector(".song-editor-ask")`)}?.click()`);
       await app.until(`!${editor}`, "the editor closed");
       assert.equal(taken, true, "the page takes the drop, so the browser does not open the file");
       assert.deepEqual(seen, { editor: true, sheet: false, title: "Half Typed Song" }, "the typed song stays open and no sheet opens");

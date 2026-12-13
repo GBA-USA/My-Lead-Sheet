@@ -1,0 +1,5 @@
+M5 vite.config.ts precaches _headers again: exit 1
+  FAIL the offline cache leaves _headers out: the build ships _headers and the built sw.js does not precache it: the worker does not precache _headers, which Pages reads and never serves, so cache.addAll would fail the install (["_headers","apple-touch-icon.png","assets\\ibm-plex-mono-cyrillic-400-nor
+  FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: timed out waiting for the offline worker installed and active at http://localhost:63606/#/songs
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: Sam makes a band ({"error":"signed-out"})
+

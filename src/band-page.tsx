@@ -3,7 +3,7 @@ import { BandLibraryTab } from "./band-library";
 import { songFromSent, type BandLibrary, type WireBandLibrary, type WireBandSong } from "./band-library-model";
 import { dropSetlists, holdSetlists } from "./band-setlist-view";
 import { BandSettings } from "./band-settings";
-import { OFFLINE, type BandView } from "./bands-model";
+import { OFFLINE, type BandView, type Member } from "./bands-model";
 import { message, MESSAGES, SignInToBands, Status, unreachable, type BandLanding } from "./bands-sheet";
 import type { Inbox } from "./chat";
 import { unread } from "./chat-model";
@@ -11,6 +11,7 @@ import { ShowCode, shareLink, useCode } from "./codes";
 import { downloadPack, packsOnPhone, settleEndedPacks, type GigPack } from "./gig-pack";
 import { GigCard, newGigId, PastGigCard, planAgainHref } from "./gig-plan";
 import type { GigList, GigView } from "./gig-plan-model";
+import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
 import { useGigRefresh } from "./hooks";
 import { NextGigCard } from "./next-gig-card";
 import { allOnPhone, clearBand, heldFor, holdBandSongs, type CachedBandSong } from "./phone-db";
@@ -28,6 +29,9 @@ const SECTION_LABELS: Record<BandSection, string> = { songs: "Songs", chat: "Cha
 const ASK_AN_ADMIN = `${MESSAGES["not-admin"]} Ask an admin to send you the link.`;
 
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
+
+/** Refusals that mean the page's band is out of date: another admin took this player's role, kept the last admin, or the member already left. */
+const OUT_OF_DATE = new Set(["not-admin", "last-admin", "not-found"]);
 
 /** `me` is the signed-in player, known from this phone while the server can't be reached; null when signed out. */
 type PageProps = {
@@ -89,9 +93,17 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     onGone(words);
   };
 
+  /** The band as the server holds it now; another admin can change this player's role while the page is open. */
+  const reread = () =>
+    read<BandView>("/api/bands/open", { bandId }).then((next) => {
+      setBand(next);
+      return next;
+    });
+
   const failed = (caught: unknown) => {
     if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
     if (caught instanceof ApiError && (caught.reason === "not-a-member" || caught.reason === "no-band")) return void gone(MESSAGES[caught.reason]);
+    if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) reread().catch(() => {});
     setError(message(caught));
   };
 
@@ -174,8 +186,17 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   /** The band as it is now, each time the page comes back from Invite, settings or a form, so Members shows who joined meanwhile. */
   useEffect(() => {
-    if (view.name === "band") read<BandView>("/api/bands/open", { bandId }).then(setBand, loaded);
+    if (view.name === "band") reread().catch(loaded);
   }, [view.name]);
+
+  /** Back in view after the phone was put down, so a role changed meanwhile shows before Invite or an admin link is tapped. */
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState === "visible") reread().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, []);
 
   useEffect(() => {
     if (band && rawSongs) holdBandSongs(me, bandId, band.name, rawSongs, library?.aliases ?? {}).catch(() => {});
@@ -216,6 +237,30 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       if (done) setNotice(done);
     });
 
+  /**
+   * The link stops working once its maker is no longer an admin, so Invite and Show as QR's Copy link and Share link each ask
+   * the server whether this player still is. A share sheet has to open inside the tap (iOS), so there the answer arrives just
+   * after it; a copy waits for it. With no signal the link this phone holds is sent. Once the role is gone the page goes back
+   * to the band and says so, with no code left on screen.
+   */
+  const asAdmin = (send: () => void, sheet: boolean) => {
+    if (sheet) send();
+    reread().then(
+      (now) => {
+        if (now.role === "admin") {
+          if (!sheet) send();
+          return;
+        }
+        setView({ name: "band" });
+        setError(ASK_AN_ADMIN);
+      },
+      (caught) => {
+        if (!unreachable(caught)) failed(caught);
+        else if (!sheet) send();
+      },
+    );
+  };
+
   const shareInvite = () => {
     setError("");
     setNotice("");
@@ -224,7 +269,8 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       setError(invite.problem ? message(invite.problem) : "Making the link. Try again in a moment.");
       return invite.retry();
     }
-    shareLink(invite.shown.link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied"));
+    const { link } = invite.shown;
+    asAdmin(() => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied")), !!navigator.share);
   };
 
   const name = band?.name ?? cached?.[0]?.bandName ?? "Band";
@@ -257,35 +303,25 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     <>
       <ul className="friends-list bands-members">
         {shown.members.map((member) => (
-          <li key={member.userId}>
-            <span>
-              {member.name}
-              {member.role === "admin" ? <small>Admin</small> : null}
-            </span>
-            {member.userId !== me ? (
-              <button type="button" className="account-link" disabled={busy} onClick={() => run(() => onMessage(member.userId))}>
-                Message
-              </button>
-            ) : null}
-            {isAdmin && member.userId !== me ? (
-              <span className="friends-actions">
-                {member.role === "member" ? (
-                  <button type="button" className="account-link" disabled={busy} onClick={() => change("/api/bands/make-admin", { bandId, userId: member.userId }, `${member.name} is now an admin.`)}>
-                    Make admin
-                  </button>
-                ) : null}
-                {confirming === member.userId ? (
-                  <button type="button" className="account-secondary" disabled={busy} onClick={() => change("/api/bands/remove", { bandId, userId: member.userId }, `Removed ${member.name}.`)}>
-                    Yes, remove
-                  </button>
-                ) : (
-                  <button type="button" className="account-link" onClick={() => setConfirming(member.userId)}>
-                    Remove
-                  </button>
-                )}
-              </span>
-            ) : null}
-          </li>
+          <MemberRow
+            key={member.userId}
+            member={member}
+            mine={member.userId === me}
+            isAdmin={isAdmin}
+            bandId={bandId}
+            busy={busy}
+            confirming={confirming === member.userId}
+            onConfirm={() => setConfirming(member.userId)}
+            onMessage={() => run(() => onMessage(member.userId))}
+            onMakeAdmin={() => change("/api/bands/make-admin", { bandId, userId: member.userId }, `${member.name} is now an admin.`)}
+            onRemove={() => change("/api/bands/remove", { bandId, userId: member.userId }, `Removed ${member.name}.`)}
+            onChanged={(next, words) => {
+              setBand(next);
+              setError("");
+              setNotice(words);
+            }}
+            onFailed={failed}
+          />
         ))}
       </ul>
       {isAdmin ? (
@@ -445,6 +481,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             request={{ kind: "band", bandId }}
             words={`Join ${band.name}`}
             share
+            gate={asAdmin}
             onStopped={() => {
               invite.retry();
               go({ name: "band" });
@@ -514,4 +551,177 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       {bodies[view.name]()}
     </section>
   );
+}
+
+/** A Members row's hold menu, in the words the player sees. */
+const MEMBER_MENU = {
+  message: "Message",
+  makeAdmin: "Make admin",
+  removeAdmin: "Remove admin",
+  removeFromBand: "Remove from band",
+  removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
+  removeAsk: (name: string) => `Remove ${name} from the band?`,
+  removing: "Removing…",
+  tryAgain: "Try again",
+  noLongerAdmin: (name: string) => `${name} is no longer an admin.`,
+  removed: (name: string) => `Removed ${name}.`,
+};
+
+type MemberRowProps = {
+  member: Member;
+  mine: boolean;
+  isAdmin: boolean;
+  bandId: string;
+  busy: boolean;
+  confirming: boolean;
+  onConfirm: () => void;
+  onMessage: () => void;
+  onMakeAdmin: () => void;
+  onRemove: () => void;
+  onChanged: (band: BandView, words: string) => void;
+  onFailed: (caught: unknown) => void;
+};
+
+/**
+ * One Members row: the name, Message, and for an admin Make admin and Remove, as before. A half-second hold anywhere
+ * on another player's row (src/hold-menu.tsx), the menu key or a right-click opens the same choices as a menu; the lift
+ * after a hold fires none of the row's links, and while the menu is open a tap on one only closes it. Your own row has
+ * no menu. The menu sits after the row's name and links, so what they read is unchanged.
+ */
+function MemberRow(props: MemberRowProps) {
+  const { member, mine, isAdmin, busy, confirming, onConfirm, onMessage, onMakeAdmin, onRemove } = props;
+  const menu = useHoldMenu<HTMLLIElement>();
+  const orClose = (action: () => void) => () => (menu.open ? menu.close() : action());
+  // A list item takes no popup state; the row's own links are what a keyboard reaches, and the menu key there opens it.
+  const held = mine ? {} : { ...menu.row, "aria-haspopup": undefined, "aria-expanded": undefined, ref: menu.setRow, tabIndex: -1, className: "hold-menu-anchor hold-menu-row" };
+  return (
+    <li {...held}>
+      <span>
+        {member.name}
+        {member.role === "admin" ? <small>Admin</small> : null}
+      </span>
+      {!mine ? (
+        <button type="button" className="account-link" disabled={busy} onClick={orClose(onMessage)}>
+          Message
+        </button>
+      ) : null}
+      {isAdmin && !mine ? (
+        <span className="friends-actions">
+          {member.role === "member" ? (
+            <button type="button" className="account-link" disabled={busy} onClick={orClose(onMakeAdmin)}>
+              Make admin
+            </button>
+          ) : null}
+          {confirming ? (
+            <button type="button" className="account-secondary" disabled={busy} onClick={orClose(onRemove)}>
+              Yes, remove
+            </button>
+          ) : (
+            <button type="button" className="account-link" onClick={orClose(onConfirm)}>
+              Remove
+            </button>
+          )}
+        </span>
+      ) : null}
+      {menu.open ? <MemberMenu {...props} row={menu.rowNode} close={menu.close} dismiss={menu.dismiss} /> : null}
+    </li>
+  );
+}
+
+/**
+ * The open menu of a Members row; its steps start over each time it opens. Everyone gets Message; an admin also gets
+ * Make admin or Remove admin, and Remove from band. Both removes ask first and go through `read()` (src/within.ts), so
+ * no answer within READ_TIMEOUT_MS lets go of the request. Offline or no answer says why in plain words, the role stays,
+ * and Try again sends once more. A refusal that means the page is out of date closes the menu, and the page says why and
+ * reads the band again. The server decides who may; the menu only hides what it would refuse.
+ */
+function MemberMenu({
+  member,
+  isAdmin,
+  bandId,
+  onMessage,
+  onMakeAdmin,
+  onChanged,
+  onFailed,
+  row,
+  close,
+  dismiss,
+}: MemberRowProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+  const [step, setStep] = useState<"items" | "remove-admin" | "remove">("items");
+  const [problem, setProblem] = useState("");
+  const [sending, setSending] = useState(false);
+  const going = useRef(false);
+
+  const items: HoldItem[] = [
+    {
+      label: MEMBER_MENU.message,
+      onPick: () => {
+        dismiss();
+        onMessage();
+      },
+    },
+    ...(isAdmin
+      ? [
+          member.role === "admin"
+            ? { label: MEMBER_MENU.removeAdmin, onPick: () => setStep("remove-admin") }
+            : {
+                label: MEMBER_MENU.makeAdmin,
+                onPick: () => {
+                  close();
+                  onMakeAdmin();
+                },
+              },
+          { label: MEMBER_MENU.removeFromBand, danger: true, onPick: () => setStep("remove") },
+        ]
+      : []),
+  ];
+
+  /** One request at a time: a second tap before `sending` paints sends nothing. */
+  const send = async (path: string, done: string) => {
+    if (going.current) return;
+    going.current = true;
+    setSending(true);
+    setProblem("");
+    try {
+      onChanged(await read<BandView>(path, { bandId, userId: member.userId }), done);
+      close();
+    } catch (caught) {
+      if (caught instanceof ApiError && (caught.status === 401 || caught.reason === "not-a-member" || caught.reason === "no-band")) {
+        dismiss();
+        return onFailed(caught);
+      }
+      if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) {
+        close();
+        return onFailed(caught);
+      }
+      setProblem(message(caught));
+    } finally {
+      going.current = false;
+      setSending(false);
+    }
+  };
+  const yes = (label: string) => (sending ? MEMBER_MENU.removing : problem ? MEMBER_MENU.tryAgain : label);
+
+  const panel =
+    step === "remove-admin" ? (
+      <HoldConfirm
+        ask={MEMBER_MENU.removeAdminAsk(member.name)}
+        yes={yes(MEMBER_MENU.removeAdmin)}
+        busy={sending}
+        problem={problem}
+        onYes={() => void send("/api/bands/remove-admin", MEMBER_MENU.noLongerAdmin(member.name))}
+        onCancel={close}
+      />
+    ) : step === "remove" ? (
+      <HoldConfirm
+        ask={MEMBER_MENU.removeAsk(member.name)}
+        yes={yes(MEMBER_MENU.removeFromBand)}
+        busy={sending}
+        problem={problem}
+        onYes={() => void send("/api/bands/remove", MEMBER_MENU.removed(member.name))}
+        onCancel={close}
+      />
+    ) : undefined;
+
+  return <HoldMenu label={member.name} items={items} panel={panel} row={row} onClose={close} />;
 }

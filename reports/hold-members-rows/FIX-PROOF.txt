@@ -1,0 +1,19 @@
+CHECK=check:hold-members
+CLASS=stale-ui
+WHY=Show as QR's Copy link and Share link now ask /api/bands/open through the same asAdmin() as the header Invite, and check:hold-members fails at 801b05d with dist built from 206b70d (2 two-player Show as QR cases, q: [hold-qr-red-headbuild] exit=1) and passes whole at 5b9193f (27 ok, q: [hold-members-green] exit=0), while both cases fail again with gate={asAdmin} deleted (q: [mut-no-gate] exit=1).
+FIX4=Test gap only (P2, src/band-page.tsx:259): two offline Copy link cases (Show as QR, header Invite) added to check:hold-members at b15804f; each fails alone with line 259 deleted (q: [mutant-a] exit=1, [mutant-b] exit=1, whole [mutant-full] exit=1) and the whole check passes 3 of 3 at head, 29 ok (q: [head-run1/2/3] exit=0).
+
+Earlier rounds, kept for the record:
+
+FIX 2 (laptop fix pass 2, P2 stale-ui src/band-page.tsx:224)
+CLASS=stale-ui
+WHY=The band page now learns its role through one reread() that Invite, refusals, the return to the band view and the page coming back into view all use, and check:hold-members fails at 452b365 (3 two-player Invite cases, q: [hold-invite-red] exit=1) and passes at the fix (q: [hold-members-green-1] exit=0), while its server case fails when preview's inviter-role branch is deleted (q: [mut-inviter-role] exit=1).
+
+FEATURE (7838f3d)
+CHECK=check:hold-members
+CLASS=feature
+WHY=New feature, not a fix. dcf4646 adds scripts/check-hold-members.ts and its check:hold-members line; at that commit 16 cases fail by name (q: [hold-members-red] exit=1). 7838f3d adds the Members hold menu (src/band-page.tsx) and POST /api/bands/remove-admin (worker/room-members.ts, worker/room.ts); check:hold-members passes 3 runs in a row (q: [hold-members-1/-2/-3] exit=0). Disabling asAdmin or the last-admin guard turns "member request gets 403" or "last admin cannot be demoted" red (q: [mut-asadmin] exit=1, [mut-lastadmin2] exit=1). check:bands, check:sql-audit, check:ux-band-page and check:e2e-walks exit 0, one at a time.
+
+FIX 1 (self-check pass 1, P2 stale-ui src/band-page.tsx:646)
+CLASS=fix
+WHY=A demoted admin's open band page kept isAdmin and every admin link until reopen. 1244a4b adds three two-player cases to check:hold-members; at that commit all three fail by name (q: [hold-members-stale-red2] exit=1). 89ef609 re-reads /api/bands/open on a not-admin, last-admin or not-found refusal and closes the hold menu on those; check:hold-members passes whole (q: [hold-members-green-1] exit=0). More runs, the mutant and the neighbour checks: see REPORT evidence rows marked fix 1.

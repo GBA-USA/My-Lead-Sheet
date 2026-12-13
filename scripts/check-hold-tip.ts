@@ -162,12 +162,16 @@ try {
 
   // ---- app moves
   const seen = async () =>
-    site.evaluate<string>(`location.hash + " | " + (document.querySelector("main")?.innerText ?? document.body.innerText).slice(0, 200).replace(/\\s+/g, " ")`);
+    site.evaluate<string>(
+      `location.hash + " | " + (document.querySelector("main")?.innerText ?? document.body.innerText).slice(0, 200).replace(/\\s+/g, " ")`,
+    );
   const openSongs = async () => {
     if ((await hash()) !== "#/songs") await site.evaluate(`location.hash = "#/songs"`);
-    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000).catch(async (error) => {
-      throw new Error(`${error instanceof Error ? error.message : error} (saw ${await seen()})`);
-    });
+    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000).catch(
+      async (error) => {
+        throw new Error(`${error instanceof Error ? error.message : error} (saw ${await seen()})`);
+      },
+    );
     await settle(150);
   };
   const openSetlists = async () => {
@@ -221,13 +225,23 @@ try {
     assert.ok(row, `a DATA_KINDS row for ${KEY}`);
     assert.equal(row.place, "phone", "the flag is kept on the phone");
     assert.ok(!/['"&<>]/.test(row.what), `the words need no HTML escape, so the page shows them as written (${row.what})`);
-    assert.ok(/once/.test(row.what) && /never backed up/.test(row.what) && /not to an account/.test(row.what), `the words say once, not per account and never backed up (${row.what})`);
+    assert.ok(
+      /once/.test(row.what) && /never backed up/.test(row.what) && /not to an account/.test(row.what),
+      `the words say once, not per account and never backed up (${row.what})`,
+    );
     const page = await fetch(`${site.origin}/${dataKinds.PRIVACY_HREF}`);
     const html = await page.text();
     assert.ok(page.ok, `the built privacy page answers (${page.status})`);
     assert.ok(html.includes(row.what), "the built privacy page holds the words as written");
-    const items = [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((found) => decode(found[1].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim());
-    assert.ok(items.includes(`${row.what} ${KEY}`), `one decoded privacy item reads the words then the key (${items.find((item) => item.includes(KEY)) ?? "none"})`);
+    const items = [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((found) =>
+      decode(found[1].replace(/<[^>]+>/g, ""))
+        .replace(/\s+/g, " ")
+        .trim(),
+    );
+    assert.ok(
+      items.includes(`${row.what} ${KEY}`),
+      `one decoded privacy item reads the words then the key (${items.find((item) => item.includes(KEY)) ?? "none"})`,
+    );
   });
 
   await check("tip shows once, gone after reload", async () => {
@@ -333,7 +347,10 @@ try {
             assert.ok(view, `the tip on ${at}`);
             assert.ok(view.left >= 0 && view.right <= view.inner + 0.5 && view.page <= view.inner, `fits the width at ${at} (${js(view)})`);
             assert.ok(view.height <= 64, `one line at ${at} (${view.height} px)`);
-            assert.ok(view.closeW >= 44 && view.closeH >= 44 && view.closeInside && view.hit, `a 44 px close button you can press at ${at} (${js(view)})`);
+            assert.ok(
+              view.closeW >= 44 && view.closeH >= 44 && view.closeInside && view.hit,
+              `a 44 px close button you can press at ${at} (${js(view)})`,
+            );
             assert.ok(view.solid, `a solid surface at ${at}`);
             assert.ok(view.contrast >= 4.5, `text contrast ${view.contrast.toFixed(2)}:1 at ${at}`);
             if (width === 360 || width === 1280) await shot(`tip-${list.slice(2)}-${width}-${look}`);
@@ -437,7 +454,11 @@ await check("the helper seed hides the tip from every other check", async () => 
     await app.library();
     await app.until(`document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs after a clear", 15000);
     await settle(300);
-    assert.equal(await plain.evaluate<number>(`document.querySelectorAll(".hold-tip").length`), 0, "openSite: no tip after a check clears storage and reloads");
+    assert.equal(
+      await plain.evaluate<number>(`document.querySelectorAll(".hold-tip").length`),
+      0,
+      "openSite: no tip after a check clears storage and reloads",
+    );
   } finally {
     await plain.close();
   }
@@ -447,7 +468,11 @@ await check("the helper seed hides the tip from every other check", async () => 
       await page.ui.until(".song-list .song-row");
       await settle(300);
       const count = await page.site.evaluate<number>(`document.querySelectorAll(".hold-tip").length`);
-      assert.equal(count, showHoldTip ? 1 : 0, `openHeadless${showHoldTip ? " with showHoldTip" : ""}: ${showHoldTip ? "the tip shows" : "no tip"} (${count})`);
+      assert.equal(
+        count,
+        showHoldTip ? 1 : 0,
+        `openHeadless${showHoldTip ? " with showHoldTip" : ""}: ${showHoldTip ? "the tip shows" : "no tip"} (${count})`,
+      );
     } finally {
       await page.close();
     }

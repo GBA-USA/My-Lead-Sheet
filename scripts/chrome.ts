@@ -49,7 +49,13 @@ function bridge(request: IncomingMessage, socket: Duplex, head: Buffer, apiBase:
  * The tab starts as a phone that has seen the Hold for more tip (each new page seeds HOLD_TIP_KEY when it is unset), so
  * no check sees the tip unless it passes `showHoldTip` (check:hold-tip).
  */
-export async function openSite(root: string, name: string, apiBase?: () => string, flags: string[] = [], options: { showHoldTip?: boolean } = {}): Promise<Site> {
+export async function openSite(
+  root: string,
+  name: string,
+  apiBase?: () => string,
+  flags: string[] = [],
+  options: { showHoldTip?: boolean } = {},
+): Promise<Site> {
   const built = await builtSite(root, name);
   const out = built.dir;
   const server = createServer((request, response) => {
@@ -124,7 +130,9 @@ export async function openSite(root: string, name: string, apiBase?: () => strin
   sessionId = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
   if (!options.showHoldTip) {
     const key = JSON.stringify(HOLD_TIP_KEY);
-    await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, "1"); } catch {}` });
+    await send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `try { if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, "1"); } catch {}`,
+    });
   }
 
   const close = async () => {

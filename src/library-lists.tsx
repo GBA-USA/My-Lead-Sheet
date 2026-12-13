@@ -1132,7 +1132,7 @@ export function SetlistList({
         </>
       )}
       </div>
-      {area ?<SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
+      {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}
       {userId && sharedByMeFor === userId ? <SharedByMeSheet key={userId} userId={userId} onBandChanged={shared.refresh} onClose={closeSharedByMe} /> : null}
       {builder ? (
         <SetlistBuilder

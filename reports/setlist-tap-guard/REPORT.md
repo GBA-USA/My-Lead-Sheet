@@ -62,10 +62,12 @@ ref set, and every later Save does nothing until the sheet is closed and reopene
 Nits from round 2:
 - P3 REPORT wording at "What changed": fixed above (two-row footer, Save's spot is the empty left
   of the lower row).
-- P3 gig-setlist-pick mount and its New setlist button not swept: not taken. That mount renders the
-  same `SetlistBuilder` and footer code; only Show code is absent (no `onShowCode`), so it has one
-  harmful control fewer. Sweeping a second mount doubles a 2-minute check for no new path. Left for
-  a later cook if gig-setlist-pick changes its footer.
+- P3 gig-setlist-pick mount and its New setlist button not swept: not taken, and left open.
+  - Footer half: that mount renders the same `SetlistBuilder` and footer code, and only Show code
+    is absent (no `onShowCode`). This is from reading. No case lays that footer out.
+  - Button half: a double tap on that mount's "+ New setlist" button (src/gig-setlist-pick.tsx:327)
+    was not checked. That file is not in this brief's owned files, and no case drives it. What a
+    fast second tap there does is unknown. It is left open for a cook that owns gig-setlist-pick.
 - P3 Save gaps 60 and 250 ms only at 360/1280 day: kept, as in round 1 (the brief allows it).
 - P3 the built-in note's footer-end row is never laid out: not taken. Built-in setlists show a
   note in place of Delete setlist, so no destructive control sits there; the row keeps its
@@ -88,11 +90,16 @@ Log 20261213-062956-275930-commit1-3e0a66c.log, exit=1, 3 FAIL:
 | double and triple tap (signed in, all widths, light and dark) | FAIL | signed-in 360x780 day Save x2 (60ms): delete ask never opened |
 | real delete: Delete setlist then Yes, delete removes the setlist | ok (regression guard) | none |
 
-Case 6 did not exist at 3e0a66c; its red is M6 below.
+Cases 6 and 7 did not exist at 3e0a66c. Case 6's red is M6 below, and case 7's red is M7.
 
-## Bite proof (mutate.sh, one mutation per case, run at caefbf2)
+## Bite proof (mutate.sh, one mutation per case; M1 to M6 run at caefbf2, M7 run at 52462c0)
+The "6/6" counts below and in the EVIDENCE rows are round 1 runs, before case 7 existed. The 7/7
+run at 52462c0 (tool-logs/20261213-085044-289447-head-52462c0.log) re-covers cases 1-6 on the
+current src and scripts.
+
 `bash reports/setlist-tap-guard/mutate.sh all` builds each mutant in its own scratch worktree under
-%TEMP% and removes it afterwards. Logs are tool-logs/20261213-06*-mutate-M<n>.log.
+%TEMP% and removes it afterwards. M1 to M6 logs are tool-logs/20261213-06*-mutate-M<n>.log in the
+round 1 run folder. The M7 log is 20261213-085245-289553-mutate-M7.log in the round 2 run folder.
 
 | Mutation | What it breaks | Case it must turn red | Result (exit) |
 |---|---|---|---|

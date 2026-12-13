@@ -425,31 +425,42 @@ try {
   });
 
   await check("the whole flow works offline after the pack is on the phone, except End which says Needs a connection", async () => {
-    await openBand(bandId);
-    await settle(500);
-    await offline(true);
+    // A planned gig is the admin's to end, so Sam holds End as an admin, read before the signal goes, and is a member again after.
+    assert.equal((await terry.call("/api/bands/make-admin", { bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
+    const endButton = `[...${gigViewOf(late)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "End")`;
+    let removed = 0;
     try {
-      await go(`#/gig/${bandId}/${late}`, `!!${gigViewOf(late)}`, "the Late show's gig view with no signal");
+      await openBand(bandId);
+      await settle(500);
+      await go(`#/gig/${bandId}/${late}`, `!!${gigViewOf(late)}`, "the Late show's gig view");
       await onGigView(late);
-      assert.equal(await nowTitle(), TITLES[0], "the Now card comes from the pack");
-      await app.click("Next", `document.querySelector(".live-nav")`);
-      await app.until(`document.querySelector(".gig-now .gig-title")?.textContent === ${js(TITLES[1])}`, "Next with no signal");
-      await app.click("Open sheet", `document.querySelector(".gig-now")`);
-      await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[1])} && document.querySelectorAll(".chart .pair").length > 0`, "the stage sheet with no signal");
-      await stageBar("the gig-mode sheet offline");
-      await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
-      await onGigView(late);
-      assert.equal(await nowTitle(), TITLES[1], "back on the gig view at the same song");
-      // The Late show is planned in the pack and Sam leads it as a member, so no End, offline or not.
-      const seen = await buttons(gigViewOf(late));
-      assert.ok(!seen.includes("End"), `no End on a planned gig for the leader (${js(seen)})`);
-      assert.ok((await text(`.gig-view[data-gig="${late}"]`)).includes(NEEDS_CONNECTION), "and it says Needs a connection");
-      await app.shot(shots && `${shots}/gig-view-offline.png`);
+      await app.until(`!!${endButton}`, "End for an admin");
+      await offline(true);
+      try {
+        await app.until(`${endButton}?.disabled === true`, "End disabled with no signal");
+        const seen = await buttons(gigViewOf(late));
+        assert.ok(seen.includes("End"), `End is still there (${js(seen)})`);
+        assert.equal(await site.evaluate<boolean>(`${endButton}.disabled`), true, "but disabled with no signal");
+        assert.ok((await text(`.gig-view[data-gig="${late}"]`)).includes(NEEDS_CONNECTION), "and it says why");
+        await app.shot(shots && `${shots}/gig-view-offline.png`);
+        assert.equal(await nowTitle(), TITLES[0], "the Now card comes from the pack");
+        await app.click("Next", `document.querySelector(".live-nav")`);
+        await app.until(`document.querySelector(".gig-now .gig-title")?.textContent === ${js(TITLES[1])}`, "Next with no signal");
+        await app.click("Open sheet", `document.querySelector(".gig-now")`);
+        await app.until(`document.querySelector(".sheet .sheet-name")?.textContent === ${js(TITLES[1])} && document.querySelectorAll(".chart .pair").length > 0`, "the stage sheet with no signal");
+        await stageBar("the gig-mode sheet offline");
+        await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
+        await onGigView(late);
+        assert.equal(await nowTitle(), TITLES[1], "back on the gig view at the same song");
+        assert.ok((await text(`.gig-view[data-gig="${late}"]`)).includes(NEEDS_CONNECTION), "still Needs a connection");
+      } finally {
+        await offline(false);
+      }
+      await app.until(`${endButton}?.disabled === false`, "End back once the signal returns");
     } finally {
-      await offline(false);
+      removed = (await terry.call("/api/bands/remove-admin", { bandId, userId: sam.userId })).status;
     }
-    await app.until(`!${gigViewOf(late)}.textContent.includes(${js(NEEDS_CONNECTION)})`, "Needs a connection goes once the signal returns");
-    assert.ok(!(await buttons(gigViewOf(late))).includes("End"), "and still no End on the planned gig");
+    assert.equal(removed, 200, "Sam is a member again");
   });
 
   await check("`#/live` shows the same bar without the status slot and without End", async () => {

@@ -121,7 +121,7 @@ export function GigSongMissing({ bandId, gigId, pack }: { bandId: string; gigId:
 
 /**
  * The gig view at `#/gig/:bandId/:gigId`: the set runner. It renders from the pack on this phone with no server call,
- * so it opens with no signal. The band's view is read once for who is admin. `gig/open` is read through `useGigRefresh`,
+ * so it opens with no signal. The band's view is read for who is admin, again when the signal returns. `gig/open` is read through `useGigRefresh`,
  * so a gig going live shuts Band status for a member, and a gig ending says so, without a reload.
  * Whoever may move the set gets the set rows as buttons and the bottom Prev and Next; a member reads the following
  * line. End is for an admin, and for the leader or the backup once the gig is live; it asks once and needs a connection.
@@ -144,8 +144,8 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
     if (!unreachable(caught) && caught instanceof ApiError && MESSAGES[caught.reason]) setProblem(MESSAGES[caught.reason]);
   };
 
-  // Asked again when the pack leaves the phone or the room shuts a guest's Band chat, so a guest whose pass just ended hears why.
-  const noPack = pack === null;
+  // Asked again when the pack changes or the room shuts a guest's Band chat, so a guest whose pass just ended hears why, and a
+  // phone that starts following the gig as it goes live, which hands this screen the session's pack, reads that it is live.
   const [shut, askAgain] = useReducer((n: number) => n + 1, 0);
   // Every read of the gig lands here, the refresh and Tonight's players alike, so an ended gig says so whichever saw it.
   const take = (view: GigView & { guest?: GuestOpens }) => {
@@ -160,13 +160,14 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
             (caught) => alive() && refused(caught),
           )
       : null,
-    [me, bandId, gigId, noPack, shut],
+    [me, bandId, gigId, pack, shut],
   );
   // A guest's view, and the Band chat on it, closes the moment the pass ends. The end came with `gig/open`, so this needs no pack and no signal.
   useEffect(() => atPassEnd(opened?.guest, () => setProblem(MESSAGES["pass-ended"])), [opened]);
+  // Read again each time the signal returns, so a view opened with none learns who is admin, and one who is no longer loses End.
   useEffect(() => {
-    if (me) api<BandView>("/api/bands/open", { bandId }).then(setBand, () => {});
-  }, [me, bandId]);
+    if (me && online) api<BandView>("/api/bands/open", { bandId }).then(setBand, () => {});
+  }, [me, bandId, online]);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);

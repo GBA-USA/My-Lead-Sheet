@@ -1,0 +1,12 @@
+diff --git a/src/band-page.tsx b/src/band-page.tsx
+index 0242712..8becf9e 100644
+--- a/src/band-page.tsx
++++ b/src/band-page.tsx
+@@ -256,7 +256,6 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
+       },
+       (caught) => {
+         if (!unreachable(caught)) failed(caught);
+-        else if (!sheet) send();
+       },
+     );
+   };

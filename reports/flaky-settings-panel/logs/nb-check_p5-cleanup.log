@@ -1,0 +1,13 @@
+
+> lead-sheets@0.1.0 check:p5-cleanup
+> node --experimental-strip-types scripts/check-p5-cleanup.ts
+
+ok   C1 self-test (className, classList, selectors, templates)
+ok   C1 self-test holds when src gains a real className close/band/theme
+ok   C1 no dead CSS
+ok   C2 no rule twice
+ok   C3 one copy of each sentence
+ok   C4 no constant inline style
+ok   C5 nothing exported for nobody
+ok   runner npm ci logs are neither tracked nor stageable
+all passed

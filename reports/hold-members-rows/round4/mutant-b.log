@@ -1,0 +1,6 @@
+
+> lead-sheets@0.1.0 check:hold-members
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-members.ts
+
+FAIL offline: the header Invite still copies the band's link: timed out waiting for the Invite link copied offline at http://localhost:51205/#/band/band_RQwBUOfjwcJVfKui_AvgXg?s=members
+check:hold-members: 1 failed

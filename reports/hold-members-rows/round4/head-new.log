@@ -1,0 +1,7 @@
+
+> lead-sheets@0.1.0 check:hold-members
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-members.ts
+
+ok   offline: Show as QR's Copy link still copies the shown link and the view stays open
+ok   offline: the header Invite still copies the band's link
+check:hold-members: all passed

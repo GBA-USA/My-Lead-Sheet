@@ -1,0 +1,34 @@
+
+> lead-sheets@0.1.0 check:hold-members
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-members.ts
+
+ok   member request gets 403
+ok   last admin cannot be demoted
+ok   remove-admin checks its ids and is the same twice
+ok   a band code made by an admin who is later demoted is code-stopped
+ok   hold opens the member menu
+ok   your own row opens no menu, and has no Remove
+ok   lifting after a hold does not fire Message (EC-50)
+ok   a 20 px drag opens nothing
+ok   menu key and right-click open the menu; Escape and an outside tap close it, focus back on the row
+ok   Cancel changes nothing
+ok   offline Remove admin: plain words, Try again, role stays
+ok   Remove admin with no answer: plain words after the read timeout, request let go, role stays
+ok   refused Remove admin: plain words, role stays
+ok   Remove admin makes them a member on both phones
+ok   Make admin and Remove from band in the menu
+ok   Message in the menu opens the conversation
+ok   demoted on another phone: a refused Make admin link brings the page up to date
+ok   demoted on another phone: a refused hold-menu choice closes the menu and brings the page up to date
+ok   demoted on another phone: Invite copies no dead link and the page catches up
+ok   demoted on another phone: the share sheet still opens in the tap, then the page says only an admin can invite
+ok   demoted on another phone: coming back to the page shows the band as it is now
+ok   demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up
+ok   demoted on another phone: Show as QR's Share link opens in the tap, then the page says only an admin can invite
+ok   offline: Show as QR's Copy link still copies the shown link and the view stays open
+ok   offline: the header Invite still copies the band's link
+ok   a member who already left: Remove from band says so and the row goes
+ok   a member sees Message only
+ok   screens: 360-1280 px, light and dark, touch and mouse: 44 px rows and links, 48 px choices, menu on screen
+ok   no page errors
+check:hold-members: all passed

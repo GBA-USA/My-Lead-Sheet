@@ -1,0 +1,27 @@
+# git diff origin/mls-int-20261113 -- scripts/check-bands.ts  (origin/mls-int-20261113 = f5e8ba2)
+diff --git a/scripts/check-bands.ts b/scripts/check-bands.ts
+index 38cddaa..4b1be05 100644
+--- a/scripts/check-bands.ts
++++ b/scripts/check-bands.ts
+@@ -271,6 +271,11 @@ async function appChecks() {
+ 
+     await app.click("Back");
+     await view("band");
++    await app.click("Members", `document.querySelector(".band-page .band-tabs")`);
++    const trioNames = ["Sam RiveraAdmin", "Dana Drums", "Mike Keys"];
++    await app
++      .until(`(() => { const shown = [...document.querySelectorAll(".bands-members li > span:first-child")].map((el) => el.textContent.trim()); return ${JSON.stringify(trioNames)}.every((n) => shown.includes(n)); })()`, "Mike and Dana on Sam's Members", 20000)
++      .catch(async (error: Error) => console.log(`${error.message}; Members shows ${JSON.stringify(await app.texts(".bands-members li > span:first-child"))}`));
+     assert.deepEqual(await members(), ["Sam RiveraAdmin", "Dana Drums", "Mike Keys"], "Mike and Dana are on Sam's Members");
+     const danaInBand = await openSocket(dana, trio, origin);
+     sockets.push(danaInBand.ws);
+
+# removed lines (any - line would mean an assert, expected value, cap or timeout changed):
+(none)
+
+# assert lines in the diff:
+(none: no assert line added, removed or changed)
+
+# timeout numbers before -> after (view wait 15000 unchanged; one new 20000 poll added):
+before:       1 1500       1 15000       1 4403       2 5000 
+after:        1 1500       1 15000       1 20000       1 4403       2 5000 

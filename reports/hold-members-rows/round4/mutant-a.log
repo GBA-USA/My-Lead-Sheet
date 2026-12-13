@@ -1,0 +1,6 @@
+
+> lead-sheets@0.1.0 check:hold-members
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-members.ts
+
+FAIL offline: Show as QR's Copy link still copies the shown link and the view stays open: timed out waiting for the shown link copied offline at http://localhost:60149/#/band/band_BLYvmbgD2FPHd7h8j2bAgw?s=members
+check:hold-members: 1 failed

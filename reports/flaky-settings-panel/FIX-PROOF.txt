@@ -1,0 +1,3 @@
+CHECK=check:settings-panel
+CLASS=stale-ui
+WHY=P24 (a late 401 from the account sheet's opening GET /api/me after Sign out and a sign-in as Bo on the same sheet) is green at c248910 and red with the two error-path accountSet gates removed (logs/fix3-mut-no-error-gate.log) and with base a289035 src/account.tsx (logs/fix3-base-src-new-check.log); no product code changed this pass, so the runner's overlay of the new check onto f1fbb30 is green too (f1fbb30 already has the gates) and holds False there is expected.

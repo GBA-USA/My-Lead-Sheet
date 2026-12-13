@@ -45,12 +45,8 @@ export type BandSetlist = Shared & { setlistId: string; name: string; songIds: s
 export type BandLibrary = { songs: BandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 export type WireBandLibrary = { songs: WireBandSong[]; setlists: BandSetlist[]; aliases?: Record<string, string> };
 
-export type CopiedSong = { song: SongContent; copy: { id: string; canSendOn: boolean } };
-
 export const SONG_SORTS = { title: "A-Z", artist: "Artist", newest: "Newest" } as const;
 export type SongSort = keyof typeof SONG_SORTS;
-export const SETLIST_SORTS = { newest: "Newest", name: "A-Z" } as const;
-export type SetlistSort = keyof typeof SETLIST_SORTS;
 
 export const bandSongRef = (bandId: string, songId: string): SongRef => `${bandId}/${songId}`;
 
@@ -66,18 +62,6 @@ export function visibleSongs(bandId: string, songs: BandSong[], query: string, s
   };
   return songs.filter((item) => hits.has(bandSongRef(bandId, item.songId))).sort((a, b) => order[sort](a, b) || byText(a.songId, b.songId));
 }
-
-export function visibleSetlists(setlists: BandSetlist[], filter: { mine: boolean; tag: string | null }, me: string, sort: SetlistSort): BandSetlist[] {
-  const order: Record<SetlistSort, (a: BandSetlist, b: BandSetlist) => number> = {
-    newest: (a, b) => b.sharedAt - a.sharedAt,
-    name: (a, b) => byText(a.name, b.name),
-  };
-  return setlists
-    .filter((item) => (!filter.mine || item.sharedBy === me) && (filter.tag === null || item.tags.includes(filter.tag)))
-    .sort((a, b) => order[sort](a, b) || byText(a.setlistId, b.setlistId));
-}
-
-export const setlistTags = (setlists: BandSetlist[]) => [...new Set(setlists.flatMap((item) => item.tags))].sort(byText);
 
 export function parseTags(text: string): string[] {
   return [

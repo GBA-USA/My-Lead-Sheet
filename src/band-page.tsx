@@ -101,11 +101,11 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const stranger = useRef(lastShown !== null && lastShown.bandId === bandId && lastShown.me !== me);
   useEffect(() => {
     lastShown = { bandId, me };
-  }, []);
+  }, [bandId, me]);
 
   const left = useRef(false);
   const gone = async (words: string) => {
-    if (left.current || !alive.current) return;
+    if (left.current) return;
     left.current = true;
     dropSetlists(me, bandId);
     await clearBand(bandId).catch(() => {});
@@ -131,7 +131,6 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   /** With no signal the page shows the band songs and gig packs this phone holds, and the live sections say so. */
   const loaded = (caught: unknown) => {
-    if (!alive.current) return;
     if (caught instanceof ApiError && caught.reason === "bad-request") return setDead(true);
     if (!unreachable(caught)) return failed(caught);
     const mine = heldFor(me) ? allOnPhone("bandSongs") : Promise.resolve([]);

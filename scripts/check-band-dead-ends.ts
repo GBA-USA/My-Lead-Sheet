@@ -44,7 +44,7 @@ async function check(name: string, run: () => Promise<void>) {
 
 /**
  * `__rules[path]` changes one API path's fetch: `hold` never answers (until the read gives up and aborts), `reply` answers
- * `status` and `body` without the server, `slow` sends at once and hands the answer over `ms` later. `__words` keeps every
+ * `status` and `body` without the server, `slow` sends at once and hands the answer over `ms` later, `late` sends only after `ms` (so with whatever cookie the phone holds by then). `__words` keeps every
  * `.bands-notice` text the page ever showed.
  */
 const PAGE_SCRIPT = `
@@ -61,6 +61,7 @@ const PAGE_SCRIPT = `
       return new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(new DOMException("held", "AbortError"))));
     if (rule.kind === "reply")
       return Promise.resolve(new Response(JSON.stringify(rule.body), { status: rule.status, headers: { "content-type": "application/json" } }));
+    if (rule.kind === "late") return new Promise((done) => setTimeout(done, rule.ms)).then(() => realFetch(input, init));
     const sent = realFetch(input, init);
     return new Promise((done) => setTimeout(done, rule.ms)).then(() => sent);
   };
@@ -91,7 +92,7 @@ try {
   const words = () => site.evaluate<string[]>("window.__words");
   const forgetWords = () => site.evaluate("window.__words = []; true");
   const inPage = (path: string, body?: object) =>
-    site.evaluate<{ status: number; body: any }>(
+    site.evaluate<{ status: number; body: { error?: string; bandId?: string; account?: { userId: string } } }>(
       `fetch(${js(path)}, ${body ? `{ method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }` : "{}"}).then(async (r) => ({ status: r.status, body: await r.json() }))`,
     );
   const me = async () => (await inPage("/api/me")).body.account as { userId: string } | undefined;
@@ -119,70 +120,97 @@ try {
     return made.body.bandId as string;
   };
   const onBand = (bandId: string, name: string) =>
-    app.until(`${page}?.dataset.band === ${js(bandId)} && ${page}.querySelector("h2")?.textContent === ${js(name)} && !!${page}.querySelector(".bands-members")`, `${name}'s page with Members`, 15000);
+    app.until(
+      `${page}?.dataset.band === ${js(bandId)} && ${page}.querySelector("h2")?.textContent === ${js(name)} && !!${page}.querySelector(".bands-members")`,
+      `${name}'s page with Members`,
+      15000,
+    );
 
   const bandId = await freshPlayer(open, "Dana Reed", "Dead Ends");
   await goTo(`#/band/${bandId}`);
   await onBand(bandId, "Dead Ends");
 
-  await check("malformed band id: #/band/abc, a 200-character id, a trailing slash and ?query show the band-gone page and Back to bands; a well-formed missing id still lands on Bands", async () => {
-    const long = `band_${"x".repeat(195)}`;
-    assert.equal(long.length, 200, "the long id is 200 characters");
-    const links: [string, string][] = [
-      ["#/band/abc", "abc"],
-      [`#/band/${long}`, long],
-      ["#/band/abc/", "abc"],
-      ["#/band/abc?x=1", "abc"],
-      [`#/band/${long}/?s=songs&utm=chat`, long],
-    ];
-    for (const [link, id] of links) {
-      const answer = await inPage("/api/bands/open", { bandId: id });
-      assert.deepEqual([answer.status, answer.body.error], [400, "bad-request"], `the Worker answers 400 bad-request for ${link}`);
-      await goTo(link);
-      const shown = await app
-        .until(`(${page}?.textContent ?? "").includes(${js(GONE_WORDS)}) && [...${page}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Back to bands")`, "the band-gone page", 10000)
-        .then(() => true, () => false);
-      assert.ok(shown, `${link}: "${GONE_WORDS}" and Back to bands within 10 s (page shows ${js(await pageText())}, buttons ${js(await buttons())})`);
-      await settle(600);
-      const text = await pageText();
-      assert.ok(!text.includes("Loading"), `${link}: no Loading (${js(text)})`);
-      assert.ok(!text.includes(RAW_WORDS), `${link}: no raw "${RAW_WORDS}" (${js(text)})`);
-      assert.ok(!(await site.evaluate<boolean>(`!!${page}.querySelector(".band-tabs")`)), `${link}: no band tabs for a band that is not there`);
-      await app.click("Back to bands", page);
-      await app.until(`location.hash === "#/bands" && !!document.querySelector(".bands-tab")`, `${link}: Bands after Back to bands`);
-    }
+  await check(
+    "malformed band id: #/band/abc, a 200-character id, a trailing slash and ?query show the band-gone page and Back to bands; a well-formed missing id still lands on Bands",
+    async () => {
+      const long = `band_${"x".repeat(195)}`;
+      assert.equal(long.length, 200, "the long id is 200 characters");
+      const links: [string, string][] = [
+        ["#/band/abc", "abc"],
+        [`#/band/${long}`, long],
+        ["#/band/abc/", "abc"],
+        ["#/band/abc?x=1", "abc"],
+        [`#/band/${long}/?s=songs&utm=chat`, long],
+      ];
+      for (const [link, id] of links) {
+        const answer = await inPage("/api/bands/open", { bandId: id });
+        assert.deepEqual([answer.status, answer.body.error], [400, "bad-request"], `the Worker answers 400 bad-request for ${link}`);
+        await goTo(link);
+        const shown = await app
+          .until(
+            `(${page}?.textContent ?? "").includes(${js(GONE_WORDS)}) && [...${page}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Back to bands")`,
+            "the band-gone page",
+            10000,
+          )
+          .then(
+            () => true,
+            () => false,
+          );
+        assert.ok(
+          shown,
+          `${link}: "${GONE_WORDS}" and Back to bands within 10 s (page shows ${js(await pageText())}, buttons ${js(await buttons())})`,
+        );
+        await settle(600);
+        const text = await pageText();
+        assert.ok(!text.includes("Loading"), `${link}: no Loading (${js(text)})`);
+        assert.ok(!text.includes(RAW_WORDS), `${link}: no raw "${RAW_WORDS}" (${js(text)})`);
+        assert.ok(!(await site.evaluate<boolean>(`!!${page}.querySelector(".band-tabs")`)), `${link}: no band tabs for a band that is not there`);
+        await app.click("Back to bands", page);
+        await app.until(`location.hash === "#/bands" && !!document.querySelector(".bands-tab")`, `${link}: Bands after Back to bands`);
+      }
 
-    const missing = `band_${"Q".repeat(22)}`;
-    const answer = await inPage("/api/bands/open", { bandId: missing });
-    assert.deepEqual([answer.status, answer.body.error], [404, "no-band"], "a well-formed id of no band answers 404 no-band");
-    await forgetWords();
-    await goTo(`#/band/${missing}`);
-    await app.until(`location.hash === "#/bands" && (document.querySelector(".bands-notice")?.textContent ?? "").includes(${js(GONE_WORDS)})`, "Bands with the band-gone notice, as before", 15000);
-    assert.deepEqual(await app.errors(), [], "the page logged no errors");
-  });
+      const missing = `band_${"Q".repeat(22)}`;
+      const answer = await inPage("/api/bands/open", { bandId: missing });
+      assert.deepEqual([answer.status, answer.body.error], [404, "no-band"], "a well-formed id of no band answers 404 no-band");
+      await forgetWords();
+      await goTo(`#/band/${missing}`);
+      await app.until(
+        `location.hash === "#/bands" && (document.querySelector(".bands-notice")?.textContent ?? "").includes(${js(GONE_WORDS)})`,
+        "Bands with the band-gone notice, as before",
+        15000,
+      );
+      assert.deepEqual(await app.errors(), [], "the page logged no errors");
+    },
+  );
 
-  await check("500 try again: /api/bands/open answering 500 shows the page with a Try again that reads the band again, not Loading and not the gone page", async () => {
-    await forgetWords();
-    await rules({ "/api/bands/open": { kind: "reply", status: 500, body: {} } });
-    try {
-      await goTo(`#/band/${bandId}`);
-      const shown = await app
-        .until(`[...(${page}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Try again")`, "a Try again button", 10000)
-        .then(() => true, () => false);
-      assert.ok(shown, `a Try again button within 10 s (page shows ${js(await pageText())}, buttons ${js(await buttons())})`);
-      const text = await pageText();
-      assert.ok(text.includes(OFFLINE_WORDS), `the error words show (${js(text)})`);
-      assert.ok(!text.includes("Loading"), `no Loading (${js(text)})`);
-      assert.ok(!text.includes(GONE_WORDS), `not the gone page (${js(text)})`);
-      assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
-    } finally {
-      await rules({});
-    }
-    await app.click("Try again", page);
-    await onBand(bandId, "Dead Ends");
-    assert.ok(!(await buttons()).includes("Try again"), "Try again leaves once the band reads");
-    assert.deepEqual(await words(), [], "no notice on the way");
-  });
+  await check(
+    "500 try again: /api/bands/open answering 500 shows the page with a Try again that reads the band again, not Loading and not the gone page",
+    async () => {
+      await forgetWords();
+      await rules({ "/api/bands/open": { kind: "reply", status: 500, body: {} } });
+      try {
+        await goTo(`#/band/${bandId}`);
+        const shown = await app
+          .until(`[...(${page}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Try again")`, "a Try again button", 10000)
+          .then(
+            () => true,
+            () => false,
+          );
+        assert.ok(shown, `a Try again button within 10 s (page shows ${js(await pageText())}, buttons ${js(await buttons())})`);
+        const text = await pageText();
+        assert.ok(text.includes(OFFLINE_WORDS), `the error words show (${js(text)})`);
+        assert.ok(!text.includes("Loading"), `no Loading (${js(text)})`);
+        assert.ok(!text.includes(GONE_WORDS), `not the gone page (${js(text)})`);
+        assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
+      } finally {
+        await rules({});
+      }
+      await app.click("Try again", page);
+      await onBand(bandId, "Dead Ends");
+      assert.ok(!(await buttons()).includes("Try again"), "Try again leaves once the band reads");
+      assert.deepEqual(await words(), [], "no notice on the way");
+    },
+  );
 
   await check("never answers: /api/bands/open with no answer keeps the header and the offline words, not the gone page", async () => {
     await forgetWords();
@@ -191,13 +219,19 @@ try {
       await goTo(`#/band/${bandId}`);
       const shown = await app
         .until(`!!${page}?.querySelector("h2") && ${page}.textContent.includes(${js(OFFLINE_WORDS)})`, "the header and the offline words", 40000)
-        .then(() => true, () => false);
+        .then(
+          () => true,
+          () => false,
+        );
       assert.ok(shown, `the header and the offline words within 40 s (page shows ${js(await pageText())})`);
       const text = await pageText();
       assert.ok(!text.includes(GONE_WORDS) && !text.includes("Back to bands"), `not the gone page (${js(text)})`);
       assert.ok(!text.includes(RAW_WORDS), `no raw "${RAW_WORDS}" (${js(text)})`);
       assert.equal(await hash(), `#/band/${bandId}?s=members`, "the page stays on the band");
-      assert.ok((await site.evaluate<number>(`window.__seen.filter((s) => s.path === "/api/bands/open" && s.rule === "hold").length`)) > 0, "/api/bands/open was held");
+      assert.ok(
+        (await site.evaluate<number>(`window.__seen.filter((s) => s.path === "/api/bands/open" && s.rule === "hold").length`)) > 0,
+        "/api/bands/open was held",
+      );
     } finally {
       await rules({});
     }
@@ -213,45 +247,66 @@ try {
     const before = await me();
     assert.ok(before, `${label}: signed in first`);
     await forgetWords();
+    // The library and gigs answer late; the band read goes out only after Sign out, so the page that asked for it is gone when it lands.
     const slow = { kind: "slow", ms: 3000 };
-    await rules({ "/api/bands/open": slow, "/api/bands/library": slow, "/api/bands/gig/list": slow });
+    await rules({ "/api/bands/open": { kind: "late", ms: 5000 }, "/api/bands/library": slow, "/api/bands/gig/list": slow });
     await goTo(`#/band/${bandOf}`);
     await app.until(`!!${page}`, `${label}: the band page reading`);
     await app.openMenu();
     await app.pick("Account");
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, `${label}: the account screen`);
     await app.click("Sign out");
-    await settle(6000);
+    await settle(9000);
     await rules({});
     await settle(2000);
     const seen = await words();
-    assert.ok(!seen.some((said) => STRANGER_WORDS.test(said)), `${label}: no "not in this band" or "You left" words after Sign out (seen ${js(seen)}, at ${await hash()})`);
+    assert.ok(
+      !seen.some((said) => STRANGER_WORDS.test(said)),
+      `${label}: no "not in this band" or "You left" words after Sign out (seen ${js(seen)}, at ${await hash()})`,
+    );
     assert.notEqual((await me())?.userId, before.userId, `${label}: the phone is no longer ${before.userId}`);
     return seen;
   };
 
-  await check("sign out mid-read: Sign out on a band page with slow band reads shows no \"not in this band\" words, with PREVIEW_OPEN_ACCESS=1 and without it", async () => {
-    await signOutMidRead(bandId, "PREVIEW_OPEN_ACCESS=1");
-    assert.ok(await me(), "PREVIEW_OPEN_ACCESS=1: the phone went on as its own preview account");
-    await site.evaluate(`document.querySelector(".account-sheet") && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`);
-    await app.closeMenu();
+  await check(
+    'sign out mid-read: Sign out on a band page with slow band reads shows no "not in this band" words, with PREVIEW_OPEN_ACCESS=1 and without it',
+    async () => {
+      await signOutMidRead(bandId, "PREVIEW_OPEN_ACCESS=1");
+      assert.ok(await me(), "PREVIEW_OPEN_ACCESS=1: the phone went on as its own preview account");
+      await site.evaluate(
+        `document.querySelector(".account-sheet") && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`,
+      );
+      await app.closeMenu();
 
-    const closedBand = await freshPlayer(closed, "Eli Park", "Dead Ends");
-    await signOutMidRead(closedBand, "no preview");
-    assert.equal(await me(), undefined, "no preview: the phone is signed out");
-    await site.evaluate(`document.querySelector(".account-sheet") && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`);
-    await app.closeMenu();
-    await site.evaluate(`location.hash = ${js(`#/band/${closedBand}`)}`);
-    await app.until(`document.querySelector(".bands-tab-note")?.textContent === "Sign in to see your bands."`, "no preview: the band link asks to sign in, never trapped", 10000);
-    apiBase = open.base;
-  });
+      const closedBand = await freshPlayer(closed, "Eli Park", "Dead Ends");
+      await signOutMidRead(closedBand, "no preview");
+      assert.equal(await me(), undefined, "no preview: the phone is signed out");
+      await site.evaluate(
+        `document.querySelector(".account-sheet") && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`,
+      );
+      await app.closeMenu();
+      await site.evaluate(`location.hash = ${js(`#/band/${closedBand}`)}`);
+      await app.until(
+        `document.querySelector(".bands-tab-note")?.textContent === "Sign in to see your bands."`,
+        "no preview: the band link asks to sign in, never trapped",
+        10000,
+      );
+      apiBase = open.base;
+    },
+  );
 
   if (shots) {
     mkdirSync(shots, { recursive: true });
     apiBase = open.base;
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await app.library();
-    const sizes: [number, number, boolean][] = [[360, 780, true], [WIDTH, 844, true], [768, 1024, false], [1024, 768, false], [1280, 800, false]];
+    const sizes: [number, number, boolean][] = [
+      [360, 780, true],
+      [WIDTH, 844, true],
+      [768, 1024, false],
+      [1024, 768, false],
+      [1280, 800, false],
+    ];
     const shoot = async (name: string) => {
       for (const theme of ["day", "stage"]) {
         for (const [width, height, mobile] of sizes) {
@@ -259,7 +314,10 @@ try {
           await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}; true`);
           await settle(300);
           const wide = await site.evaluate<boolean>(`document.documentElement.scrollWidth <= innerWidth`);
-          if (!wide) console.log(`FAIL ${name} at ${width} px ${theme}: the page is wider than the screen`), (failed += 1);
+          if (!wide) {
+            failed += 1;
+            console.log(`FAIL ${name} at ${width} px ${theme}: the page is wider than the screen`);
+          }
           await app.shot(`${shots}/${name}-${width}-${theme}.png`);
         }
       }
@@ -271,7 +329,11 @@ try {
     const shotBand = (await inPage("/api/bands/create", { name: "Dead Ends" })).body.bandId as string;
     await rules({ "/api/bands/open": { kind: "reply", status: 500, body: {} } });
     await goTo(`#/band/${shotBand}`);
-    await app.until(`[...(${page}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Try again")`, "Try again for shots", 10000);
+    await app.until(
+      `[...(${page}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "Try again")`,
+      "Try again for shots",
+      10000,
+    );
     await shoot("try-again");
     await rules({});
   }

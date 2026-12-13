@@ -359,6 +359,7 @@ try {
   await check("End asks once, ends the gig for everyone (a second phone's open returns ended), and lands on the band page", async () => {
     // A planned gig is the admin's to end, so Sam ends Friday as an admin, and is a member again after.
     assert.equal((await terry.call("/api/bands/make-admin", { bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
+    let removed = 0;
     try {
       await go(`#/gig/${bandId}/${friday}`, `!!${gigViewOf(friday)}`, "Friday's gig view");
       await onGigView(friday);
@@ -375,8 +376,9 @@ try {
       assert.equal(viewOf(await open(mike, friday), "Mike's phone opens the gig").gig.status, "ended", "the gig is over for everyone");
       await app.until(`${card}?.dataset.nextGig === ${js(sunday)}`, "the next gig card moves on to Sunday", 15000);
     } finally {
-      assert.equal((await terry.call("/api/bands/remove-admin", { bandId, userId: sam.userId })).status, 200, "Sam is a member again");
+      removed = (await terry.call("/api/bands/remove-admin", { bandId, userId: sam.userId })).status;
     }
+    assert.equal(removed, 200, "Sam is a member again");
   });
 
   await check("a non-leader's direct end is refused with not-allowed", async () => {
@@ -438,15 +440,16 @@ try {
       await site.evaluate(`document.querySelector(".shell-header [aria-label=Back]").click()`);
       await onGigView(late);
       assert.equal(await nowTitle(), TITLES[1], "back on the gig view at the same song");
+      // The Late show is planned in the pack and Sam leads it as a member, so no End, offline or not.
       const seen = await buttons(gigViewOf(late));
-      assert.ok(seen.includes("End"), `End is still there (${js(seen)})`);
-      assert.equal(await site.evaluate<boolean>(`[...${gigViewOf(late)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "End").disabled`), true, "but disabled with no signal");
-      assert.ok((await text(`.gig-view[data-gig="${late}"]`)).includes(NEEDS_CONNECTION), "and it says why");
+      assert.ok(!seen.includes("End"), `no End on a planned gig for the leader (${js(seen)})`);
+      assert.ok((await text(`.gig-view[data-gig="${late}"]`)).includes(NEEDS_CONNECTION), "and it says Needs a connection");
       await app.shot(shots && `${shots}/gig-view-offline.png`);
     } finally {
       await offline(false);
     }
-    await app.until(`![...${gigViewOf(late)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "End").disabled`, "End back once the signal returns");
+    await app.until(`!${gigViewOf(late)}.textContent.includes(${js(NEEDS_CONNECTION)})`, "Needs a connection goes once the signal returns");
+    assert.ok(!(await buttons(gigViewOf(late))).includes("End"), "and still no End on the planned gig");
   });
 
   await check("`#/live` shows the same bar without the status slot and without End", async () => {

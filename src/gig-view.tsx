@@ -25,7 +25,8 @@ const MESSAGES: Record<string, string> = {
   "not-a-member": "You're not in this band any more.",
   "no-band": "This band isn't there any more.",
   "not-on-lineup": "This gig is for tonight's lineup.",
-  "not-allowed": "Only the admin or tonight's leader can do that.",
+  // Only End meets this refusal on the gig view.
+  "not-allowed": "Until the gig starts, only an admin can end it.",
   "pass-revoked": "This pass was ended by the band.",
   "pass-ended": "This pass has ended.",
   guest: "A guest pass doesn't open that.",
@@ -123,7 +124,7 @@ export function GigSongMissing({ bandId, gigId, pack }: { bandId: string; gigId:
  * so it opens with no signal. The band's view is read once for who is admin. `gig/open` is read through `useGigRefresh`,
  * so a gig going live shuts Band status for a member, and a gig ending says so, without a reload.
  * Whoever may move the set gets the set rows as buttons and the bottom Prev and Next; a member reads the following
- * line. End is for an admin, and for the leader or the backup unless the gig reads planned; it asks once and needs a connection.
+ * line. End is for an admin, and for the leader or the backup once the gig is live; it asks once and needs a connection.
  */
 export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onSignedOut }: Props) {
   const titleId = useId();
@@ -226,11 +227,14 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
   const songs = (pack?.songs ?? []).map((item) => bandSong(bandId, item.songId, item.song));
   const now = songs[position.index];
   const next = songs[position.index + 1];
-  // A roster comes only for a live gig, so holding one says the gig went live before the next read of the gig does.
-  const status = roster && opened?.gig.status === "planned" ? "live" : (opened?.gig.status ?? "planned");
-  // A planned gig is the admin's to end; the leader and the backup may end it once it is live, as the Room decides. Until
-  // this phone has read the gig it can't tell planned from live, so they keep End then, which the Room still judges.
-  const mayEnd = gig !== undefined && (band?.role === "admin" || ((gig.leader === me || gig.backup === me) && !(opened && status === "planned")));
+  // Until this phone reads the gig, the pack says where the gig stood. A roster comes only for a live gig, so holding one
+  // says the gig went live before either does.
+  const known = opened?.gig.status ?? pack?.gig.status ?? "planned";
+  const status = roster && known === "planned" ? "live" : known;
+  // A planned gig is the admin's to end; the leader and the backup may end it once it is live, as the Room decides.
+  const mayEnd = gig !== undefined && (band?.role === "admin" || ((gig.leader === me || gig.backup === me) && status === "live"));
+  // The ask goes with End, so a read that takes End away takes back an ask made before it.
+  if (asking && !mayEnd) setAsking(false);
   const line = !online && !error ? NEEDS_CONNECTION : error;
   const meta = (song: (typeof songs)[number]) => `${displayKeyLabel(song, 0)} · ${tempoText(song.tempo)}`;
 

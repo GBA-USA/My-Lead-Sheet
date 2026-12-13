@@ -303,9 +303,9 @@ function BandSongMenu({ item, band, me, onOpenSong, onStopped, notify, row, clos
       <SetlistPicker
         songRef={bandSongRef(band.bandId, item.songId)}
         title={title}
-        onAdded={(setlist) => {
+        onDone={(said) => {
           close();
-          notify(`Added ${title} to ${setlist.name}.`);
+          notify(said);
         }}
         onCancel={close}
       />

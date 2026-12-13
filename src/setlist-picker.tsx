@@ -5,6 +5,8 @@ import type { Setlist, SongRef } from "./types";
 const PICKER_WORDS = {
   ask: (title: string) => `Add ${title} to a setlist`,
   already: "Already in it",
+  added: (title: string, setlist: string) => `Added ${title} to ${setlist}.`,
+  alreadyIn: (title: string, setlist: string) => `${title} is already in ${setlist}.`,
   none: "No setlists you can change yet. Make one under Setlists.",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
   cancel: "Cancel",
@@ -25,12 +27,12 @@ const changeableSetlists = (setlists: readonly Setlist[]): Setlist[] => setlists
 export function SetlistPicker({
   songRef,
   title,
-  onAdded,
+  onDone,
   onCancel,
 }: {
   songRef: SongRef;
   title: string;
-  onAdded: (setlist: Setlist) => void;
+  onDone: (said: string) => void;
   onCancel: () => void;
 }) {
   const [setlists] = useState(() => changeableSetlists(loadLibrary().setlists));
@@ -42,12 +44,12 @@ export function SetlistPicker({
     if (adding.current) return;
     adding.current = true;
     const now = changeableSetlists(loadLibrary().setlists).find((setlist) => setlist.id === id);
-    if (now?.songRefs.includes(songRef)) return onAdded(now);
+    if (now?.songRefs.includes(songRef)) return onDone(PICKER_WORDS.alreadyIn(title, now.name));
     if (!now || !saveOwnSetlist(now.id, now.name, [...now.songRefs, songRef])) {
       adding.current = false;
       return setProblem(PICKER_WORDS.saveFailed);
     }
-    onAdded(now);
+    onDone(PICKER_WORDS.added(title, now.name));
   };
 
   return (

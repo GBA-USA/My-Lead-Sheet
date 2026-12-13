@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
@@ -35,7 +35,11 @@ const WORDS = {
   stopNotYours: "Only the person who shared this can stop sharing it.",
   pickAsk: "Add Porch Light to a setlist",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
+  pickNone: "No setlists you can change yet. Make one under Setlists.",
 };
+const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { setlists: { id: number; name: string }[] };
+const BUILT_IN_SETLISTS = seed.setlists.map((s) => s.name);
+const BUILT_IN_IDS = seed.setlists.map((s) => s.id);
 
 let failed = 0;
 /** HOLD_ONLY=<regex> runs only the cases it names (setup still runs), for a quick rerun of one case. */
@@ -530,6 +534,104 @@ try {
     } finally {
       await tidy();
     }
+  });
+
+  /**
+   * Reloads on My Songs and waits for the new page's library, not the old page's. Reloading on a band's page would let a
+   * band load that fails at boot stand, since openBand only navigates when the hash differs.
+   */
+  const reload = async () => {
+    await site.evaluate(`location.hash = "#/songs"`);
+    await until(`location.hash === "#/songs"`, "My Songs");
+    await site.evaluate(`window.__oldPage = true`);
+    await site.send("Page.reload");
+    await until(`!window.__oldPage && document.readyState === "complete"`, "the reloaded page", 15000);
+    await app.library();
+  };
+  /** Runs `run` with this phone's setlists set to `setlists` (stored shape), then puts the library back as it was. */
+  const withSetlists = async (setlists: object[], run: () => Promise<void>) => {
+    const saved = await site.evaluate<string>(`localStorage.getItem(${js(LIBRARY_KEY)})`);
+    try {
+      await site.evaluate(`(() => {
+        const lib = JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}));
+        lib.setlists = ${js(setlists)};
+        lib.seedPrints = { ...lib.seedPrints, setlists: {} };
+        localStorage.setItem(${js(LIBRARY_KEY)}, JSON.stringify(lib));
+      })()`);
+      await reload();
+      await run();
+    } finally {
+      await tidy();
+      await site.evaluate(`localStorage.setItem(${js(LIBRARY_KEY)}, ${js(saved)})`);
+      await reload();
+    }
+  };
+  const pickerChoices = () => site.evaluate<string[]>(`[...document.querySelectorAll(".setlist-picker-choice")].map((b) => b.textContent.trim())`);
+
+  await check("a phone with no setlists of its own lists the built-in setlists, and a built-in one takes the band song", async () => {
+    await withSetlists([], async () => {
+      await openBand(porch, "Porch Light");
+      const stored = await storedSetlists();
+      assert.deepEqual(stored.map((s) => s.name), BUILT_IN_SETLISTS, "only the built-in setlists are on the phone");
+      await openMenu(songRow("Porch Light"), "Porch Light");
+      await pick("Add to a setlist");
+      await until(`!!document.querySelector(".setlist-picker-choice")`, "the setlist picker");
+      assert.deepEqual(await pickerChoices(), BUILT_IN_SETLISTS, "every built-in setlist is a choice");
+      const target = stored.at(-1)!;
+      await pick(target.name);
+      assert.equal(await menuCount(), 0, "the menu closed");
+      const after = (await storedSetlists()).find((s) => s.id === target.id)!;
+      assert.deepEqual(after.refs.slice(-1), [`${porch}/${porchLight}`], `${target.name} ends with the band song by reference (${js(after.refs)})`);
+      assert.equal(after.refs.length, target.refs.length + 1, "one song added");
+      await until(`document.querySelector("[role=status]")?.textContent.trim() === ${js(`Added Porch Light to ${target.name}.`)}`, "the Added words");
+    });
+  });
+
+  await check("only saved links on the phone: the picker says none can change; Cancel adds nothing", async () => {
+    const links = BUILT_IN_IDS.map((id, at) => ({
+      id,
+      name: `Dana Picks ${at + 1}`,
+      songIds: [1],
+      copy: { id: `copy-dana-only-${id}`, canSendOn: true, from: { name: "Dana" }, link: true },
+    }));
+    await withSetlists(links, async () => {
+      await openBand(porch, "Porch Light");
+      const stored = await storedSetlists();
+      assert.ok(stored.length > 0 && stored.every((s) => s.link), `every setlist on the phone is a saved link (${js(stored)})`);
+      await openMenu(songRow("Porch Light"), "Porch Light");
+      await pick("Add to a setlist");
+      await until(`!!document.querySelector(".setlist-picker-panel")`, "the setlist picker");
+      assert.equal(await site.evaluate<string>(`document.querySelector(".setlist-picker-none")?.textContent.trim() ?? ""`), WORDS.pickNone, "the empty words");
+      assert.deepEqual(await pickerChoices(), [], "no setlist choice");
+      await pick("Cancel");
+      assert.equal(await menuCount(), 0, "Cancel closes the menu");
+      assert.deepEqual(await storedSetlists(), stored, "no setlist changed");
+    });
+  });
+
+  await check("a setlist that took the song after the picker opened says already in it and adds nothing", async () => {
+    const ref = `${porch}/${samTune}`;
+    await withSetlists([], async () => {
+      await openBand(porch, "Sam Tune");
+      const target = (await storedSetlists())[0];
+      await openMenu(songRow("Sam Tune"), "Sam Tune");
+      await pick("Add to a setlist");
+      await until(`!!(${menuButton(target.name)})`, "the setlist picker");
+      // Another tab (or a sync) adds Sam Tune to the setlist while this picker is up.
+      await site.evaluate(`(() => {
+        const lib = JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}));
+        const s = lib.setlists.find((s) => s.id === ${target.id});
+        s.refs = [...(s.refs ?? s.songIds.map((id) => "local/" + id)), ${js(ref)}];
+        localStorage.setItem(${js(LIBRARY_KEY)}, JSON.stringify(lib));
+      })()`);
+      await pick(target.name);
+      assert.equal(await menuCount(), 0, "the menu closed");
+      await until(`!!document.querySelector("[role=status]")?.textContent.trim()`, "a notice");
+      const said = await site.evaluate<string>(`document.querySelector("[role=status]").textContent.trim()`);
+      assert.equal(said, `Sam Tune is already in ${target.name}.`, `the already-in-it words (said ${js(said)})`);
+      const after = (await storedSetlists()).find((s) => s.id === target.id)!;
+      assert.equal(after.refs.filter((r) => r === ref).length, 1, `${target.name} holds Sam Tune once (${js(after.refs)})`);
+    });
   });
 
   const unshares = () => site.evaluate<number>(`window.__unshares`);

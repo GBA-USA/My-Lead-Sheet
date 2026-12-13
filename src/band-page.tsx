@@ -33,6 +33,9 @@ const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 /** Refusals that mean the page's band is out of date: another admin took this player's role, kept the last admin, or the member already left. */
 const OUT_OF_DATE = new Set(["not-admin", "last-admin", "not-found"]);
 
+/** The band page this phone last showed and to whom, so a page that opens for another account just after can tell it never knew this band. */
+let lastShown: { bandId: string; me: string } | null = null;
+
 /** `me` is the signed-in player, known from this phone while the server can't be reached; null when signed out. */
 type PageProps = {
   me: string | null;
@@ -71,6 +74,8 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(landing?.notice ?? "");
   const [error, setError] = useState("");
+  /** The link names no band id the server takes (`400 bad-request`): the page says the band isn't there and offers Bands. */
+  const [dead, setDead] = useState(false);
   const isAdmin = band?.role === "admin";
   /** Only an admin's phone asks for the invite code, since the server refuses anyone else. */
   const invite = useCode(isAdmin ? { kind: "band", bandId } : null);
@@ -84,6 +89,23 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     setView(next);
   };
 
+  /** False once the page is gone (Sign out, another account, another screen), so an answer that lands later changes nothing. */
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  /**
+   * Another account had this very band page open just before this one, as after Sign out on it: this account never knew the band here.
+   * Once the band reads for this account it is a member, so a later not-a-member means it was removed and says so.
+   */
+  const stranger = useRef(lastShown !== null && lastShown.bandId === bandId && lastShown.me !== me);
+  useEffect(() => {
+    lastShown = { bandId, me };
+  }, [bandId, me]);
+
   const left = useRef(false);
   const gone = async (words: string) => {
     if (left.current) return;
@@ -96,12 +118,16 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   /** The band as the server holds it now; another admin can change this player's role while the page is open. */
   const reread = () =>
     read<BandView>("/api/bands/open", { bandId }).then((next) => {
+      stranger.current = false;
       setBand(next);
       return next;
     });
 
   const failed = (caught: unknown) => {
+    if (!alive.current) return;
     if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
+    // Words saying the player is out would be false for an account that only just arrived here, so it lands on Bands with none.
+    if (caught instanceof ApiError && caught.reason === "not-a-member" && stranger.current) return void gone("");
     if (caught instanceof ApiError && (caught.reason === "not-a-member" || caught.reason === "no-band")) return void gone(MESSAGES[caught.reason]);
     if (caught instanceof ApiError && OUT_OF_DATE.has(caught.reason)) reread().catch(() => {});
     setError(message(caught));
@@ -109,6 +135,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
 
   /** With no signal the page shows the band songs and gig packs this phone holds, and the live sections say so. */
   const loaded = (caught: unknown) => {
+    if (caught instanceof ApiError && caught.reason === "bad-request") return setDead(true);
     if (!unreachable(caught)) return failed(caught);
     const mine = heldFor(me) ? allOnPhone("bandSongs") : Promise.resolve([]);
     mine.then(
@@ -280,6 +307,26 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const backToBand = (
     <button type="button" className="account-link" onClick={() => go({ name: "band" })}>
       Back
+    </button>
+  );
+  const backToBands = (
+    <button type="button" className="account-secondary" onClick={() => window.location.replace("#/bands")}>
+      Back to bands
+    </button>
+  );
+  /** The band did not read (no signal, a server error or a refusal): read it again, with the library and gigs it lacks. */
+  const tryAgain = (
+    <button
+      type="button"
+      className="account-secondary"
+      onClick={() => {
+        setError("");
+        reread().catch(loaded);
+        if (!library) reloadLibrary().catch(loaded);
+        if (!gigs) loadGigs().catch(loaded);
+      }}
+    >
+      Try again
     </button>
   );
 
@@ -466,6 +513,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
           ))}
         </div>
         {sections[section]()}
+        {band ? null : tryAgain}
       </>
     ),
     invite: () =>
@@ -526,11 +574,26 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       ),
   };
 
+  if (dead) {
+    return (
+      <section className="band-page" data-band={bandId} data-view={view.name}>
+        <p className="account-note">{MESSAGES["no-band"]}</p>
+        {backToBands}
+      </section>
+    );
+  }
   if (!band && !cached) {
     return (
       <section className="band-page" data-band={bandId} data-view={view.name}>
         <Status notice={notice} error={error} />
-        {loading}
+        {error ? (
+          <>
+            {tryAgain}
+            {backToBands}
+          </>
+        ) : (
+          loading
+        )}
       </section>
     );
   }

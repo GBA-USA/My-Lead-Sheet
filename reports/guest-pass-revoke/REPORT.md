@@ -14,6 +14,7 @@ The Neon writer's two commits (3b91b83 tests first, 13a6e1b code) are unchanged.
 
 - `src/guest-pass.tsx`: `endLine` adds `month: "short", day: "numeric"`, so the line reads like "Ends Sun, Dec 20, 7:00 PM". Revoke opens "Revoke this pass?" with Yes, revoke and Cancel, and sends nothing until Yes. On success the made-pass QR and link panel closes when it shows the revoked pass, and the row reads "Ended by the band". On failure the pass stays live, its QR stays up, the offline line shows and Revoke comes back.
 - Fix pass 1 adds one assert to the check's width and theme sweep: every listed button (Yes, revoke and Cancel) is at least 44 px tall at each of 360, 390, 768, 1024 and 1280 px, day and stage.
+- Deep fix round: `src/guest-pass.tsx` `revoke` sends `within(api("/api/bands/guests/revoke", ...), SEND_TIMEOUT_MS)` (15 s), so a revoke with no answer lets go, shows the offline line and gives Revoke back (803a52c). `scripts/check-guest-pass-revoke.ts` gains a stub that holds the "Stall test pass" revoke open and the "stalled revoke" case (357da8e).
 
 No Worker, storage or SQL change. No existing check edited.
 
@@ -39,7 +40,7 @@ All runs go through `q`. Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_ml
 The 44 px assert took three tries to bite, and that is a finding. The ask buttons get their height from three overlapping rules: `.band-page button` sets 48 px (`src/band-library.css:27`), `.gig-ask .account-primary` sets 64 px (`src/gig-live.css:215`), and `.account-link` sets 44 px (`src/account.css:100`). The `.friends-actions` flex row stretches Cancel to Yes, revoke's height, so the `.account-link` rule the nit names never decides Cancel's height here (inferred from the CSS; M6a staying green fits it). M6a (that rule alone) and M6b (both class names stripped) survived. A probe measured both buttons at 48 px under M6b (`C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114029-304104-probe-m6-heights.log`). Only M6, which removes all three layers, turns the case red. Any single CSS slip keeps 44 px, so the case guards the combined regression.
 
 ## Bite proof
-Each mutation runs in its own scratch worktree under %TEMP% (`bash reports/guest-pass-revoke/mutate.sh <id>`), and the tree is removed afterwards. M1 to M5 and M6a ran on 4069765, M6b on fd04bb3 and M6 on 5ed0626, all the same product tree. "Red" names the FAIL lines from the log.
+Each mutation runs in its own scratch worktree under %TEMP% (`bash reports/guest-pass-revoke/mutate.sh <id>`), and the tree is removed afterwards. M1 to M5 and M6a ran on 4069765, M6b on fd04bb3 and M6 on 5ed0626, all the same product tree. That tree predates the within wrap (803a52c). M5 mutates the error handler right next to the wrap, so it was rerun on 85c04d8 (product tree = 803a52c): exit 1, with FAIL on offline revoke failure and on stalled revoke, `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-183155-329704-mutate-M5.log`. "Red" names the FAIL lines from the log.
 
 | # | Mutation | Must turn red | Exit | Log |
 |---|---|---|---|---|
@@ -80,12 +81,23 @@ Test first 357da8e: the stub holds the revoke for "Stall test pass" open, and th
 
 Also run, for the files changed: check:guest (it loads src/guest-pass.tsx) exit 0, `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182149-329075-guest.log`; `npx tsc --noEmit` exit 0, `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182134-329016-tsc.log`; check:one-copy exit 0, `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182143-329045-one-copy.log`. No full suite, per the brief. Runs used Edge on Windows (the box verify uses Chrome on Linux), check:guest with the path shim.
 
+The judge's probe (`reports/mlsb-ux-guest-pass-revoke-verify/make-stall-probe.mjs` in the verify worktree) no longer applies. Its first anchor is the old revoke stub (`if (!found) ...` followed directly by `found.revoked = true;`), and 357da8e put the stall hold between those lines, so it stops with `anchor not found`. The built-in "stalled revoke" case replaces it. It uses the same pass name and the same held request, and it asserts what the probe printed: exactly one held request, row buttons `[["Revoke", false]]` and the offline line (in `.account-error[role="alert"]`). It also needs the pass to stay live and its QR to stay up.
+
+lint:report (`node scripts/lint-report.mjs`, base origin/mls-int-20261113, merge base 367f40d, the same 9 changed files at both heads):
+
+| Head | lint | format | Log |
+|---|---|---|---|
+| 669c567 (scratch tree) | 10 errors, 5 warnings | 5 files differ | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-183054-329531-lint-report-669c567.log` |
+| 85c04d8 | 10 errors, 5 warnings | 5 files differ | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-183058-329552-lint-report-head.log` |
+
+Delta zero. With line and column stripped, the file, rule and message lines of the two full lint.log files are identical (`diff` exit 0, 15 lines each). This round adds no lint or format finding.
+
 ## EVIDENCE
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| QR gone after revoke | check:guest-pass-revoke "qr closes" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114201-304245-head-5ed0626-run3.log` |
-| revoke asks | check:guest-pass-revoke "cancel keeps" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114201-304245-head-5ed0626-run3.log` |
-| end date | check:guest-pass-revoke "end line date" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-self-fix1_20261213-113237\tool-logs\20261213-114201-304245-head-5ed0626-run3.log` |
+| QR gone after revoke | check:guest-pass-revoke "qr closes" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182645-329371-head-803a52c.log` |
+| revoke asks | check:guest-pass-revoke "cancel keeps" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182645-329371-head-803a52c.log` |
+| end date | check:guest-pass-revoke "end line date" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182645-329371-head-803a52c.log` |
 | CI send-song race | check:send-song "an update offers Keep mine, Take Terry's or Keep both, and Keep both leaves two songs" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix_20261213-163527\tool-logs\20261213-164047-320083-send-song-after-2.log` |
 | CI sync-rating 4a | check:sync-rating "4a. Test with a bandmate measures every route between two phones through one scanned code" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix_20261213-163527\tool-logs\20261213-164209-320168-sync-rating-after.log` |
 | revoke gives up on no answer | check:guest-pass-revoke "stalled revoke" | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs\20261213-182645-329371-head-803a52c.log` |

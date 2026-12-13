@@ -1,0 +1,13 @@
+﻿FIX-PROOF: hold-band-songs-rows fix round (PR 234), fix commit 3e578c0, paperwork head 1a95566
+Added by CoS 2026-12-12 8:35 PM ET from the REPORT.md Evidence table (paperwork-only finding P2-1). No code change.
+Logs (L/) are in the fix run tool-logs on CaptainAwesome.
+
+q: [redbefore-8c6a414] exit=1   check:hold-band-songs at base src 8c6a414: 18 FAIL, 1 ok   L/20261212-200147-18856-redbefore-8c6a414.log
+q: [final-red-head] exit=1      HOLD_ONLY 3 new cases at 4d3a3d6 src: already-in FAIL (said "Added Sam Tune to Worship Set.")   L/20261212-194944-18341-final-red-head.log
+q: [mutant-none] exit=1         .setlist-picker-none line deleted: FAIL "the empty words"   L/20261212-193214-17862-mutant-none.log
+q: [build-commit] exit=0        npm run build at 3e578c0   L/20261212-200000-18780-build-commit.log
+q: [final-green-1] exit=0       full check:hold-band-songs: 22 ok, 0 FAIL   L/20261212-195123-18429-final-green-1.log
+q: [final-green-2] exit=0       full check:hold-band-songs: 22 ok, 0 FAIL   L/20261212-195356-18508-final-green-2.log
+q: [final-green-3] exit=0       full check:hold-band-songs: 22 ok, 0 FAIL   L/20261212-195649-18634-final-green-3.log
+
+Not rerun (fix brief): check:band-library, check:list-rows. Deep verify passed all 149 checks at 4d3a3d6; the merge gate full suite is the regression proof.

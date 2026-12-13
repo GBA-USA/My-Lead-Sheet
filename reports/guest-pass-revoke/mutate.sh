@@ -17,7 +17,8 @@ M2|"qr closes": the QR panel stays up after Yes, revoke|src/guest-pass.tsx|s/   
 M3|revoking a different pass keeps the on-screen QR panel open|src/guest-pass.tsx|s/setView\(\(current\) => \(typeof current === "object" && current\.pass\.passId === passId \? "list" : current\)\);/setView("list");/
 M4|"cancel keeps": Revoke sends at once with no ask|src/guest-pass.tsx|s/onClick=\{\(\) => \(setError\(""\), setConfirming\(pass\.passId\)\)\}/onClick={() => revoke(pass.passId)}/
 M5|offline revoke failure shows the offline line|src/guest-pass.tsx|s/\(caught\) => setError\(words\(caught\)\),/() => {},/
-M6|"qr closes" sweep: Cancel below the 44 px tap target|src/account.css|s/(\.account-link \{\n  )min-height: 44px;/$1min-height: 24px;/
+M6a|none: survived, Cancel stretches to Yes, revoke's 64 px row, so its own 44 px rule never decides its height|src/account.css|s/(\.account-link \{\n  )min-height: 44px;/$1min-height: 24px;/
+M6|"qr closes" sweep: Yes, revoke and Cancel below the 44 px tap target|src/guest-pass.tsx|s/className="account-primary" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => revoke)/$1/; s/className="account-link" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => setConfirming\(null\)\})/$1/
 EOF
 )
 

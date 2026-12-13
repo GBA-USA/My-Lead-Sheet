@@ -1,0 +1,145 @@
+## HANDOFF
+GOAL: The gig form steers away from past dates, the next-gig card (shownDate) names the year when it is not this year and does not keep a passed gig as Next, and the gig page stops contradicting itself about setlists.
+DECIDED: Opus high (gig-plan area failed a check on Dec 11-12, so the hard gate forces Opus). CLIENT ONLY. The Worker keeps accepting any valid date.
+REJECTED: a Worker refusal of past dates: about 20 checks plan gigs on fixed dates (check-gig-plan-record uses 2026-11-20) and would all go red; changing gigLine at all (its text is pinned and it reads the day from the date itself, gig-plan-model.ts:66); the "new gig id each visit" half of D32 (left for a later cook).
+Ruled out: worker/room-gig.ts (cook gig-end-first-open owns it); src/gig-view.tsx.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: VET2 D9 (M#7), D32 (C P2-8), re-read at your start head: src/gig-plan.tsx:170 (date input has no min); src/gig-plan-model.ts:68-79 gigLine and src/next-gig-card.tsx:11-14 nextGig (soonest planned wins, passed or not); src/plan-gig.tsx:38 NO_BAND_SETLIST shown beside a Mine list (:184).
+NEEDS TERRY: none. Default when every planned gig has passed: the card shows the latest one with a "Date passed" label and today's buttons; no new End control (gig-end-first-open owns who may end).
+Decisions locked (planning grill): none needed (Terry go, Dec 13 1:01 AM ET, pt1718u).
+Context budget: 200K
+Changes: date input gains min = today (phone's local day) as a picker hint only: the form gets noValidate so a past date still sends (the Worker accepts any valid date; check-gig-plan.ts:237,266, check-gig-plan-record.ts:298,404,468,493,533 and check-e2e-walks.ts:46,439 send fixed 2026 dates through this form); a date before today shows "That day has passed." under the field; shownDate (gig-plan.tsx:44, the Next gig card prints it, next-gig-card.tsx:70) adds the year only when it is not the current year; gigLine is unchanged; nextGig takes an injected today and skips planned gigs dated before it; selectors kept.
+
+---
+
+# gig-date-display report
+
+Branch `cook/gig-date-display` off `origin/mls-int-20261113` (merge base 2a4f8e8). Laptop cook (Windows). Not pushed, nothing deployed, no wrangler.
+
+`/pstack:poteto-mode` could not be loaded: the Skill tool refuses it ("disable-model-invocation ... reserved for explicit user invocation"). I worked the brief without it.
+
+## What the player sees
+
+- **Plan gig form:** the Date picker opens at today (this phone's own day, `min` = `todayOf(now)`). Picking or typing a day before today shows "That day has passed." right under the field (`aria-describedby` points at it). Send to band still sends it: the form is `noValidate`, so `min` is only a picker hint and the Worker still takes any valid date.
+- **Next gig card:** a planned gig dated before today is no longer Next when a gig today or later exists. When every planned gig has passed, the card shows the latest one with "Date passed" and the same buttons as before (Start gig / Plan gig for an admin, Open gig for a lineup member). No new End control. A live gig always wins and is never marked passed.
+- **Year:** the card's date names the year only when it is not this phone's current year: "Sat, Jan 9, 2027" seen in 2026, "Wed, Dec 30, 2026" seen on Jan 1 2027, "Sat, Dec 19" seen in 2026. `gigLine` is unchanged (its pins are byte-identical in three time zones).
+- **Plan gig screen with no band setlist:** while Mine lists one of this account's own setlists, the screen no longer also says "No setlist in this band yet. Share a setlist first." With Mine empty, that exact line and Go to Setlists stay (check:ux-plan-gig-route 248-259 green, unedited).
+
+## Files (only the owned ones)
+
+| File | Change |
+|---|---|
+| src/gig-plan-model.ts | new `todayOf(now)`: the phone's local `YYYY-MM-DD` (local getters, never `toISOString`). `gigLine` untouched. |
+| src/gig-plan.tsx | `shownDate(date, now = new Date())` adds `year: "numeric"` only for another year; `GigPlanForm` takes `today` (default `todayOf(new Date())`), sets `min={today}`, `noValidate`, and shows `PASSED_DAY` under Date for a well-formed day `< today`. |
+| src/next-gig-card.tsx | `nextGig(gigs, today)`: live, else the soonest planned with `date >= today`, else the latest planned. `NextGigCard` takes `now` (default `new Date()`), prints `shownDate(gig.date, now)` and "Date passed" for a planned gig dated before today. |
+| src/plan-gig.tsx | `useShowsMine(screen)` reads whether the Setlist step shows `[data-group="mine"]` (a MutationObserver on the screen); NO_BAND_SETLIST + Go to Setlists show only when the band has no setlist **and** Mine is not shown. |
+| scripts/check-gig-date-display.ts | new, 15 named cases (8 pure with an injected clock, 7 in headless Edge with the page clock and zone fixed). |
+| package.json | one line: `check:gig-date-display`. |
+| reports/gig-date-display/ | this report and EDGE-CASES-row.md (EC-157, ready to paste). |
+
+`git diff --stat origin/mls-int-20261113...HEAD` lists exactly those files (see the end of the transcript and the Evidence table).
+
+**Why plan-gig reads the DOM for Mine:** the Mine list is computed inside `GigSetlistPick` (src/gig-setlist-pick.tsx, not owned) from `setlistGroups(...)` plus the private `leftSetlistIds()`. Computing it again in plan-gig would need a copy of `leftSetlistIds`, which check:one-copy and the CLAUDE.md rules forbid. Reading what the step actually shows can never disagree with it. PlanGig's only component return (`plan-gig.tsx:243`) always renders the observed `<section>`, so the observer is always attached; a `setMine` with the same value bails out, so there is no render loop. A later cook that owns gig-setlist-pick.tsx could lift `mine.length` into an `onMine` prop instead.
+
+**Clock:** nothing new reads the real date in a decision a test can't inject. `todayOf`, `shownDate`, `nextGig` and both components take `now` / `today`; only the component defaults call `new Date()`. The check's pure part passes fixed `now` values and switches `process.env.TZ`; the browser part fixes `Date` at 2026-12-31T10:30Z and the zone at Pacific/Kiritimati (UTC+14, so the phone's day is 2027-01-01 while UTC is still Dec 31). Mutation M17 (the card reading `new Date()` instead of `now`) turns the rollover case red, so a real-clock read cannot hide behind today happening to be Dec 13 2026.
+
+## Commits
+
+| Commit | What |
+|---|---|
+| 2bebf65 | Commit 1: the new check + its package.json line, red by name on 2a4f8e8 |
+| b2001da | check: count only the card's own buttons, not the band status faces under it |
+| b94e07e | the fix (the four src files) |
+| 6ffacee | check: lint-clean (no `any`, no unused `_id`), Prettier-formatted, cases unchanged |
+| 2990abc | check: "no page errors" keeps the errors logged before the Mine reload (found by mutation M15: a thrown error on the band page went unseen because the reload starts a new `window.__errors`) |
+
+## Red by name on the base, green 3 runs at HEAD
+
+Base = 2a4f8e8 (= origin/mls-int-20261113) in a scratch worktree under %TEMP%, with only the final check file and its package.json line copied in.
+
+- Base, final check (2990abc's copy): **12 of 15 FAIL by name**: `q: [base-red-final2] exit=1`, last line `check:gig-date-display: 12 failed`, log `C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063457-276825-base-red-final2.log` (an identical earlier run: `20261213-063131-276146-base-red-final.log`). The first FAIL line of the loop prints the failing seed: `seed 20261213 (SEED=20261213 reruns it first): today 2028-02-28, ...`.
+- Base, first check copy (b2001da): the same 12 FAIL, log `.../tool-logs/20261213-061042-273974-base-red.log`.
+- Green at base on purpose (guards, not new behaviour): gigLine pins, an existing past gig still opens and edits, no page errors. Each guard has its own mutation below that turns it red.
+- HEAD 2990abc: `final-green1/2/3` all `exit=0` (logs `20261213-063234-276298-final-green1.log`, `20261213-063255-276329-final-green2.log`, `20261213-063318-276398-final-green3.log`). Before the two check-only commits: `gdd-run1/2/3` exit=0 (`20261213-060634-273712`, `-060702-273745`, `-060722-273781`).
+
+## Briefed checks (all through `q`, all at HEAD src = b94e07e, unchanged since)
+
+| Check | q exit | Log (tool-logs/) |
+|---|---|---|
+| npm run build | 0 | 20261213-060619-273654-build.log |
+| check:gig-date-display | 0 (×3, final check) | 20261213-063234-276298-final-green1.log, -063255-276329-final-green2.log, -063318-276398-final-green3.log |
+| check:band-status | 0 | 20261213-060747-273812-band-status.log |
+| check:gig-plan-record | 0 | 20261213-060801-273844-gig-plan-record.log |
+| check:gig-plan | 0 | 20261213-060921-273884-gig-plan.log |
+| check:ux-plan-gig-route | 0 (unedited) | 20261213-060944-273916-ux-plan-gig-route.log |
+| WATCH check:ux-band-page | 0 | 20261213-061718-274835-ux-band-page.log |
+| WATCH check:ux-gig-view | 0 | 20261213-061811-274969-ux-gig-view.log |
+| WATCH check:gig-songs | 0 | 20261213-061953-275206-gig-songs.log |
+| WATCH check:import-setlist | 0 | 20261213-062019-275289-import-setlist.log |
+| WATCH check:settings-panel | 0 | 20261213-062510-275443-settings-panel.log |
+
+Not run: WATCH check:e2e-walks and check:ux-theme-sweep (long Chrome walks; not in the goal's list). They send fixed 2026 dates through this form; `noValidate` keeps those sends working (the "past date still sends" case proves a past date sends from the real form). CI Deep verify on Linux is the gate for them.
+
+Rule flips: none. No check other than the new one was edited. REPIN-NEEDED: none.
+
+## Bite proof (17 mutations, each run of the final check in a scratch HEAD worktree)
+
+Scripts: `C:/Users/order/cooks/reports/gig-date-display/proof/mutate.mjs` (exact single-line replacements) and `run-mutations.sh`; full result list `proof/mutations-final.txt`. Logs: `tool-logs/<stamp>-mut-M<n>.log`.
+
+| # | Mutation (file) | Cases turned red, by name | Log |
+|---|---|---|---|
+| M1 | drop `min={today}` (gig-plan.tsx) | "picker min" (pure); "picker min" in the app | 20261213-063121-276118-mut-M1.log |
+| M2 | drop `noValidate` (gig-plan.tsx) | "picker min" (pure); "picker min" in the app; a past date typed in the form still sends | 20261213-063144-276199-mut-M2.log |
+| M3 | `nextGig` back to the old "soonest planned" `planned[0]` (next-gig-card.tsx) | "nextGig" loop; a future gig shows as Next; only passed gigs (pure); Dec 31 to Jan 1 rollover; only passed gigs (app); a gig still ahead takes Next | 20261213-063219-276258-mut-M3.log |
+| M4 | `date >= today` -> `date > today` | "nextGig" loop; a future gig shows as Next ("a gig dated today is still Next") | 20261213-063308-276371-mut-M4.log |
+| M5 | all-passed fallback `planned.at(-1)` -> `planned[0]` | "nextGig" loop; only passed gigs (pure); only passed gigs (app) | 20261213-063330-276445-mut-M5.log |
+| M6 | no "Date passed" label | only passed gigs (pure); only passed gigs (app) | 20261213-063408-276619-mut-M6.log |
+| M7 | `shownDate` never names a year (gig-plan.tsx) | next year's date shows the year; Dec 31 to Jan 1 rollover; only passed gigs (app, "names 2026") | 20261213-063431-276674-mut-M7.log |
+| M8 | `shownDate` always names the year | next year's date ... this year's does not; Dec 31 to Jan 1 rollover; a gig still ahead ... names no year | 20261213-063453-276780-mut-M8.log |
+| M9 | `todayOf` uses `getUTCDate` (gig-plan-model.ts) | Dec 31 to Jan 1 rollover (UTC-12); "picker min" in the app (UTC+14); a past date typed ...; a gig still ahead takes Next | 20261213-063522-276908-mut-M9.log |
+| M10 | no passed-day note | a day before today shows the passed-day note; a past date typed ... and the passed-day note shows | 20261213-063558-276983-mut-M10.log |
+| M11 | note on `date <= today` | a day before today shows the note ("today: no note"); a past date typed ... | 20261213-063626-277092-mut-M11.log |
+| M12 | NO_BAND_SETLIST shown whenever the band has no setlist (plan-gig.tsx, the old rule) | "mine and no setlist" | 20261213-063655-277173-mut-M12.log |
+| M13 | `gigLine` reads the day at local midnight, not `Z` (guard) | gigLine output is byte-identical for every existing pin (Etc/GMT-14) | 20261213-063713-277240-mut-M13.log |
+| M14 | a passed gig's card locks Edit songs (guard) | an existing past gig still opens and edits | 20261213-063735-277359-mut-M14.log |
+| M15 | the next-gig card throws once in the browser (guard) | no page errors (red only since 2990abc; on 6ffacee it survived, see Commits) | 20261213-063811-277449-mut-M15.log |
+| M16 | the form's default `today` is "" (no picker min in the app) | "picker min" in the app; a past date typed ... | 20261213-063833-277549-mut-M16.log |
+| M17 | the card reads `new Date()` instead of the injected `now` | Dec 31 to Jan 1 rollover (Etc/GMT+12, at midnight) | 20261213-063858-277625-mut-M17.log |
+
+Every one of the 15 cases is turned red by at least one mutation (including the three guards: M13, M14, M15).
+
+## All screens
+
+`SHOTS=C:/Users/order/cooks/reports/gig-date-display/shots` on run 1 kept 30 screens: three targets (`passed-note` on the Plan gig form, `next-gig-passed` on the band page, `mine-no-band-setlist` on Plan gig) × 360, 390, 768, 1024 (Fold unfolded), 1280 px × day and stage (`html[data-theme]`). At every one the check asserts the target is on screen, inside the page, there is no sideways scroll, and its words are not the page's colour. I looked at 360 day (Date passed + "Wed, Dec 30, 2026" + Start gig / Plan gig), 1280 stage (the passed-day note under Date) and 768 stage (Mine / Porch set, no "No setlist in this band yet"); all read right. No CSS was added: the two new lines reuse `account-note` (theme tokens only).
+
+## Lint
+
+package.json has no `lint` script (`npm run lint` -> `Missing script: "lint"`, log `20261213-061314-274101-lint.log`). `lint:report` (watch-only, always exits 0, `scripts/lint-report.mjs:1-7`) reported `lint: 3 errors, 8 warnings; format: 5 files differ` at b94e07e (log `20261213-061316-274133-lint-report.log`); the final rerun is below. The branch's own findings were the two check-file errors and its format; both fixed (ESLint and `prettier --check` clean on the check). Everything left is on the base, same count per file:
+
+| File | ESLint base -> head | Prettier diff lines base -> head |
+|---|---|---|
+| src/gig-plan.tsx | 7 warnings -> 7 (react-refresh, existing exports) | 68 -> 67 |
+| src/next-gig-card.tsx | 1 warning -> 1 (`nextGig` export, existing) | clean -> clean |
+| src/plan-gig.tsx | 1 error -> 1 (set-state-in-effect at base :78, head :98, existing code) | 50 -> 50 |
+| src/gig-plan-model.ts | - | 66 -> 66 |
+| package.json | - | 376 -> 378 (the one allowed line, written in the file's existing style) |
+
+## Must handle in every feature
+
+- Signed out / links: unchanged; Plan gig still shows SignInToBands with no `me` (`plan-gig.tsx:31`).
+- Account switch: `todayOf` / `shownDate` / `nextGig` hold no state; the Mine reading follows the DOM the current account's picker renders.
+- Old or wrong links: unchanged. An existing past gig still opens and edits (guard case, M14).
+- Offline: no new server calls. The form still sends through the existing path; a past date is not refused.
+- Empty / error states: no planned gig -> the card shows no Next (pure loop, the "none" outcome); only passed gigs -> the latest with Date passed, no crash; a malformed or blank date shows no note.
+
+## EDGE-CASES
+
+`reports/gig-date-display/EDGE-CASES-row.md`: EC-157 (wrong-day "today" from the clock or zone; extreme zones and year end), ready to paste into cooks/EDGE-CASES.md.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| past-date steering | check:gig-date-display "picker min" (pure + in the app, UTC+14) and "a past date typed in the form still sends ... and the passed-day note shows": ok ×3 at HEAD; red on base; M1, M2, M9, M10, M11, M16 bite | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063234-276298-final-green1.log |
+| next gig skips passed | check:gig-date-display "nextGig" loop (500 seeded cases, year ends, leap day, prints the failing seed) + card cases: ok ×3 at HEAD; red on base; M3, M4, M5, M6, M17 bite | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063255-276329-final-green2.log |
+| no contradiction | check:gig-date-display "mine and no setlist": ok ×3 at HEAD; red on base; M12 bites; check:ux-plan-gig-route exit 0 unedited | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063318-276398-final-green3.log |

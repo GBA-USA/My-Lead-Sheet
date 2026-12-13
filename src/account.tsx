@@ -211,6 +211,12 @@ export function AccountSheet({
   const [secret, setSecret] = useState("");
   const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
   const [returned] = useState(googleReturn);
+  // The sheet's opening /api/me reply is older than any account this sheet sets, so it must not undo one.
+  const accountSet = useRef(false);
+  const setAccount = (next: Account | null) => {
+    accountSet.current = true;
+    onAccount(next);
+  };
 
   useEffect(() => {
     if (returned === null) return;
@@ -230,22 +236,22 @@ export function AccountSheet({
     );
     api<SignedIn>("/api/me").then(
       async (reply) => {
-        if (!live) return;
+        if (!live || accountSet.current) return;
         onAccount(reply.account);
         if (returned === "new") {
           const offered = await configured;
-          if (live) setStep(afterCreate(reply.account, offered));
+          if (live && !accountSet.current) setStep(afterCreate(reply.account, offered));
           return;
         }
         setStep({ name: "account" });
         if (returned !== null && returned !== "in" && returned !== "linked") setError(message(new ApiError(returned)));
       },
       async (caught) => {
-        if (!live) return;
+        if (!live || accountSet.current) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
         if (signedOut) onAccount(null);
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
-        if (!live) return;
+        if (!live || accountSet.current) return;
         setStep((current) => (current.name === "loading" || (signedOut && current.name === "account") ? { name: "start" } : current));
         if (returned !== null) setError(message(new ApiError(returned)));
       },
@@ -275,7 +281,7 @@ export function AccountSheet({
       await work();
     } catch (caught) {
       if (caught instanceof ApiError && caught.reason === "signed-out") {
-        onAccount(null);
+        setAccount(null);
         setStep({ name: "start" });
       }
       setError(message(caught));
@@ -285,7 +291,7 @@ export function AccountSheet({
   };
 
   const signedIn = (reply: SignedIn, created = false) => {
-    onAccount(reply.account);
+    setAccount(reply.account);
     go(created ? afterCreate(reply.account, config) : { name: "account" });
   };
 
@@ -295,14 +301,14 @@ export function AccountSheet({
   const signOut = (path: string) =>
     run(async () => {
       await api(path, {});
-      onAccount(null);
+      setAccount(null);
       go({ name: "start" });
     });
 
   const deleteAccount = () =>
     run(async () => {
       await api("/api/me/delete", { confirm: "DELETE" });
-      onAccount(null);
+      setAccount(null);
       go({ name: "start" });
     });
 
@@ -522,7 +528,7 @@ export function AccountSheet({
                       className="account-secondary"
                       disabled={busy || onlyOne || !method}
                       title={onlyOne ? "Add another way before you remove this one" : undefined}
-                      onClick={() => method && run(async () => onAccount(await method.remove(way.id)))}
+                      onClick={() => method && run(async () => setAccount(await method.remove(way.id)))}
                     >
                       Remove
                     </button>

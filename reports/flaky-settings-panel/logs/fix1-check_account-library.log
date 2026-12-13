@@ -1,0 +1,25 @@
+
+> lead-sheets@0.1.0 check:account-library
+> tsc -p worker && node --experimental-strip-types scripts/check-account-library.ts
+
+ok   setlist keeps a shared ref across reload
+ok   a setlist of own songs only stores no refs
+ok   a malformed refs is dropped and songIds still loads
+ok   an older build's edit to songIds wins over stale refs
+ok   an older build's song delete keeps the shared entry's place
+ok   an older build's delete then move keeps the shared entry's place
+ok   an own song refs never named still shows
+ok   a non-canonical own ref is no ref
+ok   song delete keeps refs in step
+ok   song move keeps refs in step
+ok   old-library take-in keeps refs in step
+ok   a refused write changes nothing (EC-29)
+     500 seeds ran in 71.5 s
+ok   500 seeds: own-only text is the same
+     steps checked: {"thisBuild":4910,"oneOld":1244,"oldRun":217,"mixedRun":116,"mixedExact":104}
+ok   600 seeds: a setlist with shared refs edited by this build and the build before refs
+ok   second phone gets every song and setlist
+ok   two phones change one setlist: keep-both keeps refs (EC-04)
+ok   a song both phones changed moves inside a setlist's refs (EC-04)
+ok   another account on the same phone does not take the shared-ref setlist (EC-05)
+check:account-library passed: shared refs in a stored setlist, the own-only shape unchanged, and the account carries every own song and setlist to a second phone

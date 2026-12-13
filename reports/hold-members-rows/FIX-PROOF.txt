@@ -1,6 +1,7 @@
 CHECK=check:hold-members
 CLASS=stale-ui
 WHY=Show as QR's Copy link and Share link now ask /api/bands/open through the same asAdmin() as the header Invite, and check:hold-members fails at 801b05d with dist built from 206b70d (2 two-player Show as QR cases, q: [hold-qr-red-headbuild] exit=1) and passes whole at 5b9193f (27 ok, q: [hold-members-green] exit=0), while both cases fail again with gate={asAdmin} deleted (q: [mut-no-gate] exit=1).
+FIX4=Test gap only (P2, src/band-page.tsx:259): two offline Copy link cases (Show as QR, header Invite) added to check:hold-members at b15804f; each fails alone with line 259 deleted (q: [mutant-a] exit=1, [mutant-b] exit=1, whole [mutant-full] exit=1) and the whole check passes 3 of 3 at head, 29 ok (q: [head-run1/2/3] exit=0).
 
 Earlier rounds, kept for the record:
 

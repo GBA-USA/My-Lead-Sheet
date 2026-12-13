@@ -300,3 +300,32 @@ its role and list asserts. No other check changed.
 | no regressions (fix 2) | `npm run build`, check:ux-band-page (pins share inside the tap and Link copied) | build `exit=0` (L3/20261212-181905-16280-build.log); ux-band-page `exit=0`, 21 ok (L3/20261212-182300-16364-ux-band-page.log) |
 | demoted admin's open Show as QR (fix 3, P2 src/band-page.tsx:472) | check:hold-members "demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up", "demoted on another phone: Show as QR's Share link opens in the tap, then the page says only an admin can invite" | red at 801b05d with dist built from 206b70d (L4/20261212-190739-16983-hold-qr-red-headbuild.log, `exit=1`, both by name); ok at 5b9193f, whole check, 27 ok, 0 FAIL (L4/20261212-190918-17052-hold-members-green.log, `exit=0`); red with `gate={asAdmin}` deleted (L4/20261212-191643-17239-mut-no-gate.log, `exit=1`), tree restored |
 | no regressions (fix 3) | `npm run build`, check:join-links, check:codes, check:ux-band-page, check:one-copy | `exit=0` each at 5b9193f (L4/…-build-fix2, -join-links, -codes, -ux-band-page, -one-copy .log) |
+
+## Fix pass 4 (round 4, from 599e2bc): offline Copy link pinned on Show as QR and on the header Invite
+
+Source: state\verify-hold-members-rows-pr233-findings.md, the one P2 (test gap). No committed case took Copy link
+offline, so deleting src/band-page.tsx:259 (`else if (!sheet) send();`) silently broke offline Copy link with every
+check green. The product is unchanged. This round touches only scripts/check-hold-members.ts (b15804f, 53 lines
+added, 0 removed) and this folder. Logs are in round4/.
+
+New cases (Sam is still admin and the phone has no share sheet, `copyOnly()`):
+- "offline: Show as QR's Copy link still copies the shown link and the view stays open". Show as QR opens online.
+  Then `offline(true)` and a tap on Copy link. `until` sees `__copied` set. It starts with `${origin}/c/`, equals the
+  link on screen, the button says Copied, `viewName()` is still "invite" and the page error is empty.
+- "offline: the header Invite still copies the band's link". Invite first copies online (one more tap only if the
+  first said "Making the link"), then `__copied` is reset. Then `offline(true)` and a tap on Invite. `until` sees the
+  same link copied, the notice says "Link copied", the view is "band" and the page error is empty.
+Both wait with `until` (5 s cap offline), with no fixed sleep. In `finally` each runs `realNavigator()` and
+`offline(false)`, then `tidy()` and `openPorch()`. The 4 s latency case stays out of this round, as briefed.
+
+Not done: the brief asked to load the pstack poteto-mode skill first. The Skill tool refused it
+(disable-model-invocation, only a user can start it), so this round followed the brief without it.
+No lint script in package.json, so none was run. No full suite and no `npm run verify`.
+
+| Objective | One proof | Result |
+|---|---|---|
+| case (a) can fail | Mutant (round4/mutant.diff): src/band-page.tsx:259 deleted alone, rebuilt (round4/mutant-build.log, `exit=0`). `HOLD_ONLY="^offline: Show as QR"` | `q: [mutant-a] exit=1` (round4/mutant-a.log): "FAIL offline: Show as QR's Copy link … timed out waiting for the shown link copied offline" |
+| case (b) can fail | Same mutant, `HOLD_ONLY="^offline: the header Invite"`. Whole check under the mutant too | `q: [mutant-b] exit=1` (round4/mutant-b.log): "FAIL offline: the header Invite … timed out waiting for the Invite link copied offline". Whole check `q: [mutant-full] exit=1`, 27 ok and 2 FAIL (round4/mutant-full.log). Then `git checkout -- src`: `git status --short src` is empty |
+| green at head | `npm run build`, then `npm run check:hold-members` 3 times, one after another | build `exit=0` (round4/build.log). `q: [head-run1] exit=0`, `[head-run2] exit=0`, `[head-run3] exit=0`, 29 ok each (27 + 2), "check:hold-members: all passed" (round4/head-run1..3.log). The two cases alone first: `q: [head-new] exit=0` (round4/head-new.log) |
+| nothing weakened | `git diff 599e2bc -- scripts/check-hold-members.ts` | round4/ASSERT-DIFF.txt: 53 lines added, 0 removed. `git diff --stat 599e2bc -- package.json src worker` is empty |
+| neighbour | `npm run check:join-links` | `q: [join-links] exit=0` (round4/join-links.log) |

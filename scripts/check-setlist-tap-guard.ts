@@ -573,6 +573,39 @@ try {
     assert.equal((await readLibrary()).setlists.length, before - 1, "exactly one setlist removed");
     assert.equal(await s.evaluate<boolean>(`!!document.querySelector("[role=dialog]")`), false, "no dialog reopens");
   });
+
+  // ---------------------------------------------------------------- Case 7: Save on a full phone, then Save again once it has room
+  await check("full phone: a refused Save shows the words and the next Save makes one setlist", async () => {
+    await setViewport(SCREENS[0]);
+    await setTheme("day");
+    const name = "Full Phone Retry";
+    await openNewBuilder();
+    await setInputValue('.setlist-builder input[aria-label="Setlist name"]', name);
+    await s.evaluate(`(() => {
+      window.__tapGuardRealSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        if (k === "leadSheetsLibraryV2") throw new DOMException("full", "QuotaExceededError");
+        return window.__tapGuardRealSetItem.call(this, k, v);
+      };
+    })()`);
+    try {
+      const saveBox = await buttonBox("Save");
+      await tapTouch(saveBox.x, saveBox.y);
+      await app.until(`!!document.querySelector(".setlist-builder [role=alert]")`, "full phone: Save shows an alert");
+      const alertText = await app.text(".setlist-builder [role=alert]");
+      assert.equal(alertText.trim(), "This phone couldn't save the setlist. Free some space and try again.", "full phone: Save shows the save-failed words");
+      assert.equal((await setlistsNamed(name)).length, 0, "full phone: no setlist is made");
+    } finally {
+      await s.evaluate(`if (window.__tapGuardRealSetItem) Storage.prototype.setItem = window.__tapGuardRealSetItem`);
+    }
+    const retryBox = await buttonBox("Save");
+    await tapTouch(retryBox.x, retryBox.y);
+    await app.until(`document.querySelector(".setlist-builder h2")?.textContent?.trim() === ${js(name)}`, "Save after room frees opens the new setlist");
+    await steady(BUILDER, 120);
+    assert.equal((await setlistsNamed(name)).length, 1, "Save after room frees makes exactly 1 setlist");
+    assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".setlist-builder [role=alert]")`), false, "the save-failed words are gone");
+    await closeDialogs();
+  });
 } finally {
   await site?.close();
   apiServer?.close();

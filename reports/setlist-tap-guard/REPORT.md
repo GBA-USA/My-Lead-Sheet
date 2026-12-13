@@ -7,14 +7,17 @@ DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and end
 SOURCE: VET2 D6 (Muse M#2), re-read at your start head (origin/mls-int-20261113, d992d80 on Dec 13): src/setlist-builder.tsx (Save in the name form ~:670-677; add commit ~:513-535 then view songs; delete ask ~:759-780; Delete setlist button ~:910-921), src/setlist-builder.css:294-315.
 NEEDS TERRY: none.
 STATUS (self-fix pass 1, Opus, Dec 13 2026): both self-verify P2 findings closed. Commits: 3e0a66c tests first, 36c70d0 Neon writer, d158c58 case 6 (test only), af9628d removes the dead deletingRef guard plus this paperwork, caefbf2 mutate.sh CRLF fix, then one commit restoring commitAdd's addingRef resets (P3 nit, base text). EDGE-CASES row EC-158 in reports/setlist-tap-guard/EDGE-CASES-row.md (pending paste). Bite proofs rerun with `bash reports/setlist-tap-guard/mutate.sh all`.
+STATUS (self-fix round 2, Opus, Dec 13 2026): the P2 state-machine finding (creatingRef failure-path reset untested) is closed by case 7, test only; its red is M7. No src change.
 
 # setlist-tap-guard
 
 ## What changed for the player
 Tap Save setlist two or three times fast: one setlist is made, the builder opens on it, and the
-extra taps land on nothing harmful. Save now sits in the same footer slot that + Add songs takes
-in the songs view, and Delete setlist moved to its own row at the far right, so it is never under
-the finger after Save. Delete setlist still asks, and only Yes, delete deletes.
+extra taps land on nothing harmful. Save sits at the left of the name form's one-row footer. The
+songs view footer is now two rows: + Add songs, Share with a band and Show code on top, and
+Delete setlist alone at the right of the lower row. Save's spot maps to the empty left of that
+lower row, so nothing is under the finger after Save. Delete setlist still asks, and only Yes,
+delete deletes. If the phone is full, Save shows the save-failed words and a later Save works.
 
 ## Files
 - src/setlist-builder.tsx: Save wrapped in the footer row; songs footer split into a main row
@@ -23,7 +26,7 @@ the finger after Save. Delete setlist still asks, and only Yes, delete deletes.
   base text.
 - src/setlist-builder.css: `.setlist-builder-songs-footer`, `-footer-main`, `-footer-end`, and
   `justify-content: space-between` on the delete ask, so Keep and Yes, delete sit apart.
-- scripts/check-setlist-tap-guard.ts (new, 6 cases), package.json (+1 line).
+- scripts/check-setlist-tap-guard.ts (new, 7 cases), package.json (+1 line).
 
 ## Self-fix pass 1
 Finding 1, P2 paperwork: this folder did not exist. Now: HANDOFF first, red-by-name table for
@@ -41,6 +44,33 @@ Finding 2, P2, src/setlist-builder.tsx:573, deletingRef had no test.
   (library-lists.tsx:1135 and gig-setlist-pick.tsx:330 both mount it conditionally).
 - Fix: removed `deletingRef` (declaration, the check, and its 7 resets). `confirmDelete` is the
   base 34742ca text again. Case 6 stays as the pin for a double Yes, delete; its own red is M6.
+
+## Self-fix round 2
+Finding P2, CLASS=state-machine, src/setlist-builder.tsx:418: the `creatingRef.current = false;`
+reset on the failed-write path had no case. Without it, a Save refused by a full phone leaves the
+ref set, and every later Save does nothing until the sheet is closed and reopened.
+- Reproduced: case 7, "full phone: a refused Save shows the words and the next Save makes one
+  setlist". It makes `setItem` throw for leadSheetsLibraryV2, taps Save at its measured box, waits
+  for the alert, asserts the exact save-failed words and that no setlist exists, restores
+  `setItem`, taps Save again, and asserts the builder opens on the setlist, exactly 1 exists and
+  the alert is gone.
+- The head code was already right, so the case is green at head and its fail-before is M7
+  (mutate.sh drops the reset at :418). A test-only fix reads holds=False in the FIX-PROOF harness
+  by design.
+- No src change. The reset stays: it handles a legitimate state (a refused write).
+
+Nits from round 2:
+- P3 REPORT wording at "What changed": fixed above (two-row footer, Save's spot is the empty left
+  of the lower row).
+- P3 gig-setlist-pick mount and its New setlist button not swept: not taken. That mount renders the
+  same `SetlistBuilder` and footer code; only Show code is absent (no `onShowCode`), so it has one
+  harmful control fewer. Sweeping a second mount doubles a 2-minute check for no new path. Left for
+  a later cook if gig-setlist-pick changes its footer.
+- P3 Save gaps 60 and 250 ms only at 360/1280 day: kept, as in round 1 (the brief allows it).
+- P3 the built-in note's footer-end row is never laid out: not taken. Built-in setlists show a
+  note in place of Delete setlist, so no destructive control sits there; the row keeps its
+  min-height 44 from the same `.setlist-builder-footer-end` rule that lays out the Delete setlist row
+  the sweep taps.
 
 ## DEVIATIONS
 - The finding asked for a test of the guard. The guard covered no reachable state, so I deleted it
@@ -71,6 +101,7 @@ Case 6 did not exist at 3e0a66c; its red is M6 below.
 | M3 | drop `if (creatingRef.current) return;` | synchronous double Save | only case 3 FAIL "synchronous double-click on Save creates strictly 1 setlist", exit=1 |
 | M5 | Delete setlist deletes at once, no ask | real delete | FAIL "timed out waiting for day: delete ask opens" (also 2, 4, 6), exit=1 |
 | M6 | Yes, delete deletes but reports saveFailed | synchronous double Yes, delete | only case 6 FAIL "double Yes, delete shows no error (got [\"This phone couldn't save the setlist. ...\"])", exit=1 |
+| M7 (round 2) | drop `creatingRef.current = false;` on the failed-write path | full phone | PENDING |
 | M4 (neutrality, at caefbf2 it put the reset back) | addingRef reset after a successful Add | none expected | 6/6 ok, exit=0 |
 
 M4 is what decided the P3 nit: putting the reset back changes nothing a case or a player can see
@@ -98,3 +129,4 @@ the reset again, the state before this pass, and is expected to stay green.
 | fast taps never reach Delete or Share | check:setlist-tap-guard "double and triple tap" (signed out and signed in, all widths, day and stage) + "synchronous double Save creates one setlist"; 3/3 runs green at caefbf2, red at 3e0a66c, red under M2/M3 | PASS | tool-logs/20261213-063403-276533-head-caefbf2-run1.log, -063621-277041-...-run2.log, -063822-277492-...-run3.log; 20261213-062956-275930-commit1-3e0a66c.log |
 | delete still works | check:setlist-tap-guard "real delete" + "real delete: synchronous double Yes, delete removes one setlist with no error"; 3/3 green at caefbf2, red under M5/M6 | PASS | same three head logs; tool-logs/20261213-063930-277732-mutate-M5.log, 20261213-064024-277877-mutate-M6.log |
 | final head (addingRef resets restored) still green | check:setlist-tap-guard at ce48192: 6/6 ok, exit=0; check:setlist-builder at ce48192: exit=0; M4 at ce48192 (reset dropped again): 6/6 ok, exit=0 | PASS | tool-logs/20261213-064403-278086-head-ce48192.log, 20261213-064604-278215-setlist-builder-ce48192.log, 20261213-065454-278690-mutate-M4.log |
+| a refused Save does not block the next Save | check:setlist-tap-guard case 7 green at head, red under M7 | PENDING | PENDING |

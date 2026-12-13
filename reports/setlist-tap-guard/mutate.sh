@@ -17,6 +17,7 @@ M3|double and triple tap: synchronous double Save creates one setlist|src/setlis
 M4|none expected: neutrality proof, drops the addingRef reset after a successful Add (the state before fix pass 1)|src/setlist-builder.tsx|s/(    setView\("songs"\);\n)    addingRef\.current = false;\n(  \};\n\n  const openShare)/$1$2/
 M5|real delete: Delete setlist then Yes, delete removes the setlist|src/setlist-builder.tsx|s/(setError\(""\);\n\s*)setView\("delete"\);/$1confirmDelete();/
 M6|real delete: synchronous double Yes, delete removes one setlist with no error|src/setlist-builder.tsx|s/removeOwnSetlist\(setlist\.id\)\) \{/removeOwnSetlist(setlist.id) || Math.random() < 2) {/
+M7|full phone: a refused Save shows the words and the next Save makes one setlist|src/setlist-builder.tsx|s/(    if \(id === null\) \{\n)      creatingRef\.current = false;\n/$1/
 EOF
 )
 

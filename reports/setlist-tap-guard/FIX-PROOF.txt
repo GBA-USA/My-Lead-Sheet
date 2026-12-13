@@ -1,7 +1,13 @@
 CHECK=check:setlist-tap-guard
-CLASS=other
-WHY=The deletingRef guard in confirmDelete handled no reachable state: with it removed the new case "real delete: synchronous double Yes, delete removes one setlist with no error" and every other case stayed green (log mut-no-deletingRef, exit=0), because the second same-tick call finds the setlist gone (removeOwnSetlist returns false) inside a sheet that is already closing, so the guard was deleted and the case stays as the pin, with its own fail-before by mutation M6 (reports/setlist-tap-guard/mutate.sh) since a test-only gap reads holds=False by design.
+CLASS=state-machine
+WHY=The creatingRef reset on handleCreate's failed-write path (src/setlist-builder.tsx:418) had no case; new case 7 "full phone: a refused Save shows the words and the next Save makes one setlist" makes setItem throw for leadSheetsLibraryV2, taps Save, sees the save-failed words, restores setItem, taps Save and gets exactly 1 setlist. The head code was already right, so this is a test-only fix: holds=False by design, and the fail-before is mutation M7 (reports/setlist-tap-guard/mutate.sh drops the reset).
 
+Self-fix round 2 (P2 state-machine, src/setlist-builder.tsx:418):
+  Reproduce: case 7 added, product code unchanged.
+  Head with the reset: case 7 ok (log: PENDING).
+  M7, reset removed: case 7 FAIL (log: PENDING).
+
+Round 1 proof, kept below.
 Finding 1 (P2 paperwork): reports/setlist-tap-guard/REPORT.md now opens with the HANDOFF, has the
 commit-1 red-by-name table, a bite-proof row per case (mutate.sh M1..M6) and ends with the
 EVIDENCE table. FIX-PROOF.txt and EDGE-CASES-row.md (EC-158) sit beside it.

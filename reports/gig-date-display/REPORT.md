@@ -52,6 +52,8 @@ Branch `cook/gig-date-display` off `origin/mls-int-20261113` (merge base 2a4f8e8
 | b94e07e | the fix (the four src files) |
 | 6ffacee | check: lint-clean (no `any`, no unused `_id`), Prettier-formatted, cases unchanged |
 | 2990abc | check: "no page errors" keeps the errors logged before the Mine reload (found by mutation M15: a thrown error on the band page went unseen because the reload starts a new `window.__errors`) |
+| 52b5df2, bab3ae1 | report and EC-157 row |
+| 0b2939a | fix round: plan-gig keeps Go to Setlists beside Mine (check:tab-retire), new case "go to setlists beside mine", FIX-PROOF.txt, EC-159 row |
 
 ## Red by name on the base, green 3 runs at HEAD
 
@@ -161,12 +163,26 @@ Fix-round runs (all through `q`, Edge on Windows, unshimmed; logs in `C:/Users/o
 
 | Check | q exit | Log |
 |---|---|---|
-| PENDING | | filled in after the proof runs |
+| npm run build | 0 | 20261213-071617-279965-fr-build.log |
+| check:gig-date-display (16 cases) | 0, 0, 0 (3 runs; "go to setlists beside mine" ok) | 20261213-071625-279999-fr-gdd1.log, 20261213-071648-280033-fr-gdd2.log, 20261213-071706-280067-fr-gdd3.log |
+| check:tab-retire | 0 ("old links open Setlists marked" ok) | 20261213-071726-280101-fr-tab-retire.log |
+| check:guest | 0, 0 (2 runs, every case ok) | 20261213-071815-280141-fr-guest1.log, 20261213-072200-280215-fr-guest2.log |
+| check:band-status | 0 | 20261213-072546-280289-fr-band-status.log |
+| check:gig-plan-record | 0 | 20261213-072601-280323-fr-gig-plan-record.log |
+| check:gig-plan | 0 | 20261213-072720-280370-fr-gig-plan.log |
+| check:ux-plan-gig-route | 0 (unedited) | 20261213-072743-280404-fr-ux-plan-gig-route.log |
+| npm run lint | 1: `Missing script: "lint"` (package.json has no lint script) | 20261213-072809-280440-fr-lint.log |
+| npx eslint (plan-gig.tsx, the check) | 1: only the base's own set-state-in-effect error, plan-gig.tsx:98 (base :78); the check is clean | 20261213-072827-280479-fr-eslint.log |
+| npx prettier --check (the check) | 0 | 20261213-072834-280511-fr-prettier.log |
+
+Bite for the fix: the fix is its own mutation. Putting `&& !showsMine` back on the outer condition is exactly bab3ae1, which turned "go to setlists beside mine" and check:tab-retire red (the two red logs above). M12 (NO_BAND_SETLIST shown whenever the band has no setlist) still turns "mine and no setlist" red, since that case is unedited and still asserts the words. Rule flips: none. REPIN-NEEDED: none. Full `npm run verify` not run (runner rule; CI Deep verify on Linux is the gate).
 
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| past-date steering | check:gig-date-display "picker min" (pure + in the app, UTC+14) and "a past date typed in the form still sends ... and the passed-day note shows": ok ×3 at HEAD; red on base; M1, M2, M9, M10, M11, M16 bite | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063234-276298-final-green1.log |
-| next gig skips passed | check:gig-date-display "nextGig" loop (500 seeded cases, year ends, leap day, prints the failing seed) + card cases: ok ×3 at HEAD; red on base; M3, M4, M5, M6, M17 bite | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063255-276329-final-green2.log |
-| no contradiction | check:gig-date-display "mine and no setlist": ok ×3 at HEAD; red on base; M12 bites; check:ux-plan-gig-route exit 0 unedited | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-060500/tool-logs/20261213-063318-276398-final-green3.log |
+| past-date steering | check:gig-date-display "picker min" (pure + in the app, UTC+14) and "a past date typed in the form still sends ... and the passed-day note shows": ok ×3 at 0b2939a (fix round) and ×3 at 2990abc; red on base; M1, M2, M9, M10, M11, M16 bite | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-071625-279999-fr-gdd1.log |
+| next gig skips passed | check:gig-date-display "nextGig" loop (500 seeded cases, year ends, leap day, prints the failing seed) + card cases: ok ×3 at 0b2939a and ×3 at 2990abc; red on base; M3, M4, M5, M6, M17 bite | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-071648-280033-fr-gdd2.log |
+| no contradiction | check:gig-date-display "mine and no setlist" (unedited) and "go to setlists beside mine" (fix round): ok ×3 at 0b2939a; red on base / red on bab3ae1; M12 bites; check:ux-plan-gig-route exit 0 unedited | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-071706-280067-fr-gdd3.log |
+| fix round: CI check:tab-retire | check:tab-retire "old links open Setlists marked": red on bab3ae1 (CI line byte-for-byte), exit 0 at 0b2939a | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-071726-280101-fr-tab-retire.log |
+| fix round: CI check:guest | check:guest: exit 0 on bab3ae1 and ×2 at 0b2939a; the CI fail is a chat close-reason race in worker/room-guest.ts / src/chat.tsx, not owned and not touched (see Fix round 1) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-072200-280215-fr-guest2.log |

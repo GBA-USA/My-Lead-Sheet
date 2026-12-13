@@ -359,7 +359,7 @@ try {
   await check("End asks once, ends the gig for everyone (a second phone's open returns ended), and lands on the band page", async () => {
     // A planned gig is the admin's to end, so Sam ends Friday as an admin, and is a member again after.
     assert.equal((await terry.call("/api/bands/make-admin", { bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
-    let removed = 0;
+    let removed: number;
     try {
       await go(`#/gig/${bandId}/${friday}`, `!!${gigViewOf(friday)}`, "Friday's gig view");
       await onGigView(friday);
@@ -428,7 +428,7 @@ try {
     // A planned gig is the admin's to end, so Sam holds End as an admin, read before the signal goes, and is a member again after.
     assert.equal((await terry.call("/api/bands/make-admin", { bandId, userId: sam.userId })).status, 200, "Terry makes Sam an admin");
     const endButton = `[...${gigViewOf(late)}.querySelectorAll("button")].find((b) => b.textContent.trim() === "End")`;
-    let removed = 0;
+    let removed: number;
     try {
       await openBand(bandId);
       await settle(500);

@@ -191,7 +191,8 @@ try {
   };
   const gigView = (gigId: string) => `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
   const endShown = (gigId: string) => `[...(${gigView(gigId)}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "End")`;
-  const offline = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const offline = (on: boolean) =>
+    site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const viewText = (gigId: string) => site.evaluate<string>(`${gigView(gigId)}?.textContent ?? ""`);
   const viewButtons = (gigId: string) =>
     site.evaluate<string[]>(`[...(${gigView(gigId)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
@@ -318,40 +319,48 @@ try {
     await settle(500);
   };
 
-  await check("pre-read End: with the pack on the phone and gig/open held back, the leader sees no End on a planned gig before or after the read", async () => {
-    await signedInAs(lee);
-    await atScreen(390, "stage", `#/gig/${bandId}/${plannedB}`);
-    await app.until(`(${gigView(plannedB)}?.textContent ?? "").includes(${js(GETTING_READY)})`, "Lee's first open", 15000);
-    await app.click("Get ready", gigView(plannedB));
-    await app.until(`document.querySelector(".gig-count")?.textContent === "2 songs on this phone"`, "Lee's pack on the phone", 15000);
-    try {
-      await heldOpen();
-      assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End before the read (${js(await viewButtons(plannedB))})`);
-      await letReadThrough();
-      assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End after the read (${js(await viewButtons(plannedB))})`);
-    } finally {
-      await site.send("Network.setBlockedURLs", { urls: [] });
-    }
-  });
-
-  await check("stale ask: an End ask made before the read is gone once the read says planned, the words say who may end it, and the gig stays planned", async () => {
-    try {
-      await heldOpen();
-      if ((await viewButtons(plannedB)).includes("End")) {
-        await app.click("End", gigView(plannedB));
-        await app.click("Yes, end", gigView(plannedB));
-        await app.until(`!!${gigView(plannedB)}.querySelector(".account-note.gig-line")?.textContent`, "the end's refusal on screen", 15000);
+  await check(
+    "pre-read End: with the pack on the phone and gig/open held back, the leader sees no End on a planned gig before or after the read",
+    async () => {
+      await signedInAs(lee);
+      await atScreen(390, "stage", `#/gig/${bandId}/${plannedB}`);
+      await app.until(`(${gigView(plannedB)}?.textContent ?? "").includes(${js(GETTING_READY)})`, "Lee's first open", 15000);
+      await app.click("Get ready", gigView(plannedB));
+      await app.until(`document.querySelector(".gig-count")?.textContent === "2 songs on this phone"`, "Lee's pack on the phone", 15000);
+      try {
+        await heldOpen();
+        assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End before the read (${js(await viewButtons(plannedB))})`);
+        await letReadThrough();
+        assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End after the read (${js(await viewButtons(plannedB))})`);
+      } finally {
+        await site.send("Network.setBlockedURLs", { urls: [] });
       }
-      await letReadThrough();
-      const text = await viewText(plannedB);
-      assert.ok(!text.includes(ASK), `no End ask left on screen (${js(await viewButtons(plannedB))})`);
-      for (const line of await site.evaluate<string[]>(`[...${gigView(plannedB)}.querySelectorAll(".account-note.gig-line")].map((p) => p.textContent)`))
-        assert.equal(line, NOT_ALLOWED, "a refused end says only an admin ends a gig before it starts");
-    } finally {
-      await site.send("Network.setBlockedURLs", { urls: [] });
-    }
-    assert.equal(await statusOf(plannedB), "planned", "Planned B is still planned");
-  });
+    },
+  );
+
+  await check(
+    "stale ask: an End ask made before the read is gone once the read says planned, the words say who may end it, and the gig stays planned",
+    async () => {
+      try {
+        await heldOpen();
+        if ((await viewButtons(plannedB)).includes("End")) {
+          await app.click("End", gigView(plannedB));
+          await app.click("Yes, end", gigView(plannedB));
+          await app.until(`!!${gigView(plannedB)}.querySelector(".account-note.gig-line")?.textContent`, "the end's refusal on screen", 15000);
+        }
+        await letReadThrough();
+        const text = await viewText(plannedB);
+        assert.ok(!text.includes(ASK), `no End ask left on screen (${js(await viewButtons(plannedB))})`);
+        for (const line of await site.evaluate<string[]>(
+          `[...${gigView(plannedB)}.querySelectorAll(".account-note.gig-line")].map((p) => p.textContent)`,
+        ))
+          assert.equal(line, NOT_ALLOWED, "a refused end says only an admin ends a gig before it starts");
+      } finally {
+        await site.send("Network.setBlockedURLs", { urls: [] });
+      }
+      assert.equal(await statusOf(plannedB), "planned", "Planned B is still planned");
+    },
+  );
 
   await check(
     "ask goes with End: an admin's End ask goes, with End, once the phone reads on reconnect that they are an admin no more, and the gig stays planned",
@@ -405,7 +414,9 @@ try {
     async () => {
       await signedInAs(bo);
       // Bo has played a gig on this phone, so the click question is answered and the phone follows the gig the moment it is live.
-      await site.evaluate(`localStorage.setItem("leadSheetsPersonal", ${js(js({ [bo.userId]: { chordStyle: "notes", transpose: 0, clickAsked: true } }))})`);
+      await site.evaluate(
+        `localStorage.setItem("leadSheetsPersonal", ${js(js({ [bo.userId]: { chordStyle: "notes", transpose: 0, clickAsked: true } }))})`,
+      );
       const opened = Date.now();
       await atScreen(390, "stage", `#/gig/${bandId}/${lateSet}`);
       await app.until(`!!${gigView(lateSet)}?.querySelector(".band-status-slot")?.children.length`, "Bo's gig view read", 15000);

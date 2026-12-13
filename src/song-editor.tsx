@@ -772,7 +772,7 @@ function DeleteSong({ song, onClose }: { song: Song; onClose: () => void }) {
     <div className="song-data-backdrop" onClick={onClose}>
       <div className="song-data" role="alertdialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <h2 id={titleId}>Delete {song.title}?</h2>
-        <p className="song-editor-hint">It leaves My Songs and your setlists. Bands and friends you shared it with keep their copies.</p>
+        <p className="song-editor-hint">It leaves My Songs and your setlists.</p>
         {failed ? <p className="song-editor-problem" role="alert">This phone couldn&apos;t delete the song. Try again.</p> : null}
         <div className="song-data-actions">
           <button type="button" onClick={onClose}>

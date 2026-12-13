@@ -1,0 +1,15 @@
+FIX-PROOF: hold-my-songs-rows, red cases f2d09fa, code 5f58ab3 + 924e5e8 (final), start head d992d80
+CHECK=check:hold-my-songs
+CLASS=feature
+WHY=New feature with a new check: red by name on the commit-1 tree, green 3 runs on the final code.
+Logs (L/) = C:\Users\order\cooks\runs\My-Lead-Sheet_hold-my-songs-rows_20261212-224014\tool-logs
+
+q: [red-hold-my-songs] exit=1       commit-1 tree (no menu): 15 FAIL, 2 ok      L/20261212-225050-226663-red-hold-my-songs.log
+q: [final-build] exit=0             npm run build at 924e5e8                    L/20261212-233253-228170-final-build.log
+q: [final1-hold-my-songs] exit=0    full check: 17 ok, 0 FAIL                   L/20261212-233302-228202-final1-hold-my-songs.log
+q: [final2-hold-my-songs] exit=0    full check: 17 ok, 0 FAIL                   L/20261212-233502-228255-final2-hold-my-songs.log
+q: [final3-hold-my-songs] exit=0    full check: 17 ok, 0 FAIL                   L/20261212-233704-228299-final3-hold-my-songs.log
+q: [final-list-rows] exit=0         check:list-rows at 924e5e8                  L/20261212-233906-228343-final-list-rows.log
+q: [final-shared-setlists] exit=0   check:shared-setlists at 924e5e8            L/20261212-233921-228373-final-shared-setlists.log
+q: [final-metronome-start] exit=0   check:metronome-start at 924e5e8            L/20261212-234002-228406-final-metronome-start.log
+Other RUN-LOCAL checks (14), exit 0 each: L/20261212-2312*..2331*-reg-*.log

@@ -541,7 +541,8 @@ async function boxCases() {
     /**
      * After a Reload, the app names the account it last saw (Sam) until its launch /api/me answers. `__launchMe` in
      * sessionStorage shapes that launch read for the next document: "hold" keeps it out until `__releaseMe()`, "fail" makes
-     * it fail as with no signal. The launch read is the /api/me asked with no time limit (no abort signal); a screen's own
+     * it fail as with no signal, "cut" answers 200 with a body that breaks off mid-reply (as when a Reload cuts it off) and
+     * counts the broken reads in `__cutMe`, "null" answers 200 `{"account":null}`. The launch read is the /api/me asked with no time limit (no abort signal); a screen's own
      * read carries one. The plan screen's text is sampled every 50 ms from the start of the document.
      */
     const launchShim = (await site.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -557,6 +558,11 @@ async function boxCases() {
           const url = String(input?.url ?? input);
           const launch = /\\/api\\/me$/.test(url) && !init?.signal;
           if (launch && mode === "fail") return Promise.reject(new TypeError("Failed to fetch"));
+          if (launch && mode === "cut") {
+            const cut = new ReadableStream({ pull(body) { window.__cutMe = (window.__cutMe ?? 0) + 1; body.error(new TypeError("network error")); } }, { highWaterMark: 0 });
+            return fetchNext(input, init).then(() => new Response(cut, { status: 200, headers: { "content-type": "application/json" } }));
+          }
+          if (launch && mode === "null") return Promise.resolve(new Response('{"account":null}', { status: 200, headers: { "content-type": "application/json" } }));
           if (launch) return new Promise((done, fail) => window.__heldMe.push(() => fetchNext(input, init).then(done, fail)));
           const answer = fetchNext(input, init);
           if (/\\/api\\/(me|bands\\/open|bands\\/library)$/.test(url)) answer.then(() => (window.__readsDone += 1), () => {});
@@ -655,6 +661,51 @@ async function boxCases() {
         await app.until(`(${plan(bandId)}?.textContent ?? "").includes(${js(STALE)})`, "the stale-tab words", 40000);
         assert.ok(await site.evaluate<boolean>(`[...${plan(bandId)}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Reload")`), "with a Reload button");
         assert.deepEqual(await planFits(STALE, ["Reload", "Back to the band"]), [], "the words and Reload fit at 360, 390, 768, 1024 and 1280");
+      });
+    });
+
+    const mark = () => site.evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`);
+    const screenText = () => site.evaluate<string>(`(document.body.innerText ?? "").replace(/\\s+/g, " ").slice(0, 160)`);
+    /** Reloads on Sam's own session with the launch read shaped by `mode`, then clears the mode and, if the mark went, puts it back so the app is on Sam again. */
+    const ownLaunch = async (mode: "cut" | "null", run: () => Promise<void>) => {
+      assert.equal(await mark(), samId, "the app is on Sam before the Reload");
+      try {
+        await site.evaluate(`sessionStorage.setItem("__launchMe", ${js(mode)})`);
+        await reload();
+        await run();
+      } finally {
+        await site.evaluate(`sessionStorage.removeItem("__launchMe")`);
+        if ((await mark()) !== samId) {
+          await site.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(samId)})`);
+          await reload();
+          await app.until(`localStorage.getItem("leadSheetsSignedIn") === ${js(samId)} && !!${fieldOf(bandId, "Gig name")}`, "the app put back on Sam", 20000);
+        }
+      }
+    };
+
+    await check("Reload with the launch check cut off mid-reply: the app keeps Sam and asks again on the next Reload", async () => {
+      await openPlan(bandId, setlistId);
+      await atForm(bandId);
+      await ownLaunch("cut", async () => {
+        await app.until("window.__cutMe >= 1", "the launch /api/me cut off mid-reply", 15000);
+        await sleep(1000);
+        assert.equal(await mark(), samId, `the mark still names Sam after the cut-off reply (screen: ${await screenText()})`);
+        assert.ok(!(await screenText()).includes("Sign in to see your bands"), "the app does not show Sam signed out");
+        await site.evaluate(`sessionStorage.removeItem("__launchMe")`);
+        await reload();
+        await atForm(bandId);
+        assert.equal(await mark(), samId, "after the next Reload the plan form shows as Sam");
+        assert.equal((await me())?.userId, samId, "and the server still says Sam");
+      });
+    });
+
+    await check("Reload with the launch check answering account: null: the app signs the phone out", async () => {
+      await openPlan(bandId, setlistId);
+      await atForm(bandId);
+      await ownLaunch("null", async () => {
+        await app.until(`localStorage.getItem("leadSheetsSignedIn") === null`, "the mark gone after a reply with account: null", 15000);
+        await sleep(500);
+        assert.ok(!(await site.evaluate<boolean>(`!!${fieldOf(bandId, "Gig name")}`)), `Sam's plan form is gone (screen: ${await screenText()})`);
       });
     });
     await site.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: launchShim.identifier });

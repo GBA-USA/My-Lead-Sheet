@@ -193,9 +193,9 @@ Rule flips: none. REPIN-NEEDED: none.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| headers present | check:security-headers "built headers" ok (×3; red on base code) | PASS | reports/security-headers/proof/20261213-131142-307619-v2-green-3.log |
-| app still boots | check:security-headers "boots with headers" ok (×3; red on base code) | PASS | reports/security-headers/proof/20261213-131142-307619-v2-green-3.log |
-| Function responses carry the same headers; 101/WebSocket untouched | "each Function response…" and "a 101 or WebSocket…" ok ×3; M2, M3, M6, M7 red | PASS | reports/security-headers/proof/20261213-131154-307647-v2-mutate.log |
+| headers present | check:security-headers "built headers" ok (×3 in session 2: t1-check, t2-green-1/2; red on base code: t2-red-base exit=1, 6 failed) | PASS | reports/security-headers/proof/20261213-131922-308022-t2-green-1.log, proof/20261213-131731-307963-t2-red-base.log |
+| app still boots | check:security-headers "boots with headers" ok (×3 in session 2; red on base code); screens in shots/ (360-1280 px, day and stage) | PASS | reports/security-headers/proof/20261213-131934-308050-t2-green-2.log, proof/20261213-131731-307963-t2-red-base.log |
+| Function responses carry the same headers; 101/WebSocket untouched | "each Function response…" and "a 101 or WebSocket…" ok ×3; M2, M3, M6, M7 red | PASS | reports/security-headers/proof/20261213-131743-307998-t2-mutate.log |
 | share link and QR landing page work | "share link (/c/...) and the QR landing page…" ok ×3, again at cb2a293 | PASS | reports/security-headers/proof/20261213-131511-307817-t1-check.log |
 | offline install not broken by _headers | "the offline cache leaves _headers out" ok ×3, again at cb2a293; M5 red | PASS | reports/security-headers/proof/20261213-131511-307817-t1-check.log |
 | build | `npm run build` q exit=0 at cb2a293 | PASS | reports/security-headers/proof/20261213-131501-307788-t1-build.log |

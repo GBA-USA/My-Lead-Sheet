@@ -51,7 +51,16 @@ const CASES = [
 
 // ---- 1. The real editor-draft code in fake-dom ---------------------------------------------------------------------
 
-type Form = { title: string; artist: string; keyRoot: string; keyMode: "major" | "minor"; bpm: string; timeSignature: string; chart: string; keyNote: string };
+type Form = {
+  title: string;
+  artist: string;
+  keyRoot: string;
+  keyMode: "major" | "minor";
+  bpm: string;
+  timeSignature: string;
+  chart: string;
+  keyNote: string;
+};
 const EMPTY: Form = { title: "", artist: "", keyRoot: "C", keyMode: "major", bpm: "", timeSignature: "4/4", chart: "", keyNote: "" };
 
 const PROBE = `
@@ -98,7 +107,19 @@ function seeded(seed: number) {
   };
 }
 
-const TEXTS = ["", " ", "  \n ", " ", "Porch Swing", "“Curly” ‘quotes’", "🎸 emoji 🎹", "Zoë café", "VERSE 1\nG   C\nPaper boats", "[A]Honey, load [E]up", "x".repeat(300)];
+const TEXTS = [
+  "",
+  " ",
+  "  \n ",
+  " ",
+  "Porch Swing",
+  "“Curly” ‘quotes’",
+  "🎸 emoji 🎹",
+  "Zoë café",
+  "VERSE 1\nG   C\nPaper boats",
+  "[A]Honey, load [E]up",
+  "x".repeat(300),
+];
 const FIELDS = ["title", "artist", "chart", "bpm", "keyRoot", "keyNote"] as const;
 /** The model's rule, written apart from the app's: a title, artist or chart with a letter that is not a space. */
 const typed = (form: Form) => [form.title, form.artist, form.chart].some((text) => /\S/.test(text));
@@ -122,9 +143,22 @@ async function seededLoop() {
   const store = new Map<string, string>();
   let full = false;
   const dom = fakeDom();
-  Object.assign(dom.document, { oninput: null, getElementById: () => null, querySelectorAll: () => [], createElementNS: (_: string, name: string) => dom.document.createElement(name) });
+  Object.assign(dom.document, {
+    oninput: null,
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    createElementNS: (_: string, name: string) => dom.document.createElement(name),
+  });
   Object.assign(globalThis, {
-    window: { document: dom.document, location: { hash: "#/songs", search: "" }, HTMLIFrameElement: class {}, addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout },
+    window: {
+      document: dom.document,
+      location: { hash: "#/songs", search: "" },
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+      setTimeout,
+      clearTimeout,
+    },
     document: dom.document,
     location: { hash: "#/songs", search: "" },
     addEventListener() {},
@@ -178,7 +212,9 @@ async function seededLoop() {
     try {
       for (let step = 0; step < 14; step++) {
         steps += 1;
-        const action = form ? pick(["type", "type", "type", "reload", "keep", "discard", "save", "full", "room"] as const) : pick(["open", "open", "switch", "full", "room"] as const);
+        const action = form
+          ? pick(["type", "type", "type", "reload", "keep", "discard", "save", "full", "room"] as const)
+          : pick(["open", "open", "switch", "full", "room"] as const);
         if (action === "open") await openEditor();
         else if (action === "switch") owner = owner === OWNERS[0] ? OWNERS[1] : OWNERS[0];
         else if (action === "full") full = true;
@@ -260,7 +296,15 @@ const apiBase = `http://127.0.0.1:${typeof apiAddress === "object" && apiAddress
 
 const TITLE = "Porch Swing Waltz";
 const ARTIST = "The Made Up Duo";
-const CHART = ["VERSE 1", "G               C", "Porch swing creaking in the evening light", "", "CHORUS", "D        G", "Hold the line, hold the line"].join("\n");
+const CHART = [
+  "VERSE 1",
+  "G               C",
+  "Porch swing creaking in the evening light",
+  "",
+  "CHORUS",
+  "D        G",
+  "Hold the line, hold the line",
+].join("\n");
 const COULD_NOT_KEEP = /couldn.t keep a copy/;
 const SHOTS = process.env.NEW_SONG_DRAFT_SHOTS;
 
@@ -301,7 +345,9 @@ if (site) {
     const value = (label: string) => s.evaluate<string>(`${field(label)}?.value ?? ""`);
     const values = async () => ({ title: await value("Title"), artist: await value("Artist"), chart: await value("Chart") });
     const tap = async (scope: string, text: string) => {
-      const tapped = await s.evaluate<boolean>(`(() => { const el = [...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled); el?.click(); return !!el; })()`);
+      const tapped = await s.evaluate<boolean>(
+        `(() => { const el = [...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled); el?.click(); return !!el; })()`,
+      );
       assert.ok(tapped, `a ${text} button to tap`);
       await settle(200);
     };
@@ -313,9 +359,14 @@ if (site) {
     const isOpen = () => s.evaluate<boolean>(`!!${editor}`);
     const editorText = () => s.evaluate<string>(`${editor}?.textContent ?? ""`);
     const draftKey = (owner: string | null) => `leadSheetsEditDraft.new/song${owner === null ? "" : `.${owner}`}`;
-    const kept = (owner: string | null) => s.evaluate<Record<string, string> | null>(`JSON.parse(localStorage.getItem(${js(draftKey(owner))}) ?? "null")?.form ?? null`);
-    const newSongKeys = () => s.evaluate<string[]>(`Object.keys(localStorage).filter((key) => key.startsWith("leadSheetsEditDraft.new/song")).sort()`);
-    const stored = () => s.evaluate<Array<{ id: number; chordpro?: string; title?: string }>>(`JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").songs ?? []`);
+    const kept = (owner: string | null) =>
+      s.evaluate<Record<string, string> | null>(`JSON.parse(localStorage.getItem(${js(draftKey(owner))}) ?? "null")?.form ?? null`);
+    const newSongKeys = () =>
+      s.evaluate<string[]>(`Object.keys(localStorage).filter((key) => key.startsWith("leadSheetsEditDraft.new/song")).sort()`);
+    const stored = () =>
+      s.evaluate<Array<{ id: number; chordpro?: string; title?: string }>>(
+        `JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").songs ?? []`,
+      );
     const addButton = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ Add a song")`;
     const onSongs = async () => {
       await s.evaluate(`location.hash = "#/songs"`);
@@ -332,10 +383,12 @@ if (site) {
       await s.evaluate("window.__beforeReload = true");
       await s.send("Page.reload");
       await until(`!window.__beforeReload && !!document.querySelector(".shell-header")`, "the reload", 15000);
-      if (signedInAfter && (await s.evaluate<boolean>(`location.hash === "#/songs"`))) await until(`!!${addButton}`, "+ Add a song after the reload", 15000);
+      if (signedInAfter && (await s.evaluate<boolean>(`location.hash === "#/songs"`)))
+        await until(`!!${addButton}`, "+ Add a song after the reload", 15000);
       await settle(600);
     };
-    const mark = (owner: string | null) => s.evaluate(owner === null ? `localStorage.removeItem("leadSheetsSignedIn")` : `localStorage.setItem("leadSheetsSignedIn", ${js(owner)})`);
+    const mark = (owner: string | null) =>
+      s.evaluate(owner === null ? `localStorage.removeItem("leadSheetsSignedIn")` : `localStorage.setItem("leadSheetsSignedIn", ${js(owner)})`);
     /** Closes any open New song editor and throws its draft away, so a case starts with none. */
     const clean = async () => {
       if (await isOpen()) {
@@ -375,7 +428,10 @@ if (site) {
       await until(`/^#\\/song\\/\\d+/.test(location.hash) && !${editor}`, "the new song's page");
       const songs = await stored();
       assert.equal(songs.length, before + 1, "Save stores one song");
-      assert.ok(songs.some((song) => (song.chordpro ?? "").includes(`{title: ${TITLE}}`) || song.title === TITLE), "the song stored is the one typed");
+      assert.ok(
+        songs.some((song) => (song.chordpro ?? "").includes(`{title: ${TITLE}}`) || song.title === TITLE),
+        "the song stored is the one typed",
+      );
       assert.equal(await kept(ANA.userId), null, "and the draft is gone");
       await reload();
       await settle(800);
@@ -473,7 +529,11 @@ if (site) {
         assert.ok(filled > 0, "the phone's storage is full");
         await fill("Title", "Full Phone Polka");
         assert.match(await editorText(), COULD_NOT_KEEP, "the editor says this phone couldn't keep a copy");
-        assert.match(await editorText(), /This phone couldn.t keep a copy of your changes\. Save before you leave this page\./, "in the words Edit uses");
+        assert.match(
+          await editorText(),
+          /This phone couldn.t keep a copy of your changes\. Save before you leave this page\./,
+          "in the words Edit uses",
+        );
         assert.deepEqual(await newSongKeys(), [], "nothing is stored");
         assert.equal(await asksToStay(), true, "leaving asks first");
         await tap(editor, "Cancel");
@@ -529,7 +589,11 @@ if (site) {
       await settle(600);
       assert.equal(await s.evaluate<boolean>(`!!${addButton}`), false, "signed out, My Songs has no + Add a song");
       assert.equal(await isOpen(), false, "and no editor");
-      assert.deepEqual(await newSongKeys(), [draftKey(ANA.userId), draftKey(BEN.userId)].sort(), "Sign out removes no one's draft and stores none for the signed-out player");
+      assert.deepEqual(
+        await newSongKeys(),
+        [draftKey(ANA.userId), draftKey(BEN.userId)].sort(),
+        "Sign out removes no one's draft and stores none for the signed-out player",
+      );
       await reload(false);
       await settle(800);
       assert.equal(await isOpen(), false, "a signed-out reload opens nothing");
@@ -592,8 +656,16 @@ if (site) {
             await tap(editor, "Cancel");
             await settle(300);
             const seen = await s.evaluate<{
-              left: number; right: number; top: number; bottom: number; inner: number; innerH: number; scroll: number;
-              buttons: { text: string; height: number; top: boolean; bg: string; color: string }[]; accent: string; onAccent: string;
+              left: number;
+              right: number;
+              top: number;
+              bottom: number;
+              inner: number;
+              innerH: number;
+              scroll: number;
+              buttons: { text: string; height: number; top: boolean; bg: string; color: string }[];
+              accent: string;
+              onAccent: string;
             }>(`(() => {
               const el = ${ask};
               const box = el.getBoundingClientRect();
@@ -615,15 +687,18 @@ if (site) {
               };
             })()`);
             const at = `${width} px ${theme}`;
-            if (seen.left < 0 || seen.right > seen.inner + 0.5) problems.push(`${at}: the question runs off the side (${seen.left}..${seen.right} of ${seen.inner})`);
-            if (seen.top < 0 || seen.bottom > seen.innerH + 0.5) problems.push(`${at}: the question is off the screen (${seen.top}..${seen.bottom} of ${seen.innerH})`);
+            if (seen.left < 0 || seen.right > seen.inner + 0.5)
+              problems.push(`${at}: the question runs off the side (${seen.left}..${seen.right} of ${seen.inner})`);
+            if (seen.top < 0 || seen.bottom > seen.innerH + 0.5)
+              problems.push(`${at}: the question is off the screen (${seen.top}..${seen.bottom} of ${seen.innerH})`);
             if (seen.scroll > seen.inner) problems.push(`${at}: the page scrolls sideways (${seen.scroll} > ${seen.inner})`);
             for (const button of seen.buttons) {
               if (button.height < 44) problems.push(`${at}: ${button.text} is ${button.height} px tall`);
               if (!button.top) problems.push(`${at}: ${button.text} is covered at its center`);
             }
             const keep = seen.buttons.find((button) => button.text === "Keep draft");
-            if (!keep || keep.bg !== seen.accent || keep.color !== seen.onAccent) problems.push(`${at}: Keep draft is not in the accent colours (${js(keep)} vs ${seen.accent}/${seen.onAccent})`);
+            if (!keep || keep.bg !== seen.accent || keep.color !== seen.onAccent)
+              problems.push(`${at}: Keep draft is not in the accent colours (${js(keep)} vs ${seen.accent}/${seen.onAccent})`);
             if (SHOTS) await app.shot(join(SHOTS, `ask-${width}-${theme}.png`));
             await tap(ask, "Discard");
             await until(`!${editor}`, "the editor to close");

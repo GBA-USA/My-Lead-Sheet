@@ -204,12 +204,12 @@ export function SongEditors({
    * the one signed in. Leaving the page closes it and keeps it, as a tab or Back closes + Add a song.
    */
   const [newAgain, setNewAgain] = useState(false);
-  const lookedForNew = useRef(false);
-  useEffect(() => {
-    if (lookedForNew.current || owner === undefined || (owner !== null && userId === null)) return;
-    lookedForNew.current = true;
-    if (owner !== null && owner === userId && editing === null && parseHash(window.location.hash).name === "songs" && loadKeptEdit(owner, NEW_SONG)) setNewAgain(true);
-  }, [owner, userId]);
+  const [lookedForNew, setLookedForNew] = useState(false);
+  // Looked for once, as soon as the account is known: state set while rendering, so React draws the editor in the same pass.
+  if (!lookedForNew && owner !== undefined && !(owner !== null && userId === null)) {
+    setLookedForNew(true);
+    setNewAgain(owner !== null && owner === userId && editing === null && parseHash(window.location.hash).name === "songs" && loadKeptEdit(owner, NEW_SONG) !== null);
+  }
   useEffect(() => {
     if (!newAgain) return;
     const left = () => setNewAgain(false);

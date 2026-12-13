@@ -6,7 +6,7 @@ Ruled out: src/hold-menu.tsx and src/library-lists.tsx (another cook's files).
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
 SOURCE: VET2 D6 (Muse M#2), re-read at your start head (origin/mls-int-20261113, d992d80 on Dec 13): src/setlist-builder.tsx (Save in the name form ~:670-677; add commit ~:513-535 then view songs; delete ask ~:759-780; Delete setlist button ~:910-921), src/setlist-builder.css:294-315.
 NEEDS TERRY: none.
-STATUS (self-fix pass 1, Opus, Dec 13 2026): both self-verify P2 findings closed. Commits: 3e0a66c tests first, 36c70d0 Neon writer, d158c58 case 6 (test only), then the fix commit removing the dead deletingRef guard plus this paperwork. EDGE-CASES row EC-158 in reports/setlist-tap-guard/EDGE-CASES-row.md (pending paste). Bite proofs rerun with `bash reports/setlist-tap-guard/mutate.sh all`.
+STATUS (self-fix pass 1, Opus, Dec 13 2026): both self-verify P2 findings closed. Commits: 3e0a66c tests first, 36c70d0 Neon writer, d158c58 case 6 (test only), af9628d removes the dead deletingRef guard plus this paperwork, caefbf2 mutate.sh CRLF fix, then one commit restoring commitAdd's addingRef resets (P3 nit, base text). EDGE-CASES row EC-158 in reports/setlist-tap-guard/EDGE-CASES-row.md (pending paste). Bite proofs rerun with `bash reports/setlist-tap-guard/mutate.sh all`.
 
 # setlist-tap-guard
 
@@ -19,8 +19,8 @@ the finger after Save. Delete setlist still asks, and only Yes, delete deletes.
 ## Files
 - src/setlist-builder.tsx: Save wrapped in the footer row; songs footer split into a main row
   (+ Add songs, Share with a band, Show code) and an end row (Delete setlist / built-in note);
-  `creatingRef` stops a same-tick second Save; `addingRef` is cleared on every way into the
-  picker, not after a successful Add.
+  `creatingRef` stops a same-tick second Save. `commitAdd` and its `addingRef` guard are the
+  base text.
 - src/setlist-builder.css: `.setlist-builder-songs-footer`, `-footer-main`, `-footer-end`, and
   `justify-content: space-between` on the delete ask, so Keep and Yes, delete sit apart.
 - scripts/check-setlist-tap-guard.ts (new, 6 cases), package.json (+1 line).
@@ -60,17 +60,38 @@ Log 20261213-062956-275930-commit1-3e0a66c.log, exit=1, 3 FAIL:
 
 Case 6 did not exist at 3e0a66c; its red is M6 below.
 
-## Bite proof (mutate.sh, one mutation per case, at the fix commit)
-PENDING: filled in from the mutate-M* logs after the proof run.
+## Bite proof (mutate.sh, one mutation per case, run at caefbf2)
+`bash reports/setlist-tap-guard/mutate.sh all` builds each mutant in its own scratch worktree under
+%TEMP% and removes it afterwards. Logs are tool-logs/20261213-06*-mutate-M<n>.log.
+
+| Mutation | What it breaks | Case it must turn red | Result (exit) |
+|---|---|---|---|
+| M1 | handleCreate makes two setlists | happy | FAIL "Save creates exactly 1 setlist ... (got 2)" (also cases 2-6), exit=1 |
+| M2 | `.setlist-builder-footer-end` display: contents, so Delete setlist rejoins the button row | double and triple tap, signed out and signed in | both FAIL "360x780 day Save x2 (60ms): delete ask never opened"; cases 1, 3, 5, 6 ok, exit=1 |
+| M3 | drop `if (creatingRef.current) return;` | synchronous double Save | only case 3 FAIL "synchronous double-click on Save creates strictly 1 setlist", exit=1 |
+| M5 | Delete setlist deletes at once, no ask | real delete | FAIL "timed out waiting for day: delete ask opens" (also 2, 4, 6), exit=1 |
+| M6 | Yes, delete deletes but reports saveFailed | synchronous double Yes, delete | only case 6 FAIL "double Yes, delete shows no error (got [\"This phone couldn't save the setlist. ...\"])", exit=1 |
+| M4 (neutrality, at caefbf2 it put the reset back) | addingRef reset after a successful Add | none expected | 6/6 ok, exit=0 |
+
+M4 is what decided the P3 nit: putting the reset back changes nothing a case or a player can see
+(a same-tick second Add rewrites the same refs). So fix pass 1 restores both resets and
+`commitAdd` is the base 34742ca text again, with no hidden state left. In the script, M4 now drops
+the reset again, the state before this pass, and is expected to stay green.
 
 ## Nits from self-verify
 - P3 Save gaps 60 and 250 ms run only at 360 and 1280 day; other screens run 80 ms. Kept: the
   brief asks for 80 ms at every width.
-- P3 commitAdd no longer clears addingRef after a successful Add; every way into the picker
-  clears it. Measured by M4 below.
+- P3 commitAdd's success paths no longer cleared addingRef. Fixed: both resets restored (see M4);
+  `commitAdd` matches base byte for byte (diff of the function against 34742ca is empty).
+
+## Other checks
+- check:setlist-builder at caefbf2: exit=0 (tool-logs/20261213-064030-277900-setlist-builder-caefbf2.log).
+- No existing check edited: package.json +1 line, the only new script is check-setlist-tap-guard.ts.
+- No storage, Worker or SQL change. Full `npm run verify` not run (runner rule; CI Deep verify is the gate).
 
 ## EVIDENCE
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| fast taps never reach Delete or Share | check:setlist-tap-guard "double and triple tap" (all widths) | UNPROVEN (pending fix-commit runs) | |
-| delete still works | check:setlist-tap-guard "real delete" | UNPROVEN (pending fix-commit runs) | |
+| fast taps never reach Delete or Share | check:setlist-tap-guard "double and triple tap" (signed out and signed in, all widths, day and stage) + "synchronous double Save creates one setlist"; 3/3 runs green at caefbf2, red at 3e0a66c, red under M2/M3 | PASS | tool-logs/20261213-063403-276533-head-caefbf2-run1.log, -063621-277041-...-run2.log, -063822-277492-...-run3.log; 20261213-062956-275930-commit1-3e0a66c.log |
+| delete still works | check:setlist-tap-guard "real delete" + "real delete: synchronous double Yes, delete removes one setlist with no error"; 3/3 green at caefbf2, red under M5/M6 | PASS | same three head logs; tool-logs/20261213-063930-277732-mutate-M5.log, 20261213-064024-277877-mutate-M6.log |
+| final head (addingRef resets restored) still green | check:setlist-tap-guard at the final commit | PENDING | |

@@ -525,6 +525,7 @@ export function SetlistBuilder({
       setPickedOrder([]);
       setPickerQuery("");
       setView("songs");
+      addingRef.current = false;
       return;
     }
     if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {
@@ -536,6 +537,7 @@ export function SetlistBuilder({
     setPickedOrder([]);
     setPickerQuery("");
     setView("songs");
+    addingRef.current = false;
   };
 
   const openShare = () => {

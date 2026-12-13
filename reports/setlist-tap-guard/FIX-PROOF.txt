@@ -13,6 +13,11 @@ Finding 2 (P2 other, src/setlist-builder.tsx:573):
   depends on the guard, and nothing a player sees depends on it either.
   Fix: delete deletingRef (declaration, the check in confirmDelete and its 7 resets). confirmDelete
   is back to the base 34742ca text. Case 6 stays as the behaviour pin for a double Yes, delete.
-  Fail-before for case 6: mutation M6 (delete refused) must turn it red. Result in REPORT.md.
+  Fail-before for case 6: mutation M6 (delete runs but reports saveFailed) turns only case 6 red,
+  exit=1 (log 20261213-064024-277877-mutate-M6.log). Fix head caefbf2: 6/6 ok in 3 runs.
+
+P3 nit (commitAdd success paths no longer cleared addingRef): M4 put the reset back, 6/6 ok,
+exit=0, so the removal was behaviour-neutral hidden state. Both resets are restored and commitAdd
+matches base 34742ca.
 
 Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-setlist-tap-guard-self-fix1_20261213-062647\tool-logs

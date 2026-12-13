@@ -14,7 +14,7 @@ MUTATIONS=$(cat <<'EOF'
 M1|happy: Save makes one setlist and Add adds picked songs once|src/setlist-builder.tsx|s/const id = addOwnSetlist\(\{ name: res\.name, songIds: \[\] \}\);/addOwnSetlist({ name: res.name, songIds: [] }); const id = addOwnSetlist({ name: res.name, songIds: [] });/
 M2|double and triple tap (signed out and signed in)|src/setlist-builder.css|s/\.setlist-builder-footer-end \{\n  display: flex;/.setlist-builder-footer-end {\n  display: contents;/
 M3|double and triple tap: synchronous double Save creates one setlist|src/setlist-builder.tsx|s/    if \(creatingRef\.current\) return;\n//
-M4|none expected (P3 nit: addingRef stays set after a successful Add)|src/setlist-builder.tsx|s/(    setView\("songs"\);\n)(  \};\n\n  const openShare)/$1    addingRef.current = false;\n$2/
+M4|none expected: neutrality proof, drops the addingRef reset after a successful Add (the state before fix pass 1)|src/setlist-builder.tsx|s/(    setView\("songs"\);\n)    addingRef\.current = false;\n(  \};\n\n  const openShare)/$1$2/
 M5|real delete: Delete setlist then Yes, delete removes the setlist|src/setlist-builder.tsx|s/(setError\(""\);\n\s*)setView\("delete"\);/$1confirmDelete();/
 M6|real delete: synchronous double Yes, delete removes one setlist with no error|src/setlist-builder.tsx|s/removeOwnSetlist\(setlist\.id\)\) \{/removeOwnSetlist(setlist.id) || Math.random() < 2) {/
 EOF

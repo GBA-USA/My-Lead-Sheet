@@ -152,7 +152,9 @@ export function SetlistBuilder({
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slotsRef = useRef<{ slots: SlotBox[]; startScrollTop: number }>({ slots: [], startScrollTop: 0 });
   const activePointerRef = useRef<{ id: number; el: HTMLElement | null } | null>(null);
+  const creatingRef = useRef(false);
   const addingRef = useRef(false);
+  const deletingRef = useRef(false);
 
   const setDragSync = useCallback((next: DragState) => {
     dragRef.current = next;
@@ -186,6 +188,8 @@ export function SetlistBuilder({
       setError("");
       setPickerQuery("");
       setPickedOrder([]);
+      creatingRef.current = false;
+      deletingRef.current = false;
       cancelDrag();
       nameInputRef.current?.focus();
     }
@@ -225,7 +229,9 @@ export function SetlistBuilder({
     setPickedOrder([]);
     setShareBand(null);
     setShareChoice(null);
+    creatingRef.current = false;
     addingRef.current = false;
+    deletingRef.current = false;
     cancelDrag();
   }, [target.kind, target.kind === "edit" ? target.id : -1, cancelDrag]);
 
@@ -394,6 +400,7 @@ export function SetlistBuilder({
       setShareChoice(null);
       setError("");
       addingRef.current = false;
+      deletingRef.current = false;
       return;
     }
     onClose();
@@ -403,13 +410,16 @@ export function SetlistBuilder({
 
   const handleCreate = (event: FormEvent) => {
     event.preventDefault();
+    if (creatingRef.current) return;
     const res = named(nameDraft);
     if (!res.ok) {
       setError(res.reason === "empty" ? MESSAGES.emptyName : MESSAGES.tooLongName);
       return;
     }
+    creatingRef.current = true;
     const id = addOwnSetlist({ name: res.name, songIds: [] });
     if (id === null) {
+      creatingRef.current = false;
       setError(MESSAGES.saveFailed);
       return;
     }
@@ -519,7 +529,6 @@ export function SetlistBuilder({
       setPickedOrder([]);
       setPickerQuery("");
       setView("songs");
-      addingRef.current = false;
       return;
     }
     if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {
@@ -531,7 +540,6 @@ export function SetlistBuilder({
     setPickedOrder([]);
     setPickerQuery("");
     setView("songs");
-    addingRef.current = false;
   };
 
   const openShare = () => {
@@ -562,8 +570,10 @@ export function SetlistBuilder({
   };
 
   const confirmDelete = () => {
-    if (!setlist) return;
+    if (!setlist || deletingRef.current) return;
+    deletingRef.current = true;
     if (!removeOwnSetlist(setlist.id)) {
+      deletingRef.current = false;
       setError(MESSAGES.saveFailed);
       return;
     }
@@ -631,6 +641,7 @@ export function SetlistBuilder({
                   setPickerQuery("");
                   setError("");
                   addingRef.current = false;
+                  deletingRef.current = false;
                 }}
               >
                 <BackIcon />
@@ -672,9 +683,11 @@ export function SetlistBuilder({
                 }}
               />
             </div>
-            <button type="submit" className="account-primary">
-              {MESSAGES.save}
-            </button>
+            <div className="setlist-builder-footer">
+              <button type="submit" className="account-primary">
+                {MESSAGES.save}
+              </button>
+            </div>
           </form>
         ) : !setlist ? null : view === "picker" ? (
           <div className="setlist-picker">
@@ -770,6 +783,7 @@ export function SetlistBuilder({
                 type="button"
                 className="account-secondary"
                 onClick={() => {
+                  deletingRef.current = false;
                   setView("songs");
                   setError("");
                 }}
@@ -877,50 +891,55 @@ export function SetlistBuilder({
 
             <SetlistRuntimeTotal refs={setlist.songRefs} songs={[...songs, ...held]} />
 
-            <div className="setlist-builder-footer">
-              {readOnly ? null : (
-                <button
-                  type="button"
-                  className="account-primary"
-                  onClick={() => {
-                    setError("");
-                    setPickedOrder([]);
-                    setPickerQuery("");
-                    addingRef.current = false;
-                    setView("picker");
-                  }}
-                >
-                  {MESSAGES.addSongs}
-                </button>
-              )}
-              {readOnly || !owner ? null : (
-                <button type="button" className="account-secondary setlist-builder-share" onClick={openShare}>
-                  {MESSAGES.shareWithBand}
-                </button>
-              )}
-              {onShowCode ? (
-                <CodeOfferButton
-                  offer={codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false)}
-                  onShow={() => {
-                    onClose();
-                    onShowCode(setlist);
-                  }}
-                />
-              ) : null}
-              {builtIn ? (
-                <p className="account-note">{MESSAGES.builtInNote}</p>
-              ) : (
-                <button
-                  type="button"
-                  className="account-secondary setlist-builder-delete"
-                  onClick={() => {
-                    setError("");
-                    setView("delete");
-                  }}
-                >
-                  {MESSAGES.deleteSetlist}
-                </button>
-              )}
+            <div className="setlist-builder-footer setlist-builder-songs-footer">
+              <div className="setlist-builder-footer-main">
+                {readOnly ? null : (
+                  <button
+                    type="button"
+                    className="account-primary"
+                    onClick={() => {
+                      setError("");
+                      setPickedOrder([]);
+                      setPickerQuery("");
+                      addingRef.current = false;
+                      setView("picker");
+                    }}
+                  >
+                    {MESSAGES.addSongs}
+                  </button>
+                )}
+                {readOnly || !owner ? null : (
+                  <button type="button" className="account-secondary setlist-builder-share" onClick={openShare}>
+                    {MESSAGES.shareWithBand}
+                  </button>
+                )}
+                {onShowCode ? (
+                  <CodeOfferButton
+                    offer={codeOffer(setlist.songRefs.length, setlist.copy?.canSendOn !== false)}
+                    onShow={() => {
+                      onClose();
+                      onShowCode(setlist);
+                    }}
+                  />
+                ) : null}
+              </div>
+              <div className="setlist-builder-footer-end">
+                {builtIn ? (
+                  <p className="account-note">{MESSAGES.builtInNote}</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="account-secondary setlist-builder-delete"
+                    onClick={() => {
+                      deletingRef.current = false;
+                      setError("");
+                      setView("delete");
+                    }}
+                  >
+                    {MESSAGES.deleteSetlist}
+                  </button>
+                )}
+              </div>
             </div>
           </>
         )}

@@ -57,7 +57,27 @@ Logs: L/ = C:\Users\order\cooks\runs\My-Lead-Sheet_hold-my-songs-rows_20261212-2
 Case names and count are unchanged (17 cases, plus the static one at the start of the run).
 
 ## Rule flips (existing checks)
-None. Every existing check ran as it is.
+None. Every existing check ran as it is (check, line, before, after: no rows).
+The checks map's one MAY-RE-PIN site, the song-editor.tsx:775 hint words: `grep -rn "keep their copies\|It leaves My Songs"`
+over scripts/check-song-paste.ts, check-lyric-edit.ts and check-new-song.ts finds nothing. check:new-song reads only the
+dialog title ("Delete Kitchen Floor (live)?", check-new-song.ts:821, :1076), which is unchanged, and it exits 0 at 924e5e8.
+
+## Tests the reviewer will expect, and the case that proves each (check:hold-my-songs, ok in final1-3 at 924e5e8)
+| Brief test | Case |
+|---|---|
+| Happy: hold, Add to setlist: the song is in the picked setlist | "hold, Add to setlist: the song is in the picked setlist" |
+| Happy: hold, Delete, confirm: gone from the list and an open setlist, no reload | "hold, Delete, confirm: gone from the list and an open setlist, no reload" |
+| A saved link shows two items only | "saved link has Add to setlist and Remove link" (MENU.link, deepEqual) |
+| Cancel keeps the song | "Delete asks first; Cancel keeps the song"; the link's Remove also asserts "Cancel keeps the link in My Songs" (:293) |
+| A 20 px drag opens nothing | "swipe opens nothing" (sideways and downward 20 px touch swipes :407, a 20 px mouse drag :415-419) |
+| Lifting after a hold does not open the song | "lifting after a hold does not open the song" |
+| Signed out shows no Send | "signed out shows no Send, Share or Stop sharing; built-in songs show no Edit or Delete" |
+| Offline, no answer (within() at READ_TIMEOUT_MS) or refused Share: plain words, Try again, no double send | "Share offline, with no answer or refused: plain words, Try again, no double send" (waits READ_TIMEOUT_MS + 1.5 s, :505; the check's 15_000 = src/within.ts:4) |
+| Same for Stop sharing | "Stop sharing offline, with no answer or refused: plain words, Try again, still shared; then it lands" (:539) |
+| Same for Send | "Send to a friend opens the send sheet; offline it says so with Try again" |
+| Screens: 360/390, 768/1024, 1280 px; light/dark; touch/mouse; 44 px hit boxes | "screens: 360-1280 px, light and dark, touch and mouse: 44 px rows, 48 px choices, menu on screen" |
+| A band song row in My Songs gets the Band Songs menu (HANDOFF DECIDED) | "a band song found by search gets the Band Songs menu" |
+| A tap still opens the song (row tap unchanged) | "a tap still opens the song; the menu key and a right-click open the menu; Escape closes it, focus back on the row" |
 
 ## Lint (goal condition 2)
 package.json has no `lint` script, only `lint:report` (scripts/lint-report.mjs:1-3: "watch-only ... always exits 0").
@@ -101,7 +121,8 @@ None. No REPIN-NEEDED.
 - Regressions, one at a time: all 17 RUN-LOCAL checks exit 0 (list-rows, shared-setlists, metronome-start, band-library,
   saved-links, send-song, new-song, account-library, shared-by-me, edit-cleanup, chord-edit, lyric-edit, gig-corners,
   save-on-exit, settings-panel, song-start, song-text-size; L/20261212-2308*..2331*-reg-*.log). The three that started
-  before 924e5e8 were rerun on it: `q: [final-list-rows] exit=0`, `q: [final-shared-setlists] exit=0`,
+  before 924e5e8 were rerun on it. The other 14 (band-library onward, first log 23:12:33) ran on 924e5e8's content: the
+  last edit came before the tsc run at 23:12:13, the commit landed at 23:12:26, and the tree has been clean since. Reruns: `q: [final-list-rows] exit=0`, `q: [final-shared-setlists] exit=0`,
   `q: [final-metronome-start] exit=0` (L/20261212-233906-228343-final-list-rows.log, L/20261212-233921-228373-final-shared-setlists.log, L/20261212-234002-228406-final-metronome-start.log).
   check:edit-cleanup R3 is CI-only. By hand: App.tsx line 398 = 336 characters (<= 372), App.tsx = 459 lines (start 459).
 - Not run: the WATCH list (expected green, outside the briefed RUN-LOCAL set) and the full `npm run verify` (laptop rule

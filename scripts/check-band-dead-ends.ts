@@ -297,9 +297,7 @@ try {
 
   if (shots) {
     mkdirSync(shots, { recursive: true });
-    apiBase = open.base;
-    await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    const shotBand = await freshPlayer(open, "Fay Moss", "Dead Ends");
     const sizes: [number, number, boolean][] = [
       [360, 780, true],
       [WIDTH, 844, true],
@@ -326,7 +324,6 @@ try {
     await goTo("#/band/abc");
     await app.until(`(${page}?.textContent ?? "").includes(${js(GONE_WORDS)})`, "the band-gone page for shots", 10000);
     await shoot("dead-link");
-    const shotBand = (await inPage("/api/bands/create", { name: "Dead Ends" })).body.bandId as string;
     await rules({ "/api/bands/open": { kind: "reply", status: 500, body: {} } });
     await goTo(`#/band/${shotBand}`);
     await app.until(

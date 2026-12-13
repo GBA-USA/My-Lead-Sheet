@@ -82,6 +82,7 @@
                     "check:mirror":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-mirror.ts",
                     "check:music":  "node --experimental-strip-types scripts/check-music.ts",
                     "check:new-song":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-new-song.ts",
+                    "check:new-song-draft":  "node --experimental-strip-types scripts/check-new-song-draft.ts",
                     "check:offline":  "node --experimental-strip-types scripts/check-offline.ts",
                     "check:one-copy":  "node --experimental-strip-types scripts/check-one-copy.ts",
                     "check:original-key-button":  "node --experimental-strip-types scripts/check-original-key-button.ts",

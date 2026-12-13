@@ -1394,6 +1394,7 @@ if (site) {
     const addButton = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ Add a song")`;
     const openNew = async () => {
       await s.evaluate(`document.querySelector(".song-editor") && [...${editor}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Cancel")?.click()`);
+      await s.evaluate(`[...(document.querySelector(".song-editor-ask")?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Discard")?.click()`);
       await s.evaluate(`location.hash = "#/songs"`);
       await app.until(`!!${addButton} && !document.querySelector(".song-editor")`, "My Songs");
       await app.click("+ Add a song");

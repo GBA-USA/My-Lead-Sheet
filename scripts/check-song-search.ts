@@ -1187,6 +1187,7 @@ if (site) {
       }
       await phone(390);
       await app.click("Cancel", `document.querySelector("[role=dialog]")`);
+      await app.click("Discard", `document.querySelector(".song-editor-ask")`);
     });
 
     await check(SCREEN_CASES[12], async () => {

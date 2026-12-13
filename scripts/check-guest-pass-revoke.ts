@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,6 +16,7 @@ import { openSite, type Site } from "./chrome.ts";
  *   tomorrow, and in 7 days — both in pure checks and on screen in the admin's Guests panel and QR panel.
  * - Tapping Revoke asks "Revoke this pass?" with "Yes, revoke" and "Cancel" before sending any revoke request.
  *   Cancel keeps the pass live and its QR on screen; an offline revoke failure keeps the pass live and shows the offline line.
+ *   A revoke the server never answers gives up, shows the offline line and gives Revoke back.
  * - Confirming "Yes, revoke" on the pass whose QR is on screen closes the QR/link panel immediately and marks the
  *   row "Ended by the band"; revoking a different pass from the list leaves the on-screen QR panel open.
  * - All screens: 360, 390, 768, 1024, 1280 px in day (light) and stage (dark) themes fit without overflow.
@@ -113,6 +114,9 @@ const newGuestCode = () => `guest.${randomBytes(12).toString("base64url")}`;
 
 const passes: StubPass[] = [];
 const revokeCalls: string[] = [];
+/** The pass whose revoke the stub never answers, and the replies it holds open until the check ends. */
+const STALL_NAME = "Stall test pass";
+const held: ServerResponse[] = [];
 let origin = "http://localhost";
 
 async function readJson(req: IncomingMessage): Promise<Record<string, any>> {
@@ -197,6 +201,7 @@ const stubServer = createServer(async (req, res) => {
     revokeCalls.push(passId);
     const found = passes.find((p) => p.passId === passId);
     if (!found) return send(404, { error: "not-found" });
+    if (found.name === STALL_NAME) return void held.push(res);
     found.revoked = true;
     const { code: _code, ...pass } = found;
     return send(200, { pass });
@@ -511,10 +516,37 @@ try {
     assert.equal(serverPass.revoked, false, "pass is still live on the server");
   });
 
+  // ---- Case 6: Failure — a revoke the server never answers gives up, lets the admin back out or retry ----------------
+
+  await check("stalled revoke: no answer gives up within 25 s, shows the offline line and gives Revoke back", async () => {
+    await openGuests();
+    await makePassInUi(STALL_NAME);
+    const serverPass = passes.find((p) => p.name === STALL_NAME)!;
+
+    await clickIn(rowOf(STALL_NAME), "Revoke");
+    await waitFor(`(${rowOf(STALL_NAME)})?.textContent?.includes("Revoke this pass?")`, '"Revoke this pass?" prompt');
+    await clickIn(rowOf(STALL_NAME), "Yes, revoke");
+    for (const end = Date.now() + 8000; !held.length && Date.now() < end; ) await settle(80);
+    assert.equal(held.length, 1, "the stub holds the revoke request open");
+    await waitFor(
+      `(${guestsPanel}?.querySelector('.account-error[role="alert"]')?.textContent ?? "").includes(${js(OFFLINE_LINE)})`,
+      "the offline line after a revoke with no answer",
+      25_000,
+    );
+    const buttons = await site.evaluate<[string, boolean][]>(
+      `[...((${rowOf(STALL_NAME)})?.querySelectorAll("button") ?? [])].map((b) => [b.textContent.trim(), b.disabled])`,
+    );
+    assert.deepEqual(buttons, [["Revoke", false]], "the ask closes and Revoke is tappable again");
+    assert.ok(!(await textIn(rowOf(STALL_NAME))).includes("Ended by the band"), "pass stays live in the list");
+    assert.ok(await site.evaluate<boolean>(`!!${qrPanel}?.querySelector(".codes-qr svg")`), "QR panel stays on screen");
+    assert.equal(serverPass.revoked, false, "pass is still live on the server");
+  });
+
   await check("no page errors", async () => {
     assert.deepEqual(await app.errors(), [], "the page logged no errors");
   });
 } finally {
+  for (const res of held) res.destroy();
   await site.close();
   stubServer.close();
 }

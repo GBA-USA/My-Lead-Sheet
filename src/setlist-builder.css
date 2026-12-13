@@ -287,6 +287,30 @@
   border-top: 1px solid var(--divider);
 }
 
+.setlist-builder-songs-footer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.setlist-builder-footer-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.setlist-builder-footer-main:empty {
+  display: none;
+}
+
+.setlist-builder-footer-end {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: 44px;
+}
+
 .setlist-builder-delete {
   color: var(--danger);
 }
@@ -311,6 +335,7 @@
 .setlist-builder-confirm-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   gap: 8px;
 }
 

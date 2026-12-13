@@ -27,8 +27,14 @@ sends), `WORDS.stopSignedOut`, and one new case. No product code changed.
 |---|---|
 | P2 CLASS=other, Stop sharing signed-out branch has no case | FIXED in 5e875dc, proved by `check:hold-band-songs` "Stop sharing signed out (401): sign-in words, Try again, one request per tap, still shared, Cancel closes". It taps Yes twice in one task and expects one request, the words "You're signed out. Sign in and try again.", a Try again choice, one more request on Try again, Sam Tune still shared (on Terry's phone and on Sam's band Songs), and Cancel closing the menu, so the player is not trapped. Repro first: with line 226 changed to `return HOLD.stopOther;`, the old check's Stop sharing cases stay green (L2 mutant-401-old-check, exit 0) and the new case goes red (L2 mutant-401-new-check, exit 1). |
 | P2-1 CLASS=other, picker empty state and built-in setlists untested | FIXED in 3e578c0 (quick fix round, below). Those cases still pass in this round's full runs. |
-| P2-2 CLASS=paperwork, no REPORT / FIX-PROOF | FIXED. This REPORT opens with the HANDOFF and ends with the Evidence table. FIX-PROOF.txt now also lists this round's runs. |
-| P2-3 CLASS=paperwork, no EDGE-CASES row | FIXED. `reports/hold-band-songs-rows/EDGE-CASES-row.md` holds EC-152. This round did not change it. |
+| P2-2 CLASS=paperwork, no REPORT / FIX-PROOF | FIXED. REPORT.md was committed in 1a95566 and FIX-PROOF.txt in 5971b8b (quick fix round). This round added its section and Evidence rows to both in 5e875dc and the hash in d97b75a and the paperwork commit after it. This REPORT opens with the HANDOFF and ends with the Evidence table. |
+| P2-3 CLASS=paperwork, no EDGE-CASES row | FIXED in 1a95566. `reports/hold-band-songs-rows/EDGE-CASES-row.md` holds EC-152. This round did not change it. |
+
+Red before, green after. The new case is green at the unmodified head (L2 new-case-head, exit 0) by design, because the
+product was already right. `src/band-library.tsx:226` already returned the sign-in words for a 401. The finding was a
+test gap, and the reviewer and the CoS defined its repro as a mutant: line 226 returning `HOLD.stopOther`. On that
+mutant the old check stays green (L2 mutant-401-old-check, exit 0) and the new case is red (L2 mutant-401-new-check,
+exit 1). That mutant run is this round's red-before proof.
 
 Rule flips: none. Only this cook's own check gained the stub mode, one word and one case. No other check or fixture was
 edited. P3 nits left as they are, because the brief says to touch nothing else: the `HOLD` and `stopWords` copy (it

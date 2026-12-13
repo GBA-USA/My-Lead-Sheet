@@ -14,6 +14,9 @@ Not rerun (fix brief): check:band-library, check:list-rows. Deep verify passed a
 
 DEEP FIX round (PR 234), from PR head 5971b8b. Check-only fix: a "401" mode in the __unshareMode stub, WORDS.stopSignedOut,
 one new case "Stop sharing signed out (401)". No product code changed. Fix commit: 5e875dc.
+Red before: the product was already right (band-library.tsx:226 returns HOLD.stopSignedOut for a 401), so the new case is
+green at the unmodified head by design. The red-before proof is the reviewer's mutant (line 226 returns HOLD.stopOther):
+old check exit 0, new case exit 1. Green after: full check exit 0, twice.
 Logs (L2/) are in C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-hold-band-songs-rows-fix-deep_20261212-204745\tool-logs.
 
 q: [mutant-401-old-check] exit=0   5971b8b check, HOLD_ONLY "Stop sharing", band-library.tsx:226 returns HOLD.stopOther: 6 ok (the gap)   L2/20261212-205215-20140-mutant-401-old-check.log

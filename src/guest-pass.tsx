@@ -51,7 +51,8 @@ export function passEnds(choice: PassLength, gigDate: string, now: number): numb
   return morningAfter(choice.date);
 }
 
-const endLine = (ms: number) => `Ends ${new Date(ms).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}`;
+export const endLine = (ms: number) =>
+  `Ends ${new Date(ms).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
 const newPassId = () => `pass_${toBase64Url(crypto.getRandomValues(new Uint8Array(16)))}`;
 
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
@@ -248,6 +249,8 @@ function PassForm({ bandId, gig, onMade, onCancel }: { bandId: string; gig: GigP
 export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
   const [passes, setPasses] = useState<GuestPass[] | null>(null);
   const [view, setView] = useState<"list" | "form" | MadePass>("list");
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [round, setRound] = useState(0);
 
@@ -262,11 +265,23 @@ export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
     };
   }, [bandId, gig.gigId, round]);
 
-  const revoke = (passId: string) =>
-    api("/api/bands/guests/revoke", { bandId, passId }).then(
-      () => setRound((n) => n + 1),
-      (caught) => setError(words(caught)),
-    );
+  const revoke = (passId: string) => {
+    setRevoking(passId);
+    setError("");
+    return api("/api/bands/guests/revoke", { bandId, passId })
+      .then(
+        () => {
+          setView((current) => (typeof current === "object" && current.pass.passId === passId ? "list" : current));
+          setPasses((list) => list && list.map((pass) => (pass.passId === passId ? { ...pass, revoked: true } : pass)));
+          setRound((n) => n + 1);
+        },
+        (caught) => setError(words(caught)),
+      )
+      .finally(() => {
+        setRevoking((current) => (current === passId ? null : current));
+        setConfirming((current) => (current === passId ? null : current));
+      });
+  };
 
   if (view === "form") return <PassForm bandId={bandId} gig={gig} onMade={(made) => (setView(made), setRound((n) => n + 1))} onCancel={() => setView("list")} />;
   return (
@@ -287,8 +302,20 @@ export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
                 {pass.name || "Guest pass"} <small>{pass.revoked ? "Ended by the band" : endLine(pass.expiresAt)}</small>
               </span>
               <small>{pass.claimedName ? `Held by ${pass.claimedName}` : "Not opened yet"}</small>
-              {pass.revoked ? null : (
-                <button type="button" className="account-secondary" onClick={() => revoke(pass.passId)}>
+              {pass.revoked ? null : confirming === pass.passId ? (
+                <div className="gig-ask" role="alertdialog" aria-label="Revoke this pass?">
+                  <p>Revoke this pass?</p>
+                  <div className="friends-actions">
+                    <button type="button" className="account-primary" disabled={revoking === pass.passId} onClick={() => revoke(pass.passId)}>
+                      Yes, revoke
+                    </button>
+                    <button type="button" className="account-link" disabled={revoking === pass.passId} onClick={() => setConfirming(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" className="account-secondary" onClick={() => (setError(""), setConfirming(pass.passId))}>
                   Revoke
                 </button>
               )}
@@ -296,7 +323,7 @@ export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
           ))}
         </ul>
       ) : null}
-      <button type="button" className="account-secondary" onClick={() => setView("form")}>
+      <button type="button" className="account-secondary" onClick={() => (setConfirming(null), setView("form"))}>
         + Guest pass
       </button>
       <p className="account-note">{SCREENSHOT_LINE}</p>

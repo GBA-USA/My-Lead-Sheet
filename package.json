@@ -49,6 +49,7 @@
                     "check:gig-songs":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-songs.ts",
                     "check:google":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-google.ts",
                     "check:guest":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-guest.ts",
+                    "check:guest-pass-revoke":  "node --experimental-strip-types scripts/check-guest-pass-revoke.ts",
                     "check:headers":  "node --experimental-strip-types scripts/check-headers.ts",
                     "check:headless-driver":  "node --experimental-strip-types scripts/check-headless-driver.ts",
                     "check:headless-edit":  "node --experimental-strip-types scripts/check-headless-edit.ts",

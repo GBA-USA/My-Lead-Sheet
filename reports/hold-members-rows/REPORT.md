@@ -213,10 +213,13 @@ FIXED in `5b9193f`, proven by check:hold-members.** Red cases in `801b05d`.
 
 Sweep of every place that copies or shares a band code (`kind: "band"` in src/): the header Invite (`invite` in
 `useCode`, src/band-page.tsx:76) and Show as QR (`ShowCode request={{ kind: "band" }}`). Both now go through
-`asAdmin`. No other src/ file asks for or shows a band code. A grep of src/ for `/api/codes`, `ShowCode` and
-`useCode` finds only these other code surfaces: friend codes (src/friends.tsx:235), the band setlist code
-(src/setlist-code.tsx:56, `kind: "band-setlist"`), the personal setlist code (src/setlist-code.tsx:129,
-`kind: "my-setlist"`) and the sync check (src/sync-bandmate.tsx:269, `sync-check`).
+`asAdmin`. No other src/ file asks for or shows a band code. The grep covered every import from src/codes.tsx
+(`ShowCode`, `useCode`, `shareLink`), every `clipboard.writeText`, every `/api/codes` call and every `kind: "band"`.
+The other surfaces that go through `ShowCode` or `useCode` are friend codes (src/friends.tsx:235), the band setlist
+code (src/setlist-code.tsx:56, `kind: "band-setlist"`), the personal setlist code (src/setlist-code.tsx:129,
+`kind: "my-setlist"`) and the sync check (src/sync-bandmate.tsx:269, `sync-check`). Guest passes take another path.
+They are made through `POST /api/bands/guests/create` (src/guest-pass.tsx:197) and shared with `shareLink` (:166). No
+src/ file asks for a `gig` code.
 
 Worker side of the sweep (read, not run). Of the kinds in `MINTERS` (worker/codes.ts:56-64), only `band` stops
 working when its maker loses the admin role. `bandRoom.preview` refuses `code-stopped` unless the maker is still an

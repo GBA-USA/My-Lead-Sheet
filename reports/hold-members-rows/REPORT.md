@@ -25,7 +25,8 @@ Commits:
 - Laptop fix pass 2: `5e39182` four new cases (red), then one commit with the fix (src/band-page.tsx) and this
   paperwork. See "Fix pass 2" below.
 - Laptop deep fix pass 3: `801b05d` two new cases (red), `5b9193f` the fix (src/band-page.tsx, src/codes.tsx), then
-  this paperwork. See "Fix pass 3" below.
+  three paperwork-only commits (reports/ only): `9d95cbe`, `681c071` and the commit that adds this line. The head
+  is that last commit. See "Fix pass 3" below.
 
 `L` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_hold-members-rows_20261212-153804/tool-logs`.
 `L2` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-self-fix1_20261212-162205/tool-logs`.
@@ -212,15 +213,19 @@ FIXED in `5b9193f`, proven by check:hold-members.** Red cases in `801b05d`.
 
 Sweep of every place that copies or shares a band code (`kind: "band"` in src/): the header Invite (`invite` in
 `useCode`, src/band-page.tsx:76) and Show as QR (`ShowCode request={{ kind: "band" }}`). Both now go through
-`asAdmin`. No other src/ file asks for or shows a band code.
+`asAdmin`. No other src/ file asks for or shows a band code. A grep of src/ for `/api/codes`, `ShowCode` and
+`useCode` finds only these other code surfaces: friend codes (src/friends.tsx:235), the band setlist code
+(src/setlist-code.tsx:56, `kind: "band-setlist"`), the personal setlist code (src/setlist-code.tsx:129,
+`kind: "my-setlist"`) and the sync check (src/sync-bandmate.tsx:269, `sync-check`).
 
 Worker side of the sweep (read, not run). Of the kinds in `MINTERS` (worker/codes.ts:56-64), only `band` stops
 working when its maker loses the admin role. `bandRoom.preview` refuses `code-stopped` unless the maker is still an
-active admin (worker/room-members.ts:120-124), and `join` calls it first (:129). The other codes an admin makes only
-check the opener when they are redeemed:
+active admin (worker/room-members.ts:120-124), and `join` calls it first (:129). The other codes only check the
+opener when they are redeemed:
 - `gig` mints only for an admin (`requireGigAdmin`, worker/room-gig.ts:419-423), but `POST /api/bands/gig/code`
   (:616-621) goes to `viaLink` (:382-387). That checks only that the opener is active and on the lineup or an admin.
-- `band-setlist` (`bandSetlistTarget`, worker/room-library.ts:740-745) redeems through `POST /api/bands/setlist-code`
+- `band-setlist` is made by any member who may pass the setlist on, not only an admin (`bandSetlistTarget`,
+  worker/room-library.ts:740-745, `mustAllow(..., "public")`). It redeems through `POST /api/bands/setlist-code`
   (:857-862) and `openSetlistByCode(opener, setlistId)`. The maker is never read.
 - Guest passes (`kind: "guest"`, src/guest-pass.tsx) are made by an admin (worker/room-guest.ts:167-168). `claim` and
   `open` go through `usable` (:153-162), which checks pass, claim, revoke and gig state, never `created_by`'s role.

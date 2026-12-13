@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { songFromSent, type BandLibrary, type WireBandLibrary } from "./band-library-model";
 import { OFFLINE, type BandView } from "./bands-model";
 import { message, MESSAGES, SignInToBands, unreachable, type BandLanding } from "./bands-sheet";
@@ -47,8 +47,28 @@ const sendWords = (error: unknown) => (error instanceof ApiError && error.status
  */
 type Load = null | "stale" | { band: BandView; library: BandLibrary; opening: Opening };
 
+/**
+ * Whether the Setlist step on this screen lists any of this account's own setlists under Mine. It is read from what the
+ * step shows (`[data-group="mine"]`), so the screen never says the band has nothing to plan from beside a Mine list.
+ */
+function useShowsMine(screen: RefObject<HTMLElement | null>): boolean {
+  const [mine, setMine] = useState(false);
+  useLayoutEffect(() => {
+    const node = screen.current;
+    if (!node) return;
+    const read = () => setMine(node.querySelector('.gig-setlist-pick [data-group="mine"]') !== null);
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(node, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [screen]);
+  return mine;
+}
+
 function PlanGig({ me, checking, bandId, gigId, setlistId, onSignedOut, onDone }: PlanProps & { me: string }) {
   const titleId = useId();
+  const screen = useRef<HTMLElement>(null);
+  const showsMine = useShowsMine(screen);
   const [loaded, setLoaded] = useState<Load>(null);
   /** A launch /api/me with no answer by the read limit no longer holds the stale-tab words back. */
   const [waited, setWaited] = useState(false);
@@ -181,7 +201,7 @@ function PlanGig({ me, checking, bandId, gigId, setlistId, onSignedOut, onDone }
           <GigSetlistPick me={me} bandId={bandId} bandName={band.name} library={library} gone={setlistId !== null} onPicked={(picked, fresh) => pick(picked, fresh)} />
           {library.setlists.length === 0 ? (
             <>
-              <p className="account-note">{NO_BAND_SETLIST}</p>
+              {showsMine ? null : <p className="account-note">{NO_BAND_SETLIST}</p>}
               {toSetlists}
             </>
           ) : null}
@@ -221,7 +241,7 @@ function PlanGig({ me, checking, bandId, gigId, setlistId, onSignedOut, onDone }
   };
 
   return (
-    <section className="band-page plan-gig" role="dialog" aria-labelledby={titleId} data-band={bandId} data-view="plan">
+    <section ref={screen} className="band-page plan-gig" role="dialog" aria-labelledby={titleId} data-band={bandId} data-view="plan">
       <header className="band-page-top">
         <h2 id={titleId}>Plan gig</h2>
       </header>

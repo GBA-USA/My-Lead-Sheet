@@ -75,6 +75,9 @@ export function gigLine(plan: Pick<GigPlan, "date" | keyof GigDetails>): string 
   return parts.join(" · ");
 }
 
+/** The phone's own calendar day at `now`, as `YYYY-MM-DD` in its time zone, the form a gig's `date` takes. */
+export const todayOf = (now: Date) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+
 /** The fields the form types into, each "" while blank. */
 export type DetailField = "startTime" | "callTime" | "venue" | "address" | "notes";
 

@@ -55,7 +55,13 @@ const bundled = await build({
     resolveDir: root,
     loader: "ts",
   },
-  bundle: true, write: false, format: "esm", platform: "node", jsx: "automatic", logLevel: "silent", loader: { ".css": "empty" },
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "node",
+  jsx: "automatic",
+  logLevel: "silent",
+  loader: { ".css": "empty" },
   banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
 });
 const modFile = join(mkdtempSync(join(tmpdir(), "check-gig-date-display-")), "m.mjs");
@@ -75,7 +81,18 @@ const band: BandView = {
 };
 const memberBand: BandView = { ...band, role: "member" };
 const viewOf = (gigId: string, date: string, status: GigStatus = "planned"): GigView => ({
-  gig: { gigId, bandId: "b1", setlistId: "s1", name: `Gig ${gigId}`, date, lineup: ["u-terry", "u-mike"], leader: "u-terry", backup: null, route: "auto", status },
+  gig: {
+    gigId,
+    bandId: "b1",
+    setlistId: "s1",
+    name: `Gig ${gigId}`,
+    date,
+    lineup: ["u-terry", "u-mike"],
+    leader: "u-terry",
+    backup: null,
+    route: "auto",
+    status,
+  },
   packRev: 1,
   receipts: [],
   songIds: [],
@@ -83,11 +100,14 @@ const viewOf = (gigId: string, date: string, status: GigStatus = "planned"): Gig
 });
 const noop = () => {};
 const card = (gigs: GigView[], now: Date, viewer = band, me = "u-terry") =>
-  m.renderToStaticMarkup(h(m.NextGigCard, { band: viewer, me, gigs, packs: {}, library: null, busy: false, onStart: noop, onOpen: noop, onPlan: noop, now }));
+  m.renderToStaticMarkup(
+    h(m.NextGigCard, { band: viewer, me, gigs, packs: {}, library: null, busy: false, onStart: noop, onOpen: noop, onPlan: noop, now }),
+  );
 const nextOn = (html: string) => /data-next-gig="([^"]+)"/.exec(html)?.[1] ?? null;
 const titleOf = (html: string) => /<h3>(.*?)<\/h3>/.exec(html)?.[1] ?? "";
 /** The card's own buttons, not the band status faces under it. */
-const buttonsOf = (html: string) => [...html.slice(0, html.indexOf("</section>")).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
+const buttonsOf = (html: string) =>
+  [...html.slice(0, html.indexOf("</section>")).matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]);
 /** A local wall-clock moment in whatever time zone the process is in now. */
 const local = (y: number, mo: number, d: number, hh = 12, mm = 0, ss = 0) => new Date(y, mo - 1, d, hh, mm, ss);
 
@@ -107,8 +127,26 @@ const random = (seed: number) => () => {
 };
 
 await check("gigLine output is byte-identical for every existing pin (check-gig-plan-record.ts:76-79)", () => {
-  const PLAN = { gigId: "gig_old", bandId: "band", setlistId: "set", name: "Thursday rehearsal", date: "2026-11-21", lineup: ["terry", "mike", "dana"], leader: "mike", backup: "dana", route: "band_wifi", status: "ended" } as GigPlan;
-  const DETAILS = { kind: "rehearsal", startTime: "19:00", callTime: "18:15", venue: "Elks Lodge", address: "12 Main St, Springfield", notes: "Bring the DI box." };
+  const PLAN = {
+    gigId: "gig_old",
+    bandId: "band",
+    setlistId: "set",
+    name: "Thursday rehearsal",
+    date: "2026-11-21",
+    lineup: ["terry", "mike", "dana"],
+    leader: "mike",
+    backup: "dana",
+    route: "band_wifi",
+    status: "ended",
+  } as GigPlan;
+  const DETAILS = {
+    kind: "rehearsal",
+    startTime: "19:00",
+    callTime: "18:15",
+    venue: "Elks Lodge",
+    address: "12 Main St, Springfield",
+    notes: "Bring the DI box.",
+  };
   const pins: [Partial<GigPlan>, string][] = [
     [{ ...PLAN, ...DETAILS } as GigPlan, "Rehearsal · Sat Nov 21 · 7:00 PM (call 6:15) · Elks Lodge"],
     [{ date: "2026-11-27" }, "Gig · Fri Nov 27"],
@@ -132,14 +170,20 @@ await check('"nextGig" loop: 500 seeded cases around today, year ends and leap d
     const next = random(seed);
     const pick = <T>(list: T[]) => list[Math.floor(next() * list.length)];
     const today = addDays(pick(ANCHORS), Math.floor(next() * 5) - 2);
-    const gigs = Array.from({ length: Math.floor(next() * 6) }, (_, n) => viewOf(`g${n}`, addDays(today, Math.floor(next() * 11) - 5), next() < 0.1 ? "live" : pick(STATUSES.slice(0, 4))));
+    const gigs = Array.from({ length: Math.floor(next() * 6) }, (_, n) =>
+      viewOf(`g${n}`, addDays(today, Math.floor(next() * 11) - 5), next() < 0.1 ? "live" : pick(STATUSES.slice(0, 4))),
+    );
     const live = gigs.find((item) => item.gig.status === "live");
     const planned = gigs.filter((item) => item.gig.status === "planned").map((item) => item.gig.date);
     const coming = planned.filter((date) => date >= today);
     const want = live ? live.gig.gigId : coming.length ? `planned ${coming.sort()[0]}` : planned.length ? `planned ${planned.sort().at(-1)}` : "none";
     const got = m.nextGig(gigs, today);
     const seen = got === undefined ? "none" : got.gig.status === "live" ? got.gig.gigId : `${got.gig.status} ${got.gig.date}`;
-    assert.equal(seen, want, `seed ${seed} (SEED=${seed} reruns it first): today ${today}, gigs ${js(gigs.map((item) => [item.gig.gigId, item.gig.date, item.gig.status]))}`);
+    assert.equal(
+      seen,
+      want,
+      `seed ${seed} (SEED=${seed} reruns it first): today ${today}, gigs ${js(gigs.map((item) => [item.gig.gigId, item.gig.date, item.gig.status]))}`,
+    );
   }
 });
 
@@ -168,7 +212,8 @@ await check("only passed gigs: the latest shows with Date passed and today's but
 
 await check("next year's date shows the year, this year's does not", () => {
   const now = local(2026, 12, 13);
-  const year = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+  const year = (date: string) =>
+    new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
   const plain = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
   assert.equal(m.shownDate("2027-01-09", now), year("2027-01-09"), "Sat, Jan 9, 2027");
   assert.match(m.shownDate("2027-01-09", now), /2027/, "names 2027");
@@ -207,7 +252,20 @@ await check("Dec 31 to Jan 1 rollover and the phone's time zone (UTC-12 and UTC+
 
 const formHtml = (date: string, today: string) => {
   const start: GigDraft = { ...m.newDraft(["u-terry", "u-mike"], "u-terry"), name: "Friday", date };
-  return m.renderToStaticMarkup(h(m.GigPlanForm, { band, me: "u-terry", setlistName: "Friday set", start, busy: false, failure: null, onDraft: noop, onSend: noop, onCancel: noop, today }));
+  return m.renderToStaticMarkup(
+    h(m.GigPlanForm, {
+      band,
+      me: "u-terry",
+      setlistName: "Friday set",
+      start,
+      busy: false,
+      failure: null,
+      onDraft: noop,
+      onSend: noop,
+      onCancel: noop,
+      today,
+    }),
+  );
 };
 
 await check('"picker min": the Date picker starts at the injected today and the form does not block a past day', () => {
@@ -221,7 +279,10 @@ await check('"picker min": the Date picker starts at the injected today and the 
 await check("a day before today shows the passed-day note under the Date field; today and later do not", () => {
   const passed = formHtml("2026-12-31", "2027-01-01");
   assert.ok(passed.includes(PASSED_WORDS), "Dec 31 seen on Jan 1");
-  assert.ok(passed.indexOf(PASSED_WORDS) > passed.indexOf('type="date"') && passed.indexOf(PASSED_WORDS) < passed.indexOf("Start time"), "right under the Date field");
+  assert.ok(
+    passed.indexOf(PASSED_WORDS) > passed.indexOf('type="date"') && passed.indexOf(PASSED_WORDS) < passed.indexOf("Start time"),
+    "right under the Date field",
+  );
   assert.match(/<input[^>]*type="date"[^>]*>/.exec(passed)?.[0] ?? "", /aria-describedby="[^"]+"/, "the field points at the note");
   assert.ok(!/<button type="submit"[^>]*disabled/.test(passed), "Send to band stays on");
   assert.ok(!formHtml("2027-01-01", "2027-01-01").includes(PASSED_WORDS), "today: no note");
@@ -230,9 +291,10 @@ await check("a day before today shows the passed-day note under the Date field; 
 
 // ---- browser part ---------------------------------------------------------------------------------------------------
 
-type Reply = { status: number; body: Record<string, any> };
+type Reply = { status: number; body: Record<string, unknown> };
 const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
-const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
+const content = (song: SongContent & { id: number }): SongContent =>
+  Object.fromEntries(Object.entries(song).filter(([key]) => key !== "id")) as SongContent;
 const gigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 /** The page's clock: Dec 31 2026 10:30 UTC, which is Jan 1 2027 00:30 in Kiritimati (UTC+14). */
 const PAGE_NOW = Date.parse("2026-12-31T10:30:00Z");
@@ -262,13 +324,19 @@ try {
     })();`,
   });
   const appCalls = (path: string, body: object) =>
-    site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+    site.evaluate<Reply>(
+      `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
   const page = (bandId: string, view = "band") => `document.querySelector(${js(`.band-page[data-band="${bandId}"][data-view="${view}"]`)})`;
-  const onPage = (bandId: string, view = "band") => app.until(`!!${page(bandId, view)} && !${page(bandId, view)}.textContent.includes("Loading")`, `the ${view} screen of ${bandId}`, 15000);
+  const onPage = (bandId: string, view = "band") =>
+    app.until(`!!${page(bandId, view)} && !${page(bandId, view)}.textContent.includes("Loading")`, `the ${view} screen of ${bandId}`, 15000);
   const plan = (bandId: string) => page(bandId, "plan");
   const nextCard = (bandId: string) => `${page(bandId)}?.querySelector(".next-gig")`;
   const textOf = (scope: string) => site.evaluate<string>(`${scope}?.textContent ?? ""`);
-  const buttonsIn = (scope: string) => site.evaluate<string[]>(`[...(${scope}?.querySelectorAll("button") ?? [])].filter((b) => b.getClientRects().length > 0).map((b) => b.textContent.trim())`);
+  const buttonsIn = (scope: string) =>
+    site.evaluate<string[]>(
+      `[...(${scope}?.querySelectorAll("button") ?? [])].filter((b) => b.getClientRects().length > 0).map((b) => b.textContent.trim())`,
+    );
   const openBand = async (bandId: string) => {
     await site.evaluate(`location.hash = "#/bands"`);
     await app.until(`!!document.querySelector(".bands-tab")`, "the Bands tab");
@@ -288,7 +356,8 @@ try {
     assert.ok(set, `the ${label} field on the Plan gig screen`);
     await new Promise((done) => setTimeout(done, 250));
   };
-  const dateField = (bandId: string) => `[...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Date")?.control`;
+  const dateField = (bandId: string) =>
+    `[...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Date")?.control`;
   const gigsOf = async (bandId: string) => (await appCalls("/api/bands/gig/list", { bandId })).body.gigs as GigView[];
   /** Every width and look: the target is on screen, inside the page, and the page does not scroll sideways. */
   const sweep = async (label: string, target: string) => {
@@ -322,12 +391,21 @@ try {
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
   await app.library();
   await app.signUp("Sam Rivera");
-  assert.equal(await site.evaluate<string>(`(() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })()`), PAGE_TODAY, "the page's injected clock and zone");
+  assert.equal(
+    await site.evaluate<string>(
+      `(() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })()`,
+    ),
+    PAGE_TODAY,
+    "the page's injected clock and zone",
+  );
 
   const blue = (await appCalls("/api/bands/create", { name: "The Blue Notes" })).body.bandId as string;
   const songIds: string[] = [];
-  for (const song of seed.songs.slice(0, 3).map(content)) songIds.push((await appCalls("/api/bands/library/share-song", { bandId: blue, song, choice: "public", localId: null })).body.songId);
-  const friday = (await appCalls("/api/bands/library/share-setlist", { bandId: blue, name: "Friday set", songIds, tags: [], choice: "public", localId: null })).body.setlistId as string;
+  for (const song of seed.songs.slice(0, 3).map(content))
+    songIds.push((await appCalls("/api/bands/library/share-song", { bandId: blue, song, choice: "public", localId: null })).body.songId as string);
+  const friday = (
+    await appCalls("/api/bands/library/share-setlist", { bandId: blue, name: "Friday set", songIds, tags: [], choice: "public", localId: null })
+  ).body.setlistId as string;
   assert.ok(friday, "Sam's band has the Friday set");
 
   await check('"picker min" in the app: the Date picker starts at the phone\'s own day (UTC+14, Jan 1 while UTC is Dec 31)', async () => {
@@ -351,15 +429,34 @@ try {
     await setField(blue, "Date", "2026-12-31");
     await app.until(`!!${note}`, "the note again");
     await app.click("Send to band", plan(blue));
-    await app.until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent New Year's Eve to the band.")`, "Sent New Year's Eve to the band.", 15000);
+    await app.until(
+      `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent New Year's Eve to the band.")`,
+      "Sent New Year's Eve to the band.",
+      15000,
+    );
     const sent = (await gigsOf(blue)).filter((item) => item.gig.name === "New Year's Eve");
-    assert.deepEqual(sent.map((item) => item.gig.date), ["2026-12-31"], "the band has it on Dec 31");  });
+    assert.deepEqual(
+      sent.map((item) => item.gig.date),
+      ["2026-12-31"],
+      "the band has it on Dec 31",
+    );
+  });
 
   // The Low Tides: two gigs planned straight to the API before the phone's day, Dec 20 and Dec 30 2026, and none after.
   const tides = (await appCalls("/api/bands/create", { name: "The Low Tides" })).body.bandId as string;
   const tideSongs: string[] = [];
-  for (const song of seed.songs.slice(3, 6).map(content)) tideSongs.push((await appCalls("/api/bands/library/share-song", { bandId: tides, song, choice: "public", localId: null })).body.songId);
-  const tideSet = (await appCalls("/api/bands/library/share-setlist", { bandId: tides, name: "Tides set", songIds: tideSongs, tags: [], choice: "public", localId: null })).body.setlistId as string;
+  for (const song of seed.songs.slice(3, 6).map(content))
+    tideSongs.push((await appCalls("/api/bands/library/share-song", { bandId: tides, song, choice: "public", localId: null })).body.songId as string);
+  const tideSet = (
+    await appCalls("/api/bands/library/share-setlist", {
+      bandId: tides,
+      name: "Tides set",
+      songIds: tideSongs,
+      tags: [],
+      choice: "public",
+      localId: null,
+    })
+  ).body.setlistId as string;
   const tidePlan = async (name: string, date: string) => {
     const id = gigId();
     const planned = await appCalls("/api/bands/gig/plan", { bandId: tides, setlistId: tideSet, gigId: id, name, date });
@@ -384,7 +481,11 @@ try {
     await app.click("Gigs", `${page(tides)}?.querySelector(".band-tabs")`);
     const gigCard = `${page(tides)}?.querySelector(${js(`.gig-card[data-gig="${latest}"]`)})`;
     await app.until(`!!${gigCard}`, "the passed gig's card in Gigs", 15000);
-    await app.until(`[...${gigCard}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Edit songs" && !b.disabled)`, "Edit songs on", 15000);
+    await app.until(
+      `[...${gigCard}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Edit songs" && !b.disabled)`,
+      "Edit songs on",
+      15000,
+    );
     await app.click("Edit songs", gigCard);
     await app.until(`[...${gigCard}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Move down")`, "the song editor");
     const after = async () => (await appCalls("/api/bands/gig/open", { bandId: tides, gigId: latest })).body.songIds as string[];
@@ -392,7 +493,7 @@ try {
     assert.equal(before.length, 3, `the gig has the Tides set's three songs (${js(before)})`);
     await app.click("Move down", gigCard);
     await app.click("Save", gigCard);
-    for (const end = Date.now() + 10000; Date.now() < end && js(await after()) === js(before); ) await new Promise((done) => setTimeout(done, 200));
+    for (const end = Date.now() + 10000; Date.now() < end && js(await after()) === js(before);) await new Promise((done) => setTimeout(done, 200));
     assert.deepEqual(await after(), [before[1], before[0], ...before.slice(2)], "the first two songs swapped");
   });
 
@@ -406,29 +507,36 @@ try {
     assert.ok(/Jan/.test(day) && /9/.test(day) && !/20\d\d/.test(day), `Jan 9 with no year (${day})`);
   });
 
-  await check('"mine and no setlist": with Mine empty the screen says Share a setlist first. and Go to Setlists; with Mine listed it does not say the band has none', async () => {
-    const empty = (await appCalls("/api/bands/create", { name: "Empty Room" })).body.bandId as string;
-    await openPlan(empty, null);
-    await app.until(`!!${plan(empty)}?.querySelector(".gig-setlist-pick")`, "the Setlist step");
-    assert.equal(await site.evaluate<boolean>(`!!${plan(empty)}.querySelector('[data-group="mine"]')`), false, "Mine is empty");
-    assert.equal(await site.evaluate<boolean>(`[...${plan(empty)}.querySelectorAll("p")].some((p) => p.textContent.trim() === ${js(NO_BAND_SETLIST)})`), true, "the exact words");
-    assert.ok((await buttonsIn(plan(empty))).includes("Go to Setlists"), "and Go to Setlists");
+  await check(
+    '"mine and no setlist": with Mine empty the screen says Share a setlist first. and Go to Setlists; with Mine listed it does not say the band has none',
+    async () => {
+      const empty = (await appCalls("/api/bands/create", { name: "Empty Room" })).body.bandId as string;
+      await openPlan(empty, null);
+      await app.until(`!!${plan(empty)}?.querySelector(".gig-setlist-pick")`, "the Setlist step");
+      assert.equal(await site.evaluate<boolean>(`!!${plan(empty)}.querySelector('[data-group="mine"]')`), false, "Mine is empty");
+      assert.equal(
+        await site.evaluate<boolean>(`[...${plan(empty)}.querySelectorAll("p")].some((p) => p.textContent.trim() === ${js(NO_BAND_SETLIST)})`),
+        true,
+        "the exact words",
+      );
+      assert.ok((await buttonsIn(plan(empty))).includes("Go to Setlists"), "and Go to Setlists");
 
-    await site.evaluate(`(() => {
+      await site.evaluate(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2"));
       lib.setlists.push({ id: Math.max(900, ...lib.setlists.map((s) => s.id)) + 1, name: "Porch set", songIds: ${js(seed.songs.slice(0, 2).map((song) => song.id))} });
       localStorage.setItem("leadSheetsLibraryV2", JSON.stringify(lib));
     })()`);
-    await site.send("Page.reload");
-    await app.library();
-    await openPlan(empty, null);
-    await app.until(`!!${plan(empty)}?.querySelector('.gig-setlist-pick [data-group="mine"]')`, "Mine with Porch set");
-    await new Promise((done) => setTimeout(done, 300));
-    const text = await textOf(plan(empty));
-    assert.match(text, /Porch set/, "Mine lists Porch set");
-    assert.ok(!text.includes("No setlist in this band yet"), `and the screen does not say the band has none (${text})`);
-    await sweep("mine-no-band-setlist", `${plan(empty)}?.querySelector('.gig-setlist-pick [data-group="mine"]')`);
-  });
+      await site.send("Page.reload");
+      await app.library();
+      await openPlan(empty, null);
+      await app.until(`!!${plan(empty)}?.querySelector('.gig-setlist-pick [data-group="mine"]')`, "Mine with Porch set");
+      await new Promise((done) => setTimeout(done, 300));
+      const text = await textOf(plan(empty));
+      assert.match(text, /Porch set/, "Mine lists Porch set");
+      assert.ok(!text.includes("No setlist in this band yet"), `and the screen does not say the band has none (${text})`);
+      await sweep("mine-no-band-setlist", `${plan(empty)}?.querySelector('.gig-setlist-pick [data-group="mine"]')`);
+    },
+  );
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {

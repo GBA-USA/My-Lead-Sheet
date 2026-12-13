@@ -85,7 +85,10 @@ the reset again, the state before this pass, and is expected to stay green.
   `commitAdd` matches base byte for byte (diff of the function against 34742ca is empty).
 
 ## Other checks
-- check:setlist-builder at caefbf2: exit=0 (tool-logs/20261213-064030-277900-setlist-builder-caefbf2.log).
+- check:setlist-builder at caefbf2: exit=0 (tool-logs/20261213-064030-277900-setlist-builder-caefbf2.log); at ce48192: exit=0.
+- mutate.sh's first M4 rerun exited 2 in setup: `git worktree remove` had left each scratch folder
+  holding its node_modules junction. The script now drops the junction (cmd rmdir, the target is
+  untouched) before removing the worktree; the eight leftover folders were cleared the same way.
 - No existing check edited: package.json +1 line, the only new script is check-setlist-tap-guard.ts.
 - No storage, Worker or SQL change. Full `npm run verify` not run (runner rule; CI Deep verify is the gate).
 
@@ -94,4 +97,4 @@ the reset again, the state before this pass, and is expected to stay green.
 |---|---|---|---|
 | fast taps never reach Delete or Share | check:setlist-tap-guard "double and triple tap" (signed out and signed in, all widths, day and stage) + "synchronous double Save creates one setlist"; 3/3 runs green at caefbf2, red at 3e0a66c, red under M2/M3 | PASS | tool-logs/20261213-063403-276533-head-caefbf2-run1.log, -063621-277041-...-run2.log, -063822-277492-...-run3.log; 20261213-062956-275930-commit1-3e0a66c.log |
 | delete still works | check:setlist-tap-guard "real delete" + "real delete: synchronous double Yes, delete removes one setlist with no error"; 3/3 green at caefbf2, red under M5/M6 | PASS | same three head logs; tool-logs/20261213-063930-277732-mutate-M5.log, 20261213-064024-277877-mutate-M6.log |
-| final head (addingRef resets restored) still green | check:setlist-tap-guard at the final commit | PENDING | |
+| final head (addingRef resets restored) still green | check:setlist-tap-guard at ce48192: 6/6 ok, exit=0; check:setlist-builder at ce48192: exit=0; M4 at ce48192 (reset dropped again): 6/6 ok, exit=0 | PASS | tool-logs/20261213-064403-278086-head-ce48192.log, 20261213-064604-278215-setlist-builder-ce48192.log, 20261213-065454-278690-mutate-M4.log |

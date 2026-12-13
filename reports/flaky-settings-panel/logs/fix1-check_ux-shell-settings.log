@@ -1,0 +1,18 @@
+
+> lead-sheets@0.1.0 check:ux-shell-settings
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-shell-settings.ts
+
+ok   the header, document.title and the manifest say Groovist, and no screen says My Lead Sheet
+ok   the wake lock is requested on every screen and no screen-on control exists anywhere
+ok   each theme chip sets the attribute, shows its sample, and survives a reload
+ok   Text size in Settings sets the base the song opens at, and A− A+ on a song leave the base alone
+ok   Chords default applies to a song never switched and not to one that was
+ok   Transpose default −1 opens a song one semitone down, and the readout tap returns to the default
+ok   signed out, Settings shows Sign in and nothing is trapped
+ok   Forgot your login? opens the placeholder and Back returns, with no network call
+ok   Create account ends on the add-a-password nudge
+ok   no backup-code link, screen or section exists, and both backup-code routes return 404
+ok   the Account and Friends rows open their sheets, Messages opens its screen, and each closes back to Settings
+ok   the gear opens Settings from Songs, Setlists, Bands and the band page
+ok   every switch and row is 48 px
+check:ux-shell-settings passed

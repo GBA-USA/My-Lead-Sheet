@@ -271,6 +271,11 @@ async function appChecks() {
 
     await app.click("Back");
     await view("band");
+    await app.click("Members", `document.querySelector(".band-page .band-tabs")`);
+    const trioNames = ["Sam RiveraAdmin", "Dana Drums", "Mike Keys"];
+    await app
+      .until(`(() => { const shown = [...document.querySelectorAll(".bands-members li > span:first-child")].map((el) => el.textContent.trim()); return ${JSON.stringify(trioNames)}.every((n) => shown.includes(n)); })()`, "Mike and Dana on Sam's Members", 20000)
+      .catch(async (error: Error) => console.log(`${error.message}; Members shows ${JSON.stringify(await app.texts(".bands-members li > span:first-child"))}`));
     assert.deepEqual(await members(), ["Sam RiveraAdmin", "Dana Drums", "Mike Keys"], "Mike and Dana are on Sam's Members");
     const danaInBand = await openSocket(dana, trio, origin);
     sockets.push(danaInBand.ws);

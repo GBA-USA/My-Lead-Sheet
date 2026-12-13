@@ -1,0 +1,13 @@
+
+> lead-sheets@0.1.0 check:edit-cleanup
+> node --experimental-strip-types scripts/check-edit-cleanup.ts
+
+ok   N3 pure functions pinned
+ok   N1 header pinned
+ok   N2 colors pinned
+ok   N4 song page pinned
+ok   R1 own file
+ok   R2 dead styles gone
+FAIL R3 App.tsx room: src/App.tsx has 460 lines (want at most 464) and longest line 373 (want at most 372)
+ok   R4 no unused export
+ok   R5 one home

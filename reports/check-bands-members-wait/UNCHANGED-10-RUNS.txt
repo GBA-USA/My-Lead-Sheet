@@ -1,0 +1,30 @@
+=== unchanged run 1 16:24:50
+q: [bands-unchanged-1] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-162450-13465-bands-unchanged-1.log
+ok   Remove and Make admin work from Members
+=== unchanged run 2 16:26:12
+q: [bands-unchanged-2] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-162613-13496-bands-unchanged-2.log
+ok   Remove and Make admin work from Members
+=== unchanged run 3 16:27:29
+q: [bands-unchanged-3] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-162730-13563-bands-unchanged-3.log
+ok   Remove and Make admin work from Members
+=== unchanged run 4 16:28:51
+q: [bands-unchanged-4] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-162852-13630-bands-unchanged-4.log
+ok   Remove and Make admin work from Members
+=== unchanged run 5 16:30:11
+q: [bands-unchanged-5] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163012-13661-bands-unchanged-5.log
+ok   Remove and Make admin work from Members
+=== unchanged run 6 16:31:31
+q: [bands-unchanged-6] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163131-13751-bands-unchanged-6.log
+ok   Remove and Make admin work from Members
+=== unchanged run 7 16:32:46
+q: [bands-unchanged-7] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163247-13940-bands-unchanged-7.log
+ok   Remove and Make admin work from Members
+=== unchanged run 8 16:34:07
+q: [bands-unchanged-8] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163407-13996-bands-unchanged-8.log
+ok   Remove and Make admin work from Members
+=== unchanged run 9 16:35:23
+q: [bands-unchanged-9] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163524-14027-bands-unchanged-9.log
+ok   Remove and Make admin work from Members
+=== unchanged run 10 16:36:41
+q: [bands-unchanged-10] exit=0 lines=17 bytes=756 full log: C:/Users/guard/cooks/runs/My-Lead-Sheet_check-bands-members-wait_20261212-162141/tool-logs/20261212-163642-14090-bands-unchanged-10.log
+ok   Remove and Make admin work from Members

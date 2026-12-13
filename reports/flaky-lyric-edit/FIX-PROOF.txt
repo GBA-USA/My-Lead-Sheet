@@ -1,0 +1,19 @@
+CHECK=check:lyric-edit
+CLASS=other
+WHY=L1 read scrollTop once right after the swipe, and triggerSync stopped waiting once leadSheetsBackupV2.at was set (true after the first sync), so later calls waited only settle(400). L1 now polls scrollTop up to 3 s. triggerSync waits for `at` to move off its value before the call: up to the unchanged 6 s for a first sync, up to 15 s for a later one. Test code only. holds=False on the base is expected for a test-only fix; the proof is the red/green below.
+
+Laptop, Windows 11, Edge as CHROME. Fix commits 19dc253 + e3cc81e; merge-base 56e0800 (origin/mls-int-20261113 now a289035, same check file):
+  red  CI run 48711814874 (ad21dc4) shard-4 lyric-edit.log:5   "FAIL L1 opens where tapped: a 30 px vertical swipe did not scroll the sheet (0 -> 0; page heard the first move 118 ms after the start)"
+  red  CI run 48926490400 (1237ec0) shard-4 lyric-edit.log:25  "FAIL L13 an older build's write: Phone A had 1 versions, want 2 (["My version"])"
+  red  base 56e0800 + 400 ms latency in L13 (make-probe.mjs stress, LAT=400)  exit=1 "FAIL L13 ... Phone A had 1 versions, want 2" (logs/*-probe-lat400-base.log)
+  green head + 400 ms latency in L13 (make-probe.mjs stress-timing, LAT=400)  L13 ok twice; B's merge sync landed after 946-949 ms; the old exit fired at 0-3 ms (logs/*-probe-lat400-head*.log)
+  build e3cc81e                 npm run build             exit=0  (logs/*-build-e3cc81e.log)
+  green e3cc81e x8 serial       npm run check:lyric-edit  exit=0 every run, L1 and L13 ok, 0 FAIL (logs/*-lyric-e3cc-run1..8.log)
+  neighbour e3cc81e             npm run check:backup      exit=0  (logs/*-backup-e3cc.log)
+  failure paths (make-probe.mjs fail)  exit=1 with the old messages: L1 "(0 -> 0; ...)" after a 3041 ms poll; L13 "Phone A had 1 versions, want 2" after 15 s TIMEOUTs (logs/*-probe-fail*.log)
+  L1 never went red on this box (20x CPU throttle on the swipe still scrolled); its red before is the CI run above.
+
+Self-check fix pass 1 (P2 CLASS=paperwork, no EDGE-CASES row). Files under reports/ only; scripts/, src/ and worker/ unchanged since 3e680c9, so the rows above still stand.
+  red   3e680c9  node reports/flaky-lyric-edit/proof/edge-row.mjs .  exit=1, 13 FAIL ("EDGE-CASES-row.md exists" first; next free EC-149) (logs/*-edge-row-red-3e680c9.log)
+  green fix commit  same command  run after the commit (runner rule); its exit line is in the fix pass reply and tool-logs/*-edge-row-green*.log
+  row   EC-149 in reports/flaky-lyric-edit/EDGE-CASES-row.md, copied byte for byte in REPORT.md; the CoS pastes it into cooks/EDGE-CASES.md (outside the write jail).

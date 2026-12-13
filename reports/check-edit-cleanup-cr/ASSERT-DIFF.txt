@@ -1,0 +1,36 @@
+# git diff origin/mls-int-20261113...HEAD (base f5e8ba2, head 1fc14bb)
+diff --git a/scripts/check-edit-cleanup.ts b/scripts/check-edit-cleanup.ts
+index 893aa87..4dde3bc 100644
+--- a/scripts/check-edit-cleanup.ts
++++ b/scripts/check-edit-cleanup.ts
+@@ -454,7 +454,7 @@ if (!CAPTURE && !existsSync(join(root, "scripts/check-edit-cleanup.ts"))) {
+   }
+ }
+ 
+-const captured = { appLines: read("src/App.tsx").split("\n").length, appMax: Math.max(...read("src/App.tsx").split("\n").map((line) => line.length)), pureDigest, pureOut: pure.out, pureInputs: pure.inputs, structure: screen?.structure ?? null, colors: screen?.colors ?? null, steps: screen?.steps ?? null };
++const captured = { appLines: read("src/App.tsx").split("\n").length, appMax: Math.max(...read("src/App.tsx").split("\n").map((line) => line.replace(/\r$/, "").length)), pureDigest, pureOut: pure.out, pureInputs: pure.inputs, structure: screen?.structure ?? null, colors: screen?.colors ?? null, steps: screen?.steps ?? null };
+ 
+ if (CAPTURE) {
+   const { writeFileSync } = await import("node:fs");
+@@ -521,7 +521,8 @@ const r2 = dead.length === 0 && lineCss.length > 0 && unusedClass.length === 0;
+ report(r2, "R2 dead styles gone", dead.length ? `src/styles.css still names ${dead.join(", ")}` : !lineCss ? "the version line's styles are not in src/version-line.css" : `src/version-line.css names ${unusedClass.join(", ")} with no user under src/`);
+ 
+ const appLines = app.split("\n").length;
+-const appMax = Math.max(...app.split("\n").map((line) => line.length));
++// A CRLF checkout (Windows) ends each line with "\r"; measure the line without it.
++const appMax = Math.max(...app.split("\n").map((line) => line.replace(/\r$/, "").length));
+ const lineBudget = (PINS?.appLines ?? captured.appLines) - 20;
+ const maxBudget = PINS?.appMax ?? captured.appMax;
+ const r3 = appLines <= lineBudget && appMax <= maxBudget;
+
+# changed lines touching PINS, the 20-line budget, the 372 cap or a report(...) string:
+(none)
+
+# PINS line blob compare (base vs head):
+fb7b6ee84bcd8638
+fb7b6ee84bcd8638
+# budget/cap/report lines at HEAD:
+526:const lineBudget = (PINS?.appLines ?? captured.appLines) - 20;
+527:const maxBudget = PINS?.appMax ?? captured.appMax;
+528:const r3 = appLines <= lineBudget && appMax <= maxBudget;
+529:report(r3, "R3 App.tsx room", `src/App.tsx has ${appLines} lines (want at most ${lineBudget}) and longest line ${appMax} (want at most ${maxBudget})`);

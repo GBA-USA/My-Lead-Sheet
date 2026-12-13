@@ -93,7 +93,7 @@ Log 20261213-062956-275930-commit1-3e0a66c.log, exit=1, 3 FAIL:
 Cases 6 and 7 did not exist at 3e0a66c. Case 6's red is M6 below, and case 7's red is M7.
 
 ## Bite proof (mutate.sh, one mutation per case; M1 to M6 run at caefbf2, M7 run at 52462c0)
-The "6/6" counts below and in the EVIDENCE rows are round 1 runs, before case 7 existed. The 7/7
+Every "6/6" count in this report (Self-fix pass 1, this table and the EVIDENCE rows) is a round 1 run, before case 7 existed. The 7/7
 run at 52462c0 (tool-logs/20261213-085044-289447-head-52462c0.log) re-covers cases 1-6 on the
 current src and scripts.
 

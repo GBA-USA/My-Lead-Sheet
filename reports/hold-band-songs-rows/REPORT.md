@@ -12,6 +12,33 @@ Changes: adds the shared hold menu on Band Songs rows and a new setlist picker; 
 
 ---
 
+# Deep fix round for PR #234 (5971b8b)
+
+Goal: give Stop sharing's signed-out (401) branch a case that fails when that branch breaks. Worktree `wt-fix-deep-pr234`,
+detached at 5971b8b. Not pushed. Laptop (Windows 11). Every run went through `q`. `L2/` means
+`C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-hold-band-songs-rows-fix-deep_20261212-204745\tool-logs`.
+
+The root cause is a test gap, not a product bug. `stopWords` in `src/band-library.tsx:226` already returns the sign-in
+words for a 401. The check's fetch stub had no 401 mode, so no case could reach that line. The fix is in the check
+only: a `"401"` mode in the `__unshareMode` stub (a `{ error: "signed-out" }` reply, the reason the Worker's `signedIn`
+sends), `WORDS.stopSignedOut`, and one new case. No product code changed.
+
+| Item | Answer |
+|---|---|
+| P2 CLASS=other, Stop sharing signed-out branch has no case | FIXED in DEEPFIX_COMMIT, proved by `check:hold-band-songs` "Stop sharing signed out (401): sign-in words, Try again, one request per tap, still shared, Cancel closes". It taps Yes twice in one task and expects one request, the words "You're signed out. Sign in and try again.", a Try again choice, one more request on Try again, Sam Tune still shared (on Terry's phone and on Sam's band Songs), and Cancel closing the menu, so the player is not trapped. Repro first: with line 226 changed to `return HOLD.stopOther;`, the old check's Stop sharing cases stay green (L2 mutant-401-old-check, exit 0) and the new case goes red (L2 mutant-401-new-check, exit 1). |
+| P2-1 CLASS=other, picker empty state and built-in setlists untested | FIXED in 3e578c0 (quick fix round, below). Those cases still pass in this round's full runs. |
+| P2-2 CLASS=paperwork, no REPORT / FIX-PROOF | FIXED. This REPORT opens with the HANDOFF and ends with the Evidence table. FIX-PROOF.txt now also lists this round's runs. |
+| P2-3 CLASS=paperwork, no EDGE-CASES row | FIXED. `reports/hold-band-songs-rows/EDGE-CASES-row.md` holds EC-152. This round did not change it. |
+
+Rule flips: none. Only this cook's own check gained the stub mode, one word and one case. No other check or fixture was
+edited. P3 nits left as they are, because the brief says to touch nothing else: the `HOLD` and `stopWords` copy (it
+belongs in a one-home follow-up at the merge seam), and the `stopNotYours` branch, which production cannot reach.
+
+Not run (by the deep-fix brief): the full suite and `npm run verify`. No product file changed, so `check:hold-band-songs`
+is the only check that covers this diff.
+
+---
+
 # hold-band-songs-rows: REPORT (fix round for PR #234)
 
 Worktree `wt-fix-pr234`, detached at the PR head 4d3a3d6 (`cook/hold-band-songs-rows`). Not pushed. Laptop (Windows 11),
@@ -83,3 +110,7 @@ exercises that callback through the Added and already-in-it notices. The merge g
 | already in it (P2-3, EC-152) | "a setlist that took the song after the picker opened says already in it and adds nothing" | same run | ok | same |
 | green 3 runs | full check:hold-band-songs, 3 runs | `q: [final-green-1] exit=0`, `q: [final-green-2] exit=0`, `q: [final-green-3] exit=0` | 22 ok, 0 FAIL, "all passed", each run | L/20261212-195123-18429-final-green-1.log, L/20261212-195356-18508-final-green-2.log, L/20261212-195649-18634-final-green-3.log |
 | no regressions | check:band-library, check:list-rows exit 0 | not rerun (fix brief) | Deep verify passed all 149 at 4d3a3d6 | see "Not run" |
+| deep: 401 case green at the PR head | `HOLD_ONLY="signed out"` check:hold-band-songs, 5971b8b `src` | `q: [new-case-head] exit=0` | ok | L2/20261212-204949-20048-new-case-head.log |
+| deep: old check misses the 401 mutant | 5971b8b check, `HOLD_ONLY="Stop sharing"`, line 226 returns `HOLD.stopOther` | `q: [mutant-401-old-check] exit=0` | 6 ok, all passed (the gap) | L2/20261212-205215-20140-mutant-401-old-check.log |
+| deep: new case catches the 401 mutant | the new case, same mutant | `q: [mutant-401-new-check] exit=1` | FAIL: timed out waiting for "You're signed out. Sign in and try again." | L2/20261212-205056-20081-mutant-401-new-check.log |
+| deep: full check green, 2 runs | full check:hold-band-songs, mutant reverted | `q: [full-green-1] exit=0`, `q: [full-green-2] exit=0` | 23 ok, 0 FAIL, "all passed" | L2/20261212-205314-20207-full-green-1.log, L2/20261212-205611-20337-full-green-2.log |

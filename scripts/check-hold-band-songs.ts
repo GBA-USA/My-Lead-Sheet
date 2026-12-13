@@ -33,6 +33,7 @@ const WORDS = {
   stopAsk: "Stop sharing Sam Tune with Porch Band?",
   stopOffline: "Couldn't stop sharing right now. Check your connection and try again.",
   stopNotYours: "Only the person who shared this can stop sharing it.",
+  stopSignedOut: "You're signed out. Sign in and try again.",
   pickAsk: "Add Porch Light to a setlist",
   saveFailed: "This phone couldn't save the setlist. Free some space and try again.",
   pickNone: "No setlists you can change yet. Make one under Setlists.",
@@ -85,7 +86,7 @@ try {
 
   // Page-side: count unshare-song calls and, on demand, stall them (no answer) or refuse them as not yours.
   await site.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__unshares = 0; window.__unshareMode = "pass"; { const real = window.fetch.bind(window); window.fetch = (input, init) => { const url = String(input && input.url ? input.url : input); if (url.includes("/api/bands/library/unshare-song")) { window.__unshares += 1; if (window.__unshareMode === "hang") return new Promise(() => {}); if (window.__unshareMode === "refuse") return Promise.resolve(new Response(JSON.stringify({ error: "not-yours" }), { status: 403, headers: { "content-type": "application/json" } })); } return real(input, init); }; }`,
+    source: `window.__unshares = 0; window.__unshareMode = "pass"; { const real = window.fetch.bind(window); window.fetch = (input, init) => { const url = String(input && input.url ? input.url : input); if (url.includes("/api/bands/library/unshare-song")) { window.__unshares += 1; if (window.__unshareMode === "hang") return new Promise(() => {}); if (window.__unshareMode === "refuse") return Promise.resolve(new Response(JSON.stringify({ error: "not-yours" }), { status: 403, headers: { "content-type": "application/json" } })); if (window.__unshareMode === "401") return Promise.resolve(new Response(JSON.stringify({ error: "signed-out" }), { status: 401, headers: { "content-type": "application/json" } })); } return real(input, init); }; }`,
   });
   await site.send("Network.enable");
   await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -713,6 +714,28 @@ try {
       await problemIs(WORDS.stopNotYours);
       assert.equal((await unshares()) - before, 2, "one more request for the retry");
       assert.ok(await terrySees(samTune), "Sam Tune is still shared");
+    } finally {
+      await tidy();
+    }
+  });
+
+  await check("Stop sharing signed out (401): sign-in words, Try again, one request per tap, still shared, Cancel closes", async () => {
+    try {
+      await stopSamTune();
+      const before = await unshares();
+      await site.evaluate(`window.__unshareMode = "401"`);
+      // Two taps in one task send one request.
+      await site.evaluate(`(() => { const b = ${yesButton}; b.click(); b.click(); })()`);
+      await problemIs(WORDS.stopSignedOut);
+      assert.equal((await unshares()) - before, 1, "one request for two taps");
+      assert.equal(await site.evaluate<string>(`${yesButton}.textContent.trim()`), "Try again", "the choice reads Try again");
+      await tap(yesButton, "Try again");
+      await problemIs(WORDS.stopSignedOut);
+      assert.equal((await unshares()) - before, 2, "one more request for the retry");
+      assert.ok(await terrySees(samTune), "Sam Tune is still shared");
+      assert.ok(await site.evaluate<boolean>(`!!(${songRow("Sam Tune")})`), "and still on Sam's band Songs");
+      await pick("Cancel");
+      assert.equal(await menuCount(), 0, "Cancel closes the menu: not trapped");
     } finally {
       await tidy();
     }

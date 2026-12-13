@@ -189,6 +189,17 @@ Rule flips: none. REPIN-NEEDED: none.
 - The text/plain API handling is left alone (REJECTED in the brief).
 - No CLAUDE.md vs Nov 13 plan disagreement touches this work.
 
+## BLOCKER for the CoS: one unowned line
+
+`BLOCKED-OWNED-FILE vite.config.ts:26 "_headers" in NOT_PRECACHED`. The brief owns public/_headers but not vite.config.ts.
+Without this line the built sw.js precaches `_headers`, Pages answers 404 for it, and `cache.addAll` fails every
+offline-cache install on the Preview. That breaks "nothing the player sees changes". No owned file can do this line's job.
+The goal judge fails "only files the brief needs" on it every turn. Pick one:
+- (a) Approve the line (recommended). This branch is then done as it stands.
+- (b) Move it to a follow-up brief that owns vite.config.ts, and hold this branch until that lands.
+
+Do not ship public/_headers without the line. Decision needed from Terry or the CoS.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

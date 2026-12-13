@@ -28,7 +28,11 @@ sends), `WORDS.stopSignedOut`, and one new case. No product code changed.
 | P2 CLASS=other, Stop sharing signed-out branch has no case | FIXED in 5e875dc, proved by `check:hold-band-songs` "Stop sharing signed out (401): sign-in words, Try again, one request per tap, still shared, Cancel closes". It taps Yes twice in one task and expects one request, the words "You're signed out. Sign in and try again.", a Try again choice, one more request on Try again, Sam Tune still shared (on Terry's phone and on Sam's band Songs), and Cancel closing the menu, so the player is not trapped. Repro first: with line 226 changed to `return HOLD.stopOther;`, the old check's Stop sharing cases stay green (L2 mutant-401-old-check, exit 0) and the new case goes red (L2 mutant-401-new-check, exit 1). |
 | P2-1 CLASS=other, picker empty state and built-in setlists untested | FIXED in 3e578c0 (quick fix round, below). Those cases still pass in this round's full runs. |
 | P2-2 CLASS=paperwork, no REPORT / FIX-PROOF | FIXED. REPORT.md was committed in 1a95566 and FIX-PROOF.txt in 5971b8b (quick fix round). This round added its section and Evidence rows to both in 5e875dc and the hash in d97b75a and the paperwork commit after it. This REPORT opens with the HANDOFF and ends with the Evidence table. |
-| P2-3 CLASS=paperwork, no EDGE-CASES row | FIXED in 1a95566. `reports/hold-band-songs-rows/EDGE-CASES-row.md` holds EC-152. This round did not change it. |
+| P2-3 CLASS=paperwork, no EDGE-CASES row | FIXED in 1a95566. `reports/hold-band-songs-rows/EDGE-CASES-row.md` holds EC-152, and the `check:hold-band-songs` case "a setlist that took the song after the picker opened says already in it and adds nothing" proves it (green in L2 full-green-1 and full-green-2). This round did not change the row. |
+
+FIX-PROOF.txt now carries the runner's `CHECK=`, `CLASS=` and `WHY=` lines. The runner's proof re-runs the check at the
+failed head and expects exit 1. Here that run is exit 0, because the product was already right, so the runner will log
+`holds=False`. The mutant run is the real red-before proof. I did not commit a mutant to force a red.
 
 Red before, green after. The new case is green at the unmodified head (L2 new-case-head, exit 0) by design, because the
 product was already right. `src/band-library.tsx:226` already returned the sign-in words for a 401. The finding was a
@@ -61,7 +65,7 @@ The original cook wrote no REPORT. This file is that report, written in the fix 
 | 8c6a414 | (cook) `scripts/check-hold-band-songs.ts` plus the one `package.json` line. Cases only, red by name. |
 | 4d3a3d6 | (cook) The hold menu on Band Songs rows (`src/band-library.tsx`) and the new reusable `src/setlist-picker.tsx`. |
 | 3e578c0 | (fix round) `SetlistPicker` owns its outcome words: `onDone(said)` gets "Added X to Y." or "X is already in Y." (the caller in `src/band-library.tsx` just shows them). Three new cases in `check:hold-band-songs`. |
-| next commit | (fix round) This REPORT and `EDGE-CASES-row.md`. `FIX-PROOF.txt` stays uncommitted, because git does not track it on this branch. |
+| 1a95566 | (fix round) This REPORT and `EDGE-CASES-row.md`. `FIX-PROOF.txt` was committed later, in 5971b8b. |
 
 ## Failing items from the light verify
 

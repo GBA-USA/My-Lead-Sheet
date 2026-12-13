@@ -17,7 +17,13 @@ const shots = process.env.SHOTS ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
 const js = (value: unknown) => JSON.stringify(value);
 
-const WORDS = { prompt: "Sign in to add songs", searched: "Sign in to add songs you don't see.", button: "Sign in", add: "+ Add a song", importFiles: "Import files" };
+const WORDS = {
+  prompt: "Sign in to add songs",
+  searched: "Sign in to add songs you don't see.",
+  button: "Sign in",
+  add: "+ Add a song",
+  importFiles: "Import files",
+};
 const PROMPT = `document.querySelector(".songs-sign-in")`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"];
@@ -54,7 +60,8 @@ try {
       const words = [...line.childNodes].filter((node) => node !== button).map((node) => node.textContent).join("").trim();
       return { words, button: button?.textContent.trim() ?? "", count: all.length };
     })()`);
-  const buttonsNamed = (text: string) => site.evaluate<number>(`[...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === ${js(text)}).length`);
+  const buttonsNamed = (text: string) =>
+    site.evaluate<number>(`[...document.querySelectorAll("button")].filter((b) => b.textContent.trim() === ${js(text)}).length`);
   const searchEmpty = () => site.evaluate<string | null>(`document.querySelector(".search-empty")?.textContent ?? null`);
   const search = async (text: string) => {
     await site.evaluate(`(() => {
@@ -65,11 +72,18 @@ try {
     await settle(150);
   };
   const width = async (px: number) => {
-    await site.send("Emulation.setDeviceMetricsOverride", px < 1000 ? { width: px, height: 844, deviceScaleFactor: 2, mobile: true } : { width: px, height: 800, deviceScaleFactor: 1, mobile: false });
+    await site.send(
+      "Emulation.setDeviceMetricsOverride",
+      px < 1000 ? { width: px, height: 844, deviceScaleFactor: 2, mobile: true } : { width: px, height: 800, deviceScaleFactor: 1, mobile: false },
+    );
     await settle(200);
   };
-  const theme = (name: string | null) => site.evaluate(name === null ? `document.documentElement.removeAttribute("data-theme")` : `document.documentElement.setAttribute("data-theme", ${js(name)})`);
-  const offline = (on: boolean) => site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const theme = (name: string | null) =>
+    site.evaluate(
+      name === null ? `document.documentElement.removeAttribute("data-theme")` : `document.documentElement.setAttribute("data-theme", ${js(name)})`,
+    );
+  const offline = (on: boolean) =>
+    site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   const noErrors = async () => assert.deepEqual(await app.errors(), [], "the page logged no errors");
   const atStart = () => app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in sheet", 8000);
   const closeSheet = async () => {
@@ -90,7 +104,17 @@ try {
         await width(px);
         await site.evaluate(`${PROMPT}?.scrollIntoView({ block: "center" })`);
         await settle(80);
-        const box = await site.evaluate<{ left: number; right: number; top: number; bottom: number; view: number; height: number; page: number; button: number; color: string } | null>(`(() => {
+        const box = await site.evaluate<{
+          left: number;
+          right: number;
+          top: number;
+          bottom: number;
+          view: number;
+          height: number;
+          page: number;
+          button: number;
+          color: string;
+        } | null>(`(() => {
           const line = ${PROMPT};
           if (!line) return null;
           const r = line.getBoundingClientRect();
@@ -98,7 +122,10 @@ try {
           return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, view: innerWidth, height: innerHeight, page: document.documentElement.scrollWidth, button: b.height, color: getComputedStyle(line).color };
         })()`);
         assert.ok(box, `${label}: the prompt is there at ${px}px ${name}`);
-        assert.ok(box.left >= 0 && box.right <= box.view + 0.5 && box.page <= box.view && box.top >= 0 && box.bottom <= box.height, `${label}: the prompt fits on screen at ${px}px ${name} (${js(box)})`);
+        assert.ok(
+          box.left >= 0 && box.right <= box.view + 0.5 && box.page <= box.view && box.top >= 0 && box.bottom <= box.height,
+          `${label}: the prompt fits on screen at ${px}px ${name} (${js(box)})`,
+        );
         assert.ok(box.button >= 44, `${label}: the Sign in button is at least 44 px tall at ${px}px ${name} (${box.button})`);
         colors.set(name, box.color);
         if (shots) await app.shot(join(shots, `${label}-${px}-${name}.png`));
@@ -114,15 +141,18 @@ try {
   await app.library();
   await app.until(`document.querySelectorAll(".song-list .song-title").length > 0`, "My Songs");
 
-  await check("prompt: signed out, My Songs says Sign in to add songs with a Sign in button, no + Add a song, and it fits at 360 to 1280 px in light and dark", async () => {
-    await app.until(`!!${PROMPT}`, "the signed-out prompt", 5000);
-    assert.deepEqual(await prompt(), { words: WORDS.prompt, button: WORDS.button, count: 1 }, "one prompt line, its words and its Sign in button");
-    assert.equal(await buttonsNamed(WORDS.add), 0, "no + Add a song signed out");
-    assert.equal(await buttonsNamed(WORDS.importFiles), 0, "no Import files signed out");
-    assert.ok((await site.evaluate<number>(`document.querySelectorAll(".song-list .song-title").length`)) > 0, "the sample library still shows");
-    await fitsEverywhere("prompt");
-    await noErrors();
-  });
+  await check(
+    "prompt: signed out, My Songs says Sign in to add songs with a Sign in button, no + Add a song, and it fits at 360 to 1280 px in light and dark",
+    async () => {
+      await app.until(`!!${PROMPT}`, "the signed-out prompt", 5000);
+      assert.deepEqual(await prompt(), { words: WORDS.prompt, button: WORDS.button, count: 1 }, "one prompt line, its words and its Sign in button");
+      assert.equal(await buttonsNamed(WORDS.add), 0, "no + Add a song signed out");
+      assert.equal(await buttonsNamed(WORDS.importFiles), 0, "no Import files signed out");
+      assert.ok((await site.evaluate<number>(`document.querySelectorAll(".song-list .song-title").length`)) > 0, "the sample library still shows");
+      await fitsEverywhere("prompt");
+      await noErrors();
+    },
+  );
 
   await check("prompt: tapping its Sign in opens the sign-in sheet, and closing it leaves My Songs as it was", async () => {
     await tapPromptSignIn();
@@ -133,21 +163,28 @@ try {
     await noErrors();
   });
 
-  await check("empty search prompt: signed out, a search with no hits keeps its Nothing matches line, adds Sign in to add songs you don't see. with Sign in, and shows no + Add a song", async () => {
-    await search(MISS);
-    await app.until(`(document.querySelector(".search-empty")?.textContent ?? "") !== ""`, "the no-results line", 5000);
-    assert.equal(await searchEmpty(), `Nothing matches "${MISS}"`, "the Nothing matches line is as before, alone in its element");
-    assert.deepEqual(await prompt(), { words: WORDS.searched, button: WORDS.button, count: 1 }, "one prompt, the search words and Sign in");
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".search-empty .songs-sign-in, .songs-sign-in .search-empty")`), false, "the prompt and the Nothing matches line are separate lines");
-    assert.equal(await buttonsNamed(WORDS.add), 0, "no + Add a song");
-    await fitsEverywhere("empty-search");
-    await tapPromptSignIn();
-    await atStart();
-    await closeSheet();
-    await search("");
-    assert.equal((await prompt())?.words, WORDS.prompt, "clearing the search brings the My Songs prompt back");
-    await noErrors();
-  });
+  await check(
+    "empty search prompt: signed out, a search with no hits keeps its Nothing matches line, adds Sign in to add songs you don't see. with Sign in, and shows no + Add a song",
+    async () => {
+      await search(MISS);
+      await app.until(`(document.querySelector(".search-empty")?.textContent ?? "") !== ""`, "the no-results line", 5000);
+      assert.equal(await searchEmpty(), `Nothing matches "${MISS}"`, "the Nothing matches line is as before, alone in its element");
+      assert.deepEqual(await prompt(), { words: WORDS.searched, button: WORDS.button, count: 1 }, "one prompt, the search words and Sign in");
+      assert.equal(
+        await site.evaluate<boolean>(`!!document.querySelector(".search-empty .songs-sign-in, .songs-sign-in .search-empty")`),
+        false,
+        "the prompt and the Nothing matches line are separate lines",
+      );
+      assert.equal(await buttonsNamed(WORDS.add), 0, "no + Add a song");
+      await fitsEverywhere("empty-search");
+      await tapPromptSignIn();
+      await atStart();
+      await closeSheet();
+      await search("");
+      assert.equal((await prompt())?.words, WORDS.prompt, "clearing the search brings the My Songs prompt back");
+      await noErrors();
+    },
+  );
 
   await check("offline prompt: signed out with no signal, the prompt, the empty search prompt and the Sign in button all work the same", async () => {
     await search("");
@@ -170,26 +207,33 @@ try {
 
   await site.evaluate("window.__noReload = true");
 
-  await check("signed in: after signing up from the prompt's Sign in, there is no prompt, and + Add a song, Import files and the empty search are as before", async () => {
-    await search("");
-    await tapPromptSignIn();
-    await atStart();
-    await app.click("New here? Create an account");
-    await app.type("Your name (what bandmates see)", "Robin Prompt");
-    await app.click("Sign in with Face ID or fingerprint");
-    await app.until(`["nudge", "account"].includes(document.querySelector(".account-sheet")?.dataset.step)`, "the end of Create account", 15000);
-    if ((await site.evaluate<string>(`document.querySelector(".account-sheet").dataset.step`)) === "nudge") await app.click("Not now");
-    await closeSheet();
-    await app.until(`!${PROMPT}`, "the prompt to go once signed in", 5000);
-    assert.equal(await buttonsNamed(WORDS.add), 1, "+ Add a song is back");
-    assert.equal(await buttonsNamed(WORDS.importFiles), 1, "Import files is back");
-    assert.equal(await site.evaluate<boolean>(`document.querySelector(".song-list-actions")?.textContent.includes("Sign in")`), false, "the actions row offers no Sign in");
-    await search(MISS);
-    assert.equal(await searchEmpty(), `Nothing matches "${MISS}"`, "the Nothing matches line signed in");
-    assert.equal(await prompt(), null, "no prompt under it signed in");
-    await search("");
-    await noErrors();
-  });
+  await check(
+    "signed in: after signing up from the prompt's Sign in, there is no prompt, and + Add a song, Import files and the empty search are as before",
+    async () => {
+      await search("");
+      await tapPromptSignIn();
+      await atStart();
+      await app.click("New here? Create an account");
+      await app.type("Your name (what bandmates see)", "Robin Prompt");
+      await app.click("Sign in with Face ID or fingerprint");
+      await app.until(`["nudge", "account"].includes(document.querySelector(".account-sheet")?.dataset.step)`, "the end of Create account", 15000);
+      if ((await site.evaluate<string>(`document.querySelector(".account-sheet").dataset.step`)) === "nudge") await app.click("Not now");
+      await closeSheet();
+      await app.until(`!${PROMPT}`, "the prompt to go once signed in", 5000);
+      assert.equal(await buttonsNamed(WORDS.add), 1, "+ Add a song is back");
+      assert.equal(await buttonsNamed(WORDS.importFiles), 1, "Import files is back");
+      assert.equal(
+        await site.evaluate<boolean>(`document.querySelector(".song-list-actions")?.textContent.includes("Sign in")`),
+        false,
+        "the actions row offers no Sign in",
+      );
+      await search(MISS);
+      assert.equal(await searchEmpty(), `Nothing matches "${MISS}"`, "the Nothing matches line signed in");
+      assert.equal(await prompt(), null, "no prompt under it signed in");
+      await search("");
+      await noErrors();
+    },
+  );
 
   await check("sign out then back in: the prompt comes back on sign-out and goes on sign-in with no reload", async () => {
     await search("");

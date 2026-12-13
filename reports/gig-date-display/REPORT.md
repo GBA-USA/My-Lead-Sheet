@@ -114,7 +114,7 @@ Every one of the 15 cases is turned red by at least one mutation (including the 
 
 ## Lint
 
-package.json has no `lint` script (`npm run lint` -> `Missing script: "lint"`, log `20261213-061314-274101-lint.log`). `lint:report` (watch-only, always exits 0, `scripts/lint-report.mjs:1-7`) reported `lint: 3 errors, 8 warnings; format: 5 files differ` at b94e07e (log `20261213-061316-274133-lint-report.log`); the final rerun is below. The branch's own findings were the two check-file errors and its format; both fixed (ESLint and `prettier --check` clean on the check). Everything left is on the base, same count per file:
+package.json has no `lint` script (`npm run lint` -> `Missing script: "lint"`, log `20261213-061314-274101-lint.log`). `lint:report` (watch-only, always exits 0, `scripts/lint-report.mjs:1-7`) reported `lint: 3 errors, 8 warnings; format: 5 files differ` at b94e07e (log `20261213-061316-274133-lint-report.log`); the final rerun is below. The branch's own findings were the two check-file errors and its format; both fixed (ESLint and `prettier --check` clean on the check). Final rerun after the report commit: `summary: lint: 1 errors, 8 warnings; format: 4 files differ` (log `tool-logs/*-lint-report-final.log`, detail in `.verify-logs/lint.log`). Everything left is on the base, same count per file:
 
 | File | ESLint base -> head | Prettier diff lines base -> head |
 |---|---|---|

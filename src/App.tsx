@@ -83,7 +83,7 @@ export function App() {
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
   const { account, setAccount, checking, owner } = useAccount();
   const [personal, setPersonal] = useStored(() => loadPersonal(owner ?? null), owner);
-  const [accountOpen, setAccountOpen] = useState(() => googleReturn() !== null);
+  const [accountOpen, setAccountOpen] = useState(() => googleReturn() !== null), offerSignIn = owner === null ? () => setAccountOpen(true) : undefined;
   const [friends, setFriends] = useState<{ code?: string } | null>(null);
   const [bands, setBands] = useState<{ code?: string } | null>(null);
   const [landing, setLanding] = useState<BandLanding | null>(null);
@@ -395,7 +395,7 @@ export function App() {
         {performance.scrolling && learned && motion.kind === "learned" ? (
           <LearnedCues learned={learned} clock={clock} rate={motion.rate} metronomeOn={metronome.playing} />
         ) : null}
-        {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onEdit={setEditing} onSend={sendSong.onSend} onImport={account ? (files) => { if (editing && editing !== "import") return; setDropped(files); setEditing("import"); } : undefined} /></SongScales> : null}
+        {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onEdit={setEditing} onSend={sendSong.onSend} onImport={account ? (f) => { if (editing && editing !== "import") return; setDropped(f); setEditing("import"); } : undefined} onSignIn={offerSignIn} /></SongScales> : null}
         {route.name === "missing" ? <MissingPage route={route} /> : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} onSignIn={() => setAccountOpen(true)} userId={owner ?? null} mark={route.mark} /> : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}

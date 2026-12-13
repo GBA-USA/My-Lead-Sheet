@@ -71,7 +71,7 @@ const ok = (reply: Reply, what: string) => {
 // Static: the rows' colours come from theme tokens only.
 await check("song-row.css uses theme tokens only", async () => {
   const css = readFileSync(join(root, "src", "song-row.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const raw = css.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|\b(?:white|black)\b/gi) ?? [];
+  const raw = css.match(/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|(?<![-\w])(?:white|black)(?![-\w])/gi) ?? [];
   assert.deepEqual(raw, [], "no raw colour in src/song-row.css");
 });
 
@@ -197,7 +197,10 @@ try {
   // ---- app moves
   const openSongs = async () => {
     if ((await hash()) !== "#/songs") await site.evaluate(`location.hash = "#/songs"`);
-    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000);
+    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000).catch(async (error) => {
+      const seen = await site.evaluate<string>(`location.hash + " | " + (document.querySelector("main")?.innerText ?? document.body.innerText).slice(0, 200).replace(/\\s+/g, " ")`);
+      throw new Error(`${error instanceof Error ? error.message : error} (saw ${seen})`);
+    });
   };
   const offline = async (on: boolean) => {
     await site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -211,11 +214,19 @@ try {
     for (let i = 0; i < 3 && (await menuCount()) > 0; i++) await key("Escape", 27);
     await site.evaluate(`document.querySelector(".send-song-sheet .account-close")?.click()`);
     if (await site.evaluate<boolean>(`!!document.querySelector(".song-editor")`)) await key("Escape", 27);
-    await openSongs();
+    // A band song opened from search: Back to the list.
+    await site.evaluate(`[...document.querySelectorAll(".search-open button")].find((b) => b.textContent.trim() === "Back")?.click()`);
+    // The search stays across pages, and a search that matches nothing lists no rows: clear it before waiting for rows.
+    if ((await hash()) !== "#/songs") await site.evaluate(`location.hash = "#/songs"`);
+    await until(`location.hash === "#/songs" && !!document.querySelector("input.search-box")`, "the My Songs search box").catch(async (error) => {
+      const seen = await site.evaluate<string>(`location.hash + " | " + document.body.innerText.slice(0, 300).replace(/\\s+/g, " ")`);
+      throw new Error(`${error instanceof Error ? error.message : error} (saw ${seen})`);
+    });
     if (await site.evaluate<boolean>(`!!document.querySelector("input.search-box")?.value`)) {
       await site.evaluate(`(() => { const box = document.querySelector("input.search-box"); box.focus(); box.select(); })()`);
       await key("Backspace", 8);
     }
+    await openSongs();
   };
   const library = () => site.evaluate<{ songs: Loose[]; setlists: Loose[]; lastSongId?: number }>(`JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}) ?? "{}")`);
   const songIdOf = async (title: string) => {
@@ -419,7 +430,9 @@ try {
       await site.send("Input.dispatchMouseEvent", { type: "mousePressed", x: spot.x, y: spot.y, button: "right", clickCount: 1 });
       await site.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: spot.x, y: spot.y, button: "right", clickCount: 1 });
       await until(`document.querySelectorAll(".hold-menu").length === 1`, "a right-click opens the menu", 3000);
-      await tapAt(spot.x, Math.max(10, spot.top - 120));
+      // An outside tap on plain text (the page title), as check:hold-setlists does; a tap on another row would open it.
+      const title = await at(`document.querySelector(".shell-title")`, "the page title");
+      await tapAt(title.x, title.y);
       assert.equal(await menuCount(), 0, "a press outside closes the menu");
       assert.equal(await hash(), "#/songs", "still on My Songs");
     } finally {

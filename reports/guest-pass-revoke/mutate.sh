@@ -18,7 +18,8 @@ M3|revoking a different pass keeps the on-screen QR panel open|src/guest-pass.ts
 M4|"cancel keeps": Revoke sends at once with no ask|src/guest-pass.tsx|s/onClick=\{\(\) => \(setError\(""\), setConfirming\(pass\.passId\)\)\}/onClick={() => revoke(pass.passId)}/
 M5|offline revoke failure shows the offline line|src/guest-pass.tsx|s/\(caught\) => setError\(words\(caught\)\),/() => {},/
 M6a|none: survived, Cancel stretches to Yes, revoke's 64 px row, so its own 44 px rule never decides its height|src/account.css|s/(\.account-link \{\n  )min-height: 44px;/$1min-height: 24px;/
-M6|"qr closes" sweep: Yes, revoke and Cancel below the 44 px tap target|src/guest-pass.tsx|s/className="account-primary" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => revoke)/$1/; s/className="account-link" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => setConfirming\(null\)\})/$1/
+M6b|none: survived, .band-page button (src/band-library.css:27) still holds both at 48 px|src/guest-pass.tsx|s/className="account-primary" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => revoke)/$1/; s/className="account-link" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => setConfirming\(null\)\})/$1/
+M6|"qr closes" sweep: Yes, revoke and Cancel below the 44 px tap target|src/guest-pass.tsx src/band-library.css|s/^\.band-page button,\n//m; s/className="account-primary" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => revoke)/$1/; s/className="account-link" (disabled=\{revoking === pass\.passId\} onClick=\{\(\) => setConfirming\(null\)\})/$1/
 EOF
 )
 
@@ -46,9 +47,12 @@ run_one() {
   IFS='|' read -r id want file expr <<<"$line"
   dir="$TMP/gpr-$id"
   prepare "$dir" || return 2
-  (cd "$dir" && perl -pi -e 's/\r$//' "$file" && perl -0pi -e "$expr" "$file" && git diff --quiet --ignore-cr-at-eol -- "$file") && { echo "$id: substitution did not change $file"; cleanup "$dir"; return 2; }
+  # $file may list several files; the substitutions are applied to each, and every file must change.
+  for f in $file; do
+    (cd "$dir" && perl -pi -e 's/\r$//' "$f" && perl -0pi -e "$expr" "$f" && git diff --quiet --ignore-cr-at-eol -- "$f") && { echo "$id: substitution did not change $f"; cleanup "$dir"; return 2; }
+  done
   echo "== $id must turn red: $want"
-  (cd "$dir" && git diff -U0 --ignore-cr-at-eol -- "$file" | grep '^[-+] ')
+  (cd "$dir" && git diff -U0 --ignore-cr-at-eol -- $file | grep '^[-+] ')
   run_check "$dir" "mutate-$id"
   cleanup "$dir"
 }

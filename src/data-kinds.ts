@@ -9,6 +9,8 @@ export interface DataKind {
 
 export const PRIVACY_HREF = "privacy.html";
 export const APP_NAME = "Groovist";
+/** Set once this phone has shown the Hold for more tip (src/hold-menu.tsx HoldTip). Here so scripts can seed it too. */
+export const HOLD_TIP_KEY = "leadSheetsSeenHoldTip";
 
 export const DATA_KINDS: readonly DataKind[] = [
   { key: "leadSheetsLibraryV2", place: "phone", what: "Your songs and setlists, including any changes you make to them." },
@@ -90,6 +92,11 @@ export const DATA_KINDS: readonly DataKind[] = [
   },
   { key: "leadSheetsLibraryMode", place: "phone", what: "Whether this server keeps My Songs per account, so My Songs shows only the songs of the account signed in." },
   { key: "leadSheetsConnection", place: "phone", what: "How this phone connects to the band outside a gig: Auto, Wi-Fi link, Over the internet or Server. In a gig the admin picks the route for everyone, and this stays as you set it." },
+  {
+    key: HOLD_TIP_KEY,
+    place: "phone",
+    what: "Whether this phone has shown the Hold for more tip above My Songs and Setlists, so it shows only once. It belongs to this phone, not to an account, and is never backed up.",
+  },
   { key: "users", place: "server", what: "Your account: the name bandmates see, your handle (the name others find you by), when you joined, and a number that goes up when you sign out everywhere." },
   {
     key: "passkeys",

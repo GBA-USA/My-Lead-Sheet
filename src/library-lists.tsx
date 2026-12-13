@@ -7,7 +7,7 @@ import { newMsgId } from "./chat-model";
 import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
-import { HoldConfirm, HoldMenu, useHoldMenu, type HoldItem } from "./hold-menu";
+import { HoldConfirm, HoldMenu, HoldTip, useHoldMenu, type HoldItem } from "./hold-menu";
 import { useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import type { useMetronome } from "./metronome-view";
@@ -219,6 +219,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: S
       <p className="song-list-note" role="status">
         {said}
       </p>
+      <HoldTip rows={searching ? groups.length : songs.length} />
       {!searching ? (
         <ul className="song-list">{songs.map(row)}</ul>
       ) : groups.length === 0 ? (
@@ -1078,6 +1079,7 @@ export function SetlistList({
           {SHARED.mine}
         </h2>
       ) : null}
+      <HoldTip rows={shown.length} />
       {query && shown.length === 0 ? (
         <p className="search-empty" role="status">No setlists match.</p>
       ) : setlists.length === 0 ? (

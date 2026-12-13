@@ -57,6 +57,7 @@
                     "check:hold-members":  "tsc -p worker && node --experimental-strip-types scripts/check-hold-members.ts",
                     "check:hold-my-songs":  "tsc -p worker && node --experimental-strip-types scripts/check-hold-my-songs.ts",
                     "check:hold-setlists":  "tsc -p worker && node --experimental-strip-types scripts/check-hold-setlists.ts",
+                    "check:hold-tip":  "tsc -p worker && node --experimental-strip-types scripts/check-hold-tip.ts",
                     "check:import-setlist":  "tsc -p worker && node --experimental-strip-types scripts/check-import-setlist.ts",
                     "check:join-links":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-join-links.ts",
                     "check:leader-drawer":  "node --experimental-strip-types scripts/check-leader-drawer.ts",

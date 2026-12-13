@@ -137,7 +137,6 @@ export function SongBody({
  */
 export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: { songs: Song[]; userId: string | null; onEdit?: (edit: SongEdit) => void; onSend?: SendOf; onImport?: (files: File[]) => void; onSignIn?: () => void }) {
   const onAdd = userId && onEdit ? () => onEdit("new") : undefined;
-  const signIn = !userId && onSignIn ? onSignIn : undefined;
   const [said, setSaid] = useState("");
   const bandRows = useBandRows(userId);
   const [query, setQuery] = useState("");
@@ -218,7 +217,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
           <SongSearch songs={songs} />
         </>
       ) : null}
-      {signIn && !searching ? <SignInToAdd words={SIGN_IN.add} onSignIn={signIn} /> : null}
+      {onSignIn && !searching ? <SignInToAdd words={SIGN_IN.add} onSignIn={onSignIn} /> : null}
       {searching ? <SearchChips keys={keys} bands={bands} chips={chips} onChange={setChips} /> : null}
       <p className="song-list-note" role="status">
         {said}
@@ -231,7 +230,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: 
           <p className="search-empty" role="status">
             {query.trim() ? `Nothing matches "${query.trim()}"` : "Nothing matches"}
           </p>
-          {signIn ? <SignInToAdd words={SIGN_IN.notFound} onSignIn={signIn} /> : null}
+          {onSignIn ? <SignInToAdd words={SIGN_IN.notFound} onSignIn={onSignIn} /> : null}
         </>
       ) : (
         groups.map((group, index) => (

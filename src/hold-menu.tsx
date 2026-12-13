@@ -69,11 +69,12 @@ const TIP_CLOSE_STYLE: CSSProperties = {
 
 /**
  * One plain line above My Songs or Setlists on a phone that has never opened a hold menu: "Hold for more", and a
- * 44 px close button. Shown once for the whole app; nothing on a server render, which has no phone.
+ * 44 px close button. Shown once for the whole app; nothing on a server render, which has no phone. `rows` is how many
+ * rows the list under it shows: with none there is nothing to hold, so no tip.
  */
-export function HoldTip() {
+export function HoldTip({ rows }: { rows: number }) {
   const shown = useSyncExternalStore(watchTip, tipShown, () => false);
-  if (!shown) return null;
+  if (!shown || rows === 0) return null;
   return (
     <div className="hold-tip" role="note" style={TIP_STYLE}>
       {TIP.words}

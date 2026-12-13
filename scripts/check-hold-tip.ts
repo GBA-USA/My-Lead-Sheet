@@ -318,6 +318,39 @@ try {
     }
   });
 
+  const search = (label: string, text: string) =>
+    site.evaluate(`(() => {
+      const input = document.querySelector(${js(`input[aria-label="${label}"]`)});
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${js(text)});
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+  const NO_MATCH = "zzqx no such title";
+
+  await check("no tip on a list with no rows; one above search results", async () => {
+    try {
+      await newPhone("#/songs");
+      await tipShown(".song-list", "My Songs");
+      await search("Search songs", NO_MATCH);
+      await until(`document.querySelector(".search-empty")?.textContent.includes("Nothing matches")`, "Nothing matches on My Songs", 3000);
+      assert.equal(await tips(), 0, "a My Songs search with no match shows no tip");
+      await search("Search songs", "Fire Away");
+      await until(`!!document.querySelector(".search-group .song-row")`, "a search group for Fire Away", 3000);
+      await tipShown(".search-group", "the My Songs search results");
+      await search("Search songs", "");
+
+      await openSetlists();
+      await tipShown(".setlists", "Setlists");
+      await search("Search setlists", NO_MATCH);
+      await until(`document.querySelector(".setlists-mine .search-empty")?.textContent.includes("No setlists match")`, "No setlists match", 3000);
+      assert.equal(await tips(), 0, "a Setlists search with no match shows no tip");
+      await search("Search setlists", "");
+      await tipShown(".setlists", "Setlists once the search is cleared");
+      assert.equal(await stored(), null, "a list with no rows writes nothing");
+    } finally {
+      await search("Search setlists", "").catch(() => undefined);
+    }
+  });
+
   await check("the tip fits every screen, light and dark, touch and mouse", async () => {
     try {
       for (const list of ["#/songs", "#/setlists"] as const) {

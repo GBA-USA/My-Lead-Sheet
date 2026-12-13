@@ -219,7 +219,7 @@ export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: S
       <p className="song-list-note" role="status">
         {said}
       </p>
-      {(searching ? groups.length : songs.length) > 0 ? <HoldTip /> : null}
+      <HoldTip rows={searching ? groups.length : songs.length} />
       {!searching ? (
         <ul className="song-list">{songs.map(row)}</ul>
       ) : groups.length === 0 ? (
@@ -1079,13 +1079,12 @@ export function SetlistList({
           {SHARED.mine}
         </h2>
       ) : null}
+      <HoldTip rows={shown.length} />
       {query && shown.length === 0 ? (
         <p className="search-empty" role="status">No setlists match.</p>
       ) : setlists.length === 0 ? (
         <p className="search-empty" role="status">No setlists yet.</p>
       ) : (
-        <>
-        <HoldTip />
         <div className="setlists">
           {shown.map((setlist) => (
             <section key={setlist.id} className="setlist" aria-label={setlist.name}>
@@ -1129,7 +1128,6 @@ export function SetlistList({
             </section>
           ))}
         </div>
-        </>
       )}
       </div>
       {area ? <SharedSetlistsArea {...area} onClose={closeShared} open={null} /> : null}

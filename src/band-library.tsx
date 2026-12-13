@@ -233,6 +233,7 @@ function stopWords(caught: unknown) {
  * Shares `song` with `band` and says how it went, in the words Band Songs shows. `call` is `api`, or `read` for a menu
  * that must give up with no answer (src/within.ts). `shareId` names this share, so a retry after a lost reply lands once.
  */
+// eslint-disable-next-line react-refresh/only-export-components -- My Songs' hold menu shares through the same call as Band Songs
 export async function shareSongWithBand(band: Pick<BandView, "bandId" | "name">, song: Song, choice: ShareChoice, call: typeof api = api, shareId = newMsgId()): Promise<string> {
   const reply = await call<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId });
   if (reply.alreadyInBand) return `${song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`;

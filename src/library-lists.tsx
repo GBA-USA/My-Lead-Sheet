@@ -257,7 +257,9 @@ let bandRowsSeen: { userId: string; rows: BandRow[] } | null = null;
 function useBandRows(userId: string | null) {
   const [seen, setSeen] = useState(bandRowsSeen);
   const who = useRef(userId);
-  who.current = userId;
+  useEffect(() => {
+    who.current = userId;
+  }, [userId]);
   const asked = useRef(0);
   const load = useCallback(() => {
     if (!userId) return;
@@ -341,7 +343,7 @@ function SongRow(props: SongMenuProps) {
   const { open, setRow, row, rowNode, close, dismiss } = useHoldMenu<HTMLAnchorElement>();
   useEffect(() => {
     if (open) load();
-  }, [open]);
+  }, [open, load]);
   return (
     <li className="hold-menu-anchor">
       <a
@@ -543,7 +545,7 @@ function HeldBandRow({ song, held, onOpen, userId, rows, load, notify }: RowMenu
   const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
   useEffect(() => {
     if (open) load();
-  }, [open]);
+  }, [open, load]);
   const found = rows.find((item) => item.band.bandId === held.bandId && item.item.songId === held.songId)?.item;
   const item: BandSong = found ?? { ...held, sharedBy: "", sharedByName: "", sharedAt: 0, rev: 0, canSendOn: true, localId: null };
   const band = { bandId: held.bandId, name: held.bandName };

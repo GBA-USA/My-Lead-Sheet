@@ -197,10 +197,14 @@ try {
   // ---- app moves
   const openSongs = async () => {
     if ((await hash()) !== "#/songs") await site.evaluate(`location.hash = "#/songs"`);
-    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000).catch(async (error) => {
-      const seen = await site.evaluate<string>(`location.hash + " | " + (document.querySelector("main")?.innerText ?? document.body.innerText).slice(0, 200).replace(/\\s+/g, " ")`);
-      throw new Error(`${error instanceof Error ? error.message : error} (saw ${seen})`);
-    });
+    await until(`location.hash === "#/songs" && document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000).catch(
+      async (error) => {
+        const seen = await site.evaluate<string>(
+          `location.hash + " | " + (document.querySelector("main")?.innerText ?? document.body.innerText).slice(0, 200).replace(/\\s+/g, " ")`,
+        );
+        throw new Error(`${error instanceof Error ? error.message : error} (saw ${seen})`);
+      },
+    );
   };
   const offline = async (on: boolean) => {
     await site.send("Network.emulateNetworkConditions", { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
@@ -228,10 +232,13 @@ try {
     }
     await openSongs();
   };
-  const library = () => site.evaluate<{ songs: Loose[]; setlists: Loose[]; lastSongId?: number }>(`JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}) ?? "{}")`);
+  const library = () =>
+    site.evaluate<{ songs: Loose[]; setlists: Loose[]; lastSongId?: number }>(`JSON.parse(localStorage.getItem(${js(LIBRARY_KEY)}) ?? "{}")`);
   const songIdOf = async (title: string) => {
     const lib = await library();
-    const song = (lib.songs ?? []).find((s: Loose) => s.title === title || (typeof s.chordpro === "string" && s.chordpro.includes(`{title: ${title}}`)));
+    const song = (lib.songs ?? []).find(
+      (s: Loose) => s.title === title || (typeof s.chordpro === "string" && s.chordpro.includes(`{title: ${title}}`)),
+    );
     return song ? (song.id as number) : null;
   };
   const setlistRefs = async (name: string) => {
@@ -354,7 +361,10 @@ try {
       assert.deepEqual(await menuItems(), MENU.own, "an own song's menu, signed in");
       assert.equal(await menuCount(), 1, "one menu");
       assert.equal(await site.evaluate<string>(`${songRow("Porch Song")}.getAttribute("aria-expanded")`), "true", "the row says its menu is open");
-      assert.ok(await site.evaluate<boolean>(`document.activeElement === ${menuButton("Add to setlist")}`), `the first choice takes focus (${await focusName()})`);
+      assert.ok(
+        await site.evaluate<boolean>(`document.activeElement === ${menuButton("Add to setlist")}`),
+        `the first choice takes focus (${await focusName()})`,
+      );
       assert.equal(await hash(), "#/songs", "the hold did not open the song");
       await key("Escape", 27);
       await openMenu("Fire Away");
@@ -457,7 +467,9 @@ try {
       await openMenu("Porch Song");
       await pick("Add to setlist");
       assert.ok(
-        await site.evaluate<boolean>(`[...document.querySelectorAll(".setlist-picker-panel [data-setlist]")].some((b) => b.disabled && b.textContent.includes("Already in it"))`),
+        await site.evaluate<boolean>(
+          `[...document.querySelectorAll(".setlist-picker-panel [data-setlist]")].some((b) => b.disabled && b.textContent.includes("Already in it"))`,
+        ),
         "Worship Set now shows Already in it",
       );
     } finally {
@@ -567,7 +579,11 @@ try {
       const id = await songIdOf("Porch Song");
       await openMenu("Porch Song");
       await pick("Edit");
-      await until(`location.hash.startsWith("#/song/${id}") && document.querySelector(".song-editor h2")?.textContent.trim() === "Edit song"`, "the editor on Porch Song", 10000);
+      await until(
+        `location.hash.startsWith("#/song/${id}") && document.querySelector(".song-editor h2")?.textContent.trim() === "Edit song"`,
+        "the editor on Porch Song",
+        10000,
+      );
       assert.ok(
         await site.evaluate<boolean>(`[...document.querySelectorAll(".song-editor input")].some((input) => input.value === "Porch Song")`),
         "the editor holds Porch Song",
@@ -662,13 +678,22 @@ try {
             await openMenu("Porch Song", how);
             const row = await box(songRow("Porch Song"), false);
             assert.ok(row && row.h >= 44 && row.w >= 44, `${width} ${look} ${how}: the row is at least 44 px (${js(row)})`);
-            const measured = await site.evaluate<{ items: { h: number; w: number }[]; left: number; right: number; bottom: number; bg: string; width: number; height: number }>(`(() => {
+            const measured = await site.evaluate<{
+              items: { h: number; w: number }[];
+              left: number;
+              right: number;
+              bottom: number;
+              bg: string;
+              width: number;
+              height: number;
+            }>(`(() => {
               const menu = document.querySelector(".hold-menu");
               menu.scrollIntoView({ block: "nearest" });
               const r = menu.getBoundingClientRect();
               return { items: [...menu.querySelectorAll("button")].map((b) => ({ h: b.getBoundingClientRect().height, w: b.getBoundingClientRect().width })), left: r.left, right: r.right, bottom: r.bottom, bg: getComputedStyle(menu).backgroundColor, width: innerWidth, height: innerHeight };
             })()`);
-            for (const item of measured.items) assert.ok(item.h >= 44 && item.w >= 44, `${width} ${look} ${how}: each choice is at least 44 px (${js(item)})`);
+            for (const item of measured.items)
+              assert.ok(item.h >= 44 && item.w >= 44, `${width} ${look} ${how}: each choice is at least 44 px (${js(item)})`);
             assert.ok(measured.left >= 0 && measured.right <= measured.width, `${width} ${look} ${how}: the menu fits across (${js(measured)})`);
             assert.ok(measured.bottom <= measured.height, `${width} ${look} ${how}: the menu is on screen (${js(measured)})`);
             assert.ok(!/rgba\(0, 0, 0, 0\)|transparent/.test(measured.bg), `${width} ${look} ${how}: a solid surface (${measured.bg})`);

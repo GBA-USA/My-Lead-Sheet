@@ -415,7 +415,7 @@ try {
     assert.ok(!(await packsOnPhone()).some((pack) => pack.gig.gigId === late), "this phone has no pack for the Late show yet");
     await go(`#/gig/${bandId}/${late}`, `!!${gigViewOf(late)}`, "the Late show's gig view");
     await onGigView(late);
-    await app.until(`${gigViewOf(late)}.textContent.includes(${js("Getting this gig ready")})`, "the first-open line");
+    await app.until(`${gigViewOf(late)}.textContent.includes(${js("Getting this gig ready")}) && !${gigViewOf(late)}.textContent.includes(${js(NOT_ON_PHONE)})`, "the first-open line, not the missing-song line");
     assert.ok(!(await has(".gig-now .gig-title")), "no song is Now before the pack is here");
     await app.click("Get ready", gigViewOf(late));
     await app.until(`document.querySelector(".gig-now .gig-title")?.textContent === ${js(TITLES[0])}`, "the first song as Now once the pack is on the phone", 15000);

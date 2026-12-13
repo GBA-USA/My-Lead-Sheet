@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import type { SongContent } from "../src/band-library-model.ts";
 import type { GigPlan } from "../src/gig-pack.ts";
 import { startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle } from "./app-page.ts";
@@ -21,12 +20,11 @@ import { openSite } from "./chrome.ts";
  * The plain pages are read at 360, 390, 768, 1024 (Fold unfolded) and 1280 px, in stage and day.
  */
 
-type Reply = { status: number; body: Record<string, any> };
+type Reply = { status: number; body: Record<string, unknown> };
 type GigView = { gig: GigPlan; songIds: string[] };
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.SHOTS;
-const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
 if (shots) mkdirSync(shots, { recursive: true });
 const js = (value: unknown) => JSON.stringify(value);
 const refusal = (reply: Reply) => [reply.status, reply.body.error];
@@ -71,7 +69,9 @@ const bundled = await build({
   platform: "node",
   logLevel: "silent",
 });
-const pure = (await import(`data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`)) as typeof import("../src/gig-state.ts");
+const pure = (await import(
+  `data:text/javascript;base64,${Buffer.from(bundled.outputFiles[0].text).toString("base64")}`
+)) as typeof import("../src/gig-state.ts");
 
 let apiBase = "";
 const site = await openSite(root, "check-gig-end-first-open", () => apiBase);
@@ -95,38 +95,70 @@ try {
   const songIds: string[] = [];
   for (const [index, title] of ["Opener", "Closer"].entries()) {
     const song = { title, artist: "The Blue Notes", key: "G", tempo: 100 + index, chordpro: `{title: ${title}}\n[G]Play it ${index + 1}` };
-    songIds.push(ok(await terry.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }), `Terry shares ${title}`).songId as string);
+    songIds.push(
+      ok(await terry.call("/api/bands/library/share-song", { bandId, song, choice: "public", localId: null }), `Terry shares ${title}`)
+        .songId as string,
+    );
   }
-  const setlistId = ok(await terry.call("/api/bands/library/share-setlist", { bandId, name: "Set", songIds, tags: [], choice: "public", localId: null }), "Terry shares the set").setlistId as string;
+  const setlistId = ok(
+    await terry.call("/api/bands/library/share-setlist", { bandId, name: "Set", songIds, tags: [], choice: "public", localId: null }),
+    "Terry shares the set",
+  ).setlistId as string;
   const lineup = [terry.userId, lee.userId, bo.userId, mike.userId];
   const plan = async (name: string, days: number) =>
-    ok(await terry.call("/api/bands/gig/plan", { bandId, setlistId, gigId: newGigId(), name, date: dayFromNow(days), lineup, leader: lee.userId, backup: bo.userId }), `Terry plans ${name}`)
-      .gig.gigId as string;
+    ok(
+      await terry.call("/api/bands/gig/plan", {
+        bandId,
+        setlistId,
+        gigId: newGigId(),
+        name,
+        date: dayFromNow(days),
+        lineup,
+        leader: lee.userId,
+        backup: bo.userId,
+      }),
+      `Terry plans ${name}`,
+    ).gig.gigId as string;
   const open = (who: Player, gigId: string) => who.call("/api/bands/gig/open", { bandId, gigId });
   const end = (who: Player, gigId: string) => who.call("/api/bands/gig/end", { bandId, gigId });
   const statusOf = async (gigId: string) => (ok(await open(terry, gigId), "Terry reads the gig") as GigView).gig.status;
   const raw = (headers: Record<string, string>, body: object) =>
-    fetch(new URL("/api/bands/gig/end", base), { method: "POST", headers, body: js(body) }).then(async (r): Promise<Reply> => ({ status: r.status, body: await r.json() }));
+    fetch(new URL("/api/bands/gig/end", base), { method: "POST", headers, body: js(body) }).then(async (r): Promise<Reply> => ({
+      status: r.status,
+      body: await r.json(),
+    }));
 
   /** Lee's socket starts the gig the way the leader's phone does. */
   const goLive = async (gigId: string) => {
     const view = ok(await open(terry, gigId), "Terry reads the gig before it starts") as GigView;
-    const heard: Record<string, any>[] = [];
+    const heard: Record<string, unknown>[] = [];
     const ws = new WebSocket(lee.socketUrl(bandId), { headers: { origin, cookie: lee.cookie } } as unknown as string[]);
     sockets.push(ws);
     ws.addEventListener("message", (event) => {
       if (typeof event.data === "string") heard.push(JSON.parse(event.data));
     });
-    const hear = async (good: (m: Record<string, any>) => boolean, what: string) => {
-      for (const until = Date.now() + 5000; !heard.some(good); await settle(50)) if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
+    const hear = async (good: (m: Record<string, unknown>) => boolean, what: string) => {
+      for (const until = Date.now() + 5000; !heard.some(good); await settle(50))
+        if (Date.now() > until) throw new Error(`timed out waiting for ${what}`);
     };
     await hear((m) => m.kind === "hello", "the Room's hello");
     ws.send(js({ kind: "join-gig", gigId }));
     await hear((m) => m.kind === "gig" && m.gigId === gigId, "the join answered");
     const now = Date.now();
-    const state = pure.startGig({ gigId, order: view.songIds, leader: lee.userId, admin: terry.userId, backup: bo.userId, lineup: view.gig.lineup, route: view.gig.route, scrollAlong: true, now: now as never });
+    const state = pure.startGig({
+      gigId,
+      order: view.songIds,
+      leader: lee.userId,
+      admin: terry.userId,
+      backup: bo.userId,
+      lineup: view.gig.lineup,
+      route: view.gig.route,
+      scrollAlong: true,
+      now: now as never,
+    });
     ws.send(js({ kind: "gig-start", state, at: now }));
-    for (const until = Date.now() + 5000; (await statusOf(gigId)) !== "live"; await settle(100)) if (Date.now() > until) throw new Error("timed out waiting for the gig to go live");
+    for (const until = Date.now() + 5000; (await statusOf(gigId)) !== "live"; await settle(100))
+      if (Date.now() > until) throw new Error("timed out waiting for the gig to go live");
   };
 
   // The phone: this tab becomes `who`'s phone with their session cookie, on a clean phone.
@@ -145,12 +177,18 @@ try {
     await site.send("Emulation.setDeviceMetricsOverride", { width, height: width >= 768 ? 1000 : 844, deviceScaleFactor: 2, mobile: width < 1024 });
     await site.evaluate(`localStorage.setItem("leadSheetsTheme", ${js(theme)})`);
     await site.send("Page.navigate", { url: `${origin}/?as=${(loads += 1)}${hash}` });
-    await app.until(`!!document.querySelector(".shell-header") && document.documentElement.dataset.theme === ${js(theme)}`, `the app at ${width} px in ${theme}`, 15000);
+    await app.until(
+      `!!document.querySelector(".shell-header") && document.documentElement.dataset.theme === ${js(theme)}`,
+      `the app at ${width} px in ${theme}`,
+      15000,
+    );
   };
   const gigView = (gigId: string) => `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
   const viewText = (gigId: string) => site.evaluate<string>(`${gigView(gigId)}?.textContent ?? ""`);
-  const viewButtons = (gigId: string) => site.evaluate<string[]>(`[...(${gigView(gigId)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
-  const viewLinks = (gigId: string) => site.evaluate<string[]>(`[...(${gigView(gigId)}?.querySelectorAll("a") ?? [])].map((a) => a.textContent.trim())`);
+  const viewButtons = (gigId: string) =>
+    site.evaluate<string[]>(`[...(${gigView(gigId)}?.querySelectorAll("button") ?? [])].map((b) => b.textContent.trim())`);
+  const viewLinks = (gigId: string) =>
+    site.evaluate<string[]>(`[...(${gigView(gigId)}?.querySelectorAll("a") ?? [])].map((a) => a.textContent.trim())`);
   /** The page fits the screen: nothing runs past the right edge and the view's words are inside it. */
   const fits = (gigId: string) =>
     site.evaluate<{ page: number; screen: number; right: number }>(
@@ -178,15 +216,35 @@ try {
   const plannedB = await plan("Planned B", 4);
   const tonight = await plan("Tonight", 0);
 
-  await check("raw end by backup 403: the backup, the leader and a plain member are refused not-allowed on a planned gig, with and without headers, and the gig stays planned", async () => {
-    for (const who of [bo, lee, mike]) assert.deepEqual(refusal(await end(who, plannedA)), [403, "not-allowed"], `${who.name} may not end a planned gig`);
-    const body = { bandId, gigId: plannedA };
-    assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin, cookie: bo.cookie }, body)), [403, "not-allowed"], "Bo's raw request with the app's headers");
-    assert.deepEqual(refusal(await raw({ cookie: bo.cookie }, body)), [403, "wrong-origin"], "Bo's raw request with no Origin is stopped before the Room");
-    assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin }, body)), [401, "signed-out"], "a raw request with no session header ends nothing");
-    assert.deepEqual(refusal(await raw({ "content-type": "application/json", origin, cookie: mike.cookie }, body)), [403, "not-allowed"], "Mike's raw request");
-    assert.equal(await statusOf(plannedA), "planned", "Planned A is still planned");
-  });
+  await check(
+    "raw end by backup 403: the backup, the leader and a plain member are refused not-allowed on a planned gig, with and without headers, and the gig stays planned",
+    async () => {
+      for (const who of [bo, lee, mike])
+        assert.deepEqual(refusal(await end(who, plannedA)), [403, "not-allowed"], `${who.name} may not end a planned gig`);
+      const body = { bandId, gigId: plannedA };
+      assert.deepEqual(
+        refusal(await raw({ "content-type": "application/json", origin, cookie: bo.cookie }, body)),
+        [403, "not-allowed"],
+        "Bo's raw request with the app's headers",
+      );
+      assert.deepEqual(
+        refusal(await raw({ cookie: bo.cookie }, body)),
+        [403, "wrong-origin"],
+        "Bo's raw request with no Origin is stopped before the Room",
+      );
+      assert.deepEqual(
+        refusal(await raw({ "content-type": "application/json", origin }, body)),
+        [401, "signed-out"],
+        "a raw request with no session header ends nothing",
+      );
+      assert.deepEqual(
+        refusal(await raw({ "content-type": "application/json", origin, cookie: mike.cookie }, body)),
+        [403, "not-allowed"],
+        "Mike's raw request",
+      );
+      assert.equal(await statusOf(plannedA), "planned", "Planned A is still planned");
+    },
+  );
 
   await check("admin ends a planned gig: Terry the admin ends Planned A for everyone", async () => {
     assert.equal((ok(await end(terry, plannedA), "Terry ends Planned A") as GigView).gig.status, "ended", "the reply says ended");
@@ -211,84 +269,119 @@ try {
     for (const who of [bo, lee]) {
       await signedInAs(who);
       await atScreen(390, "stage", `#/gig/${bandId}/${plannedB}`);
-      await app.until(`(${gigView(plannedB)}?.querySelector("h2")?.textContent ?? "") === "Planned B" && !!${gigView(plannedB)}.querySelector(".band-status-slot")?.children.length`, `${who.name}'s gig view read`, 15000);
+      await app.until(
+        `(${gigView(plannedB)}?.querySelector("h2")?.textContent ?? "") === "Planned B" && !!${gigView(plannedB)}.querySelector(".band-status-slot")?.children.length`,
+        `${who.name}'s gig view read`,
+        15000,
+      );
       await settle(500);
       assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End for ${who.name} (${js(await viewButtons(plannedB))})`);
     }
     await signedInAs(terry);
     await atScreen(390, "stage", `#/gig/${bandId}/${plannedB}`);
-    await app.until(`[...(${gigView(plannedB)}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "End")`, "End for Terry the admin", 15000);
+    await app.until(
+      `[...(${gigView(plannedB)}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "End")`,
+      "End for Terry the admin",
+      15000,
+    );
     await app.shot(shots && `${shots}/planned-end-admin.png`);
   });
 
-  await check("leader ends live: on a live gig the leader's phone shows End, and the leader's end is taken; the backup's end after it answers the same", async () => {
-    await goLive(tonight);
-    await signedInAs(lee);
-    await atScreen(390, "stage", `#/gig/${bandId}/${tonight}`);
-    await app.until(`[...(${gigView(tonight)}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "End")`, "End for Lee on the live gig", 15000);
-    const ended = ok(await end(lee, tonight), "Lee ends the live gig") as GigView;
-    assert.equal(ended.gig.status, "ended", "the reply says ended");
-    assert.deepEqual(ok(await end(bo, tonight), "Bo ends it again"), ended, "the backup's end after it changes nothing");
-    assert.equal(await statusOf(tonight), "ended", "Tonight is over for everyone");
-  });
+  await check(
+    "leader ends live: on a live gig the leader's phone shows End, and the leader's end is taken; the backup's end after it answers the same",
+    async () => {
+      await goLive(tonight);
+      await signedInAs(lee);
+      await atScreen(390, "stage", `#/gig/${bandId}/${tonight}`);
+      await app.until(
+        `[...(${gigView(tonight)}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim() === "End")`,
+        "End for Lee on the live gig",
+        15000,
+      );
+      const ended = ok(await end(lee, tonight), "Lee ends the live gig") as GigView;
+      assert.equal(ended.gig.status, "ended", "the reply says ended");
+      assert.deepEqual(ok(await end(bo, tonight), "Bo ends it again"), ended, "the backup's end after it changes nothing");
+      assert.equal(await statusOf(tonight), "ended", "Tonight is over for everyone");
+    },
+  );
 
-  await check("missing gig: a gone gig and a gig id that is no gig id say This gig isn't there any more, with no Get ready, at every screen", async () => {
-    await signedInAs(mike);
-    const gone = newGigId();
-    const read = (gigId: string) => async (where: string) => {
-      const text = await viewText(gigId);
-      assert.ok(!text.includes(NOT_ON_PHONE) && !text.includes(GETTING_READY), `${where}: no first-open line (${text})`);
-      assert.ok(!(await viewButtons(gigId)).includes("Get ready"), `${where}: no Get ready`);
-      assert.deepEqual(await viewLinks(gigId), [BACK], `${where}: a member has Back to the band`);
-    };
-    await eachScreen(gone, `#/gig/${bandId}/${gone}`, GONE, read(gone), "missing-gig");
-    const long = `gig_${"b".repeat(600)}`;
-    await atScreen(390, "stage", `#/gig/${bandId}/${long}`);
-    await app.until(`(${gigView(long)}?.textContent ?? "").includes(${js(GONE)})`, "the long gig id's words", 15000);
-    await read(long)("a long gig id");
-    await fitsAt(long, "a long gig id");
-  });
+  await check(
+    "missing gig: a gone gig and a gig id that is no gig id say This gig isn't there any more, with no Get ready, at every screen",
+    async () => {
+      await signedInAs(mike);
+      const gone = newGigId();
+      const read = (gigId: string) => async (where: string) => {
+        const text = await viewText(gigId);
+        assert.ok(!text.includes(NOT_ON_PHONE) && !text.includes(GETTING_READY), `${where}: no first-open line (${text})`);
+        assert.ok(!(await viewButtons(gigId)).includes("Get ready"), `${where}: no Get ready`);
+        assert.deepEqual(await viewLinks(gigId), [BACK], `${where}: a member has Back to the band`);
+      };
+      await eachScreen(gone, `#/gig/${bandId}/${gone}`, GONE, read(gone), "missing-gig");
+      const long = `gig_${"b".repeat(600)}`;
+      await atScreen(390, "stage", `#/gig/${bandId}/${long}`);
+      await app.until(`(${gigView(long)}?.textContent ?? "").includes(${js(GONE)})`, "the long gig id's words", 15000);
+      await read(long)("a long gig id");
+      await fitsAt(long, "a long gig id");
+    },
+  );
 
-  await check("first open: a guest with no pack on the phone reads Getting this gig ready with Get ready at every screen, and Get ready brings the set", async () => {
-    const pass = ok(await terry.call("/api/bands/guests/create", { bandId, gigId: plannedB, passId: newPassId(), name: "Vic", expiresAt: Date.now() + 86_400_000, canSeeChat: false, canSeeSetlists: false }), "Terry makes Vic a pass");
-    ok(await vic.call("/api/guest/claim", { code: pass.code }), "Vic claims the pass");
-    vicPassId = pass.pass.passId;
-    await signedInAs(vic);
-    await eachScreen(
-      plannedB,
-      `#/gig/${bandId}/${plannedB}`,
-      GETTING_READY,
-      async (where) => {
-        assert.ok(!(await viewText(plannedB)).includes(NOT_ON_PHONE), `${where}: no missing-song words`);
-        assert.ok((await viewButtons(plannedB)).includes("Get ready"), `${where}: Get ready`);
-      },
-      "first-open",
-    );
-    await app.click("Get ready", gigView(plannedB));
-    await app.until(`document.querySelector(".gig-count")?.textContent === "2 songs on this phone"`, "the set on the phone", 15000);
-    assert.ok(!(await viewText(plannedB)).includes(GETTING_READY), "the first-open line goes once the pack is here");
-  });
+  await check(
+    "first open: a guest with no pack on the phone reads Getting this gig ready with Get ready at every screen, and Get ready brings the set",
+    async () => {
+      const pass = ok(
+        await terry.call("/api/bands/guests/create", {
+          bandId,
+          gigId: plannedB,
+          passId: newPassId(),
+          name: "Vic",
+          expiresAt: Date.now() + 86_400_000,
+          canSeeChat: false,
+          canSeeSetlists: false,
+        }),
+        "Terry makes Vic a pass",
+      );
+      ok(await vic.call("/api/guest/claim", { code: pass.code }), "Vic claims the pass");
+      vicPassId = pass.pass.passId;
+      await signedInAs(vic);
+      await eachScreen(
+        plannedB,
+        `#/gig/${bandId}/${plannedB}`,
+        GETTING_READY,
+        async (where) => {
+          assert.ok(!(await viewText(plannedB)).includes(NOT_ON_PHONE), `${where}: no missing-song words`);
+          assert.ok((await viewButtons(plannedB)).includes("Get ready"), `${where}: Get ready`);
+        },
+        "first-open",
+      );
+      await app.click("Get ready", gigView(plannedB));
+      await app.until(`document.querySelector(".gig-count")?.textContent === "2 songs on this phone"`, "the set on the phone", 15000);
+      assert.ok(!(await viewText(plannedB)).includes(GETTING_READY), "the first-open line goes once the pack is here");
+    },
+  );
 
-  await check("revoked guest: the pass words and no Back to the band at every screen; a member on an ended gig still has Back to the band", async () => {
-    assert.ok(vicPassId, "Vic's pass from the first-open case");
-    ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: vicPassId }), "Terry revokes Vic's pass");
-    await signedInAs(vic);
-    await eachScreen(
-      plannedB,
-      `#/gig/${bandId}/${plannedB}`,
-      PASS_REVOKED,
-      async (where) => {
-        assert.deepEqual(await viewLinks(plannedB), [], `${where}: no link, so no Back to the band`);
-        assert.ok(!(await site.evaluate<string>("document.body.textContent")).includes(BACK), `${where}: no Back to the band anywhere`);
-      },
-      "revoked-guest",
-    );
-    await signedInAs(mike);
-    await atScreen(390, "stage", `#/gig/${bandId}/${plannedA}`);
-    await app.until(`(${gigView(plannedA)}?.textContent ?? "").includes(${js(GIG_OVER)})`, "That gig is over for Mike", 15000);
-    assert.deepEqual(await viewLinks(plannedA), [BACK], "Mike has Back to the band");
-    assert.equal(await site.evaluate<string>(`${gigView(plannedA)}.querySelector("a").getAttribute("href")`), `#/band/${bandId}`, "to this band");
-  });
+  await check(
+    "revoked guest: the pass words and no Back to the band at every screen; a member on an ended gig still has Back to the band",
+    async () => {
+      assert.ok(vicPassId, "Vic's pass from the first-open case");
+      ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: vicPassId }), "Terry revokes Vic's pass");
+      await signedInAs(vic);
+      await eachScreen(
+        plannedB,
+        `#/gig/${bandId}/${plannedB}`,
+        PASS_REVOKED,
+        async (where) => {
+          assert.deepEqual(await viewLinks(plannedB), [], `${where}: no link, so no Back to the band`);
+          assert.ok(!(await site.evaluate<string>("document.body.textContent")).includes(BACK), `${where}: no Back to the band anywhere`);
+        },
+        "revoked-guest",
+      );
+      await signedInAs(mike);
+      await atScreen(390, "stage", `#/gig/${bandId}/${plannedA}`);
+      await app.until(`(${gigView(plannedA)}?.textContent ?? "").includes(${js(GIG_OVER)})`, "That gig is over for Mike", 15000);
+      assert.deepEqual(await viewLinks(plannedA), [BACK], "Mike has Back to the band");
+      assert.equal(await site.evaluate<string>(`${gigView(plannedA)}.querySelector("a").getAttribute("href")`), `#/band/${bandId}`, "to this band");
+    },
+  );
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 } finally {

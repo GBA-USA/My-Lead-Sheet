@@ -1,5 +1,7 @@
+import { withSecurityHeaders } from "../api/[[path]]";
+
 interface Env {
   API: Fetcher;
 }
 
-export const onRequest: PagesFunction<Env> = ({ request, env }) => env.API.fetch(request);
+export const onRequest: PagesFunction<Env> = async ({ request, env }) => withSecurityHeaders(await env.API.fetch(request));

@@ -66,7 +66,10 @@ function parseHeaders(text: string): Rule[] {
     if (!line || line.startsWith("#")) continue;
     if (!/^\s/.test(raw)) {
       assert.ok(line.startsWith("/"), `_headers line ${index + 1} is a path on this site (read ${js(line)})`);
-      const pattern = line.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/:[A-Za-z]\w*/g, "[^/]+");
+      const pattern = line
+        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*/g, ".*")
+        .replace(/:[A-Za-z]\w*/g, "[^/]+");
       rules.push({ path: line, pattern: new RegExp(`^${pattern}$`), headers: [], detach: [] });
       continue;
     }
@@ -101,13 +104,23 @@ function assertSecured(get: (name: string) => string | null, what: string) {
   assert.equal(get("x-content-type-options"), "nosniff", `${what} has X-Content-Type-Options: nosniff`);
   const frame = get("x-frame-options");
   const blocking = get("content-security-policy");
-  assert.ok(frame?.toUpperCase() === "DENY" || /frame-ancestors 'none'/.test(blocking ?? ""), `${what} refuses framing (X-Frame-Options read ${js(frame)})`);
+  assert.ok(
+    frame?.toUpperCase() === "DENY" || /frame-ancestors 'none'/.test(blocking ?? ""),
+    `${what} refuses framing (X-Frame-Options read ${js(frame)})`,
+  );
   const referrer = get("referrer-policy");
   assert.ok(REFERRER_RULES.has(referrer ?? ""), `${what} has a referrer rule that sends no path to other sites (read ${js(referrer)})`);
   const policy = get("content-security-policy-report-only");
   assert.ok(policy, `${what} has a Content-Security-Policy-Report-Only`);
-  const directives = new Map(policy.split(";").map((part) => part.trim().split(/\s+/)).filter((words) => words[0]).map((words) => [words[0], words.slice(1)]));
-  for (const name of ["default-src", "script-src", "object-src", "base-uri", "frame-ancestors"]) assert.ok(directives.has(name), `${what}'s report-only CSP sets ${name} (read ${js(policy)})`);
+  const directives = new Map(
+    policy
+      .split(";")
+      .map((part) => part.trim().split(/\s+/))
+      .filter((words) => words[0])
+      .map((words) => [words[0], words.slice(1)]),
+  );
+  for (const name of ["default-src", "script-src", "object-src", "base-uri", "frame-ancestors"])
+    assert.ok(directives.has(name), `${what}'s report-only CSP sets ${name} (read ${js(policy)})`);
   assert.deepEqual(directives.get("frame-ancestors"), ["'none'"], `${what}'s report-only CSP says frame-ancestors 'none'`);
   assert.ok(!/[a-z0-9-]+\.[a-z]{2,}|:\/\//i.test(policy), `${what}'s report-only CSP names no host or report address (read ${js(policy)})`);
   assert.equal(blocking, null, `${what} has no blocking Content-Security-Policy (report-only first)`);
@@ -127,7 +140,17 @@ const staticHeaders = () => headersFor(rules(), "/");
 await check("built headers: the built site's _headers gives every page nosniff, DENY, a referrer rule and the report-only CSP", async () => {
   const assets = readdirSync(join(dist, "assets")).filter((name) => /\.(js|css)$/.test(name));
   assert.ok(assets.length > 0, "the build has assets");
-  const paths = ["/", "/index.html", "/sw.js", "/build.json", "/manifest.webmanifest", "/404.html", "/data/library.json", "/no/such/page", ...assets.map((name) => `/assets/${name}`)];
+  const paths = [
+    "/",
+    "/index.html",
+    "/sw.js",
+    "/build.json",
+    "/manifest.webmanifest",
+    "/404.html",
+    "/data/library.json",
+    "/no/such/page",
+    ...assets.map((name) => `/assets/${name}`),
+  ];
   const parsed = rules();
   for (const path of paths) assertSecured((name) => headersFor(parsed, path).get(name) ?? null, `the static file ${path}`);
 });
@@ -137,7 +160,10 @@ await check("the offline cache leaves _headers out: the built sw.js precaches no
   assert.ok(stamped, "the built sw.js has its stamped BUILD line");
   const { files } = JSON.parse(stamped[1]) as { files: string[] };
   assert.ok(files.includes("index.html"), `the worker precaches index.html (${js(files)})`);
-  assert.ok(!files.includes("_headers"), `the worker does not precache _headers, which Pages reads and never serves, so cache.addAll would fail the install (${js(files)})`);
+  assert.ok(
+    !files.includes("_headers"),
+    `the worker does not precache _headers, which Pages reads and never serves, so cache.addAll would fail the install (${js(files)})`,
+  );
   for (const file of files) assert.ok(existsSync(join(dist, file)), `every precached file is in the build (${file})`);
 });
 
@@ -149,7 +175,14 @@ const bundles = mkdtempSync(join(tmpdir(), "check-security-headers-"));
 /** functions/<name>/[[path]].ts bundled by esbuild, as Pages bundles a Function (its imports carry no .ts extension), then imported. */
 const loadFunction = async (name: (typeof FUNCTIONS)[number]) => {
   const out = join(bundles, `${name}.mjs`);
-  await build({ entryPoints: [join(root, "functions", name, "[[path]].ts")], bundle: true, format: "esm", platform: "neutral", outfile: out, logLevel: "silent" });
+  await build({
+    entryPoints: [join(root, "functions", name, "[[path]].ts")],
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    outfile: out,
+    logLevel: "silent",
+  });
   return ((await import(`${pathToFileURL(out).href}?at=${Date.now()}`)) as { onRequest: OnRequest }).onRequest;
 };
 /** Calls the Function the way Pages does, with the Worker binding answering `reply`; gives back its answer and the requests the Worker saw. */
@@ -173,19 +206,28 @@ await check("each Function response carries the same headers as the built _heade
     assert.equal(seen[0], request, `functions/${name} hands the Worker the request as it came`);
     assertSecured((header) => answer.headers.get(header), `a functions/${name} 200`);
     const expected = staticHeaders();
-    for (const header of NAMES) assert.equal(answer.headers.get(header), expected.get(header) ?? null, `functions/${name} sends ${header} as the built _headers does`);
+    for (const header of NAMES)
+      assert.equal(answer.headers.get(header), expected.get(header) ?? null, `functions/${name} sends ${header} as the built _headers does`);
     assert.equal(answer.status, 200, `functions/${name} keeps the status`);
     assert.equal(await answer.text(), js({ ok: true }), `functions/${name} keeps the body`);
     assert.equal(answer.headers.get("content-type"), "application/json", `functions/${name} keeps the content type`);
     assert.equal(answer.headers.get("cache-control"), "no-store", `functions/${name} keeps cache-control`);
     assert.deepEqual(answer.headers.getSetCookie(), ["a=1; Path=/; HttpOnly", "b=2; Path=/; HttpOnly"], `functions/${name} keeps both cookies apart`);
 
-    const moved = await callFunction(onRequest, request, () => new Response(null, { status: 302, headers: { location: "https://app.test/?open=band&code=x" } }));
+    const moved = await callFunction(
+      onRequest,
+      request,
+      () => new Response(null, { status: 302, headers: { location: "https://app.test/?open=band&code=x" } }),
+    );
     assert.equal(moved.answer.status, 302, `a functions/${name} redirect stays a 302`);
     assert.equal(moved.answer.headers.get("location"), "https://app.test/?open=band&code=x", `and keeps its Location`);
     assertSecured((header) => moved.answer.headers.get(header), `a functions/${name} 302`);
 
-    const own = await callFunction(onRequest, request, () => new Response("x", { status: 404, headers: { "referrer-policy": "no-referrer", "content-type": "text/html" } }));
+    const own = await callFunction(
+      onRequest,
+      request,
+      () => new Response("x", { status: 404, headers: { "referrer-policy": "no-referrer", "content-type": "text/html" } }),
+    );
     assert.equal(own.answer.status, 404, `a functions/${name} 404 stays a 404`);
     assert.equal(own.answer.headers.get("referrer-policy"), "no-referrer", `a referrer rule the Worker set itself stays`);
     assert.equal(own.answer.headers.get("x-content-type-options"), "nosniff", `and the rest are added`);
@@ -217,10 +259,11 @@ await check("a 101 or WebSocket response comes back untouched from each Function
 
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
 const chart = (index: number, title: string): SongContent => {
-  const { id: _id, ...song } = seed.songs[index];
-  return { ...song, title };
+  const song: Partial<SongContent & { id: number }> = { ...seed.songs[index], title };
+  delete song.id;
+  return song as SongContent;
 };
-type Reply = { status: number; body: any };
+type Reply = { status: number; body: Record<string, unknown> };
 const ok = (reply: Reply, what: string) => {
   assert.equal(reply.status, 200, `${what} (${js(reply.body)})`);
   return reply.body;
@@ -237,11 +280,15 @@ async function throughFunction(onRequest: OnRequest, request: IncomingMessage, r
   for await (const chunk of request) chunks.push(chunk as Buffer);
   const method = request.method ?? "GET";
   const headers = new Headers();
-  for (let i = 0; i < request.rawHeaders.length; i += 2) if (request.rawHeaders[i].toLowerCase() !== "host") headers.append(request.rawHeaders[i], request.rawHeaders[i + 1]);
+  for (let i = 0; i < request.rawHeaders.length; i += 2)
+    if (request.rawHeaders[i].toLowerCase() !== "host") headers.append(request.rawHeaders[i], request.rawHeaders[i + 1]);
   const url = new URL(request.url ?? "/", origin);
   const body = chunks.length && method !== "GET" && method !== "HEAD" ? Buffer.concat(chunks) : undefined;
   const incoming = new Request(url, { method, headers, body });
-  const API = { fetch: (forwarded: Request) => fetch(new URL(url.pathname + url.search, apiBase), { method: forwarded.method, headers: forwarded.headers, body, redirect: "manual" }) };
+  const API = {
+    fetch: (forwarded: Request) =>
+      fetch(new URL(url.pathname + url.search, apiBase), { method: forwarded.method, headers: forwarded.headers, body, redirect: "manual" }),
+  };
   const answer = await onRequest({ request: incoming, env: { API } });
   const out: Record<string, string | string[]> = {};
   answer.headers.forEach((value, name) => {
@@ -279,7 +326,8 @@ function bridge(request: IncomingMessage, socket: Duplex, head: Buffer) {
   const target = new URL(apiBase);
   const upstream = connect(Number(target.port), target.hostname, () => {
     const lines = [`${request.method} ${request.url} HTTP/1.1`];
-    for (let i = 0; i < request.rawHeaders.length; i += 2) lines.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i].toLowerCase() === "host" ? target.host : request.rawHeaders[i + 1]}`);
+    for (let i = 0; i < request.rawHeaders.length; i += 2)
+      lines.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i].toLowerCase() === "host" ? target.host : request.rawHeaders[i + 1]}`);
     upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
     if (head.length) upstream.write(head);
     socket.pipe(upstream).pipe(socket);
@@ -327,7 +375,9 @@ try {
     const atStep = (step: string) => waitFor(`${signInSheet}?.dataset.step === ${js(step)}`, `the ${step} screen`);
     /** The headers of a same-origin answer, read in the page the way the browser received them. */
     const pageHeaders = (path: string) =>
-      site.evaluate<Record<string, string>>(`fetch(${js(path)}, { cache: "no-store", redirect: "manual" }).then((r) => Object.fromEntries(r.headers))`);
+      site.evaluate<Record<string, string>>(
+        `fetch(${js(path)}, { cache: "no-store", redirect: "manual" }).then((r) => Object.fromEntries(r.headers))`,
+      );
     const inPage = (path: string, body?: object) =>
       site.evaluate<Reply>(
         `fetch(${js(path)}, ${body ? `{ method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }` : "{}"}).then(async (r) => ({ status: r.status, body: await r.json() }))`,
@@ -342,13 +392,26 @@ try {
       );
       return seen;
     };
-    const membersOf = async (who: Phone, bandId: string) => (ok(await who.call("/api/bands/open", { bandId }), "the band").members as { name: string }[]).map((m) => m.name);
+    const membersOf = async (who: Phone, bandId: string) =>
+      (ok(await who.call("/api/bands/open", { bandId }), "the band").members as { name: string }[]).map((m) => m.name);
 
     const terry = await passwordPlayer(api.base, origin, "Terry Bass", "terrybass");
     const bandId = ok(await terry.call("/api/bands/create", { name: "The Low Tides" }), "Terry makes The Low Tides").bandId as string;
-    const songId = ok(await terry.call("/api/bands/library/share-song", { bandId, song: chart(0, "Low Tide Opener"), choice: "public", localId: null }), "Terry shares a song").songId as string;
-    const setlistId = ok(await terry.call("/api/bands/library/share-setlist", { bandId, name: "Harbor set", songIds: [songId], tags: [], choice: "public", localId: null }), "Terry shares the Harbor set")
-      .setlistId as string;
+    const songId = ok(
+      await terry.call("/api/bands/library/share-song", { bandId, song: chart(0, "Low Tide Opener"), choice: "public", localId: null }),
+      "Terry shares a song",
+    ).songId as string;
+    const setlistId = ok(
+      await terry.call("/api/bands/library/share-setlist", {
+        bandId,
+        name: "Harbor set",
+        songIds: [songId],
+        tags: [],
+        choice: "public",
+        localId: null,
+      }),
+      "Terry shares the Harbor set",
+    ).setlistId as string;
     const invite = ok(await terry.call("/api/codes", { kind: "band", bandId }), "Terry's invite") as { code: string; link: string };
     assert.equal(invite.link, `${origin}/c/${invite.code}`, "the invite is a /c/ link on the served site");
 
@@ -360,8 +423,15 @@ try {
       assertSecured((name) => home.headers[name] ?? null, "the page as served");
       const page = await pageHeaders("/");
       assertSecured((name) => page[name] ?? null, "the page as the browser received it");
-      await waitFor(`window.__csp.some((each) => each.directive === "script-src-elem" && each.blocked === "inline")`, "the inline theme script's report-only violation");
-      assert.equal(await site.evaluate<string>("document.documentElement.dataset.theme"), "stage", "the inline theme script still ran: the theme is set");
+      await waitFor(
+        `window.__csp.some((each) => each.directive === "script-src-elem" && each.blocked === "inline")`,
+        "the inline theme script's report-only violation",
+      );
+      assert.equal(
+        await site.evaluate<string>("document.documentElement.dataset.theme"),
+        "stage",
+        "the inline theme script still ran: the theme is set",
+      );
       await reportOnly("on boot");
       await waitFor(`navigator.serviceWorker.getRegistration().then((r) => !!r?.active)`, "the offline worker installed and active", 20000);
 
@@ -374,16 +444,27 @@ try {
       await app.click("Not now", signInSheet);
       await waitFor(`document.querySelector(".band-page .bands-notice")?.textContent === "You joined The Low Tides."`, "You joined The Low Tides.");
       assert.ok((await membersOf(terry, bandId)).includes("Sam Rivera"), "Sam signed in and joined on the server");
-      const me = ok(await inPage("/api/me"), "Sam's account");
+      const sam = ok(await inPage("/api/me"), "Sam's account").account as { userId: string };
       const apiAnswer = await pageHeaders("/api/me");
       assertSecured((name) => apiAnswer[name] ?? null, "an /api/ answer as the browser received it");
 
-      const gig = ok(
-        await terry.call("/api/bands/gig/plan", { bandId, setlistId, name: "Friday at the Elks", date: new Date().toLocaleDateString("en-CA"), lineup: [terry.userId, me.account.userId], leader: terry.userId }),
+      const planned = ok(
+        await terry.call("/api/bands/gig/plan", {
+          bandId,
+          setlistId,
+          name: "Friday at the Elks",
+          date: new Date().toLocaleDateString("en-CA"),
+          lineup: [terry.userId, sam.userId],
+          leader: terry.userId,
+        }),
         "Terry plans Friday at the Elks",
-      ).gig.gigId as string;
+      );
+      const gig = (planned.gig as { gigId: string }).gigId;
       await site.send("Page.navigate", { url: `${origin}/?gig=1#/gig/${bandId}/${gig}` });
-      await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gig}"]`)}) && document.querySelector(".gig-view h2")?.textContent === "Friday at the Elks"`, "the gig card");
+      await waitFor(
+        `!!document.querySelector(${js(`.gig-view[data-gig="${gig}"]`)}) && document.querySelector(".gig-view h2")?.textContent === "Friday at the Elks"`,
+        "the gig card",
+      );
 
       const widths = [360, 390, 768, 1024, 1280];
       if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -394,7 +475,11 @@ try {
           await settle(300);
           const wide = await site.evaluate<number>("document.documentElement.scrollWidth");
           assert.ok(wide <= width, `the gig at ${width} px in ${theme} has no sideways scroll (${wide})`);
-          if (SHOTS) writeFileSync(join(SHOTS, `gig-${theme}-${width}.png`), Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+          if (SHOTS)
+            writeFileSync(
+              join(SHOTS, `gig-${theme}-${width}.png`),
+              Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"),
+            );
         }
       }
       await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });

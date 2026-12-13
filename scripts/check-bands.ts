@@ -287,6 +287,7 @@ async function appChecks() {
     assert.equal(await serverClose(danaInBand, "Dana's socket"), NOT_A_MEMBER_CLOSE, "Dana's socket closes");
     assert.equal((await dana.call("/api/bands/open", { bandId: trio })).body.error, "not-a-member", "and her calls are refused");
     await app.click("Make admin", "document.querySelectorAll('.bands-members li')[1]");
+    await app.click("Yes, make admin", "document.querySelectorAll('.bands-members li')[1]");
     await noticed("Mike Keys is now an admin\\.");
     assert.deepEqual(await namesIn(mike, trio), ["Mike Keys (admin)", "Sam Rivera (admin)"], "Make admin makes Mike an admin");
     assert.deepEqual(await app.texts(".bands-members li .friends-actions"), ["Remove"], "an admin can still remove another admin, and never sees Remove on their own row");

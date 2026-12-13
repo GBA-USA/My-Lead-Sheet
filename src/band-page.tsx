@@ -358,10 +358,13 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             bandId={bandId}
             busy={busy}
             confirming={confirming === member.userId}
+            asking={confirming === `admin:${member.userId}`}
             onConfirm={() => setConfirming(member.userId)}
+            onAsk={() => setConfirming(`admin:${member.userId}`)}
+            onKeep={() => setConfirming(null)}
             onMessage={() => run(() => onMessage(member.userId))}
-            onMakeAdmin={() => change("/api/bands/make-admin", { bandId, userId: member.userId }, `${member.name} is now an admin.`)}
-            onRemove={() => change("/api/bands/remove", { bandId, userId: member.userId }, `Removed ${member.name}.`)}
+            onMakeAdmin={() => change("/api/bands/make-admin", { bandId, userId: member.userId }, MEMBER_MENU.nowAdmin(member.name))}
+            onRemove={() => change("/api/bands/remove", { bandId, userId: member.userId }, MEMBER_MENU.removed(member.name))}
             onChanged={(next, words) => {
               setBand(next);
               setError("");
@@ -623,9 +626,19 @@ const MEMBER_MENU = {
   removeAdmin: "Remove admin",
   removeFromBand: "Remove from band",
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
-  removeAsk: (name: string) => `Remove ${name} from the band?`,
+  makeAdminAsk: (name: string) => `Make ${name} an admin? Admins can invite, remove members and end gigs.`,
+  yesMakeAdmin: "Yes, make admin",
+  keep: "Keep",
+  /**
+   * A removed player gets back in only with a code made after the removal (worker/room-members.ts join), and Invite
+   * hands out the same live code until it is reset (worker/codes.ts reuse), so the words point at Reset link.
+   */
+  removeAsk: (name: string) =>
+    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
   removing: "Removing…",
+  makingAdmin: "Making admin…",
   tryAgain: "Try again",
+  nowAdmin: (name: string) => `${name} is now an admin.`,
   noLongerAdmin: (name: string) => `${name} is no longer an admin.`,
   removed: (name: string) => `Removed ${name}.`,
 };
@@ -637,7 +650,11 @@ type MemberRowProps = {
   bandId: string;
   busy: boolean;
   confirming: boolean;
+  /** The row's Make admin is asking first. */
+  asking: boolean;
   onConfirm: () => void;
+  onAsk: () => void;
+  onKeep: () => void;
   onMessage: () => void;
   onMakeAdmin: () => void;
   onRemove: () => void;
@@ -646,15 +663,34 @@ type MemberRowProps = {
 };
 
 /**
- * One Members row: the name, Message, and for an admin Make admin and Remove, as before. A half-second hold anywhere
- * on another player's row (src/hold-menu.tsx), the menu key or a right-click opens the same choices as a menu; the lift
- * after a hold fires none of the row's links, and while the menu is open a tap on one only closes it. Your own row has
- * no menu. The menu sits after the row's name and links, so what they read is unchanged.
+ * One Members row: the name, Message, and for an admin Make admin and Remove. Both ask first, in words beside the
+ * answer: Make admin turns into the question with Yes, make admin and Keep (focus goes to Keep, and back to Make admin
+ * after it); Remove turns into Yes, remove. A half-second hold anywhere on another player's row (src/hold-menu.tsx),
+ * the menu key or a right-click opens the same choices as a menu; the lift after a hold fires none of the row's links,
+ * and while the menu is open a tap on one only closes it. Your own row has no menu. The menu sits after the row's name
+ * and links, so what they read is unchanged.
  */
 function MemberRow(props: MemberRowProps) {
-  const { member, mine, isAdmin, busy, confirming, onConfirm, onMessage, onMakeAdmin, onRemove } = props;
+  const { member, mine, isAdmin, busy, confirming, asking, onConfirm, onAsk, onKeep, onMessage, onMakeAdmin, onRemove } = props;
   const menu = useHoldMenu<HTMLLIElement>();
   const orClose = (action: () => void) => () => (menu.open ? menu.close() : action());
+  const askId = useId();
+  const keepRef = useRef<HTMLButtonElement>(null);
+  const makeRef = useRef<HTMLButtonElement>(null);
+  /** Set by Keep, so focus goes back to Make admin only after Keep, not when another row's choice ends this ask. */
+  const backToMake = useRef(false);
+  /** Asking stops if the server says the player is already an admin. */
+  const asksAdmin = asking && member.role === "member";
+  useEffect(() => {
+    if (asksAdmin) keepRef.current?.focus({ preventScroll: true });
+    else if (backToMake.current) makeRef.current?.focus({ preventScroll: true });
+    backToMake.current = false;
+  }, [asksAdmin]);
+  const keep = () => {
+    backToMake.current = true;
+    onKeep();
+  };
+  const ask = asksAdmin ? MEMBER_MENU.makeAdminAsk(member.name) : confirming ? MEMBER_MENU.removeAsk(member.name) : "";
   // A list item takes no popup state; the row's own links are what a keyboard reaches, and the menu key there opens it.
   const held = mine ? {} : { ...menu.row, "aria-haspopup": undefined, "aria-expanded": undefined, ref: menu.setRow, tabIndex: -1, className: "hold-menu-anchor hold-menu-row" };
   return (
@@ -670,13 +706,33 @@ function MemberRow(props: MemberRowProps) {
       ) : null}
       {isAdmin && !mine ? (
         <span className="friends-actions">
-          {member.role === "member" ? (
-            <button type="button" className="account-link" disabled={busy} onClick={orClose(onMakeAdmin)}>
-              Make admin
+          {ask ? (
+            <span className="friends-notice member-ask" id={askId}>
+              {ask}
+            </span>
+          ) : null}
+          {asksAdmin ? (
+            <>
+              <button type="button" className="account-secondary" disabled={busy} aria-describedby={askId} onClick={orClose(onMakeAdmin)}>
+                {MEMBER_MENU.yesMakeAdmin}
+              </button>
+              <button
+                ref={keepRef}
+                type="button"
+                className="account-link"
+                aria-describedby={askId}
+                onClick={() => (menu.open ? menu.close() : keep())}
+              >
+                {MEMBER_MENU.keep}
+              </button>
+            </>
+          ) : member.role === "member" ? (
+            <button ref={makeRef} type="button" className="account-link" disabled={busy} onClick={orClose(onAsk)}>
+              {MEMBER_MENU.makeAdmin}
             </button>
           ) : null}
-          {confirming ? (
-            <button type="button" className="account-secondary" disabled={busy} onClick={orClose(onRemove)}>
+          {asksAdmin ? null : confirming ? (
+            <button type="button" className="account-secondary" disabled={busy} aria-describedby={askId} onClick={orClose(onRemove)}>
               Yes, remove
             </button>
           ) : (
@@ -693,7 +749,7 @@ function MemberRow(props: MemberRowProps) {
 
 /**
  * The open menu of a Members row; its steps start over each time it opens. Everyone gets Message; an admin also gets
- * Make admin or Remove admin, and Remove from band. Both removes ask first and go through `read()` (src/within.ts), so
+ * Make admin or Remove admin, and Remove from band. All three ask first and go through `read()` (src/within.ts), so
  * no answer within READ_TIMEOUT_MS lets go of the request. Offline or no answer says why in plain words, the role stays,
  * and Try again sends once more. A refusal that means the page is out of date closes the menu, and the page says why and
  * reads the band again. The server decides who may; the menu only hides what it would refuse.
@@ -703,14 +759,13 @@ function MemberMenu({
   isAdmin,
   bandId,
   onMessage,
-  onMakeAdmin,
   onChanged,
   onFailed,
   row,
   close,
   dismiss,
 }: MemberRowProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
-  const [step, setStep] = useState<"items" | "remove-admin" | "remove">("items");
+  const [step, setStep] = useState<"items" | "make-admin" | "remove-admin" | "remove">("items");
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
   const going = useRef(false);
@@ -727,13 +782,7 @@ function MemberMenu({
       ? [
           member.role === "admin"
             ? { label: MEMBER_MENU.removeAdmin, onPick: () => setStep("remove-admin") }
-            : {
-                label: MEMBER_MENU.makeAdmin,
-                onPick: () => {
-                  close();
-                  onMakeAdmin();
-                },
-              },
+            : { label: MEMBER_MENU.makeAdmin, onPick: () => setStep("make-admin") },
           { label: MEMBER_MENU.removeFromBand, danger: true, onPick: () => setStep("remove") },
         ]
       : []),
@@ -763,10 +812,19 @@ function MemberMenu({
       setSending(false);
     }
   };
-  const yes = (label: string) => (sending ? MEMBER_MENU.removing : problem ? MEMBER_MENU.tryAgain : label);
+  const yes = (label: string, going = MEMBER_MENU.removing) => (sending ? going : problem ? MEMBER_MENU.tryAgain : label);
 
   const panel =
-    step === "remove-admin" ? (
+    step === "make-admin" ? (
+      <HoldConfirm
+        ask={MEMBER_MENU.makeAdminAsk(member.name)}
+        yes={yes(MEMBER_MENU.yesMakeAdmin, MEMBER_MENU.makingAdmin)}
+        busy={sending}
+        problem={problem}
+        onYes={() => void send("/api/bands/make-admin", MEMBER_MENU.nowAdmin(member.name))}
+        onCancel={close}
+      />
+    ) : step === "remove-admin" ? (
       <HoldConfirm
         ask={MEMBER_MENU.removeAdminAsk(member.name)}
         yes={yes(MEMBER_MENU.removeAdmin)}

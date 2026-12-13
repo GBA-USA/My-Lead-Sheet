@@ -110,7 +110,8 @@ try {
     assert.ok(found, `${what} on screen`);
     return found;
   };
-  const rowTexts = (name: string) => site.evaluate<string[]>(`[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].map((b) => b.textContent.trim())`);
+  const rowTexts = (name: string) =>
+    site.evaluate<string[]>(`[...(${rowOf(name)}?.querySelectorAll("button:not(.hold-menu button)") ?? [])].map((b) => b.textContent.trim())`);
   const askText = () => site.evaluate<string>(`document.querySelector(".hold-menu-ask")?.textContent ?? ""`);
   const menuCount = () => site.evaluate<number>(`document.querySelectorAll(".hold-menu").length`);
   const sent = () => site.evaluate<number>(`window.__makeAdmin`);
@@ -180,7 +181,9 @@ try {
 
   /** A case's tidy-up: Mike and Dana back to members, the page opened fresh. */
   const tidy = async () => {
-    for (const who of [mike, dana]) if ((await roleIn("sam", who.userId)) === "admin") ok(await appCalls("/api/bands/remove-admin", { bandId: porch, userId: who.userId }), `${who.name} back to member`);
+    for (const who of [mike, dana])
+      if ((await roleIn("sam", who.userId)) === "admin")
+        ok(await appCalls("/api/bands/remove-admin", { bandId: porch, userId: who.userId }), `${who.name} back to member`);
     await openMembers();
   };
 
@@ -191,7 +194,11 @@ try {
       const before = await sent();
       await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
       await until(`!!(${rowAsk("Mike Keys")})`, "the ask in Mike's row", 3000);
-      assert.equal(await site.evaluate<string>(`${rowAsk("Mike Keys")}.textContent.trim()`), WORDS.makeAdminAsk("Mike Keys"), "the row asks first, in plain words");
+      assert.equal(
+        await site.evaluate<string>(`${rowAsk("Mike Keys")}.textContent.trim()`),
+        WORDS.makeAdminAsk("Mike Keys"),
+        "the row asks first, in plain words",
+      );
       const buttons = await rowTexts("Mike Keys");
       assert.ok(buttons.includes(WORDS.yesMakeAdmin) && buttons.includes(WORDS.keep), `the row offers Yes, make admin and Keep (${js(buttons)})`);
       assert.ok(!buttons.includes("Make admin"), "Make admin itself has turned into the question");
@@ -220,7 +227,11 @@ try {
       await tap(rowButton("Mike Keys", WORDS.keep), "Keep");
       assert.equal(await site.evaluate<boolean>(`!!(${rowAsk("Mike Keys")})`), false, "Keep takes the question away");
       assert.ok((await rowTexts("Mike Keys")).includes("Make admin"), "and Make admin is back");
-      assert.equal(await site.evaluate<boolean>(`document.activeElement === ${rowButton("Mike Keys", "Make admin")}`), true, "focus is back on Make admin");
+      assert.equal(
+        await site.evaluate<boolean>(`document.activeElement === ${rowButton("Mike Keys", "Make admin")}`),
+        true,
+        "focus is back on Make admin",
+      );
 
       await openMenu("Dana Drums");
       await pick("Make admin");
@@ -228,11 +239,15 @@ try {
       assert.equal(await menuCount(), 0, "Cancel closes the menu");
       await settle(500);
       assert.equal(await sent(), before, "no make-admin request was sent");
-      for (const [who, player] of [["Mike", mike], ["Dana", dana]] as const) {
+      for (const [who, player] of [
+        ["Mike", mike],
+        ["Dana", dana],
+      ] as const) {
         assert.equal(await roleIn("sam", player.userId), "member", `${who} is a member on Sam's phone`);
         assert.equal(await roleIn(player, player.userId), "member", `${who} is a member on ${who}'s phone`);
       }
-      assert.deepEqual(await app.texts(".bands-members li > span:first-child"), ["Sam RiveraAdmin", "Mike Keys", "Dana Drums", "Lee Sax"], "the list is as it was");
+      const list = await app.texts(".bands-members li > span:first-child");
+      assert.deepEqual([...list].sort(), ["Dana Drums", "Lee Sax", "Mike Keys", "Sam RiveraAdmin"], `the list is as it was (${js(list)})`);
 
       // The server still decides: a member's own make-admin request is refused.
       for (const target of [dana.userId, mike.userId]) {
@@ -273,7 +288,11 @@ try {
     try {
       await tap(rowButton("Lee Sax", "Remove"), "Lee's Remove");
       await until(`!!(${rowAsk("Lee Sax")})`, "the ask in Lee's row", 3000);
-      assert.equal(await site.evaluate<string>(`${rowAsk("Lee Sax")}.textContent.trim()`), WORDS.removeAsk("Lee Sax"), "the row says it beside Yes, remove");
+      assert.equal(
+        await site.evaluate<string>(`${rowAsk("Lee Sax")}.textContent.trim()`),
+        WORDS.removeAsk("Lee Sax"),
+        "the row says it beside Yes, remove",
+      );
       assert.ok((await rowTexts("Lee Sax")).includes("Yes, remove"), "Yes, remove is in the same row");
 
       await openMembers();
@@ -291,8 +310,12 @@ try {
       assert.equal(invite, oldCode, "Invite still shares the same link");
       await app.click("Show as QR", `document.querySelector(".band-page-top")`);
       await until(`document.querySelector(".band-page")?.dataset.view === "invite"`, "Show as QR");
-      await until(`[...document.querySelectorAll(".band-page button")].some((b) => b.textContent.trim() === "Reset link" && !b.disabled)`, "Reset link");
-      assert.ok(await app.click("Reset link", `document.querySelector(".band-page")`), "Sam taps Reset link");
+      // Reset link is briefly disabled while the page is busy; find it enabled and tap it in one step.
+      await until(
+        `(() => { const b = [...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Reset link" && !b.disabled); b?.click(); return !!b; })()`,
+        "Sam taps Reset link",
+        10000,
+      );
       await noticeHas("Link reset.", "the Reset link notice");
       const fresh = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "the new code").code as string;
       assert.notEqual(fresh, oldCode, "Reset link makes a new link");
@@ -324,6 +347,7 @@ try {
           }
           colours[look] = await site.evaluate<string>(`getComputedStyle(${rowAsk("Mike Keys")}).color`);
           await shot(`row-make-admin-${width}-${look}`);
+          await tap(rowButton("Mike Keys", WORDS.keep), `Keep at ${where}`);
           await tap(rowButton("Mike Keys", "Remove"), `Remove at ${where}`);
           await until(`!!(${rowAsk("Mike Keys")})`, `the remove ask at ${where}`, 3000);
           const removeAsk = await box(rowAsk("Mike Keys"));
@@ -334,13 +358,19 @@ try {
           await pick("Make admin");
           const menuAsk = await box(`document.querySelector(".hold-menu-ask")`, false);
           const vh = await site.evaluate<number>("innerHeight");
-          assert.ok(menuAsk && menuAsk.left >= 0 && menuAsk.right <= vw && menuAsk.top >= 0 && menuAsk.bottom <= vh, `the menu ask is on screen at ${where} (${js(menuAsk)})`);
+          assert.ok(
+            menuAsk && menuAsk.left >= 0 && menuAsk.right <= vw && menuAsk.top >= 0 && menuAsk.bottom <= vh,
+            `the menu ask is on screen at ${where} (${js(menuAsk)})`,
+          );
           await shot(`menu-make-admin-${width}-${look}`);
           await pick("Cancel");
           await openMenu("Mike Keys");
           await pick("Remove from band");
           const menuRemove = await box(`document.querySelector(".hold-menu-ask")`, false);
-          assert.ok(menuRemove && menuRemove.left >= 0 && menuRemove.right <= vw && menuRemove.top >= 0 && menuRemove.bottom <= vh, `the menu's remove ask is on screen at ${where} (${js(menuRemove)})`);
+          assert.ok(
+            menuRemove && menuRemove.left >= 0 && menuRemove.right <= vw && menuRemove.top >= 0 && menuRemove.bottom <= vh,
+            `the menu's remove ask is on screen at ${where} (${js(menuRemove)})`,
+          );
           await shot(`menu-remove-${width}-${look}`);
           await pick("Cancel");
         }

@@ -150,6 +150,7 @@ try {
   });
 
   await check("offline prompt: signed out with no signal, the prompt, the empty search prompt and the Sign in button all work the same", async () => {
+    await search("");
     await offline(true);
     try {
       await settle(300);
@@ -170,6 +171,7 @@ try {
   await site.evaluate("window.__noReload = true");
 
   await check("signed in: after signing up from the prompt's Sign in, there is no prompt, and + Add a song, Import files and the empty search are as before", async () => {
+    await search("");
     await tapPromptSignIn();
     await atStart();
     await app.click("New here? Create an account");
@@ -190,6 +192,7 @@ try {
   });
 
   await check("sign out then back in: the prompt comes back on sign-out and goes on sign-in with no reload", async () => {
+    await search("");
     await app.openMenu();
     await app.pick("Account");
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the Account screen");

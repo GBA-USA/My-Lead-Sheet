@@ -161,7 +161,7 @@ Corrective retry 2 of 2 (babysitter, Terry t730u). GitHub Actions run 4910545207
 
 REPIN-NEEDED check:guest:961 the CI fail is a race on the base's code, not this branch: after a revoke, a guest's chat read hears `guest` (worker/room-guest.ts:108, "This pass has ended.") instead of `pass-revoked`, so whichever of read and close frame lands first decides the words. Fix in worker/room-guest.ts guestIn (a revoked pass that granted this access should refuse `pass-revoked`) by a cook that owns it; check:guest itself is right and stays unedited.
 
-**VERIFY.md:** the worktree held an uncommitted VERIFY.md (a verifier's `VERDICT: PASS` for bab3ae1, written over the base's tracked copy). It is not this brief's file, so it is not committed. I copied it to `C:/Users/order/cooks/reports/gig-date-display/VERIFY-bab3ae1.md` and restored the tracked copy, so `git status` is clean and the diff holds only owned files.
+**VERIFY.md:** in fix round 1 the worktree held an uncommitted VERIFY.md (a verifier's `VERDICT: PASS` for bab3ae1, written over the base's tracked copy). It was not committed then: I copied it to `C:/Users/order/cooks/reports/gig-date-display/VERIFY-bab3ae1.md` and restored the tracked copy. Superseded in the escalated retry: the CoS note asks to commit the in-cook judge's VERIFY.md (PASS at 9bbd0fc), so fb2f705 commits it and `git diff --stat origin/mls-int-20261113...HEAD` now lists VERIFY.md (see Escalated retry below).
 
 Fix-round runs (all through `q`, Edge on Windows, unshimmed; logs in `C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/`):
 
@@ -181,6 +181,52 @@ Fix-round runs (all through `q`, Edge on Windows, unshimmed; logs in `C:/Users/o
 
 Bite for the fix: the fix is its own mutation. Putting `&& !showsMine` back on the outer condition is exactly bab3ae1, which turned "go to setlists beside mine" and check:tab-retire red (the two red logs above). M12 (NO_BAND_SETLIST shown whenever the band has no setlist) still turns "mine and no setlist" red, since that case is unedited and still asserts the words. Rule flips: none. REPIN-NEEDED: check:guest only (above). Full `npm run verify` not run (runner rule; CI Deep verify on Linux is the gate).
 
+## Escalated retry (Opus 5.5, same worktree, Dec 13 2026): CI's service worker stalls in check:gig-plan and check:song-paste
+
+Why the last attempt stopped: G1-goal-impossible. Deep verify at 9bbd0fc failed twice outside the owned files, both "timed out waiting for the service worker". Run 49110449341, shard 6: `check:gig-plan` at `check-gig-plan.ts:205`, `Error: timed out waiting for the service worker to take control of the page at http://localhost:40945/#/songs`. Run 49112508506, shard 1: `check:song-paste` case 21, `FAIL 21. after Save ... timed out waiting for the service worker at http://127.0.0.1:36367/#/song/19` (`check-song-paste.ts:1578`). CI logs downloaded with `gh run download` (read only) and kept in `C:/Users/order/cooks/reports/gig-date-display/ci-logs/`. `/pstack:poteto-mode` was refused again by the Skill tool (user-invoke only), so I worked the brief without it.
+
+**Result: no page error and no stall from this branch's code. No product code changed in this round.** The brief says to write a repro first only before a product change, and there is none.
+
+What I ran on head (fb2f705; src unchanged since 0b2939a). All runs went through `q`, Edge on Windows, one at a time, logs in `C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display-s2_20261213-082542/tool-logs/`:
+
+| Run | q exit | Log |
+|---|---|---|
+| check:gig-plan #1 (all 12 cases ok, incl. the `:205` worker wait and "no page errors") | 0 | 20261213-082628-288276-gig-plan-h1.log |
+| check:song-paste #1 (case 21 ok) | 0 | 20261213-082651-288313-song-paste-h1.log |
+| check:gig-plan #2 | 0 | 20261213-082903-288502-gig-plan-h2.log |
+| check:song-paste #2 | 0 | 20261213-082926-288536-song-paste-h2.log |
+| check:gig-plan #3 | 0 | 20261213-083139-288587-gig-plan-h3.log |
+| check:song-paste #3 | 0 | 20261213-083201-288617-song-paste-h3.log |
+| cold-load probe (below) | 0 | 20261213-083421-288745-sw-probe.log |
+
+The page-error probe is `C:/Users/order/cooks/reports/gig-date-display/sw-probe.ts`. It is not a check and not in the repo. It builds the head app through `openSite` and runs 10 truly cold loads. Each load unregisters every worker, deletes every cache, goes to `about:blank`, then opens the app. A script on each new document records whether a worker already controlled it, and every round must read false. Each round then waits the way check:gig-plan:202-205 does and reads `window.__errors`, which collects window errors and unhandled rejections (app-page.ts:18). Results:
+- 6 loads of signed-out `#/songs`: the worker took control in 223 to 1424 ms.
+- 2 loads of a signed-in band page: NextGigCard mounts.
+- 2 loads of `#/band/<id>/plan/gig_probe1`: PlanGig mounts.
+
+Every round was cold, controlled with no reload and logged no page error. The band page and the Plan gig screen both drew. The probe's band has no gigs. The card with a passed and a future gig is covered by check:gig-date-display "no page errors", which runs at the band page, Plan gig and the form (green ×3 above and below).
+
+Why this branch's code cannot stall the worker (read from the code):
+- `public/sw.js` installs by `cache.addAll(BUILD.files)` and activates with `clients.claim()`. `vite.config.ts:65-84` writes `BUILD.files` from `dist/`, and this branch touches neither file.
+- The worker registers in `src/main.tsx:43`, which this branch does not change.
+- The diff adds no module-level code that can throw. `todayOf` and `PASSED_DAY` are pure constants. `useShowsMine` and the `noValidate` form run only inside components.
+- Signed-out `#/songs`, where check:gig-plan stalled, mounts neither NextGigCard nor PlanGig.
+
+What CI's own logs say:
+- Each failing check passed in this branch's sibling run. song-paste passed in 49110449341 (137 s), and gig-plan passed in 49112508506 (17 s).
+- In the same failed shards, on the same build, the other checks that need worker control passed. In shard 1 (song-paste's), check:offline passed (38 s) along with check:shared-setlists and check:chat. In shard 6 (gig-plan's), check:update-now passed (169 s) along with check:setlist-song-length and check:ux-chat-rooms (`ci-logs/*-summary.tsv`). A broken precache or a page error on load would have failed those too.
+- The failed gig-plan took 84 s, the full 20 s ready race plus the 60 s wait: the worker never claimed the page. The failed song-paste took 140 s against 137 s passing, so the runner was not unusually slow.
+- Shard placement: the new check's package.json line moves checks between shards. check:gig-plan went from shard 7 (base run 49044328564) to shard 6. check:song-paste is second in shard 1, after check:learn, on both the base and this branch, so its slot did not change. The new check runs in shard 2, with neither failing check.
+- In the 12 most recent other failed Deep verify runs (Dec 12-13: setlist-tap-guard, hold-*, gig-plan-launch-cut, and base 49036726385), no FAIL line is a service worker timeout. I downloaded and searched their `logs-shard-*` artifacts.
+
+Still unexplained: CI showed this stall on this branch 2 times in 3 runs, and in none of 12 other failed runs. Successful runs upload no shard logs, so I cannot count the stall in passing runs elsewhere. The only branch-specific difference I found is the shard move for check:gig-plan, and it does not explain song-paste. Here, each check passed 3 of 3 and the cold-load probe passed. I did not widen a timeout, add a retry or edit either check. Both are outside this brief, and doing so would be a P0. Per the brief's rule for a red check I may not re-pin:
+
+REPIN-NEEDED check:gig-plan:205 CI Deep verify 49110449341 timed out waiting for the service worker to take control of signed-out #/songs. The same check passed in 49112508506 and 3 of 3 times here, with no page error. Signed-out #/songs mounts no file this branch changes, and check:update-now passed in the same shard on the same build. Treat it as a CI worker-control stall in the check's own wait at 202-205, which this brief does not own.
+
+REPIN-NEEDED check:song-paste:1578 CI Deep verify 49112508506 case 21 timed out (15 s) waiting for the service worker after Save on #/song/19. The same check passed in 49110449341 and 3 of 3 times here. The song page mounts no file this branch changes, and check:offline passed in the same shard on the same build. The same CI worker-control stall, outside this brief.
+
+EDGE-CASES: row EC-160 in `EDGE-CASES-row.md`.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -190,3 +236,5 @@ Bite for the fix: the fix is its own mutation. Putting `&& !showsMine` back on t
 | no contradiction | check:gig-date-display "mine and no setlist" (unedited) and "go to setlists beside mine" (fix round): ok ×3 at 0b2939a; red on base / red on bab3ae1; M12 bites; check:ux-plan-gig-route exit 0 unedited | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-071706-280067-fr-gdd3.log |
 | fix round: CI check:tab-retire | check:tab-retire "old links open Setlists marked": red on bab3ae1 (CI line byte-for-byte), exit 0 at 0b2939a | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-071726-280101-fr-tab-retire.log |
 | fix round: CI check:guest | check:guest exit 0 on bab3ae1 and ×2 at 0b2939a; CI's fail is a base race (probe: a chat read after the revoke hears `403 guest`), in worker/room-guest.ts, which this CLIENT ONLY brief does not own; REPIN-NEEDED check:guest:961 written. Not fixed on this branch | UNPROVEN | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display_20261213-070628/tool-logs/20261213-073135-280620-guest-probe.log |
+| retry: check:gig-plan and check:song-paste 3× on head, no page error on load from next-gig-card.tsx or plan-gig.tsx | check:gig-plan exit 0 ×3 and check:song-paste exit 0 ×3 at fb2f705; the cold-load probe passed 10 of 10 rounds (#/songs, band page, Plan gig), every one cold, controlled, with no page error | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_gig-date-display-s2_20261213-082542/tool-logs/20261213-083421-288745-sw-probe.log |
+| retry: why CI's worker stalled (2 of 3 runs on this branch) | not reproduced here; same-shard worker checks (offline, update-now) passed on the same build; each failing check passed in the sibling run; REPIN-NEEDED check:gig-plan:205 and check:song-paste:1578 written. Cause not found | UNPROVEN | C:/Users/order/cooks/reports/gig-date-display/ci-logs/ |

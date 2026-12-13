@@ -43,7 +43,13 @@ No business logic changed.
 `stampServiceWorker` in vite.config.ts writes every file in `dist/` into sw.js's precache list, and sw.js installs with
 `cache.addAll` (public/sw.js:13), which fails the whole install if one file does not answer 200. Adding `public/_headers`
 puts `dist/_headers` in that list. Cloudflare Pages reads `_headers` at deploy and does not serve it as a file, so on the
-Preview every new service worker's install would fail: no offline cache, no update. That would be a player-visible change,
+Preview every new service worker's install would fail: no offline cache, no update.
+
+Evidence from the deploy tool in this repo (wrangler 4.162.0):
+- `node_modules/wrangler/wrangler-dist/cli.js:302528-302532`: the Pages asset upload's `IGNORE_LIST` names `_headers`, `_redirects`, `_worker.js` and `_routes.json`.
+- `cli.js:303078`: `_headers` goes up only as a separate config form field.
+
+So `/_headers` is never a served file on Pages, and it answers 404. That would be a player-visible change,
 against the brief's "nothing the player sees changes". The brief's owned files leave no other place to fix it, so I added
 `"_headers"` to `NOT_PRECACHED`, one line.
 
@@ -52,7 +58,11 @@ Proof that it bites:
 - Mutation M5 removes the line. That case goes red, and so does "boots with headers": the front server answers 404 for
   `/_headers` as Pages does, and the offline worker never becomes active.
 
-If the CoS prefers, the line can move to a follow-up brief. Without it this branch should not reach the Preview.
+The brief's two rules conflict here: "touch only these" and "nothing the player sees changes". No owned file can keep
+`_headers` out of the precache list: sw.js and vite.config.ts are both unowned, and only `functions/api` and `functions/c`
+are owned, so no Function can serve `/_headers`. The line is forced by the brief's own pass condition, so I kept it,
+logged here as an owned-files exception. If the CoS prefers, the line can move to a follow-up brief. Without it this branch
+should not reach the Preview.
 
 ### HSTS: not added
 
@@ -93,21 +103,26 @@ The browser cases serve `dist/` from a front server, open the app in headless Ch
 - Socket upgrades are bridged to the Worker byte for byte, as scripts/chrome.ts does. A real 101 cannot pass through a
   Node `Response`, so the 101 rule is proven by the Function case instead.
 
-| Case | Red at base (9ea5d9a check, base code) | Green at f2ae1f4 |
+| Case | Red on base code (final check text) | Green on the branch code (×3) |
 |---|---|---|
 | **built headers**: every built path (`/`, `/index.html`, `/sw.js`, `/build.json`, `/manifest.webmanifest`, `/404.html`, `/data/library.json`, an unknown path, every `/assets/*.js\|css`) gets nosniff, DENY, a referrer rule that sends no path cross-site, and a report-only CSP with `default-src`, `script-src`, `object-src`, `base-uri`, `frame-ancestors 'none'`, no host, and no blocking CSP | FAIL "the built site has a _headers file" | ok ×3 |
-| the offline cache leaves _headers out | ok (keep-as-is guard; bite by M5) | ok ×3 |
+| the offline cache leaves _headers out: the build ships `_headers` and the built sw.js lists index.html, never `_headers`, and only files that exist | FAIL "the build ships _headers for Pages to read" | ok ×3 |
 | each Function response carries the same headers as the built _headers, and keeps the Worker's own. For both Functions: the Worker sees the same Request object, and the four headers equal the built `/` values. The 200 keeps its status, body, content type, cache-control and two separate cookies. A 302 keeps its Location. A Worker-set `Referrer-Policy: no-referrer` stays. A 204 stays empty. | FAIL "a functions/api 200 has X-Content-Type-Options: nosniff" | ok ×3 |
-| a 101 or WebSocket response comes back untouched from each Function (same object, no header added) | ok (keep-as-is guard; bite by M3) | ok ×3 |
+| a 101 or WebSocket response comes back untouched from each Function (same object, no header added), while a 200 from the same route gains the headers | FAIL "a functions/api 200 on the room path gains nosniff" | ok ×3 |
 | **boots with headers**. Load `/#/songs`: the page as served and as fetched in the browser has the four headers, the inline theme script raises a report-only violation and still sets the theme, and the offline worker installs and turns active. Then a signed-out Terry invite (`/c/…`): create an account with the virtual passkey, "You joined The Low Tides.", Sam is a member on the server, and `/api/me` in the browser has the four headers. Terry plans a gig with Sam in the lineup, and the gig card opens with its name. Five widths × two themes show no sideways scroll. Every violation is `disposition: "report"`, and there are no page errors. | FAIL "the page as served has X-Content-Type-Options: nosniff" | ok ×3 |
 | share link (/c/...) and the QR landing page keep working with the headers. A share link answers 302 with the headers. Sam's band page shows its QR, which decodes (jsQR, from the drawn squares) to a `/c/` link on this site. That link answers 302 to this site with the headers, and another phone joins with it. A cut-short link gets the 404 landing page (HTML) with the headers and "This code doesn't work"; its Open link goes back to the app. No blocked violations and no page errors. | FAIL "a share link's redirect has X-Content-Type-Options: nosniff" | ok ×3 |
 
-Red-at-base log: proof/20261213-125822-306771-red-at-base3.log (q exit=1; check text then differed from 9ea5d9a only in
-the lint/Prettier pass, with the same cases and asserts). Green: proof/…final-green-1/2/3.log, each q exit=0 on HEAD f2ae1f4.
+All six cases are red by name on base code: proof/20261213-131058-307524-red-base-v2.log (q exit=1). That run used the final
+check text against base functions/, base vite.config.ts and no public/_headers. The first red run, at 9ea5d9a, had four red
+cases (proof/20261213-125822-306771-red-at-base3.log). In this fix round the two guard cases were widened to match their
+brief bullets: "a 200 response gains the headers" sits next to "101 … untouched", and the build ships _headers next to "not
+precached". After the widening they are red on base too.
+Green: proof/…v2-green-1/2/3.log, each q exit=0. The hook's re-run of the first command: proof/…sh-dev1-rerun.log, exit=0.
+The first sh-dev1 failure was `tsc` not found before `npm ci`, not a code failure.
 
-## Bite proof (mutations, `node reports/security-headers/mutate.mjs`, HEAD f2ae1f4)
+## Bite proof (mutations, `node reports/security-headers/mutate.mjs`, final check text)
 
-Results: mutate-results.txt. Log: proof/20261213-130553-307358-final-mutate.log. Each mutation exits 1. Files are restored after each run.
+Results: mutate-results.txt. Log: proof/20261213-131154-307647-v2-mutate.log. Each mutation exits 1. Files are restored after each run.
 
 | Mutation | What it does | Cases it turns red |
 |---|---|---|
@@ -178,9 +193,9 @@ Rule flips: none. REPIN-NEEDED: none.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| headers present | check:security-headers "built headers" ok (×3 at f2ae1f4; red at base) | PASS | reports/security-headers/proof/20261213-130541-307330-final-green-3.log |
-| app still boots | check:security-headers "boots with headers" ok (×3 at f2ae1f4; red at base) | PASS | reports/security-headers/proof/20261213-130541-307330-final-green-3.log |
-| Function responses carry the same headers; 101/WebSocket untouched | "each Function response…" and "a 101 or WebSocket…" ok ×3; M2, M3, M6, M7 red | PASS | reports/security-headers/proof/20261213-130553-307358-final-mutate.log |
+| headers present | check:security-headers "built headers" ok (×3; red on base code) | PASS | reports/security-headers/proof/20261213-131142-307619-v2-green-3.log |
+| app still boots | check:security-headers "boots with headers" ok (×3; red on base code) | PASS | reports/security-headers/proof/20261213-131142-307619-v2-green-3.log |
+| Function responses carry the same headers; 101/WebSocket untouched | "each Function response…" and "a 101 or WebSocket…" ok ×3; M2, M3, M6, M7 red | PASS | reports/security-headers/proof/20261213-131154-307647-v2-mutate.log |
 | share link and QR landing page work | "share link (/c/...) and the QR landing page…" ok ×3 | PASS | reports/security-headers/proof/20261213-130528-307302-final-green-2.log |
 | offline install not broken by _headers | "the offline cache leaves _headers out" ok ×3; M5 red | PASS | reports/security-headers/proof/20261213-130516-307274-final-green-1.log |
 | build | `npm run build` q exit=0 | PASS | reports/security-headers/proof/20261213-130507-307244-final-build.log |

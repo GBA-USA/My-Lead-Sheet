@@ -155,7 +155,9 @@ await check("built headers: the built site's _headers gives every page nosniff, 
   for (const path of paths) assertSecured((name) => headersFor(parsed, path).get(name) ?? null, `the static file ${path}`);
 });
 
-await check("the offline cache leaves _headers out: the built sw.js precaches no file Pages does not serve", async () => {
+await check("the offline cache leaves _headers out: the build ships _headers and the built sw.js does not precache it", async () => {
+  // wrangler's Pages upload never sends _headers as a file (IGNORE_LIST in wrangler-dist/cli.js), so /_headers answers 404 on Pages.
+  assert.ok(existsSync(rulesFile), "the build ships _headers for Pages to read");
   const stamped = /const BUILD = (\{.*\});/.exec(readFileSync(join(dist, "sw.js"), "utf8"));
   assert.ok(stamped, "the built sw.js has its stamped BUILD line");
   const { files } = JSON.parse(stamped[1]) as { files: string[] };
@@ -237,10 +239,13 @@ await check("each Function response carries the same headers as the built _heade
   }
 });
 
-await check("a 101 or WebSocket response comes back untouched from each Function (same object)", async () => {
+await check("a 101 or WebSocket response comes back untouched from each Function (same object), while a 200 from it gains the headers", async () => {
   for (const name of FUNCTIONS) {
     const onRequest = await loadFunction(name);
     const request = new Request(`https://app.test/api/rooms/r1`, { headers: { upgrade: "websocket" } });
+    // The same route's plain answer is secured, so the untouched answers below are the guard at work, not a Function that adds nothing.
+    const plain = await callFunction(onRequest, request, () => new Response("{}", { status: 200 }));
+    assert.equal(plain.answer.headers.get("x-content-type-options"), "nosniff", `a functions/${name} 200 on the room path gains nosniff`);
     // Node's Response refuses status 101, so the switch answer is a Response whose status reads 101, as workerd's does.
     const switched = Object.defineProperty(new Response(null), "status", { value: 101 });
     const socketed = Object.assign(new Response(null, { status: 200 }), { webSocket: { accept() {} } });

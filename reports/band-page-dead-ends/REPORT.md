@@ -120,6 +120,8 @@ The verify said FAIL with two P2 findings. Both are fixed or pinned in one commi
 - P3 `loaded()` with no `alive` check: unchanged, harmless on a gone screen, as stated above.
 - P3 SHOTS-only layout: the width and theme pass stays opt-in. It needs 20 screenshots and adds minutes, and the brief does not ask for it in the plain run.
 
+Proof on 1284d2c, logs in `C:UsersordercooksunsMy-Lead-Sheet_mlsb-ux-band-page-dead-ends-self-fix1_20261213-101958	ool-logs`: the check passed 3 runs in a row, exit=0, with 6 ok lines each (fix1-green-1/2/3). M7 turned only "removed after a shared-phone switch" red, and M8 turned only "busy with nothing held" red. M3 still turns "sign out mid-read" red, so the preview stranger guard holds with the new line. Each run printed `restored byte for byte: true`. Watch check:ux-band-page passed with exit=0, so the same-account removed-member words are kept (fix1-watch-ux-band-page). No other check ran, per the runner rule.
+
 check:band-dead-ends now loads PASSWORD_PEPPER into both local Workers (for the password admin). That is the check-only pepper from scripts/app-page.ts, not a secret.
 
 ## EVIDENCE
@@ -132,5 +134,5 @@ Logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_band-page-dead-ends_2026121
 | 500 offers Try again | check:band-dead-ends "500 try again": ok ×3, red on base, M2 bites | PASS | same three green logs; red-base-final; 20261213-094859-294234-final-mutate-M2.log |
 | no false toast | check:band-dead-ends "sign out mid-read": ok ×3, red on base (toast reproduced with PREVIEW_OPEN_ACCESS=1), M3 and M4 bite | PASS | same three green logs; red-base-final; 20261213-095008-294269-final-mutate-M3.log, 20261213-095052-294300-final-mutate-M4.log |
 | offline unchanged | check:band-dead-ends "never answers": ok ×3, M5 bites; check:import-setlist (file unedited) exit 0 | PASS | same three green logs; 20261213-095137-294331-final-mutate-M5.log; 20261213-095933-294637-watch-import-setlist.log |
-| shared-phone removed member keeps the words (fix 1, P2-1) | check:band-dead-ends "removed after a shared-phone switch": red on c980796 (seen []), green on the fix, M7 bites | PENDING | red: tool-logs of this run, 20261213-102651-295492-red-head-3.log |
-| no-band refusal shows words, Try again, Back to bands (fix 1, P2-2) | check:band-dead-ends "busy with nothing held": green on both, M8 bites | PENDING | red-head-3 (green on c980796) |
+| shared-phone removed member keeps the words (fix 1, P2-1) | check:band-dead-ends "removed after a shared-phone switch": red on c980796 (seen []), ok ×3 on 1284d2c, M7 bites | PASS | fix-1 logs in `C:UsersordercooksunsMy-Lead-Sheet_mlsb-ux-band-page-dead-ends-self-fix1_20261213-101958	ool-logs`: red 20261213-102651-295492-red-head-3.log; green 20261213-103029-295659-fix1-green-1.log, -103139-295690-fix1-green-2.log, -103243-295721-fix1-green-3.log; fix1-mutate-M7 |
+| no-band refusal shows words, Try again, Back to bands (fix 1, P2-2) | check:band-dead-ends "busy with nothing held": ok on c980796 (the branch shipped untested) and ok ×3 on 1284d2c, M8 bites | PASS | same fix-1 folder: red-head-3 (ok there); the three fix1-green logs; fix1-mutate-M8 |

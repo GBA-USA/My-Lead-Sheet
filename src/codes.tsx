@@ -102,8 +102,23 @@ const copyLink = (link: string): Promise<boolean> => (navigator.clipboard ? navi
  * Show my code: a big black-on-white QR code with the plain words under it and its end time.
  * With `share`, the whole link as text with Copy link, for a bandmate on a computer, and Share link where the phone has a share sheet.
  * `request` is the body for `POST /api/codes`. A code that ends is swapped for a fresh one while the screen is open.
+ * `gate` decides whether a Copy link or Share link tap sends, given the send and whether a share sheet must open inside the tap.
  */
-export function ShowCode({ request, words, share, onStopped, onError }: { request: CodeRequest; words: string; share?: true; onStopped: () => void; onError: (error: unknown) => void }) {
+export function ShowCode({
+  request,
+  words,
+  share,
+  gate = (send) => send(),
+  onStopped,
+  onError,
+}: {
+  request: CodeRequest;
+  words: string;
+  share?: true;
+  gate?: (send: () => void, sheet: boolean) => void;
+  onStopped: () => void;
+  onError: (error: unknown) => void;
+}) {
   const { shown } = useCode(request, onError);
   const linkText = useRef<HTMLParagraphElement>(null);
   /** The code whose link was copied, so a fresh code shows Copy link again. */
@@ -135,11 +150,11 @@ export function ShowCode({ request, words, share, onStopped, onError }: { reques
               Select the link above and copy it.
             </p>
           ) : null}
-          <button type="button" className="account-primary" onClick={copy}>
+          <button type="button" className="account-primary" onClick={() => gate(() => void copy(), false)}>
             {copied === shown.code ? "Copied" : "Copy link"}
           </button>
           {typeof navigator.share === "function" ? (
-            <button type="button" className="account-secondary" onClick={() => shareLink(shown.link, words)}>
+            <button type="button" className="account-secondary" onClick={() => gate(() => void shareLink(shown.link, words), true)}>
               Share link
             </button>
           ) : null}

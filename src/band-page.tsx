@@ -238,10 +238,29 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
     });
 
   /**
-   * The link stops working once its maker is no longer an admin, so each Invite asks the server whether this player still
-   * is. A share sheet has to open inside the tap (iOS), so there the answer arrives just after it; a copy waits for it.
-   * With no signal the link this phone holds is copied.
+   * The link stops working once its maker is no longer an admin, so Invite and Show as QR's Copy link and Share link each ask
+   * the server whether this player still is. A share sheet has to open inside the tap (iOS), so there the answer arrives just
+   * after it; a copy waits for it. With no signal the link this phone holds is sent. Once the role is gone the page goes back
+   * to the band and says so, with no code left on screen.
    */
+  const asAdmin = (send: () => void, sheet: boolean) => {
+    if (sheet) send();
+    reread().then(
+      (now) => {
+        if (now.role === "admin") {
+          if (!sheet) send();
+          return;
+        }
+        setView({ name: "band" });
+        setError(ASK_AN_ADMIN);
+      },
+      (caught) => {
+        if (!unreachable(caught)) failed(caught);
+        else if (!sheet) send();
+      },
+    );
+  };
+
   const shareInvite = () => {
     setError("");
     setNotice("");
@@ -251,19 +270,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
       return invite.retry();
     }
     const { link } = invite.shown;
-    const send = () => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied"));
-    const sheet = !!navigator.share;
-    if (sheet) send();
-    reread().then(
-      (now) => {
-        if (now.role !== "admin") setError(ASK_AN_ADMIN);
-        else if (!sheet) send();
-      },
-      (caught) => {
-        if (!unreachable(caught)) failed(caught);
-        else if (!sheet) send();
-      },
-    );
+    asAdmin(() => void shareLink(link, `Join ${band?.name ?? "the band"}`).then((copied) => copied && setNotice("Link copied")), !!navigator.share);
   };
 
   const name = band?.name ?? cached?.[0]?.bandName ?? "Band";
@@ -474,6 +481,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             request={{ kind: "band", bandId }}
             words={`Join ${band.name}`}
             share
+            gate={asAdmin}
             onStopped={() => {
               invite.retry();
               go({ name: "band" });

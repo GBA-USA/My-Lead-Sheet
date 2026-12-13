@@ -125,7 +125,13 @@ None. No REPIN-NEEDED.
   last edit came before the tsc run at 23:12:13, the commit landed at 23:12:26, and the tree has been clean since. Reruns: `q: [final-list-rows] exit=0`, `q: [final-shared-setlists] exit=0`,
   `q: [final-metronome-start] exit=0` (L/20261212-233906-228343-final-list-rows.log, L/20261212-233921-228373-final-shared-setlists.log, L/20261212-234002-228406-final-metronome-start.log).
   check:edit-cleanup R3 is CI-only. By hand: App.tsx line 398 = 336 characters (<= 372), App.tsx = 459 lines (start 459).
-- WATCH list and check:chords at 75fea68 (code = 924e5e8), one at a time, all exit 0: `q: [watch-song-search] exit=0`,  `[watch-song-import] exit=0`, `[watch-song-start] exit=0`, `[watch-setlist-builder] exit=0`, `[watch-theme-river-chip] exit=0`,  `[watch-unsaved-edit-guard] exit=0`, `[watch-ux-chat-rooms] exit=0`, `[watch-chordpro-phone] exit=0`, `[watch-band-library] exit=0`,  `[watch-chords] exit=0` (L/20261212-2345*..2350*-watch-*.log). check:chords is CLAUDE.md top rule 1 for layout changes.- Owned files: `git diff --name-only origin/mls-int-20261113...HEAD` lists only the brief's owned files and reports/hold-my-songs-rows/;  numstat: package.json 1+/0-, src/App.tsx 1+/1-, src/song-editor.tsx 1+/1-.- Not run: the full `npm run verify` (laptop rule in CLAUDE.md: CI Deep verify on Linux is the gate).
+- WATCH list and check:chords at 75fea68 (code = 924e5e8), one at a time, all exit 0: `q: [watch-song-search] exit=0`,
+  `[watch-song-import] exit=0`, `[watch-song-start] exit=0`, `[watch-setlist-builder] exit=0`, `[watch-theme-river-chip] exit=0`,
+  `[watch-unsaved-edit-guard] exit=0`, `[watch-ux-chat-rooms] exit=0`, `[watch-chordpro-phone] exit=0`, `[watch-band-library] exit=0`,
+  `[watch-chords] exit=0` (L/20261212-2345*..2350*-watch-*.log). CLAUDE.md top rule 1 requires check:chords for layout changes.
+- Owned files: `git diff --name-only origin/mls-int-20261113...HEAD` lists only the brief's owned files and reports/hold-my-songs-rows/.
+  numstat: package.json 1+/0-, src/App.tsx 1+/1-, src/song-editor.tsx 1+/1-.
+- Not run: the full `npm run verify` (laptop rule in CLAUDE.md: CI Deep verify on Linux is the gate).
 
 ## Evidence
 | Objective | One proof | Result |

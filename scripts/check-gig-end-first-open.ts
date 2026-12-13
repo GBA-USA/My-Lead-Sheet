@@ -291,55 +291,59 @@ try {
     await app.shot(shots && `${shots}/planned-end-admin.png`);
   });
 
-  // The leader's phone holds the pack and the network is slow, so the pack's planned gig shows before gig/open answers.
+  // The leader's phone holds the pack and gig/open is held back, so the pack's planned gig stays on screen with no read for as long as
+  // the case needs. A held read fails as offline, which leaves the view as it was before any read. Only gig/open is held, so an end still
+  // reaches the Room. The read is let through on purpose and asked for again the way a phone coming back to the app asks.
+  await site.send("Network.enable");
+  const OPEN_URL = "*/api/bands/gig/open*";
   const readLanded = `!!${gigView(plannedB)}?.querySelector(".band-status-slot")?.children.length`;
-  const slowOpen = async () => {
+  const heldOpen = async () => {
     await site.evaluate(`location.hash = "#/songs"`);
     await app.until(`!${gigView(plannedB)}`, "off the gig view");
-    await site.send("Network.emulateNetworkConditions", { offline: false, latency: 4000, downloadThroughput: -1, uploadThroughput: -1 });
+    await site.send("Network.setBlockedURLs", { urls: [OPEN_URL] });
     await site.evaluate(`location.hash = ${js(`#/gig/${bandId}/${plannedB}`)}`);
     await app.until(`(${gigView(plannedB)}?.querySelector("h2")?.textContent ?? "") === "Planned B"`, "the pack's gig on screen", 15000);
+    await settle(1000);
+    assert.ok(!(await site.evaluate<boolean>(readLanded)), "gig/open is still held");
   };
-  const fastAgain = () => site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const letReadThrough = async () => {
+    await site.send("Network.setBlockedURLs", { urls: [] });
+    await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await app.until(readLanded, "gig/open answers", 15000);
+    await settle(500);
+  };
 
-  await check("pre-read End: with the pack on the phone and gig/open slow, the leader sees no End on a planned gig before or after the read", async () => {
+  await check("pre-read End: with the pack on the phone and gig/open held back, the leader sees no End on a planned gig before or after the read", async () => {
     await signedInAs(lee);
     await atScreen(390, "stage", `#/gig/${bandId}/${plannedB}`);
     await app.until(`(${gigView(plannedB)}?.textContent ?? "").includes(${js(GETTING_READY)})`, "Lee's first open", 15000);
     await app.click("Get ready", gigView(plannedB));
     await app.until(`document.querySelector(".gig-count")?.textContent === "2 songs on this phone"`, "Lee's pack on the phone", 15000);
     try {
-      await slowOpen();
-      const seen: string[][] = [];
-      for (const until = Date.now() + 15000; !(await site.evaluate<boolean>(readLanded)); await settle(250)) {
-        if (Date.now() > until) throw new Error("timed out waiting for gig/open");
-        seen.push(await viewButtons(plannedB));
-      }
-      assert.ok(seen.length > 0, "the pack showed before the read");
-      assert.ok(!seen.some((buttons) => buttons.includes("End")), `no End before the read (${js(seen[0])})`);
-      await settle(500);
+      await heldOpen();
+      assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End before the read (${js(await viewButtons(plannedB))})`);
+      await letReadThrough();
       assert.ok(!(await viewButtons(plannedB)).includes("End"), `no End after the read (${js(await viewButtons(plannedB))})`);
     } finally {
-      await fastAgain();
+      await site.send("Network.setBlockedURLs", { urls: [] });
     }
   });
 
   await check("stale ask: an End ask made before the read is gone once the read says planned, the words say who may end it, and the gig stays planned", async () => {
     try {
-      await slowOpen();
+      await heldOpen();
       if ((await viewButtons(plannedB)).includes("End")) {
         await app.click("End", gigView(plannedB));
         await app.click("Yes, end", gigView(plannedB));
+        await app.until(`!!${gigView(plannedB)}.querySelector(".account-note.gig-line")?.textContent`, "the end's refusal on screen", 15000);
       }
-      await app.until(readLanded, "gig/open answers", 15000);
-      // The end, sent just after the open, answers about half a second after it.
-      await settle(2000);
+      await letReadThrough();
       const text = await viewText(plannedB);
       assert.ok(!text.includes(ASK), `no End ask left on screen (${js(await viewButtons(plannedB))})`);
       for (const line of await site.evaluate<string[]>(`[...${gigView(plannedB)}.querySelectorAll(".account-note.gig-line")].map((p) => p.textContent)`))
         assert.equal(line, NOT_ALLOWED, "a refused end says only an admin ends a gig before it starts");
     } finally {
-      await fastAgain();
+      await site.send("Network.setBlockedURLs", { urls: [] });
     }
     assert.equal(await statusOf(plannedB), "planned", "Planned B is still planned");
   });

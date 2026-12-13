@@ -1,8 +1,12 @@
 CHECK=check:hold-members
 CLASS=stale-ui
-WHY=The band page now learns its role through one reread() that Invite, refusals, the return to the band view and the page coming back into view all use, and check:hold-members fails at 452b365 (3 two-player Invite cases, q: [hold-invite-red] exit=1) and passes at the fix (q: [hold-members-green-1] exit=0), while its server case fails when preview's inviter-role branch is deleted (q: [mut-inviter-role] exit=1).
+WHY=Show as QR's Copy link and Share link now ask /api/bands/open through the same asAdmin() as the header Invite, and check:hold-members fails at 801b05d with dist built from 206b70d (2 two-player Show as QR cases, q: [hold-qr-red-headbuild] exit=1) and passes whole at 5b9193f (27 ok, q: [hold-members-green] exit=0), while both cases fail again with gate={asAdmin} deleted (q: [mut-no-gate] exit=1).
 
 Earlier rounds, kept for the record:
+
+FIX 2 (laptop fix pass 2, P2 stale-ui src/band-page.tsx:224)
+CLASS=stale-ui
+WHY=The band page now learns its role through one reread() that Invite, refusals, the return to the band view and the page coming back into view all use, and check:hold-members fails at 452b365 (3 two-player Invite cases, q: [hold-invite-red] exit=1) and passes at the fix (q: [hold-members-green-1] exit=0), while its server case fails when preview's inviter-role branch is deleted (q: [mut-inviter-role] exit=1).
 
 FEATURE (7838f3d)
 CHECK=check:hold-members

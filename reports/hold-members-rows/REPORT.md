@@ -24,6 +24,8 @@ Commits:
   this report, FIX-PROOF.txt and EDGE-CASES-row.md. See "Fix pass 1" below.
 - Laptop fix pass 2: `5e39182` four new cases (red), then one commit with the fix (src/band-page.tsx) and this
   paperwork. See "Fix pass 2" below.
+- Laptop deep fix pass 3: `801b05d` two new cases (red), `5b9193f` the fix (src/band-page.tsx, src/codes.tsx), then
+  this paperwork. See "Fix pass 3" below.
 
 `L` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_hold-members-rows_20261212-153804/tool-logs`.
 `L2` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-self-fix1_20261212-162205/tool-logs`.
@@ -186,6 +188,64 @@ Limits, said plainly:
 Nits from this check: none is on this round's list of exact failing items, so none was changed. The re-promote nit
 (Sam's pre-demotion link works again after Make admin) is an owner call. Reset link is the tool that ends it for good.
 
+## Fix pass 3 (laptop deep fix of PR #233 at 206b70d)
+
+`L4` = `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-hold-members-rows-fix-deep_20261212-185726/tool-logs`.
+
+**Exact failing item: P2 stale-ui src/band-page.tsx:472, a demoted admin's open Show as QR still copies a dead link.
+FIXED in `5b9193f`, proven by check:hold-members.** Red cases in `801b05d`.
+- Root cause: fix pass 2 put the "still an admin?" question inside `shareInvite`, so only the header Invite asked it.
+  Show as QR's Copy link and Share link live in the shared `ShowCode` (src/codes.tsx) and sent `shown.link` at once.
+  Nothing on that view asks the server, and the return-to-band re-read runs only for the band view.
+- Fix: the question is now one function, `asAdmin(send, sheet)` in src/band-page.tsx. The header Invite and Show as
+  QR's two buttons all call it. `ShowCode` takes an optional `gate`, and the band page passes `asAdmin`. A copy waits
+  for /api/bands/open. A share sheet still opens inside the tap (iOS), then the answer follows.
+- Once the role is gone, the page goes back to the band view and says "Only a band admin can do that. Ask an admin
+  to send you the link.". The QR code leaves the screen, and the page drops Admin from Sam's row, the admin links
+  and Band settings, with no reload. The header Invite tapped from the QR view now closes that view the same way.
+- Every other `ShowCode` (friend codes in src/friends.tsx, setlist codes in src/setlist-code.tsx) has no `gate` and
+  sends at once, as before. Neither kind belongs to a role this branch can take away.
+
+Sweep of every place that copies or shares a band code (`kind: "band"` in src/): the header Invite (`invite` in
+`useCode`, src/band-page.tsx:76) and Show as QR (`ShowCode request={{ kind: "band" }}`). Both now go through
+`asAdmin`. No other src/ file asks for or shows a band code. Guest passes (src/guest-pass.tsx) are a different kind
+and this branch changes nothing about who may make them.
+
+New cases in check:hold-members, both two-player (Terry demotes Sam through the API while Sam's Show as QR is open):
+- "demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up". First it proves
+  Ann's preview of the shown link is 200 "Porch Band", then 410 `code-stopped` after the demotion, with the QR view
+  still open. Then Sam taps Copy link. The clipboard stays empty, the page shows the words and catches up, and no
+  QR code is left on screen.
+- "demoted on another phone: Show as QR's Share link opens in the tap, then the page says only an admin can invite".
+  Same setup. The share sheet opens inside the tap, then the same words and catch-up follow and the QR view closes.
+
+Proof (L4):
+- Red at `801b05d` (product code as at 206b70d, dist built from it): both cases fail by name,
+  `q: [hold-qr-red-headbuild] exit=1` (L4/20261212-190739-16983-hold-qr-red-headbuild.log). The setup asserts
+  (preview 200, then 410, view still "invite") pass there, so the red is the missing check on the tap.
+- Green at `5b9193f`: whole check, 27 ok and 0 FAIL, `q: [hold-members-green] exit=0`
+  (L4/20261212-190918-17052-hold-members-green.log). The fix-2 Invite cases stay green.
+- Mutant: with `gate={asAdmin}` deleted from the band page, both new cases fail, `q: [mut-no-gate] exit=1`
+  (L4/20261212-191643-17239-mut-no-gate.log). Tree restored and rebuilt.
+- Neighbours, because src/codes.tsx is shared and the header Invite was refactored: check:join-links exit=0
+  (L4/20261212-191204-17087-join-links.log, incl. "invite page shows the full link text and a Copy link button" and
+  "when the clipboard is refused, Copy link selects the link"), check:codes exit=0 (L4/20261212-191352-17116-codes.log),
+  check:ux-band-page exit=0 (L4/20261212-191446-17179-ux-band-page.log, pins share inside the tap and Link copied),
+  check:one-copy exit=0 (L4/20261212-191425-17145-one-copy.log), `npm run build` exit=0
+  (L4/20261212-191803-17293-build-fix2.log). Nothing else ran. No full suite and no `npm run verify`.
+- Lint: `npx eslint src/band-page.tsx src/codes.tsx` gives 1 error and 13 warnings at 206b70d and the same at the fix
+  (L4/…-eslint-head.log, L4/…-eslint-fix.log). The error is the old `reloadLibrary` effect.
+
+Limits, said plainly:
+- The QR code on screen is not a tap, so nothing asks the server while it is only shown. If Sam is demoted and a
+  bandmate scans his still-open QR in person, the bandmate gets the 410 "This code was stopped" message. The page
+  catches up on Sam's next tap or when his phone comes back into view. Closing that fully needs a Room push, as in the
+  fix-2 share-sheet limit.
+- The share-sheet limit from fix 2 now covers Show as QR's Share link too. The sheet opens in the tap with the old
+  link, then the page refuses and closes the view.
+
+Nits: none is on this round's list of exact failing items, so none was changed.
+
 ## QUESTIONS
 None. One change to this branch's own new check, made on purpose: "refused Remove admin: plain words, role stays"
 used to assert the question stays up with the words in the menu. A `not-admin` refusal now closes the menu, so the
@@ -209,3 +269,5 @@ its role and list asserts. No other check changed.
 | demoted admin's Invite (fix 2, P2 src/band-page.tsx:224) | check:hold-members "demoted on another phone: Invite copies no dead link and the page catches up", "demoted on another phone: the share sheet still opens in the tap, then the page says only an admin can invite", "demoted on another phone: coming back to the page shows the band as it is now" | red at 5e39182 (L3/20261212-181521-16140-hold-invite-red.log, `exit=1`, all three by name); ok at the fix, whole check twice (L3/…-hold-members-green-1.log and -green-2.log, `exit=0` each, 25 ok, 0 FAIL) |
 | demoted admin's code stops (fix 2, server) | check:hold-members "a band code made by an admin who is later demoted is code-stopped" | ok at 5e39182 and at the fix (same logs); red with `inviter.role !== "admin"` deleted from `preview` (L3/20261212-181701-16174-mut-inviter-role.log, `exit=1`), tree restored |
 | no regressions (fix 2) | `npm run build`, check:ux-band-page (pins share inside the tap and Link copied) | build `exit=0` (L3/20261212-181905-16280-build.log); ux-band-page `exit=0`, 21 ok (L3/20261212-182300-16364-ux-band-page.log) |
+| demoted admin's open Show as QR (fix 3, P2 src/band-page.tsx:472) | check:hold-members "demoted on another phone: Show as QR's Copy link copies no dead link and the page catches up", "demoted on another phone: Show as QR's Share link opens in the tap, then the page says only an admin can invite" | red at 801b05d with dist built from 206b70d (L4/20261212-190739-16983-hold-qr-red-headbuild.log, `exit=1`, both by name); ok at 5b9193f, whole check, 27 ok, 0 FAIL (L4/20261212-190918-17052-hold-members-green.log, `exit=0`); red with `gate={asAdmin}` deleted (L4/20261212-191643-17239-mut-no-gate.log, `exit=1`), tree restored |
+| no regressions (fix 3) | `npm run build`, check:join-links, check:codes, check:ux-band-page, check:one-copy | `exit=0` each at 5b9193f (L4/…-build-fix2, -join-links, -codes, -ux-band-page, -one-copy .log) |

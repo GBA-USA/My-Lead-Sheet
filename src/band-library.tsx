@@ -91,7 +91,8 @@ function SortPicker<T extends string>({ label, className, sorts, value, onChange
   );
 }
 
-function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string; band: string; busy: boolean; onShare: (choice: ShareChoice) => void; onCancel: () => void }) {
+/** Private or Public, then Share: the question every share of a song with a band asks (Band Songs, My Songs). */
+export function ShareQuestion({ what, band, busy, onShare, onCancel }: { what: string; band: string; busy: boolean; onShare: (choice: ShareChoice) => void; onCancel: () => void }) {
   const [choice, setChoice] = useState<ShareChoice | null>(null);
   const sharing = useRef(false);
   const share = () => {
@@ -228,10 +229,21 @@ function stopWords(caught: unknown) {
   return caught.reason === "not-yours" ? HOLD.stopNotYours : HOLD.stopOther;
 }
 
-type SongMenuProps = { item: BandSong; band: BandView; me: string; onOpenSong: (song: BandSong) => void; onStopped: (item: BandSong) => void; notify: (text: string) => void };
+/**
+ * Shares `song` with `band` and says how it went, in the words Band Songs shows. `call` is `api`, or `read` for a menu
+ * that must give up with no answer (src/within.ts). `shareId` names this share, so a retry after a lost reply lands once.
+ */
+export async function shareSongWithBand(band: Pick<BandView, "bandId" | "name">, song: Song, choice: ShareChoice, call: typeof api = api, shareId = newMsgId()): Promise<string> {
+  const reply = await call<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId });
+  if (reply.alreadyInBand) return `${song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`;
+  return `Shared ${song.title} as ${CHOICES[choice].label}.`;
+}
+
+/** Signed out (`me` null) a band song's menu offers no Share in chat. */
+type SongMenuProps = { item: BandSong; band: Pick<BandView, "bandId" | "name">; me: string | null; onOpenSong: (song: BandSong) => void; onStopped: (item: BandSong) => void; notify: (text: string) => void };
 
 /** A band song row: a tap opens the song, a hold (or the menu key, or a right-click) opens its menu. */
-function BandSongRow(props: SongMenuProps) {
+function BandSongRow(props: SongMenuProps & { me: string }) {
   const { item, onOpenSong } = props;
   const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
   return (
@@ -253,17 +265,18 @@ function BandSongRow(props: SongMenuProps) {
  * The open menu of a band song; its steps start over each time it opens. Open, Share in chat (a card in the band's
  * chat, queued so it goes once the phone has signal) and Add to a setlist (by reference, src/setlist-picker.tsx) for
  * every member. Stop sharing only on the player's own song, whatever their role: it asks first, sends one unshare per
- * tap, and with no signal, no answer or a refusal says so and keeps the song in the band.
+ * tap, and with no signal, no answer or a refusal says so and keeps the song in the band. My Songs shows it on a band
+ * song its search found (src/library-lists.tsx).
  */
-function BandSongMenu({ item, band, me, onOpenSong, onStopped, notify, row, close, dismiss }: SongMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+export function BandSongMenu({ item, band, me, onOpenSong, onStopped, notify, row, close, dismiss }: SongMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
   const [step, setStep] = useState<"items" | "pick" | "stop">("items");
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
   const stopping = useRef(false);
   const title = item.song.title;
 
-  const shareInChat = () => {
-    queueMessage({ msgId: newMsgId(), roomId: band.bandId, text: bandSongLine(item.song), at: Date.now(), from: me, card: { kind: "band-song", songId: item.songId } });
+  const shareInChat = (from: string) => {
+    queueMessage({ msgId: newMsgId(), roomId: band.bandId, text: bandSongLine(item.song), at: Date.now(), from, card: { kind: "band-song", songId: item.songId } });
     dismiss();
     window.location.replace(bandHref(band.bandId, "chat"));
   };
@@ -275,9 +288,9 @@ function BandSongMenu({ item, band, me, onOpenSong, onStopped, notify, row, clos
         onOpenSong(item);
       },
     },
-    { label: HOLD.shareInChat, onPick: shareInChat },
+    ...(me ? [{ label: HOLD.shareInChat, onPick: () => shareInChat(me) }] : []),
     { label: HOLD.addToSetlist, onPick: () => setStep("pick") },
-    ...(item.sharedBy === me ? [{ label: HOLD.stopSharing, onPick: () => setStep("stop") }] : []),
+    ...(me && item.sharedBy === me ? [{ label: HOLD.stopSharing, onPick: () => setStep("stop") }] : []),
   ];
 
   /** One run at a time: a second tap before `busy` paints sends nothing. */
@@ -353,10 +366,7 @@ export function BandLibraryTab({ band, me, library, reload, busy, run, notify, o
 
   const share = (picked: Picked, choice: ShareChoice) =>
     act(async () => {
-      const song = picked.song;
-      const reply = await api<WireBandSong>("/api/bands/library/share-song", { bandId: band.bandId, song: sent(song), choice, localId: song.id, copyId: song.copy?.id, shareId: newMsgId() });
-      if (reply.alreadyInBand) return notify(`${song.title} is already in ${band.name}${reply.sharedAs === "private" ? " as Private" : ""}.`);
-      notify(`Shared ${song.title} as ${CHOICES[choice].label}.`);
+      notify(await shareSongWithBand(band, picked.song, choice));
     });
 
   if (!library) return <p className="account-note">Loading…</p>;

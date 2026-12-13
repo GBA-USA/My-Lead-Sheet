@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent } from "react";
-import { bandSongRef, songFromSent, type WireBandLibrary } from "./band-library-model";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentProps, type KeyboardEvent } from "react";
+import { BandSongMenu, CHOICES, LIBRARY_MESSAGES, ShareQuestion, shareSongWithBand } from "./band-library";
+import { bandSongRef, songFromSent, type BandSong, type WireBandLibrary } from "./band-library-model";
 import type { BandSummary } from "./bands-model";
 import { unreachable } from "./bands-sheet";
+import { newMsgId } from "./chat-model";
 import { CloseMark } from "./close-mark";
 import { PRIVACY_HREF } from "./data-kinds";
 import { GigSong } from "./gig-plan";
@@ -13,24 +15,27 @@ import type { Notation } from "./music";
 import type { SheetEdit } from "./quick-edit-model";
 import { useSavedLinks } from "./saved-links";
 import { allOnPhone, heldFor, holdBandSongs, holdSharedSetlists, keepBandsOnPhone, friendKey, fromName, onPhoneChange, phoneGeneration, sharedKey, sharedSetlistsOnPhone, type CachedBandSong, type SharedSetlist } from "./phone-db";
-import { setlistsHref, songHref, type SetlistMark, type TabName } from "./route";
+import { parseHash, setlistsHref, songHref, type SetlistMark, type TabName } from "./route";
 import { groupedSongs, keyName, matchingSetlists, NO_CHIPS } from "./search";
 import { SearchBox, SearchChips } from "./search-box";
 import type { BuilderTarget, SetlistBuilder as Builder } from "./setlist-builder";
 import { codeOffer } from "./setlist-code-model";
 import { heldSongHref, setlistSong, useHeldBandSongs } from "./setlist-band-songs";
 import { SetlistRuntimeTotal } from "./setlist-runtime-total";
-import { requestFollow, useShareView } from "./share-sync";
+import { loadBands, requestFollow, useShareView } from "./share-sync";
+import type { ShareChoice } from "./share-rule";
 import type { SharedByMeSheet as SharedByMe } from "./shared-by-me";
 import type { SharedSetlistsArea as Area } from "./shared-setlists";
 import { ApiError, api } from "./sign-in-methods";
 import "./setlist-builder.css";
 import { LeadSheet } from "./sheet";
+import type { SongEdit } from "./song-editor-loader";
+import { SetlistPicker } from "./setlist-picker";
 import { SongSearch } from "./song-search";
 import { SongStartPanel } from "./song-start";
 import { CopyNote, SongRowText } from "./song-row";
 import { hasTiming } from "./song-version";
-import { isBuiltInSetlist, isSavedLink, removeOwnSetlist, songByRef } from "./storage";
+import { isBuiltInSetlist, isSavedLink, madeHere, removeOwnSetlist, removeOwnSong, removeSavedLinks, songByRef } from "./storage";
 import type { Library, Setlist, Song, SongRef } from "./types";
 import { read } from "./within";
 
@@ -118,13 +123,20 @@ export function SongBody({
 }
 
 /**
- * This phone's songs, and while searching, the band songs this phone holds too, grouped by where they live. Nothing
- * here asks the server, and nothing here writes. Signed in, only band data this account saved shows, so another
+ * This phone's songs, and while searching, the band songs this phone holds too, grouped by where they live. The list
+ * asks the server nothing and writes nothing; only a row's hold menu does, as its choices say. Signed in, only band
+ * data this account saved shows, so another
  * account's never does. Each change to the phone's band data reads it again, so a sign-out that clears the phone
  * empties open results too.
  */
-/** `onAdd` and `onImport` are there only while signed in. Files dragged onto the page go to `onImport`. */
-export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; userId: string | null; onAdd?: () => void; onImport?: (files: File[]) => void }) {
+/**
+ * `onEdit` opens the song editor ("+ Add a song" only while signed in). `onSend` gives a song's Send to a friend, or
+ * none. `onImport` is there only while signed in; files dragged onto the page go to it.
+ */
+export function SongList({ songs, userId, onEdit, onSend, onImport }: { songs: Song[]; userId: string | null; onEdit?: (edit: SongEdit) => void; onSend?: SendOf; onImport?: (files: File[]) => void }) {
+  const onAdd = userId && onEdit ? () => onEdit("new") : undefined;
+  const [said, setSaid] = useState("");
+  const bandRows = useBandRows(userId);
   const [query, setQuery] = useState("");
   const [chips, setChips] = useState(NO_CHIPS);
   const [held, setHeld] = useState<CachedBandSong[]>([]);
@@ -181,19 +193,8 @@ export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; us
   const keys = [...new Set([...songs, ...bandSongs].map(keyName))].sort();
   const row = (song: Song) => {
     const band = heldByRef.get(song.ref);
-    return (
-      <li key={song.ref}>
-        {band ? (
-          <button type="button" className="song-row" onClick={() => setOpen(band)}>
-            <SongRowText song={song} chip />
-          </button>
-        ) : (
-          <a className="song-row" href={songHref(song.id, "songs")}>
-            <SongRowText song={song} chip />
-          </a>
-        )}
-      </li>
-    );
+    const menu = { userId, rows: bandRows.rows, load: bandRows.load, notify: setSaid };
+    return band ? <HeldBandRow key={song.ref} song={song} held={band} onOpen={() => setOpen(band)} {...menu} /> : <SongRow key={song.ref} song={song} onEdit={onEdit} onSend={onSend} {...menu} />;
   };
   const groups = searching ? groupedSongs([...songs, ...bandSongs], bands, query, chips, hasTiming) : [];
   return (
@@ -215,6 +216,9 @@ export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; us
         </>
       ) : null}
       {searching ? <SearchChips keys={keys} bands={bands} chips={chips} onChange={setChips} /> : null}
+      <p className="song-list-note" role="status">
+        {said}
+      </p>
       {!searching ? (
         <ul className="song-list">{songs.map(row)}</ul>
       ) : groups.length === 0 ? (
@@ -233,6 +237,327 @@ export function SongList({ songs, userId, onAdd, onImport }: { songs: Song[]; us
         Privacy
       </a>
     </>
+  );
+}
+
+/** Send to a friend for a song, or none (signed out, or a song that can't be sent): src/send-song.tsx `useSendSong`. */
+type SendOf = (song: Song) => (() => void) | undefined;
+
+/** A band song row of the bands this account is in, as the server last gave it, with its band. */
+type BandRow = { band: { bandId: string; name: string }; item: BandSong };
+
+/** The rows the last read found, for one account: a menu opened again shows them at once. */
+let bandRowsSeen: { userId: string; rows: BandRow[] } | null = null;
+
+/**
+ * Every band song of the bands `userId` is in, read when a hold menu opens (`load`), so My Songs knows which of its
+ * songs a band holds (Stop sharing, and Delete's words) and who shared a band song search found. Signed out, none.
+ * With no signal the rows read before stay. A read begun for another account never lands.
+ */
+function useBandRows(userId: string | null) {
+  const [seen, setSeen] = useState(bandRowsSeen);
+  const who = useRef(userId);
+  who.current = userId;
+  const asked = useRef(0);
+  const load = useCallback(() => {
+    if (!userId) return;
+    const ask = ++asked.current;
+    const rows = async () => {
+      const { bands } = await read<{ bands: BandSummary[] }>("/api/bands");
+      const libraries = await Promise.all(bands.map((band) => read<WireBandLibrary>("/api/bands/library", { bandId: band.bandId }).then((library) => ({ band, library }))));
+      return libraries.flatMap(({ band, library }) => library.songs.map((row): BandRow => ({ band: { bandId: band.bandId, name: band.name }, item: { ...row, song: songFromSent(row.song) } })));
+    };
+    rows().then(
+      (next) => {
+        if (ask !== asked.current || who.current !== userId) return;
+        bandRowsSeen = { userId, rows: next };
+        setSeen(bandRowsSeen);
+      },
+      () => undefined,
+    );
+  }, [userId]);
+  return { rows: userId && seen?.userId === userId ? seen.rows : [], load };
+}
+
+/** A My Songs row's hold menu, in the words of the setlist menu below (`HOLD`) where they say the same thing. */
+const SONG_HOLD = {
+  addToSetlist: "Add to setlist",
+  shareToBand: "Share to band",
+  send: "Send to a friend",
+  edit: "Edit",
+  stopSharing: "Stop sharing",
+  delete: "Delete",
+  removeLink: "Remove link",
+  // The song editor's Delete words (src/song-editor.tsx DeleteSong).
+  deleteAsk: (title: string) => `Delete ${title}? It leaves My Songs and your setlists.`,
+  deleteFailed: "This phone couldn't delete the song. Try again.",
+  deleted: (title: string) => `Deleted ${title}.`,
+  removeAsk: (title: string) => `Remove the link to ${title}? It leaves My Songs and your setlists.`,
+  removeFailed: "This phone couldn't remove the link. Try again.",
+  removed: (title: string) => `Removed the link to ${title}.`,
+  pickBand: (title: string) => `Share ${title} with which band?`,
+  bandsLoading: "Loading your bands…",
+  bandsOffline: "Couldn't load your bands. Check your connection and try again.",
+  noBands: "You're not in a band yet. Start or join one under Bands.",
+  shareAsk: (title: string, band: string, as: string) => `Share ${title} with ${band} as ${as}?`,
+  sharing: "Sharing…",
+  shareSignedOut: "You're signed out. Sign in and try again.",
+  shareOffline: "Couldn't share right now. Check your connection and try again.",
+  shareOther: "Couldn't share right now. Try again.",
+  stopped: (title: string, bands: string) => `Stopped sharing ${title} with ${bands}.`,
+  cancel: "Cancel",
+};
+
+/** Why a Share to band did not land. It goes through `read()`: no answer within READ_TIMEOUT_MS reads as no signal. */
+function shareWords(caught: unknown) {
+  if (!(caught instanceof ApiError)) return SONG_HOLD.shareOther;
+  if (caught.status === 401) return SONG_HOLD.shareSignedOut;
+  if (caught.status === 0 || caught.status >= 500 || caught.reason === "offline") return SONG_HOLD.shareOffline;
+  return LIBRARY_MESSAGES[caught.reason] ?? SONG_HOLD.shareOther;
+}
+
+/**
+ * Opens the song editor on `song` from My Songs: the song page first, then the editor. App puts its sheets away on each
+ * new page and names the page after that, so the editor opens once the title names the song.
+ */
+function editOnSongPage(song: Song, onEdit: (edit: SongEdit) => void) {
+  window.location.hash = songHref(song.id, "songs");
+  const end = Date.now() + 5000;
+  const wait = () => {
+    const route = parseHash(window.location.hash);
+    if (route.name !== "song" || route.id !== song.id) return;
+    if (document.title.startsWith(`${song.title} — `)) return onEdit("chart");
+    if (Date.now() < end) window.setTimeout(wait, 30);
+  };
+  window.setTimeout(wait, 0);
+}
+
+type RowMenu = { userId: string | null; rows: BandRow[]; load: () => void; notify: (said: string) => void };
+type SongMenuProps = RowMenu & { song: Song; onEdit?: (edit: SongEdit) => void; onSend?: SendOf };
+
+/** A My Songs row: a tap opens the song as before, a hold (or the menu key, or a right-click) opens its menu. */
+function SongRow(props: SongMenuProps) {
+  const { song, load } = props;
+  const { open, setRow, row, rowNode, close, dismiss } = useHoldMenu<HTMLAnchorElement>();
+  useEffect(() => {
+    if (open) load();
+  }, [open]);
+  return (
+    <li className="hold-menu-anchor">
+      <a
+        ref={setRow}
+        className="song-row hold-menu-row"
+        href={songHref(song.id, "songs")}
+        {...row}
+        onClick={(event) => {
+          if (!open) return;
+          event.preventDefault();
+          close();
+        }}
+      >
+        <SongRowText song={song} chip />
+      </a>
+      {open ? <SongMenu {...props} row={rowNode} close={close} dismiss={dismiss} /> : null}
+    </li>
+  );
+}
+
+type Step =
+  | { name: "items" | "pick" | "band" | "stop" | "delete" | "remove" }
+  | { name: "ask"; band: BandSummary }
+  | { name: "share"; band: BandSummary; choice: ShareChoice };
+
+/**
+ * The open menu of a My Songs row; its steps start over each time it opens. Add to setlist adds by reference
+ * (src/setlist-picker.tsx). Signed in: Share to band picks a band, then asks Private or Public; Send to a friend opens
+ * the send sheet; Stop sharing (while a band holds it) sends one unshare per band. Edit and Delete only on a song the
+ * player made; Delete asks first and leaves the phone at once, and the follow (src/share-sync.ts) unshares it from each
+ * band. A friend's saved link is read-only: Add to setlist and Remove link. A share or stop with no signal, no answer
+ * or a refusal says so, and Try again sends only what did not land, the share under the same id.
+ */
+function SongMenu({ song, userId, rows, load, notify, onEdit, onSend, row, close, dismiss }: SongMenuProps & { row: () => HTMLElement | null; close: () => void; dismiss: () => void }) {
+  const [step, setStep] = useState<Step>({ name: "items" });
+  const [problem, setProblem] = useState("");
+  const [busy, setBusy] = useState(false);
+  const running = useRef(false);
+  /** One share per menu: a retry names the same share, so the band gets it once. */
+  const shareId = useRef(newMsgId());
+  /** Band rows whose unshare answered ok since this menu opened, so Try again never sends those twice. */
+  const ended = useRef(new Set<string>());
+  const title = song.title;
+  const own = madeHere(song);
+  const send = onSend?.(song);
+  const shares = userId ? rows.filter((item) => item.item.sharedBy === userId && item.item.localId === song.id) : [];
+  const bandNames = [...new Set(shares.map((item) => item.band.name))].join(", ");
+
+  const items: HoldItem[] = isSavedLink(song)
+    ? [
+        { label: SONG_HOLD.addToSetlist, onPick: () => setStep({ name: "pick" }) },
+        { label: SONG_HOLD.removeLink, danger: true, onPick: () => setStep({ name: "remove" }) },
+      ]
+    : [
+        { label: SONG_HOLD.addToSetlist, onPick: () => setStep({ name: "pick" }) },
+        ...(userId && song.copy?.canSendOn !== false ? [{ label: SONG_HOLD.shareToBand, onPick: () => setStep({ name: "band" }) }] : []),
+        ...(send
+          ? [
+              {
+                label: SONG_HOLD.send,
+                onPick: () => {
+                  dismiss();
+                  send();
+                },
+              },
+            ]
+          : []),
+        ...(own && onEdit
+          ? [
+              {
+                label: SONG_HOLD.edit,
+                onPick: () => {
+                  dismiss();
+                  editOnSongPage(song, onEdit);
+                },
+              },
+            ]
+          : []),
+        ...(shares.length > 0 ? [{ label: SONG_HOLD.stopSharing, onPick: () => setStep({ name: "stop" }) }] : []),
+        ...(own ? [{ label: SONG_HOLD.delete, danger: true, onPick: () => setStep({ name: "delete" }) }] : []),
+      ];
+
+  /** One run at a time: a second tap before `busy` paints sends nothing. */
+  const once = async (work: () => Promise<void>, words: (caught: unknown) => string) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      await work();
+    } catch (caught) {
+      setProblem(words(caught));
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  };
+  const done = (said: string) => {
+    close();
+    notify(said);
+    load();
+  };
+  const share = (band: BandSummary, choice: ShareChoice) => {
+    setStep({ name: "share", band, choice });
+    void once(async () => done(await shareSongWithBand(band, song, choice, read, shareId.current)), shareWords);
+  };
+  const stop = () =>
+    void once(async () => {
+      for (const item of shares) {
+        const key = `${item.band.bandId}/${item.item.songId}`;
+        if (ended.current.has(key)) continue;
+        await read("/api/bands/library/unshare-song", { bandId: item.band.bandId, songId: item.item.songId });
+        ended.current.add(key);
+      }
+      done(SONG_HOLD.stopped(title, bandNames));
+    }, stopWords);
+  const remove = () => {
+    if (!removeOwnSong(song.id)) return setProblem(SONG_HOLD.deleteFailed);
+    dismiss();
+    notify(SONG_HOLD.deleted(title));
+  };
+  const removeLink = () => {
+    if (!song.copy || !removeSavedLinks(new Set([song.copy.id]))) return setProblem(SONG_HOLD.removeFailed);
+    dismiss();
+    notify(SONG_HOLD.removed(title));
+  };
+
+  const panel =
+    step.name === "pick" ? (
+      <SetlistPicker songRef={song.ref} title={title} onDone={(said) => { close(); notify(said); }} onCancel={close} />
+    ) : step.name === "band" && userId ? (
+      <BandPick userId={userId} title={title} onPick={(band) => setStep({ name: "ask", band })} onCancel={close} />
+    ) : step.name === "ask" ? (
+      <ShareQuestion what={title} band={step.band.name} busy={false} onShare={(choice) => share(step.band, choice)} onCancel={close} />
+    ) : step.name === "share" ? (
+      <HoldConfirm
+        ask={SONG_HOLD.shareAsk(title, step.band.name, CHOICES[step.choice].label)}
+        yes={busy ? SONG_HOLD.sharing : HOLD.tryAgain}
+        busy={busy}
+        problem={problem}
+        onYes={() => share(step.band, step.choice)}
+        onCancel={close}
+      />
+    ) : step.name === "stop" ? (
+      <HoldConfirm ask={HOLD.stopAsk(title, bandNames)} yes={busy ? HOLD.stopping : problem ? HOLD.tryAgain : HOLD.stopYes} busy={busy} problem={problem} onYes={stop} onCancel={close} />
+    ) : step.name === "delete" ? (
+      <HoldConfirm ask={SONG_HOLD.deleteAsk(title) + (bandNames ? HOLD.deleteStops(bandNames) : "")} yes={SONG_HOLD.delete} problem={problem} onYes={remove} onCancel={close} />
+    ) : step.name === "remove" ? (
+      <HoldConfirm ask={SONG_HOLD.removeAsk(title)} yes={SONG_HOLD.removeLink} problem={problem} onYes={removeLink} onCancel={close} />
+    ) : undefined;
+
+  return <HoldMenu label={title} items={items} panel={panel} row={row} onClose={close} />;
+}
+
+/** Share to band's first step: the bands this account is in, as the follow last loaded them (src/share-sync.ts `loadBands`). */
+function BandPick({ userId, title, onPick, onCancel }: { userId: string; title: string; onPick: (band: BandSummary) => void; onCancel: () => void }) {
+  const view = useShareView();
+  useEffect(() => {
+    loadBands(userId);
+  }, [userId]);
+  const mine = view.owner === userId;
+  const bands = mine ? view.bands : null;
+  return (
+    <div className="hold-menu-panel">
+      <p className="hold-menu-ask">{SONG_HOLD.pickBand(title)}</p>
+      {bands ? (
+        bands.length === 0 ? (
+          <p className="hold-menu-ask">{SONG_HOLD.noBands}</p>
+        ) : (
+          bands.map((band) => (
+            <button key={band.bandId} type="button" className="hold-menu-item" data-band={band.bandId} onClick={() => onPick(band)}>
+              {band.name}
+            </button>
+          ))
+        )
+      ) : mine && view.outcome === "offline" ? (
+        <>
+          <p className="account-error" role="alert">
+            {SONG_HOLD.bandsOffline}
+          </p>
+          <button type="button" className="hold-menu-action" onClick={() => loadBands(userId)}>
+            {HOLD.tryAgain}
+          </button>
+        </>
+      ) : (
+        <p className="hold-menu-ask" role="status">
+          {SONG_HOLD.bandsLoading}
+        </p>
+      )}
+      <button type="button" className="hold-menu-action" onClick={onCancel}>
+        {SONG_HOLD.cancel}
+      </button>
+    </div>
+  );
+}
+
+/** A band song search found in My Songs: a tap opens it, a hold opens the Band Songs menu (src/band-library.tsx). */
+function HeldBandRow({ song, held, onOpen, userId, rows, load, notify }: RowMenu & { song: Song; held: CachedBandSong; onOpen: () => void }) {
+  const { open, setRow, row, tap, rowNode, close, dismiss } = useHoldMenu<HTMLButtonElement>();
+  useEffect(() => {
+    if (open) load();
+  }, [open]);
+  const found = rows.find((item) => item.band.bandId === held.bandId && item.item.songId === held.songId)?.item;
+  const item: BandSong = found ?? { ...held, sharedBy: "", sharedByName: "", sharedAt: 0, rev: 0, canSendOn: true, localId: null };
+  const band = { bandId: held.bandId, name: held.bandName };
+  const stopped = () => {
+    notify(SONG_HOLD.stopped(held.song.title, held.bandName));
+    load();
+  };
+  return (
+    <li className="hold-menu-anchor">
+      <button ref={setRow} type="button" className="song-row hold-menu-row" {...row} onClick={tap(onOpen)}>
+        <SongRowText song={song} chip />
+      </button>
+      {open ? <BandSongMenu item={item} band={band} me={userId} onOpenSong={onOpen} onStopped={stopped} notify={notify} row={rowNode} close={close} dismiss={dismiss} /> : null}
+    </li>
   );
 }
 

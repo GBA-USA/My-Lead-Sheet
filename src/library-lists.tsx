@@ -131,8 +131,9 @@ export function SongBody({
  */
 /**
  * `onEdit` opens the song editor ("+ Add a song" only while signed in). `onSend` gives a song's Send to a friend, or
- * none. `onImport` is there only while signed in; files dragged onto the page go to it. Signed out, `onSignIn` is
- * offered where "+ Add a song" would be, and under a search that finds nothing.
+ * none. `onImport` is there only while signed in; files dragged onto the page go to it. `onSignIn` is there only while
+ * nobody is signed in on this phone (`owner` null, not merely no `/api/me` answer yet); it is offered where
+ * "+ Add a song" would be, and under a search that finds nothing.
  */
 export function SongList({ songs, userId, onEdit, onSend, onImport, onSignIn }: { songs: Song[]; userId: string | null; onEdit?: (edit: SongEdit) => void; onSend?: SendOf; onImport?: (files: File[]) => void; onSignIn?: () => void }) {
   const onAdd = userId && onEdit ? () => onEdit("new") : undefined;

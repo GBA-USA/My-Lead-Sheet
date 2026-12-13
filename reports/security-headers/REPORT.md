@@ -199,4 +199,5 @@ Rule flips: none. REPIN-NEEDED: none.
 | share link and QR landing page work | "share link (/c/...) and the QR landing page…" ok ×3, again at cb2a293 | PASS | reports/security-headers/proof/20261213-131511-307817-t1-check.log |
 | offline install not broken by _headers | "the offline cache leaves _headers out" ok ×3, again at cb2a293; M5 red | PASS | reports/security-headers/proof/20261213-131511-307817-t1-check.log |
 | build | `npm run build` q exit=0 at cb2a293 | PASS | reports/security-headers/proof/20261213-131501-307788-t1-build.log |
-| headers on the deployed Preview | Preview smoke above (CoS runs it after deploy) | UNPROVEN | none yet |
+| Preview smoke command written (brief: "write the Preview smoke command the CoS should run after deploy; you never deploy") | "Preview smoke for the CoS" section above; the deployed result is the CoS step after deploy, not a pass condition of this cook | PASS | reports/security-headers/REPORT.md ("Preview smoke for the CoS") |
+| vite.config.ts line is needed (owned-files exception) | wrangler IGNORE_LIST holds "_headers" (cli.js:302528-302532), so /_headers is 404 on Pages; with the line reverted the built sw.js precaches "_headers" (grep exit 0), with it the count is 0; M5 red | PASS | reports/security-headers/proof/20261213-131622-307872-t1-novite-build.log |

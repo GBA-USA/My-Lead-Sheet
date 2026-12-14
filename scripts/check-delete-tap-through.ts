@@ -365,11 +365,61 @@ try {
     await until(`location.hash === "#/songs"`, "My Songs after the retry", 1500);
     const list = clicks(await taps()).filter((each) => each.button === "Delete");
     assert.equal(list.length, 2, "both Delete taps reached the button");
+    lastDeleteAt = list[1].t;
     const gap = list[1].t - list[0].t;
     assert.ok(gap > 0 && gap < SHIELD_MS, `the retry came ${gap.toFixed(0)} ms after the failed tap, inside 500 ms, and worked`);
     assert.equal(await stored(id), false, "the retry deletes the song");
     assert.equal(await listeners() - BASE, SHIELDED.length, "the Delete that goes through shields");
   });
+
+  type Fit = { label: string; width: number; height: number; lines: number; clipped: boolean; inside: boolean; color: string; background: string };
+  /** The Delete question's buttons as drawn, and the colors the theme's variables resolve to on a probe in the same sheet. */
+  const fits = () =>
+    site.evaluate<{ buttons: Fit[]; onScreen: boolean; tokens: Record<string, string> }>(`(() => {
+      const sheet = document.querySelector("[role=alertdialog]");
+      const box = sheet.getBoundingClientRect();
+      const probe = document.createElement("span");
+      sheet.append(probe);
+      const resolve = (prop, token) => { probe.style[prop] = "var(" + token + ")"; const value = getComputedStyle(probe)[prop]; probe.style[prop] = ""; return value; };
+      const tokens = { text: resolve("color", "--text"), danger: resolve("color", "--danger"), surface: resolve("backgroundColor", "--surface") };
+      probe.remove();
+      const buttons = [...sheet.querySelectorAll(".song-data-actions button")].map((button) => {
+        const r = button.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const style = getComputedStyle(button);
+        return {
+          label: button.textContent.trim(), width: r.width, height: r.height,
+          lines: new Set([...range.getClientRects()].map((each) => Math.round(each.top))).size,
+          clipped: button.scrollWidth > button.clientWidth + 1 || button.scrollHeight > button.clientHeight + 1,
+          inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5,
+          color: style.color, background: style.backgroundColor,
+        };
+      });
+      return { buttons, onScreen: box.left >= 0 && box.right <= innerWidth + 0.5 && box.top >= 0 && box.bottom <= innerHeight + 0.5, tokens };
+    })()`);
+
+  for (const screen of SCREENS) for (const theme of THEMES) {
+    await check(`Delete question at ${screen.label} ${theme}: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors`, async () => {
+      await look(screen, theme);
+      const { cancel } = await openDelete(next);
+      const { buttons, onScreen, tokens } = await fits();
+      assert.deepEqual(buttons.map((each) => each.label), ["Cancel", "Delete"], "Cancel and Delete");
+      assert.ok(onScreen, "the sheet is inside the screen");
+      for (const each of buttons) {
+        assert.ok(each.width >= 44 && each.height >= 44, `${each.label} is ${each.width.toFixed(0)}x${each.height.toFixed(0)} px, at least 44x44`);
+        assert.equal(each.lines, 1, `${each.label} is on one line`);
+        assert.ok(!each.clipped, `${each.label} is not cut off`);
+        assert.ok(each.inside, `${each.label} is inside the sheet`);
+        assert.equal(each.background, tokens.surface, `${each.label} background is var(--surface)`);
+      }
+      assert.equal(buttons[0].color, tokens.text, "Cancel text is var(--text)");
+      assert.equal(buttons[1].color, tokens.danger, "Delete text is var(--danger)");
+      await tap(cancel);
+      await until(`!document.querySelector("[role=alertdialog]")`, "the Delete question closed");
+      await taps();
+    });
+  }
 } catch (error) {
   failed += 1;
   console.log(`FAIL setup: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`);

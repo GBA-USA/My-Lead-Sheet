@@ -68,7 +68,7 @@ const guestNames = (gig: GigPlan) => api<{ names?: Record<string, string> }>("/a
 const APP_DEPS: LiveDeps = {
   gigs: () => api<{ gigs: GigPlan[] }>("/api/bands/gig/live", {}).then((reply) => reply.gigs),
   async pack(me, gig) {
-    const held = heldFor(me) ? await packToShow(gig.gigId).catch(() => null) : null;
+    const held = heldFor(me) ? await packToShow(gig.bandId, gig.gigId).catch(() => null) : null;
     return held ?? downloadPack(me, gig.bandId, gig.gigId);
   },
   room: (bandId) => roomLine(roomUrl(bandId), { build: BUILD_ID }),
@@ -499,7 +499,7 @@ function livePosition({ pack, session }: Following): GigPosition {
  * App's render, so the click question reaches it through `sink`, which `useBandFollow` fills.
  */
 export function useGigStage({ me, route, personal, setPersonal, deps }: { me: string | null; route: GigRoute | null; personal: PersonalDefaults; setPersonal(next: PersonalDefaults): void; deps?: Partial<LiveDeps> }) {
-  const heldPack = useGigPack(me, route?.gigId ?? "");
+  const heldPack = useGigPack(me, route?.bandId ?? "", route?.gigId ?? "");
   const sink = useRef<PrefsSink["current"]>(() => {});
   const live = useLiveGig({
     me,

@@ -195,7 +195,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
    */
   const loadGigs = async () => {
     const { gigs: list, past: ended } = await read<GigList>("/api/bands/gig/list", { bandId });
-    setPacks(await packsOnPhone(me, list.map((item) => item.gig.gigId)));
+    setPacks(await packsOnPhone(me, bandId, list.map((item) => item.gig.gigId)));
     setGigs(list);
     setPast(ended);
     settleEndedPacks(me, bandId, ended.map((item) => item.gig.gigId)).catch(() => {});

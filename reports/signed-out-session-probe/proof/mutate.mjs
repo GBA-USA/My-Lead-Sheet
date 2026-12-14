@@ -18,11 +18,36 @@ const MUTANTS = [
   ["M5 a reply after another tab's sign-in still applies", " && signedInMark() === null", "", ["late reply dropped"]],
   ["M6 a reply with no account is applied (signs out, wipes)", "!reply.account?.userId || ", "", ["server error"]],
   ["M7 the restored account's backup is not turned on", "backup.backupOn(reply.account.userId);", "", ["valid session no mark"]],
-  ["M8 the probe holds the first screen", "    if (signedInMark() !== null) return;\n    const cut", "    if (signedInMark() !== null) return;\n    setChecking(true);\n    const cut", ["valid session no mark"]],
-  ["M9 a failed probe retries when back online", "      .catch(() => {})\n", '      .catch(() => addEventListener("online", () => api("/api/me").catch(() => {}), { once: true }))\n', ["offline and airplane mode"]],
-  ["M10 a 401 probe signs out (wipe)", "      .catch(() => {})\n", "      .catch((error) => error instanceof ApiError && error.status === 401 && remember(null))\n", ["401 no mark"]],
-  ["M11 the probe also runs on a launch with a mark", "    if (signedInMark() !== null) return;\n    const cut", "    const cut", ["one request per launch"]],
-  ["M12 the probe sends twice", 'api<SignedIn>("/api/me", undefined, (input', 'fetch("/api/me").catch(() => {}); api<SignedIn>("/api/me", undefined, (input', ["one request per launch"]],
+  [
+    "M8 the probe holds the first screen",
+    "    if (signedInMark() !== null) return;\n    const cut",
+    "    if (signedInMark() !== null) return;\n    setChecking(true);\n    const cut",
+    ["valid session no mark"],
+  ],
+  [
+    "M9 a failed probe retries when back online",
+    "      .catch(() => {})\n",
+    '      .catch(() => addEventListener("online", () => api("/api/me").catch(() => {}), { once: true }))\n',
+    ["offline and airplane mode"],
+  ],
+  [
+    "M10 a 401 probe signs out (wipe)",
+    "      .catch(() => {})\n",
+    "      .catch((error) => error instanceof ApiError && error.status === 401 && remember(null))\n",
+    ["401 no mark"],
+  ],
+  [
+    "M11 the probe also runs on a launch with a mark",
+    "    if (signedInMark() !== null) return;\n    const cut",
+    "    const cut",
+    ["one request per launch"],
+  ],
+  [
+    "M12 the probe sends twice",
+    'api<SignedIn>("/api/me", undefined, (input',
+    'fetch("/api/me").catch(() => {}); api<SignedIn>("/api/me", undefined, (input',
+    ["one request per launch"],
+  ],
 ];
 
 const eol = original.includes("\r\n") ? "\r\n" : "\n";
@@ -37,15 +62,23 @@ for (const [name, from, to, want] of MUTANTS) {
     text = text.replace(a, to.replaceAll("\n", eol));
   }
   writeFileSync(file, text);
-  let out = "";
+  let out;
   try {
-    out = execFileSync(process.execPath, ["--experimental-strip-types", "scripts/check-session-probe.ts"], { cwd: tree, env: { ...process.env, SESSION_PROBE_PART: "node" }, encoding: "utf8", maxBuffer: 1 << 26 });
+    out = execFileSync(process.execPath, ["--experimental-strip-types", "scripts/check-session-probe.ts"], {
+      cwd: tree,
+      env: { ...process.env, SESSION_PROBE_PART: "node" },
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    });
   } catch (error) {
     out = String(error.stdout ?? "") + String(error.stderr ?? "");
   } finally {
     writeFileSync(file, original);
   }
-  const red = out.split("\n").filter((line) => line.startsWith("FAIL ")).map((line) => line.slice(5).split(":")[0]);
+  const red = out
+    .split("\n")
+    .filter((line) => line.startsWith("FAIL "))
+    .map((line) => line.slice(5).split(":")[0]);
   const ok = want.length === 0 ? red.length === 0 && /7 of 7 cases ok/.test(out) : want.every((w) => red.includes(w));
   if (!ok) bad += 1;
   rows.push(`${ok ? "KILLED" : "SURVIVED"}\t${name}\twant red: ${want.join(", ") || "(none, all green)"}\tred: ${red.join(" | ") || "(none)"}`);

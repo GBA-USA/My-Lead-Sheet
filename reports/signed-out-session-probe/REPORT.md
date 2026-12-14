@@ -15,7 +15,7 @@ Changes: useAccount probes once with no mark; a signed-out visitor sends one ano
 
 **Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
 
-- Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` = `c82c5e2`, head `8eca40d`. Nothing pushed, nothing deployed, no wrangler.
+- Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` = `c82c5e2`, code head `8eca40d` (later commits touch only `reports/signed-out-session-probe/`). Nothing pushed, nothing deployed, no wrangler.
 - `pstack:poteto-mode`: the Skill tool refused it in all four sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
 - Laptop run (Windows, Edge as `CHROME`, `NODE_OPTIONS=--import file:///C:/Users/order/cooks/briefs/reports/u8-v2-win-shim.mjs`). Logs: `L` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-034524/tool-logs/` (first run), `R` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/tool-logs/` (resume), `S` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-053949/tool-logs/` (escalated retry).
 - Paperwork now lives on the branch at `reports/signed-out-session-probe/` (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md, proof/mutate.mjs), as other cooks' do. The 40 screens stay laptop-only in `C:\Users\order\cooks\reports\signed-out-session-probe\shots\`.
@@ -23,6 +23,8 @@ Changes: useAccount probes once with no mark; a signed-out visitor sends one ano
 ## Escalated retry (Dec 14 2026): why the runner's T5 verify failed
 
 The runner stopped with `T5 VERIFY_FAIL: npm run check:ux-sheet-controls-save failed (exit 1)`. Its log (`runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/verify-check_ux-sheet-controls-save.err`) shows the check never reached a case. It died on `Error: spawnSync C:\...\node_modules\.bin\tsc ENOENT` at `scripts/check-ux-sheet-controls-save.ts:16` (`execFileSync(join(root, "node_modules/.bin/tsc"), ...)`). The runner's shell sets `NODE_OPTIONS` to the mute helper only (`cooks/mute-chrome-spawn.mjs`, which passes every non-Chrome spawn through untouched). On Windows, Node cannot spawn the extensionless `.bin/tsc` shell script; only `tsc.cmd` runs. Line 16 is base code that this branch does not touch (the branch diff in that file starts at :665), so base fails the same way in that environment. The win shim routes that call through `node node_modules/typescript/bin/tsc`. With the shim set, the check runs every case and fails only the 2 `FIRST_CHORD_IN_CARD` (:29) lines, which are Linux-font pins (see Named checks). No owned-file change can turn either cause green: line 16 and line 29 are not MAY-RE-PIN. So this retry changes no code. It adds the paperwork to the branch and re-runs the named checks at the final head.
+
+**CoS ask (not a gate for this branch):** the runner's T5 runs check:ux-sheet-controls-save without the win shim, so it fails at `:16` for any cook on this laptop, base included, and with the shim it still fails at `:29` on Edge fonts. Please exempt it on the laptop (or add the win shim to the runner's `NODE_OPTIONS` and name CI Deep verify on Linux as its gate). Otherwise every cook that names this check stops at T5.
 
 ## Resume (Dec 14 2026): the X11 setup re-pin
 
@@ -56,7 +58,7 @@ The brief's :132/:169 sit one line later at this head (:133/:170). They are the 
 
 ## Named checks
 
-Escalated retry runs (Dec 14 2026), at head `a2bbd1a` (src/ and scripts/ the same as `8eca40d`), one at a time, shim set, logs under `S`:
+Escalated retry runs (Dec 14 2026), one at a time, shim set, logs under `S`. Build and the four checks above save-on-exit ran at `82295cb`, which was then amended (author email only) to `a2bbd1a`. `git rev-parse 82295cb^{tree} a2bbd1a^{tree}` prints `4571eb1800229736d3433bb441f7895b1910c2c2` twice, so the trees are identical. src/ and scripts/ match `8eca40d`, and later commits touch only `reports/signed-out-session-probe/`.
 
 | Check | Result | Log |
 |---|---|---|
@@ -90,6 +92,8 @@ Resume runs, all at head `8eca40d`, one at a time:
 `src/` is the same at d1a1df8, 296d6ed and 8eca40d (later commits touch only checks).
 
 **Lint.** package.json has no `lint` script, only `lint:report` (and `check:lint-watch`). `lint:report` (`L/20261214-042516-388605-fmt-lint-report.log`): "4 errors, 7 warnings; format: 6 files differ". The branch adds nothing. ESLint run on the base blob and the head blob of every changed file gives the same findings (account.tsx 8, check-account.ts 1, check-ux-preview-entry.ts 2, check-friends.ts 0, check-ux-sheet-controls-save.ts 0). The new check has 0 ESLint findings and passes `prettier --check`. The 6 "differ" files already differed at base (the repo is mostly unformatted: 10 of the first 60 checks pass prettier).
+
+Escalated retry: with check-save-on-exit.ts and the reports files now in the changed set, lint:report read "6 errors, 7 warnings; format: 8 files differ" (`S/20261214-060400-395752-s-lint-report.log`). One error and one format file were mine: `proof/mutate.mjs:40` `no-useless-assignment` (`let out = ""` became `let out;`) and its formatting (prettier `--write`, a whitespace/comma-only change, checked by a normalized compare). After the fix: "5 errors, 7 warnings; format: 7 files differ" (`S/20261214-060438-395845-s-lint-report2.log`). ESLint (json) on the base blob and head of each file with an error gives the same errors: account.tsx `no-empty`; check-save-on-exit.ts `'has'` unused (:139, base code); check-account.ts `'step'` unused; check-ux-preview-entry.ts 2× `no-explicit-any`. check-save-on-exit.ts already failed prettier at base. The branch adds no lint error.
 
 ## Test first
 

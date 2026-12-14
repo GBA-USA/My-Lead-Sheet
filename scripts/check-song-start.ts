@@ -353,6 +353,9 @@ if (site) {
 
       // Cancel changes nothing on the song
       await s.evaluate(`${controlIn(EDITOR, "Cancel")}.click()`);
+      // Cancel on the pasted song asks first (existing-song-cancel-ask): Discard changes throws the paste away.
+      await app.until(`!!${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}`, "Discard changes in the ask");
+      await s.evaluate(`${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}.click()`);
       await app.until(`!${EDITOR}`, "editor closes on Cancel");
       assert.ok(await s.evaluate<boolean>(`!!${PANEL}`), "panel still visible after Cancel");
       assert.equal(await s.evaluate<number>(`document.querySelectorAll(".sheet .chart-heading").length`), 0, "song chart still empty after Cancel");
@@ -405,6 +408,9 @@ if (site) {
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".song-editor textarea")?.getClientRects().length`), true, "full editor textarea shown");
       assert.equal(await s.evaluate<string>(`document.querySelector(".song-editor textarea").value`), HEADERS_ONLY, "raw text is in the box");
       await s.evaluate(`${controlIn(EDITOR, "Cancel")}.click()`);
+      // Cancel on the pasted song asks first (existing-song-cancel-ask): Discard changes throws the paste away.
+      await app.until(`!!${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}`, "Discard changes in the ask");
+      await s.evaluate(`${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}.click()`);
       await app.until(`!${EDITOR}`, "editor closes");
     });
 
@@ -419,6 +425,9 @@ if (site) {
       const boxVal = await s.evaluate<string>(`document.querySelector(".song-editor textarea").value`);
       assert.ok(boxVal.includes("VERSE 1") && boxVal.includes("CHORUS") && !boxVal.includes("Capo:"), `box holds cleaned chart (${js(boxVal)})`);
       await s.evaluate(`${controlIn(EDITOR, "Cancel")}.click()`);
+      // Cancel on the pasted song asks first (existing-song-cancel-ask): Discard changes throws the paste away.
+      await app.until(`!!${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}`, "Discard changes in the ask");
+      await s.evaluate(`${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}.click()`);
       await app.until(`!${EDITOR}`, "editor closes");
     });
 
@@ -562,6 +571,9 @@ if (site) {
           await glove(controlIn(EDITOR, label), `short layout ${label}`, width);
         }
         await s.evaluate(`${controlIn(EDITOR, "Cancel")}.click()`);
+        // Cancel on the pasted song asks first (existing-song-cancel-ask): Discard changes throws the paste away.
+        await app.until(`!!${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}`, "Discard changes in the ask");
+        await s.evaluate(`${controlIn(`${EDITOR}?.querySelector(".song-editor-ask")`, "Discard changes")}.click()`);
         await app.until(`!${EDITOR}`, "editor closes");
       }
       await phone(390);

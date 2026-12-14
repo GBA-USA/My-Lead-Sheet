@@ -38,6 +38,7 @@
                     "check:deep-verify-reuse":  "node --experimental-strip-types scripts/check-deep-verify-reuse.ts",
                     "check:e2e-walks":  "tsc -p worker && node --experimental-strip-types scripts/check-e2e-walks.ts",
                     "check:edit-cleanup":  "node --experimental-strip-types scripts/check-edit-cleanup.ts",
+                    "check:existing-song-cancel":  "node --experimental-strip-types scripts/check-existing-song-cancel.ts",
                     "check:fanout":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-fanout.ts",
                     "check:file-urls":  "node --experimental-strip-types scripts/check-file-urls.ts",
                     "check:fit":  "node --experimental-strip-types scripts/check-fit.ts",

@@ -182,8 +182,8 @@ await check('"form 9999" (pure): 9999-01-01 shows the words and Send to band sta
   assert.ok(html.includes(WINDOW_WORDS), "the form shows the words");
   assert.ok(sendOff(html), "Send to band is off");
   const input = /<input[^>]*type="date"[^>]*>/.exec(html)?.[0] ?? "";
-  assert.match(input, /max="2028-12-14"/, `the picker's max (${input})`);
-  assert.match(input, /min="2026-12-14"/, `the picker's min is still today (${input})`);
+  assert.match(input, /\smax="2028-12-14"/, `the picker's max (${input})`);
+  assert.match(input, /\smin="2026-12-14"/, `the picker's min is still today (${input})`);
 });
 
 await check('"past 2026 unchanged" (pure): 2026-11-20 seen on 2026-12-14 keeps the passed-day note and Send to band on', () => {

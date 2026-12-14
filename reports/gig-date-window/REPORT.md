@@ -146,7 +146,24 @@ On the committed head 29ad501 (code 663335c), each through `q`:
 | check:gig-plan-record | 0, 18 ok | F/20261214-160409-462309-fix1-gig-plan-record.log |
 | check:gig-date-display | 0, 16 ok | F/20261214-160529-462339-fix1-gig-date-display.log |
 | npx tsc -p worker / tsc -p . --noEmit | 0 / 0 | F/20261214-160009-462023-tsc-worker.log, -160013-462052-tsc-app.log |
-| mutate-fix1.mjs (12 mutants, SEED=20261214) | PENDING at handoff: still running | cooks/reports/gig-date-window/mutants-fix1/mutants-summary.txt |
+| mutate-fix1.mjs (12 mutants, SEED=20261214) | 12/12 KILLED, each mutant run exit 1, 0 survived | F/20261214-160557-462379-fix1-mutants.log; cooks/reports/gig-date-window/mutants-fix1/mutants-summary.txt |
+
+Mutants (each is one edit to the fixed head; "killed by" lists the cases that failed):
+
+| Mutant | File | Killed by |
+|---|---|---|
+| old-slack-worker (the exact pre-fix bound, lastGigDate(UTC day) + 1 day) | worker/room-gig.ts | leap day, phone ahead of UTC, 500 loop |
+| no-slack-worker | worker/room-gig.ts | worker window (pure), phone ahead of UTC, 500 loop |
+| slack-two-days-worker | worker/room-gig.ts | worker window (pure + app), leap day, 500 loop |
+| window-off-worker | worker/room-gig.ts | worker window (pure + app), leap day, 500 loop |
+| calendar-off-worker | worker/room-gig.ts | malformed, worker edges |
+| leap-refused-worker | worker/room-gig.ts | leap day, 500 loop, worker edges |
+| first-1900-both | src/gig-plan-model.ts | worker window (pure + app), form 9999 (pure + app), 500 loop |
+| window-off-form | src/gig-plan-model.ts | leap day, form today, form 9999 (pure + app), 500 loop |
+| past-refused-form | src/gig-plan-model.ts | form 9999 (pure), past 2026 unchanged (pure + app), 500 loop |
+| form-one-day-over | src/gig-plan-model.ts | leap day, form today, form 9999 (pure), 500 loop |
+| form-ignores-today (the P3 at src/gig-plan.tsx:130) | src/gig-plan.tsx | form today |
+| max-gone | src/gig-plan.tsx | form today, form 9999 (pure + app) |
 
 The red-1518171 run is the deliberate fail-before for this pass, not an open failure.
 Shots at 1440 px day and stage: the words are on one line and Send to band is off (looked at both).
@@ -158,4 +175,4 @@ Shots at 1440 px day and stage: the words are on one line and Send to band is of
 | worker refuses absurd years | check:gig-date-window "worker window" (pure + app: 1900-01-01, 1999-12-31, 9999-12-31, today+2y+2d → 400 bad-date; 2026-11-20, today+2y → 200), red on base, 3 green runs | PASS | F/20261214-160240-462161-fix1-green-1.log (+ green-2, green-3) |
 | form refuses | check:gig-date-window "form 9999" and "form today" (pure + app: the words, Send to band off, nothing sent, max = today+2y, one line at 360-1440 px day/stage) | PASS | F/20261214-160240-462161-fix1-green-1.log; shots in cooks/reports/gig-date-window/shots-fix1/ |
 | past 2026 dates unchanged | check:gig-plan-record, plus check:gig-date-window "past 2026 unchanged", check:gig-plan, check:gig-date-display | PASS | F/20261214-160409-462309-fix1-gig-plan-record.log (18 ok) |
-| both sides agree | check:gig-date-window "500 loop" with a phone from UTC-12 to UTC+14, plus "phone ahead of UTC"; red at 1518171 (seed 19170064, 36 disagreements) | PASS (mutants pending) | green: F/20261214-160240-462161-fix1-green-1.log (+2); red: F/20261214-155931-461991-red-1518171.log |
+| both sides agree | check:gig-date-window "500 loop" with a phone from UTC-12 to UTC+14, plus "phone ahead of UTC"; red at 1518171 (seed 19170064, 36 disagreements); mutants 12/12 killed, old-slack-worker by "500 loop" among others | PASS | green: F/20261214-160240-462161-fix1-green-1.log (+2); red: F/20261214-155931-461991-red-1518171.log; mutants: F/20261214-160557-462379-fix1-mutants.log |

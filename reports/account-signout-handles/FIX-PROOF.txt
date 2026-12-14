@@ -1,3 +1,3 @@
 CHECK=check:account-signout-handles
 WHY=fix pass 1 of the 9ca2970 self-check FAIL. The P3 suggestion fix holds by the check: case "reserved: in the app" fails at 9ca2970 ('admin' !== 'admin2') and passes after. The P2 finding is a test gap (the words already showed), so its fail-before is by mutation: reports/account-signout-handles/mutate.mjs M9 deletes MESSAGES["handle-reserved"] and that case goes red; M10 to M12 cover the suggestion, Delete account and Sign out everywhere call sites.
-HEAD=pending
+HEAD=8bd38e1b467e044b0b6b0f3c24042ca6fcfa6207

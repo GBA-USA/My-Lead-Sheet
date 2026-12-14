@@ -1,0 +1,156 @@
+M1 src/account.tsx: "account && account.ways.length === 0 ? go(" -> "false ? go("
+exit=1 expected red: "no way back asks" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  FAIL no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it: timed out waiting for the sign
+  FAIL no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark: timed out waiting for the sign-out screen at http://localhost:62191/#/se
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M2 src/account.tsx: "account && account.ways.length === 0 ? go(" -> "account ? go("
+exit=1 expected red: "one tap" -> BITES
+  FAIL one tap: a password account signs out, and signs out everywhere, with one tap, no ask: timed out waiting for the start screen at http://localhost:56068/#/s
+  FAIL prefill: after sign-out the @name box and the name box are empty for the next person: timed out waiting for the start screen at http://localhost:56068/#/se
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M3 src/account.tsx: "    setHandle(\"\");\n    go({ name: \"start\" });" -> "    go({ name: \"start\" });"
+exit=1 expected red: "prefill" -> BITES
+  FAIL one tap: a password account signs out, and signs out everywhere, with one tap, no ask: timed out waiting for the account screen at http://localhost:64648/#
+  FAIL prefill: after sign-out the @name box and the name box are empty for the next person: the next person's @name box is blank, not Pat's @name
+  FAIL prefill: after Delete account the name and @name boxes are empty for the next person: the @name box suggests umareyes, not tessvane
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M4 worker/directory-account.ts: "  if (reservedHandle(handle)) throw new Refused(\"handle-reserved\");\n" -> ""
+exit=1 expected red: "reserved: raw register" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  FAIL reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words: timed out waiting for the refusal words at http://localh
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  FAIL reserved: raw register requests for admin and its case and @ variants are refused, with and without headers: "admin" with the app's headers is refused as r
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M5 worker/directory-account.ts: "!taken.has(handle) && !reservedHandle(handle)" -> "!taken.has(handle)"
+exit=1 expected red: "reserved: Face ID" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  FAIL reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one: Admin: the passkey's suggested @name is not reserved (@admi
+  FAIL reserved: a seeded 500-name loop over handleFromName and the reserved check: sample 0 "roOt": @root is not reserved
+
+M6 src/handle.ts: "RESERVED_HANDLES.includes(normalizeHandle(value))" -> "RESERVED_HANDLES.includes(String(value))"
+exit=1 expected red: "reserved: a seeded 500-name loop" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  FAIL reserved: raw register requests for admin and its case and @ variants are refused, with and without headers: the name check refuses "Admin", ignoring case 
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  FAIL reserved: a seeded 500-name loop over handleFromName and the reserved check: #0 " @ADmIn": the check reads the typed form the way the Directory stores it
+
+M7 worker/directory-account.ts: "/^[a-z0-9]{3,20}$/.test(handle)" -> "/^[a-z0-9]{1,40}$/.test(handle)"
+exit=1 expected red: "reserved: an ordinary name" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  FAIL reserved: an ordinary name still registers, and the route checks the @name's type and length: "ab" is refused as a bad @name ({"status":200,"body":{"accoun
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M8 src/handle.ts: "(typeof value === \"string\" ? value.trim().replace(/^@/, \"\").toLowerCase() : \"\")" -> "String(value).trim().replace(/^@/, \"\").toLowerCase()"
+exit=1 expected red: "reserved: an ordinary name" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  FAIL reserved: an ordinary name still registers, and the route checks the @name's type and length: ["admin"] is refused as a bad @name ({"status":400,"body":{"e
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M9 src/account.tsx: "  \"handle-reserved\": \"That @name is kept for the app, so nobody can take it. Pick another.\",\n" -> ""
+exit=1 expected red: "reserved: in the app" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  FAIL reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words: the player reads why @admin is refused, not a generic er
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M10 src/account.tsx: "reservedHandle(base) ? `${base}2` : base" -> "base"
+exit=1 expected red: "reserved: in the app" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  FAIL reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words: the @name box moved past the reserved admin, as Face ID 
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M11 src/account.tsx: "      await api(\"/api/me/delete\", { confirm: \"DELETE\" });\n      signedOutHere();" -> "      await api(\"/api/me/delete\", { confirm: \"DELETE\" });\n      setAccount(null);\n      go({ name: \"start\" });"
+exit=1 expected red: "prefill: after Delete account" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  FAIL prefill: after Delete account the name and @name boxes are empty for the next person: the next person's name box is blank, not Tess Vane
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M12 src/account.tsx: "onClick={() => askSignOut(\"/api/auth/sign-out-everywhere\")}" -> "onClick={() => go({ name: \"sign-out\", path: \"/api/auth/sign-out-everywhere\" })}"
+exit=1 expected red: "one tap" -> BITES
+  FAIL one tap: a password account signs out, and signs out everywhere, with one tap, no ask: timed out waiting for the start screen at http://localhost:65426/#/s
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+

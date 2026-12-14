@@ -13,12 +13,49 @@ Changes: useAccount probes once with no mark; a signed-out visitor sends one ano
 
 # signed-out-session-probe: REPORT
 
-**Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. Corrective retry 2: the four checks CI Deep verify run 49296318885 found red (chord-edit, song-search, song-import, save-model) are fixed in their setup or model only, CoS-ruled MAY-RE-PIN, with no `src/` change (see Corrective retry 2). The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
+**Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. Corrective retry 2: the four checks CI Deep verify run 49296318885 found red (chord-edit, song-search, song-import, save-model) are fixed in their setup or model only, CoS-ruled MAY-RE-PIN, with no `src/` change (see Corrective retry 2). The CoS ruling asked for 3 local green runs of each; they are in the Goal run (s2 13:05). The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
 
-- Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` = `c82c5e2`, code head `8eca40d` (later commits touch only `reports/signed-out-session-probe/`). Nothing pushed, nothing deployed, no wrangler.
-- `pstack:poteto-mode`: the Skill tool refused it in all five sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
+- Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` merge-base `c82c5e2`. `src/` head is `8eca40d`. The last code commit is `b287d89`, which changes only the four corrective check files under `scripts/`. Later commits touch only `reports/signed-out-session-probe/`. `origin/mls-int-20261113` has since moved to `bb5c5f5` (PR #250). It is not merged here; the merge-base is still `c82c5e2`, and CI Deep verify is the gate. Nothing pushed, nothing deployed, no wrangler.
+- `pstack:poteto-mode`: the Skill tool refused it in all six sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
 - Laptop run (Windows, Edge as `CHROME`, `NODE_OPTIONS=--import file:///C:/Users/order/cooks/briefs/reports/u8-v2-win-shim.mjs`). Logs: `L` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-034524/tool-logs/` (first run), `R` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/tool-logs/` (resume), `S` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-053949/tool-logs/` (escalated retry).
 - Paperwork now lives on the branch at `reports/signed-out-session-probe/` (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md, proof/mutate.mjs), as other cooks' do. The 40 screens stay laptop-only in `C:\Users\order\cooks\reports\signed-out-session-probe\shots\`.
+
+## Goal run (Dec 14 2026, session s2 13:05): every named check re-run at `b287d89`
+
+This session made no code change. The corrective session (s2 08:53) committed `b287d89` and then exited before recording the after-fix runs, so they are here. `G` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-130509/tool-logs/`. Checks ran one at a time, with Edge as `CHROME` and the launcher's `NODE_OPTIONS` (mute helper only).
+
+| Check | Result | Log |
+|---|---|---|
+| build | exit 0 | `G/20261214-130551-448824-build.log` |
+| check:session-probe | exit 0, 11 of 11 (all five evidence names ok) | `G/20261214-130603-448854-session-probe.log` |
+| check:account | exit 0 | `G/20261214-130707-448900-account.log` |
+| check:friends | exit 0 | `G/20261214-130722-448930-friends.log` |
+| check:ux-preview-entry | exit 0 | `G/20261214-130748-448960-ux-preview-entry.log` |
+| check:save-on-exit | exit 0, X11 ok | `G/20261214-130810-448990-save-on-exit.log` |
+| check:portable | exit 0 | `G/20261214-131203-449025-portable.log` |
+| check:one-copy | exit 0 | `G/20261214-131207-449054-one-copy.log` |
+| check:save-model (corrective) run 1 | exit 0, 14891 states, 67118 transitions replayed | `G/20261214-131221-449090-save-model.log` |
+| check:song-search (corrective) run 1 | exit 0, 0 FAIL | `G/20261214-131412-449120-song-search.log` |
+| check:song-import (corrective) run 1 | exit 0, 0 FAIL | `G/20261214-131458-449150-song-import.log` |
+| check:chord-edit (corrective) run 1 | exit 0, 0 FAIL | `G/20261214-131543-449180-chord-edit.log` |
+| check:save-model (corrective) runs 2, 3 | exit 0 both, 67118 transitions replayed, 0 FAIL | `G/20261214-131845-449323-save-model-run2.log`, `G/20261214-132352-449558-save-model-run3.log` |
+| check:song-search (corrective) runs 2, 3 | exit 0 both, 0 FAIL | `G/20261214-132047-449386-song-search-run2.log`, `G/20261214-132547-449625-song-search-run3.log` |
+| check:song-import (corrective) runs 2, 3 | exit 0 both, 0 FAIL | `G/20261214-132156-449465-song-import-run2.log`, `G/20261214-132632-449668-song-import-run3.log` |
+| check:chord-edit (corrective) runs 2, 3 | exit 0 both, 0 FAIL | `G/20261214-132244-449508-chord-edit-run2.log`, `G/20261214-132716-449718-chord-edit-run3.log` |
+| check:ux-sheet-controls-save (win shim added to `NODE_OPTIONS`) | exit 1, 32 ok and the 2 first-chord FAILs (390, 1280 px). The ok/FAIL lines match the base log `S/20261214-055854-395620-base-uxscs-shim.log` once decimals are masked. This is the known laptop-only baseline; CI Deep verify on Linux is its gate. | `G/20261214-132834-449780-uxscs-shim.log` |
+
+**Lint at `b287d89`.** package.json has no `lint` script (`npm pkg get scripts.lint` prints `{}`). `lint:report` exits 0 and reads "14 errors, 7 warnings; format: 11 files differ" (`G/20261214-131756-449230-lint-report.log`). It was 5 errors and 7 files before the corrective round added four files to the changed set. I ran ESLint and `prettier --check` on the base blob (`c82c5e2`) and the head blob of each of those four files. The findings are the same at both, only moved by the inserted lines:
+
+| File | ESLint base | ESLint head | prettier |
+|---|---|---|---|
+| `scripts/check-chord-edit.ts` | 6 errors, no-unused-vars at :624 and :1283 | 6 errors, the same at :627 and :1286 | differs at base and head |
+| `scripts/check-save-model.ts` | 0 | 0 | differs at base and head |
+| `scripts/check-song-import.ts` | 2 errors, no-unused-vars at :853, no-useless-assignment at :1714 | 2 errors, the same at :854 and :1717 | differs at base and head |
+| `scripts/check-song-search.ts` | 1 error, no-unused-vars at :1413 | 1 error, the same at :1417 | differs at base and head |
+
+6 + 2 + 1 = 9, the whole rise from 5 to 14. The branch adds no lint error and no format change.
+
+**Why the four corrective files are in the diff.** The CoS ruling (`cooks/state/fixround-decision-signed-out-session-probe.txt.used-20261214-085304`) reads: "CoS ruling: all four are MAY-RE-PIN, added to Owned files." So `git diff --stat origin/mls-int-20261113...HEAD` lists only owned files, MAY-RE-PIN sites and `reports/signed-out-session-probe/` paperwork.
 
 ## Corrective retry 2 of 2 (Dec 14 2026, session s2 08:53): CI Deep verify run 49296318885 at `f86c5fc`
 

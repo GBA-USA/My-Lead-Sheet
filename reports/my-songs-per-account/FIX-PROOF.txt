@@ -1,0 +1,3 @@
+CHECK=none
+CLASS=flaky-under-load
+WHY=Deep verify 49213587081 at 8ea64ba failed check:settings-panel P23 and check:song-paste case 21 on check-side waits (a held /api/me reply that lands after the delete step, a 15 s service worker wait); run 49210922186 at the same SHA passed both, the branch changes no src/, Worker code or either check, and both start the Worker with the top-level vars it leaves alone, so no product change can fix them. Each failure reproduces only under a named slow-down in a scratch copy (REPORT.md, Corrective retry). The fix belongs in the two unowned checks: REPIN-NEEDED check-settings-panel.ts:919, check-song-paste.ts:1579.

@@ -120,10 +120,10 @@ await check("condition 3, pure: the picker's search finds nothing for After in t
   assert.deepEqual(titlesOf({ songs: app.matchingSongs(library.songs, "") }), [...CATALOG, "Night Owl", "Owl From Kim"], "an empty query lists the catalog, own songs and friend copies");
 });
 
-await check("the switch defaults to off: the test and production configs declare MY_SONGS_PER_ACCOUNT as empty", () => {
+await check("the switch is on in the test and production configs (Terry, Dec 13 2026): both declare MY_SONGS_PER_ACCOUNT as 1", () => {
   const wrangler = JSON.parse(readFileSync(join(root, "worker", "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
   assert.notEqual(wrangler.vars?.MY_SONGS_PER_ACCOUNT, "1", "the top-level config never turns it on");
-  for (const env of ["test", "production"]) assert.equal(wrangler.env[env].vars.MY_SONGS_PER_ACCOUNT, "", `the ${env} config declares it empty`);
+  for (const env of ["test", "production"]) assert.equal(wrangler.env[env].vars.MY_SONGS_PER_ACCOUNT, "1", `the ${env} config turns it on`);
 });
 
 // ---- Worker: condition 2 (the account switch) in both modes, and condition 4 by loads ----

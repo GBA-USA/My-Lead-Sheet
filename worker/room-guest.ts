@@ -15,6 +15,9 @@ const PASS_ID = /^pass_[A-Za-z0-9_-]{22}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest pass the admin can pick, so a typo in the year can't make one that never ends. */
 const MAX_PASS_MS = 366 * DAY_MS;
+/** A pass follows its gig: it ends by two weeks after the gig's day (UTC), and any pass may still run eight days from now. */
+const PAST_GIG_MS = 14 * DAY_MS;
+const FLOOR_MS = 8 * DAY_MS;
 const MAX_NAME = 40;
 
 export type PassRow = {
@@ -236,6 +239,23 @@ function fieldsIn(c: Context): PassFields {
   return { passId: passIdIn(c.body.passId), gigId: gigIdIn(c.body.gigId), name: shown, expiresAt, canSeeChat, canSeeSetlists };
 }
 
+/**
+ * The latest end a pass for the gig dated `gigDate` (`YYYY-MM-DD`) may have: two weeks after the gig's day starts in
+ * UTC, but never sooner than eight days from now, so a pass for a gig already played can still cover a short run.
+ */
+export const latestPassEnd = (gigDate: string, now: number) => Math.max(Date.parse(`${gigDate}T00:00:00Z`) + PAST_GIG_MS, now + FLOOR_MS);
+
+/**
+ * A pass past the eight-day floor needs the gig's date, which only the room knows, so it asks the room's gig list. A gig
+ * the list doesn't have is left for the room's own `not-found`, so an unknown gig stays refused as before.
+ */
+async function withinGig(c: Context, bandId: string, userId: string, fields: PassFields) {
+  if (fields.expiresAt <= c.now + FLOOR_MS) return;
+  const { gigs, past } = await fromRoom(roomOf(c, bandId).gigList(userId));
+  const gig = [...gigs, ...past].find((each) => each.gig.gigId === fields.gigId)?.gig;
+  if (gig && fields.expiresAt > latestPassEnd(gig.date, c.now)) throw new Refused("pass-too-long");
+}
+
 /** The admin sees who holds each pass by the name bandmates see. */
 const named = (c: Context, pass: GuestPassView): GuestPassView => ({ ...pass, claimedName: pass.claimedBy ? (userById(c.sql, pass.claimedBy)?.display_name ?? null) : null });
 
@@ -252,6 +272,7 @@ export const GUEST_ROUTES: Record<string, Route> = {
     const bandId = bandIdIn(c.body);
     const user = signedIn(c);
     const fields = fieldsIn(c);
+    await withinGig(c, bandId, user.user_id, fields);
     const made = await fromRoom(roomOf(c, bandId).guestCreate(user.user_id, fields, toBase64Url(randomBytes(12))));
     const code = storeCode(c, { code_id: made.codeId, kind: "guest", target_id: `${bandId}/${made.pass.passId}`, created_by: made.createdBy, expires_at: made.pass.expiresAt });
     return { body: { pass: named(c, made.pass), ...(await codeView(c.env, code)) } };

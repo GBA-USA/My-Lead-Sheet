@@ -38,6 +38,10 @@ type PassOpening = { bandId: string; gigId: string; gigName: string; bandName: s
 /** What a guest's passes open beyond their gig and when the pass for the gig ends, the shape `GuestOpens` in worker/room-guest.ts. `gig/open` sends it to a guest only. */
 export type GuestOpens = { canSeeChat: boolean; canSeeSetlists: boolean; expiresAt: number };
 
+/** The last day the admin may pick for a pass: the gig date + 14 days. The Worker holds the same line (worker/room-guest.ts `latestPassEnd`). */
+export const lastPickDay = (gigDate: string) => new Date(Date.parse(`${gigDate}T00:00:00Z`) + 14 * DAY_MS).toISOString().slice(0, 10);
+const TOO_LONG = "Pick a day within two weeks of the gig.";
+
 export type PassLength = { length: "tonight" } | { length: "week" } | { length: "date"; date: string };
 
 /** 6 AM on the morning after a `YYYY-MM-DD` day, on this phone's clock. */
@@ -72,6 +76,7 @@ const MESSAGES: Record<string, string> = {
   "not-found": "This pass isn't there any more. Ask the band for a new one.",
   "not-admin": "Only the band's admin makes guest passes.",
   "gig-ended": "That gig is over.",
+  "pass-too-long": TOO_LONG,
   guest: "Your guest pass doesn't open that any more.",
 };
 export const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status === 0 || error.status >= 500);
@@ -194,6 +199,8 @@ function PassForm({ bandId, gig, onMade, onCancel }: { bandId: string; gig: GigP
   const [error, setError] = useState("");
   const choice: PassLength = length === "date" ? { length, date } : { length };
   const ends = passEnds(choice, gig.date, Date.now());
+  const lastDay = lastPickDay(gig.date);
+  const tooLong = length === "date" && date > lastDay;
 
   const make = () => {
     setBusy(true);
@@ -222,8 +229,14 @@ function PassForm({ bandId, gig, onMade, onCancel }: { bandId: string; gig: GigP
           </label>
         ))}
       </div>
-      {length === "date" ? <input type="date" className="account-input" aria-label="Last day" value={date} min={new Date().toLocaleDateString("en-CA")} onChange={(event) => setDate(event.target.value)} /> : null}
-      <p className="account-note">{ends > Date.now() ? endLine(ends) : "Pick a day from today on."}</p>
+      {length === "date" ? <input type="date" className="account-input" aria-label="Last day" value={date} min={new Date().toLocaleDateString("en-CA")} max={lastDay} onChange={(event) => setDate(event.target.value)} /> : null}
+      {tooLong ? (
+        <p className="account-error" role="alert">
+          {TOO_LONG}
+        </p>
+      ) : (
+        <p className="account-note">{ends > Date.now() ? endLine(ends) : "Pick a day from today on."}</p>
+      )}
       <label>
         <input type="checkbox" role="switch" checked={canSeeChat} onChange={() => setCanSeeChat((on) => !on)} />
         Can see band chat
@@ -238,7 +251,7 @@ function PassForm({ bandId, gig, onMade, onCancel }: { bandId: string; gig: GigP
           {error}
         </p>
       ) : null}
-      <button type="button" className="account-primary" disabled={busy || ends <= Date.now()} onClick={make}>
+      <button type="button" className="account-primary" disabled={busy || tooLong || ends <= Date.now()} onClick={make}>
         Show my code
       </button>
       <button type="button" className="account-link" onClick={onCancel}>

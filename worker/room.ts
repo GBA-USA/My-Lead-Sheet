@@ -321,8 +321,8 @@ export class Room extends DurableObject<Env> {
     gigRoom.requireGigAdmin(this.band, userId, gigId);
   }
 
-  guestCreate(adminId: string, fields: PassFields, codeId: string) {
-    return guestRoom.create(this.band, adminId, fields, codeId);
+  guestCreate(adminId: string, fields: PassFields, codeId: string, now: number) {
+    return guestRoom.create(this.band, adminId, fields, codeId, now);
   }
 
   guestList(adminId: string, gigId: string) {

@@ -48,6 +48,7 @@
                     "check:gig-corners":  "node --experimental-strip-types scripts/check-gig-corners.ts",
                     "check:gig-date-display":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-date-display.ts",
                     "check:gig-end-first-open":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-end-first-open.ts",
+                    "check:gig-pack-band":  "tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts",
                     "check:gig-plan":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-plan.ts",
                     "check:gig-plan-record":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-plan-record.ts",
                     "check:gig-songs":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-gig-songs.ts",

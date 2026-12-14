@@ -164,6 +164,8 @@ const atWidth = async (width: number) => {
 await atWidth(WIDTH);
 
 const ev = <T>(expression: string) => site.evaluate<T>(expression);
+/** A Delete that goes through eats taps for 500 ms (src/hooks.ts shieldTaps); the next tap waits until 600 ms after `since`. */
+const shieldOver = (since: number) => ev(`new Promise((done) => { const tick = () => performance.now() >= ${since + 600} ? done(true) : requestAnimationFrame(tick); tick(); })`);
 async function until(expression: string, what: string, ms = 10000) {
   for (const end = Date.now() + ms; Date.now() < end; await settle(100)) if (await ev<boolean>(expression)) return;
   throw new Error(`timed out waiting for ${what} at ${await ev<string>("location.hash")}`);
@@ -379,8 +381,10 @@ try {
       await until(`!!document.querySelector("[role=menu]")`, "the More menu");
       await tap(`document.querySelector("[role=menu]")`, "Delete");
       await until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question");
+      const deletedAt = await ev<number>("performance.now()");
       await tap(`document.querySelector("[role=alertdialog]")`, "Delete");
       await until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, `My Songs after deleting ${id}`);
+      await shieldOver(deletedAt);
     };
     await deleteSong(803);
     expect((await fontOf(801)) === PX[3], `after deleting another song in the same visit, song 801 shows ${await sheetFont()}, not its refused 20.8px`);
@@ -412,8 +416,10 @@ try {
     await until(`!!document.querySelector("[role=menu]")`, "the More menu");
     await tap(`document.querySelector("[role=menu]")`, "Delete");
     await until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question");
+    const deletedAt = await ev<number>("performance.now()");
     await tap(`document.querySelector("[role=alertdialog]")`, "Delete");
     await until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, "My Songs after deleting 803");
+    await shieldOver(deletedAt);
     await ev(`window.__refuseSizes = false`);
     await openSong(805);
     await larger(1);
@@ -561,8 +567,10 @@ try {
     await until(`!!document.querySelector("[role=menu]")`, "the More menu");
     await tap(`document.querySelector("[role=menu]")`, "Delete");
     await until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question");
+    const deletedAt = await ev<number>("performance.now()");
     await tap(`document.querySelector("[role=alertdialog]")`, "Delete");
     await until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, "My Songs after the delete");
+    await shieldOver(deletedAt);
     const all = await sizesStored();
     const left = Object.entries(all).filter(([, sizes]) => sizes && typeof sizes === "object" && "803" in sizes).map(([who]) => who || "signed out");
     expect(left.length === 0, `after the delete song X still has a size for ${left.join(", ")}`);

@@ -381,7 +381,7 @@ try {
       "Last Train stays on Mike's phone until the gig ends",
     );
 
-    assert.equal((await mike.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Mike ends the gig");
+    assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry the admin ends the planned gig");
     await phone.downloadPack(mike.userId, bandId, gigId);
     assert.deepEqual((await phone.getFromPhone("gigPacks", gigId))?.songs, [], "after the end Last Train leaves the phone");
   });
@@ -456,7 +456,7 @@ try {
       kept,
       "and so it does with no order, since the pack rev did not move",
     );
-    assert.equal((await mike.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Mike ends the gig");
+    assert.equal((await terry.call("/api/bands/gig/end", { bandId, gigId })).status, 200, "Terry the admin ends the planned gig");
     const ended = (await mike.call("/api/bands/gig/pack", { bandId, gigId })).body as unknown as StoredGigPack;
     assert.equal(ended.gig.status, "ended", "the pack after the end says so");
     assert.deepEqual(

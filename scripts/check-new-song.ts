@@ -593,6 +593,9 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     await site.evaluate(`document.querySelector("[role=menu]") && document.querySelector('.shell-header [aria-label="More"]').click()`);
     await settle();
   };
+  /** A Delete that goes through eats taps for 500 ms (src/hooks.ts shieldTaps); the next tap waits until 600 ms after `since`. */
+  const pageNow = () => site.evaluate<number>("performance.now()");
+  const shieldOver = (since: number) => site.evaluate(`new Promise((done) => { const tick = () => performance.now() >= ${since + 600} ? done(true) : requestAnimationFrame(tick); tick(); })`);
   const tapIn = async (scope: string, text: string) => {
     const tapped = await site.evaluate<boolean>(`(() => { const el = [...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled); el?.click(); return !!el; })()`);
     assert.ok(tapped, `a ${text} button to tap`);
@@ -826,8 +829,10 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     await openMore();
     await tapIn(`document.querySelector("[role=menu]")`, "Delete");
     await page.until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question again");
+    const deletedAt = await pageNow();
     await tapIn(`document.querySelector("[role=alertdialog]")`, "Delete");
     await page.until(`location.hash === "#/songs" && !!document.querySelector(".song-list")`, "My Songs after the delete");
+    await shieldOver(deletedAt);
     assert.ok(!(await page.texts(".song-list .song-title")).includes("Kitchen Floor (live)"), "the song is gone from My Songs");
     assert.ok(!(await stored()).some((song) => song.id === id), "and from storage");
     assert.equal(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsNotation.${id}")`), null, "its per-song setting is gone");
@@ -880,8 +885,10 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     await openMore();
     await tapIn(`document.querySelector("[role=menu]")`, "Delete");
     await page.until(`!!document.querySelector("[role=alertdialog]")`, "the Delete question");
+    const deletedAt = await pageNow();
     await tapIn(`document.querySelector("[role=alertdialog]")`, "Delete");
     await page.until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, "My Songs after the delete");
+    await shieldOver(deletedAt);
     assert.ok(!(await stored()).some((song) => song.id === gone), "Short Lived is deleted");
 
     const next = await write("A Different Song");
@@ -1079,8 +1086,10 @@ async function phoneChecks(site: Site, base: string, origin: string) {
     } finally {
       await site.evaluate("window.__restoreSetItem()");
     }
+    const deletedAt = await pageNow();
     await tapIn(`document.querySelector("[role=alertdialog]")`, "Delete");
     await page.until(`location.hash === "#/songs" && !document.querySelector("[role=alertdialog]")`, "My Songs after the next Delete");
+    await shieldOver(deletedAt);
     assert.ok(!(await stored()).some((song) => song.id === doomed), "the next Delete removes it");
   });
 

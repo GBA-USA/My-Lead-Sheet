@@ -264,6 +264,35 @@ try {
     });
   }
 
+  for (const [screen, theme] of [[SCREENS[1], "day"], [SCREENS[4], "stage"]] as const) {
+    await check(`triple tap held at ${screen.label} ${theme}: a third tap that stays down past 500 ms opens no row's hold menu`, async () => {
+      await look(screen, theme);
+      const id = next++;
+      const { del } = await openDelete(id);
+      await tap(del);
+      await until(`location.hash === "#/songs" && !!${rowUnder(del)}`, "a My Songs row under the finger");
+      await tap(del);
+      const first = await taps();
+      const deleteAt = deleteClick(first).t;
+      await untilPageTime(deleteAt + 300, "300 ms after Delete");
+      await touch("touchStart", del);
+      try {
+        // The row's hold is 500 ms (src/hooks.ts HOLD_MS), up to 250 ms more after a busy spell: 300 + 500 + 250 < 1100.
+        await untilPageTime(deleteAt + 1100, "1.1 s after Delete, the finger still down");
+        const downs = [...first, ...(await taps())].filter((each) => each.type === "pointerdown" && each.trusted && each.t > deleteAt);
+        assert.equal(downs.length, 2, `two more presses reached the page after Delete (${downs.length})`);
+        const held = downs[1].t - deleteAt;
+        assert.ok(held >= 300 && held < SHIELD_MS, `the held press began ${held.toFixed(0)} ms after Delete, between 300 and ${SHIELD_MS}`);
+        assert.ok(downs[1].row !== null, "the held press is on a My Songs row");
+        assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector("[role=menu]")`)), "no hold menu opened while the finger stayed down");
+      } finally {
+        await touch("touchEnd", del);
+        await taps();
+      }
+      assert.equal(await stored(id), false, "the song is deleted");
+    });
+  }
+
   await check("listener removed: the shield's listeners stay for the whole 500 ms", async () => {
     await look(SCREENS[1], "day");
     const id = next++;

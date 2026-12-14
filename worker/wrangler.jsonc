@@ -30,7 +30,7 @@
         "CF_ACCOUNT_ID": "",
         "TURN_KEY_ID": "",
         "PREVIEW_OPEN_ACCESS": "",
-        "MY_SONGS_PER_ACCOUNT": "",
+        "MY_SONGS_PER_ACCOUNT": "1",
         "RELAY_PAUSED": ""
       }
     },
@@ -53,7 +53,7 @@
         "CF_ACCOUNT_ID": "",
         "TURN_KEY_ID": "",
         "PREVIEW_OPEN_ACCESS": "",
-        "MY_SONGS_PER_ACCOUNT": "",
+        "MY_SONGS_PER_ACCOUNT": "1",
         "RELAY_PAUSED": ""
       }
     }

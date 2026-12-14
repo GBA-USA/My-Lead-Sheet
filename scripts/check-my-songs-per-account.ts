@@ -175,12 +175,9 @@ class Device {
     }
     return at;
   }
-  /** The value stored for `key`, in the library or in a set-aside entry. */
-  storedValue(key: string): string | undefined {
-    const here = this.items().get(key);
-    if (here !== undefined) return here;
-    for (const [name, raw] of this.store.map) if (name.startsWith(`${KEYS.setAside}.`) && (JSON.parse(raw) as Record<string, string>)[key] !== undefined) return JSON.parse(raw)[key];
-    return undefined;
+  /** The value `account`'s set-aside entry holds for `key`. */
+  setAsideValue(account: string, key: string): string | undefined {
+    return (JSON.parse(this.store.getItem(`${KEYS.setAside}.${account}`) ?? "{}") as Record<string, string>)[key];
   }
 }
 
@@ -289,8 +286,8 @@ async function phoneCases() {
     assert.deepEqual(old.titles(), SAMPLES, "both signed out: the samples only");
     assert.deepEqual(old.keptAt("Porch Swing"), [`${KEYS.setAside}.${cy.userId}`], "song 30 is still in the set-aside entry");
     assert.deepEqual(old.keptAt("Old Mill Road"), [KEYS.library], "song 31 is still in leadSheetsLibraryV2");
-    assert.equal(old.storedValue("leadSheetsSong.30"), bytes[30], "the set-aside song 30 is byte for byte the old one");
-    assert.equal(old.storedValue("leadSheetsSong.31"), bytes[31], "song 31 is byte for byte the old one");
+    assert.equal(old.setAsideValue(cy.userId, "leadSheetsSong.30"), bytes[30], "the set-aside song 30 is byte for byte the old one");
+    assert.equal(old.items().get("leadSheetsSong.31"), bytes[31], "song 31 in leadSheetsLibraryV2 is byte for byte the old one");
 
     await old.signIn(cy);
     assert.deepEqual(old.titles(), [...SAMPLES, "Porch Swing", "Old Mill Road"], "the first account signs in again and both old songs are back");
@@ -406,17 +403,29 @@ async function screenCases() {
       for (const px of WIDTHS) {
         await size(px);
         await settle(150);
-        const box = await site.evaluate<{ left: number; right: number; height: number; line: number; page: number; view: number } | null>(`(() => {
+        // Lines are counted from the words' own boxes: a word box whose middle is more than half a font size from every
+        // line seen so far starts a new line. Borders, padding and a 44 px button do not count as lines.
+        const box = await site.evaluate<{ left: number; right: number; lines: number; page: number; view: number } | null>(`(() => {
           const el = document.querySelector(${js(selector)});
           if (!el) return null;
           const r = el.getBoundingClientRect();
-          const style = getComputedStyle(el);
-          const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
-          return { left: r.left, right: r.right, height: r.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), line, page: document.documentElement.scrollWidth, view: innerWidth };
+          const middles = [];
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+            if (!node.textContent.trim()) continue;
+            const half = parseFloat(getComputedStyle(node.parentElement).fontSize) / 2;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            for (const rect of range.getClientRects()) {
+              const middle = rect.top + rect.height / 2;
+              if (rect.width > 0 && !middles.some((seen) => Math.abs(seen - middle) <= half)) middles.push(middle);
+            }
+          }
+          return { left: r.left, right: r.right, lines: middles.length, page: document.documentElement.scrollWidth, view: innerWidth };
         })()`);
         assert.ok(box, `${what} is on screen at ${px}px ${look}`);
         assert.ok(box.left >= 0 && box.right <= box.view + 0.5 && box.page <= box.view, `${what} fits at ${px}px ${look} (${js(box)})`);
-        assert.ok(box.height < box.line * 2 || box.height <= 44.5, `${what} is one line at ${px}px ${look} (${js(box)})`);
+        assert.equal(box.lines, 1, `${what} is one line at ${px}px ${look} (${js(box)})`);
         await extra?.(px, look);
         await shot(`${what.replace(/\W+/g, "-")}-${px}-${look}`);
       }

@@ -119,16 +119,31 @@ const workerSays = (value: unknown, today: string) => {
 };
 const formHtml = (date: string, today: string) =>
   m.renderToStaticMarkup(
-    h(m.GigPlanForm, { band, me: "u-terry", setlistName: "Friday set", start: ready(date), busy: false, failure: null, onDraft: noop, onSend: noop, onCancel: noop, today }),
+    h(m.GigPlanForm, {
+      band,
+      me: "u-terry",
+      setlistName: "Friday set",
+      start: ready(date),
+      busy: false,
+      failure: null,
+      onDraft: noop,
+      onSend: noop,
+      onCancel: noop,
+      today,
+    }),
   );
 const sendOff = (html: string) => /<button type="submit"[^>]*disabled/.test(html);
 
-await check('"worker window" (pure, fixed today 2026-12-14): absurd years and today + 2 years + 2 days are bad-date; past 2026 and today + 2 years are taken', () => {
-  const today = "2026-12-14";
-  for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", addDays(twoYearsOn(today), 2), "0000-01-01", "2100-06-15"])
-    assert.equal(workerSays(date, today), "bad-date", `${date} on ${today}`);
-  for (const date of ["2000-01-01", "2026-11-20", today, twoYearsOn(today), addDays(twoYearsOn(today), 1)]) assert.equal(workerSays(date, today), null, `${date} on ${today}`);
-});
+await check(
+  '"worker window" (pure, fixed today 2026-12-14): absurd years and today + 2 years + 2 days are bad-date; past 2026 and today + 2 years are taken',
+  () => {
+    const today = "2026-12-14";
+    for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", addDays(twoYearsOn(today), 2), "0000-01-01", "2100-06-15"])
+      assert.equal(workerSays(date, today), "bad-date", `${date} on ${today}`);
+    for (const date of ["2000-01-01", "2026-11-20", today, twoYearsOn(today), addDays(twoYearsOn(today), 1)])
+      assert.equal(workerSays(date, today), null, `${date} on ${today}`);
+  },
+);
 
 await check('"leap day": 2028-02-29 is taken by the Worker and the form; a Feb 29 today reaches Mar 1 two years on', () => {
   assert.equal(workerSays("2028-02-29", "2026-12-14"), null, "Worker, today 2026-12-14");
@@ -140,7 +155,21 @@ await check('"leap day": 2028-02-29 is taken by the Worker and the form; a Feb 2
 });
 
 await check('"malformed": strings that are not a real YYYY-MM-DD day are still bad-date', () => {
-  for (const value of ["", "2026-1-5", "26-01-01", "2026-02-30", "2027-02-29", "2026-13-01", "2026-12-14T00:00", " 2026-12-14", "twelfth", 20261214, null, undefined, ["2026-12-14"]])
+  for (const value of [
+    "",
+    "2026-1-5",
+    "26-01-01",
+    "2026-02-30",
+    "2027-02-29",
+    "2026-13-01",
+    "2026-12-14T00:00",
+    " 2026-12-14",
+    "twelfth",
+    20261214,
+    null,
+    undefined,
+    ["2026-12-14"],
+  ])
     assert.equal(workerSays(value, "2026-12-14"), "bad-date", js(value) ?? String(value));
 });
 
@@ -186,7 +215,8 @@ await check('"500 loop": with a fixed today, every day the form takes the Worker
     if (form === null && worker !== null) fails.push(`the form takes a day the Worker refuses (${why})`);
     if ((form === null) !== inWindow) fails.push(`form is off the window 2000-01-01..${last} (${why})`);
     if (form !== null && form !== WINDOW_WORDS) fails.push(`form refuses with other words (${why})`);
-    if ((worker === null) !== (date >= "2000-01-01" && date <= addDays(last, 1))) fails.push(`Worker is off its window 2000-01-01..${addDays(last, 1)} (${why})`);
+    if ((worker === null) !== (date >= "2000-01-01" && date <= addDays(last, 1)))
+      fails.push(`Worker is off its window 2000-01-01..${addDays(last, 1)} (${why})`);
     if (worker !== null && worker !== "bad-date") fails.push(`Worker refuses with another reason (${why})`);
     if (form === null && worker === null) takenBoth += 1;
     if (form !== null && worker !== null) refusedBoth += 1;
@@ -200,7 +230,8 @@ await check('"500 loop": with a fixed today, every day the form takes the Worker
 
 type Reply = { status: number; body: Record<string, unknown> };
 const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { songs: (SongContent & { id: number })[] };
-const content = (song: SongContent & { id: number }): SongContent => Object.fromEntries(Object.entries(song).filter(([key]) => key !== "id")) as SongContent;
+const content = (song: SongContent & { id: number }): SongContent =>
+  Object.fromEntries(Object.entries(song).filter(([key]) => key !== "id")) as SongContent;
 const gigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 const THEMES = ["day", "stage"];
@@ -239,8 +270,10 @@ try {
     assert.ok(set, `the ${label} field on the Plan gig screen`);
     await new Promise((done) => setTimeout(done, 250));
   };
-  const dateField = (bandId: string) => `[...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Date")?.control`;
-  const sendButton = (bandId: string) => `[...(${plan(bandId)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Send to band")`;
+  const dateField = (bandId: string) =>
+    `[...(${plan(bandId)}?.querySelectorAll("label") ?? [])].find((l) => l.textContent.trim() === "Date")?.control`;
+  const sendButton = (bandId: string) =>
+    `[...(${plan(bandId)}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === "Send to band")`;
   const gigsOf = async (bandId: string) => (await appCalls("/api/bands/gig/list", { bandId })).body.gigs as GigView[];
   /** Every width and look: the words are on screen, inside the page, on one line, in a colour that is not the page's. */
   const sweep = async (label: string, target: string) => {
@@ -249,7 +282,16 @@ try {
       for (const theme of THEMES) {
         await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}`);
         await new Promise((done) => setTimeout(done, 200));
-        const box = await site.evaluate<{ left: number; right: number; height: number; line: number; shown: boolean; page: number; color: string; back: string } | null>(`(() => {
+        const box = await site.evaluate<{
+          left: number;
+          right: number;
+          height: number;
+          line: number;
+          shown: boolean;
+          page: number;
+          color: string;
+          back: string;
+        } | null>(`(() => {
           const el = ${target};
           if (!el) return null;
           el.scrollIntoView({ block: "center" });
@@ -283,23 +325,32 @@ try {
   const songIds: string[] = [];
   for (const song of seed.songs.slice(0, 3).map(content))
     songIds.push((await appCalls("/api/bands/library/share-song", { bandId: blue, song, choice: "public", localId: null })).body.songId as string);
-  const friday = (await appCalls("/api/bands/library/share-setlist", { bandId: blue, name: "Friday set", songIds, tags: [], choice: "public", localId: null })).body.setlistId as string;
+  const friday = (
+    await appCalls("/api/bands/library/share-setlist", { bandId: blue, name: "Friday set", songIds, tags: [], choice: "public", localId: null })
+  ).body.setlistId as string;
   assert.ok(friday, "Sam's band has the Friday set");
-  const planAt = (date: unknown) => appCalls("/api/bands/gig/plan", { bandId: blue, setlistId: friday, gigId: gigId(), name: `On ${String(date)}`, date });
+  const planAt = (date: unknown) =>
+    appCalls("/api/bands/gig/plan", { bandId: blue, setlistId: friday, gigId: gigId(), name: `On ${String(date)}`, date });
 
-  await check('"worker window": 1900-01-01, 1999-12-31, 9999-12-31 and today + 2 years + 2 days are 400 bad-date; 2026-11-20 and today + 2 years plan', async () => {
-    const today = utcToday();
-    for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", addDays(twoYearsOn(today), 2)]) {
-      const reply = await planAt(date);
-      assert.deepEqual([reply.status, reply.body.error], [400, "bad-date"], `${date} (UTC today ${today})`);
-    }
-    for (const date of ["2026-11-20", twoYearsOn(today)]) {
-      const reply = await planAt(date);
-      assert.equal(reply.status, 200, `${date} plans (UTC today ${today}): ${js(reply.body)}`);
-    }
-    const dates = (await gigsOf(blue)).map((item) => item.gig.date);
-    assert.ok(!dates.some((date) => date < "2000-01-01" || date > addDays(twoYearsOn(today), 1)), `no gig outside the window was kept (${js(dates)})`);
-  });
+  await check(
+    '"worker window": 1900-01-01, 1999-12-31, 9999-12-31 and today + 2 years + 2 days are 400 bad-date; 2026-11-20 and today + 2 years plan',
+    async () => {
+      const today = utcToday();
+      for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", addDays(twoYearsOn(today), 2)]) {
+        const reply = await planAt(date);
+        assert.deepEqual([reply.status, reply.body.error], [400, "bad-date"], `${date} (UTC today ${today})`);
+      }
+      for (const date of ["2026-11-20", twoYearsOn(today)]) {
+        const reply = await planAt(date);
+        assert.equal(reply.status, 200, `${date} plans (UTC today ${today}): ${js(reply.body)}`);
+      }
+      const dates = (await gigsOf(blue)).map((item) => item.gig.date);
+      assert.ok(
+        !dates.some((date) => date < "2000-01-01" || date > addDays(twoYearsOn(today), 1)),
+        `no gig outside the window was kept (${js(dates)})`,
+      );
+    },
+  );
 
   await check('"worker edges": the leap day 2028-02-29 plans; malformed dates are still 400 bad-date', async () => {
     const leap = await planAt("2028-02-29");
@@ -310,34 +361,41 @@ try {
     }
   });
 
-  await check('"form 9999" in the app: typing 9999-01-01 shows the words, Send to band stays off, and the picker\'s max is today + 2 years', async () => {
-    await openPlan(blue, friday);
-    await setField(blue, "Gig name", "Far Future");
-    const phoneToday = await site.evaluate<string>(
-      `(() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })()`,
-    );
-    assert.equal(await site.evaluate<string>(`${dateField(blue)}?.max ?? ""`), twoYearsOn(phoneToday), "max is the phone's day two years on");
-    await setField(blue, "Date", "9999-01-01");
-    const note = `[...(${plan(blue)}?.querySelectorAll("p") ?? [])].find((p) => p.textContent.trim() === ${js(WINDOW_WORDS)})`;
-    await app.until(`!!${note}`, "the window words");
-    assert.equal(await site.evaluate<boolean>(`!!${sendButton(blue)}?.disabled`), true, "Send to band is off");
-    await sweep("window-words", note);
-    await site.evaluate(`${sendButton(blue)}?.click()`);
-    await new Promise((done) => setTimeout(done, 500));
-    assert.ok(!(await gigsOf(blue)).some((item) => item.gig.name === "Far Future"), "nothing was sent");
-    await setField(blue, "Date", "1999-12-31");
-    await app.until(`!!${note}`, "the words for 1999");
-    await setField(blue, "Date", twoYearsOn(phoneToday));
-    await app.until(`!${note}`, "no words for today + 2 years");
-    assert.equal(await site.evaluate<boolean>(`!!${sendButton(blue)}?.disabled`), false, "Send to band is on again");
-    await app.click("Send to band", plan(blue));
-    await app.until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Far Future to the band.")`, "Sent Far Future to the band.", 15000);
-    assert.deepEqual(
-      (await gigsOf(blue)).filter((item) => item.gig.name === "Far Future").map((item) => item.gig.date),
-      [twoYearsOn(phoneToday)],
-      "the picker's last day plans",
-    );
-  });
+  await check(
+    '"form 9999" in the app: typing 9999-01-01 shows the words, Send to band stays off, and the picker\'s max is today + 2 years',
+    async () => {
+      await openPlan(blue, friday);
+      await setField(blue, "Gig name", "Far Future");
+      const phoneToday = await site.evaluate<string>(
+        `(() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })()`,
+      );
+      assert.equal(await site.evaluate<string>(`${dateField(blue)}?.max ?? ""`), twoYearsOn(phoneToday), "max is the phone's day two years on");
+      await setField(blue, "Date", "9999-01-01");
+      const note = `[...(${plan(blue)}?.querySelectorAll("p") ?? [])].find((p) => p.textContent.trim() === ${js(WINDOW_WORDS)})`;
+      await app.until(`!!${note}`, "the window words");
+      assert.equal(await site.evaluate<boolean>(`!!${sendButton(blue)}?.disabled`), true, "Send to band is off");
+      await sweep("window-words", note);
+      await site.evaluate(`${sendButton(blue)}?.click()`);
+      await new Promise((done) => setTimeout(done, 500));
+      assert.ok(!(await gigsOf(blue)).some((item) => item.gig.name === "Far Future"), "nothing was sent");
+      await setField(blue, "Date", "1999-12-31");
+      await app.until(`!!${note}`, "the words for 1999");
+      await setField(blue, "Date", twoYearsOn(phoneToday));
+      await app.until(`!${note}`, "no words for today + 2 years");
+      assert.equal(await site.evaluate<boolean>(`!!${sendButton(blue)}?.disabled`), false, "Send to band is on again");
+      await app.click("Send to band", plan(blue));
+      await app.until(
+        `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Far Future to the band.")`,
+        "Sent Far Future to the band.",
+        15000,
+      );
+      assert.deepEqual(
+        (await gigsOf(blue)).filter((item) => item.gig.name === "Far Future").map((item) => item.gig.date),
+        [twoYearsOn(phoneToday)],
+        "the picker's last day plans",
+      );
+    },
+  );
 
   await check('"past 2026 unchanged" in the app: 2026-11-20 shows the passed-day note and still sends', async () => {
     await openPlan(blue, friday);
@@ -345,9 +403,17 @@ try {
     await setField(blue, "Date", "2026-11-20");
     const passed = `[...(${plan(blue)}?.querySelectorAll("p") ?? [])].find((p) => p.textContent.trim() === ${js(PASSED_WORDS)})`;
     await app.until(`!!${passed}`, "the passed-day note");
-    assert.equal(await site.evaluate<boolean>(`[...${plan(blue)}.querySelectorAll("p")].some((p) => p.textContent.trim() === ${js(WINDOW_WORDS)})`), false, "no window words");
+    assert.equal(
+      await site.evaluate<boolean>(`[...${plan(blue)}.querySelectorAll("p")].some((p) => p.textContent.trim() === ${js(WINDOW_WORDS)})`),
+      false,
+      "no window words",
+    );
     await app.click("Send to band", plan(blue));
-    await app.until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Last Month to the band.")`, "Sent Last Month to the band.", 15000);
+    await app.until(
+      `(document.querySelector(".bands-notice")?.textContent ?? "").includes("Sent Last Month to the band.")`,
+      "Sent Last Month to the band.",
+      15000,
+    );
     assert.deepEqual(
       (await gigsOf(blue)).filter((item) => item.gig.name === "Last Month").map((item) => item.gig.date),
       ["2026-11-20"],

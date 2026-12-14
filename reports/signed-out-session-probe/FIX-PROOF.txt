@@ -1,0 +1,3 @@
+CHECK=check:setlist-builder
+CLASS=stale-ui
+WHY=Settings shows "Sign in" until a reload's GET /api/me answers, and app.pick tapped the Account row at once, so on a loaded runner B13 (and the B45-B48 cascade) went red; B13 now reloads with /api/me held 3 s and fails at e52a310 + 4fb2866 (exit 1, the CI's 5 FAIL lines), and app.pick now waits for the row, so the same run exits 0.

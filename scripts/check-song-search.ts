@@ -895,10 +895,13 @@ const SCREEN_CASES = [
   "2d. across the whole flow the page asked only the catalog search, opened nothing, and stored no reply text",
 ];
 
+/** Whether the phone holds Pat's session: none until case 0's signed-out phone signs in, so a launch with no mark finds no account. */
+let session = false;
 const api = createServer((request, response) => {
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
-  response.writeHead(path === "/api/me" ? 200 : 404, { "content-type": "application/json" });
-  response.end(js(path === "/api/me" ? { account: ACCOUNT } : { error: "not-found" }));
+  const me = path === "/api/me" && session;
+  response.writeHead(me ? 200 : path === "/api/me" ? 401 : 404, { "content-type": "application/json" });
+  response.end(js(me ? { account: ACCOUNT } : path === "/api/me" ? { error: "signed-out" } : { error: "not-found" }));
 });
 await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const apiAddress = api.address();
@@ -996,6 +999,7 @@ if (site) {
       assert.equal(await s.evaluate<boolean>(`!!${addButton}`), false, "and no + Add a song");
     });
 
+    session = true;
     await s.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(ACCOUNT.userId)})`);
     await s.send("Page.reload");
     await app.library();

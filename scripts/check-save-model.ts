@@ -50,6 +50,8 @@ interface State {
   account: boolean;
   /** /api/me is asked and has not answered. */
   asking: boolean;
+  /** The ask is the background one a launch with no mark makes: its answer applies only while the phone is still signed out. */
+  background: boolean;
   drafts: Record<Who, number | null>;
   /** A change made while the phone cannot name its account, held in memory until it can. */
   unnamed: number | null;
@@ -133,7 +135,9 @@ function answered(s: State, asked: Asked) {
 
 function open(s: State): State {
   s.mark = s.storedMark;
-  s.asking = s.storedMark !== null;
+  // Every launch asks once: a marked one waits on the check, one with no mark asks in the background.
+  s.asking = true;
+  s.background = s.storedMark === null;
   s.account = false;
   s.unnamed = null;
   s.refused = { out: null, A: null };
@@ -154,10 +158,13 @@ function leave(s: State) {
   s.held = null;
 }
 
-/** What each /api/me answer does to the account and the mark. */
+/** What each /api/me answer does to the account and the mark. The background ask's answer names the account only while the phone is still signed out, and a refusal or no signal changes nothing. */
 const REPLY: Record<Reply, (s: State) => void> = {
-  A: (s) => Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT }),
-  "401": (s) => Object.assign(s, { asking: false, account: false, mark: null, storedMark: null }),
+  A: (s) =>
+    s.background && (s.account || s.storedMark !== null)
+      ? (s.asking = false)
+      : Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT }),
+  "401": (s) => (s.background ? (s.asking = false) : Object.assign(s, { asking: false, account: false, mark: null, storedMark: null })),
   offline: (s) => (s.asking = false),
 };
 const REPLY_MOVE: Record<Reply, string> = { A: "me answers A", "401": "me answers 401", offline: "me offline" };
@@ -177,6 +184,11 @@ function next(from: State): [Move, State][] {
         moves.push([
           `leave as ${REPLY_MOVE[reply]}`,
           (s) => {
+            // The background ask's account comes with backup's storage change, which React renders at once, so the leave finds it on the song.
+            if (s.background && reply === "A") {
+              REPLY.A(s);
+              return leave(settled(s));
+            }
             leave(s);
             REPLY[reply](s);
           },
@@ -259,6 +271,7 @@ const seeded = (seed: Seed): State =>
     mark: seed.mark,
     account: false,
     asking: false,
+    background: false,
     drafts: { ...seed.drafts },
     unnamed: null,
     refused: { out: null, A: null },
@@ -429,9 +442,12 @@ async function tap(target: FakeElement | undefined, what: string) {
 let mounted: { render: (element: unknown) => void; unmount: () => void } | null = null;
 /** The song on screen, or null on the list the player left for. */
 let current: unknown = null;
+/** Whether this launch's /api/me is the background ask of a phone with no mark. */
+let background = false;
 async function mount() {
   mounted?.unmount();
   pending = null;
+  background = !store.has(MARK_KEY);
   const created = real.createRoot(dom.container);
   current = SONG;
   created.render(real.h(real.Probe, { song: SONG }));
@@ -490,11 +506,14 @@ async function answer(reply: Reply) {
 
 /** /api/me answers and the player leaves the song before React renders the answer, so one render takes both. */
 async function leaveAsAnswered(reply: Reply) {
+  const before = store.get(MARK_KEY) ?? null;
   release(reply);
   // Microtasks only: the answer reaches useAccount's setAccount, whose render React's scheduler holds for a later task.
   for (let i = 0; i < 20; i++) await Promise.resolve();
   const mark = store.get(MARK_KEY) ?? null;
-  if ((reply === "A" && mark !== ACCOUNT) || (reply === "401" && mark !== null)) throw new Error(`the ${reply} answer had not reached useAccount before the leave (mark ${mark})`);
+  // A background ask's 401 changes nothing, so the mark it leaves is the one before it.
+  const want = reply === "A" ? ACCOUNT : background ? before : null;
+  if (reply !== "offline" && mark !== want) throw new Error(`the ${reply} answer had not reached useAccount before the leave (mark ${mark})`);
   current = null;
   mounted!.render(real.h(real.Probe, { song: null }));
   await settle();

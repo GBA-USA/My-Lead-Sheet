@@ -65,8 +65,9 @@ try {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
   await settle(500);
+  for (const end = Date.now() + 8000; Date.now() < end && !(await site.evaluate<boolean>(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`)); await settle(100));
   const early = await site.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.includes("/api/"))`);
-  check(early.length === 0, `signed-out use calls no API until the sheet opens (${early.join(", ")})`);
+  check(js(early.map((name) => new URL(name).pathname)) === js(["/api/me"]), `signed-out use calls only the one GET /api/me until the sheet opens (${early.join(", ")})`);
   const printed = (selector: string) => site.evaluate<boolean>(`getComputedStyle(document.querySelector(${js(selector)})).visibility === "visible"`);
   await site.send("Emulation.setEmulatedMedia", { media: "print" });
   check(await printed(".shell-title"), "printing the app still prints the page");

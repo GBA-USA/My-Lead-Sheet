@@ -1,0 +1,3 @@
+CHECK=check:session-probe
+CLASS=feature
+WHY=A launch with no signed-in mark never asked the server, so a phone whose storage was purged (iOS 7-day) but whose session cookie still lives opened signed out and empty. The check from 6df049f run over base src/ exits 1 with all 11 cases red by name (e.g. "offline ...: /api/me requests (the launch's one): got 0, want 1"); at 7adf683 and later (head 8eca40d) it exits 0, 11 of 11 ok, and mutate.mjs kills 12 of 12 mutants of useAccount.

@@ -1,0 +1,129 @@
+## HANDOFF
+GOAL: A phone whose storage was cleared (iOS 7-day purge) but whose sign-in cookie still lives opens signed in, not empty. The check can never hurt online or offline use.
+DECIDED: Opus high (sign-in path). Terry, Dec 13 2:08 AM ET (t1737u): build it only if it causes no problem online or offline. One GET /api/me on a launch with no signed-in mark, once per launch, in the background, with a 5 second timeout (use the send parameter of api() in src/sign-in-methods.ts with an AbortController). It never sets `checking`, never delays the first screen, never signs anyone out, never retries. Offline, airplane mode, slow, 401 or any error: the app behaves exactly as today. Apply a reply only if the app is still signed out when it arrives (no account, no mark); otherwise drop it, so it never overrides a Preview auto-account, a sign-in made meanwhile, or a sign-out. Sends no body and no data.
+REJECTED: probing more than once per launch; a spinner or any wait; a probe on launches that have a mark (that path stays as it is); a retry or online listener; any UI change.
+Ruled out: Existing asserts that a signed-out launch calls no API (check-account.ts:69, check-friends.ts:159, check-ux-preview-entry.ts:132 and :169) are MAY-RE-PIN: change each only to "exactly one GET /api/me, no other /api/ path"; any other red check is REPIN-NEEDED. Preview auto-accounts (D1, left alone); src/account.tsx lines outside useAccount; the sign-out confirm (cook account-signout-handles owns the rest of this file). check-ux-sheet-controls-save.ts:667 and :688 are MAY-RE-PIN as setup only (drop and restore Sam's cookie as well as the mark).
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: VET2 D19 (C P1-3), re-read at your start head: src/account.tsx:56-84 (checking starts only when the localStorage mark exists, so signed-out use calls no API today); signOut at :301-306 awaits the server, so an offline sign-out leaves the phone signed in and no cookie outlives a completed sign-out.
+NEEDS TERRY: none. Real-phone check on iOS after merge (listed for Terry, not a gate).
+Decisions locked (planning grill): Terry, Dec 13 2026 (t1737u): do it if it causes no problem online or offline; the offline, airplane-mode, slow-network and server-error cases below are the pass bar. Update the useAccount comment that says signed-out use calls no API.
+Context budget: 200K, reason: one hook, many network cases.
+Changes: useAccount probes once with no mark; a signed-out visitor sends one anonymous request at launch.
+
+
+# signed-out-session-probe: REPORT
+
+**Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
+
+- Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` = `c82c5e2`, head `8eca40d`. Nothing pushed, nothing deployed, no wrangler.
+- `pstack:poteto-mode`: the Skill tool refused it in all four sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
+- Laptop run (Windows, Edge as `CHROME`, `NODE_OPTIONS=--import file:///C:/Users/order/cooks/briefs/reports/u8-v2-win-shim.mjs`). Logs: `L` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-034524/tool-logs/` (first run), `R` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/tool-logs/` (resume), `S` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-053949/tool-logs/` (escalated retry).
+- Paperwork now lives on the branch at `reports/signed-out-session-probe/` (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md, proof/mutate.mjs), as other cooks' do. The 40 screens stay laptop-only in `C:\Users\order\cooks\reports\signed-out-session-probe\shots\`.
+
+## Escalated retry (Dec 14 2026): why the runner's T5 verify failed
+
+The runner stopped with `T5 VERIFY_FAIL: npm run check:ux-sheet-controls-save failed (exit 1)`. Its log (`runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/verify-check_ux-sheet-controls-save.err`) shows the check never reached a case. It died on `Error: spawnSync C:\...\node_modules\.bin\tsc ENOENT` at `scripts/check-ux-sheet-controls-save.ts:16` (`execFileSync(join(root, "node_modules/.bin/tsc"), ...)`). The runner's shell sets `NODE_OPTIONS` to the mute helper only (`cooks/mute-chrome-spawn.mjs`, which passes every non-Chrome spawn through untouched). On Windows, Node cannot spawn the extensionless `.bin/tsc` shell script; only `tsc.cmd` runs. Line 16 is base code that this branch does not touch (the branch diff in that file starts at :665), so base fails the same way in that environment. The win shim routes that call through `node node_modules/typescript/bin/tsc`. With the shim set, the check runs every case and fails only the 2 `FIRST_CHORD_IN_CARD` (:29) lines, which are Linux-font pins (see Named checks). No owned-file change can turn either cause green: line 16 and line 29 are not MAY-RE-PIN. So this retry changes no code. It adds the paperwork to the branch and re-runs the named checks at the final head.
+
+## Resume (Dec 14 2026): the X11 setup re-pin
+
+The first run stopped at `REPIN-NEEDED check:save-on-exit:582`. CoS then moved that site to MAY-RE-PIN (setup only), so that line is gone. Cause: X10 (`scripts/check-save-on-exit.ts:539-546`) signs Sam in with `signedInPhone(sam)`. X11's `freshPhone()` (`:185-190`) clears localStorage but not cookies, so X11's "fresh" phone had no mark and a live session, which is exactly the case this feature exists for. The probe rightly signed it in, the change went under Sam's draft key, and `stored(DRAFT(TRAIN))` at `:582` read null. Base X11 passes (`L/20261214-041116-387593-base-save-on-exit.log`, exit 0). Head before the fix: X11 fails, every other case ok (`L/20261214-043220-388855-head-save-on-exit.log`, exit 1).
+
+Fix `8eca40d`: one setup line before X11's `freshPhone()`, `await site.send("Network.clearBrowserCookies");`, the same pair X21c already uses at `:1144-1145`. No assert changes. After the fix it is green 3 runs (exit 0 each, X11 ok, "save-on-exit ok"): `R/20261214-051043-393042-x11-save-on-exit-run1.log`, `R/20261214-051431-393209-x11-save-on-exit-run2.log`, `R/20261214-052216-393683-x11-save-on-exit-run3b.log`. A further run, `R/20261214-051817-393381-x11-save-on-exit-run3.log`, also ended "save-on-exit ok" with 0 FAIL lines, but its q exit line was lost when its wrapper loop hit the 10-minute background cap, so I ran it again as run3b.
+
+## What changed (`git diff --stat origin/mls-int-20261113...HEAD`: only owned files)
+
+| File | Change |
+|---|---|
+| `src/account.tsx` | `useAccount` only, plus its comment. A launch with no signed-in mark sends one `GET /api/me` in the background: `api()` with the send parameter and an `AbortController` cut at 5 s, no body, never sets `checking`, never retried. A reply applies only if `!signal.aborted && !decided.current && signedInMark() === null && reply.account?.userId`. `decided` is a ref that `remember` sets, so any sign-in, Preview account or sign-out wins. An accepted reply calls `remember(account)` and then `backupOn(userId)` + `syncBackup()` from a dynamic `import("./backup")`, which brings the songs back. Every failure (offline, abort, 401, 5xx, cut-off body) lands in `.catch(() => {})`: no mark, no `clearPhone`, nothing shown. The launch-with-a-mark path (`checking`) is unchanged. The comment that said signed-out use calls no API is updated. |
+| `scripts/check-session-probe.ts` | New check, 11 cases: 4 in the built app in headless Chrome, 7 in a fake DOM with fake timers. |
+| `package.json` | One line: `check:session-probe`. |
+| 5 checks | MAY-RE-PIN flips only, listed under Rule flips. |
+
+Commits: `6df049f` check first (red), `7adf683` feature + flips, `2288a35`/`e72ee75` check:account wait for the probe, `d1a1df8` probe gate `signedInMark() !== null` with deps `[remember]` (removes my exhaustive-deps lint warning; same behavior, since `checking` started as `mark !== null`), `3a0077c` prettier on the new check, `296d6ed` check isolation (see Flake found and fixed), `8eca40d` check:save-on-exit X11 setup re-pin (resume).
+
+## Rule flips (MAY-RE-PIN only, each only the assert the change forces)
+
+| Site | Was | Now |
+|---|---|---|
+| `scripts/check-account.ts:69` | signed-out use calls no API | exactly one `/api/me` and no other `/api/` path (polls up to 8 s for the launch's probe first, since it can land after the old 500 ms settle) |
+| `scripts/check-friends.ts:159` | `early` is `[]` | `early` paths are `["/api/me"]` |
+| `scripts/check-ux-preview-entry.ts:133` (brief :132) | flag off: no API | waits for the probe, then `["/api/me"]` only |
+| `scripts/check-ux-preview-entry.ts:170` (brief :169) | signed-out launch on My Songs: no API | waits for the probe, then `["/api/me"]` only |
+| `scripts/check-ux-sheet-controls-save.ts:667` and `:688` (setup only) | removed only the mark | also `Network.deleteCookies` Sam's cookie, and `Network.setCookie` puts it back before the case signs in again and at its end. Asserts untouched. |
+| `scripts/check-save-on-exit.ts:573` X11 (setup only, CoS Dec 14 2026) | before: `await freshPhone();`, which kept X10's session cookie | after: `await site.send("Network.clearBrowserCookies");` then `await freshPhone();`. Asserts untouched. |
+
+The brief's :132/:169 sit one line later at this head (:133/:170). They are the same asserts.
+
+## Named checks
+
+Resume runs, all at head `8eca40d`, one at a time:
+
+| Check | Result | Log |
+|---|---|---|
+| build | exit 0 | `R/20261214-052612-393813-r2-build.log` |
+| check:session-probe | exit 0, 11 of 11 | `R/20261214-052621-393845-r2-session-probe.log` (first run, four greens at 296d6ed: `L/...042813-388715-iso-shots.log`, `...042909-388745-iso-run1.log`, `...043005-388775-iso-run2.log`, `...043103-388805-iso-run3.log`) |
+| check:account | exit 0 | `R/20261214-052722-393908-r2-account.log` |
+| check:friends | exit 0 | `R/20261214-052732-393947-r2-friends.log` |
+| check:ux-preview-entry | exit 0 | `R/20261214-052754-393991-r2-ux-preview-entry.log` |
+| check:ux-sheet-controls-save | exit 1. The ok/FAIL lines are identical to base (`diff` against the base log is empty). The 2 FAILs are the laptop-Edge chord x offset (390 px 112.00 vs 109.59, 1280 px 124.00 vs 121.59), pinned in `FIRST_CHORD_IN_CARD` at `:29` from Linux CI fonts and the same on the untouched base. The re-pinned cases pass. | head `R/20261214-052814-394038-r2-ux-sheet-controls-save.log`, one rerun (rule 5) `R/20261214-053112-394297-r3-ux-sheet-controls-save-rerun.log` with the same 2 FAILs, also identical to base; base `L/20261214-041506-387667-base-ux-sheet-controls-save.log` |
+| check:save-on-exit | exit 0, 3 runs (see Resume) | `R/...051043-393042-x11-save-on-exit-run1.log`, `R/...051431-393209-x11-save-on-exit-run2.log`, `R/...052216-393683-x11-save-on-exit-run3b.log` |
+| check:portable | exit 0 | `R/20261214-052958-394191-r2-portable.log` |
+| check:one-copy | exit 0 (2 WATCH lines are base: unregistered check-account-delete.ts, check-usage-limits.ts) | `R/20261214-053001-394219-r2-one-copy.log` |
+
+**The chord FAILs are this laptop only.** The base tree `6551e1c` (c82c5e2) passed Deep verify on Linux CI, run 49242750640, success, with check:ux-sheet-controls-save in shard 7. Run 49246515170 for c82c5e2 reused it (`same_tree=yes`). On this laptop (Edge) the same two chord lines fail at base and head, with identical ok/FAIL lines. This laptop has no Chrome and no WSL, so it cannot produce a local green run. The branch changes only the setup of two other cases in that file. CI Deep verify on Linux is the gate (CLAUDE.md).
+
+`src/` is the same at d1a1df8, 296d6ed and 8eca40d (later commits touch only checks).
+
+**Lint.** package.json has no `lint` script, only `lint:report` (and `check:lint-watch`). `lint:report` (`L/20261214-042516-388605-fmt-lint-report.log`): "4 errors, 7 warnings; format: 6 files differ". The branch adds nothing. ESLint run on the base blob and the head blob of every changed file gives the same findings (account.tsx 8, check-account.ts 1, check-ux-preview-entry.ts 2, check-friends.ts 0, check-ux-sheet-controls-save.ts 0). The new check has 0 ESLint findings and passes `prettier --check`. The 6 "differ" files already differed at base (the repo is mostly unformatted: 10 of the first 60 checks pass prettier).
+
+## Test first
+
+Commit `6df049f` ran against base `src/`: all 11 cases red by name (`L/20261214-035309-386804-red-base.log` node part; `L/20261214-035506-386879-red-base-app.log` app part, e.g. "offline ...: /api/me requests (the launch's one): got 0, want 1").
+
+## Bite proof (`reports/signed-out-session-probe/proof/mutate.mjs`, also at `C:\Users\order\cooks\reports\signed-out-session-probe\proof\mutate.mjs`)
+
+Each mutant of `useAccount` must turn its named case red. Run on a `git archive` copy of `3a0077c` (same `src/` as the head). Exit 0: "all 12 mutants killed, head green" (`L/20261214-042551-388651-mutate-3a0077c.log`).
+
+| Mutant | Must go red | Went red |
+|---|---|---|
+| M0 none | (all green) | GREEN |
+| M1 no 5 s cap (no signal) | slow network | all 7 node cases |
+| M2 cap at 15 s | slow network | all 7 node cases |
+| M3 a reply after the cut still applies | slow network | slow network |
+| M4 a reply after a sign-in or sign-out still applies | late reply dropped | late reply dropped |
+| M5 a reply after another tab's sign-in still applies | late reply dropped | late reply dropped |
+| M6 a reply with no account is applied (signs out, wipes) | server error | server error |
+| M7 the restored account's backup is not turned on | valid session no mark | valid session no mark |
+| M8 the probe holds the first screen (`setChecking(true)`) | valid session no mark | valid, offline, slow, server, 401 |
+| M9 a failed probe retries when back online | offline and airplane mode | offline, slow, server, 401 |
+| M10 a 401 probe signs out (wipe) | 401 no mark | 401 no mark |
+| M11 the probe also runs on a launch with a mark | one request per launch | one request per launch |
+| M12 the probe sends twice | one request per launch | all 7 node cases |
+
+## Flake found and fixed (test-only, my own check)
+
+One of eleven runs failed `offline and airplane mode, in the app: offline: requests past the stand-in: got ["POST /api/backup"], want []` (`L/20261214-042619-388675-shots-session-probe.log`). The offline page's own `/api/` log was clean (the line-209 assert passed). Cause: the valid case signs Sam in, and the app's share follow (`src/share-sync.ts:459` `FOLLOW_AFTER_SAVE_MS = 800`) then runs a backup sync. When that timer fired after the case ended, the POST reached the stub after the next launch reset its count. Fix `296d6ed`: `launch()` goes to `about:blank` and waits 300 ms before it resets the count. After the fix: 4 of 4 runs green (logs above).
+
+## Screens (no visual change)
+
+The slow case shoots the first screen while the probe is still out ("stall") and again after it ended as 401, offline and 500, at 360, 390, 768, 1024 and 1280 px in day and stage (`data-theme`). It asserts each pair is byte-identical and has no sideways scroll. 40 PNGs: `C:\Users\order\cooks\reports\signed-out-session-probe\shots\` (run `L/20261214-042813-388715-iso-shots.log`, exit 0). No UI code changed.
+
+## Decisions
+
+- Songs restored: only App's `onAccount` turns backup on, so `remember` alone would show signed in with an empty phone. `useAccount` owns no import block, so it loads `./backup` by dynamic import on an accepted reply. Vite reports this module as both dynamically and statically imported (the same note already exists for settings.tsx/controls.tsx). App's backup status line updates on its next 60 s `runBackup`.
+- No StrictMode double-run guard: production runs the effect once, and the mark path has none either.
+- Commits authored `GBA-USA` via `-c` (no local git identity).
+
+## For Terry (not a gate)
+
+- Real-phone check on iOS after merge: sign in, clear the site's storage but keep its cookie (or wait for the 7-day purge), then open. Expect signed in with songs back.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| session restored | check:session-probe "valid session no mark" (node + in the app), M7/M8 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` (also `-iso-run2`, `-iso-run3`, `-iso-shots`) |
+| offline and airplane mode unchanged | check:session-probe "offline and airplane mode", M9 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
+| slow network never blocks | check:session-probe "slow network", M1/M2/M3 killed, 40 screens identical | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042813-388715-iso-shots.log` |
+| server error unchanged | check:session-probe "server error" (500, 503, cut-off, empty), M6 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
+| late reply never overrides | check:session-probe "late reply dropped", M4/M5 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042551-388651-mutate-3a0077c.log` |

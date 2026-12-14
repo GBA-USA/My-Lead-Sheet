@@ -26,7 +26,7 @@ Commits:
 
 ## Prototype: how many existing Sign out taps fall in the ask case
 
-**Corrected in fix pass 2: 1, not 0.** `REPIN-NEEDED check:new-song-draft:584` (see "Fix pass 2" below). My count below looked only at accounts the Worker makes. check:new-song-draft runs no Worker. Its own `/api/me` mock names Ana and Ben with `ways: []` (scripts/check-new-song-draft.ts:276-277), and case 6 taps Sign out on Ben at :584. CI Deep verify caught it at dfa7a5b.
+**Corrected in fix pass 2: 1, not 0.** Fix pass 2 stopped with REPIN-NEEDED check:new-song-draft:584. That is resolved in fix pass 3 by the CoS MAY-RE-PIN (see "Rule flips" and "Fix pass 3" below). My count below looked only at accounts the Worker makes. check:new-song-draft runs no Worker. Its own `/api/me` mock names Ana and Ben with `ways: []` (scripts/check-new-song-draft.ts:276-277), and case 6 taps Sign out on Ben at :584. CI Deep verify caught it at dfa7a5b.
 
 The first count, kept as written (0, wrong for that one check):
 
@@ -134,7 +134,7 @@ One, made in fix pass 3 after the CoS named it MAY-RE-PIN (before that, none):
 
 ## Paperwork
 
-Every path is under `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-193651/tool-logs/`.
+The first pass logs are under `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-193651/tool-logs/`. Each later pass gives full log paths in its own section and EVIDENCE rows. The EC row is `EDGE-CASES-row.md`: EC-171 (fix pass 1) and EC-217 (fix passes 2 and 3). A grep -l across all the cooks report folders and EDGE-CASES.md finds EC-217 claimed only here.
 
 ## Fix pass 1 (self-check FAIL at 9ca2970)
 
@@ -185,7 +185,7 @@ The CoS allowed one re-pin, treated as MAY-RE-PIN: scripts/check-new-song-draft.
 - **Red first, on this head (26855bb), before any edit:** check:new-song-draft exit=1. Case 6 says "timed out waiting for signed out", and cases 7 and 8 fail as knock-ons. Log: `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles-s2_20261213-215522/tool-logs/20261213-215557-344182-nsd-asis-red.log`.
 - **The re-pin:** after the first Sign out tap, the check waits for step `sign-out`, taps the ask's Sign out, then keeps its existing wait for step `start`. Ana and Ben keep `ways: []`. That way case 6 now also proves that a mock account with no way back asks before it signs out.
 - **check:sync-rating:** I did not touch it. The CoS says its red in the first CI run is the known CI shard flake (also seen in aie-feature-map and history-import-setlist), and it was green on the rerun.
-- **Proof runs, after the paperwork was committed (c0b27e8):** `npm run build` exit=0. check:new-song-draft exit=0, 8 of 8 ok. check:account-signout-handles exit=0, 10 of 10 ok. package.json has no `lint` script (only `lint:report`), so there was no lint to run. The log paths are in the EVIDENCE rows marked fix pass 3.
+- **Proof runs, after the paperwork was committed (c0b27e8):** `npm run build` exit=0. check:new-song-draft exit=0, 8 of 8 ok. check:account-signout-handles exit=0, 10 of 10 ok. package.json has no `lint` script (only `lint:report`), so there was no lint to run. The bite for the new wait: M1 (askSignOut never asks) turns check:new-song-draft red, exit=1, case 6 "timed out waiting for the Sign out? ask". src/ was restored, and git diff --quiet src/ is clean. The log paths are in the EVIDENCE rows marked fix pass 3.
 
 ## EVIDENCE
 
@@ -199,4 +199,5 @@ The CoS allowed one re-pin, treated as MAY-RE-PIN: scripts/check-new-song-draft.
 | fix pass 1: Delete account and Sign out everywhere call sites | "prefill: after Delete account" bites under M11; "one tap" (now with Sign out everywhere) bites under M12 | PASS | ok x3 at 8bd38e1 (green logs above); C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-202204-337625-fix1-mutate.log (per-case lines in mutate-results-fix1.txt) |
 | fix pass 2: CI Deep verify check:new-song-draft | REPIN-NEEDED check:new-song-draft:584 (1 tap, 1 check). Its mock account has `ways: []`, so Sign out now asks first, as the brief decided. The re-pin is outside the owned files and is not MAY-RE-PIN, so I stopped. No code changed. Resolved in fix pass 3 (next row). | superseded by fix pass 3 | C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-212149/tool-logs/20261213-212237-341426-new-song-draft-head.log |
 | fix pass 3: check:new-song-draft green with the CoS re-pin | check:new-song-draft exit=1 at 26855bb before the edit (cases 6 to 8 FAIL); after the re-pin at :584 (step `sign-out`, then the ask's Sign out) gives exit=0, 8 of 8 ok, at c0b27e8 | PASS | red: C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles-s2_20261213-215522/tool-logs/20261213-215557-344182-nsd-asis-red.log; green: C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles-s2_20261213-215522/tool-logs/20261213-215832-344288-p3-nsd-green.log |
+| fix pass 3: the re-pin bites | M1 in src/account.tsx (askSignOut never asks): check:new-song-draft exit=1, case 6 FAIL "timed out waiting for the Sign out? ask"; src/ restored | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles-s2_20261213-215522/tool-logs/20261213-220115-344367-p3-nsd-mutate-M1.log |
 | fix pass 3: build and the new check at the final head | `npm run build` exit=0; check:account-signout-handles exit=0, 10 of 10 ok, at c0b27e8 (no product code changed since dfa7a5b) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles-s2_20261213-215522/tool-logs/20261213-215823-344259-p3-build.log; C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles-s2_20261213-215522/tool-logs/20261213-215922-344318-p3-ash.log |

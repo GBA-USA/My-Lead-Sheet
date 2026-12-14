@@ -130,9 +130,8 @@ function previewHandle(sql: SqlStorage, now: number): string {
   }
 }
 
-/** A username someone picks with a password: their public @name, a string of 3 to 20 of a-z and 0-9, and not a reserved one. */
+/** A username someone picks with a password: their public @name, 3 to 20 of a-z and 0-9 (anything not a string reads as ""), and not a reserved one. */
 function pickedHandle(value: unknown): string {
-  if (typeof value !== "string" || value.length > 40) throw new Refused("bad-handle");
   const handle = normalizeHandle(value);
   if (!/^[a-z0-9]{3,20}$/.test(handle)) throw new Refused("bad-handle");
   if (reservedHandle(handle)) throw new Refused("handle-reserved");

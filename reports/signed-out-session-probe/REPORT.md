@@ -90,7 +90,7 @@ No code change in this session. `T` = `C:/Users/order/cooks/runs/My-Lead-Sheet_s
 | Check | Result | Log |
 |---|---|---|
 | build | exit 0 | `T/20261214-062610-397814-g-build.log` |
-| check:session-probe | exit 0, 11 of 11 (all five evidence names ok) | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log` |
+| check:session-probe | exit 0, 11 of 11 (all five evidence names ok) | `T/20261214-062622-397844-g-session-probe.log` |
 | check:account | exit 0 (re-pin line: "signed-out use calls only the one GET /api/me until the sheet opens") | `T/20261214-062721-397874-g-account.log` |
 | check:friends | exit 0 | `T/20261214-062733-397904-g-friends.log` |
 | check:ux-preview-entry | exit 0 | `T/20261214-062757-397936-g-ux-preview-entry.log` |

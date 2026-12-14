@@ -1,0 +1,138 @@
+## HANDOFF
+GOAL: Sign out asks first when the account would be lost, a signed-out tab does not reuse the last person's @name, and reserved @names cannot be registered.
+DECIDED: Opus high (sign-in is a hard-gate path). Confirm on sign-out only when the account has no way to sign back in (ways list empty; on Live every account has one, directory-account.ts:163). Prototype first: about 22 existing checks tap Sign out once (files matching "Sign out" in scripts/: check-account, -auth, -backup, -bands, -friends, -gig-check-in, -gig-plan, -google, -library-consistency, -list-rows, -password, -save-on-exit, -setlist-band-refs, -setlist-builder, -settings-panel, -shared-setlists, -song-info, -song-text-size, -tab-retire, -ux-invite-links, -ux-passkey-msg-fix, -ux-shell-settings); count how many of their accounts fall in the ask case. If any would change, stop and write REPIN-NEEDED with the count, no re-pins. Trace D21's prefill first and drop it if it does not reproduce. Reserved list is short and in one place.
+REJECTED: changing the sign-in methods, passwords or lockout rules; a login wall.
+Ruled out: Preview auto-accounts (D1, held); the signed-out /api/me probe (D19, held).
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: VET2 D3 (G P0-2, M#1), D21 (G P2-1, P2-2), D25 (C P2-18), re-read at your start head: src/account.tsx:301-306 and :549-554 (Sign out acts at once); :93-117 usePreviewEntry; src/handle.ts (no reserved list); worker/directory-account.ts:111-120 (handle from display name) and :131-134 pickedHandle (a typed @name, used by password create at :455-463); passkey and Google derive the handle from the display name via freeHandle (:113), so a reserved base falls through to the next free name.
+NEEDS TERRY: none.
+Decisions locked (planning grill): none needed (Terry go, Dec 13 1:01 AM ET, pt1718u).
+Context budget: 200K
+Changes: Sign out and Sign out everywhere ask in the no-way-back case; handle check refuses admin, root, support and similar; sign-in @name starts blank after another user signed out.
+
+---
+
+# account-signout-handles: REPORT
+
+Branch `cook/account-signout-handles`, off `origin/mls-int-20261113` at 4dce155. Laptop cook (Windows, Edge as `CHROME`). Not pushed.
+
+Commits:
+- f97c2c2: commit 1, the new check and its package.json line (red on base)
+- fdfadf7: the fix (plus two test-only fixes to the check, said below)
+- 849f141: lint and format of the new lines
+- 93e87f0: one type guard for a typed @name (a duplicate guard let mutation M8 survive)
+
+`pstack:poteto-mode` could not be loaded: the Skill tool refuses it ("disable-model-invocation, user-invoke only"). I worked the brief directly.
+
+## Prototype: how many existing Sign out taps fall in the ask case
+
+**0.** No re-pin is needed, so I did not write REPIN-NEEDED.
+
+- The ask case is an account whose ways list is empty. Every `insertUser` caller but one adds a way in the same transaction: Google at directory-account.ts:285, passkey at :344 and password at :463. The exception is `POST /api/preview-enter` (:417), which has no way. `removeWay` refuses the last way (:163). So only Preview accounts have no way back.
+- A grep for "Sign out" in scripts/ finds 26 check files, 4 more than the brief's 22: band-dead-ends, hold-tip, new-song-draft and songs-signed-out-prompt.
+- Only two checks turn Preview on (`PREVIEW_OPEN_ACCESS: "1"`): check:ux-preview-entry and check:band-dead-ends.
+  - check:ux-preview-entry never taps Sign out and never calls `/api/auth/sign-out`.
+  - check:band-dead-ends taps Sign out only on passkey accounts: `freshPlayer` → `app.signUp` for Dana Reed (:134), Eli Park (:317) and Jon Hale (:340). It never signs out the Preview account entered after Dana signs out.
+- Every other check signs in with a passkey (`app.signUp`, `Phone.createAccount`), a password (`passwordPlayer`, the password screens) or mock Google. Each has at least one way.
+
+## D21 prefill: traced, and it reproduces
+
+`AccountSheet` mounts only while it is open (App.tsx:350), so closing and reopening the sheet starts it blank. The leak happens inside one open sheet. Person A signs in, or makes an account, then taps Sign out. `signOut` went to `start` through `go()`, which clears the password only. `name` and `handle` stayed set, so the next person who tapped "Sign in with a password" saw A's @name. "Make a password" also kept A's @name, because `go` keeps `current || handleFromName(name)`.
+
+On base 4dce155 the "prefill" case fails with "the next person's @name box is blank, not Pat's @name". The behavior is in scope, not dropped.
+
+## What changed
+
+- `src/handle.ts`: `RESERVED_HANDLES` holds 12 exact @names (admin, administrator, root, support, help, staff, moderator, mod, system, official, security, team). `reservedHandle(value)` reads a value the way the Directory stores it, through `normalizeHandle` (no leading @, any case, anything not a string reads as ""). This file is the one home of the list. Exact names only: @rootbeer and @adminton stay free.
+- `worker/directory-account.ts`:
+  - `pickedHandle` (password create) throws `Refused("handle-reserved")` (400) after the 3-to-20 a-z0-9 test. The type check is `normalizeHandle`: a non-string reads as "" and is refused `bad-handle`.
+  - `freeHandle` (passkey create options and finish, Google sign-up) treats a reserved @name as taken, so "Admin" becomes admin2.
+  - SQL is unchanged and parameterized: the change adds no query.
+- `src/account.tsx`:
+  - New step `sign-out`. Sign out and Sign out everywhere go through `askSignOut`. When `account.ways` is empty, it shows "Sign out?" / "You will lose this account. It has no other way to sign back in." with **Keep** (back to the account screen) and **Sign out** (sends the path the player tapped). Any other account signs out in one tap, as before.
+  - `signedOutHere()` clears `name` and `handle` on Sign out, on Delete account, and on a `signed-out` refusal.
+  - `MESSAGES["handle-reserved"]` = "That @name is kept for the app, so nobody can take it. Pick another."
+  - The ask reuses the existing `account-note`, `account-row`, `account-primary` and `account-secondary` classes, all theme tokens. No CSS changed.
+- `scripts/check-account-signout-handles.ts` (new) and its package.json line.
+
+Not changed: sign-in methods, passwords, wait and lockout rules, and Preview entry (D1). No login wall.
+
+## Test-only fixes after commit 1 (in fdfadf7)
+
+1. The "no way back asks" case expected a second Preview account right after the first signed out. `usePreviewEntry` enters only once per launch, so the case now reloads first.
+2. The "prefill" case's last assert looked at the @name box after the *same* visitor (Rae Lin) had typed a name, which is that visitor's own typing, not a leak. I dropped that one assert. The leak asserts (after Pat and after Quinn sign out) stay.
+
+## Required cases: red on base, then green 3 runs
+
+| Case (check:account-signout-handles) | Base 4dce155 | Head |
+|---|---|---|
+| one tap: a password account signs out with one tap, no ask | ok (guard; bites under M2) | ok ×3 |
+| prefill: after sign-out the @name box and the name box are empty for the next person | **FAIL** "not Pat's @name" | ok ×3 |
+| no way back asks: a Preview account … asks before Sign out and Sign out everywhere; Keep keeps it | **FAIL** (no sign-out screen) | ok ×3 |
+| no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark | **FAIL** (no sign-out screen) | ok ×3 |
+| reserved: raw register requests for admin and its case and @ variants are refused, with and without headers | **FAIL** (`admin` registered, 200) | ok ×3 |
+| reserved: an ordinary name still registers, and the route checks the @name's type and length | ok (guard; bites under M7 and M8) | ok ×3 |
+| reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one | **FAIL** (no reservedHandle) | ok ×3 |
+| reserved: a seeded 500-name loop over handleFromName and the reserved check | **FAIL** (no reservedHandle) | ok ×3 |
+
+Base log: `20261213-194250-334982-red-base.log` (exit 1, 6 failed).
+
+"With and without headers" means three requests per name: the app's headers (Origin and JSON content-type) get 400 `handle-reserved`; Origin with no content-type also gets 400 `handle-reserved`; no headers at all is refused, with no account. Then a password sign-in as @admin, @root and @support answers 401, so no account was made.
+
+The 500-name loop is seeded (mulberry32, seed 20261213). 100 names are reserved words with random case, a leading @ and spaces, all refused. 400 are syllable names, about 57 of them with a reserved word inside ("samadmin"), all free. For every name it asserts that `handleFromName` gives a-z0-9 of at most 20, and that `reservedHandle` ignores case and @. Then 12 seeded Face ID sign-ups from reserved display names go through the real Worker; none lands on a reserved @name.
+
+Screens: the ask at 360, 390, 768, 1024 (Fold unfolded) and 1280 px, in light (`data-theme=day`) and dark (`stage`). The assert covers no sideways scroll, both buttons inside the sheet and at least 30 px tall, and text that differs from its background. Shots are in `shots/ask-<width>-<light|dark>.png`; I looked at 360 dark and 1280 light.
+
+## Bite proof (mutations, `mutate.mjs`, run at the final head)
+
+| Id | Mutation | Case that turns red |
+|---|---|---|
+| M1 | account.tsx `askSignOut`: `account && account.ways.length === 0 ?` → `false ?` (never asks) | no way back asks |
+| M2 | same condition → `account ?` (always asks) | one tap |
+| M3 | account.tsx `signedOutHere`: drop `setHandle("")` | prefill |
+| M4 | directory-account.ts `pickedHandle`: drop the `handle-reserved` throw | reserved: raw register |
+| M5 | directory-account.ts `freeHandle`: drop `&& !reservedHandle(handle)` | reserved: Face ID |
+| M6 | handle.ts `reservedHandle`: `includes(normalizeHandle(value))` → `includes(String(value))` | reserved: a seeded 500-name loop |
+| M7 | directory-account.ts `pickedHandle`: `{3,20}` → `{1,40}` | reserved: an ordinary name (length) |
+| M8 | handle.ts `normalizeHandle`: drop the `typeof value === "string"` guard | reserved: an ordinary name (type) |
+
+At 93e87f0, all 8 bite (each run exits 1 with the named case FAIL): `20261213-195834-335748-final-mutate.log`. Per-case lines are in `mutate-results.txt`.
+
+An earlier run at 849f141 had M8 survive: `mutate-results-849f141.txt`. At that head `pickedHandle` also had its own `typeof`/length line, a second guard that made `normalizeHandle`'s guard unreachable at the route. That line changed no behavior (a non-string already reads as "" and fails the 3-to-20 test), so 93e87f0 removes it and leaves one guard, which M8 now proves.
+
+## Other checks run (named, through q)
+
+| Check | Head | Exit | Log |
+|---|---|---|---|
+| check:one-copy | fdfadf7 | 0 | 20261213-194712-335227-reg-one-copy.log |
+| check:account | fdfadf7 | 0 | 20261213-194714-335256-reg-account.log |
+| check:ux-preview-entry | fdfadf7 | 0 | 20261213-194727-335291-reg-ux-preview-entry.log |
+| check:password | fdfadf7 | 0 | 20261213-194814-335338-reg-password.log |
+| check:account | 93e87f0 | 0 | 20261213-200526-336325-final-reg-account.log |
+| check:one-copy | 93e87f0 | 0 | 20261213-200546-336371-final-reg-one-copy.log |
+| npm run build | 93e87f0 | 0 | 20261213-200311-336002-final-build.log |
+| check:account-signout-handles ×3 | 93e87f0 | 0, 0, 0 | 20261213-200331-336063-final-green-1.log, 20261213-200405-336122-final-green-2.log, 20261213-200438-336209-final-green-3.log |
+
+Not run here: the other 22 Sign-out checks. The prototype above shows none of their accounts reaches the new ask. CI Deep verify on Linux is the gate for the full suite (CLAUDE.md: no full verify on the Windows laptop).
+
+## Lint and format
+
+package.json has no `lint` script, only `lint:report`. On my changed files:
+- ESLint: the new check, mutate.mjs and handle.ts are clean. account.tsx has 1 error and 7 warnings, and directory-account.ts has 1 error, on base and on head alike. Those lines predate this branch (account.tsx:73 empty catch, directory-account.ts `_` unused); I left them alone to stay inside the brief.
+- Prettier: the new check, mutate.mjs and handle.ts are clean. account.tsx, directory-account.ts and package.json already differ from Prettier on base. Every line I added there matches Prettier's output.
+
+## Rule flips
+
+None. No existing check was re-pinned.
+
+## Paperwork
+
+Every path is under `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-193651/tool-logs/`.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| sign-out asks when it must | check:account-signout-handles "no way back asks" (both cases): ok ×3 at 93e87f0, FAIL on base 4dce155, bites under M1. "one tap" ok ×3 and bites under M2 | PASS | 20261213-200331-336063-final-green-1.log, 20261213-200405-336122-final-green-2.log, 20261213-200438-336209-final-green-3.log; base 20261213-194250-334982-red-base.log; 20261213-195834-335748-final-mutate.log |
+| reserved refused | check:account-signout-handles "reserved" (4 cases): ok ×3 at 93e87f0, 3 FAIL on base 4dce155, bites under M4 to M8 | PASS | same three green logs; base 20261213-194250-334982-red-base.log; 20261213-195834-335748-final-mutate.log |
+| prefill blank | check:account-signout-handles "prefill": ok ×3 at 93e87f0, FAIL on base 4dce155 ("not Pat's @name"), bites under M3 | PASS | same three green logs; base 20261213-194250-334982-red-base.log; 20261213-195834-335748-final-mutate.log |

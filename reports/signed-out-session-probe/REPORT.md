@@ -31,11 +31,11 @@ No code change in this session. `T` = `C:/Users/order/cooks/runs/My-Lead-Sheet_s
 | check:account | exit 0 (re-pin line: "signed-out use calls only the one GET /api/me until the sheet opens") | `T/20261214-062721-397874-g-account.log` |
 | check:friends | exit 0 | `T/20261214-062733-397904-g-friends.log` |
 | check:ux-preview-entry | exit 0 | `T/20261214-062757-397936-g-ux-preview-entry.log` |
-| check:save-on-exit | exit 0, X11 ok (4th green since the fix; 3 earlier under `S`, each 0 FAIL and "save-on-exit ok") | `T/20261214-062818-397966-g-save-on-exit.log` |
+| check:save-on-exit | exit 0, 3 runs this session, X11 ok and 0 FAIL in each (3 earlier under `S` too) | `T/20261214-062818-397966-g-save-on-exit.log`, `T/20261214-063554-398137-g-save-on-exit-run2.log`, `T/20261214-063942-398172-g-save-on-exit-run3.log` |
 | check:portable | exit 0 | `T/20261214-063210-398010-g-portable.log` |
 | check:one-copy | exit 0 | `T/20261214-063213-398039-g-one-copy.log` |
 | check:ux-sheet-controls-save | exit 1, only the 2 first-chord lines (390, 1280 px); its ok/FAIL lines are identical to the base log `S/20261214-055854-395620-base-uxscs-shim.log` (laptop baseline, CoS resume note) | `T/20261214-063220-398069-g-uxscs.log` |
-| npm run lint | no `lint` script (package.json:175 has only `lint:report`) | (console) |
+| npm run lint | no `lint` script (package.json:175 has only `lint:report`). `lint:report` exit 0: "5 errors, 7 warnings; format: 7 files differ", the same as the escalated retry; each error is on base too | `T/20261214-064332-398207-g-lint-report.log` |
 
 ## Escalated retry (Dec 14 2026): why the runner's T5 verify failed
 

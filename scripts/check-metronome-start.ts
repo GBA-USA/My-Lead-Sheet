@@ -608,6 +608,7 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
       assert.equal(inEditor.clicks, 0, `Add a song makes no click (${js(inEditor)})`);
       assert.equal(editorDot, false, "and shows no beat dot");
       await phone.evaluate(`${phone.buttonIn(editor, "Cancel")}.click()`);
+      await phone.evaluate(`${phone.buttonIn(`${editor}.querySelector(".song-editor-ask")`, "Discard")}.click()`);
       await phone.until(`!${editor}`, "the editor to close");
 
       const sheet = `document.querySelector(".song-import")`;

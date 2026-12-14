@@ -1,0 +1,9 @@
+# Cloudflare Pages reads this file for static files only. Pages Functions (functions/api, functions/c) set the same four
+# headers in code (withSecurityHeaders in functions/api/[[path]].ts); check:security-headers keeps the two the same.
+# The CSP is report-only on purpose: index.html runs an inline theme script, so a blocking policy would break the theme.
+# It names no report endpoint, so violations show only in the browser console.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

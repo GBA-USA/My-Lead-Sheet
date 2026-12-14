@@ -1,0 +1,13 @@
+
+> lead-sheets@0.1.0 check:security-headers
+> tsc -p worker && node --experimental-strip-types scripts/check-security-headers.ts
+
+ok   built headers: the built site's _headers gives every page nosniff, DENY, a referrer rule and the report-only CSP
+ok   the offline cache leaves _headers out: the build ships _headers and the built sw.js does not precache it
+ok   each Function response carries the same headers as the built _headers, and keeps the Worker's own
+ok   a 101 or WebSocket response comes back untouched from each Function (same object), while a 200 from it gains the headers
+FAIL each Function file loads straight into Node with no bundler, as check:codes and check:api import it, and still secures a 200: functions/c does not load in Node: Cannot find module 'C:\Users\order\cooks\wt-mls-security-headers\functions\api\[[path]]' imported from C:\Users\order\cooks\wt-mls-security-headers\functions\c\[[path]].ts
+     CSP reports seen: ["script-src-elem inline"]
+ok   boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing
+ok   share link (/c/...) and the QR landing page keep working with the headers
+1 check(s) failed

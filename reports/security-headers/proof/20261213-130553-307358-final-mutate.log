@@ -1,0 +1,38 @@
+M1 _headers drops nosniff: exit 1
+  FAIL built headers: the built site's _headers gives every page nosniff, DENY, a referrer rule and the report-only CSP: the static file / has X-Content-Type-Options: nosniff
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: functions/api sends x-content-type-options as the built _headers does
+  FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: the page as served has X-Content-Type-Options: nosniff
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: Sam makes a band ({"error":"signed-out"})
+
+M2 functions/c returns the Worker's answer bare (its import goes too, or tsc -p worker stops the run): exit 1
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: a functions/c 200 has X-Content-Type-Options: nosniff
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: a share link's redirect has X-Content-Type-Options: nosniff
+
+M3 withSecurityHeaders loses its 101/WebSocket guard: exit 1
+  FAIL a 101 or WebSocket response comes back untouched from each Function (same object): init["status"] must be in the range of 200 to 599, inclusive.
+
+M4 _headers makes the CSP blocking: exit 1
+  FAIL built headers: the built site's _headers gives every page nosniff, DENY, a referrer rule and the report-only CSP: the static file / has a Content-Security-Policy-Report-Only
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: functions/api sends content-security-policy-report-only as the built _headers does
+  FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: the page as served has a Content-Security-Policy-Report-Only
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: Sam makes a band ({"error":"signed-out"})
+
+M4b probe: blocking CSP with the check's header asserts on the page turned off, so only the browser asserts judge: exit 1
+  FAIL built headers: the built site's _headers gives every page nosniff, DENY, a referrer rule and the report-only CSP: the static file / has a Content-Security-Policy-Report-Only
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: functions/api sends content-security-policy-report-only as the built _headers does
+  FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: the inline theme script still ran: the theme is set
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: Sam makes a band ({"error":"signed-out"})
+
+M5 vite.config.ts precaches _headers again: exit 1
+  FAIL the offline cache leaves _headers out: the built sw.js precaches no file Pages does not serve: the worker does not precache _headers, which Pages reads and never serves, so cache.addAll would fail the install (["_headers","apple-touch-icon.png","assets\\ibm-plex-mono-cyrillic-400-normal-BSMlKf0
+  FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: timed out waiting for the offline worker installed and active at http://localhost:52971/#/songs
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: Sam makes a band ({"error":"signed-out"})
+
+M6 withSecurityHeaders drops the status: exit 1
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: a functions/api redirect stays a 302
+  FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: timed out waiting for the start screen at http://localhost:64582/c/band.eU1FLliGx2qeSlo4.1797790021725.NNuewILB.6mN9gNkdnIx1VGutv5LHwxITn82URPIkcns7Y-vwcdo
+  FAIL share link (/c/...) and the QR landing page keep working with the headers: a whole share link still goes on to the app
+
+M7 _headers and the Functions disagree on the referrer rule: exit 1
+  FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: functions/api sends referrer-policy as the built _headers does
+

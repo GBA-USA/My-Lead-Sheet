@@ -1,0 +1,20 @@
+
+> lead-sheets@0.1.0 check:security-headers
+> tsc -p worker && node --experimental-strip-types scripts/check-security-headers.ts
+
+FAIL built headers: the built site's _headers gives every page nosniff, DENY, a referrer rule and the report-only CSP: the built site has a _headers file (public/_headers)
+ok   the offline cache leaves _headers out: the built sw.js precaches no file Pages does not serve
+FAIL each Function response carries the same headers as the built _headers, and keeps the Worker's own: a functions/api 200 has X-Content-Type-Options: nosniff
+
+null !== 'nosniff'
+
+ok   a 101 or WebSocket response comes back untouched from each Function (same object)
+FAIL boots with headers: the app loads, signs in and opens a gig while the report-only CSP blocks nothing: the page as served has X-Content-Type-Options: nosniff
+
+null !== 'nosniff'
+
+FAIL share link (/c/...) and the QR landing page keep working with the headers: a share link's redirect has X-Content-Type-Options: nosniff
+
+null !== 'nosniff'
+
+4 check(s) failed

@@ -91,7 +91,7 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
       .finally(() => setChecking(false));
   }, []);
   useEffect(() => {
-    if (checking) return;
+    if (signedInMark() !== null) return;
     const cut = new AbortController();
     const timer = setTimeout(() => cut.abort(), 5000);
     const stillSignedOut = () => !cut.signal.aborted && !decided.current && signedInMark() === null;
@@ -107,7 +107,7 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
       })
       .catch(() => {})
       .finally(() => clearTimeout(timer));
-  }, []);
+  }, [remember]);
   const owner = account ? account.userId : mark === UNNAMED ? undefined : mark;
   return { account, setAccount: remember, checking, owner };
 }

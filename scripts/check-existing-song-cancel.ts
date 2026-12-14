@@ -66,7 +66,17 @@ const STAND_INS = `(() => {
 const TITLE = "Cedar Porch Lights";
 const ARTIST = "The Pretend Pines";
 const CHANGED = "Cedar Porch Lights (slow)";
-const PASTE = ["[Verse 1]", "G           C", "Lanterns on the cedar porch", "Em          D", "Crickets in the yard", "", "[Chorus]", "C        G", "Stay a while, stay a while"].join("\n");
+const PASTE = [
+  "[Verse 1]",
+  "G           C",
+  "Lanterns on the cedar porch",
+  "Em          D",
+  "Crickets in the yard",
+  "",
+  "[Chorus]",
+  "C        G",
+  "Stay a while, stay a while",
+].join("\n");
 const SHOTS = process.env.EXISTING_SONG_CANCEL_SHOTS;
 
 const song = (id: number, overrides: Record<string, unknown> = {}) => ({
@@ -87,7 +97,13 @@ const song = (id: number, overrides: Record<string, unknown> = {}) => ({
   howToPlay: "",
   practiceTip: "",
   body: [
-    { heading: "VERSE 1", lines: [{ chords: "G               C", lyrics: "Cedar porch lights in the evening" }, { chords: "D               G", lyrics: "Moths around the screen door" }] },
+    {
+      heading: "VERSE 1",
+      lines: [
+        { chords: "G               C", lyrics: "Cedar porch lights in the evening" },
+        { chords: "D               G", lyrics: "Moths around the screen door" },
+      ],
+    },
     { heading: "CHORUS", lines: [{ chords: "C        G", lyrics: "Leave the light on, leave it on" }] },
   ],
   ...overrides,
@@ -148,9 +164,12 @@ if (site) {
     const isOpen = () => s.evaluate<boolean>(`!!${editor}`);
     const asking = () => s.evaluate<boolean>(`!!${ask}`);
     const keptKey = (id: number) => `leadSheetsEditDraft.${id}.${ACCOUNT.userId}`;
-    const kept = (id: number) => s.evaluate<Record<string, string> | null>(`JSON.parse(localStorage.getItem(${js(keptKey(id))}) ?? "null")?.form ?? null`);
+    const kept = (id: number) =>
+      s.evaluate<Record<string, string> | null>(`JSON.parse(localStorage.getItem(${js(keptKey(id))}) ?? "null")?.form ?? null`);
     const storedRow = (id: number) =>
-      s.evaluate<string>(`JSON.stringify((JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").songs ?? []).find((each) => each.id === ${id}) ?? null)`);
+      s.evaluate<string>(
+        `JSON.stringify((JSON.parse(localStorage.getItem("leadSheetsLibraryV2") ?? "{}").songs ?? []).find((each) => each.id === ${id}) ?? null)`,
+      );
     const seed = (entry: Record<string, unknown>) =>
       s.evaluate(`(() => {
         const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
@@ -264,7 +283,9 @@ if (site) {
       await openSong(BLANK);
       await until(`!!${panel}`, "the start panel");
       const before = await storedRow(BLANK);
-      await s.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.resolve(${js(PASTE)}) } })`);
+      await s.evaluate(
+        `Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.resolve(${js(PASTE)}) } })`,
+      );
       await tap(panel, "Paste what you copied");
       await until(`!!${editor}`, "the editor on the paste");
       await settle(300);
@@ -316,7 +337,11 @@ if (site) {
       assert.deepEqual(await buttonsIn(ask), ["Keep draft", "Discard"], "Cancel asks the same");
       await tap(ask, "Discard");
       assert.equal(await isOpen(), false, "Discard closes the New song editor");
-      assert.equal(await s.evaluate<string | null>(`localStorage.getItem(${js(`leadSheetsEditDraft.new/song.${ACCOUNT.userId}`)})`), null, "and keeps no draft");
+      assert.equal(
+        await s.evaluate<string | null>(`localStorage.getItem(${js(`leadSheetsEditDraft.new/song.${ACCOUNT.userId}`)})`),
+        null,
+        "and keeps no draft",
+      );
     });
 
     await check(CASES[5], async () => {
@@ -379,8 +404,10 @@ if (site) {
                   accent, onAccent,
                 };
               })()`);
-              if (seen.left < 0 || seen.right > seen.inner + 0.5) problems.push(`${at}: the question runs off the side (${seen.left}..${seen.right} of ${seen.inner})`);
-              if (seen.top < 0 || seen.bottom > seen.innerH + 0.5) problems.push(`${at}: the question is off the screen (${seen.top}..${seen.bottom} of ${seen.innerH})`);
+              if (seen.left < 0 || seen.right > seen.inner + 0.5)
+                problems.push(`${at}: the question runs off the side (${seen.left}..${seen.right} of ${seen.inner})`);
+              if (seen.top < 0 || seen.bottom > seen.innerH + 0.5)
+                problems.push(`${at}: the question is off the screen (${seen.top}..${seen.bottom} of ${seen.innerH})`);
               if (seen.scroll > seen.inner) problems.push(`${at}: the page scrolls sideways (${seen.scroll} > ${seen.inner})`);
               if (motion === "reduce" && seen.moving) problems.push(`${at}: the question moves (${seen.moving})`);
               const texts = seen.buttons.map((button) => button.text);

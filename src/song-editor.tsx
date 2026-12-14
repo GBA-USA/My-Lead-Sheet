@@ -775,7 +775,12 @@ function SongEditor({
           <div className="song-editor-paste-actions song-editor-capo song-editor-ask" role="alert" ref={askRef}>
             <span className="song-editor-hint">{song ? ASK_WORDS.edit : keeping.unkept ? ASK_WORDS.unkept : ASK_WORDS.kept}</span>
             {song ? (
-              <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={() => setAsking(false)}>
+              <button
+                type="button"
+                className="is-primary"
+                style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+                onClick={() => setAsking(false)}
+              >
                 Keep editing
               </button>
             ) : keeping.unkept ? (

@@ -1,0 +1,23 @@
+CHECK=check:guest-pass-revoke
+CLASS=state-machine
+WHY=revoke() sent a bare api() with no time limit while `revoking` disabled Yes, revoke and Cancel until .finally, so a server that never answered locked the ask for good; it now sends within(api(...), SEND_TIMEOUT_MS) like src/plan-gig.tsx:145.
+
+Deep fix round (Dec 13 2026), PR #241 verify FAIL at 669c567 (P1 G2 stalled revoke, P2 paperwork).
+Finding P1 stalled revoke:
+  Test first 357da8e: check:guest-pass-revoke case "stalled revoke: no answer gives up within 25 s, shows the
+  offline line and gives Revoke back". The stub holds the revoke for "Stall test pass" open (`held`), and the case
+  waits 25 s for the offline line, then needs the row's buttons to be exactly [["Revoke", false]].
+  Before (new case, 669c567 product code): exit=1, FAIL stalled revoke ... timed out waiting for the offline line
+    (LOGS\20261213-181943-328873-guest-pass-revoke-before.log). The other 7 cases ok.
+  Fix 803a52c: src/guest-pass.tsx revoke sends within(api("/api/bands/guests/revoke", ...), SEND_TIMEOUT_MS = 15_000).
+  After: exit=0, 8 ok (LOGS\20261213-182100-328952-guest-pass-revoke-after-uncommitted.log, same tree as 803a52c).
+  Committed fix 803a52c in a scratch tree (mutate.sh head): exit=0, 8 ok (LOGS\20261213-182645-329371-head-803a52c.log).
+  Mutation M7 on 803a52c (mutate.sh M7 drops the within wrap): exit=1, only "stalled revoke" FAIL
+    (LOGS\20261213-182553-329319-mutate-M7.log).
+  holds: the FIX-PROOF harness runs the head's own check at 669c567, which has no stall case, so it may read
+  holds=False there. The fail-before run above uses the new case against 669c567's product code, which is the
+  357da8e tree.
+Finding P2 paperwork: EDGE-CASES-row.md now holds EC-169 (stall) and an EC-77 "Where it bit" addition for the
+  send-song openDm /api/me race. The brief named EC-168 as next free, but EC-168 landed at EDGE-CASES.md:125 since.
+LOGS = C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-guest-pass-revoke-fix-deep_20261213-181819\tool-logs
+Runs used Edge on Windows (the box verify uses Chrome on Linux).

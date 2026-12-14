@@ -406,12 +406,16 @@ export const gigRoom = {
     return { lineup: lineupOf(row).filter((id) => active.has(id)), packRev: played(band.sql, row).packRev, receipts, to };
   },
 
-  /** The leader, the backup or an admin ends the gig for everyone. Ending it again changes nothing and answers the same. */
+  /**
+   * An admin ends the gig for everyone, and once it is live so may its leader or backup. A planned gig is the admin's
+   * alone. Ending it again changes nothing and answers the same.
+   */
   end(band: RoomStore, userId: string, gigId: string, now: number): GigView {
     const { me } = inRoom(band.sql, userId);
     const row = gigRow(band.sql, gigId);
     if (!row) throw refused("not-found");
-    if (!(me.role === "admin" || row.leader === userId || row.backup === userId)) throw refused("not-allowed");
+    const admin = me.role === "admin";
+    if (!(admin || (row.status !== "planned" && (row.leader === userId || row.backup === userId)))) throw refused("not-allowed");
     if (row.status !== "ended") band.sql.exec(`UPDATE gigs SET status = 'ended', ended_at = ? WHERE gig_id = ?`, now, gigId);
     return viewOf(band, gigRow(band.sql, gigId));
   },

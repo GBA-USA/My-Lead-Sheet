@@ -19,11 +19,14 @@ import { tempoText } from "./storage";
 
 const MESSAGES: Record<string, string> = {
   "gig-ended": "That gig is over.",
-  "not-found": "That gig isn't in the band any more.",
+  "not-found": "This gig isn't there any more.",
+  // A gig id that is no gig id at all, from a link cut short or made up, is a gig that isn't there.
+  "bad-request": "This gig isn't there any more.",
   "not-a-member": "You're not in this band any more.",
   "no-band": "This band isn't there any more.",
   "not-on-lineup": "This gig is for tonight's lineup.",
-  "not-allowed": "Only the admin or tonight's leader can do that.",
+  // Only End meets this refusal on the gig view.
+  "not-allowed": "Until the gig starts, only an admin can end it.",
   "pass-revoked": "This pass was ended by the band.",
   "pass-ended": "This pass has ended.",
   guest: "A guest pass doesn't open that.",
@@ -32,6 +35,9 @@ const NEEDS_CONNECTION = "Needs a connection";
 const PACK_OFFLINE = "Can't download now · try on Wi-Fi";
 const FOLLOWING = "Following the leader starts when the gig goes live.";
 const NOT_ON_PHONE = "This song isn't on this phone.";
+const GETTING_READY = "Getting this gig ready";
+// A guest's way in is the pass, not the band, so a guest whose pass is over is told so and offered no way to the band.
+const PASS_OVER = new Set([MESSAGES["pass-revoked"], MESSAGES["pass-ended"], MESSAGES.guest]);
 
 const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status >= 500);
 const message = (error: unknown) => (error instanceof ApiError && MESSAGES[error.reason]) || "Something went wrong. Try again.";
@@ -115,10 +121,10 @@ export function GigSongMissing({ bandId, gigId, pack }: { bandId: string; gigId:
 
 /**
  * The gig view at `#/gig/:bandId/:gigId`: the set runner. It renders from the pack on this phone with no server call,
- * so it opens with no signal. The band's view is read once for who is admin. `gig/open` is read through `useGigRefresh`,
+ * so it opens with no signal. The band's view is read for who is admin, again when the signal returns. `gig/open` is read through `useGigRefresh`,
  * so a gig going live shuts Band status for a member, and a gig ending says so, without a reload.
  * Whoever may move the set gets the set rows as buttons and the bottom Prev and Next; a member reads the following
- * line. End is for the leader, the backup or an admin, asks once, and needs a connection.
+ * line. End is for an admin, and for the leader or the backup once the gig is live; it asks once and needs a connection.
  */
 export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onSignedOut }: Props) {
   const titleId = useId();
@@ -138,8 +144,8 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
     if (!unreachable(caught) && caught instanceof ApiError && MESSAGES[caught.reason]) setProblem(MESSAGES[caught.reason]);
   };
 
-  // Asked again when the pack leaves the phone or the room shuts a guest's Band chat, so a guest whose pass just ended hears why.
-  const noPack = pack === null;
+  // Asked again when the pack changes or the room shuts a guest's Band chat, so a guest whose pass just ended hears why, and a
+  // phone that starts following the gig as it goes live, which hands this screen the session's pack, reads that it is live.
   const [shut, askAgain] = useReducer((n: number) => n + 1, 0);
   // Every read of the gig lands here, the refresh and Tonight's players alike, so an ended gig says so whichever saw it.
   const take = (view: GigView & { guest?: GuestOpens }) => {
@@ -154,13 +160,14 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
             (caught) => alive() && refused(caught),
           )
       : null,
-    [me, bandId, gigId, noPack, shut],
+    [me, bandId, gigId, pack, shut],
   );
   // A guest's view, and the Band chat on it, closes the moment the pass ends. The end came with `gig/open`, so this needs no pack and no signal.
   useEffect(() => atPassEnd(opened?.guest, () => setProblem(MESSAGES["pass-ended"])), [opened]);
+  // Read again each time the signal returns, so a view opened with none learns who is admin, and one who is no longer loses End.
   useEffect(() => {
-    if (me) api<BandView>("/api/bands/open", { bandId }).then(setBand, () => {});
-  }, [me, bandId]);
+    if (me && online) api<BandView>("/api/bands/open", { bandId }).then(setBand, () => {});
+  }, [me, bandId, online]);
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -208,9 +215,11 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
         <p className="account-note" role="alert">
           {problem}
         </p>
-        <a className="account-link" href={bandHref(bandId)}>
-          Back to the band
-        </a>
+        {opened?.guest || PASS_OVER.has(problem) ? null : (
+          <a className="account-link" href={bandHref(bandId)}>
+            Back to the band
+          </a>
+        )}
       </section>
     );
   }
@@ -219,9 +228,14 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
   const songs = (pack?.songs ?? []).map((item) => bandSong(bandId, item.songId, item.song));
   const now = songs[position.index];
   const next = songs[position.index + 1];
-  const mayEnd = gig !== undefined && (gig.leader === me || gig.backup === me || band?.role === "admin");
-  // A roster comes only for a live gig, so holding one says the gig went live before the next read of the gig does.
-  const status = roster && opened?.gig.status === "planned" ? "live" : (opened?.gig.status ?? "planned");
+  // Until this phone reads the gig, the pack says where the gig stood. A roster comes only for a live gig, so holding one
+  // says the gig went live before either does.
+  const known = opened?.gig.status ?? pack?.gig.status ?? "planned";
+  const status = roster && known === "planned" ? "live" : known;
+  // A planned gig is the admin's to end; the leader and the backup may end it once it is live, as the Room decides.
+  const mayEnd = gig !== undefined && (band?.role === "admin" || ((gig.leader === me || gig.backup === me) && status === "live"));
+  // The ask goes with End, so a read that takes End away takes back an ask made before it.
+  if (asking && !mayEnd) setAsking(false);
   const line = !online && !error ? NEEDS_CONNECTION : error;
   const meta = (song: (typeof songs)[number]) => `${displayKeyLabel(song, 0)} · ${tempoText(song.tempo)}`;
 
@@ -253,7 +267,7 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
       {pack === undefined ? <p className="account-note">Loading…</p> : null}
       {pack === null ? (
         <>
-          <p className="account-note">{NOT_ON_PHONE}</p>
+          <p className="account-note">{GETTING_READY}</p>
           <button type="button" className="account-primary" disabled={busy} onClick={getReady}>
             Get ready
           </button>

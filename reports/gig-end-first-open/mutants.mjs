@@ -7,7 +7,13 @@ const U = "src/gig-view.tsx";
 const MUTANTS = {
   W1: [[W, '(admin || (row.status !== "planned" && (', "(admin || (("]],
   W2: [[W, "if (row.status !== \"ended\") band.sql.exec(`UPDATE gigs SET status = 'ended'", "band.sql.exec(`UPDATE gigs SET status = 'ended'"]],
-  W2b: [[W, "if (row.status !== \"ended\") band.sql.exec(`UPDATE gigs SET status = 'ended'", "if (row.status === \"ended\") throw refused(\"not-found\"); band.sql.exec(`UPDATE gigs SET status = 'ended'"]],
+  W2b: [
+    [
+      W,
+      "if (row.status !== \"ended\") band.sql.exec(`UPDATE gigs SET status = 'ended'",
+      'if (row.status === "ended") throw refused("not-found"); band.sql.exec(`UPDATE gigs SET status = \'ended\'',
+    ],
+  ],
   W3: [[W, '(admin || (row.status !== "planned" && (', "(admin || (false && ("]],
   W4: [[W, 'const admin = me.role === "admin";', 'const admin = me.role === "admin" && row.status !== "planned";']],
   W5: [[W, "const GIG_ID = /^gig_[A-Za-z0-9_-]{22}$/;", "const GIG_ID = /^gig_[A-Za-z0-9_-]{22,}$/;"]],
@@ -40,6 +46,9 @@ for (const [file, from, to] of steps) {
     console.error(`${id}: ${file} has ${count} copies of the target`);
     process.exit(2);
   }
-  writeFileSync(path, text.replace(from, () => to));
+  writeFileSync(
+    path,
+    text.replace(from, () => to),
+  );
   console.log(`${id}: applied to ${file}`);
 }

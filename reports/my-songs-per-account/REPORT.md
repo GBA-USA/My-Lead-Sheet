@@ -132,7 +132,16 @@ The babysitter (Terry t730u) asked me to fix check:settings-panel and check:song
 
   The results and logs are in the table below.
 - **Fix, not made here:** the fixes belong in the two checks, which this brief does not own and which "Do not edit tests written first" covers. For P23, wait for the held reply itself (for example count pushes into `held`) before the tap. For case 21, wait longer, or until the service worker is `activated`. REPIN-NEEDED check-settings-panel.ts:919 held reply counted when sent, not when answered. REPIN-NEEDED check-song-paste.ts:1579 15 s service worker wait under load.
-- **Paperwork:** EDGE-CASES row EC-218, the next free id after EC-217 across cooks/EDGE-CASES.md and every pending row file, is in reports/my-songs-per-account/EDGE-CASES-row.md. FIX-PROOF.txt says CHECK=none. The verifier's VERIFY.md for 8ea64ba was a modified tracked file in the worktree. I kept it as reports/my-songs-per-account/VERIFY-8ea64ba.md and restored the tracked VERIFY.md, so the branch diff stays inside the brief's files.
+- **Paperwork:** EDGE-CASES row EC-218, the next free id after EC-217 across cooks/EDGE-CASES.md and every pending row file, is in reports/my-songs-per-account/EDGE-CASES-row.md. FIX-PROOF.txt says CHECK=none. The verifier's VERIFY.md for 8ea64ba was a modified tracked file in the worktree. I copied it to C:\Users\order\cooks\reports\my-songs-per-account\VERIFY-8ea64ba.md, outside the branch (it also stays in commit fb79d07), and restored the tracked VERIFY.md, so the branch diff stays inside the brief's files.
+- **Why no fix was made:** the failing waits are in scripts/check-settings-panel.ts and scripts/check-song-paste.ts. Neither is an owned file ("Touch only these"). Both are tests other cooks wrote first ("Do not edit tests written first"). No change to the owned files (wrangler.jsonc, README, the new check, the one assert, package.json, storage.ts/backup.ts) reaches them, because neither check reads the env config. The brief's rule for this case is "If you cannot fix it with a small focused change, stop and say why" and "any other red check: write `REPIN-NEEDED <check>:<line> <reason>` in REPORT and stop". That is what this round does.
+- **Lint:** package.json has no `lint` script (`npm run lint` prints `Missing script: "lint"`, exit 1), so goal condition 2 has nothing to run. `lint:report` exits 0 with `lint: 0 errors, 0 warnings`. Its `format: 3 files differ` counts whole files, and every format difference was already on the base:
+
+  | File | origin/mls-int-20261113 | HEAD |
+  |---|---|---|
+  | package.json | differs, 394 lines | differs, 396 lines (the one brief-allowed `check:` line, laid out like its neighbours; prettier would re-indent the whole file) |
+  | worker/wrangler.jsonc | differs, 24 lines | differs, 24 lines (no new difference) |
+  | scripts/check-library-consistency.ts | differs, 142 lines | differs, 142 lines (no new difference) |
+  | scripts/check-my-songs-per-account.ts (new) | absent | prettier-clean |
 
 | Proof run | Exit | Log |
 |---|---|---|

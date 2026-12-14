@@ -80,7 +80,7 @@ async function bandPack(bandId: string, gigId: string): Promise<StoredGigPack | 
 }
 
 /**
- * The pack this phone may show for the band's gig, or null. A lineup player's pack shows at once, with or without a signal. A
+ * The pack this phone may show for the gig, or null. A lineup player's pack shows at once, with or without a signal. A
  * guest's pack shows once the server says the pass still opens the gig, so a revoked pass's charts don't flash up. With
  * no signal, or no answer within ASK_PASS_MS, the pack's own end decides. A pass the server calls revoked or ended
  * takes its pack off the phone even when the answer comes late, and the screens showing it read again.

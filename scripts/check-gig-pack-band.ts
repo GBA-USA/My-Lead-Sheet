@@ -71,7 +71,14 @@ async function bandWith(admin: Phone & { name: string }, name: string, members: 
     assert.equal(reply.status, 200, `${admin.name} shares ${song.title} (${js(reply.body)})`);
     songIds.push(reply.body.songId);
   }
-  const setlist = await admin.call("/api/bands/library/share-setlist", { bandId, name: `${name} set`, songIds, tags: [], choice: "public", localId: null });
+  const setlist = await admin.call("/api/bands/library/share-setlist", {
+    bandId,
+    name: `${name} set`,
+    songIds,
+    tags: [],
+    choice: "public",
+    localId: null,
+  });
   assert.equal(setlist.status, 200, `${admin.name} shares a setlist (${js(setlist.body)})`);
   return { bandId, setlistId: setlist.body.setlistId as string };
 }
@@ -175,7 +182,10 @@ const offline = () => {
     const bandAPack = await mike.call("/api/bands/gig/pack", { bandId: a.bandId, gigId: shared });
     assert.equal(bandAPack.status, 200, `the server still gives band A's pack (${js(bandAPack.body)})`);
     assert.deepEqual(titlesOf(bandAPack.body as StoredGigPack), A_TITLES, "the server's band A pack is band A's songs");
-    for (const lineup of [[bea.userId, mike.userId, lee.userId], [bea.userId, mike.userId]]) {
+    for (const lineup of [
+      [bea.userId, mike.userId, lee.userId],
+      [bea.userId, mike.userId],
+    ]) {
       const moved = await bea.call("/api/bands/gig/lineup", { bandId: b.bandId, gigId: shared, lineup });
       assert.equal(moved.status, 200, `Bea changes band B's lineup, which raises its pack rev (${js(moved.body)})`);
     }
@@ -187,10 +197,17 @@ const offline = () => {
       assert.deepEqual(titlesOf(await phone.downloadPack(mike.userId, b.bandId, shared)), B_TITLES, "band B's pack lands under the same gig id");
       const held = await phone.getFromPhone("gigPacks", shared);
       assert.equal(held?.gig.bandId, b.bandId, "the phone now holds band B's pack under that id");
-      assert.ok(held!.packRev > (bandAPack.body as StoredGigPack).packRev, `band B's pack rev (${held!.packRev}) is above band A's (${bandAPack.body.packRev})`);
+      assert.ok(
+        held!.packRev > (bandAPack.body as StoredGigPack).packRev,
+        `band B's pack rev (${held!.packRev}) is above band A's (${bandAPack.body.packRev})`,
+      );
       assert.equal(await phone.packToShow(a.bandId, shared), null, "band A's gig shows no pack, not band B's songs");
       assert.deepEqual(titlesOf(await phone.packToShow(b.bandId, shared)), B_TITLES, "band B's gig still shows band B's songs");
-      assert.deepEqual(titlesOf(await phone.downloadPack(mike.userId, a.bandId, shared)), A_TITLES, "Get ready for band A brings band A's songs, not band B's newer pack");
+      assert.deepEqual(
+        titlesOf(await phone.downloadPack(mike.userId, a.bandId, shared)),
+        A_TITLES,
+        "Get ready for band A brings band A's songs, not band B's newer pack",
+      );
       const kept = await phone.getFromPhone("gigPacks", shared);
       assert.equal(kept?.gig.bandId, a.bandId, "the phone keeps band A's pack, whole");
       assert.deepEqual(titlesOf(kept), A_TITLES, "no band B chart is merged into band A's pack");
@@ -237,7 +254,8 @@ const offline = () => {
       phone.wire.answer = async (path) => (path === "/api/bands/gig/open" ? { status: 200, body: { gig: fresh.gig } } : { status: 500, body: {} });
       assert.deepEqual(titlesOf(await phone.packToShow(a.bandId, solo)), A_TITLES, "a pass the server still honours shows the guest's pack");
       assert.ok(phone.wire.calls.includes("/api/bands/gig/open"), "the guest's pack asked the server about the pass");
-      phone.wire.answer = async (path) => (path === "/api/bands/gig/open" ? { status: 403, body: { error: "pass-revoked" } } : { status: 500, body: {} });
+      phone.wire.answer = async (path) =>
+        path === "/api/bands/gig/open" ? { status: 403, body: { error: "pass-revoked" } } : { status: 500, body: {} };
       assert.equal(await phone.packToShow(a.bandId, solo), null, "a revoked pass shows nothing");
       assert.equal(await phone.getFromPhone("gigPacks", solo), undefined, "and its pack has left the phone");
       await phone.putOnPhone("gigPacks", solo, { ...guestPack, expiresAt: Date.now() - 1000 });
@@ -259,7 +277,11 @@ const offline = () => {
       assert.deepEqual(Object.keys(await phone.packsOnPhone(mike.userId, a.bandId, [solo])), [], "and lists none");
       await phone.putOnPhone("gigPacks", solo, corrupt);
       phone.wire.answer = (path, body) => mike.call(path, body);
-      assert.deepEqual(titlesOf(await phone.downloadPack(mike.userId, a.bandId, solo)), A_TITLES, "Get ready brings the whole pack, not the corrupt row's higher rev");
+      assert.deepEqual(
+        titlesOf(await phone.downloadPack(mike.userId, a.bandId, solo)),
+        A_TITLES,
+        "Get ready brings the whole pack, not the corrupt row's higher rev",
+      );
       const kept = await phone.getFromPhone("gigPacks", solo);
       assert.equal(kept?.gig.bandId, a.bandId, "the stored pack names its band again");
       assert.deepEqual(titlesOf(kept), A_TITLES, "with all its songs");
@@ -279,7 +301,9 @@ const offline = () => {
   try {
     const app = await appPage(site);
     const appCalls = (path: string, body: object) =>
-      site.evaluate<Reply>(`fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`);
+      site.evaluate<Reply>(
+        `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+      );
     const me = () => site.evaluate<{ account?: { userId: string } }>(`fetch("/api/me").then((r) => r.json())`).then((reply) => reply.account);
     const packsHeld = () =>
       site.evaluate<StoredGigPack[]>(`(async () => {
@@ -323,12 +347,22 @@ const offline = () => {
       await sleep(500);
       const seen = await viewText(shared);
       for (const title of B_TITLES) assert.ok(!seen.includes(title), `band A's gig view shows no band B song (saw ${title} in ${js(seen)})`);
-      assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".gig-count")`)), `band A's gig view counts no songs on this phone (${js(seen)})`);
+      assert.ok(
+        !(await site.evaluate<boolean>(`!!document.querySelector(".gig-count")`)),
+        `band A's gig view counts no songs on this phone (${js(seen)})`,
+      );
       assert.ok(seen.includes("Get ready"), `band A's gig view offers Get ready (${js(seen)})`);
       await app.click("Get ready", gigView(shared));
-      await until(() => site.evaluate<boolean>(`document.querySelector(".gig-count")?.textContent === "3 songs on this phone"`), "band A's pack on the gig view");
+      await until(
+        () => site.evaluate<boolean>(`document.querySelector(".gig-count")?.textContent === "3 songs on this phone"`),
+        "band A's pack on the gig view",
+      );
       const after = await viewText(shared);
-      assert.equal(await site.evaluate<string>(`document.querySelector(".gig-now .gig-title")?.textContent ?? ""`), A_TITLES[0], "band A's first song is Now");
+      assert.equal(
+        await site.evaluate<string>(`document.querySelector(".gig-now .gig-title")?.textContent ?? ""`),
+        A_TITLES[0],
+        "band A's first song is Now",
+      );
       for (const title of B_TITLES) assert.ok(!after.includes(title), `still no band B song after Get ready (saw ${title})`);
       const held = await heldFor(shared);
       assert.equal(held?.gig.bandId, a.bandId, "the phone now holds band A's pack under the gig id");

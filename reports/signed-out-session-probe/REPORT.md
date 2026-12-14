@@ -90,7 +90,7 @@ No code change in this session. `T` = `C:/Users/order/cooks/runs/My-Lead-Sheet_s
 | Check | Result | Log |
 |---|---|---|
 | build | exit 0 | `T/20261214-062610-397814-g-build.log` |
-| check:session-probe | exit 0, 11 of 11 (all five evidence names ok) | `T/20261214-062622-397844-g-session-probe.log` |
+| check:session-probe | exit 0, 11 of 11 (all five evidence names ok) | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log` |
 | check:account | exit 0 (re-pin line: "signed-out use calls only the one GET /api/me until the sheet opens") | `T/20261214-062721-397874-g-account.log` |
 | check:friends | exit 0 | `T/20261214-062733-397904-g-friends.log` |
 | check:ux-preview-entry | exit 0 | `T/20261214-062757-397936-g-ux-preview-entry.log` |
@@ -225,8 +225,8 @@ The slow case shoots the first screen while the probe is still out ("stall") and
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| session restored | check:session-probe "valid session no mark" (node + in the app), M7/M8 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` (also `-iso-run2`, `-iso-run3`, `-iso-shots`) |
-| offline and airplane mode unchanged | check:session-probe "offline and airplane mode", M9 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
-| slow network never blocks | check:session-probe "slow network", M1/M2/M3 killed, 40 screens identical | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042813-388715-iso-shots.log` |
-| server error unchanged | check:session-probe "server error" (500, 503, cut-off, empty), M6 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
-| late reply never overrides | check:session-probe "late reply dropped", M4/M5 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042551-388651-mutate-3a0077c.log` |
+| session restored | check:session-probe "valid session no mark" (node + in the app), M7/M8 killed | PASS | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` (also `-iso-run2`, `-iso-run3`, `-iso-shots`) |
+| offline and airplane mode unchanged | check:session-probe "offline and airplane mode", M9 killed | PASS | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
+| slow network never blocks | check:session-probe "slow network", M1/M2/M3 killed, 40 screens identical | PASS | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042813-388715-iso-shots.log` |
+| server error unchanged | check:session-probe "server error" (500, 503, cut-off, empty), M6 killed | PASS | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
+| late reply never overrides | check:session-probe "late reply dropped", M4/M5 killed | PASS | `G/20261214-130603-448854-session-probe.log` (at `b287d89`), `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042551-388651-mutate-3a0077c.log` |

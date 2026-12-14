@@ -127,7 +127,8 @@ The babysitter (Terry t730u) asked me to fix check:settings-panel and check:song
 - **Nothing the checks load changed:** `git diff --stat origin/mls-int-20261113...HEAD -- src worker/*.ts scripts/check-settings-panel.ts scripts/check-song-paste.ts scripts/chrome.ts scripts/api-session.ts scripts/app-page.ts vite.config.ts public index.html` prints nothing.
 - **Reproduction:** I made a scratch copy of 8ea64ba under the temp folder (git archive plus a node_modules junction) with one named slow-down each:
   - `me-held-3s`: GET /api/me answers 3 s late in worker/directory-account.ts.
-  - `sw-late-20s`: service worker registration starts 20 s late in src/main.tsx.
+  - `sw-late-20s`: service worker registration starts 20 s late in src/main.tsx. This did **not** reproduce: the worker installs long before case 21 asks.
+  - `sw-install-held-600s`: the service worker `install` waits 600 s before it precaches, in public/sw.js. This models a precache that has not finished when case 21 asks.
 
   The results and logs are in the table below.
 - **Fix, not made here:** the fixes belong in the two checks, which this brief does not own and which "Do not edit tests written first" covers. For P23, wait for the held reply itself (for example count pushes into `held`) before the tap. For case 21, wait longer, or until the service worker is `activated`. REPIN-NEEDED check-settings-panel.ts:919 held reply counted when sent, not when answered. REPIN-NEEDED check-song-paste.ts:1579 15 s service worker wait under load.
@@ -135,7 +136,28 @@ The babysitter (Terry t730u) asked me to fix check:settings-panel and check:song
 
 | Proof run | Exit | Log |
 |---|---|---|
-| (filled after the proof runs) | | |
+| scratch 8ea64ba + `me-held-3s`: npm run check:settings-panel | 1: `FAIL P23 ...: the sheet sent no GET /api/me before the tap, so nothing was late`, the CI line. P22 fails the same way (the same held-reply pattern). R1 fails only because a git-archive copy has no git history. | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000416-356754-mut-me-held-3s-settings-panel.log |
+| scratch 8ea64ba + `sw-late-20s`: npm run check:song-paste | 0 (does not reproduce) | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000636-356995-mut-sw-late-20s-song-paste.log |
+| scratch 8ea64ba + `sw-install-held-600s`: npm run check:song-paste | 1: only `FAIL 21. ...: timed out waiting for the service worker` (1 FAIL, 85 ok), the CI line | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001055-357126-mut-sw-install-held-song-paste.log |
+| head (this worktree, unmutated): npm run check:song-paste | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001330-357205-head-song-paste.log |
+| head (this worktree, unmutated): npm run check:settings-panel | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001548-357372-head-settings-panel.log |
+| npm run build | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000420-356774-retry-build.log |
+| npm run check:my-songs-per-account (7 ok) | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000535-356929-retry-my-songs-per-account.log |
+| npm run check:library-consistency | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000447-356808-retry-library-consistency.log |
+| npm run check:song-search | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000600-356960-retry-song-search.log |
+| npm run check:new-song | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000649-357027-retry-new-song.log |
+| npm run check:setlist-builder | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000757-357056-retry-setlist-builder.log |
+| npm run check:portable | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000514-356837-retry-portable.log |
+| npm run check:one-copy | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000518-356866-retry-one-copy.log |
+| npm run check:search | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001056-357145-retry-search.log |
+| npm run check:hold-setlists | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001125-357174-retry-hold-setlists.log |
+| npm run check:hold-tip (10 ok) | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001404-357234-retry-hold-tip.log |
+| npm run check:theme-river-chip | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001446-357264-retry-theme-river-chip.log |
+| npm run check:songs-signed-out-prompt (7 ok) | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001457-357293-retry-songs-signed-out-prompt.log |
+| npm run check:list-rows (10 ok) | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-001518-357322-retry-list-rows.log |
+| npm run lint:report (no `lint` script) | 0, `lint: 0 errors, 0 warnings; format: 3 files differ` (same as attempt 1, see Lint) | C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-235904/tool-logs/20261214-000520-356895-retry-lint-report.log |
+
+I ran the briefed checks on the laptop only, as CLAUDE.md asks. The WATCH rows and the full `npm run verify` are left to CI Deep verify on Linux.
 
 ## EVIDENCE
 

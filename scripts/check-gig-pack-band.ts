@@ -48,14 +48,18 @@ async function check(name: string, run: () => Promise<void>) {
 }
 
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as { songs: (SongContent & { id: number })[] };
-const content = ({ id: _id, ...song }: SongContent & { id: number }): SongContent => song;
+const content = (song: SongContent & { id: number }): SongContent => {
+  const copy: Partial<typeof song> = { ...song };
+  delete copy.id; // the band gives each share its own id
+  return copy as SongContent;
+};
 const A_SONGS = seed.songs.slice(0, 3);
 const B_SONGS = seed.songs.slice(3, 6);
 const A_TITLES = A_SONGS.map((song) => song.title);
 const B_TITLES = B_SONGS.map((song) => song.title);
 assert.equal(new Set([...A_TITLES, ...B_TITLES]).size, 6, "the two bands' songs have six different titles");
 
-type Reply = { status: number; body: Record<string, any> };
+type Reply = { status: number; body: Record<string, unknown> };
 type Caller = { call(path: string, body: unknown): Promise<Reply> };
 
 /** A band of `admin` with `members`, its songs shared and one setlist of them. */
@@ -266,7 +270,8 @@ const offline = () => {
     await check("corrupt stored pack with no gig.bandId is treated as absent", async () => {
       const phone = await packPhone(mike);
       const fresh = (await mike.call("/api/bands/gig/pack", { bandId: a.bandId, gigId: solo })).body as StoredGigPack;
-      const { bandId: _gone, ...gig } = fresh.gig;
+      const gig: Partial<StoredGigPack["gig"]> = { ...fresh.gig };
+      delete gig.bandId;
       const corrupt = { ...fresh, gig, packRev: fresh.packRev + 50, songs: fresh.songs.slice(0, 1) };
       await phone.putOnPhone("gigPacks", solo, corrupt);
       phone.wire.answer = offline;

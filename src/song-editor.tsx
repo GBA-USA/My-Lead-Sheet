@@ -87,10 +87,11 @@ const NEW_WORDS = {
   "not-kept": EDIT_WORDS["not-kept"],
 };
 
-/** Cancel or Escape on a typed new song. */
+/** Cancel or Escape on a typed new song, or (`edit`) on a saved song with a change not saved. */
 const ASK_WORDS = {
   kept: "Keep this song as a draft? It isn't saved yet. The next + Add a song opens on it.",
   unkept: "This phone isn't keeping a copy of this song, so closing loses it. Discard it?",
+  edit: "Your changes to this song aren't saved yet. Discard them?",
 };
 
 /** One paste: the raw text, what the box held before it, and which reading of it the box shows. */
@@ -359,7 +360,7 @@ function SongEditor({
     ? form.chart.trim() !== "" && changedFrom(saved.form, form, saved.sections, parsed.sections)
     : keptRef !== null && typedNew(form);
   const keeping = useKeptEdit(owner, keptRef, unsaved ? { form, over: initial.over } : null, initial.raw);
-  /** Cancel or Escape on a typed new song waits here for Keep draft or Discard. */
+  /** Cancel or Escape on a typed new song waits here for Keep draft or Discard; on a changed saved song, for Keep editing or Discard changes. */
   const [asking, setAsking] = useState(false);
   const askRef = useRef<HTMLDivElement>(null);
   /** Save found the song saved somewhere else since this edit began, and waits for Replace with mine. */
@@ -389,11 +390,13 @@ function SongEditor({
   };
 
   /**
-   * Cancel, or Escape: the change is thrown away, kept copy and all. The saved song stays as it is. A new song with
-   * something typed asks first: Keep draft closes and keeps it for the next + Add a song, Discard throws it away.
+   * Cancel, or Escape: with nothing to lose the editor closes at once. A saved song with a change asks first: Keep
+   * editing takes the question back, Discard changes throws the change away, kept copy and all, and the saved song
+   * stays as it is. A new song with something typed asks too: Keep draft closes and keeps it for the next + Add a
+   * song, Discard throws it away.
    */
   const cancel = () => {
-    if (!song && keptRef !== null && unsaved) return setAsking(true);
+    if (keptRef !== null && unsaved) return setAsking(true);
     discard();
   };
   const discard = () => {
@@ -770,8 +773,12 @@ function SongEditor({
         ) : null}
         {asking ? (
           <div className="song-editor-paste-actions song-editor-capo song-editor-ask" role="alert" ref={askRef}>
-            <span className="song-editor-hint">{keeping.unkept ? ASK_WORDS.unkept : ASK_WORDS.kept}</span>
-            {keeping.unkept ? (
+            <span className="song-editor-hint">{song ? ASK_WORDS.edit : keeping.unkept ? ASK_WORDS.unkept : ASK_WORDS.kept}</span>
+            {song ? (
+              <button type="button" className="is-primary" style={{ background: "var(--accent)", color: "var(--on-accent)" }} onClick={() => setAsking(false)}>
+                Keep editing
+              </button>
+            ) : keeping.unkept ? (
               <button type="button" onClick={() => setAsking(false)}>
                 Keep editing
               </button>
@@ -781,7 +788,7 @@ function SongEditor({
               </button>
             )}
             <button type="button" onClick={discard}>
-              Discard
+              {song ? "Discard changes" : "Discard"}
             </button>
           </div>
         ) : null}

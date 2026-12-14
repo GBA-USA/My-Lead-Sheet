@@ -82,6 +82,21 @@ async function eventually<T>(read: () => Promise<T>, good: (value: T) => boolean
   return value;
 }
 
+/**
+ * Holds this page's /api/me reply for sessionStorage "checkSlowMe" ms, the way a loaded CI runner did (Deep verify
+ * 49162392856: Settings had no Messages row yet because /api/me had not answered). sessionStorage keeps it across a reload.
+ */
+const SLOW_ME = `(() => {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const late = new URL(href, location.href).pathname === "/api/me" ? Number(sessionStorage.getItem("checkSlowMe") ?? 0) : 0;
+    const reply = await realFetch(input, init);
+    if (late > 0) await new Promise((done) => setTimeout(done, late));
+    return reply;
+  };
+})();`;
+
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
 type SendBody = { userId: string; msgId: string; shareId: string; song: SongContent; versions: ScrollVersion[]; data: SongData | null; choice: ShareChoice | null; copyId?: string | null; updateOf?: string | null };
 
@@ -185,6 +200,7 @@ try {
   };
   const openDm = async (title: string) => {
     await app.openMenu();
+    await app.until(`[...document.querySelectorAll(".settings [role=group][aria-label=Account] button")].some((b) => b.textContent.trim() === "Messages")`, "the Messages row, shown once /api/me answers", 15000);
     await app.pick("Messages");
     await app.until(`location.hash === "#/messages" && !!document.querySelector(".messages") && !document.querySelector(".messages").textContent.includes("Loading")`, "the Messages list", 15000);
     const found = await site.evaluate<boolean>(`(() => { const row = [...document.querySelectorAll(".messages .chat-row")].find((b) => b.querySelector(".chat-row-title")?.textContent === ${js(title)}); row?.click(); return !!row; })()`);
@@ -205,6 +221,7 @@ try {
   assert.equal((await dana.call("/api/friends/request", { handle: terry.handle })).status, 200, "Dana asks Terry, who never answers");
 
   await site.send("Network.enable");
+  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: SLOW_ME });
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
@@ -311,8 +328,13 @@ try {
       const update = sendBody(sam, openRoadEdited, { choice: "public", updateOf: firstSend.shareId });
       landed(await terry.call("/api/chat/send-song", update), update, "Terry sends the Open Road update");
     }
-    await reset();
-    await openDm("Terry");
+    await site.evaluate(`sessionStorage.setItem("checkSlowMe", "1500")`);
+    try {
+      await reset();
+      await openDm("Terry");
+    } finally {
+      await site.evaluate(`sessionStorage.removeItem("checkSlowMe")`);
+    }
     await app.until(`[...document.querySelectorAll(".room button")].some((b) => b.textContent.trim() === "Keep both")`, "the update card", 15000);
     const names = (await dialogButtons("document.querySelector('.room')")).map((b) => b.text);
     for (const choice of ["Keep mine", "Take Terry's", "Keep both"]) assert.ok(names.includes(choice), `the update card offers ${choice} (saw ${js(names)})`);

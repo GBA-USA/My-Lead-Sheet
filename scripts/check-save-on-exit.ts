@@ -570,6 +570,7 @@ try {
   });
 
   await test("X11 no room: a refused Save keeps the question open with Couldn't save as an alert and the change kept; Don't save still closes it", async () => {
+    await site.send("Network.clearBrowserCookies");
     await freshPhone();
     await openSong(TRAIN);
     await keyUp();

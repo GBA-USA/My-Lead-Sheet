@@ -57,6 +57,19 @@ const MUTATIONS = {
     to: 'onClick={() => go({ name: "sign-out", path: "/api/auth/sign-out-everywhere" })}',
     red: "one tap",
   },
+  // Fix pass 4: the two failure paths the laptop verify found untested (mutations A and B in its findings).
+  M13: {
+    file: "src/account.tsx",
+    from: "      await api(path, {});\n      signedOutHere();",
+    to: "      signedOutHere();\n      await api(path, {});",
+    red: "no way back asks: answered with the server unreachable",
+  },
+  M14: {
+    file: "src/account.tsx",
+    from: 'caught.reason === "signed-out") signedOutHere();',
+    to: 'caught.reason === "signed-out") { setAccount(null); setStep({ name: "start" }); }',
+    red: "prefill: a signed-out refusal",
+  },
 };
 
 const out = process.env.MUTATE_OUT ?? "reports/account-signout-handles/mutate-results.txt";

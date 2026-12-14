@@ -1,0 +1,30 @@
+M13 src/account.tsx: "      await api(path, {});\n      signedOutHere();" -> "      signedOutHere();\n      await api(path, {});"
+exit=1 expected red: "no way back asks: answered with the server unreachable" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  ok   prefill: a signed-out refusal (a second phone ended the session) empties the @name box for the next person
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  FAIL no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out: the ask stays up to try aga
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+
+M14 src/account.tsx: "caught.reason === \"signed-out\") signedOutHere();" -> "caught.reason === \"signed-out\") { setAccount(null); setStep({ name: \"start\" }); }"
+exit=1 expected red: "prefill: a signed-out refusal" -> BITES
+  ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+  ok   prefill: after sign-out the @name box and the name box are empty for the next person
+  ok   prefill: after Delete account the name and @name boxes are empty for the next person
+  FAIL prefill: a signed-out refusal (a second phone ended the session) empties the @name box for the next person: the next person's @name box is blank, not Pat's
+  ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+  ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+  ok   no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out
+  ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+  ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+  ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+  ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+  ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+

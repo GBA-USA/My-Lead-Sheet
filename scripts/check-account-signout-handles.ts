@@ -14,9 +14,11 @@ import { openSite } from "./chrome.ts";
  *
  * - one tap: a password account signs out, and signs out everywhere, with one tap, no ask
  * - no way back asks: a Preview account (no way to sign back in) asks before Sign out and Sign out everywhere; Keep keeps it
+ * - no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out
  * - no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
  * - prefill: after sign-out the @name box (and the name box) is empty for the next person
  * - prefill: after Delete account the name and @name boxes are empty for the next person
+ * - prefill: a signed-out refusal (a second phone ended the session) empties the @name box for the next person
  * - reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
  * - reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
  * - reserved: an ordinary name still registers; the route checks the @name's type and length
@@ -219,6 +221,29 @@ try {
     await closeSheet();
   });
 
+  await check("prefill: a signed-out refusal (a second phone ended the session) empties the @name box for the next person", async () => {
+    await fresh(closed);
+    const pat = await passwordPlayer(closed.base, origin, "Pat Reed", "patreed");
+    await openAccount("start");
+    await signInWithPassword(pat.handle);
+    const ended = await site.evaluate<number>(
+      `fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((r) => r.status)`,
+    );
+    assert.equal(ended, 200, "the session ended behind the sheet's back, as Sign out everywhere on a second phone does");
+    await app.click("Change password");
+    await atStep("set-password");
+    await app.type("New password", "another tram 77 lantern sky");
+    await app.click("Save password");
+    await atStep("start", 10000);
+    assert.equal((await app.text(".account-error")).trim(), "You're signed out. Sign in again.", "the player reads why they are back at Sign in");
+    assert.equal(await me(), undefined, "the browser is signed out");
+    await app.click("Sign in with a password");
+    await atStep("password");
+    assert.equal(await fieldValue("Your @name"), "", "the next person's @name box is blank, not Pat's @name");
+    await closeSheet();
+    assert.deepEqual(await app.errors(), [], "the page logged no errors");
+  });
+
   await check("reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words", async () => {
     await fresh(closed);
     await openAccount("start");
@@ -316,6 +341,48 @@ try {
       await app.until(`${SHEET}?.dataset.step !== "sign-out"`, "the ask to close", 8000);
       assert.ok((await signOutCalls()).includes("/api/auth/sign-out"), "the answer sent Sign out");
       assert.notEqual((await me())?.userId, second.userId, "the browser is no longer the second Preview account");
+      await closeSheet();
+      assert.deepEqual(await app.errors(), [], "the page logged no errors");
+    },
+  );
+
+  await check(
+    "no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out",
+    async () => {
+      await fresh(open);
+      await site.evaluate(`document.getElementById("tab-bands").click()`);
+      await app.until(
+        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
+        "the Bands tab, signed in as a Preview account",
+        10000,
+      );
+      const first = await me();
+      assert.ok(first && first.ways.length === 0, "a Preview account with no way back");
+      await openAccount("account");
+      await app.click("Sign out");
+      await atStep("sign-out", 3000);
+      const network = (offline: boolean) =>
+        site.send("Network.emulateNetworkConditions", { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      await network(true);
+      try {
+        await app.click("Sign out", SHEET);
+        await app.until(`!!document.querySelector(".account-error")?.textContent.trim()`, "the offline words", 8000);
+        assert.equal(
+          (await app.text(".account-error")).trim(),
+          "Can't reach the server. Check your connection and try again.",
+          "the player reads that the server is out of reach",
+        );
+        assert.equal(await site.evaluate<string>(`${SHEET}.dataset.step`), "sign-out", "the ask stays up to try again");
+      } finally {
+        await network(false);
+      }
+      assert.equal((await me())?.userId, first.userId, "the server still holds the same account");
+      await site.evaluate("performance.clearResourceTimings(); true");
+      await app.click("Sign out", SHEET);
+      await atStep("start", 8000);
+      await settle(500);
+      assert.deepEqual(await signOutCalls(), ["/api/auth/sign-out"], "after reconnect one tap sends one Sign out, with no replay of the offline try");
+      assert.notEqual((await me())?.userId, first.userId, "the browser is no longer the Preview account");
       await closeSheet();
       assert.deepEqual(await app.errors(), [], "the page logged no errors");
     },

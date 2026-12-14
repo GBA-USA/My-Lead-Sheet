@@ -8,37 +8,40 @@ import type { Song, SongRef } from "./types";
 
 const NONE: Song[] = [];
 
+type HeldRead = { owner: string; generation: number; songs: Song[] };
+
 /** The last read, shared by every screen that asks, so Live opened from Setlists has the songs on its first paint. */
-let last: { key: string; songs: Song[] } | null = null;
+let last: HeldRead | null = null;
 
 /**
  * The band songs this phone holds for `userId`, as songs an own setlist can name by ref (`<bandId>/<songId>`), read the
  * way band setlists and search read them (phone-db `bandSongs`). Nothing here asks the server or writes. Signed out, or
  * when the phone's band data is another account's, there are none, so another account's never shows. Each change to
- * the phone's band data (a sync, a band left, a sign-out) reads it again, so an open list drops a cleared song at once.
+ * the phone's band data (a sync, a band left, a sign-out) reads it again, so an open list drops a cleared song once
+ * that read lands. Until then the account's last read stands, so a sync rewriting the same songs never shows one as missing.
  */
 export function useHeldBandSongs(userId: string | null): Song[] {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
-  const key = userId && heldFor(userId) ? `${userId}/${generation}` : null;
-  const [read, setRead] = useState(() => (last?.key === key ? last : null));
+  const owner = userId && heldFor(userId) ? userId : null;
+  const [read, setRead] = useState(() => (owner && last?.owner === owner ? last : null));
 
   useEffect(() => {
-    if (!key) return;
-    if (last?.key === key) return setRead(last);
+    if (!owner) return;
+    if (last?.owner === owner && last.generation === generation) return setRead(last);
     let live = true;
     allOnPhone("bandSongs").then(
       (rows) => {
-        last = { key, songs: rows.map((row) => bandSong(row.bandId, row.songId, songFromSent(row.song))) };
+        last = { owner, generation, songs: rows.map((row) => bandSong(row.bandId, row.songId, songFromSent(row.song))) };
         if (live) setRead(last);
       },
-      () => live && setRead({ key, songs: NONE }),
+      () => live && setRead({ owner, generation, songs: NONE }),
     );
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [owner, generation]);
 
-  return key && read?.key === key ? read.songs : NONE;
+  return owner && read?.owner === owner ? read.songs : NONE;
 }
 
 /** An own song by ref, else a band song this phone holds: what a row of an own setlist shows. */

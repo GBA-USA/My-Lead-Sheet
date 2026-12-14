@@ -1,0 +1,8 @@
+CHECK=check:delete-tap-through
+CLASS=race
+WHY=DeleteSong set #/songs at once after removeOwnSong, so a fast second or third tap of the same finger landed on the My Songs row now under it and opened that song (VET3 V3-14). shieldTaps (src/hooks.ts) eats pointerdown, pointerup and click in the capture phase for 500 ms after a Delete that went through, then removes itself.
+
+Fail before: the final check on the start-head src (scratch tree, 0a985a9 with src/hooks.ts and src/song-editor.tsx from origin/mls-int-20261113): exit=1, 30/30 FAIL by name.
+  Log: C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-175638-472339-final-red-old-src.log
+Pass after: 0a985a9, 3 runs exit=0 "all ok" (final-green-run1/2/3 in the same folder). 6715b77 touches only scripts/check-song-text-size.ts.
+Mutants: reports/delete-tap-through/mutate.mjs, 9/9 killed, control green (mutate-results.txt).

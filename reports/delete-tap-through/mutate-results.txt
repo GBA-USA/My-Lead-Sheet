@@ -1,0 +1,171 @@
+mutate.mjs in C:/Users/order/AppData/Local/Temp/dtt-mut
+
+## M0 no mutant (control)
+exit=0 fails=0 control green
+
+
+## M1 no shield (old behavior)
+exit=1 fails=30 KILLED
+FAIL triple tap on Delete confirm at 360x780 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 360x780 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 360x780 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 360x780 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 390x844 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 390x844 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 390x844 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 390x844 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 768x1024 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 768x1024 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 768x1024 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 768x1024 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1024x768 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1024x768 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1024x768 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1024x768 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1280x800 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1280x800 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1280x800 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1280x800 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 390x844 day reduced motion: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 390x844 day reduced motion opens the song under it: My Songs is on screen before the tap
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (0)
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (0)
+FAIL triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu: the held press is on a My Songs row
+FAIL triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu: the held press is on a My Songs row
+FAIL listener removed: the shield's listeners stay for the whole 500 ms: the shield is still there at 467 ms
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: the Delete that goes through shields
+
+## M2 shield before the write, so also on a failed write
+exit=1 fails=1 KILLED
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: a failed Delete adds no listener
+
+## M3 shield never removed
+exit=1 fails=29 KILLED
+FAIL a tap 600 ms after Delete at 360x780 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL triple tap on Delete confirm at 360x780 stage: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 360x780 stage opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 390x844 day: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 390x844 day opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 390x844 stage: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 390x844 stage opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 768x1024 day: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 768x1024 day opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 768x1024 stage: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 768x1024 stage opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 1024x768 day: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 1024x768 day opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 1024x768 stage: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 1024x768 stage opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 1280x800 day: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 1280x800 day opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 1280x800 stage: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 1280x800 stage opens the song under it: the triple tap ran
+FAIL triple tap on Delete confirm at 390x844 day reduced motion: song deleted, My Songs on screen, no song opened: the More menu did not come within 5000 ms
+FAIL a tap 600 ms after Delete at 390x844 day reduced motion opens the song under it: the triple tap ran
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: the More menu did not come within 5000 ms
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: the More menu did not come within 5000 ms
+FAIL triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu: the More menu did not come within 5000 ms
+FAIL triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu: the More menu did not come within 5000 ms
+FAIL listener removed: the shield's listeners stay for the whole 500 ms: the More menu did not come within 5000 ms
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: the More menu did not come within 5000 ms
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: the More menu did not come within 5000 ms
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: the More menu did not come within 5000 ms
+
+## M4 shield 1000 ms
+exit=1 fails=15 KILLED
+FAIL a tap 600 ms after Delete at 360x780 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 360x780 stage opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 390x844 day opens the song under it: the song at #/song/8 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 390x844 stage opens the song under it: the song at #/song/8 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 768x1024 day opens the song under it: the song at #/song/10 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 768x1024 stage opens the song under it: the song at #/song/10 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1024x768 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1024x768 stage opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1280x800 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1280x800 stage opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 390x844 day reduced motion opens the song under it: the song at #/song/8 did not come within 3000 ms
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: still there 1023 ms after Delete, past 500
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: still there 1026 ms after Delete, past 500
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: the More menu did not come within 5000 ms
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: the More menu did not come within 5000 ms
+
+## M5 shield 100 ms
+exit=1 fails=27 KILLED
+FAIL triple tap on Delete confirm at 360x780 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 360x780 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 360x780 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 360x780 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 390x844 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 390x844 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 390x844 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 390x844 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 768x1024 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 768x1024 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 768x1024 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 768x1024 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1024x768 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1024x768 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1024x768 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1024x768 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1280x800 day: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1280x800 day opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 1280x800 stage: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 1280x800 stage opens the song under it: My Songs is on screen before the tap
+FAIL triple tap on Delete confirm at 390x844 day reduced motion: song deleted, My Songs on screen, no song opened: My Songs is still on screen; no song opened
+FAIL a tap 600 ms after Delete at 390x844 day reduced motion opens the song under it: My Songs is on screen before the tap
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: gone 124 ms after Delete, not before 500
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: gone 121 ms after Delete, not before 500
+FAIL triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL listener removed: the shield's listeners stay for the whole 500 ms: the shield is still there at 468 ms
+
+## M6 pointerup and click only (no pointerdown)
+exit=1 fails=8 KILLED
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (2)
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (2)
+FAIL triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL listener removed: the shield's listeners stay for the whole 500 ms: the shield is still there at 468 ms
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: the Delete that goes through shields
+
+## M7 click only
+exit=1 fails=8 KILLED
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (1)
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (1)
+FAIL triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL listener removed: the shield's listeners stay for the whole 500 ms: the shield is still there at 453 ms
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: the Delete that goes through shields
+
+## M8 Cancel shields too
+exit=1 fails=2 KILLED
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: Cancel adds no listener
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: the More menu did not come within 5000 ms
+
+## M9 bubble phase instead of capture
+exit=1 fails=19 KILLED
+FAIL a tap 600 ms after Delete at 360x780 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 360x780 stage opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 390x844 day opens the song under it: the song at #/song/8 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 390x844 stage opens the song under it: the song at #/song/8 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 768x1024 day opens the song under it: the song at #/song/10 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 768x1024 stage opens the song under it: the song at #/song/10 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1024x768 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1024x768 stage opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1280x800 day opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 1280x800 stage opens the song under it: the song at #/song/7 did not come within 3000 ms
+FAIL a tap 600 ms after Delete at 390x844 day reduced motion opens the song under it: the song at #/song/8 did not come within 3000 ms
+FAIL listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (0)
+FAIL listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on: the shield adds 3 capture listeners (0)
+FAIL triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu: no hold menu opened while the finger stayed down
+FAIL listener removed: the shield's listeners stay for the whole 500 ms: the shield is still there at 471 ms
+FAIL Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields: the Delete that goes through shields
+FAIL Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes: the Delete that goes through shields

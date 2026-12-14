@@ -14,15 +14,17 @@ import { openSite } from "./chrome.ts";
 /**
  * gig-date-window (VET3 V3-2). A gig can't be planned for an absurd year. One case per pass condition, named by it.
  *
- * - The Worker (`dateIn` in worker/room-gig.ts) takes 2000-01-01 through its UTC today + 2 years + 1 day of slack, and
- *   answers 400 bad-date for anything else, malformed strings included. Past days inside the window still plan.
+ * - The Worker (`dateIn` in worker/room-gig.ts) takes 2000-01-01 through the last day the form takes on the latest
+ *   day any phone can be on: the UTC day after its own (UTC+14), two years on. It answers 400 bad-date for anything
+ *   else, malformed strings included. Past days inside the window still plan.
  * - The Plan gig form (`draftProblem(draft, today)`) says "Pick a date within the next two years." for a day before
  *   2000-01-01 or after today + 2 years, and Send to band stays off. The Date picker's `max` is today + 2 years.
- * - "500 loop": with a fixed today, every day the form accepts the Worker accepts, and every day the Worker refuses
- *   the form refuses. SEED=<n> reruns one loop; the seed is printed with every failure.
+ * - "500 loop": each case puts the Worker at a UTC instant and the phone at an offset from UTC-12 to UTC+14, so the
+ *   phone's day can be the UTC day before, on or after. Every day the form takes the Worker takes, and the Worker
+ *   takes nothing past the latest phone's last day. SEED=<n> reruns one loop; the seed is printed with every failure.
  *
  * The window here is computed independently of the app code, so a wrong window in both still fails.
- * Set SHOTS to a folder to keep the screens (360, 390, 768, 1024, 1280 px, day and stage looks).
+ * Set SHOTS to a folder to keep the screens (360, 390, 768, 1024, 1280, 1440 px, day and stage looks).
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -55,6 +57,10 @@ const twoYearsOn = (day: string) => {
 const utcToday = () => new Date().toISOString().slice(0, 10);
 /** Noon UTC on `day`: the Worker's clock for a fixed today. */
 const noonOf = (day: string) => Date.parse(`${day}T12:00:00Z`);
+/** The Worker's last day on UTC day `utcDay`: the form's last day on the phone a day ahead (UTC+14). */
+const workerLast = (utcDay: string) => twoYearsOn(addDays(utcDay, 1));
+/** The phone's calendar day at UTC instant `now` with its clock `hours` off UTC. */
+const phoneDayAt = (now: number, hours: number) => new Date(now + hours * 3_600_000).toISOString().slice(0, 10);
 
 /** mulberry32: the same seed gives the same cases on any machine. */
 const random = (seed: number) => () => {
@@ -107,11 +113,14 @@ const band: BandView = {
 };
 const noop = () => {};
 const ready = (date: string): GigDraft => ({ ...m.newDraft(["u-terry", "u-mike"], "u-terry"), name: "Friday", date });
-/** What the Worker's `dateIn` says about `value` on `today` (UTC): the reason it refuses, or null when it takes it. */
-const workerSays = (value: unknown, today: string) => {
+/**
+ * What the Worker's `dateIn` says about `value` at noon UTC on `today`, or at the UTC instant `today` when it is a
+ * number: the reason it refuses, or null when it takes it.
+ */
+const workerSays = (value: unknown, today: string | number) => {
   if (typeof m.dateIn !== "function") throw new Error("worker/room-gig.ts exports no dateIn(value, now)");
   try {
-    m.dateIn(value, noonOf(today));
+    m.dateIn(value, typeof today === "number" ? today : noonOf(today));
     return null;
   } catch (error) {
     return (error as { reason?: string }).reason ?? String(error);
@@ -150,8 +159,37 @@ await check('"leap day": 2028-02-29 is taken by the Worker and the form; a Feb 2
   assert.equal(m.draftProblem(ready("2028-02-29"), "2026-12-14"), null, "form, today 2026-12-14");
   assert.equal(m.draftProblem(ready("2030-03-01"), "2028-02-29"), null, "form, today Feb 29 2028: Mar 1 2030 is in");
   assert.equal(m.draftProblem(ready("2030-03-02"), "2028-02-29"), WINDOW_WORDS, "form, today Feb 29 2028: Mar 2 2030 is out");
-  assert.equal(workerSays("2030-03-02", "2028-02-29"), null, "Worker, today Feb 29 2028: Mar 2 2030 is its day of slack");
-  assert.equal(workerSays("2030-03-03", "2028-02-29"), "bad-date", "Worker, today Feb 29 2028: Mar 3 2030 is out");
+  // A phone a day ahead is on Mar 1 2028, and its form's last day is Mar 1 2030 too, so no phone takes Mar 2 2030.
+  assert.equal(workerSays("2030-03-01", "2028-02-29"), null, "Worker, UTC Feb 29 2028: Mar 1 2030 is in");
+  assert.equal(workerSays("2030-03-02", "2028-02-29"), "bad-date", "Worker, UTC Feb 29 2028: Mar 2 2030 is out, no phone takes it");
+});
+
+await check(
+  '"phone ahead of UTC": at 11:00 and 23:59 UTC on Feb 28, a phone at UTC+14 is on the next day, and the Worker takes the last day its form takes',
+  () => {
+    for (let year = 2026; year <= 2041; year += 1) {
+      for (const time of ["11:00", "23:59"]) {
+        const now = Date.parse(`${year}-02-28T${time}:00Z`);
+        for (const hours of [14, 1, 0, -12]) {
+          const phoneDay = phoneDayAt(now, hours);
+          const last = twoYearsOn(phoneDay);
+          const at = `UTC ${year}-02-28 ${time}, phone at UTC${hours < 0 ? "" : "+"}${hours} on ${phoneDay}`;
+          assert.equal(m.draftProblem(ready(last), phoneDay), null, `${at}: the form takes ${last}`);
+          assert.equal(workerSays(last, now), null, `${at}: the Worker takes ${last}, the last day that phone's form takes`);
+        }
+      }
+    }
+  },
+);
+
+await check('"form today": the Send to band rule uses the day the form was given, the same day as the picker\'s max', () => {
+  // A form given 2030-01-01 has max 2032-01-01, so 2031-06-01 sends whatever the machine's own clock says.
+  const html = formHtml("2031-06-01", "2030-01-01");
+  assert.match(/<input[^>]*type="date"[^>]*>/.exec(html)?.[0] ?? "", /\smax="2032-01-01"/, "the picker's max");
+  assert.ok(!html.includes(WINDOW_WORDS), "no window words for a day inside the picker's range");
+  assert.ok(!sendOff(html), "Send to band is on");
+  const over = formHtml("2032-01-02", "2030-01-01");
+  assert.ok(over.includes(WINDOW_WORDS) && sendOff(over), "the day after the picker's max shows the words and Send to band is off");
 });
 
 await check('"malformed": strings that are not a real YYYY-MM-DD day are still bad-date', () => {
@@ -194,37 +232,57 @@ await check('"past 2026 unchanged" (pure): 2026-11-20 seen on 2026-12-14 keeps t
   assert.ok(!sendOff(html), "Send to band stays on");
 });
 
-await check('"500 loop": with a fixed today, every day the form takes the Worker takes, and every day the Worker refuses the form refuses', () => {
-  const seed = Number(process.env.SEED ?? Math.floor(Math.random() * 2 ** 31));
-  const next = random(seed);
-  const pick = <T>(items: T[]) => items[Math.floor(next() * items.length)];
-  const TODAYS = ["2026-12-14", "2028-02-29", "2027-12-31", "2027-01-01", "2029-03-01"];
-  const fails: string[] = [];
-  let refusedBoth = 0;
-  let takenBoth = 0;
-  for (let i = 0; i < 500; i += 1) {
-    const today = pick(TODAYS);
-    const last = twoYearsOn(today);
-    const near = pick(["2000-01-01", last, addDays(last, 1), today, `${1900 + Math.floor(next() * 8100)}-01-01`]);
-    const date = addDays(near, Math.floor(next() * 81) - 40);
-    const form = m.draftProblem(ready(date), today);
-    const worker = workerSays(date, today);
-    const inWindow = date >= "2000-01-01" && date <= last;
-    const why = `seed ${seed} case ${i}: today ${today}, ${date}, form ${js(form)}, worker ${js(worker)}`;
-    // "The form takes it, so the Worker takes it" and "the Worker refuses it, so the form refuses it" are one rule.
-    if (form === null && worker !== null) fails.push(`the form takes a day the Worker refuses (${why})`);
-    if ((form === null) !== inWindow) fails.push(`form is off the window 2000-01-01..${last} (${why})`);
-    if (form !== null && form !== WINDOW_WORDS) fails.push(`form refuses with other words (${why})`);
-    if ((worker === null) !== (date >= "2000-01-01" && date <= addDays(last, 1)))
-      fails.push(`Worker is off its window 2000-01-01..${addDays(last, 1)} (${why})`);
-    if (worker !== null && worker !== "bad-date") fails.push(`Worker refuses with another reason (${why})`);
-    if (form === null && worker === null) takenBoth += 1;
-    if (form !== null && worker !== null) refusedBoth += 1;
-  }
-  console.log(`     500 loop seed ${seed} (SEED=${seed} reruns it): ${takenBoth} taken by both, ${refusedBoth} refused by both`);
-  assert.deepEqual(fails.slice(0, 5), [], `${fails.length} disagreements, seed ${seed}`);
-  assert.ok(takenBoth > 50 && refusedBoth > 50, `both sides of the window are exercised (seed ${seed})`);
-});
+await check(
+  '"500 loop": a phone from UTC-12 to UTC+14 and the Worker at one instant: every day the form takes the Worker takes, and every day the Worker refuses the form refuses',
+  () => {
+    const seed = Number(process.env.SEED ?? Math.floor(Math.random() * 2 ** 31));
+    const next = random(seed);
+    const pick = <T>(items: T[]) => items[Math.floor(next() * items.length)];
+    // Four Feb 28s before a leap year: there a phone a day ahead reaches Mar 1 two years on, a day past the UTC Feb 28's.
+    const UTC_DAYS = ["2026-12-14", "2026-02-28", "2030-02-28", "2034-02-28", "2038-02-28", "2028-02-29", "2028-02-28", "2027-12-31", "2029-03-01"];
+    const fails: string[] = [];
+    const seen = { takenBoth: 0, refusedBoth: 0, ahead: 0, behind: 0, aheadOnLast: 0, aheadOnLastBeforeLeap: 0 };
+    for (let i = 0; i < 500; i += 1) {
+      const utcDay = pick(UTC_DAYS);
+      // The phone's day against the UTC day, then an offset and an hour that put it there.
+      const shift = pick([-1, 0, 1]);
+      const hours = shift === 1 ? 1 + Math.floor(next() * 14) : shift === -1 ? -1 - Math.floor(next() * 12) : Math.floor(next() * 27) - 12;
+      const low = shift === 1 ? 24 - hours : shift === -1 ? 0 : Math.max(0, -hours);
+      const high = shift === 1 ? 23 : shift === -1 ? -hours - 1 : Math.min(23, 23 - hours);
+      const hour = low + Math.floor(next() * (high - low + 1));
+      const now = Date.parse(`${utcDay}T00:00:00Z`) + (hour * 60 + Math.floor(next() * 60)) * 60_000;
+      const phoneDay = phoneDayAt(now, hours);
+      if (phoneDay !== addDays(utcDay, shift)) throw new Error(`case ${i}: the loop put the phone on ${phoneDay}, not ${addDays(utcDay, shift)}`);
+      const formLast = twoYearsOn(phoneDay);
+      const near = pick(["2000-01-01", formLast, formLast, workerLast(utcDay), utcDay, `${1900 + Math.floor(next() * 8100)}-01-01`]);
+      const roll = next();
+      const date = roll < 0.4 ? near : roll < 0.6 ? addDays(near, next() < 0.5 ? -1 : 1) : addDays(near, Math.floor(next() * 81) - 40);
+      const form = m.draftProblem(ready(date), phoneDay);
+      const worker = workerSays(date, now);
+      const at = new Date(now).toISOString().slice(0, 16);
+      const why = `seed ${seed} case ${i}: UTC ${at}, phone at UTC${hours < 0 ? "" : "+"}${hours} on ${phoneDay}, ${date}, form ${js(form)}, worker ${js(worker)}`;
+      // "The form takes it, so the Worker takes it" and "the Worker refuses it, so the form refuses it" are one rule.
+      if (form === null && worker !== null) fails.push(`the form takes a day the Worker refuses (${why})`);
+      if ((form === null) !== (date >= "2000-01-01" && date <= formLast)) fails.push(`form is off the window 2000-01-01..${formLast} (${why})`);
+      if (form !== null && form !== WINDOW_WORDS) fails.push(`form refuses with other words (${why})`);
+      if ((worker === null) !== (date >= "2000-01-01" && date <= workerLast(utcDay)))
+        fails.push(`Worker is off its window 2000-01-01..${workerLast(utcDay)} (${why})`);
+      if (worker !== null && worker !== "bad-date") fails.push(`Worker refuses with another reason (${why})`);
+      if (form === null && worker === null) seen.takenBoth += 1;
+      if (form !== null && worker !== null) seen.refusedBoth += 1;
+      if (shift === 1) seen.ahead += 1;
+      if (shift === -1) seen.behind += 1;
+      if (shift === 1 && date === formLast) seen.aheadOnLast += 1;
+      if (shift === 1 && date === formLast && addDays(twoYearsOn(utcDay), 1).endsWith("-02-29")) seen.aheadOnLastBeforeLeap += 1;
+    }
+    console.log(`     500 loop seed ${seed} (SEED=${seed} reruns it): ${js(seen)}`);
+    assert.deepEqual(fails.slice(0, 5), [], `${fails.length} disagreements, seed ${seed}`);
+    assert.ok(seen.takenBoth > 50 && seen.refusedBoth > 50, `both sides of the window are exercised (seed ${seed})`);
+    assert.ok(seen.ahead >= 100 && seen.behind >= 100, `phones a day ahead and a day behind UTC are exercised (seed ${seed})`);
+    assert.ok(seen.aheadOnLast >= 10, `a phone a day ahead on its form's last day is exercised (seed ${seed})`);
+    assert.ok(seen.aheadOnLastBeforeLeap >= 3, `a phone a day ahead on a Feb 28 before a leap year, on its form's last day (seed ${seed})`);
+  },
+);
 
 // ---- browser part ---------------------------------------------------------------------------------------------------
 
@@ -233,7 +291,7 @@ const seed = JSON.parse(readFileSync(`${root}data/library.json`, "utf8")) as { s
 const content = (song: SongContent & { id: number }): SongContent =>
   Object.fromEntries(Object.entries(song).filter(([key]) => key !== "id")) as SongContent;
 const gigId = () => `gig_${Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url")}`;
-const WIDTHS = [360, 390, 768, 1024, 1280];
+const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const THEMES = ["day", "stage"];
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -335,20 +393,22 @@ try {
   await check(
     '"worker window": 1900-01-01, 1999-12-31, 9999-12-31 and today + 2 years + 2 days are 400 bad-date; 2026-11-20 and today + 2 years plan',
     async () => {
-      const today = utcToday();
-      for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", addDays(twoYearsOn(today), 2)]) {
-        const reply = await planAt(date);
-        assert.deepEqual([reply.status, reply.body.error], [400, "bad-date"], `${date} (UTC today ${today})`);
+      // The window moves at UTC midnight, so a run that crosses it is judged again on the new day.
+      for (let attempt = 1; ; attempt += 1) {
+        const today = utcToday();
+        // today + 2 years + 2 days, but a day later on a Feb 28 before a leap year, where the Worker's last day is Mar 1.
+        const over = addDays(workerLast(today), 1);
+        const replies: [string, Reply][] = [];
+        for (const date of ["1900-01-01", "1999-12-31", "9999-12-31", over, "2026-11-20", twoYearsOn(today)])
+          replies.push([date, await planAt(date)]);
+        if (utcToday() !== today && attempt === 1) continue;
+        for (const [date, reply] of replies.slice(0, 4))
+          assert.deepEqual([reply.status, reply.body.error], [400, "bad-date"], `${date} (UTC today ${today})`);
+        for (const [date, reply] of replies.slice(4)) assert.equal(reply.status, 200, `${date} plans (UTC today ${today}): ${js(reply.body)}`);
+        const dates = (await gigsOf(blue)).map((item) => item.gig.date);
+        assert.ok(!dates.some((date) => date < "2000-01-01" || date > workerLast(today)), `no gig outside the window was kept (${js(dates)})`);
+        break;
       }
-      for (const date of ["2026-11-20", twoYearsOn(today)]) {
-        const reply = await planAt(date);
-        assert.equal(reply.status, 200, `${date} plans (UTC today ${today}): ${js(reply.body)}`);
-      }
-      const dates = (await gigsOf(blue)).map((item) => item.gig.date);
-      assert.ok(
-        !dates.some((date) => date < "2000-01-01" || date > addDays(twoYearsOn(today), 1)),
-        `no gig outside the window was kept (${js(dates)})`,
-      );
     },
   );
 

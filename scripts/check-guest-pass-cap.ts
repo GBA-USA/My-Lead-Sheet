@@ -11,8 +11,10 @@ import { openSite, type Site } from "./chrome.ts";
 
 /**
  * guest-pass-cap (round 2 fix F9): a guest pass may not run far past its gig. The Worker refuses an `expiresAt` later
- * than max(gig day start UTC + 14 days, now + 8 days) with 400 `pass-too-long`; MAX_PASS_MS still refuses anything past
- * a year. The admin's Last day picker stops at the gig date + 14 days, and a day past that says
+ * than max(gig day start UTC + 15 days + 18 hours, now + 8 days) with 400 `pass-too-long`, so every day the picker offers
+ * (gig + 14, ending 6 AM the next morning on the admin's phone) is accepted in any zone down to UTC-12. Membership and
+ * admin are checked first: a non-admin always hears `not-admin`. MAX_PASS_MS still refuses anything past a year. The
+ * admin's Last day picker stops at the gig date + 14 days, and a day past that says
  * "Pick a day within two weeks of the gig." Tonight only and One week keep their lengths. One case per condition, named
  * by it. The pure and Worker cases need no browser; the picker and screen cases drive the built app in headless Chrome
  * (`CHROME` names the browser).
@@ -49,6 +51,19 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const dayPlus = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 /** Midnight UTC at the start of a `YYYY-MM-DD` day, the instant the Worker measures the two weeks from. */
 const dayStart = (day: string) => Date.parse(`${day}T00:00:00Z`);
+/** The Worker's limit past the gig's UTC day start: the end of gig + 14 (6 AM the morning after) in any zone down to UTC-12. */
+const PAST_GIG_MS = 15 * DAY_MS + 18 * 60 * 60 * 1000;
+/** Runs `run` with the phone's clock in `zone`, the way an admin's phone there would, and puts the clock back after. */
+function inZone<T>(zone: string, run: () => T): T {
+  const was = process.env.TZ;
+  process.env.TZ = zone;
+  try {
+    return run();
+  } finally {
+    if (was === undefined) delete process.env.TZ;
+    else process.env.TZ = was;
+  }
+}
 
 type PassLength = { length: "tonight" } | { length: "week" } | { length: "date"; date: string };
 type PhoneModule = {
@@ -138,14 +153,43 @@ try {
   const makePass = (who: Phone, gig: string, expiresAt: number, name = "") =>
     who.call("/api/bands/guests/create", { bandId, gigId: gig, passId: newPassId(), name, expiresAt, canSeeChat: false, canSeeSetlists: false });
 
-  await check("gig today: a pass ending gig + 13 days is made, gig + 15 days is refused 400, and an unknown gig stays refused", async () => {
+  await check("gig today: a pass ending gig + 13 days is made, one past gig day start + 15 days 18 hours is refused 400, and an unknown gig stays refused", async () => {
     const made = ok(await makePass(terry, gigId, dayStart(gigDay) + 13 * DAY_MS, "Thirteen days"), "a pass ending gig + 13 days");
     assert.equal(made.pass.expiresAt, dayStart(gigDay) + 13 * DAY_MS, "the pass keeps the end the admin picked");
-    assert.deepEqual(refusal(await makePass(terry, gigId, dayStart(gigDay) + 15 * DAY_MS, "Fifteen days")), [400, "pass-too-long"], "a pass ending gig + 15 days is refused");
-    assert.deepEqual(refusal(await makePass(terry, gigId, dayStart(gigDay) + 14 * DAY_MS + 1, "Just over")), [400, "pass-too-long"], "one millisecond past gig + 14 days is refused");
+    ok(await makePass(terry, gigId, dayStart(gigDay) + PAST_GIG_MS, "At the line"), "a pass ending exactly gig day start + 15 days 18 hours (gig + 14 in UTC-12)");
+    assert.deepEqual(refusal(await makePass(terry, gigId, dayStart(gigDay) + PAST_GIG_MS + 1, "Just over")), [400, "pass-too-long"], "one millisecond past the line is refused");
+    assert.deepEqual(refusal(await makePass(terry, gigId, dayStart(gigDay) + 17 * DAY_MS, "Seventeen days")), [400, "pass-too-long"], "a pass ending gig + 17 days is refused");
     const unknown = `gig_${randomBytes(16).toString("base64url")}`;
     const [status] = refusal(await makePass(terry, unknown, dayStart(gigDay) + 13 * DAY_MS));
     assert.ok(status >= 400 && status < 500, `a pass for a gig the band doesn't have is still refused (status ${status})`);
+  });
+
+  /** What the phone sends for a picked Last day, on a phone in `zone`. */
+  const pickedEnd = (zone: string, day: string) =>
+    inZone(zone, () => {
+      assert.ok(phone.passEnds, "src/guest-pass.tsx exports passEnds");
+      return phone.passEnds({ length: "date", date: day }, gigDay, Date.now());
+    });
+
+  await check("New York: a picked Last day of gig + 14 is made, and gig + 15 is refused 400", async () => {
+    const last = pickedEnd("America/New_York", dayPlus(gigDay, 14));
+    assert.ok(last > dayStart(gigDay) + 15 * DAY_MS, `the phone's clock ran in New York (gig + 14 ends ${new Date(last).toISOString()})`);
+    const made = ok(await makePass(terry, gigId, last, "NY fourteen"), "a New York pass ending 6 AM after gig + 14");
+    assert.equal(made.pass.expiresAt, last, "the pass keeps the end the admin picked");
+    const over = pickedEnd("America/New_York", dayPlus(gigDay, 15));
+    assert.deepEqual(refusal(await makePass(terry, gigId, over, "NY fifteen")), [400, "pass-too-long"], "a New York pass ending 6 AM after gig + 15 is refused");
+  });
+
+  await check("Asia/Tokyo: a picked Last day of gig + 14 is made", async () => {
+    const last = pickedEnd("Asia/Tokyo", dayPlus(gigDay, 14));
+    assert.ok(last < dayStart(gigDay) + 15 * DAY_MS, `the phone's clock ran in Tokyo (gig + 14 ends ${new Date(last).toISOString()})`);
+    const made = ok(await makePass(terry, gigId, last, "Tokyo fourteen"), "a Tokyo pass ending 6 AM after gig + 14");
+    assert.equal(made.pass.expiresAt, last, "the pass keeps the end the admin picked");
+  });
+
+  await check("a non-admin asking for an over-long pass is told not-admin, not pass-too-long", async () => {
+    assert.deepEqual(refusal(await makePass(mike, gigId, dayStart(gigDay) + 30 * DAY_MS, "Mike's long one")), [403, "not-admin"], "Mike, a member but not the admin, asks for gig + 30 days");
+    assert.deepEqual(refusal(await makePass(mike, gigId, Date.now() + DAY_MS, "Mike's short one")), [403, "not-admin"], "and a short one is not-admin too");
   });
 
   await check("gig a month ago: a pass ending now + 1 day still works (8-day floor), and now + 9 days is refused 400", async () => {

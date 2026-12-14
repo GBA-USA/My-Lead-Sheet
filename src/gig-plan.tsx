@@ -18,6 +18,7 @@ import {
   gigLine,
   keptDraftOf,
   KIND_WORDS,
+  lastGigDate,
   newDraft,
   type DetailField,
   type GigDraft,
@@ -126,7 +127,7 @@ export function GigPlanForm({
   const changed = draftChanged(draft, fresh);
   const reloading = useRef(false);
   const nameOf = (userId: string) => band.members.find((member) => member.userId === userId)?.name ?? "";
-  const problem = draftProblem(draft);
+  const problem = draftProblem(draft, today);
   const passed = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) && draft.date < today;
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -154,7 +155,7 @@ export function GigPlanForm({
   };
 
   return (
-    // noValidate: the picker's min is a hint, and a past day still sends (the Worker takes any valid date).
+    // noValidate: the picker's min is a hint, and a past day still sends (the Worker takes any real day from 2000 to two years on).
     <form className="account-form gig-plan" onSubmit={submit} noValidate>
       <p className="account-note">From {setlistName}</p>
       <div className="gig-plan-kind" role="radiogroup" aria-label="Gig or rehearsal">
@@ -184,6 +185,7 @@ export function GigPlanForm({
         className="account-input"
         type="date"
         min={today}
+        max={lastGigDate(today)}
         aria-describedby={passed ? passedId : undefined}
         value={draft.date}
         onChange={(event) => dispatch({ type: "date", date: event.target.value })}

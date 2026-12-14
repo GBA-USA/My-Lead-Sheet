@@ -38,7 +38,7 @@ type PassOpening = { bandId: string; gigId: string; gigName: string; bandName: s
 /** What a guest's passes open beyond their gig and when the pass for the gig ends, the shape `GuestOpens` in worker/room-guest.ts. `gig/open` sends it to a guest only. */
 export type GuestOpens = { canSeeChat: boolean; canSeeSetlists: boolean; expiresAt: number };
 
-/** The last day the admin may pick for a pass: the gig date + 14 days. The Worker holds the same line (worker/room-guest.ts `latestPassEnd`). */
+/** The last day the admin may pick for a pass: the gig date + 14 days. The Worker's `latestPassEnd` (worker/room-guest.ts) accepts the end of that day in any time zone. */
 export const lastPickDay = (gigDate: string) => new Date(Date.parse(`${gigDate}T00:00:00Z`) + 14 * DAY_MS).toISOString().slice(0, 10);
 const TOO_LONG = "Pick a day within two weeks of the gig.";
 

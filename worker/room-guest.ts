@@ -15,8 +15,12 @@ const PASS_ID = /^pass_[A-Za-z0-9_-]{22}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The longest pass the admin can pick, so a typo in the year can't make one that never ends. */
 const MAX_PASS_MS = 366 * DAY_MS;
-/** A pass follows its gig: it ends by two weeks after the gig's day (UTC), and any pass may still run eight days from now. */
-const PAST_GIG_MS = 14 * DAY_MS;
+/**
+ * A pass follows its gig. The admin may pick a last day up to the gig date + 14, and a picked day runs to 6 AM the next
+ * morning on the admin's phone, so the Worker allows up to the gig's UTC day start + 15 days + 18 hours: the end of
+ * that day in any time zone down to UTC-12. Any pass may still run eight days from now.
+ */
+const PAST_GIG_MS = 15 * DAY_MS + 18 * 60 * 60 * 1000;
 const FLOOR_MS = 8 * DAY_MS;
 const MAX_NAME = 40;
 
@@ -147,7 +151,7 @@ const viewOf = (row: PassRow): GuestPassView => ({
 });
 
 const passRow = (sql: SqlStorage, passId: string) => sql.exec<PassRow>(`SELECT * FROM guest_passes WHERE pass_id = ?`, passId).toArray()[0];
-const gigOf = (sql: SqlStorage, gigId: string) => sql.exec<{ name: string; status: string }>(`SELECT name, status FROM gigs WHERE gig_id = ?`, gigId).toArray()[0];
+const gigOf = (sql: SqlStorage, gigId: string) => sql.exec<{ name: string; status: string; date: string }>(`SELECT name, status, date FROM gigs WHERE gig_id = ?`, gigId).toArray()[0];
 
 /** The account a pass makes a guest of: whoever holds it, unless they are in the band, since a member is never a guest. */
 const guestHolding = (sql: SqlStorage, row: PassRow) => (row.claimed_by !== null && shutOut(sql, row.claimed_by) ? row.claimed_by : null);
@@ -164,10 +168,17 @@ function usable(sql: SqlStorage, userId: string, passId: string, now: number): P
   return row;
 }
 
+/** The latest end a pass for the gig dated `gigDate` (`YYYY-MM-DD`) may have: `PAST_GIG_MS` after the gig's UTC day start, but never sooner than eight days from now. */
+export const latestPassEnd = (gigDate: string, now: number) => Math.max(Date.parse(`${gigDate}T00:00:00Z`) + PAST_GIG_MS, now + FLOOR_MS);
+
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session. */
 export const guestRoom = {
-  /** Only the admin makes a pass, for a gig not yet played. The same pass id again hands back the pass already made, so a retry makes no second pass. */
-  create(band: RoomStore, adminId: string, fields: PassFields, codeId: string): { pass: GuestPassView; codeId: string; createdBy: string } {
+  /**
+   * Only the admin makes a pass, for a gig not yet played, ending within `latestPassEnd` of the gig. Membership and admin
+   * are checked first, so a non-admin always hears not-admin. The same pass id again hands back the pass already made,
+   * so a retry makes no second pass.
+   */
+  create(band: RoomStore, adminId: string, fields: PassFields, codeId: string, now: number): { pass: GuestPassView; codeId: string; createdBy: string } {
     bandRoom.requireAdmin(band, adminId);
     const made = passRow(band.sql, fields.passId);
     if (made && made.gig_id !== fields.gigId) throw new Refused("bad-request");
@@ -175,6 +186,7 @@ export const guestRoom = {
       const gig = gigOf(band.sql, fields.gigId);
       if (!gig) throw refused("not-found");
       if (gig.status === "ended") throw refused("gig-ended");
+      if (fields.expiresAt > latestPassEnd(gig.date, now)) throw refused("pass-too-long");
       band.sql.exec(
         `INSERT INTO guest_passes (pass_id, gig_id, name, created_by, expires_at, revoked, code_id, claimed_by, can_see_chat, can_see_setlists) VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?, ?)`,
         fields.passId,
@@ -239,23 +251,6 @@ function fieldsIn(c: Context): PassFields {
   return { passId: passIdIn(c.body.passId), gigId: gigIdIn(c.body.gigId), name: shown, expiresAt, canSeeChat, canSeeSetlists };
 }
 
-/**
- * The latest end a pass for the gig dated `gigDate` (`YYYY-MM-DD`) may have: two weeks after the gig's day starts in
- * UTC, but never sooner than eight days from now, so a pass for a gig already played can still cover a short run.
- */
-export const latestPassEnd = (gigDate: string, now: number) => Math.max(Date.parse(`${gigDate}T00:00:00Z`) + PAST_GIG_MS, now + FLOOR_MS);
-
-/**
- * A pass past the eight-day floor needs the gig's date, which only the room knows, so it asks the room's gig list. A gig
- * the list doesn't have is left for the room's own `not-found`, so an unknown gig stays refused as before.
- */
-async function withinGig(c: Context, bandId: string, userId: string, fields: PassFields) {
-  if (fields.expiresAt <= c.now + FLOOR_MS) return;
-  const { gigs, past } = await fromRoom(roomOf(c, bandId).gigList(userId));
-  const gig = [...gigs, ...past].find((each) => each.gig.gigId === fields.gigId)?.gig;
-  if (gig && fields.expiresAt > latestPassEnd(gig.date, c.now)) throw new Refused("pass-too-long");
-}
-
 /** The admin sees who holds each pass by the name bandmates see. */
 const named = (c: Context, pass: GuestPassView): GuestPassView => ({ ...pass, claimedName: pass.claimedBy ? (userById(c.sql, pass.claimedBy)?.display_name ?? null) : null });
 
@@ -272,8 +267,7 @@ export const GUEST_ROUTES: Record<string, Route> = {
     const bandId = bandIdIn(c.body);
     const user = signedIn(c);
     const fields = fieldsIn(c);
-    await withinGig(c, bandId, user.user_id, fields);
-    const made = await fromRoom(roomOf(c, bandId).guestCreate(user.user_id, fields, toBase64Url(randomBytes(12))));
+    const made = await fromRoom(roomOf(c, bandId).guestCreate(user.user_id, fields, toBase64Url(randomBytes(12)), c.now));
     const code = storeCode(c, { code_id: made.codeId, kind: "guest", target_id: `${bandId}/${made.pass.passId}`, created_by: made.createdBy, expires_at: made.pass.expiresAt });
     return { body: { pass: named(c, made.pass), ...(await codeView(c.env, code)) } };
   },

@@ -156,6 +156,7 @@ All at d6b244c (the src and checks as shipped; the commit after it changes only 
 | npm run check:new-song | 0 | 20261214-183843-473988-new-song.log |
 | npm run check:song-text-size | 0 | 20261214-183953-474018-song-text-size.log |
 | npm run check:one-copy | 0 | 20261214-184139-474048-one-copy.log |
+| npm run check:chords (CLAUDE.md top rule 1: d6b244c touches layout) | 0 | 20261214-185421-474228-chords-head.log (at e0be28f, same src as d6b244c) |
 
 The same set was green at 3b4ec9a too (`…181637-473131-head-build.log` through `…182159-473428-head-song-text-size.log`).
 
@@ -196,3 +197,4 @@ and pending report rows claimed up to EC-229, so grep the id before pasting. The
 | no leak | check:delete-tap-through "listener removed" (3 cases, DevTools listener count, gone >= 500 ms and seen last < 550 ms) | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-183528-473868-dtt-green-3.log |
 | rules: 44 px, one line at 360 px, theme tokens, light and dark | check:delete-tap-through "Delete question" (10 cases: 5 widths x day/stage); red 10/10 before d6b244c; mutants M10/M11/M12 killed | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-183421-473805-dtt-green-1.log (red: 20261214-183331-473739-red-44-before-fix-2.log) |
 | other briefed checks + build | build, sheet-double-tap, hold-my-songs, unsaved-edit-guard, new-song, song-text-size, one-copy: exit=0 at d6b244c | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\ (20261214-183412 through 20261214-184139, see Briefed runs) |
+| chords stay over their syllable (CLAUDE.md rule 1) | check:chords exit=0, 15584 chords over their syllables, 240 views | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-185421-474228-chords-head.log |

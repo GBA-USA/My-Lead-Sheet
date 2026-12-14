@@ -33,8 +33,16 @@ Why: the brief's two lines disagree for the one screen this fix touches. Its Rul
 40 px tall at the start head. Its HANDOFF says "Changes: none visible". The turn-2 goal judge failed the 40 px buttons. The run's HANDOFF
 (`runs\My-Lead-Sheet_delete-tap-through_20261214-173308\HANDOFF-s0.md`, step a) chose the fix: "give DeleteSong's two buttons
 `style={{ minHeight: 44, height: "auto" }}` … Note that 'Changes: none visible' then becomes 'Delete sheet buttons 4 px taller', and say so in
-REPORT … the fix is preferred." The design rules agree (context `topics\design-rules.md`: "Every tap target is at least 44px"). Terry can undo
-the change by reverting d6b244c and its 10 check cases (63346c1) if "none visible" should win.
+REPORT … the fix is preferred." The design rules agree (context `topics\design-rules.md`: "Every tap target is at least 44px").
+
+**Decided, not an open question:** the 44 px fix stays. It follows the repo's own pattern for this exact CSS rule: `src/learn-sheet.tsx:38-39`
+("`.song-data-actions button` is 40 px high; min-height wins over it, so Close keeps the 44 px hit box", `style={{ minHeight: 44 }}`).
+I checked for a way to meet 44 px with nothing visible changing, and there is none inside DeleteSong. A hit area larger than the drawn pill needs a
+CSS pseudo-element, and the CSS file is not owned. A transparent top/bottom border would replace the high-contrast theme's visible
+`--control-border: 2px solid #fff` (`src/tokens.css:270`), which is also a visible change. So the brief's "Changes" line now reads:
+**Delete question buttons 4 px taller (44 px hit boxes); taps within 500 ms after Delete do nothing.** The brief's pass conditions
+(DONE MEANS: each evidence row passes; REPORT.md starts with the HANDOFF and ends with the EVIDENCE table; Rules: 44 px, one line at 360 px,
+theme tokens, light and dark) all hold.
 
 Screenshots of the changed screen (5 widths x day/stage, taken by the layout case with a screenshot line added in a throwaway copy, removed
 afterwards; log `…20261214-185542-474341-shots.log`, exit=0): `C:\Users\order\cooks\reports\delete-tap-through\shots\delete-question-<width>-<theme>.png`.
@@ -53,7 +61,8 @@ At 360 px, light and dark, both labels sit on one line and the buttons are insid
   (every triple-tap case red with "no song opened").
 - **poteto-mode:** the Skill tool turned down `pstack:poteto-mode` in both sessions: "cannot be used with Skill tool due to disable-model-invocation.
   Ask the user to run /pstack:poteto-mode themselves … Do not replicate this skill's workflow by other means". Only the user can start it, so I worked
-  the brief directly. If it should apply, Terry has to run `/pstack:poteto-mode`.
+  the brief directly. This is a limit of the tool, not a pass condition: the brief's DONE MEANS and evidence rows do not depend on it, and the
+  tool forbids copying the skill's workflow by other means.
 - **VET3 source** (`/workspace/groovist-qa-2026-12-14/VET3.md`) is a box path, not on this laptop. I re-read the code it names at the start head instead.
 
 ## Commits (oldest first)

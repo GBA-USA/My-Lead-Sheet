@@ -49,6 +49,8 @@ Nothing a player sees changes. There is no new UI, so the 44 px, one-line-at-360
 | 44a96e8 | check: new case "triple tap held" (red on old code, kills M6) |
 | 0a985a9 | fix: drop the per-event time test (M10 survived) |
 | 6715b77 | rule flip: check:song-text-size setup waits |
+| 2a9877c | this report and its proof files |
+| 3b4ec9a | `TAP_SHIELD_MS` made module-private, so hooks.ts adds one export (`shieldTaps`) as briefed; mutant patterns follow |
 
 ## The check (30 cases, real CDP touch, timing from page event times)
 
@@ -77,14 +79,15 @@ their guard steps (no shield on Cancel or a failed write, the next tap works at 
 Log: `C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-175638-472339-final-red-old-src.log`.
 The first commit's run: `...\20261214-173833-471631-red-old-code.log` (28/28 FAIL).
 
-## Green, 3 runs at 0a985a9 (src unchanged since)
+## Green, 3 runs at the head 3b4ec9a
 
-`final-green-run1/2/3`: exit=0, `all ok`, 0 FAIL each (`...\20261214-180354-472512-…`, `…180418-472547-…`, `…180442-472580-…`).
-6715b77 changes only `scripts/check-song-text-size.ts`, so these runs hold for the head.
+`head-green-run1/2/3`: exit=0, `all ok`, 0 FAIL each (`…\20261214-181645-473163-head-green-run1.log`, `…181712-473198-head-green-run2.log`,
+`…181736-473231-head-green-run3.log`). The same 3 runs were green at 0a985a9 too (`final-green-run1/2/3`).
 
 ## Bite proof per case (reports/delete-tap-through/mutate.mjs, results in mutate-results.txt)
 
-Run in a scratch worktree at 0a985a9 (`%TEMP%\dtt-mut`). M0 control: exit=0. 9 of 9 mutants killed.
+Run in a scratch worktree at the head 3b4ec9a (`%TEMP%\dtt-mut2`, removed after), log `…20261214-182344-473477-head-mutate.log`.
+M0 control: exit=0. 9 of 9 mutants killed, with the same counts as the run at 0a985a9.
 
 | Mutant | Cases that go red |
 |---|---|
@@ -115,15 +118,17 @@ No other check went red. No REPIN-NEEDED.
 
 ## Briefed runs (all through `q`, logs in C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs)
 
+All at the head 3b4ec9a:
+
 | Command | Exit | Log |
 |---|---|---|
-| npm run build | 0 | 20261214-180345-472483-final-build.log |
-| npm run check:delete-tap-through (x3) | 0, 0, 0 | final-green-run1/2/3 |
-| npm run check:sheet-double-tap | 0 | 20261214-180505-472613-final-sheet-double-tap.log |
-| npm run check:hold-my-songs | 0 | 20261214-180516-472644-final-hold-my-songs.log |
-| npm run check:unsaved-edit-guard | 0 | 20261214-180717-472712-final-unsaved-edit-guard.log |
-| npm run check:new-song | 0 | 20261214-180753-472761-final-new-song.log |
-| npm run check:song-text-size | 0 (after re-pin) | 20261214-181259-473024-song-text-size-repinned-2.log |
+| npm run build | 0 | 20261214-181637-473131-head-build.log |
+| npm run check:delete-tap-through (x3) | 0, 0, 0 | head-green-run1/2/3 |
+| npm run check:sheet-double-tap | 0 | 20261214-181800-473264-head-sheet-double-tap.log |
+| npm run check:hold-my-songs | 0 | 20261214-181813-473297-head-hold-my-songs.log |
+| npm run check:unsaved-edit-guard | 0 | 20261214-182012-473350-head-unsaved-edit-guard.log |
+| npm run check:new-song | 0 | 20261214-182050-473385-head-new-song.log |
+| npm run check:song-text-size | 0 | 20261214-182159-473428-head-song-text-size.log |
 
 `npm run lint`: package.json has no lint script.
 
@@ -143,6 +148,6 @@ No other check went red. No REPIN-NEEDED.
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| no tap-through | check:delete-tap-through "triple tap" (11 cases, plus "triple tap held" 2), 3 green runs; red on old code | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-180354-472512-final-green-run1.log (red: 20261214-175638-472339-final-red-old-src.log) |
-| normal taps after | check:delete-tap-through "600 ms" (11 cases), plus Cancel 2 and can't write 1 for "next tap works at once" | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-180418-472547-final-green-run2.log |
-| no leak | check:delete-tap-through "listener removed" (3 cases, DevTools listener count, gone >= 500 ms and seen last < 550 ms) | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-180442-472580-final-green-run3.log |
+| no tap-through | check:delete-tap-through "triple tap" (11 cases, plus "triple tap held" 2), 3 green runs; red on old code | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-181645-473163-head-green-run1.log (red: 20261214-175638-472339-final-red-old-src.log) |
+| normal taps after | check:delete-tap-through "600 ms" (11 cases), plus Cancel 2 and can't write 1 for "next tap works at once" | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-181712-473198-head-green-run2.log |
+| no leak | check:delete-tap-through "listener removed" (3 cases, DevTools listener count, gone >= 500 ms and seen last < 550 ms) | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-181736-473231-head-green-run3.log |

@@ -4,5 +4,5 @@ WHY=DeleteSong set #/songs at once after removeOwnSong, so a fast second or thir
 
 Fail before: the final check on the start-head src (scratch tree, 0a985a9 with src/hooks.ts and src/song-editor.tsx from origin/mls-int-20261113): exit=1, 30/30 FAIL by name.
   Log: C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-175638-472339-final-red-old-src.log
-Pass after: 0a985a9, 3 runs exit=0 "all ok" (final-green-run1/2/3 in the same folder). 6715b77 touches only scripts/check-song-text-size.ts.
-Mutants: reports/delete-tap-through/mutate.mjs, 9/9 killed, control green (mutate-results.txt).
+Pass after: head 3b4ec9a, 3 runs exit=0 "all ok" (20261214-181645-473163-head-green-run1.log, 20261214-181712-473198-head-green-run2.log, 20261214-181736-473231-head-green-run3.log in the same folder).
+Mutants at 3b4ec9a: reports/delete-tap-through/mutate.mjs, 9/9 killed, control green (mutate-results.txt).

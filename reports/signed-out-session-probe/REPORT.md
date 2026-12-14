@@ -56,6 +56,21 @@ The brief's :132/:169 sit one line later at this head (:133/:170). They are the 
 
 ## Named checks
 
+Escalated retry runs (Dec 14 2026), at head `a2bbd1a` (src/ and scripts/ the same as `8eca40d`), one at a time, shim set, logs under `S`:
+
+| Check | Result | Log |
+|---|---|---|
+| build | exit 0 | `S/20261214-054503-395017-s-build.log` |
+| check:session-probe | exit 0 | `S/20261214-054513-395045-s-check_session-probe.log` |
+| check:account | exit 0 | `S/20261214-054614-395100-s-check_account.log` |
+| check:friends | exit 0 | `S/20261214-054623-395133-s-check_friends.log` |
+| check:ux-preview-entry | exit 0 | `S/20261214-054648-395184-s-check_ux-preview-entry.log` |
+| check:save-on-exit | exit 0, 3 runs | `S/20261214-054717-395232-s-save-on-exit-run1.log`, `S/20261214-055107-395455-s-save-on-exit-run2.log`, `S/20261214-055456-395527-s-save-on-exit-run3.log` |
+| check:portable | exit 0 | `S/20261214-054738-395297-s-check_portable.log` |
+| check:one-copy | exit 0 on the rule-5 rerun (`S/20261214-055847-395589-s-check_one-copy-rerun.log`). The first run (`S/20261214-054741-395325-s-check_one-copy.log`) failed only on `worker/.wrangler/tmp/bundle-*/middleware-loader.entry.ts`, a gitignored scratch file the save-on-exit run's `wrangler dev --local` had open at that moment; it was gone when that run ended. | as listed |
+| check:ux-sheet-controls-save | runner env (mute helper only): exit 1, `tsc ENOENT` at :16 at head (`S/20261214-054042-394683-uxscs-plain.log`) and at base `c82c5e2` (`S/20261214-054730-395262-base-uxscs-plain.log`). With the shim: exit 1, the 2 first-chord FAILs at head (`S/20261214-060042-395674-s-check_ux-sheet-controls-save.log`) and at base (`S/20261214-055854-395620-base-uxscs-shim.log`). The 34 ok/FAIL lines are identical (`diff` empty). | as listed |
+| npm run lint | `Missing script: "lint"`; package.json has only `lint:report` (watch-only, always exits 0, `scripts/lint-report.mjs:1-7`) and `check:lint-watch` | (console) |
+
 Resume runs, all at head `8eca40d`, one at a time:
 
 | Check | Result | Log |

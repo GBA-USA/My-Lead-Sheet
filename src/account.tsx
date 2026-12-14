@@ -31,6 +31,7 @@ type Step =
   | { name: "password" }
   | { name: "make-password" }
   | { name: "set-password" }
+  | { name: "sign-out"; path: string }
   | { name: "delete" };
 
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
@@ -128,6 +129,7 @@ const MESSAGES: Record<string, string> = {
   "wrong-password": "That @name and password don't match. Check both and try again.",
   "handle-taken": "That @name is taken. Pick another.",
   "bad-handle": "Your @name is 3 to 20 letters or numbers.",
+  "handle-reserved": "That @name is kept for the app, so nobody can take it. Pick another.",
   "google-taken": "That Google account already signs in to another account here.",
   "google-cancelled": "Google sign-in was cancelled.",
   "wrong-state": "Google sign-in didn't finish. Try again.",
@@ -274,16 +276,21 @@ export function AccountSheet({
     setStep(next);
   };
 
+  /** Back to Sign in for whoever holds the phone next: the last person's name and @name leave with them. */
+  const signedOutHere = () => {
+    setAccount(null);
+    setName("");
+    setHandle("");
+    go({ name: "start" });
+  };
+
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
     setError("");
     try {
       await work();
     } catch (caught) {
-      if (caught instanceof ApiError && caught.reason === "signed-out") {
-        setAccount(null);
-        setStep({ name: "start" });
-      }
+      if (caught instanceof ApiError && caught.reason === "signed-out") signedOutHere();
       setError(message(caught));
     } finally {
       setBusy(false);
@@ -301,15 +308,16 @@ export function AccountSheet({
   const signOut = (path: string) =>
     run(async () => {
       await api(path, {});
-      setAccount(null);
-      go({ name: "start" });
+      signedOutHere();
     });
+
+  /** An account with no way to sign back in (a Preview account) is gone once signed out, so Sign out asks first. Any other account signs out at once. */
+  const askSignOut = (path: string) => (account && account.ways.length === 0 ? go({ name: "sign-out", path }) : signOut(path));
 
   const deleteAccount = () =>
     run(async () => {
       await api("/api/me/delete", { confirm: "DELETE" });
-      setAccount(null);
-      go({ name: "start" });
+      signedOutHere();
     });
 
   const act = <Args extends unknown[]>(action: Action<Args>, ...args: Args) =>
@@ -546,10 +554,10 @@ export function AccountSheet({
               ) : null;
             })}
             <div className="account-row">
-              <button type="button" className="account-secondary" disabled={busy} onClick={() => signOut("/api/auth/sign-out")}>
+              <button type="button" className="account-secondary" disabled={busy} onClick={() => askSignOut("/api/auth/sign-out")}>
                 Sign out
               </button>
-              <button type="button" className="account-secondary" disabled={busy} onClick={() => signOut("/api/auth/sign-out-everywhere")}>
+              <button type="button" className="account-secondary" disabled={busy} onClick={() => askSignOut("/api/auth/sign-out-everywhere")}>
                 Sign out everywhere
               </button>
             </div>
@@ -560,6 +568,23 @@ export function AccountSheet({
         ),
       };
     },
+
+    "sign-out": () => ({
+      title: "Sign out?",
+      body: (
+        <>
+          <p className="account-note">You will lose this account. It has no other way to sign back in.</p>
+          <div className="account-row">
+            <button type="button" className="account-primary" disabled={busy} onClick={() => go({ name: "account" })}>
+              Keep
+            </button>
+            <button type="button" className="account-secondary" disabled={busy} onClick={() => step.name === "sign-out" && signOut(step.path)}>
+              Sign out
+            </button>
+          </div>
+        </>
+      ),
+    }),
 
     delete: () => ({
       title: "Delete account",

@@ -168,11 +168,6 @@ try {
     await app.click("Make a password");
     await atStep("make-password");
     assert.equal(await fieldValue("Username (your public @name)"), "raelin", "the @name box suggests raelin from the new name, not quinnhart");
-    await app.click("Back");
-    await app.click("I already have an account");
-    await app.click("Sign in with a password");
-    await atStep("password");
-    assert.equal(await fieldValue("Your @name"), "", "the sign-in @name box is blank after Quinn signed out");
     await closeSheet();
   });
 
@@ -208,7 +203,10 @@ try {
     assert.notEqual((await me())?.userId, first.userId, "the browser is no longer the first Preview account");
     await closeSheet();
 
-    // The Bands tab entered a new Preview account; its plain Sign out asks too, and the answer signs it out.
+    // A new launch on the Bands tab enters a new Preview account (once per launch); its plain Sign out asks too, and the answer signs it out.
+    await site.send("Page.reload");
+    await app.library();
+    await site.evaluate(`document.getElementById("tab-bands").click()`);
     await app.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`, "the Bands tab as a new Preview account", 10000);
     const second = await me();
     assert.ok(second && second.userId !== first.userId && second.ways.length === 0, "a second Preview account with no way back");

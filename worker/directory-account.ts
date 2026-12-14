@@ -1,4 +1,4 @@
-import { handleFromName, normalizeHandle } from "../src/handle";
+import { handleFromName, normalizeHandle, reservedHandle } from "../src/handle";
 import { authorizeUrl, googleClient, identityFromCode, type GoogleClient } from "./auth-google";
 import { counterKey, hasPepper, KEY_BYTES, keyMac, madeUpSalt, passwordSecrets, SALT_BYTES, sameText, type PasswordSecrets, type WaitRule } from "./auth-password";
 import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyAssertion, verifyRegistration, type Ceremony } from "./auth-passkey";
@@ -108,13 +108,16 @@ export function displayName(value: unknown): string {
   return name;
 }
 
-/** A free lowercase @handle from the display name: "Sam Rivera" becomes samrivera, then samrivera2 on a clash. A name held after account delete is taken until the hold ends. */
+/**
+ * A free lowercase @handle from the display name: "Sam Rivera" becomes samrivera, then samrivera2 on a clash. A name held after account delete is taken
+ * until the hold ends, and a reserved one (src/handle.ts) is never free, so "Admin" becomes admin2.
+ */
 function freeHandle(sql: SqlStorage, name: string, now: number): string {
   const base = handleFromName(name) || "player";
   const taken = handlesInUse(sql, base, now);
   for (let n = 1; ; n += 1) {
     const handle = n === 1 ? base : `${base}${n}`;
-    if (!taken.has(handle)) return handle;
+    if (!taken.has(handle) && !reservedHandle(handle)) return handle;
   }
 }
 
@@ -127,10 +130,12 @@ function previewHandle(sql: SqlStorage, now: number): string {
   }
 }
 
-/** A username someone picks with a password: their public @name, 3 to 20 of a-z and 0-9. */
+/** A username someone picks with a password: their public @name, a string of 3 to 20 of a-z and 0-9, and not a reserved one. */
 function pickedHandle(value: unknown): string {
+  if (typeof value !== "string" || value.length > 40) throw new Refused("bad-handle");
   const handle = normalizeHandle(value);
   if (!/^[a-z0-9]{3,20}$/.test(handle)) throw new Refused("bad-handle");
+  if (reservedHandle(handle)) throw new Refused("handle-reserved");
   return handle;
 }
 

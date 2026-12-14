@@ -199,8 +199,8 @@ Test-only, as the verify said: the product already did both things right, and th
 
 | Failing item | Answer |
 |---|---|
-| GUARD tests: FAIL | FIXED in the fix pass 4 commit. check:account-signout-handles has one failure-case test for each path, red under M13 and M14, green 12 of 12 at the commit |
-| P1 CLASS=state-machine, G1: the ask and the prefill have no failure-case test | FIXED in the same commit. Item 1 is "no way back asks: answered with the server unreachable" (bites under M13). Item 2 is "prefill: a signed-out refusal" (bites under M14) |
+| GUARD tests: FAIL | FIXED in ed90525. check:account-signout-handles has one failure-case test for each path, red under M13 and M14, green 12 of 12 at the commit |
+| P1 CLASS=state-machine, G1: the ask and the prefill have no failure-case test | FIXED in ed90525. Item 1 is "no way back asks: answered with the server unreachable" (bites under M13). Item 2 is "prefill: a signed-out refusal" (bites under M14) |
 
 ## EVIDENCE
 

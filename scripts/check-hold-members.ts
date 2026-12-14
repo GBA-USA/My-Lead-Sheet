@@ -30,7 +30,8 @@ const WORDS = {
   notAdmin: "Only a band admin can do that.",
   askAnAdmin: "Only a band admin can do that. Ask an admin to send you the link.",
   removeAdminAsk: (name: string) => `Remove ${name} as admin?`,
-  removeAsk: (name: string) => `Remove ${name} from the band?`,
+  removeAsk: (name: string) =>
+    `Remove ${name} from the band? Their old invite link won't let them back in. To bring them back, reset the link under Show as QR and send the new one.`,
 };
 
 let failed = 0;
@@ -569,6 +570,7 @@ try {
     try {
       await openMenu("Terry Bass");
       await pick("Make admin");
+      await tap(yesButton, "Yes, make admin");
       await until(`(document.querySelector(".bands-notice")?.textContent ?? "").includes("Terry Bass is now an admin.")`, "the Make admin notice");
       assert.equal(await menuCount(), 0, "the menu closed");
       assert.equal(await roleIn(terry, porch, terry.userId), "admin", "Terry is an admin again");
@@ -639,6 +641,7 @@ try {
     try {
       await demoteSamElsewhere();
       await tap(rowButton("Mike Keys", "Make admin"), "Mike's Make admin");
+      await tap(rowButton("Mike Keys", "Yes, make admin"), "Mike's Yes, make admin");
       await caughtUp("Make admin");
     } finally {
       await tidy();

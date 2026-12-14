@@ -340,6 +340,7 @@ async function appChecks(site: Awaited<ReturnType<typeof openSite>>, base: strin
   await view("band");
   await tab("Members");
   await app.click("Make admin", "document.querySelectorAll('.bands-members li')[1]");
+  await app.click("Yes, make admin", "document.querySelectorAll('.bands-members li')[1]");
   await noticed("Mike Keys is now an admin\\.");
   await openShared("Porch Worship");
   await app.click("Edit", `document.querySelector(".shared-setlist-open")`);

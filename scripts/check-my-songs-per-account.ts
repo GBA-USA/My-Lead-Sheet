@@ -37,6 +37,9 @@ const WORDS = { prompt: "Sign in to add songs", signIn: "Sign in", tip: "Hold fo
 const KEYS = { library: "leadSheetsLibraryV2", mode: "leadSheetsLibraryMode", leftBy: "leadSheetsLeftBy", setAside: "leadSheetsSetAside", backup: "leadSheetsBackupV2" };
 const PASSWORD = "violet tram 42 lantern"; // scripts/app-page.ts passwordPlayer's password
 
+/** Node's own fetch. A phone case swaps in its phone's network; every case and every sign-in starts back on this one. */
+const realFetch = globalThis.fetch;
+
 let failed = 0;
 async function check(name: string, run: () => Promise<void> | void) {
   try {
@@ -45,6 +48,8 @@ async function check(name: string, run: () => Promise<void> | void) {
   } catch (error) {
     failed += 1;
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
+  } finally {
+    globalThis.fetch = realFetch;
   }
 }
 
@@ -100,7 +105,6 @@ const site = await openSite(root, "check-my-songs-per-account", () => apiBase, [
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, MY_SONGS_PER_ACCOUNT });
 apiBase = base;
-const realFetch = globalThis.fetch;
 const app = await loadApp();
 
 type Player = Awaited<ReturnType<typeof passwordPlayer>>;
@@ -142,6 +146,7 @@ class Device {
     return app;
   }
   async signIn(player: Player) {
+    globalThis.fetch = realFetch;
     this.phone = await session(player);
     this.use().backupOn(player.userId);
     const result = await this.use().syncBackup();
@@ -149,6 +154,7 @@ class Device {
   }
   async signOut() {
     this.use().backupOff();
+    globalThis.fetch = realFetch;
     if (this.phone) await this.phone.call("/api/auth/sign-out", {});
     this.phone = null;
   }

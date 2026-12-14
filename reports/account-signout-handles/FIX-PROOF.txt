@@ -1,3 +1,3 @@
 CHECK=check:account-signout-handles
-CLASS=state-machine
-WHY=Two new cases answer the Sign out? ask offline and hit a signed-out refusal from a second phone; at the failed head 638dcac the check stayed 10 of 10 green under mutations A (M13, local sign-out before the server call) and B (M14, the refusal keeps the @name), and with these cases each mutation turns its own case red (exit=1) while the unchanged product passes 12 of 12.
+CLASS=stale-ui
+WHY=The sheet's opening /api/me reply set step account unconditionally, so a tap on Sign out before a slow reply lost the ask; the check from 1bd0184 run over 294a184 product code exits 1 with only the two new held-/api/me cases FAIL (['sign-out','account'], and a late 401 leaving the ask up), and at 1bd0184 it exits 0, 14 of 14 ok, three runs.

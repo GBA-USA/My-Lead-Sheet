@@ -48,14 +48,26 @@ function expect(ok: unknown, what: string): asserts ok {
 }
 const same = (got: unknown, want: unknown, what: string) => expect(js(got) === js(want), `${what}: got ${js(got)}, want ${js(want)}`);
 
-const SAM = { userId: "u-sam", handle: "samrivera", displayName: "Sam Rivera", ways: [{ kind: "password", id: "w-sam", createdAt: 1, lastUsedAt: null }] };
-const ANN = { userId: "u-ann", handle: "annhorn", displayName: "Ann Horn", ways: [{ kind: "password", id: "w-ann", createdAt: 1, lastUsedAt: null }] };
+const SAM = {
+  userId: "u-sam",
+  handle: "samrivera",
+  displayName: "Sam Rivera",
+  ways: [{ kind: "password", id: "w-sam", createdAt: 1, lastUsedAt: null }],
+};
+const ANN = {
+  userId: "u-ann",
+  handle: "annhorn",
+  displayName: "Ann Horn",
+  ways: [{ kind: "password", id: "w-ann", createdAt: 1, lastUsedAt: null }],
+};
 const PREVIEW = { userId: "u-preview", handle: "previewk2x9", displayName: "Band member", ways: [] };
 const MARK = "leadSheetsSignedIn";
 
 const NAMES = {
-  valid: "valid session no mark: a phone with no signed-in mark and a live session loads the account, writes the mark and starts its backup, and the first screen was never held",
-  offline: "offline and airplane mode: the one request fails at once; the app stays signed out and usable, writes nothing, shows no error, and never asks again (no retry, no online listener)",
+  valid:
+    "valid session no mark: a phone with no signed-in mark and a live session loads the account, writes the mark and starts its backup, and the first screen was never held",
+  offline:
+    "offline and airplane mode: the one request fails at once; the app stays signed out and usable, writes nothing, shows no error, and never asks again (no retry, no online listener)",
   slow: "slow network: the first screen shows at once; a reply at 4 seconds signs in, the request is cut at 5 seconds, and a reply at 6 seconds is dropped and changes nothing",
   server: "server error: 500, 503, a cut-off body and an empty reply leave the phone signed out as today, with nothing written and nothing shown",
   refused: "401 no mark: a refused probe leaves the phone signed out, writes nothing and has no sign-out side effects (no clearPhone, no backup off)",
@@ -166,7 +178,11 @@ async function appPart(s: Site) {
     const log = await probe();
     same(log.calls.filter((call) => call.path === "/api/me").length, 1, "GET /api/me requests this launch");
     same(log.calls[0].path, "/api/me", "the launch's first /api/ request");
-    same((await app.errors()).filter((e) => !/404|not-found/.test(e)), [], "page errors");
+    same(
+      (await app.errors()).filter((e) => !/404|not-found/.test(e)),
+      [],
+      "page errors",
+    );
   });
 
   await check(APP(NAMES.offline), async () => {
@@ -211,7 +227,11 @@ async function appPart(s: Site) {
     await launch("stall");
     await settle(5600);
     const log = await probe();
-    same(log.ends.map((end) => end.outcome), ["aborted"], "a reply that never comes is cut");
+    same(
+      log.ends.map((end) => end.outcome),
+      ["aborted"],
+      "a reply that never comes is cut",
+    );
     const cutAt = log.ends[0].at - log.calls[0].at;
     expect(cutAt >= 4900 && cutAt <= 5600, `the cut lands at 5 seconds (${cutAt} ms after the request)`);
     onlyMe(log, "stall");
@@ -289,7 +309,9 @@ const PROBE = `
 const standIns: Plugin = {
   name: "stand-ins",
   setup(b) {
-    b.onResolve({ filter: /^\.\/(phone-db|backup)$/ }, (args) => (args.importer.endsWith("account.tsx") ? { path: args.path.slice(2), namespace: "stand-in" } : undefined));
+    b.onResolve({ filter: /^\.\/(phone-db|backup)$/ }, (args) =>
+      args.importer.endsWith("account.tsx") ? { path: args.path.slice(2), namespace: "stand-in" } : undefined,
+    );
     b.onLoad({ filter: /.*/, namespace: "stand-in" }, (args) => ({
       loader: "js",
       contents:
@@ -332,7 +354,11 @@ async function nodePart() {
   const listeners: { type: string; run: () => void }[] = [];
   const stand = { log: [] as string[] };
   const dom = fakeDom();
-  Object.assign(dom.document, { getElementById: () => null, querySelectorAll: () => [], createElementNS: (_: string, name: string) => dom.document.createElement(name) });
+  Object.assign(dom.document, {
+    getElementById: () => null,
+    querySelectorAll: () => [],
+    createElementNS: (_: string, name: string) => dom.document.createElement(name),
+  });
   const listen = (type: string, run: () => void) => listeners.push({ type, run });
   const unlisten = (type: string, run: () => void) => {
     const at = listeners.findIndex((each) => each.type === type && each.run === run);
@@ -340,7 +366,13 @@ async function nodePart() {
   };
   Object.assign(globalThis, {
     __stand: stand,
-    window: { document: dom.document, location: { hash: "#/songs", search: "", href: "http://app.test/#/songs" }, HTMLIFrameElement: class {}, addEventListener: listen, removeEventListener: unlisten },
+    window: {
+      document: dom.document,
+      location: { hash: "#/songs", search: "", href: "http://app.test/#/songs" },
+      HTMLIFrameElement: class {},
+      addEventListener: listen,
+      removeEventListener: unlisten,
+    },
     document: dom.document,
     location: { hash: "#/songs", search: "", href: "http://app.test/#/songs" },
     addEventListener: listen,
@@ -449,7 +481,10 @@ async function nodePart() {
     same(set, ["5000"], `${what}: timers set at launch`);
   };
   const neverHeld = (what: string) => {
-    expect(real.seen.length > 0 && real.seen[0].account === null && real.seen[0].owner === null, `${what}: the first screen renders signed out at once (${js(real.seen[0])})`);
+    expect(
+      real.seen.length > 0 && real.seen[0].account === null && real.seen[0].owner === null,
+      `${what}: the first screen renders signed out at once (${js(real.seen[0])})`,
+    );
     expect(
       real.seen.every((each) => !each.checking),
       `${what}: checking never turns on, so nothing waits (${js(real.seen.map((each) => each.checking))})`,
@@ -487,11 +522,7 @@ async function nodePart() {
     ] as const) {
       await launch(() => Promise.reject(error()), OTHER);
       probeSent(mode);
-      same(
-        listeners.filter((listener) => listener.type === "online").length,
-        0,
-        `${mode}: online listeners`,
-      );
+      same(listeners.filter((listener) => listener.type === "online").length, 0, `${mode}: online listeners`);
       await quietSignedOut(mode, OTHER);
     }
   });

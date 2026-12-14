@@ -1,0 +1,31 @@
+
+> lead-sheets@0.1.0 check:gig-pack-band
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts
+
+FAIL same gigId two bands: band B's pack under the gig id never shows or stays as band A's pack: Get ready for band A brings band A's songs, not band B's newer pack
++ actual - expected
+
+  [
++   'The Middle',
++   'Take Me Out',
++   'Jumper'
+-   'Fire Away',
+-   'Neon Moon',
+-   "Say It Ain't So"
+  ]
+
+ok   packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone
+ok   offline happy: a single-band lineup pack shows from the phone with no signal and no server call
+ok   guest pack: a live pass shows its pack, and a pass the server calls revoked still takes it off the phone
+FAIL corrupt stored pack with no gig.bandId is treated as absent: Get ready brings the whole pack, not the corrupt row's higher rev
++ actual - expected
+
+  [
+    'Fire Away',
+-   'Neon Moon',
+-   "Say It Ain't So"
+  ]
+
+ok   same gigId two bands, gig page: band A's gig view never shows band B's songs, and Get ready brings band A's
+2 case(s) failed
+

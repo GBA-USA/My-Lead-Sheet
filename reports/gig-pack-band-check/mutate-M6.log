@@ -1,0 +1,522 @@
+
+> lead-sheets@0.1.0 check:gig-pack-band
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts
+
+ok   same gigId two bands: band B's pack under the gig id never shows or stays as band A's pack
+ok   packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone
+ok   offline happy: a single-band lineup pack shows from the phone with no signal and no server call
+FAIL guest pack: a live pass shows its pack, and a pass the server calls revoked still takes it off the phone: and its pack has left the phone
++ actual - expected
+
++ {
++   expiresAt: 1797288426760,
++   gig: {
++     address: null,
++     backup: null,
++     bandId: 'band_Ii8DJn4Vs2qvY-ZXFub6bA',
++     callTime: null,
++     date: '2026-12-19',
++     gigId: 'gig_2Xm1A-ILZ5ULWzr2z12uuA',
++     kind: 'gig',
++     leader: '01M9V8C20GR3889EVT7AM5GZ83',
++     lineup: [
++       '01M9V8C20GR3889EVT7AM5GZ83',
++       '01M9V8C2GW4DMFYD5MWXDWTMC6'
++     ],
++     name: 'Blue Notes Sunday brunch',
++     notes: null,
++     route: 'auto',
++     setlistId: 'setlist_Y6XhFPBxSk3GrF_SzA8cnA',
++     startTime: null,
++     status: 'planned',
++     venue: null
++   },
++   packRev: 1,
++   scrollWithLeader: false,
++   secret: null,
++   songIds: [
++     'song_04HiC5BKgOBtZcxAQJi50w',
++     'song_fGFalxJyojCOMlhoEfCC4w',
++     'song_s-u_KCE6BI8-x_d7K48Oug'
++   ],
++   songs: [
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Chris Stapleton',
++         atAGlance: 'Intro (A E F#m D) → Verse 1 → Pre (Bm F#m E) → Chorus (F#m E A D E) → Verse 2 → Pre 2 → Chorus → Chorus → Outro, end on A.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (instrumental — same pattern as the verse start)',
++             lines: [
++               {
++                 bars: '| A | E | F#m | F#m |'
++               },
++               {
++                 bars: '| A | E | F#m  D | A |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'A               E                F#m',
++                 lyrics: 'Honey, load up your questions and pick up your sticks and your stones'
++               },
++               {
++                 chords: 'A               E                F#m           D             A',
++                 lyrics: "And pretend I'm a shelter for heartaches that don't have a home"
++               }
++             ]
++           },
++           {
++             heading: 'PRE-CHORUS 1',
++             lines: [
++               {
++                 chords: 'Bm                          F#m',
++                 lyrics: 'Choose the words that cut like a razor'
++               },
++               {
++                 chords: 'Bm                                   F#m               E',
++                 lyrics: "And all that I'll say is..."
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS',
++             lines: [
++               {
++                 chords: 'F#m         E          A        D     E',
++                 lyrics: 'Fire away'
++               },
++               {
++                 chords: 'F#m                         E',
++                 lyrics: 'Take your best shot, show me what you got'
++               },
++               {
++                 chords: 'A                 D           E',
++                 lyrics: "Honey, I'm not afraid"
++               },
++               {
++                 chords: 'F#m               E           A',
++                 lyrics: 'Rear back and take aim and fire away'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2 (same pattern as Verse 1)',
++             lines: [
++               {
++                 chords: 'A               E                F#m',
++                 lyrics: "Well, I wish I could say that I've never been here before"
++               },
++               {
++                 chords: 'A               E                F#m           D                         A',
++                 lyrics: "But you know and I know that I'll always come back for more"
++               }
++             ]
++           },
++           {
++             heading: 'PRE-CHORUS 2',
++             lines: [
++               {
++                 chords: 'Bm                          F#m',
++                 lyrics: 'Your love might be my damnation'
++               },
++               {
++                 chords: 'Bm                                                     F#m          E',
++                 lyrics: "But I'll cry to my grave"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat twice the second time through',
++             lines: [
++               {
++                 chords: 'F#m         E          A        D     E',
++                 lyrics: 'Fire away'
++               },
++               {
++                 chords: 'F#m                         E',
++                 lyrics: 'Take your best shot, show me what you got'
++               },
++               {
++                 chords: 'A                 D           E',
++                 lyrics: "Honey, I'm not afraid"
++               },
++               {
++                 chords: 'F#m               E           A',
++                 lyrics: 'Rear back and take aim and fire away'
++               }
++             ]
++           },
++           {
++             heading: 'OUTRO',
++             lines: [
++               {
++                 note: 'Repeat the chorus chords | F#m | E | A | D E | singing "Fire away... fire away..." — END on A. Last bass note: open A string, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Slow soul ballad — big, sparse, let notes ring',
++         howToPlay: "In 3/4, hit the root on beat 1 only and let it ring through 2-3. That's the record. As you get comfortable, add a soft 5th or octave on beat 3 in the choruses only. Verses: stay sparse. Do NOT play busy 1-2-3 patterns — the space is the groove. Good walk-ups: D → E → F#m into the chorus, and E → F# → A coming home.",
++         keyLabel: 'A major',
++         keyMode: 'major',
++         keyNote: 'Many online charts write this in G with capo 2 — they sound in A; on bass play the A notes below.',
++         keyRoot: 'A',
++         officialRuntimeSec: 244,
++         practiceTip: "Loop the chorus first — it's the same 5-chord loop (6-5-1-4-5) the whole way. Once your hand knows F#m-E-A-D-E without looking, the verses are just 1-5-6-4.",
++         sourceNote: 'Album version (Traveller, 2015). Length 4:04.',
++         tempo: 116,
++         tempoNote: '',
++         timeSignature: '3/4 — waltz, count 1-2-3',
++         title: 'Fire Away'
++       },
++       songId: 'song_04HiC5BKgOBtZcxAQJi50w'
++     },
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Brooks & Dunn',
++         atAGlance: 'Intro (A D A E) → Verse 1 → Chorus (D E) → Verse 2 → Chorus → Instrumental → Verse 3 → Chorus → Chorus → Outro, end on A.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (instrumental — same pattern as the verse start)',
++             lines: [
++               {
++                 bars: '| A | A | D | A |'
++               },
++               {
++                 bars: '| A | E | A | A |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'A',
++                 lyrics: 'When the sun goes down on my side of town'
++               },
++               {
++                 chords: 'A',
++                 lyrics: 'That lonesome feeling comes to my door'
++               },
++               {
++                 chords: 'D                 A',
++                 lyrics: 'And the whole world turns blue'
++               },
++               {
++                 chords: 'A',
++                 lyrics: "And there's a rundown bar across the railroad tracks"
++               },
++               {
++                 chords: 'A',
++                 lyrics: 'I got a table for two, way in the back'
++               },
++               {
++                 chords: 'D                 A',
++                 lyrics: 'Where I sit alone and think of losing you'
++               },
++               {
++                 chords: 'E                              A',
++                 lyrics: 'I spend most every night beneath the light of a neon moon'
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS',
++             lines: [
++               {
++                 chords: 'D              E',
++                 lyrics: 'Now, if you lose your one and only'
++               },
++               {
++                 chords: 'D              E',
++                 lyrics: "There's always room here for the lonely"
++               },
++               {
++                 chords: 'D                                        E',
++                 lyrics: 'To watch your broken dreams dance in and out of the beams'
++               },
++               {
++                 chords: 'A',
++                 lyrics: 'Of a neon moon'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2',
++             lines: [
++               {
++                 chords: 'A',
++                 lyrics: "I think of two young lovers runnin' wild and free"
++               },
++               {
++                 chords: 'A',
++                 lyrics: 'I close my eyes and sometimes see'
++               },
++               {
++                 chords: 'D                 A',
++                 lyrics: 'You in the shadows of this smoke-filled room'
++               },
++               {
++                 chords: 'A',
++                 lyrics: "No tellin' how many tears I've sat here and cried"
++               },
++               {
++                 chords: 'A',
++                 lyrics: "Or how many lies that I've lied"
++               },
++               {
++                 chords: 'D                 A',
++                 lyrics: "Tellin' my poor heart he'll come back some day"
++               },
++               {
++                 chords: 'E                             A',
++                 lyrics: "Oh, but I'll be alright as long as there's light from a neon moon"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat (same as Chorus)',
++             lines: []
++           },
++           {
++             heading: 'INSTRUMENTAL (oohs — same chords as the chorus)',
++             lines: [
++               {
++                 bars: '| D | E | D | E |'
++               },
++               {
++                 bars: '| D | E | A | A |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 3',
++             lines: [
++               {
++                 chords: 'A',
++                 lyrics: 'The jukebox plays on, drink by drink'
++               },
++               {
++                 chords: 'A',
++                 lyrics: 'And the words to every sad song seem to say what I think'
++               },
++               {
++                 chords: 'D                 A',
++                 lyrics: "And this pain inside of me, it ain't ever gonna end"
++               },
++               {
++                 chords: 'E                             A',
++                 lyrics: "Oh, but I'll be alright as long as there's light from a neon moon"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat twice, then OUTRO',
++             lines: [
++               {
++                 chords: 'D                E',
++                 lyrics: 'Now, if you lose your one and only'
++               },
++               {
++                 chords: 'D                E',
++                 lyrics: "There's always room here for the lonely"
++               },
++               {
++                 chords: 'D                                        E',
++                 lyrics: 'To watch your broken dreams dance in and out of the beams'
++               },
++               {
++                 chords: 'A',
++                 lyrics: 'Of a neon moon'
++               },
++               {
++                 note: 'Outro: keep the chorus chords going, | D | E | A |, and END on A. Last bass note: open A string, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Slow country ballad — lots of space, roots and 5ths, let notes ring',
++         howToPlay: 'In 4/4, hit the root on beat 1 and let it ring — this is a slow ballad, and the space is the groove. Add the 5th on beat 3 once in a while (A→E, D→A, E→B) when the chorus lifts, and walk up D → E into the chorus. Verses: stay sparse. Do NOT play busy eighth-note runs — the record is mostly whole notes and long tones under the vocal.',
++         keyLabel: 'A major',
++         keyMode: 'major',
++         keyNote: '',
++         keyRoot: 'A',
++         officialRuntimeSec: 261,
++         practiceTip: 'Loop the chorus first — it is the same D-E-A loop (4-5-1) every time. Once your hand knows D-E-A without looking, the verses are just 1-4-1-5-1. Only three chords in the whole song, so this one is a fast win.',
++         sourceNote: 'Original version (Brand New Man, 1991). The 2019 Reboot version with Kacey Musgraves is in Eb — this sheet is the original, in A.',
++         tempo: 102,
++         tempoNote: '',
++         timeSignature: '4/4',
++         title: 'Neon Moon'
++       },
++       songId: 'song_fGFalxJyojCOMlhoEfCC4w'
++     },
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Weezer',
++         atAGlance: 'Intro (Cm G Ab Eb) → Verse 1 → Chorus → Verse 2 → Chorus → Bridge (Bb Bb/A Eb Gb) → Solo (loop) → Chorus → Outro, end on Eb.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (guitar riff — bass can play roots under it)',
++             lines: [
++               {
++                 bars: '| Cm | G | Ab | Eb |'
++               },
++               {
++                 bars: '| Cm | G | Ab | Eb |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'Cm           G        Ab        Eb',
++                 lyrics: "Somebody's Heine' is crowdin' my icebox"
++               },
++               {
++                 chords: 'Cm           G        Ab        Eb',
++                 lyrics: "Somebody's cold one is givin' me chills"
++               },
++               {
++                 chords: 'Cm           G        Ab        Eb',
++                 lyrics: "Guess I'll just close my eyes"
++               },
++               {
++                 chords: 'Cm      G',
++                 lyrics: 'Oh yeah, alright'
++               },
++               {
++                 chords: 'Ab        Eb',
++                 lyrics: 'Feels good inside'
++               },
++               {
++                 chords: 'Cm           G        Ab        Eb',
++                 lyrics: 'Flip on the telly, wrestle with Jimmy'
++               },
++               {
++                 chords: 'Cm           G        Ab        Eb',
++                 lyrics: 'Something is bubbling behind my back'
++               },
++               {
++                 chords: 'Cm           G        Ab        Eb',
++                 lyrics: 'The bottle is ready to blow'
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS',
++             lines: [
++               {
++                 chords: 'Cm      G      Ab      Eb',
++                 lyrics: "Say it ain't so"
++               },
++               {
++                 chords: 'Cm      G      Ab      Eb',
++                 lyrics: 'Your drug is a heartbreaker'
++               },
++               {
++                 chords: 'Cm      G      Ab      Eb',
++                 lyrics: "Say it ain't so"
++               },
++               {
++                 chords: 'Cm      G      Ab      Eb',
++                 lyrics: 'My love is a lifetaker'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2',
++             lines: [
++               {
++                 chords: 'Cm          G         Ab         Eb',
++                 lyrics: "I can't confront you, I never could do"
++               },
++               {
++                 chords: 'Cm          G         Ab         Eb',
++                 lyrics: 'That which might hurt you, so try and be cool'
++               },
++               {
++                 chords: 'Cm          G         Ab         Eb',
++                 lyrics: 'When I say, this way is a waterslide away from me'
++               },
++               {
++                 chords: 'Cm          G         Ab         Eb',
++                 lyrics: 'That takes you further every day'
++               },
++               {
++                 chords: 'Cm      G',
++                 lyrics: 'So be cool'
++               }
++             ]
++           },
++           {
++             heading: 'BRIDGE',
++             lines: [
++               {
++                 chords: 'Bb        Bb/A      Eb        Gb',
++                 lyrics: 'Dear Daddy, I write you in spite of years of silence'
++               },
++               {
++                 chords: 'Bb        Bb/A      Eb        Gb',
++                 lyrics: "You've cleaned up, found Jesus, things are good or so I hear"
++               },
++               {
++                 chords: 'Bb        Bb/A      Eb        Gb',
++                 lyrics: "This bottle of Steven's awakens ancient feelings"
++               },
++               {
++                 chords: 'Bb        Bb/A      Eb        Gb',
++                 lyrics: 'Like father, stepfather, the son is drowning in the flood'
++               },
++               {
++                 lyrics: 'Yeah, yeah, yeah, yeah, yeah'
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat, then GUITAR SOLO (same loop), then CHORUS again',
++             lines: [
++               {
++                 bars: '| Cm | G | Ab | Eb | (x4 per chorus)'
++               },
++               {
++                 note: 'OUTRO: last chorus chords, end on Eb. Last bass note: Eb, D string 1st fret, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Quiet verses, loud choruses — follow the dynamics',
++         howToPlay: 'The verse is a laid-back, almost reggae skank — hit the root on beat 1 and let it ring, light eighth notes underneath. The chorus is a different beast: dig in, driving eighth-note roots, louder. The bridge builds and builds — walk up into it. The guitar is tuned down a half step and plays C#m-G#-A-E shapes; the concert chords below are what the bass plays in standard tuning.',
++         keyLabel: 'Eb major',
++         keyMode: 'major',
++         keyNote: 'Sounds Eb; guitar plays E shapes tuned down 1/2 step.',
++         keyRoot: 'Eb',
++         officialRuntimeSec: 259,
++         practiceTip: 'Loop the Cm-G-Ab-Eb loop first — it is the whole song except the bridge. Get the verse quiet and the chorus loud before you worry about anything else. The jump G to Ab (3rd to 4th fret, E string) is the one move to drill.',
++         sourceNote: 'Blue Album, 1994.',
++         tempo: 76,
++         tempoNote: '',
++         timeSignature: '4/4',
++         title: "Say It Ain't So"
++       },
++       songId: 'song_s-u_KCE6BI8-x_d7K48Oug'
++     }
++   ]
++ }
+- undefined
+
+ok   corrupt stored pack with no gig.bandId is treated as absent
+ok   same gigId two bands, gig page: band A's gig view never shows band B's songs, and Get ready brings band A's
+1 case(s) failed
+

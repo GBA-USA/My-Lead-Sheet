@@ -1,0 +1,642 @@
+
+> lead-sheets@0.1.0 check:gig-pack-band
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts
+
+FAIL same gigId two bands: band B's pack under the gig id never shows or stays as band A's pack: band A's gig shows no pack, not band B's songs
++ actual - expected
+
++ {
++   expiresAt: null,
++   gig: {
++     address: null,
++     backup: null,
++     bandId: 'band_dW_z0KZ3VMRuVx3nzwHS0w',
++     callTime: null,
++     date: '2026-12-19',
++     gigId: 'gig_Li96bQ6gmyhQgxhm_MBSRg',
++     kind: 'gig',
++     leader: '01M9V89N7GSSH24BGVP8JTF4WA',
++     lineup: [
++       '01M9V89N7GSSH24BGVP8JTF4WA',
++       '01M9V89NGC8RGRVHNP8ETTPGM7'
++     ],
++     name: 'Rival Kicks at the Elks',
++     notes: null,
++     route: 'auto',
++     setlistId: 'setlist_8CrFgqNDm4ER0aAhaHgNvQ',
++     startTime: null,
++     status: 'planned',
++     venue: null
++   },
++   packRev: 3,
++   scrollWithLeader: false,
++   secret: 'RQ5OWv-hvIBCwekPDbzqhAWK5PX0wxrJON5jCOxG3zw',
++   songIds: [
++     'song_6IgarPnldMfwHlFJeAw1_A',
++     'song_029pm_9ohTF_ug7aacvVTg',
++     'song_N6BXwTwvNY0EjmO5dk1G0w'
++   ],
++   songs: [
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Jimmy Eat World',
++         atAGlance: 'Intro → Verse 1 → Chorus → Verse 2 → Chorus x2 → Solo (A D A D G D A) → Verse 3 → Chorus x2 → Outro, end on D.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (bass riff, then verse chords)',
++             lines: [
++               {
++                 bars: '| D | A | G | D |'
++               },
++               {
++                 bars: '| D | A | G | D |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "Hey, don't write yourself off yet"
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "It's only in your head you feel left out or looked down on"
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: 'Just try your best, try everything you can'
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "And don't you worry what they tell themselves when you're away"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS',
++             lines: [
++               {
++                 chords: 'D                       A',
++                 lyrics: 'It just takes some time, little girl'
++               },
++               {
++                 chords: 'G                       D',
++                 lyrics: "You're in the middle of the ride"
++               },
++               {
++                 chords: 'D           A           G            D',
++                 lyrics: 'Everything, everything will be just fine'
++               },
++               {
++                 chords: 'D           A           G            D',
++                 lyrics: 'Everything, everything will be all right, all right'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2',
++             lines: [
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "Hey, you know they're all the same"
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "You know you're doing better on your own, so don't buy in"
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: 'Live right now, yeah, just be yourself'
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "It doesn't matter if it's good enough for someone else"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat twice',
++             lines: [
++               {
++                 bars: '| D | A | G | D | (chorus chords, twice through)'
++               }
++             ]
++           },
++           {
++             heading: 'SOLO SECTION',
++             lines: [
++               {
++                 bars: '| A | D | A | D | G | D | A |'
++               },
++               {
++                 note: 'Two bars each, then back to the verse chords.'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 3',
++             lines: [
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "Hey, don't write yourself off yet"
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "It's only in your head you feel left out or looked down on"
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: 'Just do your best, do everything you can'
++               },
++               {
++                 chords: 'D           A           G           D',
++                 lyrics: "And don't you worry what the bitter hearts are gonna say"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat twice, then OUTRO',
++             lines: [
++               {
++                 bars: '| D | A | G | D | end on D.'
++               },
++               {
++                 note: 'Last bass note: open D string, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: "Driving pop-punk — eighth-note roots the whole way, don't let up",
++         howToPlay: 'In 4/4 at ~162 bpm, play driving eighth-note roots all the way through — verses a little muted and tight, choruses open and loud. All three notes are open strings, so your fretting hand is free: the work is all in the right hand keeping the eighths even. Optional bass intro riff from the tab: A string 9-5-9-7-4-5-4-5, then straight into the verse.',
++         keyLabel: 'D major',
++         keyMode: 'major',
++         keyNote: '',
++         keyRoot: 'D',
++         officialRuntimeSec: 166,
++         practiceTip: 'Loop D-A-G-D at tempo until the eighths are automatic — the whole song is that loop except the solo section. If 162 bpm is too fast at first, practice at 120 and work up; the pattern never changes, only the speed.',
++         sourceNote: 'Bleed American, 2001.',
++         tempo: 162,
++         tempoNote: '',
++         timeSignature: '4/4',
++         title: 'The Middle'
++       },
++       songId: 'song_6IgarPnldMfwHlFJeAw1_A'
++     },
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Franz Ferdinand',
++         atAGlance: 'Intro (Em, fast) → Verse 1 → Link → Riff/Chorus 1 → Verse 2 → Chorus 2 → Middle 8 → Hook x4 → Riff/Outro, end on Em.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (fast — pumping E roots)',
++             lines: [
++               {
++                 bars: '| Em | Em | Em | Em |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1 (bass walk: Am - D - G - Bm - Em)',
++             lines: [
++               {
++                 chords: 'Am         D          G            Bm     Em',
++                 lyrics: "So if you're lonely, you know I'm here waiting for you"
++               },
++               {
++                 chords: 'Am         D          G            Bm     Em',
++                 lyrics: "I'm just a crosshair, I'm just a shot away from you"
++               },
++               {
++                 chords: 'Am         D          G            Bm     Em',
++                 lyrics: 'And if you leave here, you leave me broken, shattered, I lie'
++               },
++               {
++                 chords: 'Am         D          G            Bm     Em',
++                 lyrics: "I'm just a crosshair, I'm just a shot, then we can die"
++               }
++             ]
++           },
++           {
++             heading: 'LINK',
++             lines: [
++               {
++                 chords: 'G     Am    Em      G     D     Em',
++                 lyrics: "I know I won't be leaving here with you"
++               }
++             ]
++           },
++           {
++             heading: 'RIFF / CHORUS 1 (tempo drops to ~104 — chug it)',
++             lines: [
++               {
++                 chords: 'Em         Em        Am          Bm',
++                 lyrics: "I say, don't you know? You say, you don't know"
++               },
++               {
++                 chords: 'Em         Em        Am          Bm',
++                 lyrics: 'I say, take me out'
++               },
++               {
++                 chords: 'Em         Em        Am          Bm',
++                 lyrics: "I say, you don't show, don't move, time is slow"
++               },
++               {
++                 chords: 'Em         Em        Am          Bm',
++                 lyrics: 'I say, take me out'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2 — same as Verse 1',
++             lines: [
++               {
++                 bars: 'Am - D - G - Bm - Em (same lyrics as Verse 1)'
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS 2',
++             lines: [
++               {
++                 chords: 'Em        Em        Am        Bm',
++                 lyrics: "I say, you don't know, you say, you don't go"
++               },
++               {
++                 chords: 'Em        Em        Am        Bm',
++                 lyrics: 'I say, take me out'
++               },
++               {
++                 chords: 'Em        Em        Am        Bm',
++                 lyrics: 'If I move, this could die, if eyes move, this could die'
++               },
++               {
++                 chords: 'Em        Em        Am        Bm',
++                 lyrics: 'I want you to take me out'
++               }
++             ]
++           },
++           {
++             heading: 'MIDDLE 8 + HOOK + OUTRO',
++             lines: [
++               {
++                 note: 'Middle 8: descending bass walk Am - C - G - D - E (follow the recording, one bar each), then the hook four times:'
++               },
++               {
++                 chords: 'G       Am       Em         G           D       Em',
++                 lyrics: "I know I won't be leaving here with you (x4)"
++               },
++               {
++                 bars: '| Em | Em | Am | Bm | riff to the end, finish on Em.'
++               },
++               {
++                 note: 'Last bass note: open E string, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Tense, staccato verse, then the famous chugging riff — the bass carries it',
++         howToPlay: 'The verse is short, punchy notes — follow the vocal and stay tense. Then the tempo DROPS into the riff: steady chugging eighth notes on the root, Em-Am-Bm, and do not rush it. That tempo change is the whole trick of the song. F# shows up in the walk as D/F# — E string, 2nd fret.',
++         keyLabel: 'E minor',
++         keyMode: 'minor',
++         keyNote: '',
++         keyRoot: 'E',
++         officialRuntimeSec: 237,
++         practiceTip: 'Practice the tempo drop on its own: count the verse fast, then settle into the riff at ~104 and stay there. Loop Em-Am-Bm until the riff is automatic — once your hand knows E-A-B without looking, the verses are just the Am-D-G-Bm-Em walk.',
++         sourceNote: 'Franz Ferdinand, 2004.',
++         tempo: null,
++         tempoNote: 'Two tempos: verse ~122 bpm, riff ~104 bpm',
++         timeSignature: '4/4',
++         title: 'Take Me Out'
++       },
++       songId: 'song_029pm_9ohTF_ug7aacvVTg'
++     },
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Third Eye Blind',
++         atAGlance: 'Chorus → Verse 1 → Chorus → Verse 2 → Chorus → Solo (F-C-G) → Bridge (Dm-F) → Chorus x3 → Outro, end on C.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'CHORUS (opens the song)',
++             lines: [
++               {
++                 chords: 'Fmaj7              C          G',
++                 lyrics: 'I wish you would step back from that ledge, my friend'
++               },
++               {
++                 chords: 'Fmaj7              C          G',
++                 lyrics: "You could cut ties with all the lies that you've been living in"
++               },
++               {
++                 chords: 'Fmaj7              C          G',
++                 lyrics: 'And if you do not want to see me again'
++               },
++               {
++                 chords: 'Fmaj7              C          G',
++                 lyrics: 'I would understand, I would understand'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'Am        C         G',
++                 lyrics: 'The angry boy, a bit too insane'
++               },
++               {
++                 chords: 'Am        C         G',
++                 lyrics: "Icing over a secret pain, you know you don't belong"
++               },
++               {
++                 chords: 'Am        C         G',
++                 lyrics: "You're the first to fight, you're way too loud"
++               },
++               {
++                 chords: 'Am        C         G',
++                 lyrics: "You're the flash of light on a burial shroud, I know something's wrong"
++               },
++               {
++                 chords: 'Am              Dsus2       C',
++                 lyrics: 'Well, everyone I know has got a reason'
++               },
++               {
++                 chords: 'Am              Dsus2       C',
++                 lyrics: 'To say, put the past away'
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat',
++             lines: [
++               {
++                 bars: '| Fmaj7 | C | G | (chorus chords, full chorus)'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2',
++             lines: [
++               {
++                 chords: 'Am            C              G',
++                 lyrics: "Well, he's on the table and he's gone to code"
++               },
++               {
++                 chords: 'Am        C         G',
++                 lyrics: "And I do not think anyone knows what they're doing here"
++               },
++               {
++                 chords: 'Am        C         G',
++                 lyrics: "And your friends have left you, you've been dismissed"
++               },
++               {
++                 chords: 'Am        C         G',
++                 lyrics: 'I never thought it would come to this, and I, I want you to know'
++               },
++               {
++                 chords: 'Am              Dsus2       C',
++                 lyrics: "Everyone's got to face down the demons"
++               },
++               {
++                 chords: 'Am              Dsus2       C',
++                 lyrics: 'Maybe today, you could put the past away'
++               }
++             ]
++           },
++           {
++             heading: 'GUITAR SOLO (chorus chords)',
++             lines: [
++               {
++                 bars: '| Fmaj7 | C | G | (x4)'
++               }
++             ]
++           },
++           {
++             heading: 'BRIDGE',
++             lines: [
++               {
++                 chords: 'Dm              F',
++                 lyrics: 'Can you put the past away'
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat three times, then OUTRO',
++             lines: [
++               {
++                 bars: '| Fmaj7 | C | G | end on C.'
++               },
++               {
++                 note: 'Last bass note: C, A string 3rd fret, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Urgent but steady — the chorus opens the song, verses stay moving',
++         howToPlay: "The chorus is steady eighth-note roots, F-C-G, and it opens the song — so you start on the hook. Verses are lighter, Am-C-G, following the vocal. The turnaround into 'put the past away' is Am-Dsus2-C: walk A up to D, then home to C. Bridge is Dm-F, let it breathe.",
++         keyLabel: 'C major',
++         keyMode: 'major',
++         keyNote: '',
++         keyRoot: 'C',
++         officialRuntimeSec: 273,
++         practiceTip: 'The Fmaj7-C-G loop is the whole hook, and it opens the song — get F (1st fret, E string) to C (3rd fret, A string) clean before adding the verses. The verses are just Am-C-G with the Am-Dsus2-C turnaround.',
++         sourceNote: 'Third Eye Blind, 1997.',
++         tempo: 90,
++         tempoNote: '',
++         timeSignature: '4/4',
++         title: 'Jumper'
++       },
++       songId: 'song_N6BXwTwvNY0EjmO5dk1G0w'
++     }
++   ]
++ }
+- null
+
+ok   packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone
+ok   offline happy: a single-band lineup pack shows from the phone with no signal and no server call
+ok   guest pack: a live pass shows its pack, and a pass the server calls revoked still takes it off the phone
+FAIL corrupt stored pack with no gig.bandId is treated as absent: the gig shows no pack from a row with no band
++ actual - expected
+
++ {
++   expiresAt: null,
++   gig: {
++     address: null,
++     backup: null,
++     callTime: null,
++     date: '2026-12-19',
++     gigId: 'gig_T_5H0sPjoNJOhdU64zc55w',
++     kind: 'gig',
++     leader: '01M9V89MYSZHS7QBFY1RT860K2',
++     lineup: [
++       '01M9V89MYSZHS7QBFY1RT860K2',
++       '01M9V89NGC8RGRVHNP8ETTPGM7'
++     ],
++     name: 'Blue Notes Sunday brunch',
++     notes: null,
++     route: 'auto',
++     setlistId: 'setlist_kr7s6bTVGnJVcYVNKNvoog',
++     startTime: null,
++     status: 'planned',
++     venue: null
++   },
++   packRev: 51,
++   scrollWithLeader: false,
++   secret: 'xdR0ok1B9Lxa1mQVKYe6U4QZN9c1IYt6aRb0IrNJYDY',
++   songIds: [
++     'song_xN2vfnon5WnybWaysyIckA',
++     'song_IJdykHLxEN7Q8lEWxMt-1A',
++     'song_r0OwxQqmNzmnwbKSv7HdMg'
++   ],
++   songs: [
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Chris Stapleton',
++         atAGlance: 'Intro (A E F#m D) → Verse 1 → Pre (Bm F#m E) → Chorus (F#m E A D E) → Verse 2 → Pre 2 → Chorus → Chorus → Outro, end on A.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (instrumental — same pattern as the verse start)',
++             lines: [
++               {
++                 bars: '| A | E | F#m | F#m |'
++               },
++               {
++                 bars: '| A | E | F#m  D | A |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'A               E                F#m',
++                 lyrics: 'Honey, load up your questions and pick up your sticks and your stones'
++               },
++               {
++                 chords: 'A               E                F#m           D             A',
++                 lyrics: "And pretend I'm a shelter for heartaches that don't have a home"
++               }
++             ]
++           },
++           {
++             heading: 'PRE-CHORUS 1',
++             lines: [
++               {
++                 chords: 'Bm                          F#m',
++                 lyrics: 'Choose the words that cut like a razor'
++               },
++               {
++                 chords: 'Bm                                   F#m               E',
++                 lyrics: "And all that I'll say is..."
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS',
++             lines: [
++               {
++                 chords: 'F#m         E          A        D     E',
++                 lyrics: 'Fire away'
++               },
++               {
++                 chords: 'F#m                         E',
++                 lyrics: 'Take your best shot, show me what you got'
++               },
++               {
++                 chords: 'A                 D           E',
++                 lyrics: "Honey, I'm not afraid"
++               },
++               {
++                 chords: 'F#m               E           A',
++                 lyrics: 'Rear back and take aim and fire away'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2 (same pattern as Verse 1)',
++             lines: [
++               {
++                 chords: 'A               E                F#m',
++                 lyrics: "Well, I wish I could say that I've never been here before"
++               },
++               {
++                 chords: 'A               E                F#m           D                         A',
++                 lyrics: "But you know and I know that I'll always come back for more"
++               }
++             ]
++           },
++           {
++             heading: 'PRE-CHORUS 2',
++             lines: [
++               {
++                 chords: 'Bm                          F#m',
++                 lyrics: 'Your love might be my damnation'
++               },
++               {
++                 chords: 'Bm                                                     F#m          E',
++                 lyrics: "But I'll cry to my grave"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat twice the second time through',
++             lines: [
++               {
++                 chords: 'F#m         E          A        D     E',
++                 lyrics: 'Fire away'
++               },
++               {
++                 chords: 'F#m                         E',
++                 lyrics: 'Take your best shot, show me what you got'
++               },
++               {
++                 chords: 'A                 D           E',
++                 lyrics: "Honey, I'm not afraid"
++               },
++               {
++                 chords: 'F#m               E           A',
++                 lyrics: 'Rear back and take aim and fire away'
++               }
++             ]
++           },
++           {
++             heading: 'OUTRO',
++             lines: [
++               {
++                 note: 'Repeat the chorus chords | F#m | E | A | D E | singing "Fire away... fire away..." — END on A. Last bass note: open A string, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Slow soul ballad — big, sparse, let notes ring',
++         howToPlay: "In 3/4, hit the root on beat 1 only and let it ring through 2-3. That's the record. As you get comfortable, add a soft 5th or octave on beat 3 in the choruses only. Verses: stay sparse. Do NOT play busy 1-2-3 patterns — the space is the groove. Good walk-ups: D → E → F#m into the chorus, and E → F# → A coming home.",
++         keyLabel: 'A major',
++         keyMode: 'major',
++         keyNote: 'Many online charts write this in G with capo 2 — they sound in A; on bass play the A notes below.',
++         keyRoot: 'A',
++         officialRuntimeSec: 244,
++         practiceTip: "Loop the chorus first — it's the same 5-chord loop (6-5-1-4-5) the whole way. Once your hand knows F#m-E-A-D-E without looking, the verses are just 1-5-6-4.",
++         sourceNote: 'Album version (Traveller, 2015). Length 4:04.',
++         tempo: 116,
++         tempoNote: '',
++         timeSignature: '3/4 — waltz, count 1-2-3',
++         title: 'Fire Away'
++       },
++       songId: 'song_xN2vfnon5WnybWaysyIckA'
++     }
++   ]
++ }
+- null
+
+FAIL same gigId two bands, gig page: band A's gig view never shows band B's songs, and Get ready brings band A's: band A's gig view shows no band B song (saw The Middle in "Rival Kicks at the ElksGig · Sat Dec 193 songs on this phoneNOW · 1 OF 3The MiddleD major · ~162 bpmOpen sheetMetronomeFollowing the leader starts when the gig goes live.NEXTTake Me OutE minor · —TBSRSet1The Middle2Take Me Out3Jumper")
+3 case(s) failed
+

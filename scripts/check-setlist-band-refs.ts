@@ -37,6 +37,7 @@ const CASE_NAMES = [
   "list shows the band song",
   "tapping a band row opens the band song",
   "builder shows the band song",
+  "a sync keeps the band song on screen",
   "the Add songs picker lists own songs only",
   "Live opens the band song",
   "Live band song has no Edit or Delete",
@@ -227,6 +228,34 @@ try {
     const reorder = await s.evaluate<string | null>(`document.querySelectorAll(".setlist-builder .setlist-builder-row")[1].querySelector(".setlist-builder-handle")?.getAttribute("aria-label") ?? null`);
     assert.equal(reorder, "Reorder Harbor Fog", "its handle names it");
     assert.equal(await s.evaluate<string | null>(`document.querySelector(".setlist-builder .setlist-runtime-total")?.textContent ?? null`), "9:35", "the builder total counts it");
+  });
+
+  // Every sync rewrites the band songs on this phone. Each render while it lands must still show the band song and its
+  // length, never "Missing" or a short total for the moment the phone is read again (CI shard 2, run 49196114580).
+  await check("a sync keeps the band song on screen", async () => {
+    await app.until(`document.querySelector(".setlist-builder .setlist-runtime-total")?.textContent === "9:35"`, "the builder total", 15000);
+    await s.evaluate(`(() => {
+      const seen = { blinks: [], libraries: 0 };
+      window.__syncWatch = seen;
+      const look = () => {
+        const row = document.querySelectorAll(".setlist-builder .setlist-builder-row")[1];
+        const title = row?.querySelector(".song-title")?.textContent ?? null;
+        const total = document.querySelector(".setlist-builder .setlist-runtime-total")?.textContent ?? null;
+        if (title !== "Harbor Fog" || total !== "9:35") seen.blinks.push({ title, total });
+      };
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+      const fetched = window.fetch;
+      window.fetch = (...args) => {
+        const sent = fetched(...args);
+        if (String(args[0]).includes("/api/bands/library")) sent.finally(() => (seen.libraries += 1));
+        return sent;
+      };
+      window.dispatchEvent(new Event("online"));
+    })()`);
+    await app.until(`window.__syncWatch.libraries >= 2`, "the sync to read both bands", 15000);
+    await s.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
+    const blinks = await s.evaluate<unknown[]>(`window.__syncWatch.blinks`);
+    assert.deepEqual(blinks, [], "no render during the sync drops Harbor Fog or its 3:20");
   });
 
   await check("the Add songs picker lists own songs only", async () => {

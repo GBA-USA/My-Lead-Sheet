@@ -13,12 +13,38 @@ Changes: useAccount probes once with no mark; a signed-out visitor sends one ano
 
 # signed-out-session-probe: REPORT
 
-**Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
+**Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. Corrective retry 2: the four checks CI Deep verify run 49296318885 found red (chord-edit, song-search, song-import, save-model) are fixed in their setup or model only, CoS-ruled MAY-RE-PIN, with no `src/` change (see Corrective retry 2). The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
 
 - Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` = `c82c5e2`, code head `8eca40d` (later commits touch only `reports/signed-out-session-probe/`). Nothing pushed, nothing deployed, no wrangler.
 - `pstack:poteto-mode`: the Skill tool refused it in all five sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
 - Laptop run (Windows, Edge as `CHROME`, `NODE_OPTIONS=--import file:///C:/Users/order/cooks/briefs/reports/u8-v2-win-shim.mjs`). Logs: `L` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-034524/tool-logs/` (first run), `R` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/tool-logs/` (resume), `S` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-053949/tool-logs/` (escalated retry).
 - Paperwork now lives on the branch at `reports/signed-out-session-probe/` (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md, proof/mutate.mjs), as other cooks' do. The 40 screens stay laptop-only in `C:\Users\order\cooks\reports\signed-out-session-probe\shots\`.
+
+## Corrective retry 2 of 2 (Dec 14 2026, session s2 08:53): CI Deep verify run 49296318885 at `f86c5fc`
+
+`V` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-085305/tool-logs/`. CI was red on check:chord-edit, check:song-search, check:song-import and check:save-model, and base was green on its last 6 runs. CoS ruled all four MAY-RE-PIN (`cooks/state/fixround-decision-signed-out-session-probe.txt.used-20261214-085304`). For chord-edit, song-search and song-import: clear the leftover session in setup, with no assert changes. For save-model: update the model so a launch with no mark asks /api/me once in the background. `src/` is unchanged in this round; no case went red once its session was cleared.
+
+**Reproduced first, at head `f86c5fc`, on this laptop (the same lines as CI):**
+
+| Check | Head result | Log |
+|---|---|---|
+| check:save-model | exit 1: "/api/me asked once per launch after open (mark none): ... asking should be false, the app has true" (+17 more buckets, all `asking`) | `V/20261214-085513-414047-head-save-model.log` |
+| check:song-search | exit 1: "FAIL 0. signed out, My Songs has no catalog search ...: no catalog search signed out" | `V/20261214-085634-414083-head-song-search.log` |
+| check:song-import | exit 1: "FAIL U1. Import files shows ... absent for a signed-out one ...: no Import files signed out" | `V/20261214-085721-414147-head-song-import.log` |
+| check:chord-edit | exit 1: C3, C6, C7, C21, C22 "no draft written" (5 cases) | `V/20261214-085806-414178-head-chord-edit.log` |
+
+**Cause.** Each of the three browser checks runs a stub API that answers `GET /api/me` with its account for every request, cookie or not. On base, a launch with no mark never asked, so the stub's answer did not matter. Now the launch's background probe asks and gets an account, so the "signed-out" phone rightly signs in (the case this feature exists for). Then Import files and catalog search show, and chord-edit's drafts go under the account's key, not the signed-out key the case reads. check:save-model's model still said a launch with no mark never asks.
+
+**Fix (test setup and model only):**
+
+| Check | Change |
+|---|---|
+| `scripts/check-song-search.ts` | The stub answers `/api/me` 401 `signed-out` until `session = true`, set on the line before case 0's phone puts the mark and reloads (`:1002`). |
+| `scripts/check-song-import.ts` | `server.me` starts `null` (401), and is set to `ACCOUNT` on the line before U1 puts the mark, and before the fallback that puts it when U1 did not. |
+| `scripts/check-chord-edit.ts` | The stub answers `/api/me` only while `stubSession`, which `seedAndOpen` sets from `"leadSheetsSignedIn" in extraStorage` after seeding storage and before opening the case's page. So a phone seeded with the mark (band song, editor preview) keeps its session, and every other phone has none, as on base. |
+| `scripts/check-save-model.ts` | The model: every launch asks once (`asking = true`), and a new `background` bit marks the ask of a launch with no mark. On a background ask, A applies only while there is no account and no stored mark, and 401 or no signal change nothing. A sign-in made meanwhile leaves the ask out, and its later answer is dropped. The harness: `mount()` records whether the launch is a background ask, and `leaveAsAnswered`'s guard expects a background 401 to leave the mark as it was, not cleared. One modelled race: on a background ask, "leave as me answers A" is now A first, then leave. The probe's accepted answer calls `backupOn`, which fires `storageChanged()`, and `useStored`'s `useSyncExternalStore` makes React render that update at once, in a microtask. So the account is on the song before any leave can land. A depth-1 trace (`V/20261214-090308-414352-race-debug.log`, a temporary log line since removed) showed seed "mark none, A's draft 2" with 2 on screen right after the answer and before the leave. The waited check (a launch with a mark) has no store update, so its race stays as it was. |
+
+No assert line changed in any of the four. The save-model rule names and observables are the same, and only the model's expectations moved, as CoS ruled.
 
 ## Goal run (Dec 14 2026, session s2 06:25): named checks re-run at `b39ffb7`
 
@@ -70,6 +96,10 @@ Commits: `6df049f` check first (red), `7adf683` feature + flips, `2288a35`/`e72e
 | `scripts/check-ux-preview-entry.ts:170` (brief :169) | signed-out launch on My Songs: no API | waits for the probe, then `["/api/me"]` only |
 | `scripts/check-ux-sheet-controls-save.ts:667` and `:688` (setup only) | removed only the mark | also `Network.deleteCookies` Sam's cookie, and `Network.setCookie` puts it back before the case signs in again and at its end. Asserts untouched. |
 | `scripts/check-save-on-exit.ts:573` X11 (setup only, CoS Dec 14 2026) | before: `await freshPhone();`, which kept X10's session cookie | after: `await site.send("Network.clearBrowserCookies");` then `await freshPhone();`. Asserts untouched. |
+| `scripts/check-song-search.ts:898-906, :1002` (setup only, CoS corrective) | the stub answered `/api/me` 200 with Pat for every launch | 401 `signed-out` until `session = true` just before case 0 signs in. Asserts untouched. |
+| `scripts/check-song-import.ts:851, :1163, :1171` (setup only, CoS corrective) | `server.me` started as Pat | starts `null` (401), set to Pat just before U1 or its fallback puts the mark. Asserts untouched. |
+| `scripts/check-chord-edit.ts:245-253, :301` (setup only, CoS corrective) | the stub answered `/api/me` 200 with the test user for every launch | 200 only while `stubSession`, set in `seedAndOpen` from whether the seed holds the mark; else 401. Asserts untouched. |
+| `scripts/check-save-model.ts` model and harness (CoS corrective) | `open()`: `asking = storedMark !== null`. Every 401 signed out. The guard expected a 401 to clear the mark. | `asking = true`, plus `background = storedMark === null`. A background A applies only while signed out, and a background 401 or offline only ends the ask. The guard expects a background 401 to leave the mark. A background "leave as A" plays A, then leave (see Corrective retry). Rule names and observables unchanged. |
 
 The brief's :132/:169 sit one line later at this head (:133/:170). They are the same asserts.
 

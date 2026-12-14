@@ -242,11 +242,13 @@ async function test(name: string, run: () => Promise<void> | void) {
 // -----------------------------------------------------------------------------
 // Local API stub (no Worker needed; supports /api/me for band song & import preview in C9)
 // -----------------------------------------------------------------------------
+/** Whether the phone on screen holds the test user's session: only one seeded signed in, so a launch with no mark finds no account. */
+let stubSession = false;
 const stubServer = createServer((req, res) => {
   const path = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
   if (path === "/api/me") {
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ account: TEST_USER }));
+    res.writeHead(stubSession ? 200 : 401, { "content-type": "application/json" });
+    res.end(JSON.stringify(stubSession ? { account: TEST_USER } : { error: "signed-out" }));
     return;
   }
   if (path === "/api/auth/config") {
@@ -296,6 +298,7 @@ async function seedAndOpen(
     localStorage.setItem("leadSheetsLibraryV2", ${js(JSON.stringify(SEED_LIBRARY))});
     for (const [k, v] of Object.entries(${js(extraStorage)})) localStorage.setItem(k, v);
   })()`);
+  stubSession = "leadSheetsSignedIn" in extraStorage;
   await openHash(site, hash);
   await page.until(`document.readyState === "complete" && !!document.querySelector(".app")`, "app mount");
   if (hash.startsWith("#/song/") || hash.startsWith("#/live/") || hash.startsWith("#/band/")) {

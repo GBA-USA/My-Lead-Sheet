@@ -359,7 +359,7 @@ export function useEscape(onClose: () => void) {
 }
 
 /** How long `shieldTaps` lasts: long enough for a fast second and third tap, short enough that a deliberate next tap works. */
-export const TAP_SHIELD_MS = 500;
+const TAP_SHIELD_MS = 500;
 
 /**
  * After a tap that swaps the screen at once, such as Delete sending the page to My Songs, the same finger's fast extra taps

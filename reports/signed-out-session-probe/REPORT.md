@@ -16,9 +16,26 @@ Changes: useAccount probes once with no mark; a signed-out visitor sends one ano
 **Status: DONE.** The feature, its check and every MAY-RE-PIN flip, now including the X11 setup line in check:save-on-exit (CoS moved it to MAY-RE-PIN, Dec 14 2026), are committed and proven. The one red named check is check:ux-sheet-controls-save, red on this laptop for two base-only reasons: a Windows `tsc` spawn ENOENT without the win shim, and with the shim the 2 first-chord FAILs that are the known laptop-only baseline. Both are identical on the untouched base (see the escalated retry and Named checks). CI Deep verify on Linux is the gate for that check.
 
 - Worktree `C:\Users\order\cooks\wt-mls-signed-out-session-probe`, branch `cook/signed-out-session-probe`, base `origin/mls-int-20261113` = `c82c5e2`, code head `8eca40d` (later commits touch only `reports/signed-out-session-probe/`). Nothing pushed, nothing deployed, no wrangler.
-- `pstack:poteto-mode`: the Skill tool refused it in all four sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
+- `pstack:poteto-mode`: the Skill tool refused it in all five sessions ("cannot be used with Skill tool due to disable-model-invocation", user-invoke-only), so this cook followed the brief directly.
 - Laptop run (Windows, Edge as `CHROME`, `NODE_OPTIONS=--import file:///C:/Users/order/cooks/briefs/reports/u8-v2-win-shim.mjs`). Logs: `L` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-034524/tool-logs/` (first run), `R` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe_20261214-051009/tool-logs/` (resume), `S` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-053949/tool-logs/` (escalated retry).
 - Paperwork now lives on the branch at `reports/signed-out-session-probe/` (REPORT.md, FIX-PROOF.txt, EDGE-CASES-row.md, proof/mutate.mjs), as other cooks' do. The 40 screens stay laptop-only in `C:\Users\order\cooks\reports\signed-out-session-probe\shots\`.
+
+## Goal run (Dec 14 2026, session s2 06:25): named checks re-run at `b39ffb7`
+
+No code change in this session. `T` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-062506/tool-logs/`. One at a time, win shim set, Edge as `CHROME`. `src/` and `scripts/` at `b39ffb7` are the same as at `8eca40d`.
+
+| Check | Result | Log |
+|---|---|---|
+| build | exit 0 | `T/20261214-062610-397814-g-build.log` |
+| check:session-probe | exit 0, 11 of 11 (all five evidence names ok) | `T/20261214-062622-397844-g-session-probe.log` |
+| check:account | exit 0 (re-pin line: "signed-out use calls only the one GET /api/me until the sheet opens") | `T/20261214-062721-397874-g-account.log` |
+| check:friends | exit 0 | `T/20261214-062733-397904-g-friends.log` |
+| check:ux-preview-entry | exit 0 | `T/20261214-062757-397936-g-ux-preview-entry.log` |
+| check:save-on-exit | exit 0, X11 ok (4th green since the fix; 3 earlier under `S`, each 0 FAIL and "save-on-exit ok") | `T/20261214-062818-397966-g-save-on-exit.log` |
+| check:portable | exit 0 | `T/20261214-063210-398010-g-portable.log` |
+| check:one-copy | exit 0 | `T/20261214-063213-398039-g-one-copy.log` |
+| check:ux-sheet-controls-save | exit 1, only the 2 first-chord lines (390, 1280 px); its ok/FAIL lines are identical to the base log `S/20261214-055854-395620-base-uxscs-shim.log` (laptop baseline, CoS resume note) | `T/20261214-063220-398069-g-uxscs.log` |
+| npm run lint | no `lint` script (package.json:175 has only `lint:report`) | (console) |
 
 ## Escalated retry (Dec 14 2026): why the runner's T5 verify failed
 
@@ -141,8 +158,8 @@ The slow case shoots the first screen while the probe is still out ("stall") and
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| session restored | check:session-probe "valid session no mark" (node + in the app), M7/M8 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` (also `-iso-run2`, `-iso-run3`, `-iso-shots`) |
-| offline and airplane mode unchanged | check:session-probe "offline and airplane mode", M9 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
-| slow network never blocks | check:session-probe "slow network", M1/M2/M3 killed, 40 screens identical | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042813-388715-iso-shots.log` |
-| server error unchanged | check:session-probe "server error" (500, 503, cut-off, empty), M6 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
-| late reply never overrides | check:session-probe "late reply dropped", M4/M5 killed | PASS | `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042551-388651-mutate-3a0077c.log` |
+| session restored | check:session-probe "valid session no mark" (node + in the app), M7/M8 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` (also `-iso-run2`, `-iso-run3`, `-iso-shots`) |
+| offline and airplane mode unchanged | check:session-probe "offline and airplane mode", M9 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
+| slow network never blocks | check:session-probe "slow network", M1/M2/M3 killed, 40 screens identical | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042813-388715-iso-shots.log` |
+| server error unchanged | check:session-probe "server error" (500, 503, cut-off, empty), M6 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log` |
+| late reply never overrides | check:session-probe "late reply dropped", M4/M5 killed | PASS | `T/20261214-062622-397844-g-session-probe.log`, `R/20261214-052621-393845-r2-session-probe.log`, `L/20261214-042909-388745-iso-run1.log`, `L/20261214-042551-388651-mutate-3a0077c.log` |

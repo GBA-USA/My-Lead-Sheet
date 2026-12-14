@@ -98,6 +98,20 @@ package.json has no `lint` script; it has `lint:report`.
 
 - check:library-consistency:123-126 (MAY-RE-PIN). The case "the switch defaults to off ... declare MY_SONGS_PER_ACCOUNT as empty" became "the switch is on in the test and production configs (Terry, Dec 13 2026): both declare MY_SONGS_PER_ACCOUNT as 1". It now asserts `"1"` for test and production. The top-level "never turns it on" assert is kept. This is forced by the brief's config change. No other check was re-pinned, and no REPIN-NEEDED arose.
 
+## Brief conditions, checked against the branch (goal turn 2)
+
+- What the player sees:
+  - B sees only B's songs: "account switch", and "songs before the switch" as the second account.
+  - A's songs come back when A signs in again: "account switch", same bytes.
+  - Signed out after a sign-in, the list shows only the samples: asserted in the new check at lines 298 and 554.
+  - A phone that never signed in is unchanged: "guest unchanged".
+- Owned files: the diff against origin/mls-int-20261113 is the five owned files plus this report. src/, docs/ and scripts/check-hold-tip.ts have 0 diff lines.
+- package.json: one added line.
+- Both `<SongRowText song={song} chip />` calls are still there.
+- Config, read with unstable_readConfig: test "1", production "1", top level unset.
+- Commit 1 (cdc1f1c) is only the new check plus the package.json line.
+- The `base-red` run exits 1 on purpose. It is the required red on the start head (commit 1 against the empty switch), not a pass condition. On the head, the same check exits 0 with 7 ok: C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-223004/tool-logs/*-head-final.log.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

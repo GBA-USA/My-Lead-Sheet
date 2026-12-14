@@ -665,6 +665,9 @@ try {
     await tap("Transpose up", CONTROLS);
     const theirs = await keyName();
     await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    // Signed out for real: with the cookie left, a launch with no mark signs back in (the session probe).
+    const [samCookie, samSession] = sam.cookie.split(/=(.*)/s);
+    await site.send("Network.deleteCookies", { name: samCookie, url: origin });
     await load(`#/song/${CHAIN_BREAKER}`);
     if ((await keyName()) !== original || (await stored(DRAFT)) !== null) throw new Failed("signed out, the phone shows the account's draft");
     await tap("Transpose down", CONTROLS);
@@ -675,6 +678,7 @@ try {
     expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
     await go("#/songs");
     expect(!(await asked()), "after a reload leaving the song asks");
+    await site.send("Network.setCookie", { name: samCookie, value: samSession, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
     await evaluate(signedIn);
     await load(`#/song/${CHAIN_BREAKER}`);
     await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer again", 10000);
@@ -686,6 +690,8 @@ try {
     await until(`!!${buttonIn(CONTROLS, "Send")}`, "the account to answer", 10000);
     await tap("Transpose up", CONTROLS);
     await evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
+    const [samCookie, samSession] = sam.cookie.split(/=(.*)/s);
+    await site.send("Network.deleteCookies", { name: samCookie, url: origin });
     await load(`#/song/${CHAIN_BREAKER}`);
     const original = await keyName();
     await tap("Transpose down", CONTROLS);
@@ -702,6 +708,7 @@ try {
     expect(!(await asked()) && (await chip()) === "My version" && (await keyName()) === original && (await stored(DRAFT)) === null, `after the pick the pill reads ${await chip()}, the key ${await keyName()} and the draft is ${await stored(DRAFT)}`);
     await load(`#/song/${CHAIN_BREAKER}`);
     expect((await keyName()) === original && (await stored(DRAFT)) === null, `after a reload the key reads ${await keyName()} (want ${original}) and the draft is ${await stored(DRAFT)}`);
+    await site.send("Network.setCookie", { name: samCookie, value: samSession, url: origin, httpOnly: true, secure: true, sameSite: "Lax" });
   });
 
   for (const pixels of WIDTHS) {

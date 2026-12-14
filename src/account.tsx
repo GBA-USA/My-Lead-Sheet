@@ -53,7 +53,13 @@ const signedInMark = () => {
 };
 
 /**
- * The signed-in account. Only a phone that signed in before asks the server on load, so signed-out use calls no API.
+ * The signed-in account. A phone that signed in before asks the server on load and the screen waits for that check.
+ * A phone with no mark (never signed in, or its storage was cleared while its sign-in cookie lives, as iOS does after
+ * 7 days) asks once per launch in the background: one GET /api/me with no body, cut after 5 seconds, never waited on and
+ * never retried, so signed-out use sends only that one request. Its answer is used only while the app is still signed out
+ * (no account, no mark), so it never replaces a sign-in, a Preview account or a sign-out made meanwhile; an account it
+ * finds starts its backup, which brings the songs back. No signal, a slow or cut-off reply, a refusal or a server error
+ * change nothing: no mark, no wipe, nothing shown.
  * Each time the phone learns it is signed out, band data leaves with the account (PLAN.md 10), even on a launch whose
  * session had already ended. A launch with no answer, such as one with no signal or a reply cut off mid-body (which `api`
  * reads as `{}`, with no `account` key), keeps it, and `owner` still names
@@ -63,7 +69,10 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
   const [account, setAccount] = useState<Account | null>(null);
   const [mark, setMark] = useState(signedInMark);
   const [checking, setChecking] = useState(mark !== null);
+  // Set once anything decides the account this launch, so the background probe's answer can no longer apply.
+  const decided = useRef(false);
   const remember = useCallback((next: Account | null) => {
+    decided.current = true;
     setAccount(next);
     setMark(next?.userId ?? null);
     if (!next) clearPhone().catch(() => {});
@@ -80,6 +89,24 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
         (error) => error instanceof ApiError && error.status === 401 && remember(null),
       )
       .finally(() => setChecking(false));
+  }, []);
+  useEffect(() => {
+    if (checking) return;
+    const cut = new AbortController();
+    const timer = setTimeout(() => cut.abort(), 5000);
+    const stillSignedOut = () => !cut.signal.aborted && !decided.current && signedInMark() === null;
+    api<SignedIn>("/api/me", undefined, (input, init) => fetch(input, { ...init, signal: cut.signal }))
+      .then(async (reply) => {
+        if (!reply.account?.userId || !stillSignedOut()) return;
+        // Turned on as App's sign-in does, so the account's songs come back from its backup.
+        const backup = await import("./backup");
+        if (!stillSignedOut()) return;
+        remember(reply.account);
+        backup.backupOn(reply.account.userId);
+        backup.syncBackup().catch(() => {});
+      })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
   }, []);
   const owner = account ? account.userId : mark === UNNAMED ? undefined : mark;
   return { account, setAccount: remember, checking, owner };

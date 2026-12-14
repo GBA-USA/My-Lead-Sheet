@@ -1,5 +1,5 @@
 import type { SongContent } from "../src/band-library-model";
-import { DETAIL_LIMITS, gigLine, KIND_WORDS, type GigDetails, type GigKind, type GigList, type GigPlan, type GigStatus, type GigView, type PackReceipt } from "../src/gig-plan-model";
+import { DETAIL_LIMITS, FIRST_GIG_DATE, gigLine, KIND_WORDS, lastGigDate, type GigDetails, type GigKind, type GigList, type GigPlan, type GigStatus, type GigView, type PackReceipt } from "../src/gig-plan-model";
 import { CHOICE_WORDS, type RouteChoice } from "../src/routes";
 import { randomBytes, toBase64Url, utf8 } from "./bytes";
 import { liveCode } from "./codes";
@@ -465,10 +465,16 @@ function routeIn(value: unknown): RouteChoice {
   return value as RouteChoice;
 }
 
-function dateIn(value: unknown): string {
+/**
+ * A real `YYYY-MM-DD` day from 2000-01-01 through the UTC day at `now` two years on, plus one day of slack for a phone
+ * ahead of UTC. A past day inside that still plans. Exported for check:gig-date-window.
+ */
+export function dateIn(value: unknown, now = Date.now()): string {
   if (typeof value !== "string" || !DATE.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
     throw new Refused("bad-date");
   }
+  const last = Date.parse(`${lastGigDate(new Date(now).toISOString().slice(0, 10))}T00:00:00Z`) + 86_400_000;
+  if (value < FIRST_GIG_DATE || Date.parse(`${value}T00:00:00Z`) > last) throw new Refused("bad-date");
   return value;
 }
 

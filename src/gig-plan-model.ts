@@ -125,10 +125,23 @@ export function draftReducer(draft: GigDraft, action: DraftAction): GigDraft {
   }
 }
 
-/** Why Send to band can't go yet, or null when it can. Everything but the name, date and lineup is optional. */
-export function draftProblem(draft: GigDraft): string | null {
+/** The first day a gig can be planned for. An earlier year is a typo, not a gig (VET3 V3-2). */
+export const FIRST_GIG_DATE = "2000-01-01";
+
+/**
+ * The last day the Plan gig form takes: `today` two years on, both `YYYY-MM-DD`. A Feb 29 lands on Mar 1, since that
+ * year has none. The Worker allows one more day, so a phone ahead of UTC is never refused a day its form took.
+ */
+export function lastGigDate(today: string): string {
+  const [year, month, day] = today.split("-").map(Number);
+  return new Date(Date.UTC(year + 2, month - 1, day)).toISOString().slice(0, 10);
+}
+
+/** Why Send to band can't go yet, or null when it can. Everything but the name, date and lineup is optional. `today` is the phone's day. */
+export function draftProblem(draft: GigDraft, today = todayOf(new Date())): string | null {
   if (!draft.name.trim()) return "Give the gig a name.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return "Pick the date.";
+  if (draft.date < FIRST_GIG_DATE || draft.date > lastGigDate(today)) return "Pick a date within the next two years.";
   if (draft.lineup.length === 0) return "Switch on who's playing.";
   if (draft.leader === null) return "Pick a leader from tonight's lineup.";
   return null;

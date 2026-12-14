@@ -3,7 +3,7 @@ import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
 import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
-import { useEscape } from "./hooks";
+import { shieldTaps, useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { useMetronome } from "./metronome-view";
 import { parseHash, songHref } from "./route";
@@ -860,6 +860,8 @@ function DeleteSong({ song, onClose }: { song: Song; onClose: () => void }) {
   useEscape(onClose);
   const remove = () => {
     if (!removeOwnSong(song.id)) return setFailed(true);
+    // My Songs comes up under the finger at once; a fast second or third tap must not open the row now there.
+    shieldTaps();
     window.location.hash = "#/songs";
   };
   return (

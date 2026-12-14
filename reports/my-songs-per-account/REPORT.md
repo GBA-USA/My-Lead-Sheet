@@ -9,6 +9,7 @@ NEEDS TERRY: none.
 Decisions locked (planning grill): Terry, Dec 13 2026 (t1737u): My Songs per account, on in test and in the Live config; no Live deploy.
 Context budget: 200K, reason: one switch plus one proof that old songs survive it.
 Changes: none; no words, buttons or labels change. With the switch on, a second account on a shared phone lists only the samples and its own songs. Signed out after a sign-in, My Songs lists only the samples.
+CORRECTIVE RETRY (attempt 2, Terry t730u): Deep verify 49213587081 at 8ea64ba failed check:settings-panel P23 and check:song-paste case 21. Both are check-side waits under CI load, not this change. No product code changed. REPIN-NEEDED check-settings-panel.ts:919, check-song-paste.ts:1579. EDGE-CASES row EC-218 in reports/my-songs-per-account/EDGE-CASES-row.md (pending paste).
 
 # REPORT: my-songs-per-account
 
@@ -111,6 +112,30 @@ package.json has no `lint` script; it has `lint:report`.
 - Config, read with unstable_readConfig: test "1", production "1", top level unset.
 - Commit 1 (cdc1f1c) is only the new check plus the package.json line.
 - The `base-red` run exits 1 on purpose. It is the required red on the start head (commit 1 against the empty switch), not a pass condition. On the head, the same check exits 0 with 7 ok: C:/Users/order/cooks/runs/My-Lead-Sheet_my-songs-per-account_20261213-223004/tool-logs/*-head-final.log.
+
+## Corrective retry (attempt 2): Deep verify at 8ea64ba
+
+The babysitter (Terry t730u) asked me to fix check:settings-panel and check:song-paste from GitHub Actions Deep verify at 8ea64ba. Neither is caused by this branch, and I can't fix either with a small focused change in the files this brief owns, so no product code changed.
+
+| Failure (run 49213587081) | What the check does | Why it is not this change |
+|---|---|---|
+| check:settings-panel `FAIL P23 ...: the sheet sent no GET /api/me before the tap, so nothing was late` | The fetch hold pushes the reply into `held` only after the real `/api/me` answers (`reply.then(...)`, scripts/check-settings-panel.ts:915). The case waits only for the call to be sent (`__heldMe >= 1`, :919), then taps Delete account and calls `__releaseMe()` (:922). If the Worker answers after the delete step, `held` is still empty and the release returns 0. | The branch changes no `src/`, Worker code or check-settings-panel.ts. The check starts the Worker with `startApi(...)` and no `env` (scripts/api-session.ts:12), so `MY_SONGS_PER_ACCOUNT` is the top-level `""` the branch leaves alone. |
+| check:song-paste `FAIL 21. ...: timed out waiting for the service worker` | `app.until("!!navigator.serviceWorker?.controller", ..., 15000)` (scripts/check-song-paste.ts:1579). | The branch doesn't change the service worker, `src/main.tsx` or the build. Case 21 already flaked in 5 of 14 laptop runs during the PR #114 fix round, untouched head included. |
+
+- **Same SHA, opposite result:** run 49210922186 at the same 8ea64ba passed both checks (`check:song-paste 0 127s`, `check:settings-panel 0 82s` in its deep-summary). It failed only `check:mirror`, a known cross-branch flake, which then passed in 49213587081.
+- **Not seen elsewhere:** neither case failed in the 8 other red Deep verify runs I read (49208170913, 49207108839, 49199123580, 49196114580, 49195367786, 49193032767, 49186013979, 49171198537).
+- **Nothing the checks load changed:** `git diff --stat origin/mls-int-20261113...HEAD -- src worker/*.ts scripts/check-settings-panel.ts scripts/check-song-paste.ts scripts/chrome.ts scripts/api-session.ts scripts/app-page.ts vite.config.ts public index.html` prints nothing.
+- **Reproduction:** I made a scratch copy of 8ea64ba under the temp folder (git archive plus a node_modules junction) with one named slow-down each:
+  - `me-held-3s`: GET /api/me answers 3 s late in worker/directory-account.ts.
+  - `sw-late-20s`: service worker registration starts 20 s late in src/main.tsx.
+
+  The results and logs are in the table below.
+- **Fix, not made here:** the fixes belong in the two checks, which this brief does not own and which "Do not edit tests written first" covers. For P23, wait for the held reply itself (for example count pushes into `held`) before the tap. For case 21, wait longer, or until the service worker is `activated`. REPIN-NEEDED check-settings-panel.ts:919 held reply counted when sent, not when answered. REPIN-NEEDED check-song-paste.ts:1579 15 s service worker wait under load.
+- **Paperwork:** EDGE-CASES row EC-218, the next free id after EC-217 across cooks/EDGE-CASES.md and every pending row file, is in reports/my-songs-per-account/EDGE-CASES-row.md. FIX-PROOF.txt says CHECK=none. The verifier's VERIFY.md for 8ea64ba was a modified tracked file in the worktree. I kept it as reports/my-songs-per-account/VERIFY-8ea64ba.md and restored the tracked VERIFY.md, so the branch diff stays inside the brief's files.
+
+| Proof run | Exit | Log |
+|---|---|---|
+| (filled after the proof runs) | | |
 
 ## EVIDENCE
 

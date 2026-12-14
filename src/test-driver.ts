@@ -809,6 +809,13 @@ const driver: GroovistTestDriver = {
       if (!cancelBtn) throw new Error("no Cancel button in song editor");
       cancelBtn.click();
       await idle();
+      // A saved song with a change asks first; edit.cancel() means "throw the change away", so it answers Discard changes.
+      const ask = dialog.querySelector<HTMLElement>(".song-editor-ask");
+      const discardBtn = ask ? findByRole<HTMLButtonElement>(ask, "button", "Discard changes") : null;
+      if (discardBtn) {
+        discardBtn.click();
+        await idle();
+      }
     },
   },
 

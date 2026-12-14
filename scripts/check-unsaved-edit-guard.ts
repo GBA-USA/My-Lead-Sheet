@@ -173,6 +173,9 @@ if (site) {
     };
     const cancel = async (w: string) => {
       if (await s.evaluate<boolean>(`!!${editor(w)}`)) await tap(w, editor(w), "Cancel");
+      // Cancel on a changed saved song asks first (existing-song-cancel-ask); this helper throws the change away.
+      if (await s.evaluate<boolean>(`!!${editor(w)}?.querySelector(".song-editor-ask")`))
+        await tap(w, `${editor(w)}.querySelector(".song-editor-ask")`, "Discard changes");
       await until(`!${editor(w)}`, "the editor to close");
     };
 

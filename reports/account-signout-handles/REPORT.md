@@ -26,7 +26,9 @@ Commits:
 
 ## Prototype: how many existing Sign out taps fall in the ask case
 
-**0.** No re-pin is needed, so I did not write REPIN-NEEDED.
+**Corrected in fix pass 2: 1, not 0.** `REPIN-NEEDED check:new-song-draft:584` (see "Fix pass 2" below). My count below looked only at accounts the Worker makes. check:new-song-draft runs no Worker. Its own `/api/me` mock names Ana and Ben with `ways: []` (scripts/check-new-song-draft.ts:276-277), and case 6 taps Sign out on Ben at :584. CI Deep verify caught it at dfa7a5b.
+
+The first count, kept as written (0, wrong for that one check):
 
 - The ask case is an account whose ways list is empty. Every `insertUser` caller but one adds a way in the same transaction: Google at directory-account.ts:285, passkey at :344 and password at :463. The exception is `POST /api/preview-enter` (:417), which has no way. `removeWay` refuses the last way (:163). So only Preview accounts have no way back.
 - A grep for "Sign out" in scripts/ finds 26 check files, 4 more than the brief's 22: band-dead-ends, hold-tip, new-song-draft and songs-signed-out-prompt.
@@ -113,7 +115,7 @@ An earlier run at 849f141 had M8 survive: `mutate-results-849f141.txt`. At that 
 | npm run build | 93e87f0 | 0 | 20261213-200311-336002-final-build.log |
 | check:account-signout-handles ×3 | 93e87f0 | 0, 0, 0 | 20261213-200331-336063-final-green-1.log, 20261213-200405-336122-final-green-2.log, 20261213-200438-336209-final-green-3.log |
 
-Not run here: the other 22 Sign-out checks. The prototype above shows none of their accounts reaches the new ask. CI Deep verify on Linux is the gate for the full suite (CLAUDE.md: no full verify on the Windows laptop).
+Not run here: the other 22 Sign-out checks. The prototype above said none of their accounts reaches the new ask. That was wrong for check:new-song-draft (fix pass 2). CI Deep verify on Linux is the gate for the full suite (CLAUDE.md: no full verify on the Windows laptop).
 
 ## Lint and format
 
@@ -149,6 +151,26 @@ ESLint on account.tsx: the same 1 error and 7 warnings as base, none on the new 
 
 Proof runs (after this paperwork is committed): check:account-signout-handles ×3, mutate.mjs M1 to M12, check:account, check:one-copy. Results at 8bd38e1: check:account-signout-handles exit 0 three times (10 of 10 ok each); mutate.mjs M1 to M12 all BITE (exit 1 with the named case FAIL); check:account exit 0 (20261213-202941-337818-fix1-reg-account.log); check:one-copy exit 0 (20261213-202951-337848-fix1-reg-one-copy.log). Log names are in the EVIDENCE rows marked fix pass 1.
 
+## Fix pass 2 (CI Deep verify FAIL at dfa7a5b): REPIN-NEEDED, stopped
+
+`/pstack:poteto-mode` could not be loaded this round: the Skill tool refuses it (disable-model-invocation). I worked the brief directly.
+
+REPIN-NEEDED check:new-song-draft:584 Sign out on a mock account with `ways: []` now opens the "Sign out?" ask (step `sign-out`), so the wait for step `start` times out. Re-pin count: 1 tap in 1 check.
+
+**Reproduced on this head first.** check:new-song-draft at dfa7a5b on the laptop (Edge): exit 1, 3 failed. Case 6 says "timed out waiting for signed out", and cases 7 and 8 fail after it because the page is left on the ask. Cases 1 to 5 are ok. Log: `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-212149/tool-logs/20261213-212237-341426-new-song-draft-head.log`. This matches CI: the same check, failed again after one fresh rerun.
+
+**Cause.** The check runs no Worker. Its own `/api/me` mock answers `ANA = { …, ways: [] }` and `BEN = { …, ways: [] }` (scripts/check-new-song-draft.ts:276-277). Case 6 opens Account and taps Sign out (:584), then waits for `dataset.step === "start"` (:585). The brief's decided rule is to ask exactly when the ways list is empty (src/account.tsx `askSignOut`). So this mock account gets the ask, and the ask is the right answer for it. On Live a non-Preview account always has a way (`removeWay` refuses the last one), so the mock describes an account only Preview makes.
+
+**Recount, all of scripts/.** Of the 14 files with a `ways: []` mock account, only check-new-song-draft taps Sign out. check-unsaved-edit-guard says "the sign-out" only inside a song label (:527). The other 12 never sign out. So the count is exactly 1.
+
+**Why I did not fix it.** There are two possible fixes, and the rules forbid both:
+- Re-pin check:new-song-draft: give Ana and Ben a way (for example `ways: [{ kind: "passkey", … }]`), or tap Sign out again on the ask. The file is not in the brief's owned files and is not named MAY-RE-PIN. The brief says: "If any would change, stop and write REPIN-NEEDED with the count, no re-pins."
+- Change the product so this account signs out with no ask. The phone has nothing but `ways` to tell a Preview account apart (accountView sends no preview flag). Keying the ask on something else, such as a `preview` @name prefix, would go against the brief's DECIDED line and match on content instead of a field. Never asking would undo objective 1.
+
+So no product code or check changed this round. The suggested re-pin for whoever owns check:new-song-draft is one line: give `ANA` and `BEN` a passkey way at :276-277, which is how every real non-Preview account looks. Then case 6 still proves what it is about (drafts survive Sign out, none is stored for the signed-out player).
+
+**Rule flips:** none (no re-pin made).
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -159,3 +181,4 @@ Proof runs (after this paperwork is committed): check:account-signout-handles ×
 | fix pass 1: reserved words shown | check:account-signout-handles "reserved: in the app": `.account-error` reads the handle-reserved words; bites under M9 | PASS | ok x3 at 8bd38e1: C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-201955-337431-fix1-green-1.log, C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-202034-337534-fix1-green-2.log, C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-202109-337582-fix1-green-3.log; C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-202204-337625-fix1-mutate.log (per-case lines in mutate-results-fix1.txt) |
 | fix pass 1: admin2 suggested | same case, last assert; FAIL at 9ca2970 code ('admin' !== 'admin2'); bites under M10 | PASS | ok x3 at 8bd38e1 (green logs above); red C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-201710-337181-red-head.log |
 | fix pass 1: Delete account and Sign out everywhere call sites | "prefill: after Delete account" bites under M11; "one tap" (now with Sign out everywhere) bites under M12 | PASS | ok x3 at 8bd38e1 (green logs above); C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-202204-337625-fix1-mutate.log (per-case lines in mutate-results-fix1.txt) |
+| fix pass 2: CI Deep verify check:new-song-draft | REPIN-NEEDED check:new-song-draft:584 (1 tap, 1 check). Its mock account has `ways: []`, so Sign out now asks first, as the brief decided. The re-pin is outside the owned files and is not MAY-RE-PIN, so I stopped. No code changed. | FAIL (REPIN-NEEDED) | C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-212149/tool-logs/20261213-212237-341426-new-song-draft-head.log |

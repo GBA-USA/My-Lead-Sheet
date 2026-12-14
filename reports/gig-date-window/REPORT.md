@@ -133,13 +133,29 @@ None. The check map has no MAY-RE-PIN checks, and no other check went red, so th
 
 ## Fix 1 proof runs
 
-PENDING: filled in after the runs on the committed head.
+On the committed head 29ad501 (code 663335c), each through `q`:
+
+| Command | Exit | Log |
+|---|---|---|
+| check:gig-date-window at 1518171 (check only, old code) | 1: 4 FAIL (leap day, phone ahead of UTC, form today, 500 loop seed 19170064) | F/20261214-155931-461991-red-1518171.log |
+| check:gig-date-window, SHOTS=shots-fix1 | 0, 13 ok, seed 1066544475 (aheadOnLastBeforeLeap 17) | F/20261214-160240-462161-fix1-green-1.log |
+| check:gig-date-window | 0, 13 ok, seed 1805784712 (aheadOnLastBeforeLeap 19) | F/20261214-160302-462190-fix1-green-2.log |
+| check:gig-date-window | 0, 13 ok, seed 88225246 (aheadOnLastBeforeLeap 15) | F/20261214-160318-462219-fix1-green-3.log |
+| npm run build | 0 | F/20261214-160337-462249-fix1-build.log |
+| check:gig-plan | 0, 12 ok | F/20261214-160346-462279-fix1-gig-plan.log |
+| check:gig-plan-record | 0, 18 ok | F/20261214-160409-462309-fix1-gig-plan-record.log |
+| check:gig-date-display | 0, 16 ok | F/20261214-160529-462339-fix1-gig-date-display.log |
+| npx tsc -p worker / tsc -p . --noEmit | 0 / 0 | F/20261214-160009-462023-tsc-worker.log, -160013-462052-tsc-app.log |
+| mutate-fix1.mjs (12 mutants, SEED=20261214) | PENDING at handoff: still running | cooks/reports/gig-date-window/mutants-fix1/mutants-summary.txt |
+
+The red-1518171 run is the deliberate fail-before for this pass, not an open failure.
+Shots at 1440 px day and stage: the words are on one line and Send to band is off (looked at both).
 
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| worker refuses absurd years | check:gig-date-window "worker window" (pure + app: 1900-01-01, 1999-12-31, 9999-12-31, today+2y+2d → 400 bad-date; 2026-11-20, today+2y → 200), red on base, 3 green runs | PENDING (fix 1 rerun) | first pass: L/20261214-154602-460639-final-1.log |
-| form refuses | check:gig-date-window "form 9999" and "form today" (pure + app: the words, Send to band off, nothing sent, max = today+2y, one line at 360-1440 px day/stage) | PENDING (fix 1 rerun) | first pass: L/20261214-154602-460639-final-1.log |
-| past 2026 dates unchanged | check:gig-plan-record, plus check:gig-date-window "past 2026 unchanged", check:gig-plan, check:gig-date-display | PENDING (fix 1 rerun) | first pass: L/20261214-154723-460833-final-gig-plan-record.log |
-| both sides agree | check:gig-date-window "500 loop" with a phone from UTC-12 to UTC+14, plus "phone ahead of UTC"; red at 1518171 (seed 19170064, 36 disagreements) | PENDING (fix 1 rerun) | red: F/20261214-155931-461991-red-1518171.log |
+| worker refuses absurd years | check:gig-date-window "worker window" (pure + app: 1900-01-01, 1999-12-31, 9999-12-31, today+2y+2d → 400 bad-date; 2026-11-20, today+2y → 200), red on base, 3 green runs | PASS | F/20261214-160240-462161-fix1-green-1.log (+ green-2, green-3) |
+| form refuses | check:gig-date-window "form 9999" and "form today" (pure + app: the words, Send to band off, nothing sent, max = today+2y, one line at 360-1440 px day/stage) | PASS | F/20261214-160240-462161-fix1-green-1.log; shots in cooks/reports/gig-date-window/shots-fix1/ |
+| past 2026 dates unchanged | check:gig-plan-record, plus check:gig-date-window "past 2026 unchanged", check:gig-plan, check:gig-date-display | PASS | F/20261214-160409-462309-fix1-gig-plan-record.log (18 ok) |
+| both sides agree | check:gig-date-window "500 loop" with a phone from UTC-12 to UTC+14, plus "phone ahead of UTC"; red at 1518171 (seed 19170064, 36 disagreements) | PASS (mutants pending) | green: F/20261214-160240-462161-fix1-green-1.log (+2); red: F/20261214-155931-461991-red-1518171.log |

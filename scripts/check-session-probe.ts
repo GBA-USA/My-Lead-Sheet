@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
 const PART = process.env.SESSION_PROBE_PART ?? "";
 const SHOTS = process.env.SESSION_PROBE_SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
 let failed = 0;
 const results: string[] = [];
@@ -139,6 +140,10 @@ async function appPart(s: Site) {
     if (script) await s.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
     script = (await s.send("Page.addScriptToEvaluateOnNewDocument", { source: pageMock(mode) })).identifier;
     await s.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 1024 });
+    // The last launch's page leaves first, so a request its timers send (a signed-in page's follow-up backup sync)
+    // lands before this launch's count starts.
+    await s.send("Page.navigate", { url: "about:blank" });
+    await settle(300);
     reached.length = 0;
     const started = Date.now();
     await s.send("Page.navigate", { url: `${s.origin}/?launch=${(launches += 1)}#/songs` });

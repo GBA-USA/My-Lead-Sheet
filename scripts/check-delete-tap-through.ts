@@ -150,8 +150,11 @@ try {
     site.evaluate<boolean>(`(JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}").songs ?? []).some((song) => song.id === ${id})`);
 
   let next = FIRST_ID;
+  /** Page time of the last Delete that went through; the next case starts once its shield is over. */
+  let lastDeleteAt = -Infinity;
   /** Opens song `id` from My Songs, its More menu, and Delete; returns the Delete question's buttons, measured once it is still. */
   const openDelete = async (id: number) => {
+    if (lastDeleteAt > 0) await untilPageTime(lastDeleteAt + SHIELD_MS + 100, "the last Delete's shield is over");
     await site.evaluate(`location.hash = "#/songs"`);
     await until(`location.hash === "#/songs" && !!document.querySelector(".song-list .song-row")`, "My Songs");
     await site.evaluate(`location.hash = ${js(`#/song/${id}`)}`);
@@ -177,6 +180,7 @@ try {
   const deleteClick = (list: Tap[]) => {
     const click = clicks(list).find((each) => each.button === "Delete");
     assert.ok(click, "the tap reached Delete");
+    lastDeleteAt = click.t;
     return click;
   };
   const rowUnder = (at: Point) => `document.elementFromPoint(${at.x}, ${at.y})?.closest(".song-list .song-row")`;

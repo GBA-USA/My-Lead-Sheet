@@ -466,15 +466,14 @@ function routeIn(value: unknown): RouteChoice {
 }
 
 /**
- * A real `YYYY-MM-DD` day from 2000-01-01 through the UTC day at `now` two years on, plus one day of slack for a phone
- * ahead of UTC. A past day inside that still plans. Exported for check:gig-date-window.
+ * A real `YYYY-MM-DD` day from 2000-01-01 through the last day the form takes on the latest day any phone can be on:
+ * the UTC day after `now` (UTC+14). A past day inside that still plans. Exported for check:gig-date-window.
  */
 export function dateIn(value: unknown, now = Date.now()): string {
   if (typeof value !== "string" || !DATE.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
     throw new Refused("bad-date");
   }
-  const last = Date.parse(`${lastGigDate(new Date(now).toISOString().slice(0, 10))}T00:00:00Z`) + 86_400_000;
-  if (value < FIRST_GIG_DATE || Date.parse(`${value}T00:00:00Z`) > last) throw new Refused("bad-date");
+  if (value < FIRST_GIG_DATE || value > lastGigDate(new Date(now + 86_400_000).toISOString().slice(0, 10))) throw new Refused("bad-date");
   return value;
 }
 

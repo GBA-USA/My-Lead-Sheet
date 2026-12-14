@@ -127,7 +127,7 @@ export function GigPlanForm({
   const changed = draftChanged(draft, fresh);
   const reloading = useRef(false);
   const nameOf = (userId: string) => band.members.find((member) => member.userId === userId)?.name ?? "";
-  const problem = draftProblem(draft);
+  const problem = draftProblem(draft, today);
   const passed = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) && draft.date < today;
   const submit = (event: FormEvent) => {
     event.preventDefault();

@@ -130,7 +130,8 @@ export const FIRST_GIG_DATE = "2000-01-01";
 
 /**
  * The last day the Plan gig form takes: `today` two years on, both `YYYY-MM-DD`. A Feb 29 lands on Mar 1, since that
- * year has none. The Worker allows one more day, so a phone ahead of UTC is never refused a day its form took.
+ * year has none. The Worker takes through the last day of the UTC day after its own, so no phone is refused a day its
+ * form took.
  */
 export function lastGigDate(today: string): string {
   const [year, month, day] = today.split("-").map(Number);

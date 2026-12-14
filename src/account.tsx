@@ -219,7 +219,7 @@ export function AccountSheet({
   const [secret, setSecret] = useState("");
   const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
   const [returned] = useState(googleReturn);
-  // The sheet's opening /api/me reply is older than any account this sheet sets, so it must not undo one.
+  // The sheet's opening /api/me reply is older than any account or step this sheet sets, so it must not undo one.
   const accountSet = useRef(false);
   const setAccount = (next: Account | null) => {
     accountSet.current = true;
@@ -251,7 +251,7 @@ export function AccountSheet({
           if (live && !accountSet.current) setStep(afterCreate(reply.account, offered));
           return;
         }
-        setStep({ name: "account" });
+        setStep((current) => (current.name === "loading" ? { name: "account" } : current));
         if (returned !== null && returned !== "in" && returned !== "linked") setError(message(new ApiError(returned)));
       },
       async (caught) => {
@@ -260,7 +260,7 @@ export function AccountSheet({
         if (signedOut) onAccount(null);
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
         if (!live || accountSet.current) return;
-        setStep((current) => (current.name === "loading" || (signedOut && current.name === "account") ? { name: "start" } : current));
+        setStep((current) => (current.name === "loading" || (signedOut && (current.name === "account" || current.name === "sign-out")) ? { name: "start" } : current));
         if (returned !== null) setError(message(new ApiError(returned)));
       },
     );

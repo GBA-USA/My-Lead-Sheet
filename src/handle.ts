@@ -2,7 +2,20 @@
 export const normalizeHandle = (value: unknown) => (typeof value === "string" ? value.trim().replace(/^@/, "").toLowerCase() : "");
 
 /** @names nobody can register, because they read as the app or its staff speaking. Exact names only: @rootbeer is fine. */
-export const RESERVED_HANDLES: readonly string[] = ["admin", "administrator", "root", "support", "help", "staff", "moderator", "mod", "system", "official", "security", "team"];
+export const RESERVED_HANDLES: readonly string[] = [
+  "admin",
+  "administrator",
+  "root",
+  "support",
+  "help",
+  "staff",
+  "moderator",
+  "mod",
+  "system",
+  "official",
+  "security",
+  "team",
+];
 
 /** True when the typed @name, read the way the Directory stores it (no leading @, any case), is one nobody can register. */
 export const reservedHandle = (value: unknown) => RESERVED_HANDLES.includes(normalizeHandle(value));

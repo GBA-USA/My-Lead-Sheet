@@ -31,6 +31,8 @@ const MUST_RESERVE = ["admin", "root", "support"];
 const SHEET = `document.querySelector(".account-sheet")`;
 const WIDTHS = [360, 390, 768, 1024, 1280];
 
+type Account = { userId: string; handle: string; ways: unknown[] };
+
 // The reserved check is new, so it is looked up by name: before it exists, the cases that need it fail by name instead of the import failing.
 const reservedHandle = (handles as Record<string, unknown>).reservedHandle as ((value: unknown) => boolean) | undefined;
 const needReserved = () => {
@@ -80,17 +82,23 @@ try {
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-step"] });`,
   });
 
-  const step = () => site.evaluate<string>(`${SHEET}?.dataset.step ?? ""`);
   const steps = () => site.evaluate<string[]>("window.__steps");
   const atStep = (name: string, ms = 8000) => app.until(`${SHEET}?.dataset.step === ${js(name)}`, `the ${name} screen`, ms);
   const sheetText = () => site.evaluate<string>(`${SHEET}?.innerText ?? ""`);
   const sheetButtons = () => app.texts(".account-sheet button");
   const fieldValue = (label: string) =>
-    site.evaluate<string | null>(`[...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(label)})?.control?.value ?? null`);
+    site.evaluate<string | null>(
+      `[...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(label)})?.control?.value ?? null`,
+    );
   const signOutCalls = () =>
-    site.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/api/auth/sign-out"))`);
-  const inPage = (path: string) => site.evaluate<{ status: number; body: any }>(`fetch(${js(path)}).then(async (r) => ({ status: r.status, body: await r.json() }))`);
-  const me = async () => (await inPage("/api/me")).body.account as { userId: string; handle: string; ways: unknown[] } | undefined;
+    site.evaluate<string[]>(
+      `performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/api/auth/sign-out"))`,
+    );
+  const inPage = (path: string) =>
+    site.evaluate<{ status: number; body: { account?: Account } }>(
+      `fetch(${js(path)}).then(async (r) => ({ status: r.status, body: await r.json() }))`,
+    );
+  const me = async () => (await inPage("/api/me")).body.account;
 
   /** A browser that has never opened the app: no cookie, nothing stored, on My Songs, pointed at `worker`. */
   const fresh = async (worker: { base: string }) => {
@@ -108,7 +116,9 @@ try {
     await atStep(step);
   };
   const closeSheet = async () => {
-    await site.evaluate(`${SHEET} && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`);
+    await site.evaluate(
+      `${SHEET} && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`,
+    );
     await app.closeMenu();
   };
   const signInWithPassword = async (handle: string) => {
@@ -171,71 +181,93 @@ try {
     await closeSheet();
   });
 
-  await check("no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it", async () => {
-    await fresh(open);
-    await site.evaluate(`document.getElementById("tab-bands").click()`);
-    await app.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`, "the Bands tab, signed in as a Preview account", 10000);
-    const first = await me();
-    assert.ok(first, "the browser entered as a Preview account");
-    assert.deepEqual(first.ways, [], "the Preview account has no way to sign back in");
-    await openAccount("account");
+  await check(
+    "no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it",
+    async () => {
+      await fresh(open);
+      await site.evaluate(`document.getElementById("tab-bands").click()`);
+      await app.until(
+        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
+        "the Bands tab, signed in as a Preview account",
+        10000,
+      );
+      const first = await me();
+      assert.ok(first, "the browser entered as a Preview account");
+      assert.deepEqual(first.ways, [], "the Preview account has no way to sign back in");
+      await openAccount("account");
 
-    for (const button of ["Sign out", "Sign out everywhere"]) {
-      await app.click(button);
+      for (const button of ["Sign out", "Sign out everywhere"]) {
+        await app.click(button);
+        await atStep("sign-out", 3000);
+        const words = await sheetText();
+        assert.ok(words.includes("Sign out?"), `${button}: the ask is titled Sign out? (${js(words)})`);
+        assert.ok(words.includes("You will lose this account."), `${button}: the ask says the account will be lost (${js(words)})`);
+        const buttons = await sheetButtons();
+        assert.ok(buttons.includes("Keep") && buttons.includes("Sign out"), `${button}: the ask offers Keep and Sign out (${js(buttons)})`);
+        assert.deepEqual(await signOutCalls(), [], `${button}: nothing was sent to the server before the answer`);
+        await app.click("Keep");
+        await atStep("account");
+        assert.equal((await me())?.userId, first.userId, `${button} then Keep: still the same account`);
+      }
+
+      // Sign out everywhere, answered Sign out, signs this account out for good.
+      await app.click("Sign out everywhere");
       await atStep("sign-out", 3000);
-      const words = await sheetText();
-      assert.ok(words.includes("Sign out?"), `${button}: the ask is titled Sign out? (${js(words)})`);
-      assert.ok(words.includes("You will lose this account."), `${button}: the ask says the account will be lost (${js(words)})`);
-      const buttons = await sheetButtons();
-      assert.ok(buttons.includes("Keep") && buttons.includes("Sign out"), `${button}: the ask offers Keep and Sign out (${js(buttons)})`);
-      assert.deepEqual(await signOutCalls(), [], `${button}: nothing was sent to the server before the answer`);
-      await app.click("Keep");
-      await atStep("account");
-      assert.equal((await me())?.userId, first.userId, `${button} then Keep: still the same account`);
-    }
+      await app.click("Sign out", SHEET);
+      await app.until(`${SHEET}?.dataset.step !== "sign-out"`, "the ask to close", 8000);
+      assert.deepEqual(await signOutCalls(), ["/api/auth/sign-out-everywhere"], "the answer sent Sign out everywhere once");
+      assert.notEqual((await me())?.userId, first.userId, "the browser is no longer the first Preview account");
+      await closeSheet();
 
-    // Sign out everywhere, answered Sign out, signs this account out for good.
-    await app.click("Sign out everywhere");
-    await atStep("sign-out", 3000);
-    await app.click("Sign out", SHEET);
-    await app.until(`${SHEET}?.dataset.step !== "sign-out"`, "the ask to close", 8000);
-    assert.deepEqual(await signOutCalls(), ["/api/auth/sign-out-everywhere"], "the answer sent Sign out everywhere once");
-    assert.notEqual((await me())?.userId, first.userId, "the browser is no longer the first Preview account");
-    await closeSheet();
-
-    // A new launch on the Bands tab enters a new Preview account (once per launch); its plain Sign out asks too, and the answer signs it out.
-    await site.send("Page.reload");
-    await app.library();
-    await site.evaluate(`document.getElementById("tab-bands").click()`);
-    await app.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`, "the Bands tab as a new Preview account", 10000);
-    const second = await me();
-    assert.ok(second && second.userId !== first.userId && second.ways.length === 0, "a second Preview account with no way back");
-    await openAccount("account");
-    await app.click("Sign out");
-    await atStep("sign-out", 3000);
-    await app.click("Sign out", SHEET);
-    await app.until(`${SHEET}?.dataset.step !== "sign-out"`, "the ask to close", 8000);
-    assert.ok((await signOutCalls()).includes("/api/auth/sign-out"), "the answer sent Sign out");
-    assert.notEqual((await me())?.userId, second.userId, "the browser is no longer the second Preview account");
-    await closeSheet();
-    assert.deepEqual(await app.errors(), [], "the page logged no errors");
-  });
+      // A new launch on the Bands tab enters a new Preview account (once per launch); its plain Sign out asks too, and the answer signs it out.
+      await site.send("Page.reload");
+      await app.library();
+      await site.evaluate(`document.getElementById("tab-bands").click()`);
+      await app.until(
+        `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
+        "the Bands tab as a new Preview account",
+        10000,
+      );
+      const second = await me();
+      assert.ok(second && second.userId !== first.userId && second.ways.length === 0, "a second Preview account with no way back");
+      await openAccount("account");
+      await app.click("Sign out");
+      await atStep("sign-out", 3000);
+      await app.click("Sign out", SHEET);
+      await app.until(`${SHEET}?.dataset.step !== "sign-out"`, "the ask to close", 8000);
+      assert.ok((await signOutCalls()).includes("/api/auth/sign-out"), "the answer sent Sign out");
+      assert.notEqual((await me())?.userId, second.userId, "the browser is no longer the second Preview account");
+      await closeSheet();
+      assert.deepEqual(await app.errors(), [], "the page logged no errors");
+    },
+  );
 
   await check("no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark", async () => {
     await fresh(open);
     await site.evaluate(`document.getElementById("tab-bands").click()`);
-    await app.until(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`, "the Bands tab, signed in as a Preview account", 10000);
+    await app.until(
+      `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
+      "the Bands tab, signed in as a Preview account",
+      10000,
+    );
     await openAccount("account");
     await app.click("Sign out");
     await atStep("sign-out", 3000);
     if (shots) mkdirSync(shots, { recursive: true });
     for (const width of WIDTHS) {
       const phone = width < 600;
-      await site.send("Emulation.setDeviceMetricsOverride", phone ? { width, height: 800, deviceScaleFactor: 2, mobile: true } : { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await site.send(
+        "Emulation.setDeviceMetricsOverride",
+        phone ? { width, height: 800, deviceScaleFactor: 2, mobile: true } : { width, height: 900, deviceScaleFactor: 1, mobile: false },
+      );
       for (const theme of ["day", "stage"]) {
         await site.evaluate(`document.documentElement.dataset.theme = ${js(theme)}; true`);
         await settle(250);
-        const seen = await site.evaluate<{ page: number; sheet: { left: number; right: number; top: number; bottom: number }; buttons: { text: string; left: number; right: number; top: number; bottom: number; color: string; background: string }[] }>(`(() => {
+        const seen = await site.evaluate<{
+          page: number;
+          sheet: { left: number; right: number; top: number; bottom: number };
+          buttons: { text: string; left: number; right: number; top: number; bottom: number; color: string; background: string }[];
+        }>(`(() => {
           const sheet = ${SHEET};
           const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
           return {
@@ -248,7 +280,10 @@ try {
         assert.ok(seen.page <= width, `${where}: no sideways scroll (page ${seen.page})`);
         assert.deepEqual(seen.buttons.map((b) => b.text).sort(), ["Keep", "Sign out"], `${where}: Keep and Sign out both show`);
         for (const b of seen.buttons) {
-          assert.ok(b.left >= seen.sheet.left - 0.5 && b.right <= seen.sheet.right + 0.5 && b.left >= 0 && b.right <= width, `${where}: ${b.text} sits inside the sheet (${js(b)} in ${js(seen.sheet)})`);
+          assert.ok(
+            b.left >= seen.sheet.left - 0.5 && b.right <= seen.sheet.right + 0.5 && b.left >= 0 && b.right <= width,
+            `${where}: ${b.text} sits inside the sheet (${js(b)} in ${js(seen.sheet)})`,
+          );
           assert.ok(b.bottom > b.top + 30, `${where}: ${b.text} is a full-size button (${b.bottom - b.top} px tall)`);
           assert.notEqual(b.color, b.background, `${where}: ${b.text} text shows against its own background`);
         }
@@ -267,7 +302,7 @@ try {
   const register = (handle: unknown, headers: Record<string, string>, name = "Some Player") =>
     fetch(new URL("/api/auth/password/create", bare.base), { method: "POST", headers, body: js({ name, handle, salt, key }) }).then(async (r) => ({
       status: r.status,
-      body: (await r.json().catch(() => ({}))) as Record<string, any>,
+      body: (await r.json().catch(() => ({}))) as { error?: string; account?: Account },
     }));
   const FULL = { "content-type": "application/json", origin: TEST_ORIGIN };
   const signInAs = async (handle: string) => {
@@ -279,9 +314,17 @@ try {
   await check("reserved: raw register requests for admin and its case and @ variants are refused, with and without headers", async () => {
     for (const handle of ["admin", "ADMIN", "@admin", "@Admin", "  @ROOT ", "support"]) {
       const full = await register(handle, FULL);
-      assert.deepEqual([full.status, full.body.error], [400, "handle-reserved"], `${js(handle)} with the app's headers is refused as reserved (${js(full)})`);
+      assert.deepEqual(
+        [full.status, full.body.error],
+        [400, "handle-reserved"],
+        `${js(handle)} with the app's headers is refused as reserved (${js(full)})`,
+      );
       const originOnly = await register(handle, { origin: TEST_ORIGIN });
-      assert.deepEqual([originOnly.status, originOnly.body.error], [400, "handle-reserved"], `${js(handle)} with Origin and no content-type is refused as reserved (${js(originOnly)})`);
+      assert.deepEqual(
+        [originOnly.status, originOnly.body.error],
+        [400, "handle-reserved"],
+        `${js(handle)} with Origin and no content-type is refused as reserved (${js(originOnly)})`,
+      );
       const none = await register(handle, {});
       assert.ok(none.status >= 400 && none.status < 500, `${js(handle)} with no headers is refused (${js(none)})`);
       assert.equal(none.body.account, undefined, `${js(handle)} with no headers makes no account`);
@@ -291,15 +334,17 @@ try {
       assert.equal(tried.status, 401, `no account @${handle} exists afterwards (${js(tried)})`);
     }
     const reserved = needReserved();
-    for (const typed of ["admin", "Admin", "ADMIN", "@admin", "@Admin", " @admin ", "@ROOT", "Support"]) assert.equal(reserved(typed), true, `the name check refuses ${js(typed)}, ignoring case and a leading @`);
-    for (const typed of ["adminton", "rootbeer", "supporter", "samrivera", "", 42, null]) assert.equal(reserved(typed), false, `the name check lets ${js(typed)} through`);
+    for (const typed of ["admin", "Admin", "ADMIN", "@admin", "@Admin", " @admin ", "@ROOT", "Support"])
+      assert.equal(reserved(typed), true, `the name check refuses ${js(typed)}, ignoring case and a leading @`);
+    for (const typed of ["adminton", "rootbeer", "supporter", "samrivera", "", 42, null])
+      assert.equal(reserved(typed), false, `the name check lets ${js(typed)} through`);
   });
 
   await check("reserved: an ordinary name still registers, and the route checks the @name's type and length", async () => {
     for (const handle of ["rileyjames", "@RootBeer"]) {
       const made = await register(handle, FULL, "Riley James");
       assert.equal(made.status, 200, `${js(handle)} registers (${js(made)})`);
-      assert.equal(made.body.account.handle, handles.normalizeHandle(handle), `as @${handles.normalizeHandle(handle)}`);
+      assert.equal(made.body.account?.handle, handles.normalizeHandle(handle), `as @${handles.normalizeHandle(handle)}`);
     }
     for (const handle of [42, ["admin"], { handle: "admin" }, null, true, "ab", "a".repeat(21), "bad name", "admin!"]) {
       const tried = await register(handle, FULL);
@@ -313,7 +358,10 @@ try {
       const phone = new Phone(bare.base);
       const options = await phone.call("/api/auth/passkey/create/options", { name });
       assert.equal(options.status, 200, `${name}: create options answer`);
-      assert.ok(!reserved(options.body.options.user.name), `${name}: the passkey's suggested @name is not reserved (${options.body.options.user.name})`);
+      assert.ok(
+        !reserved(options.body.options.user.name),
+        `${name}: the passkey's suggested @name is not reserved (${options.body.options.user.name})`,
+      );
       const made = await phone.call("/api/auth/passkey/create/finish", await phone.authenticator.create(options.body.options));
       assert.equal(made.status, 200, `${name}: signs up (${js(made.body)})`);
       const handle = made.body.account.handle as string;
@@ -326,12 +374,15 @@ try {
   await check("reserved: a seeded 500-name loop over handleFromName and the reserved check", async () => {
     const reserved = needReserved();
     const random = seeded(20261213);
-    const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+    const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
     const SYLLABLES = ["sam", "ri", "ve", "ra", "jo", "lin", "mae", "ko", "tu", "dan", "ell", "ix", "no", "pha", "qu", "zé", "ño", "ø", "an"];
     const MARKS = ["", "", "@", " @", "  "];
     const caseFlip = (text: string) => [...text].map((ch) => (random() < 0.5 ? ch.toUpperCase() : ch)).join("");
     const list = (handles as Record<string, unknown>).RESERVED_HANDLES as readonly string[] | undefined;
-    assert.ok(Array.isArray(list) && MUST_RESERVE.every((word) => list.includes(word)), `src/handle.ts lists the reserved @names in one place, with ${MUST_RESERVE.join(", ")}`);
+    assert.ok(
+      Array.isArray(list) && MUST_RESERVE.every((word) => list.includes(word)),
+      `src/handle.ts lists the reserved @names in one place, with ${MUST_RESERVE.join(", ")}`,
+    );
     assert.ok(list.length <= 30 && list.every((word) => HANDLE.test(word)), `the list is short and each entry is a plain @name (${js(list)})`);
     let reservedSeen = 0;
     let containing = 0;
@@ -347,14 +398,26 @@ try {
       const typed = `${pick(MARKS)}${caseFlip(base)}${random() < 0.2 ? " " : ""}`;
       const suggested = handles.handleFromName(typed);
       assert.match(suggested, /^[a-z0-9]{0,20}$/, `#${index} ${js(typed)}: handleFromName gives a-z and 0-9 only, at most 20 (${suggested})`);
-      assert.equal(reserved(typed), reserved(handles.normalizeHandle(typed)), `#${index} ${js(typed)}: the check reads the typed form the way the Directory stores it`);
+      assert.equal(
+        reserved(typed),
+        reserved(handles.normalizeHandle(typed)),
+        `#${index} ${js(typed)}: the check reads the typed form the way the Directory stores it`,
+      );
       assert.equal(reserved(typed), reserved(caseFlip(handles.normalizeHandle(typed))), `#${index} ${js(typed)}: the check ignores case`);
       if (fromList) {
         reservedSeen += 1;
         assert.equal(reserved(typed), true, `#${index} ${js(typed)}: a reserved @name typed with any case, @ or spaces is refused`);
-        assert.equal(reserved(suggested), true, `#${index} ${js(typed)}: the name it suggests (${suggested}) is reserved too, so sign-up moves past it`);
+        assert.equal(
+          reserved(suggested),
+          true,
+          `#${index} ${js(typed)}: the name it suggests (${suggested}) is reserved too, so sign-up moves past it`,
+        );
       } else {
-        assert.equal(reserved(suggested), list.includes(suggested), `#${index} ${js(typed)}: ${suggested} is reserved only if it is exactly on the list`);
+        assert.equal(
+          reserved(suggested),
+          list.includes(suggested),
+          `#${index} ${js(typed)}: ${suggested} is reserved only if it is exactly on the list`,
+        );
       }
     }
     assert.equal(reservedSeen, 100, "the loop tried 100 reserved names");

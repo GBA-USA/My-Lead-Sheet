@@ -1,0 +1,7 @@
+# Proposed EDGE-CASES.md row for gig-date-window
+
+From the gig-date-window cook (cook/gig-date-window, first pass 15f38b4, self-check fix 1 663335c, Dec 14 2026). The CoS should paste it after the last row in EDGE-CASES.md with the next free id. It was EC-224 when written. On Dec 14 EDGE-CASES.md ended at EC-220, and EC-221 to EC-223 were claimed only in pending reports, so grep the id before pasting.
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|---|---|---|---|---|
+| EC-224 | A gig dated an absurd year (1900, 9999) or a day past today + 2 years: the Worker took any well-formed day and the Plan gig form never checked the day, so a 9999 gig planned and a pass for it failed "Something went wrong". The form and Worker windows must agree for every phone time zone (UTC-12..+14). Form: the phone's today + 2 years. Worker: the form's last day on the UTC day after its own. A "UTC today + 2 years + 1 day" Worker refuses a phone ahead of UTC on a Feb 28 before a leap year (fix 1). | VET3 V3-2; worker/room-gig.ts dateIn, src/gig-plan-model.ts draftProblem; self-check fix 1 (Feb 28 boundary) | check:gig-date-window "worker window", "form 9999", "form today", "phone ahead of UTC", "500 loop" (seeded, phone offset per case, prints the failing seed), "leap day", "malformed" | Any change to a gig's date rules, dateIn, draftProblem, lastGigDate/FIRST_GIG_DATE, the Plan gig Date picker, or any client/server window that compares a phone's day with the Worker's UTC day |

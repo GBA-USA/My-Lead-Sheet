@@ -1,0 +1,3 @@
+CHECK=check:account-signout-handles
+CLASS=stale-ui
+WHY=The sheet's opening /api/me reply set step account unconditionally, so a tap on Sign out before a slow reply lost the ask; the check from 1bd0184 run over 294a184 product code exits 1 with only the two new held-/api/me cases FAIL (['sign-out','account'], and a late 401 leaving the ask up), and at 1bd0184 it exits 0, 14 of 14 ok, three runs.

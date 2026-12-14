@@ -582,6 +582,8 @@ if (site) {
       await app.pick("Account");
       await until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account sheet");
       await tap(`document.querySelector(".account-sheet")`, "Sign out");
+      await until(`document.querySelector(".account-sheet")?.dataset.step === "sign-out"`, "the Sign out? ask (Ben has no other way back in)");
+      await tap(`document.querySelector(".account-sheet")`, "Sign out");
       await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out");
       await tap("document", "✕");
       await app.closeMenu();

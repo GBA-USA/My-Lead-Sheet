@@ -129,6 +129,26 @@ None. No existing check was re-pinned.
 
 Every path is under `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-handles_20261213-193651/tool-logs/`.
 
+## Fix pass 1 (self-check FAIL at 9ca2970)
+
+`/pstack:poteto-mode` was typed by the runner this time, so the skill loaded. Principles used: Test Behavior, Not Implementation (the new case reads the words the player sees in `.account-error`, not the server reason; the 500-name loop's else branch now asserts "free" from the requirement instead of restating `list.includes`), and Laziness Protocol (the suggestion fix is one 4-line function in account.tsx, no new export, no change to the Worker).
+
+| Finding | What I did | Red before | Green after |
+|---|---|---|---|
+| P2 `handle-reserved` words unguarded | New case "reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words". It goes Sign in > New here? > name Admin > Make a password, types `@Admin` over the suggestion, taps Make account, and asserts `.account-error` reads exactly "That @name is kept for the app, so nobody can take it. Pick another.", the sheet stays on Make a password, and no account was made. Then a second pick (`adminfan`) makes the account. | The words already show at 9ca2970 (that assert passes there), so the fail-before is by mutation: M9 deletes the `MESSAGES` line and the case must go red | M9 bites |
+| P3 make-password box suggests a reserved @name | `src/account.tsx` `suggestedHandle(name)`: the name's @name, or that plus `2` when it is reserved, the same name Face ID and Google sign-up land on (`freeHandle`). Same new case, last assert: the box shows `admin2` | FAIL at 9ca2970 code: `'admin' !== 'admin2'` (red-head log) | ok; M10 (drop the `2`) bites |
+| P3 tautological assert in the 500-name loop | The else branch now asserts `reserved(suggested) === false`: syllable names never spell a reserved word, and one buried in a longer name stays free | (test-only) | ok; M6 still bites |
+| P3 Delete account call site untested | New case "prefill: after Delete account the name and @name boxes are empty for the next person" (makes Tess Vane in the sheet, deletes, then checks the name box is blank and the next name suggests umareyes) | passes at 9ca2970 (behavior was right); M11 (Delete goes to start without `signedOutHere`) must go red | M11 bites |
+| P3 Sign out everywhere one tap untested | The "one tap" case now also signs Pat back in and taps Sign out everywhere: straight to start, no ask, `/api/auth/sign-out-everywhere` sent, signed out | passes at 9ca2970; M12 (the everywhere button always asks) must go red | M12 bites |
+| P3 `signed-out` refusal call site | Not added. Reaching it needs the server to refuse `signed-out` mid-sheet, which no route here does on demand; it shares `signedOutHere` with the two call sites now tested | | |
+| P3 1440 px shot | Not added. The brief names 360 to 1280; REVIEW.md's 1440 is outside it | | |
+
+Red run at 9ca2970 code with the new cases: `20261213-201710-337181-red-head.log` (exit 1, 1 failed: the admin2 suggestion; the other 10 ok, the words included).
+
+ESLint on account.tsx: the same 1 error and 7 warnings as base, none on the new lines. Prettier clean on the check and mutate.mjs. `tsc --noEmit -p .` exit 0.
+
+Proof runs (after this paperwork is committed): check:account-signout-handles ×3, mutate.mjs M1 to M12, check:account, check:one-copy. Their log names are in the EVIDENCE rows marked fix pass 1.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -136,3 +156,6 @@ Every path is under `C:/Users/order/cooks/runs/My-Lead-Sheet_account-signout-han
 | sign-out asks when it must | check:account-signout-handles "no way back asks" (both cases): ok ×3 at 93e87f0, FAIL on base 4dce155, bites under M1. "one tap" ok ×3 and bites under M2 | PASS | 20261213-200331-336063-final-green-1.log, 20261213-200405-336122-final-green-2.log, 20261213-200438-336209-final-green-3.log; base 20261213-194250-334982-red-base.log; 20261213-195834-335748-final-mutate.log |
 | reserved refused | check:account-signout-handles "reserved" (4 cases): ok ×3 at 93e87f0, 3 FAIL on base 4dce155, bites under M4 to M8 | PASS | same three green logs; base 20261213-194250-334982-red-base.log; 20261213-195834-335748-final-mutate.log |
 | prefill blank | check:account-signout-handles "prefill": ok ×3 at 93e87f0, FAIL on base 4dce155 ("not Pat's @name"), bites under M3 | PASS | same three green logs; base 20261213-194250-334982-red-base.log; 20261213-195834-335748-final-mutate.log |
+| fix pass 1: reserved words shown | check:account-signout-handles "reserved: in the app": `.account-error` reads the handle-reserved words; bites under M9 | PENDING | fix pass 1 green and mutate logs (filled in after the run) |
+| fix pass 1: admin2 suggested | same case, last assert; FAIL at 9ca2970 code ('admin' !== 'admin2'); bites under M10 | PENDING | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-account-signout-handles-self-fix1_20261213-201446/tool-logs/20261213-201710-337181-red-head.log |
+| fix pass 1: Delete account and Sign out everywhere call sites | "prefill: after Delete account" bites under M11; "one tap" (now with Sign out everywhere) bites under M12 | PENDING | fix pass 1 mutate log |

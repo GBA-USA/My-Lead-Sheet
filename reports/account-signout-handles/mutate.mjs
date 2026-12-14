@@ -37,6 +37,26 @@ const MUTATIONS = {
     to: 'String(value).trim().replace(/^@/, "").toLowerCase()',
     red: "reserved: an ordinary name",
   },
+  // Fix pass 1: the player's words, the make-password suggestion, and the Delete account and Sign out everywhere call sites.
+  M9: {
+    file: "src/account.tsx",
+    from: '  "handle-reserved": "That @name is kept for the app, so nobody can take it. Pick another.",\n',
+    to: "",
+    red: "reserved: in the app",
+  },
+  M10: { file: "src/account.tsx", from: "reservedHandle(base) ? `${base}2` : base", to: "base", red: "reserved: in the app" },
+  M11: {
+    file: "src/account.tsx",
+    from: '      await api("/api/me/delete", { confirm: "DELETE" });\n      signedOutHere();',
+    to: '      await api("/api/me/delete", { confirm: "DELETE" });\n      setAccount(null);\n      go({ name: "start" });',
+    red: "prefill: after Delete account",
+  },
+  M12: {
+    file: "src/account.tsx",
+    from: 'onClick={() => askSignOut("/api/auth/sign-out-everywhere")}',
+    to: 'onClick={() => go({ name: "sign-out", path: "/api/auth/sign-out-everywhere" })}',
+    red: "one tap",
+  },
 };
 
 const out = process.env.MUTATE_OUT ?? "reports/account-signout-handles/mutate-results.txt";

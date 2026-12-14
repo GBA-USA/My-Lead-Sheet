@@ -12,10 +12,12 @@ import { openSite } from "./chrome.ts";
  * reserved @names (admin, root, support and the like) cannot be registered. Signs phones in, so run it under
  * `flock /tmp/mls-auth-checks.lock`. Set SHOTS to a folder to save the ask screen at each width in light and dark.
  *
- * - one tap: a password account signs out with one tap, no ask
+ * - one tap: a password account signs out, and signs out everywhere, with one tap, no ask
  * - no way back asks: a Preview account (no way to sign back in) asks before Sign out and Sign out everywhere; Keep keeps it
  * - no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
  * - prefill: after sign-out the @name box (and the name box) is empty for the next person
+ * - prefill: after Delete account the name and @name boxes are empty for the next person
+ * - reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
  * - reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
  * - reserved: an ordinary name still registers; the route checks the @name's type and length
  * - reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
@@ -130,7 +132,7 @@ try {
     await atStep("account", 20000);
   };
 
-  await check("one tap: a password account signs out with one tap, no ask", async () => {
+  await check("one tap: a password account signs out, and signs out everywhere, with one tap, no ask", async () => {
     await fresh(closed);
     const pat = await passwordPlayer(closed.base, origin, "Pat Lane", "patlane");
     await openAccount("start");
@@ -141,6 +143,14 @@ try {
     await atStep("start", 5000);
     assert.deepEqual(await steps(), ["start"], "Sign out went straight to the start screen, with no ask on the way");
     assert.equal(await me(), undefined, "the server signed the browser out");
+
+    await signInWithPassword(pat.handle);
+    await site.evaluate("window.__steps = []; true");
+    await app.click("Sign out everywhere");
+    await atStep("start", 5000);
+    assert.deepEqual(await steps(), ["start"], "Sign out everywhere went straight to the start screen, with no ask on the way");
+    assert.ok((await signOutCalls()).includes("/api/auth/sign-out-everywhere"), "the tap sent Sign out everywhere");
+    assert.equal(await me(), undefined, "the server signed the browser out everywhere");
     await closeSheet();
   });
 
@@ -179,6 +189,75 @@ try {
     await atStep("make-password");
     assert.equal(await fieldValue("Username (your public @name)"), "raelin", "the @name box suggests raelin from the new name, not quinnhart");
     await closeSheet();
+  });
+
+  await check("prefill: after Delete account the name and @name boxes are empty for the next person", async () => {
+    await fresh(closed);
+    await openAccount("start");
+    await app.click("New here? Create an account");
+    await atStep("create");
+    await app.type("Your name (what bandmates see)", "Tess Vane");
+    await app.click("Make a password");
+    await atStep("make-password");
+    await app.type("Password", PASSWORD);
+    await app.click("Make account");
+    await atStep("account", 20000);
+    assert.equal((await me())?.handle, "tessvane", "the browser is @tessvane");
+    await app.click("Delete account");
+    await atStep("delete");
+    await app.type("Type DELETE to confirm", "DELETE");
+    await app.click("Delete");
+    await atStep("start", 8000);
+    assert.equal(await me(), undefined, "the account is gone and the browser is signed out");
+    await app.click("New here? Create an account");
+    await atStep("create");
+    assert.equal(await fieldValue("Your name (what bandmates see)"), "", "the next person's name box is blank, not Tess Vane");
+    await app.type("Your name (what bandmates see)", "Uma Reyes");
+    await app.click("Make a password");
+    await atStep("make-password");
+    assert.equal(await fieldValue("Username (your public @name)"), "umareyes", "the @name box suggests umareyes, not tessvane");
+    await closeSheet();
+  });
+
+  await check("reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words", async () => {
+    await fresh(closed);
+    await openAccount("start");
+    await app.click("New here? Create an account");
+    await atStep("create");
+    await app.type("Your name (what bandmates see)", "Admin");
+    await app.click("Make a password");
+    await atStep("make-password");
+    const handleBox = "Username (your public @name)";
+    const suggested = await fieldValue(handleBox);
+
+    // The player types the reserved @name over the suggestion anyway.
+    await site.evaluate(
+      `[...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(handleBox)}).control.select(); true`,
+    );
+    await app.type(handleBox, "@Admin");
+    assert.equal(await fieldValue(handleBox), "@Admin", "the @name box now holds @Admin");
+    await app.type("Password", PASSWORD);
+    await app.click("Make account");
+    await app.until(`!!document.querySelector(".account-error")?.textContent.trim()`, "the refusal words", 20000);
+    const words = await app.text(".account-error");
+    assert.equal(
+      words.trim(),
+      "That @name is kept for the app, so nobody can take it. Pick another.",
+      `the player reads why @admin is refused, not a generic error (${js(words)})`,
+    );
+    assert.equal(await site.evaluate<string>(`${SHEET}.dataset.step`), "make-password", "the sheet stays on Make a password to pick another");
+    assert.equal(await me(), undefined, "no account was made");
+
+    // Picking another @name from there makes the account.
+    await site.evaluate(
+      `[...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(handleBox)}).control.select(); true`,
+    );
+    await app.type(handleBox, "adminfan");
+    await app.click("Make account");
+    await atStep("account", 20000);
+    assert.equal((await me())?.handle, "adminfan", "the second pick makes @adminfan");
+    await closeSheet();
+    assert.equal(suggested, "admin2", `the @name box moved past the reserved admin, as Face ID and Google do (${js(suggested)})`);
   });
 
   await check(
@@ -413,11 +492,8 @@ try {
           `#${index} ${js(typed)}: the name it suggests (${suggested}) is reserved too, so sign-up moves past it`,
         );
       } else {
-        assert.equal(
-          reserved(suggested),
-          list.includes(suggested),
-          `#${index} ${js(typed)}: ${suggested} is reserved only if it is exactly on the list`,
-        );
+        // Ordinary syllables never spell a reserved word, and one buried inside a longer name ("samadmin") stays free.
+        assert.equal(reserved(suggested), false, `#${index} ${js(typed)}: ${suggested} is an ordinary @name, free to take`);
       }
     }
     assert.equal(reservedSeen, 100, "the loop tried 100 reserved names");

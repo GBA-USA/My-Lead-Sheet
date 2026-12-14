@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { BackupResult } from "./backup";
 import { APP_NAME, PRIVACY_HREF } from "./data-kinds";
-import { handleFromName } from "./handle";
+import { handleFromName, reservedHandle } from "./handle";
 import { useEscape } from "./hooks";
 import { commonPasswords, MIN_PASSWORD_LENGTH, passwordProblem } from "./password";
 import { clearPhone } from "./phone-db";
@@ -138,6 +138,12 @@ const MESSAGES: Record<string, string> = {
   "bad-confirm": "Type DELETE in capitals to confirm.",
 };
 
+/** The @name the make-password box offers: from the name, past a reserved one the way Face ID and Google sign-up go ("Admin" offers admin2). */
+const suggestedHandle = (name: string) => {
+  const base = handleFromName(name);
+  return reservedHandle(base) ? `${base}2` : base;
+};
+
 const minutes = (ms: number) => {
   const count = Math.max(1, Math.ceil(ms / 60000));
   return `${count} minute${count === 1 ? "" : "s"}`;
@@ -272,7 +278,7 @@ export function AccountSheet({
   const go = (next: Step) => {
     setError("");
     setSecret("");
-    if (next.name === "make-password") setHandle((current) => current || handleFromName(name));
+    if (next.name === "make-password") setHandle((current) => current || suggestedHandle(name));
     setStep(next);
   };
 

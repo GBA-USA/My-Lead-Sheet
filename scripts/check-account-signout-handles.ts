@@ -15,6 +15,7 @@ import { openSite } from "./chrome.ts";
  * - one tap: a password account signs out, and signs out everywhere, with one tap, no ask
  * - no way back asks: a Preview account (no way to sign back in) asks before Sign out and Sign out everywhere; Keep keeps it
  * - no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out
+ * - no way back asks: a tap on Sign out before the sheet's slow opening /api/me reply keeps the ask up when the reply lands
  * - no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
  * - prefill: after sign-out the @name box (and the name box) is empty for the next person
  * - prefill: after Delete account the name and @name boxes are empty for the next person
@@ -387,6 +388,54 @@ try {
       assert.deepEqual(await app.errors(), [], "the page logged no errors");
     },
   );
+
+  await check("no way back asks: a tap before the sheet's slow opening /api/me reply keeps the ask up when the reply lands", async () => {
+    await fresh(open);
+    await site.evaluate(`document.getElementById("tab-bands").click()`);
+    await app.until(
+      `[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "+ New band")`,
+      "the Bands tab, signed in as a Preview account",
+      10000,
+    );
+    const first = await me();
+    assert.ok(first && first.ways.length === 0, "a Preview account with no way back");
+    // A slow network for /api/me: every reply asked for while the gate is shut waits until the ask is up, then lands.
+    await site.evaluate(`(() => {
+      const real = window.fetch;
+      const held = [];
+      window.__realFetch = real;
+      window.__held = held;
+      window.__meLanded = false;
+      window.fetch = (input, init) => {
+        if (String(input) !== "/api/me") return real(input, init);
+        return new Promise((resolve, reject) => held.push(() => real(input, init).then(resolve, reject)));
+      };
+      window.__releaseMe = () => {
+        window.fetch = real;
+        Promise.allSettled(held.map((go) => go())).then(() => setTimeout(() => { window.__meLanded = true; }, 250));
+      };
+      return true;
+    })()`);
+    try {
+      await openAccount("account");
+      await app.until("window.__held.length > 0", "the sheet's opening /api/me, held", 5000);
+      await site.evaluate("window.__steps = []; true");
+      await app.click("Sign out");
+      await atStep("sign-out", 3000);
+      await site.evaluate("window.__releaseMe(); true");
+      await app.until("window.__meLanded", "the held /api/me reply to land", 8000);
+      assert.deepEqual(await steps(), ["sign-out"], "the ask stayed up when the late reply landed, with no jump back to Account");
+      assert.ok((await sheetText()).includes("Sign out?"), "the player still reads Sign out?");
+      assert.deepEqual(await signOutCalls(), [], "nothing was sent to the server before the answer");
+      await app.click("Keep");
+      await atStep("account");
+      assert.equal((await me())?.userId, first.userId, "Keep keeps the same account");
+    } finally {
+      await site.evaluate("if (window.__realFetch) window.fetch = window.__realFetch; true");
+    }
+    await closeSheet();
+    assert.deepEqual(await app.errors(), [], "the page logged no errors");
+  });
 
   await check("no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark", async () => {
     await fresh(open);

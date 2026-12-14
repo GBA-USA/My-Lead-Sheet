@@ -151,7 +151,9 @@ async function packPhone(who: Caller) {
   return { ...code, wire };
 }
 
-const titlesOf = (pack: { songs: { song: { title: string } }[] } | null | undefined) => pack?.songs.map((item) => item.song.title) ?? null;
+/** A song's title, from a parsed song or from the ChordPro text the app's requests get. */
+const titleOf = (song: { title?: string; chordpro?: string }) => song.title ?? /\{(?:title|t):\s*([^}]*?)\s*\}/.exec(song.chordpro ?? "")?.[1];
+const titlesOf = (pack: { songs: { song: object }[] } | null | undefined) => pack?.songs.map((item) => titleOf(item.song)) ?? null;
 const offline = () => {
   throw new Error("no signal");
 };

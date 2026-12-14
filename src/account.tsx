@@ -260,7 +260,9 @@ export function AccountSheet({
         if (signedOut) onAccount(null);
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
         if (!live || accountSet.current) return;
-        setStep((current) => (current.name === "loading" || (signedOut && (current.name === "account" || current.name === "sign-out")) ? { name: "start" } : current));
+        setStep((current) =>
+          current.name === "loading" || (signedOut && (current.name === "account" || current.name === "sign-out")) ? { name: "start" } : current,
+        );
         if (returned !== null) setError(message(new ApiError(returned)));
       },
     );

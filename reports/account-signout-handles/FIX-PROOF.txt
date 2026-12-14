@@ -1,3 +1,3 @@
-CHECK=none
-WHY=fix pass 2 of the CI Deep verify FAIL at dfa7a5b (check:new-song-draft). Stopped with REPIN-NEEDED check:new-song-draft:584: the check's mock /api/me account has ways: [] (:276-277), so Sign out now asks first (the brief's decided no-way-back rule) and case 6's wait for step start times out. Reproduced at dfa7a5b on the laptop: exit 1, cases 6 to 8 FAIL (log 20261213-212237-341426-new-song-draft-head.log). The only fixes are a re-pin of a check outside the owned files and not MAY-RE-PIN, or a product change against the DECIDED rule, so no product code or check changed. Nothing to prove fixed.
-HEAD=dfa7a5bfb4f7b31703b80d99d5e0a57ba00c7767
+CHECK=check:new-song-draft
+WHY=fix pass 3 (escalated retry) of the CI Deep verify FAIL at dfa7a5b. The CoS made scripts/check-new-song-draft.ts ~:584 MAY-RE-PIN. Its mock accounts Ana and Ben have ways: [], so Sign out now asks first (the brief's decided no-way-back rule). The re-pin waits for step sign-out and taps the ask's Sign out, then keeps the wait for step start. ways: [] and every other assert are kept. No product code changed. check:sync-rating is the known CI shard flake (CoS) and was not touched.
+HEAD=26855bb

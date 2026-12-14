@@ -22,7 +22,7 @@ Changes: useAccount probes once with no mark; a signed-out visitor sends one ano
 
 ## Goal run (Dec 14 2026, session s2 13:05): every named check re-run at `b287d89`
 
-This session made no code change. The corrective session (s2 08:53) committed `b287d89` and then exited before recording the after-fix runs, so they are here. `G` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-130509/tool-logs/`. Checks ran one at a time, with Edge as `CHROME` and the launcher's `NODE_OPTIONS` (mute helper only).
+This session made no code change. The corrective session (s2 08:53) committed `b287d89` and ran the four corrective checks 3 times each, 09:14 to 09:27, all with 0 FAIL (`V/*-p-{save-model,song-search,song-import,chord-edit}-run{1,2,3}.log`). The runner then logged it "cook exit 1" at 09:28, and the REPORT did not record those runs. This session reran them. `G` = `C:/Users/order/cooks/runs/My-Lead-Sheet_signed-out-session-probe-s2_20261214-130509/tool-logs/`. Checks ran one at a time, with Edge as `CHROME` and the launcher's `NODE_OPTIONS` (mute helper only).
 
 | Check | Result | Log |
 |---|---|---|

@@ -29,6 +29,17 @@ Branch `cook/delete-tap-through` off `origin/mls-int-20261113` at 1e79447, lapto
 **Visible change, not in the brief's "Changes: none visible":** the Delete question's Cancel and Delete are 4 px taller (40 -> 44 px).
 Nothing else a player sees changes; taps within 500 ms after a Delete that went through do nothing.
 
+Why: the brief's two lines disagree for the one screen this fix touches. Its Rules say "44 px hit boxes", and the Delete question's buttons were
+40 px tall at the start head. Its HANDOFF says "Changes: none visible". The turn-2 goal judge failed the 40 px buttons. The run's HANDOFF
+(`runs\My-Lead-Sheet_delete-tap-through_20261214-173308\HANDOFF-s0.md`, step a) chose the fix: "give DeleteSong's two buttons
+`style={{ minHeight: 44, height: "auto" }}` … Note that 'Changes: none visible' then becomes 'Delete sheet buttons 4 px taller', and say so in
+REPORT … the fix is preferred." The design rules agree (context `topics\design-rules.md`: "Every tap target is at least 44px"). Terry can undo
+the change by reverting d6b244c and its 10 check cases (63346c1) if "none visible" should win.
+
+Screenshots of the changed screen (5 widths x day/stage, taken by the layout case with a screenshot line added in a throwaway copy, removed
+afterwards; log `…20261214-185542-474341-shots.log`, exit=0): `C:\Users\order\cooks\reports\delete-tap-through\shots\delete-question-<width>-<theme>.png`.
+At 360 px, light and dark, both labels sit on one line and the buttons are inside the sheet, in theme colors (Delete in `--danger`).
+
 ## Decisions and deviations
 
 - **pointerdown is shielded too (the brief said click and pointerup).** My Songs rows use `useHold` (`src/library-lists.tsx` SongRow,
@@ -40,7 +51,9 @@ Nothing else a player sees changes; taps within 500 ms after a Delete that went 
 - **Line numbers moved.** At the start head DeleteSong is at `src/song-editor.tsx:857` and `remove()` at :861-864. The brief cited :849-852
   and VET3 cited :845-869. The bug was as VET3 describes: at the start head `remove()` sets `#/songs` at once. Commit 9664e5a reproduces it
   (every triple-tap case red with "no song opened").
-- **poteto-mode:** the Skill tool turned down `pstack:poteto-mode` (disable-model-invocation; only the user can start it). I worked the brief directly.
+- **poteto-mode:** the Skill tool turned down `pstack:poteto-mode` in both sessions: "cannot be used with Skill tool due to disable-model-invocation.
+  Ask the user to run /pstack:poteto-mode themselves … Do not replicate this skill's workflow by other means". Only the user can start it, so I worked
+  the brief directly. If it should apply, Terry has to run `/pstack:poteto-mode`.
 - **VET3 source** (`/workspace/groovist-qa-2026-12-14/VET3.md`) is a box path, not on this laptop. I re-read the code it names at the start head instead.
 
 ## Commits (oldest first)
@@ -101,7 +114,7 @@ The first commit's run: `...\20261214-173833-471631-red-old-code.log` (28/28 FAI
 
 ## Green, 3 runs at d6b244c (src as shipped)
 
-`dtt-green-1/2/3`: exit=0, `all ok`, 45 ok and 0 FAIL each (`…\20261214-183421-473805-dtt-green-1.log`, `…183459-473838-dtt-green-2.log`,
+`dtt-green-1/2/3`: exit=0, `all ok`, 40 ok and 0 FAIL each (`…\20261214-183421-473805-dtt-green-1.log`, `…183459-473838-dtt-green-2.log`,
 `…183528-473868-dtt-green-3.log`). Before the layout cases, 3 runs were green at 3b4ec9a (`…181645-473163-head-green-run1.log`, run2, run3).
 
 ## Bite proof per case (mutate.mjs and results in C:\Users\order\cooks\reports\delete-tap-through\)

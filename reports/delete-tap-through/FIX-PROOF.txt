@@ -5,5 +5,5 @@ WHY=DeleteSong set #/songs at once after removeOwnSong, so a fast second or thir
 Fail before: the final check on the start-head src (scratch tree, 0a985a9 with src/hooks.ts and src/song-editor.tsx from origin/mls-int-20261113): exit=1, 30/30 FAIL by name.
   Log: C:\Users\order\cooks\runs\My-Lead-Sheet_delete-tap-through_20261214-173308\tool-logs\20261214-175638-472339-final-red-old-src.log
   Layout cases (63346c1 on c720434 src): exit=1, 10/10 FAIL "Cancel is 75x40 px, at least 44x44" (20261214-183331-473739-red-44-before-fix-2.log, same folder).
-Pass after: d6b244c, 3 runs exit=0 "all ok", 45 ok each (20261214-183421-473805-dtt-green-1.log, 20261214-183459-473838-dtt-green-2.log, 20261214-183528-473868-dtt-green-3.log in the same folder).
+Pass after: d6b244c, 3 runs exit=0 "all ok", 40 ok (all 40 cases) each (20261214-183421-473805-dtt-green-1.log, 20261214-183459-473838-dtt-green-2.log, 20261214-183528-473868-dtt-green-3.log in the same folder).
 Mutants at d6b244c: C:\Users\order\cooks\reports\delete-tap-through\mutate.mjs, 12/12 killed, control green (C:\Users\order\cooks\reports\delete-tap-through\mutate-results-d6b244c-run1.txt, M12 tightened and rerun in mutate-results-m12.txt).

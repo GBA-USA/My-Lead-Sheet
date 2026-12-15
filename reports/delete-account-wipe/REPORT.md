@@ -103,11 +103,33 @@ construction, and these two cannot be red on it. The failure half of "delete fai
 Delete-again half is what is red above. The bite for all three comes from mutating the fix: `reports/delete-account-wipe/mutate.mjs`
 (one rule broken per mutant, file restored from memory). Results are in the next section.
 
-MUTATION_RESULTS_PLACEHOLDER
+Mutation run: `node reports/delete-account-wipe/mutate.mjs`, q exit=0, log `C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210856-486342-mutate.log`, copied to `reports/delete-account-wipe/mutate-results.txt`. 9 of 9 mutants killed (14 KILLED case runs, 1 SURVIVED case run). src was clean afterwards (`git status --porcelain --untracked-files=no` empty).
+
+| Mutant | Rule broken | Killed by |
+|---|---|---|
+| M1 | wipe every account's values | keeps B ("Bea's songs, drafts, settings and marks are as she left them"), seeded (seed 1) |
+| M2 | wipe before the server answers | delete fails ("after a server error Dee's backup is still on") |
+| M3 | wipe on plain Sign out too | sign-out ("Eve's songs and setlist stay in leadSheetsLibraryV2") |
+| M4 | keep the account's drafts | wipes A, seeded (seed 4) |
+| M5 | keep its set-aside entry | wipes A, seeded (seed 4) |
+| M6 | keep its leadSheetsLeftBy marks | seeded (seed 15) |
+| M7 | keep the backup state | seeded (seed 1). Survives the browser "wipes A" case: there the sign-out right after the wipe drops the backup state anyway, so only the direct storage check sees it |
+| M8 | keep its songs and setlists | wipes A, seeded (seed 2) |
+| M9 | keep its text sizes and defaults | wipes A, seeded (seed 4) |
 
 ## Runs (through q)
 
-RUNS_PLACEHOLDER
+| Run | Exit | Log |
+|---|---|---|
+| check:delete-account-wipe on old src (final check) | 1 (3 FAIL by name) | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210157-486095-red-old-final.log |
+| check:delete-account-wipe green 1 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-205930-486029-green-1.log |
+| check:delete-account-wipe green 2 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210233-486129-green-2.log |
+| check:delete-account-wipe green 3 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |
+| npm run build | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210132-486058-build.log |
+| check:account | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210625-486249-check-account.log |
+| check:account-library | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210635-486278-check-account-library.log |
+| check:my-songs-per-account | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210809-486308-check-my-songs-per-account.log |
+| mutate.mjs M1-M9 | 0 (9/9 killed) | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210856-486342-mutate.log |
 
 ## Rule flips
 
@@ -126,4 +148,8 @@ See EDGE-CASES-row.md (EC-232: the highest id in cooks/EDGE-CASES.md plus every 
 
 ## EVIDENCE
 
-EVIDENCE_PLACEHOLDER
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| delete wipes own data | check:delete-account-wipe "wipes A": red on old code, green 3 runs; M4, M5, M8, M9 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |
+| others kept | check:delete-account-wipe "keeps B": green 3 runs; M1 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |
+| failed delete safe | check:delete-account-wipe "delete fails": red on old code (Delete-again half), green 3 runs; M2 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |

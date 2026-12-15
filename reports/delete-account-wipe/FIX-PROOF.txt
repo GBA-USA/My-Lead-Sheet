@@ -1,0 +1,3 @@
+CHECK=check:delete-account-wipe
+CLASS=data-shape
+WHY=Delete account only signed out, and sign-out marks the account's values as left by it, so its songs, drafts and per-song settings stayed on the phone under a deleted id (VET3 V3-9). At the old head the check is red by name on "wipes A", "delete fails" (its Delete-again half) and the seeded loop (no forgetAccountHere export); "keeps B", "sign-out" and the failure half of "delete fails" are guards the old code keeps by construction, proven by mutation instead (reports/delete-account-wipe/mutate.mjs, 9 of 9 mutants killed, mutate-results.txt).

@@ -1,0 +1,29 @@
+M1 (wipe every account's values, not only the deleted one's) case "keeps B": exit 1 KILLED
+    FAIL keeps B: Bea's songs, drafts, settings and marks are as she left them
+M1 (wipe every account's values, not only the deleted one's) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 1: leadSheetsScrollPercent.11 (acct-bea) changed or went (rerun: SEED=1)
+M2 (wipe before the server answers (a failed delete wipes)) case "delete fails": exit 1 KILLED
+    FAIL delete fails: after a server error Dee's backup is still on
+M3 (wipe on a plain Sign out too) case "sign-out": exit 1 KILLED
+    FAIL sign-out: Eve's songs and setlist stay in leadSheetsLibraryV2
+M4 (keep the account's drafts and kept edits) case "wipes A": exit 1 KILLED
+    FAIL wipes A: none of Anwipe's drafts, kept edits, per-song settings or set-aside entry are left (leadSheetsSongDraft.19.01M9VQEE7K2AV3DQZT9JE06SSJ, leadSheetsEditDraft.19.01M9VQEE7K2AV3DQZT9JE06SSJ, leadSheetsEditDraft.
+M4 (keep the account's drafts and kept edits) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 4: Ana's draft leadSheetsSongDraft.7.acct-ana is still on the phone (rerun: SEED=4)
+M5 (keep the account's set-aside entry) case "wipes A": exit 1 KILLED
+    FAIL wipes A: none of Anwipe's drafts, kept edits, per-song settings or set-aside entry are left (leadSheetsSetAside.01M9VQFBAVWNC9N9891XYKDW6W)
+M5 (keep the account's set-aside entry) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 4: leadSheetsSetAside.acct-ana is wrong after the wipe (rerun: SEED=4)
+M6 (keep the account's leadSheetsLeftBy marks) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 15: leadSheetsLeftBy still names Ana at leadSheetsScrollPercent.10 (rerun: SEED=15)
+M7 (keep the backup state, so the sign-out after it marks what is left as the account's) case "wipes A": exit 0 SURVIVED
+M7 (keep the backup state, so the sign-out after it marks what is left as the account's) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 1: the backup state is wrong after the wipe ({"account":"acct-ana","pulled":0,"synced":{},"at":null}) (rerun: SEED=1)
+M8 (keep the account's songs and setlists in leadSheetsLibraryV2) case "wipes A": exit 1 KILLED
+    FAIL wipes A: leadSheetsLibraryV2 no longer holds Anwipe's songs, setlist or built-in edit
+M8 (keep the account's songs and setlists in leadSheetsLibraryV2) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 2: leadSheetsSetlist.3 (Ana's) is still on the phone (rerun: SEED=2)
+M9 (keep the account's text sizes and Settings defaults) case "wipes A": exit 1 KILLED
+    FAIL wipes A: no text sizes of Anwipe's
+M9 (keep the account's text sizes and Settings defaults) case "seeded": exit 1 KILLED
+    FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 4: leadSheetsSongTextSize still holds Ana's entry (rerun: SEED=4)

@@ -446,13 +446,14 @@ let running: { account: string; done: Promise<BackupResult> } | null = null;
  * without calling the server. The first sync uploads everything and changes nothing on this phone. With
  * `onlyIfChanged`, a phone with nothing new to send skips the call, so an idle open app costs no requests. A sync
  * another account started is never this account's answer: this one starts after it ends. With `keepalive`, used as the
- * page hides, each request under 64 KB is sent so that it still arrives if the page closes before the answer.
+ * page hides, each request under 64 KB is sent so that it still arrives if the page closes before the answer, and a
+ * sync already on its way is followed by one more, since a change saved after its request left is not in it.
  */
 export function syncBackup({ onlyIfChanged = false, keepalive = false } = {}): Promise<BackupResult> {
   ensureOpened();
   const state = readState();
   if (!state) return running?.done ?? Promise.resolve({ changed: [], at: null, ok: true, heldBack: 0 });
-  if (running) return running.account === state.account ? running.done : running.done.then(() => syncBackup({ onlyIfChanged, keepalive }));
+  if (running) return running.account === state.account && !keepalive ? running.done : running.done.then(() => syncBackup({ onlyIfChanged, keepalive }));
   if (onlyIfChanged && pending(state, readLocal(state.account)).changes.size === 0) return Promise.resolve({ changed: [], at: state.at, ok: true, heldBack: 0 });
   const done = syncOnce(state, keepalive)
     .catch((error): BackupResult => {

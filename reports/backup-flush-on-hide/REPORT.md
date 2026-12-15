@@ -16,6 +16,7 @@ Branch `cook/backup-flush-on-hide`, off `origin/mls-int-20261113` at 4d5afac. Co
 - 319e046: the new check `check:backup-on-hide` and its one `package.json` line, committed first.
 - 34d671c: the fix (`src/App.tsx` backup effect, `src/backup.ts` keepalive option).
 - The paperwork commit holding this report, FIX-PROOF.txt, EDGE-CASES-row.md and mutate.mjs.
+- Fix pass 1 (self-check P2, see "Fix pass 1" below): 05e227c adds the "slow network" case, red on c81599d. The next commit is the one-condition fix in `src/backup.ts` plus this paperwork.
 
 Logs are in `C:/Users/order/cooks/runs/My-Lead-Sheet_backup-flush-on-hide_20261214-225648/tool-logs/` (shortened to `tool-logs/` below). All runs used Edge headless on Windows (`CHROME` = msedge.exe), not Chrome on Linux.
 
@@ -37,7 +38,8 @@ Logs are in `C:/Users/order/cooks/runs/My-Lead-Sheet_backup-flush-on-hide_202612
 
 - `runBackup(onlyIfChanged = false, keepalive = false)`: the new parameter goes on the existing `useCallback` line.
 - The effect listens to `visibilitychange` and `pagehide` with one handler, `onTurn`. Visible calls `runBackup()` exactly as before. A hidden page or any pagehide calls `runBackup(true, true)`. One `AbortController` removes both listeners and clears the interval, which keeps the effect at 10 lines.
-- Nothing waits on the flush. Two hides in a row send at most one request: the second either joins the sync still running (`running`) or finds nothing changed (`onlyIfChanged`).
+- Nothing waits on the flush. Two hides in a row send at most one request: the second waits for the sync still running (`running`) and then finds nothing changed (`onlyIfChanged`).
+- Fix pass 1: a keepalive call never joins a running sync of the same account. It waits for it to end and then flushes, through the same chain the other-account path already used. The running sync's request left before the latest save, so joining it would have dropped that save.
 
 Nothing visible changed. The theme-token, 44 px and 360 px rules have nothing to apply to.
 
@@ -57,6 +59,7 @@ It runs the built app in headless Edge through `openSite`, with `/api/*` forward
 | offline | Network offline: the hide tries one keepalive send, nothing reaches the server, no uncaught error or `[role=alert]` appears; back online and visible, a plain request carries the change |
 | over 64 KB | A 70 KB change on hide arrives as one plain (not keepalive) request over 64 KB, with no error |
 | visible (guard) | Coming back to the page still syncs as today, without keepalive |
+| slow network (fix pass 1) | The mock answers after 2.5 s. Visible starts a full sync, a save follows 300 ms later and a hide 200 ms after that. Exactly one later request carries the saved key, and it is keepalive. |
 | leave | A change saved just before a real navigation away reaches the server as a keepalive request after the page is gone |
 
 ### Red on the old code, by name
@@ -128,14 +131,27 @@ The offline case also bites on the old code (`offline hide tried []`). The "visi
 ## Must-handle cases (CLAUDE.md)
 
 - **Signed out:** `syncBackup` returns at once with no state, so a hide sends nothing.
-- **Second phone or account switch:** the per-account `running` rule is unchanged. A hide during another account's sync waits for it and then syncs this account, with keepalive passed on.
+- **Second phone or account switch:** a hide during another account's sync waits for it and then syncs this account, with keepalive passed on. Since fix pass 1 a hide during this account's own sync takes the same chain, so "slow network" covers that path too.
 - **Offline:** the keepalive send fails the way an offline interval sync does today (`problem: "offline"`). No uncaught error and no alert. The next visible sync retries (the "offline" case).
 - **No duplicates:** hide plus pagehide send one request; hides with nothing changed send none (the "two hides" case).
 
 ## Limits (left as they are, not in this slice)
 
-- A sync already in flight when the page hides is a plain request, and the hide joins it rather than sending again ("one flush per hide", nothing waits). If the page then unloads, that request can be cut off. The change stays in localStorage and goes out on the next launch, as before this fix.
+- A sync already in flight when the page hides is a plain request. The hide's flush starts only after its reply (fix pass 1). If the page is frozen or unloaded before that reply, the flush never starts. The change stays in localStorage and goes out on the next launch, as before this fix. Sending the flush alongside the running sync would make two syncs write the same `synced`/`pulled` state, so I did not do that.
 - Only the requests a hide starts carry keepalive. A sync that needs more than one request (over 500 changes or 1 MB, or a conflict round) sends its later requests only if the page is still running. The same holds for a body of 64 KB or more, which goes as a plain request.
+
+## Fix pass 1 (self-check, Dec 14)
+
+The self-check found a P2 (state-machine) at `src/backup.ts:455`. On a slow network, a hide during this account's own running sync joined that sync and sent nothing. The running sync's batch was cut before the save, so the save waited for the 60 s interval or the next launch. Probe: `reports/backup-flush-on-hide/probe-inflight-hide.ts`.
+
+Fix-pass logs are in `C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-backup-flush-on-hide-self-fix1_20261214-233136/tool-logs/` (`fix1-logs/` below).
+
+- **Case first:** 05e227c adds "slow network" to `check:backup-on-hide`. The mock gets a reply delay (`slowMs`) and sets `lastAt` at reply time too, so `quiet()` waits out a slow answer. On c81599d: `q: [red-head-slow] exit=1`, "FAIL slow network: … 1 requests since the slow sync began, [] carried leadSheetsScrollVersions.107, want one keepalive request with it", and the other 7 cases ok (`fix1-logs/20261214-233246-499369-red-head-slow.log`).
+- **Fix:** `syncBackup` returns `running.done` only when `running.account === state.account && !keepalive`. Any other call chains after it with `running.done.then(() => syncBackup({ onlyIfChanged, keepalive }))`, which is the line the other-account path already had. Hides always pass `onlyIfChanged`, so the chained flush sends only what the running sync left behind, and nothing when it left nothing ("two hides" still sees 1 then 0). One condition changed, no new state.
+- **Mutant M6** (`mutate.mjs M6`) puts back the old join and must turn "slow network" red.
+- **P3 nit, `signal` listeners on Safari before 15: not changed.** `src/` already calls `Array.prototype.at` (`src/next-gig-card.tsx:18`, `src/quick-edit.tsx:202`) and `Object.hasOwn` (`src/leader-fanout.ts:45`) with no polyfill. Both need Safari 15.4, so the app already fails on Safari 14 before this effect matters. Going back to explicit `removeEventListener` calls would also add 2 lines to App.tsx, which `check:metronome-start` G1 holds at 459.
+- **P3 nit, the other-account keepalive path has no case:** a hide during this account's own sync now runs the same `running.done.then(…)` line, so "slow network" covers it. M6 shows the case depends on that line.
+- Results are under "Fix pass 1 runs" in EVIDENCE.
 
 ## Rule flips
 
@@ -157,3 +173,4 @@ None.
 | no duplicates | check:backup-on-hide "two hides": red on old code, ok ×3, M3 killed | PASS | same logs as above |
 | offline safe | check:backup-on-hide "offline": red on old code, ok ×3, M5 killed | PASS | same logs as above |
 | App.tsx net-zero | check:metronome-start G1 ok, exit 0 (459 = 459 lines) | PASS | tool-logs/20261214-231533-497552-check-metronome-start.log |
+| hide flushes during a slow sync (fix pass 1) | check:backup-on-hide "slow network": red on c81599d; ×3 at the fix commit and M6 still to run | UNPROVEN (runs pending) | fix1-logs/20261214-233246-499369-red-head-slow.log |

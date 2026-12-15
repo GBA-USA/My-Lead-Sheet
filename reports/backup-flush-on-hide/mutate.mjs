@@ -9,7 +9,10 @@ const MUTANTS = [
   { id: "M3", file: "src/App.tsx", from: "runBackup(true, true)", to: "runBackup(false, true)", expect: "two hides" },
   { id: "M4", file: "src/backup.ts", from: "keepalive ? sendKeepalive : undefined", to: "undefined", expect: "save then hide" },
   { id: "M5", file: "src/App.tsx", from: 'event.type === "visibilitychange" && document.visibilityState === "visible" ? runBackup() : runBackup(true, true)', to: 'event.type === "visibilitychange" && document.visibilityState === "visible" ? runBackup() : event.type === "pagehide" && runBackup(true, true)', expect: "offline" },
+  { id: "M6", file: "src/backup.ts", from: "running.account === state.account && !keepalive ? running.done", to: "running.account === state.account ? running.done", expect: "slow network" },
 ];
+const only = process.argv.slice(2);
+if (only.length) MUTANTS.splice(0, MUTANTS.length, ...MUTANTS.filter((m) => only.includes(m.id)));
 
 let bad = 0;
 for (const m of MUTANTS) {

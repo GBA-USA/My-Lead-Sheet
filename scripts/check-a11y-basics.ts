@@ -104,7 +104,7 @@ try {
       };
     })();`,
   });
-  type Reply = { status: number; body: Record<string, any> };
+  type Reply = { status: number; body: Record<string, unknown> };
   const appCalls = (path: string, body: object) =>
     site.evaluate<Reply>(
       `fetch(${js(path)}, { method: "POST", headers: { "content-type": "application/json" }, body: ${js(js(body))} }).then(async (r) => ({ status: r.status, body: await r.json() }))`,

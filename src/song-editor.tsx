@@ -630,7 +630,13 @@ function SongEditor({
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.artist}>Artist</label>
-                <input id={ids.artist} autoComplete="off" maxLength={200} value={form.artist} onChange={(event) => set("artist")(event.target.value)} />
+                <input
+                  id={ids.artist}
+                  autoComplete="off"
+                  maxLength={200}
+                  value={form.artist}
+                  onChange={(event) => set("artist")(event.target.value)}
+                />
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.key}>Key</label>

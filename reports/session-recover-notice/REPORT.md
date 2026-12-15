@@ -95,6 +95,7 @@ The finding: launch with Sam's mark and no signal, then switch apps 3 times whil
 - `3bb93a0` changes `retry()`: `if (out || !navigator.onLine) return;`. A return to the screen with no signal sends nothing and spends no try, and the listeners stay. Plus one sentence in the useAccount comment.
 - The old cases still pass as written. The finding said the old cases "pin the burn" (app :229-233, node :586-590). Both run with `navigator.onLine` true, since the app part fakes "offline" inside `fetch` only. That is lie-fi (signal bars, no answer), and there the 3 tries are still spent per the brief's cap, so they keep pinning the cap and needed no change. The new case covers the true-offline path.
 - Mutant M8 (the fix reverted: `if (out) return;`) has to turn "offline switches" red. It is in the appendix script.
+- Proof: red on `e0825a2` with the `c504e9d` useAccount gave exit=1, 8 of 10, and only "offline switches" failed (app: "got 4, want 1"). Green ×3 on `3bb93a0`: exit=0, 10 of 10. Mutants: 8 of 8 killed. build, check:session-probe and check:account: exit=0. Logs are in FIX-PROOF.txt.
 
 Nits:
 - P3 pre-existing, `src/account.tsx:94`: the launch check with a mark has no 5 s cap, so on lie-fi a fetch that never settles keeps `checking` on and the retries never arm. Left alone: the brief keeps the launch check as it is today, and check:session-probe pins "no cap on today's check". For CoS.
@@ -102,7 +103,19 @@ Nits:
 
 ## Appendix: bite-proof mutants (kept in this REPORT, per "Bite proof in REPORT.md per case")
 
-Fix pass 1 results (8 mutants, M2 re-aimed at the new line): PENDING, filled in after the proof run.
+Fix pass 1 results, 8 mutants with M2 re-aimed at the new line (q: [mutate-fix1] exit=0, log C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-self-fix1_20261215-153040/tool-logs/20261215-153716-1407-mutate-fix1.log):
+
+```
+KILLED M1 no cap (RETRIES 3 -> 99): exit=1; red cases: still offline; wanted red: still offline
+KILLED M2 no one-at-a-time (drop `out ||`): exit=1; red cases: still offline; wanted red: still offline
+KILLED M3 a retry 401 ignored: exit=1; red cases: retry 401; wanted red: retry 401
+KILLED M4 late replies kept (live always true): exit=1; red cases: late reply; wanted red: late reply
+KILLED M5 no online listener: exit=1; red cases: online restores | still offline | retry 401 | late reply | offline switches; wanted red: online restores
+KILLED M6 a hidden screen retries too: exit=1; red cases: online restores | still offline; wanted red: online restores
+KILLED M7 a retry turns checking on: exit=1; red cases: online restores | still offline | retry 401 | late reply | offline switches; wanted red: online restores
+KILLED M8 no-signal returns spend tries (fix pass 1 reverted): exit=1; red cases: offline switches; wanted red: offline switches
+restored src/account.tsx
+```
 
 First pass results (q: [mutate] exit=0, log 20261215-151513-1056-mutate.log):
 
@@ -173,5 +186,5 @@ process.exit(bad ? 1 : 0);
 | offline unchanged, capped | check:session-recover "still offline" (app + node), exit=0 ×3; red on old code; M1, M2 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150735-706-green-2.log |
 | late reply dropped | check:session-recover "late reply" (app + node), exit=0 ×3; red on old code; M4 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150822-795-green-3.log |
 | retry 401 signs out as today | check:session-recover "retry 401" (app + node), exit=0 ×3; red on old code; M3 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150641-1939-green-1.log |
-| fix pass 1: no-signal app switches spend no retry | check:session-recover "offline switches" (app + node): red on e0825a2 with the c504e9d useAccount, green ×3 on 3bb93a0; M8 killed | PENDING | PENDING |
+| fix pass 1: no-signal app switches spend no retry | check:session-recover "offline switches" (app + node): red on e0825a2 with the c504e9d useAccount, green ×3 on 3bb93a0 (10 of 10); M8 killed (8 of 8); build, check:session-probe, check:account exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-self-fix1_20261215-153040/tool-logs/20261215-153349-1308-red-old-fix1.log (red), 20261215-153441-1335-green-fix1-1.log (also -153533-1357-green-fix1-2, -153620-1379-green-fix1-3), 20261215-153716-1407-mutate-fix1.log |
 | nothing else broke | build, check:session-probe, check:save-on-exit, check:account, check:backup, check:metronome-start all exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/ (build 150614, session-probe 150910, save-on-exit 151021, account 151429, backup 151440, metronome-start 151533) |

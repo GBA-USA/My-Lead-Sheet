@@ -18,6 +18,14 @@ OTHER
 
 FIX PASS 1 (self-check P2: no-signal app switches spent the retries) logs under
 C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-self-fix1_20261215-153040/tool-logs/
-RED  check commit e0825a2 with the c504e9d src/account.tsx: PENDING
-GREEN fix commit 3bb93a0 x3: PENDING
-MUTANTS (8, REPORT.md appendix): PENDING
+RED  check commit e0825a2 with the c504e9d src/account.tsx:
+  q: [red-old-fix1] exit=1  -> 8 of 10 cases ok, 2 FAIL: only "offline switches" (app: "got 4, want 1"; node: "no request while the phone has no signal")  20261215-153349-1308-red-old-fix1.log
+GREEN fix commit 3bb93a0:
+  q: [green-fix1-1] exit=0  10 of 10  20261215-153441-1335-green-fix1-1.log
+  q: [green-fix1-2] exit=0  10 of 10  20261215-153533-1357-green-fix1-2.log
+  q: [green-fix1-3] exit=0  10 of 10  20261215-153620-1379-green-fix1-3.log
+MUTANTS (8, REPORT.md appendix): q: [mutate-fix1] exit=0, 8 of 8 KILLED, M8 (fix reverted) red on "offline switches" only  20261215-153716-1407-mutate-fix1.log
+OTHER
+  q: [build-fix1] exit=0  (tsc --noEmit && vite build)  20261215-153738-1431-build-fix1.log
+  q: [session-probe-fix1] exit=0  20261215-153754-1459-session-probe-fix1.log
+  q: [account-fix1] exit=0  20261215-153856-1487-account-fix1.log

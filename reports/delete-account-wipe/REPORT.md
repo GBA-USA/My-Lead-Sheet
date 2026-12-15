@@ -130,6 +130,21 @@ Mutation run: `node reports/delete-account-wipe/mutate.mjs`, q exit=0, log `C:/U
 | check:account-library | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210635-486278-check-account-library.log |
 | check:my-songs-per-account | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210809-486308-check-my-songs-per-account.log |
 | mutate.mjs M1-M9 | 0 (9/9 killed) | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210856-486342-mutate.log |
+| s1: check:delete-account-wipe (before lint cleanup) | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-211431-486566-green-s1.log |
+| s1: check:delete-account-wipe after lint cleanup, run 1 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-211803-486815-lintfix-green-1.log |
+| s1: same, run 2 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-211959-486845-lintfix-green-2.log |
+| s1: same, run 3 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
+| s1: mutate.mjs M1-M9 after lint cleanup | 0 (9/9 killed, same 14 KILLED / 1 SURVIVED as before) | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212357-486913-mutate-s1.log |
+| s1: npm run lint:report | 0, "lint: 12 errors, 7 warnings; format: 3 files differ" | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/ (lint-report-s1), detail in .verify-logs/lint.log |
+
+### Session 1 lint cleanup (no behavior change)
+
+The first `lint:report` (s1) found 9 errors in the new check (unused `ref`/`id` destructures, one `let` → `const`)
+and prettier drift in the check and mutate.mjs. Fixed in those two branch-new files only: one `withoutIds` helper,
+`const store`, prettier. All 5 cases and all 9 mutants still give the same results (rows above). The 12 errors and 7
+warnings left are all in src/storage.ts (11) and src/account.tsx (1 error, 7 warnings), the same counts eslint gives on
+those files at origin/mls-int-20261113. package.json, src/account.tsx and src/storage.ts already fail prettier at
+base. So the branch adds zero lint or format findings.
 
 ## Rule flips
 
@@ -141,6 +156,8 @@ briefed check went red).
 - See "Judgment calls" 1-4 above (phone-wide text scale kept; setlists and Settings defaults cleared; unowned values
   cleared while the account is signed in; gig-plan drafts left, as out of scope).
 - `npm run lint` does not exist in package.json (only `lint:report`), so the lint condition does not apply.
+  `lint:report` was run anyway: the branch adds no findings (see "Session 1 lint cleanup").
+- poteto-mode: the Skill tool refused `pstack:poteto-mode` again in session 1 (user-invoke only).
 
 ## EDGE-CASES row (pending paste, also in reports/delete-account-wipe/EDGE-CASES-row.md)
 
@@ -150,6 +167,6 @@ See EDGE-CASES-row.md (EC-232: the highest id in cooks/EDGE-CASES.md plus every 
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| delete wipes own data | check:delete-account-wipe "wipes A": red on old code, green 3 runs; M4, M5, M8, M9 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |
-| others kept | check:delete-account-wipe "keeps B": green 3 runs; M1 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |
-| failed delete safe | check:delete-account-wipe "delete fails": red on old code (Delete-again half), green 3 runs; M2 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-210429-486199-green-3.log |
+| delete wipes own data | check:delete-account-wipe "wipes A": red on old code, green 3 runs; M4, M5, M8, M9 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
+| others kept | check:delete-account-wipe "keeps B": green 3 runs; M1 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
+| failed delete safe | check:delete-account-wipe "delete fails": red on old code (Delete-again half), green 3 runs; M2 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |

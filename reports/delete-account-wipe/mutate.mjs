@@ -83,8 +83,14 @@ for (const [id, mutant] of Object.entries(MUTANTS)) {
   writeFileSync(mutant.file, original.replace(mutant.from, mutant.to));
   try {
     for (const name of mutant.cases) {
-      const run = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/check-delete-account-wipe.ts", name], { encoding: "utf8", env: { ...process.env, SEEDS: "500" } });
-      const fails = run.stdout.split("\n").filter((line) => line.startsWith("FAIL")).map((line) => line.trim().slice(0, 220));
+      const run = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/check-delete-account-wipe.ts", name], {
+        encoding: "utf8",
+        env: { ...process.env, SEEDS: "500" },
+      });
+      const fails = run.stdout
+        .split("\n")
+        .filter((line) => line.startsWith("FAIL"))
+        .map((line) => line.trim().slice(0, 220));
       lines.push(`${id} (${mutant.what}) case "${name}": exit ${run.status} ${fails.length ? "KILLED" : "SURVIVED"}`);
       for (const fail of fails) lines.push(`    ${fail}`);
     }

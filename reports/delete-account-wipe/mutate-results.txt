@@ -7,11 +7,11 @@ M2 (wipe before the server answers (a failed delete wipes)) case "delete fails":
 M3 (wipe on a plain Sign out too) case "sign-out": exit 1 KILLED
     FAIL sign-out: Eve's songs and setlist stay in leadSheetsLibraryV2
 M4 (keep the account's drafts and kept edits) case "wipes A": exit 1 KILLED
-    FAIL wipes A: none of Anwipe's drafts, kept edits, per-song settings or set-aside entry are left (leadSheetsSongDraft.19.01M9VQEE7K2AV3DQZT9JE06SSJ, leadSheetsEditDraft.19.01M9VQEE7K2AV3DQZT9JE06SSJ, leadSheetsEditDraft.
+    FAIL wipes A: none of Anwipe's drafts, kept edits, per-song settings or set-aside entry are left (leadSheetsSongDraft.19.01M9VR9C0W9RMT1D70CMCZY131, leadSheetsEditDraft.19.01M9VR9C0W9RMT1D70CMCZY131, leadSheetsEditDraft.
 M4 (keep the account's drafts and kept edits) case "seeded": exit 1 KILLED
     FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 4: Ana's draft leadSheetsSongDraft.7.acct-ana is still on the phone (rerun: SEED=4)
 M5 (keep the account's set-aside entry) case "wipes A": exit 1 KILLED
-    FAIL wipes A: none of Anwipe's drafts, kept edits, per-song settings or set-aside entry are left (leadSheetsSetAside.01M9VQFBAVWNC9N9891XYKDW6W)
+    FAIL wipes A: none of Anwipe's drafts, kept edits, per-song settings or set-aside entry are left (leadSheetsSetAside.01M9VRA4981BBB3S7N6JS9QDXK)
 M5 (keep the account's set-aside entry) case "seeded": exit 1 KILLED
     FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 4: leadSheetsSetAside.acct-ana is wrong after the wipe (rerun: SEED=4)
 M6 (keep the account's leadSheetsLeftBy marks) case "seeded": exit 1 KILLED

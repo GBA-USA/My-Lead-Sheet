@@ -24,6 +24,13 @@ import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const js = (value: unknown) => JSON.stringify(value);
+/** A song's fields without its ref and id, to write it again as a new or replaced song. */
+function withoutIds<T extends { ref?: unknown; id?: unknown }>(song: T): Omit<T, "ref" | "id"> {
+  const copy: Partial<T> = { ...song };
+  delete copy.ref;
+  delete copy.id;
+  return copy as Omit<T, "ref" | "id">;
+}
 const filter = process.argv.slice(2).join(" ");
 const wanted = (label: string) => filter === "" || label.includes(filter);
 const SEEDS = Number(process.env.SEEDS ?? 500);
@@ -151,12 +158,12 @@ type Given = { label: string; who: string; one: number; two: number; seedEdit: n
  */
 function giveSongs(who: string, label: string, seedEdit: number, seedSetting: number, setAside: number): Given {
   const songs = app.loadLibrary().songs;
-  const { ref: _ref, id: _id, ...base } = songs[1];
+  const base = withoutIds(songs[1]);
   const one = app.addOwnSong({ ...base, title: `${label} Song One` });
   const two = app.addOwnSong({ ...base, title: `${label} Song Two` });
   assert.ok(one !== null && two !== null, `${label}'s songs were written`);
   const seed = songs.find((song) => song.id === seedEdit)!;
-  const { ref: _seedRef, id: _seedId, ...seedBase } = seed;
+  const seedBase = withoutIds(seed);
   assert.ok(app.replaceOwnSong(seedEdit, { ...seedBase, title: `${label} Seed Edit` }), `${label} edits a built-in song`);
   assert.ok(app.addOwnSetlist({ name: `${label} Set`, songIds: [], refs: [app.localRef(one), app.localRef(two)] }) !== null, `${label}'s setlist`);
   assert.ok(app.saveSongDraft(who, app.localRef(one), { label }), `${label}'s song draft`);
@@ -242,17 +249,21 @@ async function browserCases() {
   const results = new Map<string, () => Promise<void> | void>();
   let broke: unknown = null;
 
-  const readPhone = () => site.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]))`);
+  const readPhone = () =>
+    site.evaluate<Record<string, string>>(`Object.fromEntries(Object.keys(localStorage).map((key) => [key, localStorage.getItem(key)]))`);
   /** Puts a phone's values back in the page and reloads, so the app reads them as it does at launch. */
   const putPhone = async (store: FakeStorage) => {
-    await site.evaluate(`(() => { const values = ${js(Object.fromEntries(store.map))}; localStorage.clear(); for (const key in values) localStorage.setItem(key, values[key]); })()`);
+    await site.evaluate(
+      `(() => { const values = ${js(Object.fromEntries(store.map))}; localStorage.clear(); for (const key in values) localStorage.setItem(key, values[key]); })()`,
+    );
     await site.send("Page.reload");
     await page.library();
     await settle(500);
   };
   const shown = (title: string) => site.evaluate<boolean>(`document.body.innerText.includes(${js(title)})`);
   const step = () => site.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`);
-  const atStep = (name: string, ms = 15000) => page.until(`document.querySelector(".account-sheet")?.dataset.step === ${js(name)}`, `the ${name} screen`, ms);
+  const atStep = (name: string, ms = 15000) =>
+    page.until(`document.querySelector(".account-sheet")?.dataset.step === ${js(name)}`, `the ${name} screen`, ms);
   const openAccount = async () => {
     await page.openMenu();
     await page.pick("Account");
@@ -291,7 +302,9 @@ async function browserCases() {
   };
   /** Counts the page's delete requests, so a refusal is known to answer the tap just made. */
   const countDeletes = () =>
-    site.evaluate(`(() => { window.__deletes = 0; const send = window.fetch; window.fetch = (input, init) => { if (String(input).includes("/api/me/delete")) window.__deletes += 1; return send(input, init); }; })()`);
+    site.evaluate(
+      `(() => { window.__deletes = 0; const send = window.fetch; window.fetch = (input, init) => { if (String(input).includes("/api/me/delete")) window.__deletes += 1; return send(input, init); }; })()`,
+    );
   /** Waits for the `tries`th Delete to be refused: the sheet shows why and Delete can be tapped again. */
   const refused = async (what: string, tries: number) => {
     await page.until(
@@ -309,7 +322,7 @@ async function browserCases() {
 
     // Bea used this phone first and signed out: her songs stay here, hidden, until she signs in again.
     const bea = await passwordPlayer(base, origin, "Bea Keep", "beakeep");
-    let store = onPhone(await readPhone());
+    const store = onPhone(await readPhone());
     app.backupOn(bea.userId);
     const b = giveSongs(bea.userId, "Bekeep", seed[3], seed[5], 9001);
     app.backupOff();
@@ -339,7 +352,8 @@ async function browserCases() {
       const phone = onPhone(afterA);
       app.backupOn(bea.userId);
       const titles = app.loadLibrary().songs.map((song) => song.title);
-      for (const title of ["Bekeep Song One", "Bekeep Song Two", "Bekeep Seed Edit", "Bekeep Set Aside"]) assert.ok(titles.includes(title), `Bea signs back in and sees ${title}`);
+      for (const title of ["Bekeep Song One", "Bekeep Song Two", "Bekeep Seed Edit", "Bekeep Set Aside"])
+        assert.ok(titles.includes(title), `Bea signs back in and sees ${title}`);
       assert.ok(!titles.some((title) => title.includes("Anwipe")), "and none of Ana's");
       assert.ok(app.loadSongDraft(bea.userId, app.localRef(b.one)) !== undefined, "Bea's draft comes back with her");
       assert.ok(phone.getItem(`leadSheetsScrollPercent.${b.one}`) === "70", "and her per-song setting");
@@ -368,7 +382,10 @@ async function browserCases() {
     const afterRetry = await readPhone();
     await closeSheets();
     results.set("delete fails", () => {
-      for (const [what, phone, at] of [["a server error", afterError, stepAfterError], ["no network", afterOffline, stepAfterOffline]] as const) {
+      for (const [what, phone, at] of [
+        ["a server error", afterError, stepAfterError],
+        ["no network", afterOffline, stepAfterOffline],
+      ] as const) {
         assert.equal(at, "delete", `after ${what} the sheet stays on Delete account`);
         assert.equal(phone[KEYS.signedIn], d.who, `after ${what} the phone is still signed in to Dee`);
         assert.equal(JSON.parse(phone[KEYS.backup] ?? "{}").account, d.who, `after ${what} Dee's backup is still on`);
@@ -393,7 +410,8 @@ async function browserCases() {
       assert.deepEqual(now.keys, eveBefore.keys, "her drafts, per-song settings and set-aside entry stay");
       assert.equal(js(now.textSizes), js(eveBefore.textSizes), "her text sizes stay");
       assert.equal(js(now.personal), js(eveBefore.personal), "her Settings defaults stay");
-      for (const key of Object.keys(now.items)) assert.equal((parsed(afterOut, KEYS.leftBy)[key] as string[] | undefined)?.[0], e.who, `${key} is marked as left by Eve`);
+      for (const key of Object.keys(now.items))
+        assert.equal((parsed(afterOut, KEYS.leftBy)[key] as string[] | undefined)?.[0], e.who, `${key} is marked as left by Eve`);
       assert.ok(!eveShown, "signed out, My Songs does not list Eve's song");
     });
   } catch (error) {
@@ -465,8 +483,7 @@ function seededPhone(seed: number): string | null {
   };
   const visible = () => app.loadLibrary().songs;
   const model = () => {
-    const { ref: _ref, id: _id, ...base } = visible()[0];
-    return base;
+    return withoutIds(visible()[0]);
   };
 
   const steps = 10 + Math.floor(rand() * 30);
@@ -477,12 +494,18 @@ function seededPhone(seed: number): string | null {
     else if (op < 0.35) app.addOwnSong({ ...model(), title: `song ${seed}-${counter}` });
     else if (op < 0.45) {
       const song = pick(visible());
-      const { ref: _ref, id: _id, ...base } = song;
-      app.replaceOwnSong(song.id, { ...base, title: `edit ${seed}-${counter}` });
+      app.replaceOwnSong(song.id, { ...withoutIds(song), title: `edit ${seed}-${counter}` });
     } else if (op < 0.52) {
       const own = visible().filter((song) => app.madeHere(song));
       if (own.length) app.removeOwnSong(pick(own).id);
-    } else if (op < 0.6) app.addOwnSetlist({ name: `set ${seed}-${counter}`, songIds: [], refs: visible().slice(0, 1 + Math.floor(rand() * 3)).map((song) => song.ref) });
+    } else if (op < 0.6)
+      app.addOwnSetlist({
+        name: `set ${seed}-${counter}`,
+        songIds: [],
+        refs: visible()
+          .slice(0, 1 + Math.floor(rand() * 3))
+          .map((song) => song.ref),
+      });
     else if (op < 0.68) app.saveScrollPercent(pick(visible()).ref, counter);
     else if (op < 0.74) app.saveSongData(pick(visible()).ref, { tempo: 40 + counter });
     else if (op < 0.84) {
@@ -510,7 +533,9 @@ function seededPhone(seed: number): string | null {
   const before = new Map(store.map);
   const valuesBefore = backedUp(store);
   const anaSignedIn = current === A;
-  const mine = new Set([...owners].filter(([key, entry]) => !EXACT.includes(key) && (entry.owner === A || (anaSignedIn && entry.owner === null))).map(([key]) => key));
+  const mine = new Set(
+    [...owners].filter(([key, entry]) => !EXACT.includes(key) && (entry.owner === A || (anaSignedIn && entry.owner === null))).map(([key]) => key),
+  );
   const others = [...owners.values()].filter((entry) => entry.owner !== null && entry.owner !== A).length;
   tally.anaValues += mine.size;
   tally.otherValues += others;
@@ -524,7 +549,8 @@ function seededPhone(seed: number): string | null {
   }
   const valuesAfter = backedUp(store);
   for (const key of mine) if (valuesAfter.has(key)) return `${key} (Ana's) is still on the phone`;
-  for (const [key, value] of valuesBefore) if (!mine.has(key) && valuesAfter.get(key) !== value) return `${key} (${owners.get(key)?.owner ?? "nobody's"}) changed or went`;
+  for (const [key, value] of valuesBefore)
+    if (!mine.has(key) && valuesAfter.get(key) !== value) return `${key} (${owners.get(key)?.owner ?? "nobody's"}) changed or went`;
   for (const key of valuesAfter.keys()) if (!valuesBefore.has(key)) return `${key} appeared`;
   for (const [key, value] of before) {
     const owner = draftOwner(key);
@@ -534,8 +560,10 @@ function seededPhone(seed: number): string | null {
   }
   const leftBefore = Object.entries(parsed(Object.fromEntries(before), KEYS.leftBy));
   const leftAfter = parsed(store, KEYS.leftBy);
-  for (const [key, entry] of Object.entries(leftAfter)) if (Array.isArray(entry) && entry[0] === A) return `leadSheetsLeftBy still names Ana at ${key}`;
-  for (const [key, entry] of leftBefore) if (!(Array.isArray(entry) && entry[0] === A) && js(leftAfter[key]) !== js(entry)) return `leadSheetsLeftBy lost ${key} (${js(entry)})`;
+  for (const [key, entry] of Object.entries(leftAfter))
+    if (Array.isArray(entry) && entry[0] === A) return `leadSheetsLeftBy still names Ana at ${key}`;
+  for (const [key, entry] of leftBefore)
+    if (!(Array.isArray(entry) && entry[0] === A) && js(leftAfter[key]) !== js(entry)) return `leadSheetsLeftBy lost ${key} (${js(entry)})`;
   for (const account of ACCOUNTS) {
     const key = `${KEYS.setAside}.${account}`;
     if (account === A ? store.map.has(key) : store.getItem(key) !== (before.get(key) ?? null)) return `${key} is wrong after the wipe`;
@@ -547,14 +575,22 @@ function seededPhone(seed: number): string | null {
     for (const [who, value] of Object.entries(was)) if (who !== A && js(now[who]) !== js(value)) return `${key} lost ${who || "signed out"}'s entry`;
   }
   const backupNow = store.getItem(KEYS.backup);
-  if (anaSignedIn ? backupNow !== null : backupNow !== (before.get(KEYS.backup) ?? null)) return `the backup state is wrong after the wipe (${backupNow})`;
+  if (anaSignedIn ? backupNow !== null : backupNow !== (before.get(KEYS.backup) ?? null))
+    return `the backup state is wrong after the wipe (${backupNow})`;
   for (const [key, value] of before) {
-    const known = key === KEYS.library || key === KEYS.leftBy || key === KEYS.backup || key === KEYS.textSizes || key === KEYS.personal || key.startsWith(`${KEYS.setAside}.`);
+    const known =
+      key === KEYS.library ||
+      key === KEYS.leftBy ||
+      key === KEYS.backup ||
+      key === KEYS.textSizes ||
+      key === KEYS.personal ||
+      key.startsWith(`${KEYS.setAside}.`);
     if (!known && draftOwner(key) === undefined && !valuesBefore.has(key) && store.getItem(key) !== value) return `${key} changed`;
   }
   // Signing out next, as Delete does, marks nothing as Ana's.
   app.backupOff();
-  for (const [key, entry] of Object.entries(parsed(store, KEYS.leftBy))) if (Array.isArray(entry) && entry[0] === A) return `after sign-out leadSheetsLeftBy names Ana at ${key}`;
+  for (const [key, entry] of Object.entries(parsed(store, KEYS.leftBy)))
+    if (Array.isArray(entry) && entry[0] === A) return `after sign-out leadSheetsLeftBy names Ana at ${key}`;
   return null;
 }
 

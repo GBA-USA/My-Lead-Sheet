@@ -1,0 +1,7 @@
+# Proposed EDGE-CASES.md row for session-recover-notice
+
+From the session-recover-notice cook (cook/session-recover-notice: check debab80, fix 61c47b1; fix pass 1 check e0825a2, fix 3bb93a0; Dec 15 2026). The CoS should paste it after the last row in EDGE-CASES.md with the next free id. Grep the id before pasting.
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|---|---|---|---|---|
+| EC-NEXT | A phone that signed in before and launched with no signal must get its account back when the signal returns, with no reload. The launch check with a mark is unchanged. A launch with no answer (no signal, cut body, 5xx; not 401) retries GET /api/me on `online` and on coming back to the screen, at most 3 per launch, one at a time, 5 s cap, never `checking`. A retry 401 signs out as the launch's does. Late replies are dropped. A return to the screen while `navigator.onLine` is false must not spend a try. Before fix pass 1, 3 app switches with no signal used up all 3, so the `online` event found the listeners gone and the account stayed null. | VET3 V3-3; src/account.tsx useAccount retry effect | check:session-recover "online restores", "still offline", "retry 401", "late reply", "offline switches" (app in Chrome with CDP offline; node with a fake `navigator.onLine` and a fake clock) | Any change to useAccount's launch check, its retry listeners, cap or `decided`/mark guards, or anything else that spends a capped retry on an event that can fire while offline |

@@ -15,3 +15,9 @@ OTHER
   q: [backup] exit=0                20261215-151440-1013-backup.log
   q: [metronome-start] exit=0       20261215-151533-1080-metronome-start.log
   npm run lint: no lint script (exit=1 "Missing script")  20261215-150750-725-npm-run-lint.log
+
+FIX PASS 1 (self-check P2: no-signal app switches spent the retries) logs under
+C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-self-fix1_20261215-153040/tool-logs/
+RED  check commit e0825a2 with the c504e9d src/account.tsx: PENDING
+GREEN fix commit 3bb93a0 x3: PENDING
+MUTANTS (8, REPORT.md appendix): PENDING

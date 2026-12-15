@@ -83,9 +83,28 @@ None. The MAY-RE-PIN list is empty and no existing check went red.
 - context/INDEX.md and the code at the start head agree on this path. INDEX says signed-out-session-probe rejected "a retry or online listener" for the no-mark probe; this change keeps that and adds retries only on the mark path, as the HANDOFF decides.
 
 
+## Fix pass 1 (self-check P2, state-machine, src/account.tsx:117)
+
+The finding: launch with Sam's mark and no signal, then switch apps 3 times while still offline. Each return sent a GET /api/me that could not succeed and used up a retry. After 3/3, `stop()` removed the listeners, so the `online` event that came with the signal did nothing. The account stayed null, and + Add a song and Import files stayed hidden until a reload, which is the V3-3 bug again.
+
+- `e0825a2` adds the case "offline switches" to check:session-recover and commits it alone, on top of the `c504e9d` useAccount.
+  - Node part, 3 and 10 switches (hidden, then visible) with `navigator.onLine` false: no request, the listeners stay, and the state is unchanged. Then the signal returns and `online` fires: one retry, Sam is back, no wipe, `checking` never on.
+  - Node part, two retries spent with signal bars but no answer, then 5 switches with no signal: nothing is sent. The 3rd retry goes out on `online` and brings Sam back.
+  - App part: Chrome with the CDP network offline (`navigator.onLine` false) and 5 visibilitychange events, so only the launch's GET /api/me. Then the network comes back on: Chrome fires `online` itself, + Add a song and Import files appear, GET /api/me is `["offline", "ok"]`, and the mark stays.
+  - The fake-dom harness had no `navigator.onLine`, so the check now sets one (true on every launch).
+- `3bb93a0` changes `retry()`: `if (out || !navigator.onLine) return;`. A return to the screen with no signal sends nothing and spends no try, and the listeners stay. Plus one sentence in the useAccount comment.
+- The old cases still pass as written. The finding said the old cases "pin the burn" (app :229-233, node :586-590). Both run with `navigator.onLine` true, since the app part fakes "offline" inside `fetch` only. That is lie-fi (signal bars, no answer), and there the 3 tries are still spent per the brief's cap, so they keep pinning the cap and needed no change. The new case covers the true-offline path.
+- Mutant M8 (the fix reverted: `if (out) return;`) has to turn "offline switches" red. It is in the appendix script.
+
+Nits:
+- P3 pre-existing, `src/account.tsx:94`: the launch check with a mark has no 5 s cap, so on lie-fi a fetch that never settles keeps `checking` on and the retries never arm. Left alone: the brief keeps the launch check as it is today, and check:session-probe pins "no cap on today's check". For CoS.
+- P3, a phone left open for days on flaky signal: true offline no longer spends tries (this fix). Lie-fi, where `navigator.onLine` is true but nothing answers, still spends up to 3 tries per launch, as the brief asks ("at most 3 per launch"). Making the cap per signal return instead of per launch would go past the brief. Question for CoS.
+
 ## Appendix: bite-proof mutants (kept in this REPORT, per "Bite proof in REPORT.md per case")
 
-Results (q: [mutate] exit=0, log 20261215-151513-1056-mutate.log):
+Fix pass 1 results (8 mutants, M2 re-aimed at the new line): PENDING, filled in after the proof run.
+
+First pass results (q: [mutate] exit=0, log 20261215-151513-1056-mutate.log):
 
 ```
 KILLED M1 no cap (RETRIES 3 -> 99): exit=1; red cases: still offline; wanted red: still offline
@@ -111,12 +130,13 @@ const FILE = "src/account.tsx";
 const original = readFileSync(FILE, "utf8");
 const MUTANTS = [
   ["M1 no cap (RETRIES 3 -> 99)", "const RETRIES = 3;", "const RETRIES = 99;", "still offline"],
-  ["M2 no one-at-a-time (drop `if (out) return`)", "      if (out) return;\n", "", "still offline"],
+  ["M2 no one-at-a-time (drop `out ||`)", "if (out || !navigator.onLine) return;", "if (!navigator.onLine) return;", "still offline"],
   ["M3 a retry 401 ignored", "if (!live() || !(error instanceof ApiError && error.status === 401)) return;", "return;", "retry 401"],
   ["M4 late replies kept (live always true)", "const live = () => !cut.signal.aborted && stillOpen();", "const live = () => true;", "late reply"],
   ["M5 no online listener", 'addEventListener("online", retry);\n', "", "online restores"],
   ["M6 a hidden screen retries too", 'if (event.type === "visibilitychange" && document.visibilityState !== "visible") return;', "", "online restores"],
   ["M7 a retry turns checking on", "      tries += 1;\n", "      tries += 1;\n      setChecking(true);\n", "online restores"],
+  ["M8 no-signal returns spend tries (fix pass 1 reverted)", "if (out || !navigator.onLine) return;", "if (out) return;", "offline switches"],
 ];
 
 let bad = 0;
@@ -153,4 +173,5 @@ process.exit(bad ? 1 : 0);
 | offline unchanged, capped | check:session-recover "still offline" (app + node), exit=0 ×3; red on old code; M1, M2 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150735-706-green-2.log |
 | late reply dropped | check:session-recover "late reply" (app + node), exit=0 ×3; red on old code; M4 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150822-795-green-3.log |
 | retry 401 signs out as today | check:session-recover "retry 401" (app + node), exit=0 ×3; red on old code; M3 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150641-1939-green-1.log |
+| fix pass 1: no-signal app switches spend no retry | check:session-recover "offline switches" (app + node): red on e0825a2 with the c504e9d useAccount, green ×3 on 3bb93a0; M8 killed | PENDING | PENDING |
 | nothing else broke | build, check:session-probe, check:save-on-exit, check:account, check:backup, check:metronome-start all exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/ (build 150614, session-probe 150910, save-on-exit 151021, account 151429, backup 151440, metronome-start 151533) |

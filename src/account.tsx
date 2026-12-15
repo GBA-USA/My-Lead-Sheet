@@ -35,6 +35,8 @@ type Step =
   | { name: "sign-out"; path: string }
   | { name: "delete" };
 
+const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["start", "create", "forgot", "password", "make-password"]);
+
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
 export const googleReturn = () => new URLSearchParams(window.location.search).get("google");
 
@@ -65,11 +67,18 @@ const signedInMark = () => {
  * session had already ended. A launch with no answer, such as one with no signal or a reply cut off mid-body (which `api`
  * reads as `{}`, with no `account` key), keeps it, and `owner` still names
  * the account from the mark, so its changes on this phone stay its own.
+ * That launch asks again when the signal comes back: on the window's `online` event and each time the app comes back
+ * to the screen, at most 3 times per launch, one at a time, each cut after 5 seconds, in the background (never
+ * `checking`, nothing shown). Coming back to the screen while the phone has no signal sends nothing and spends no try. An account it finds is set as the launch's would have been, so Add a song, Import files and
+ * the account button work with no reload; a 401 signs out as the launch's would. Any other outcome changes nothing. A
+ * reply is used only while nothing has decided the account meanwhile and the mark is the one this launch had.
  */
 export function useAccount(): { account: Account | null; setAccount: (account: Account | null) => void; checking: boolean; owner: Owner } {
   const [account, setAccount] = useState<Account | null>(null);
   const [mark, setMark] = useState(signedInMark);
   const [checking, setChecking] = useState(mark !== null);
+  // True once the launch check with a mark ended with no answer, which arms the retries.
+  const [unanswered, setUnanswered] = useState(false);
   // Set once anything decides the account this launch, so the background probe's answer can no longer apply.
   const decided = useRef(false);
   const remember = useCallback((next: Account | null) => {
@@ -86,11 +95,62 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
     if (!checking) return;
     api<SignedIn>("/api/me")
       .then(
-        (reply) => "account" in reply && remember(reply.account),
-        (error) => error instanceof ApiError && error.status === 401 && remember(null),
+        (reply) => ("account" in reply ? remember(reply.account) : setUnanswered(true)),
+        (error) => (error instanceof ApiError && error.status === 401 ? remember(null) : setUnanswered(true)),
       )
       .finally(() => setChecking(false));
   }, []);
+  useEffect(() => {
+    if (!unanswered) return;
+    const RETRIES = 3;
+    const launchMark = signedInMark();
+    let tries = 0;
+    let out: AbortController | null = null;
+    const stillOpen = () => !decided.current && signedInMark() === launchMark;
+    const stop = () => {
+      removeEventListener("online", retry);
+      document.removeEventListener("visibilitychange", retry);
+      out?.abort();
+    };
+    function retry(event: Event) {
+      if (event.type === "visibilitychange" && document.visibilityState !== "visible") return;
+      if (!stillOpen() || tries >= RETRIES) return stop();
+      // With no signal the request is bound to fail, so it would only spend a try the online event needs.
+      if (out || !navigator.onLine) return;
+      tries += 1;
+      const cut = (out = new AbortController());
+      // The cut also frees the slot, so a request that never settles cannot hold back the next retry.
+      const free = () => {
+        if (out === cut) out = null;
+        if (tries >= RETRIES) stop();
+      };
+      const timer = setTimeout(() => {
+        cut.abort();
+        free();
+      }, 5000);
+      const live = () => !cut.signal.aborted && stillOpen();
+      api<SignedIn>("/api/me", undefined, (input, init) => fetch(input, { ...init, signal: cut.signal }))
+        .then(
+          (reply) => {
+            if (!live() || !("account" in reply)) return;
+            stop();
+            remember(reply.account);
+          },
+          (error) => {
+            if (!live() || !(error instanceof ApiError && error.status === 401)) return;
+            stop();
+            remember(null);
+          },
+        )
+        .finally(() => {
+          clearTimeout(timer);
+          free();
+        });
+    }
+    addEventListener("online", retry);
+    document.addEventListener("visibilitychange", retry);
+    return stop;
+  }, [unanswered, remember]);
   useEffect(() => {
     if (signedInMark() !== null) return;
     const cut = new AbortController();
@@ -239,7 +299,9 @@ export function AccountSheet({
   const nameId = useId();
   const handleId = useId();
   const secretId = useId();
-  const [step, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
+  const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
+  // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
+  const step: Step = account && SIGNED_OUT_STEPS.has(chosen.name) ? { name: "account" } : chosen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReactNode>("");
   const [name, setName] = useState("");

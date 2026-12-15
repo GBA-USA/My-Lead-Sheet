@@ -1,0 +1,52 @@
+CHECK=check:session-recover (cases "open sheet, in the app" and "invite sheet, in the app")
+CLASS=stale-ui
+WHY=AccountSheet now derives the step it shows from App's account, so a signed-out screen cannot render beside an account set from outside the sheet (the launch's retry), and the invite close reads that same derived step.
+
+session-recover-notice FIX-PROOF (logs under C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/)
+
+RED  old useAccount, check commit debab80:
+  q: [red-old] exit=1  -> 0 of 8 cases ok, 8 FAIL (online restores / still offline / retry 401 / late reply, app + node)  20261215-150509-1170-red-old.log
+GREEN fix commit 61c47b1:
+  q: [green-1] exit=0  8 of 8  20261215-150641-1939-green-1.log
+  q: [green-2] exit=0  8 of 8  20261215-150735-706-green-2.log
+  q: [green-3] exit=0  8 of 8  20261215-150822-795-green-3.log
+MUTANTS (script and results: REPORT.md appendix): q: [mutate] exit=0, 7 of 7 KILLED  20261215-151513-1056-mutate.log
+OTHER
+  q: [build] exit=0                 20261215-150614-1910-build.log
+  q: [session-probe] exit=0         20261215-150910-850-session-probe.log
+  q: [save-on-exit] exit=0          20261215-151021-903-save-on-exit.log
+  q: [account] exit=0               20261215-151429-982-account.log
+  q: [backup] exit=0                20261215-151440-1013-backup.log
+  q: [metronome-start] exit=0       20261215-151533-1080-metronome-start.log
+  npm run lint: no lint script (exit=1 "Missing script")  20261215-150750-725-npm-run-lint.log
+
+FIX PASS 1 (self-check P2: no-signal app switches spent the retries) logs under
+C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-self-fix1_20261215-153040/tool-logs/
+RED  check commit e0825a2 with the c504e9d src/account.tsx:
+  q: [red-old-fix1] exit=1  -> 8 of 10 cases ok, 2 FAIL: only "offline switches" (app: "got 4, want 1"; node: "no request while the phone has no signal")  20261215-153349-1308-red-old-fix1.log
+GREEN fix commit 3bb93a0:
+  q: [green-fix1-1] exit=0  10 of 10  20261215-153441-1335-green-fix1-1.log
+  q: [green-fix1-2] exit=0  10 of 10  20261215-153533-1357-green-fix1-2.log
+  q: [green-fix1-3] exit=0  10 of 10  20261215-153620-1379-green-fix1-3.log
+MUTANTS (8, REPORT.md appendix): q: [mutate-fix1] exit=0, 8 of 8 KILLED, M8 (fix reverted) red on "offline switches" only  20261215-153716-1407-mutate-fix1.log
+OTHER
+  q: [build-fix1] exit=0  (tsc --noEmit && vite build)  20261215-153738-1431-build-fix1.log
+  q: [session-probe-fix1] exit=0  20261215-153754-1459-session-probe-fix1.log
+  q: [account-fix1] exit=0  20261215-153856-1487-account-fix1.log
+
+FIX ROUND PR #262 (laptop verify P2 stale-ui, src/account.tsx:300) logs under
+C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-fix_20261215-164357/tool-logs/
+Check commit 632cece (cases "open sheet", "invite sheet"); fix commit 9d344f4 (AccountSheet derived step).
+RED  new cases with the ca7ae0c src/account.tsx (the 632cece check; its header comment came after the runs, no code change):
+  q: [session-recover-red] exit=1  10 of 11, "open sheet" FAIL: sheet on "start" showing "Sign in ... Sign in with Face ID or fingerprint New here? Create an account"  20261215-164700-1886-session-recover-red.log
+  q: [session-recover-red2] exit=1  app part, 5 of 7, "open sheet" and "invite sheet" FAIL (invite: sheet on "start")  20261215-164814-1918-session-recover-red2.log
+  q: [session-recover-red-final] exit=1  app part, final check text, HEAD:src/account.tsx rebuilt: 5 of 7, both new cases FAIL  20261215-165300-2080-session-recover-red-final.log
+GREEN fix 9d344f4:
+  q: [session-recover-green1] exit=0  12 of 12  20261215-165134-2017-session-recover-green1.log
+  q: [session-recover-green2] exit=0  12 of 12  20261215-165717-2274-session-recover-green2.log
+  q: [session-recover-green3] exit=0  12 of 12  20261215-165810-2304-session-recover-green3.log
+MUTANTS (2 of 2 killed):
+  M9  "start" dropped from SIGNED_OUT_STEPS: q: [session-recover-m1] exit=1, "open sheet" and "invite sheet" FAIL  20261215-165425-2148-session-recover-m1.log
+  M10 invite close reads the stored step (chosen.name): q: [session-recover-m2] exit=1, "invite sheet" FAIL (sheet on "account", never closes)  20261215-165546-2211-session-recover-m2.log
+OTHER
+  q: [build-final] exit=0  (tsc --noEmit && vite build)  20261215-165657-2246-build-final.log

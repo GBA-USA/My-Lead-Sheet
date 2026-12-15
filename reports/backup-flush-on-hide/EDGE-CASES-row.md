@@ -1,0 +1,7 @@
+# Proposed EDGE-CASES.md row for backup-flush-on-hide
+
+From the backup-flush-on-hide cook (cook/backup-flush-on-hide, check 319e046, fix 34d671c, Dec 14 2026). The CoS should paste it after the last row in EDGE-CASES.md with the next free id. It was EC-233 when written. On Dec 14 EDGE-CASES.md ended at EC-220 and EC-221 to EC-232 were claimed in pending reports or commits; EC-233 had no hit in any commit (`git log --all -S`) or report file. Grep the id before pasting.
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|---|---|---|---|---|
+| EC-233 | A change saved just before the player leaves (switches app, locks the phone, closes the tab) must still reach the backup. Before the fix the app synced only on visible and on a 60 s interval, so the last minute of edits waited for the next launch. A hide or pagehide now sends what changed with fetch keepalive. Bodies of 64 KB or more go as a plain request, because browsers refuse a bigger keepalive body (a TypeError, which reads as "offline"). Nothing changed sends nothing, and hide plus pagehide send one request. | VET3 V3-15; src/App.tsx backup effect, src/backup.ts syncBackup keepalive / sendKeepalive | check:backup-on-hide "save then hide", "pagehide", "two hides", "offline", "over 64 KB", "visible", "leave" (mock API counts /api/backup requests and their keepalive flag) | Any change to the backup effect's listeners, BACKUP_EVERY_MS, syncBackup's options or `running` dedup, api()'s send parameter, or anything else that sends on page hide or unload |

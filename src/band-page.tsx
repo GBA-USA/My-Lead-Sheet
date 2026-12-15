@@ -70,6 +70,15 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
   const [cached, setCached] = useState<CachedBandSong[] | null>(null);
   const [cachedAliases, setCachedAliases] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
+  const resetAskId = useId();
+  const resetRef = useRef<HTMLButtonElement>(null);
+  const cancelResetRef = useRef<HTMLButtonElement>(null);
+  const backToReset = useRef(false);
+  useEffect(() => {
+    if (confirming === "reset-link") cancelResetRef.current?.focus({ preventScroll: true });
+    else if (backToReset.current) resetRef.current?.focus({ preventScroll: true });
+    backToReset.current = false;
+  }, [confirming]);
   const [inviteRound, setInviteRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState(landing?.notice ?? "");
@@ -541,19 +550,49 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             onError={failed}
           />
           <p className="account-note">Whoever scans this or opens the link can join after they sign in.</p>
-          {isAdmin ? (
+          {/* Reset link breaks the link and QR the band already shared, so it asks first; Cancel and Yes put focus back on it. */}
+          {isAdmin && confirming === "reset-link" ? (
+            <>
+              <p className="account-note friends-notice" id={resetAskId}>
+                Reset the link? The old link and QR stop working.
+              </p>
+              <button
+                type="button"
+                className="account-secondary"
+                disabled={busy}
+                aria-describedby={resetAskId}
+                onClick={() => {
+                  backToReset.current = true;
+                  void run(async () => {
+                    await api("/api/bands/reset-link", { bandId });
+                    invite.retry();
+                    setInviteRound((round) => round + 1);
+                    setNotice("Link reset. Old codes and links don't work any more.");
+                  });
+                }}
+              >
+                Yes, reset
+              </button>
+              <button
+                ref={cancelResetRef}
+                type="button"
+                className="account-link"
+                aria-describedby={resetAskId}
+                onClick={() => {
+                  backToReset.current = true;
+                  setConfirming(null);
+                }}
+              >
+                Cancel
+              </button>
+            </>
+          ) : isAdmin ? (
             <button
+              ref={resetRef}
               type="button"
               className="account-secondary"
               disabled={busy}
-              onClick={() =>
-                run(async () => {
-                  await api("/api/bands/reset-link", { bandId });
-                  invite.retry();
-                  setInviteRound((round) => round + 1);
-                  setNotice("Link reset. Old codes and links don't work any more.");
-                })
-              }
+              onClick={() => setConfirming("reset-link")}
             >
               Reset link
             </button>

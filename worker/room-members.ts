@@ -124,12 +124,15 @@ export const bandRoom = {
     return { name: meta.name, invitedBy: inviter.display_name, member: memberOf(sql, userId)?.state === "active" };
   },
 
-  /** A removed player comes back only with a code made after they were removed, so an old shared link can't undo Remove. */
+  /**
+   * A removed player comes back only with a code made after they were removed, so an old shared link can't undo Remove.
+   * The old link says so (code-removed), so they know to ask an admin for a new one.
+   */
   join(band: Band, user: { userId: string; name: string }, code: { inviterId: string; madeAt: number }, now: number): BandView {
     bandRoom.preview(band, code.inviterId, user.userId);
     const me = memberOf(band.sql, user.userId);
     if (me?.state === "active") return view(band, user.userId);
-    if (me?.state === "removed" && code.madeAt <= me.changed_at) throw refused("code-stopped");
+    if (me?.state === "removed" && code.madeAt <= me.changed_at) throw refused("code-removed");
     band.sql.exec(
       `INSERT INTO members (user_id, role, state, joined_at, changed_at, display_name) VALUES (?1, 'member', 'active', ?2, ?2, ?3)
        ON CONFLICT (user_id) DO UPDATE SET role = 'member', state = 'active', joined_at = ?2, changed_at = ?2, display_name = ?3`,

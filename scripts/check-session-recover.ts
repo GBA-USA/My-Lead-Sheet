@@ -13,7 +13,8 @@ import { fakeDom } from "./fake-dom.ts";
  * A phone that signed in before and opened with no signal gets its account back when the signal returns (VET3 V3-3).
  * The launch's GET /api/me with a signed-in mark is unchanged. When it gets no answer (no signal, a cut-off body, a
  * server error; not a 401), the phone asks again on the window's `online` event and each time the app comes back to the
- * screen: at most 3 times per launch, one at a time, each cut after 5 seconds, in the background. An account it finds
+ * screen: at most 3 times per launch, one at a time, each cut after 5 seconds, in the background. Coming back to the
+ * screen with no signal (navigator.onLine false) sends nothing and spends no retry. An account it finds
  * is set with no reload, so + Add a song, Import files and the account button work. A 401 signs out exactly as the
  * launch's 401 does. A reply that lands after the 5 second cut, a sign-in, a sign-out or another tab's change is dropped.
  *
@@ -71,6 +72,8 @@ const NAMES = {
     "still offline: retries that get no answer change nothing (no error, no wipe, the mark and owner stay), one at a time, at most 3 per launch, then the listeners leave",
   refused: "retry 401: a retry refused with 401 signs out exactly as the launch's 401 does (mark gone, phone cleared once, Sign in offered)",
   late: "late reply: a retry reply after its 5 second cut, a sign-in, a sign-out or another tab's change is dropped, and the first screen never waits on a retry",
+  switches:
+    "offline switches: coming back to the app while the phone has no signal (navigator.onLine false) sends nothing and spends no retry, so the online event after any number of switches still brings the account back",
 } as const;
 const APP = (name: string) => `${name.split(":")[0]}, in the app`;
 
@@ -288,6 +291,35 @@ async function appPart(s: Site) {
     await online();
     await app.until(`document.querySelectorAll(".song-list-actions button").length === 2`, "the next retry after a cut one");
   });
+
+  await check(APP(NAMES.switches), async () => {
+    await s.send("Network.enable");
+    const signal = (on: boolean) => s.send("Network.emulateNetworkConditions", { offline: !on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    try {
+      await launch("offline");
+      await signal(false);
+      same(await s.evaluate<boolean>("navigator.onLine"), false, "navigator.onLine with the signal off");
+      for (let i = 0; i < 5; i++) {
+        await s.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+        await settle(100);
+      }
+      await settle(300);
+      same((await log()).me.length, 1, "5 returns to the app with no signal: no GET /api/me beyond the launch's");
+      same(await buttons(), [], "still no + Add a song or Import files");
+      await net("ok");
+      // Chrome fires the window's online event itself when the signal comes back.
+      await signal(true);
+      await app.until(`document.querySelectorAll(".song-list-actions button").length === 2`, "+ Add a song and Import files once the signal is back");
+      same(
+        (await log()).me.map((call) => call.net),
+        ["offline", "ok"],
+        "GET /api/me: the launch's, then one retry when the signal came back",
+      );
+      same(await mark(), SAM.userId, "the mark stays Sam's");
+    } finally {
+      await signal(true);
+    }
+  });
 }
 
 if (PART !== "node") {
@@ -383,6 +415,9 @@ async function nodePart() {
     createElementNS: (_: string, name: string) => dom.document.createElement(name),
   });
   const docListeners = (dom.document as unknown as { listeners: Listener[] }).listeners;
+  /** The phone's signal bars (navigator.onLine). True on every launch, as for a phone whose network is up. */
+  let onLine = true;
+  Object.defineProperty(globalThis.navigator, "onLine", { configurable: true, get: () => onLine });
   const listen = (type: string, run: (event: object) => void) => listeners.push({ type, run });
   const unlisten = (type: string, run: (event: object) => void) => {
     const at = listeners.findIndex((each) => each.type === type && each.run === run);
@@ -499,6 +534,7 @@ async function nodePart() {
     real.seen.length = 0;
     listeners.length = 0;
     docListeners.length = 0;
+    onLine = true;
     (dom.document as unknown as { visibilityState: string }).visibilityState = "visible";
     answer = first;
     mounted = real.createRoot(dom.container);
@@ -722,6 +758,47 @@ async function nodePart() {
         same(calls.length, 2, `${name}: no retry once the account was decided`);
       }
     }
+  });
+
+  await check(NAMES.switches, async () => {
+    // The judge's case: 3 switches away and back with no signal, then the signal returns. And 10, as for a long day.
+    for (const times of [3, 10]) {
+      const what = `${times} app switches with no signal, then the signal returns`;
+      await launch(noSignal);
+      const from = real.seen.length;
+      onLine = false;
+      for (let i = 0; i < times; i++) {
+        await visible("hidden");
+        await visible();
+      }
+      same(calls.length, 1, `${what}: no request while the phone has no signal`);
+      same(armed(), { online: 1, visibilitychange: 1 }, `${what}: the retry listeners stay`);
+      same(state(), OFFLINE_SAM, `${what}: as before`);
+      answer = () => Promise.resolve(json(200, { account: SAM }));
+      onLine = true;
+      await online();
+      retryShape(what, 1);
+      same(state(), SIGNED_IN, `${what}: Sam is back`);
+      same(stand.log, [], `${what}: no wipe and no backup change`);
+      neverWaits(what, from);
+    }
+
+    // Two retries spent with signal bars but no answer; switches with no signal keep the third for the online event.
+    await launch(noSignal);
+    await online();
+    await visible();
+    same(calls.length, 3, "two retries with signal bars and no answer");
+    onLine = false;
+    for (let i = 0; i < 5; i++) {
+      await visible("hidden");
+      await visible();
+    }
+    same(calls.length, 3, "5 switches with no signal after them: nothing sent");
+    answer = () => Promise.resolve(json(200, { account: SAM }));
+    onLine = true;
+    await online();
+    retryShape("the third retry, kept for the signal", 3);
+    same(state(), SIGNED_IN, "the third retry brings Sam back");
   });
 
   mounted?.unmount();

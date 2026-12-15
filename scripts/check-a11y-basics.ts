@@ -13,7 +13,9 @@ import { openSite } from "./chrome.ts";
  *   Nothing interactive sits inside a tab.
  * - The tabs keep their look: weight 700, 15 px, no fill, dim text with a 3 px transparent marker, or full text with a
  *   3 px `--accent-text` marker when selected; the marker is the bottom border under 768 px and the left border from 768 px.
- *   Declared styles only, never pixel heights or widths, since laptop and CI fonts differ.
+ *   Declared styles only, never pixel heights or widths, since laptop and CI fonts differ. In High contrast the theme
+ *   boxes every button (base.css); the tab keeps its 3 px marker and no other border, and the box is drawn inside it,
+ *   where the old inner button drew it.
  * - Every route has exactly one main landmark.
  * - The song editor's Title and Artist take at most 200 characters and its chart at most 12000, typed or pasted, by
  *   any of the paste paths, and after Use it as pasted (worker/room-library.ts MAX_SONG_CHARS and the title limit).
@@ -242,14 +244,20 @@ try {
     color: string;
     bottom: string[];
     left: string[];
+    top: string;
+    right: string;
+    shadow: string;
     width: number;
   };
   const tabStyles = () =>
-    site.evaluate<{ dim: string; text: string; accent: string; tabs: TabStyle[] }>(`(() => {
+    site.evaluate<{ dim: string; text: string; accent: string; box: string; tabs: TabStyle[] }>(`(() => {
       const probe = document.createElement("span");
       document.body.append(probe);
       const token = (name) => { probe.style.color = "var(" + name + ")"; return getComputedStyle(probe).color; };
       const out = { dim: token("--text-dim"), text: token("--text"), accent: token("--accent-text") };
+      probe.style.border = "var(--control-border)";
+      const pb = getComputedStyle(probe);
+      out.box = pb.borderTopStyle === "solid" ? pb.borderTopColor + " 0px 0px 0px " + pb.borderTopWidth + " inset" : "none";
       probe.remove();
       out.tabs = [...${page}.querySelectorAll(".band-tabs [role=tab]")].map((t) => {
         const s = getComputedStyle(t);
@@ -258,6 +266,7 @@ try {
           weight: s.fontWeight, size: s.fontSize, background: s.backgroundColor, color: s.color,
           bottom: [s.borderBottomWidth, s.borderBottomStyle, s.borderBottomColor],
           left: [s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor],
+          top: s.borderTopWidth, right: s.borderRightWidth, shadow: s.boxShadow,
           width: t.getBoundingClientRect().width,
         };
       });
@@ -286,53 +295,72 @@ try {
     writeFileSync(`${shots}/${name}.png`, Buffer.from(shot.data, "base64"));
   };
 
+  /** Each width and theme pair whose tabs do not keep the band tabs' look; `contrast` also wants the control box inside the marker and no other border. */
+  const tabLookProblems = async (themes: Record<string, string>, contrast: boolean) => {
+    await openBand();
+    await site.evaluate(`document.activeElement?.blur()`);
+    const was = await site.evaluate<string | undefined>(`document.documentElement.dataset.theme`);
+    const problems: string[] = [];
+    try {
+      for (const width of WIDTHS) {
+        await screen(width);
+        for (const [look, name] of Object.entries(themes)) {
+          await theme(name);
+          const where = `${width} px ${look}`;
+          rects[`${width}-${look}`] = await tabBoxes();
+          await shoot(`tabs-${width}-${look}`);
+          const seen = await tabStyles();
+          try {
+            if (contrast) assert.notEqual(seen.box, "none", `${where}: --control-border draws a box in this theme, so the box test means something`);
+            else assert.notEqual(seen.dim, seen.text, `${where}: --text-dim and --text differ, so the colour test means something`);
+            assert.equal(seen.tabs.length, SECTIONS.length, `${where}: four tabs`);
+            assert.equal(seen.tabs.filter((tab) => tab.selected).length, 1, `${where}: one tab selected`);
+            for (const tab of seen.tabs) {
+              const at = `${where}, ${tab.label}${tab.selected ? " (selected)" : ""}`;
+              assert.equal(tab.tag, "BUTTON", `${at}: the tab is a button`);
+              assert.deepEqual([tab.weight, tab.size, tab.background], ["700", "15px", TRANSPARENT], `${at}: weight 700, 15 px, no fill`);
+              assert.equal(tab.color, tab.selected ? seen.text : seen.dim, `${at}: text colour is ${tab.selected ? "--text" : "--text-dim"}`);
+              const [marker, other] = width < 768 ? [tab.bottom, tab.left] : [tab.left, tab.bottom];
+              assert.deepEqual(
+                marker,
+                ["3px", "solid", tab.selected ? seen.accent : TRANSPARENT],
+                `${at}: a 3 px ${tab.selected ? "--accent-text" : "transparent"} marker on the ${width < 768 ? "bottom" : "left"}`,
+              );
+              assert.equal(other[0], "0px", `${at}: no ${width < 768 ? "left" : "bottom"} border`);
+              if (contrast) {
+                assert.deepEqual([tab.top, tab.right], ["0px", "0px"], `${at}: no top or right border, only the marker`);
+                assert.equal(tab.shadow, seen.box, `${at}: the --control-border box is drawn inside the marker`);
+              }
+            }
+            if (width < 768) {
+              const widths = seen.tabs.map((tab) => tab.width);
+              assert.ok(Math.max(...widths) - Math.min(...widths) < 0.5, `${where}: every tab has the same width (${js(widths)})`);
+            }
+          } catch (error) {
+            problems.push(error instanceof Error ? error.message.split("\n")[0] : String(error));
+          }
+        }
+      }
+    } finally {
+      await site.evaluate(was ? `document.documentElement.dataset.theme = ${js(was)}` : `delete document.documentElement.dataset.theme`);
+      await screen(390);
+    }
+    return problems;
+  };
+
   await check(
     "tab styles: at 360, 390, 768, 1024 and 1280 px, light and dark, each [role=tab] button is weight 700, 15 px, no fill; dim with a 3 px transparent marker, or full text with a 3 px --accent-text marker when selected, on the bottom under 768 px and the left from 768 px, the other side 0; equal widths on phones",
     async () => {
-      await openBand();
-      await site.evaluate(`document.activeElement?.blur()`);
-      const was = await site.evaluate<string | undefined>(`document.documentElement.dataset.theme`);
-      const problems: string[] = [];
-      try {
-        for (const width of WIDTHS) {
-          await screen(width);
-          for (const [look, name] of Object.entries(THEMES)) {
-            await theme(name);
-            const where = `${width} px ${look}`;
-            rects[`${width}-${look}`] = await tabBoxes();
-            await shoot(`tabs-${width}-${look}`);
-            const seen = await tabStyles();
-            try {
-              assert.notEqual(seen.dim, seen.text, `${where}: --text-dim and --text differ, so the colour test means something`);
-              assert.equal(seen.tabs.length, SECTIONS.length, `${where}: four tabs`);
-              assert.equal(seen.tabs.filter((tab) => tab.selected).length, 1, `${where}: one tab selected`);
-              for (const tab of seen.tabs) {
-                const at = `${where}, ${tab.label}${tab.selected ? " (selected)" : ""}`;
-                assert.equal(tab.tag, "BUTTON", `${at}: the tab is a button`);
-                assert.deepEqual([tab.weight, tab.size, tab.background], ["700", "15px", TRANSPARENT], `${at}: weight 700, 15 px, no fill`);
-                assert.equal(tab.color, tab.selected ? seen.text : seen.dim, `${at}: text colour is ${tab.selected ? "--text" : "--text-dim"}`);
-                const [marker, other] = width < 768 ? [tab.bottom, tab.left] : [tab.left, tab.bottom];
-                assert.deepEqual(
-                  marker,
-                  ["3px", "solid", tab.selected ? seen.accent : TRANSPARENT],
-                  `${at}: a 3 px ${tab.selected ? "--accent-text" : "transparent"} marker on the ${width < 768 ? "bottom" : "left"}`,
-                );
-                assert.equal(other[0], "0px", `${at}: no ${width < 768 ? "left" : "bottom"} border`);
-              }
-              if (width < 768) {
-                const widths = seen.tabs.map((tab) => tab.width);
-                assert.ok(Math.max(...widths) - Math.min(...widths) < 0.5, `${where}: every tab has the same width (${js(widths)})`);
-              }
-            } catch (error) {
-              problems.push(error instanceof Error ? error.message.split("\n")[0] : String(error));
-            }
-          }
-        }
-        assert.deepEqual(problems, [], `${problems.length} of ${WIDTHS.length * 2} width and theme pairs look wrong`);
-      } finally {
-        await site.evaluate(was ? `document.documentElement.dataset.theme = ${js(was)}` : `delete document.documentElement.dataset.theme`);
-        await screen(390);
-      }
+      const problems = await tabLookProblems(THEMES, false);
+      assert.deepEqual(problems, [], `${problems.length} of ${WIDTHS.length * 2} width and theme pairs look wrong`);
+    },
+  );
+
+  await check(
+    "tab styles (high contrast): at 360, 390, 768, 1024 and 1280 px in High contrast, each [role=tab] button keeps its 3 px marker (bottom under 768 px, left from 768 px) and no other border, with the theme's --control-border box drawn inside the marker, as the old inner button had it",
+    async () => {
+      const problems = await tabLookProblems({ contrast: "contrast" }, true);
+      assert.deepEqual(problems, [], `${problems.length} of ${WIDTHS.length} widths look wrong`);
     },
   );
 

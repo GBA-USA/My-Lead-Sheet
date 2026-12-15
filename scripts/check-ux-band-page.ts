@@ -102,7 +102,9 @@ try {
   const pageText = (bandId: string) => site.evaluate<string>(`${page(bandId)}?.textContent ?? ""`);
   const tabs = (bandId: string) => site.evaluate<{ text: string; selected: boolean }[]>(`[...(${page(bandId)}?.querySelectorAll(".band-tabs [role=tab]") ?? [])].map((t) => ({ text: t.firstChild?.textContent.trim() ?? "", selected: t.getAttribute("aria-selected") === "true" }))`);
   const section = async (bandId: string, name: string) => {
-    await app.click(name, `${page(bandId)}?.querySelector(".band-tabs")`);
+    await site.evaluate(
+      `[...${page(bandId)}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)})?.click()`,
+    );
     await app.until(`${page(bandId)}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
   };
   const openBand = async (bandId: string, name: string) => {

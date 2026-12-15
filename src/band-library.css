@@ -114,24 +114,21 @@
   border-bottom: 1px solid var(--surface);
 }
 
-.band-tabs [role="tab"] {
+/* The tab is the button. content-box keeps the 48 px button plus its 3 px marker, as when a wrapper held the marker.
+   .band-page outranks High contrast's box on every button (base.css), which would replace the marker; High contrast puts it back below. */
+.band-page .band-tabs [role="tab"] {
   display: flex;
   flex: 1;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
   gap: 4px;
-  min-width: 0;
-  border-bottom: 3px solid transparent;
-  color: var(--text-dim);
-}
-
-.band-tabs [role="tab"] button {
-  flex: 1;
+  box-sizing: content-box;
   min-width: 0;
   padding: 0 4px;
   border: 0;
+  border-bottom: 3px solid transparent;
   background: transparent;
-  color: inherit;
+  color: var(--text-dim);
   font-weight: 700;
   font-size: 15px;
   cursor: pointer;
@@ -140,6 +137,29 @@
 .band-tabs [role="tab"][aria-selected="true"] {
   border-bottom-color: var(--accent-text);
   color: var(--text);
+}
+
+/* High contrast: the theme's 2 px box on all four sides, as the old inner button had it, 48 px tall with the box;
+   the marker is a shadow in the 3 px margin outside it, where the old wrapper's border drew it. */
+html[data-theme="contrast"] .band-tabs [role="tab"] {
+  min-height: 44px;
+  margin-bottom: 3px;
+  border: var(--control-border);
+}
+
+html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
+  box-shadow: 0 3px 0 var(--accent-text);
+}
+
+/* The label keeps the old inner button's room; the badge sits in the tab's right padding, flush right, where the old wrapper put it. */
+.band-page .band-tabs [role="tab"]:has(> .chat-badge) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.band-tabs [role="tab"] > .chat-badge {
+  position: relative;
+  left: 4px;
 }
 
 .band-library-tools {
@@ -408,19 +428,28 @@
     grid-column: 2;
   }
 
-  .band-tabs [role="tab"] {
+  .band-page .band-tabs [role="tab"] {
     flex: none;
     justify-content: flex-start;
+    padding: 0 12px;
     border-bottom: 0;
     border-left: 3px solid transparent;
+    text-align: left;
+  }
+
+  .band-tabs [role="tab"] > .chat-badge {
+    left: 12px;
   }
 
   .band-tabs [role="tab"][aria-selected="true"] {
     border-left-color: var(--accent-text);
   }
 
-  .band-tabs [role="tab"] button {
-    padding: 0 12px;
-    text-align: left;
+  html[data-theme="contrast"] .band-tabs [role="tab"] {
+    margin: 0 0 0 3px;
+  }
+
+  html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
+    box-shadow: -3px 0 0 var(--accent-text);
   }
 }

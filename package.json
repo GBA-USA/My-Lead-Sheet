@@ -107,6 +107,7 @@
                     "check:plan-docs":  "node --experimental-strip-types scripts/check-plan-docs.ts",
                     "check:portable":  "node --experimental-strip-types scripts/check-portable.ts",
                     "check:privacy":  "node --experimental-strip-types scripts/check-privacy.ts",
+                    "check:a11y-basics":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-a11y-basics.ts",
                     "check:removed-member-code":  "tsc -p worker && node --experimental-strip-types scripts/check-removed-member-code.ts",
                     "check:routes":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-routes.ts",
                     "check:save-model":  "node --experimental-strip-types scripts/check-save-model.ts",

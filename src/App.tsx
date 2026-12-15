@@ -262,7 +262,7 @@ export function App() {
   };
 
   return (
-    <div className={onStage ? "app gig-stage" : "app"}>
+    <div className={onStage ? "app gig-stage" : "app"} role="main">
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
         <header className={activeSong ? "shell-header song-header" : "shell-header"}>
           <button

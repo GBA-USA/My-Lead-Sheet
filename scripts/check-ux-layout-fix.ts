@@ -223,7 +223,9 @@ try {
       return painted(6);
     }
     if (!(await site.evaluate<boolean>(`!!${page}`))) await openBand();
-    await app.click(name, `${page}?.querySelector(".band-tabs")`);
+    await site.evaluate(
+      `[...${page}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)})?.click()`,
+    );
     await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
     await painted(6);
   };

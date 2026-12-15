@@ -115,7 +115,7 @@
 }
 
 /* The tab is the button. content-box keeps the 48 px button plus its 3 px marker, as when a wrapper held the marker.
-   .band-page outranks High contrast's box on every button (base.css), which would replace the marker; the box goes inside it below. */
+   .band-page outranks High contrast's box on every button (base.css), which would replace the marker; High contrast puts it back below. */
 .band-page .band-tabs [role="tab"] {
   display: flex;
   flex: 1;
@@ -139,10 +139,16 @@
   color: var(--text);
 }
 
-/* High contrast: the old inner button's 2 px box, inside the marker; 2 px more padding keeps the label where that box's border put it. */
+/* High contrast: the theme's 2 px box on all four sides, as the old inner button had it, 48 px tall with the box;
+   the marker is a shadow in the 3 px margin outside it, where the old wrapper's border drew it. */
 html[data-theme="contrast"] .band-tabs [role="tab"] {
-  padding: 0 6px;
-  box-shadow: inset 0 0 0 2px var(--border);
+  min-height: 44px;
+  margin-bottom: 3px;
+  border: var(--control-border);
+}
+
+html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
+  box-shadow: 0 3px 0 var(--accent-text);
 }
 
 .band-library-tools {
@@ -425,6 +431,10 @@ html[data-theme="contrast"] .band-tabs [role="tab"] {
   }
 
   html[data-theme="contrast"] .band-tabs [role="tab"] {
-    padding: 0 14px;
+    margin: 0 0 0 3px;
+  }
+
+  html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
+    box-shadow: -3px 0 0 var(--accent-text);
   }
 }

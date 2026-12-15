@@ -224,7 +224,9 @@ try {
   const section = async (name: string) => {
     if (name === "Setlists") return bandSetlists();
     await openBand();
-    await app.click(name, `${page}?.querySelector(".band-tabs")`);
+    await site.evaluate(
+      `[...${page}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)})?.click()`,
+    );
     await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
     await app.until(SECTION_READY[name], `the ${name} section filled`, 15000);
     await painted(6);

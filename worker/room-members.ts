@@ -241,10 +241,16 @@ export const bandIdsOf = (sql: SqlStorage, userId: string) => sql.exec<{ room_id
  */
 function withHandles(c: Context, view: BandView): BandView {
   const rows = c.sql
-    .exec<{ user_id: string; handle: string }>(`SELECT user_id, handle FROM users WHERE user_id IN (SELECT value FROM json_each(?))`, JSON.stringify(view.members.map((member) => member.userId)))
+    .exec<{ user_id: string; handle: string }>(
+      `SELECT user_id, handle FROM users WHERE user_id IN (SELECT value FROM json_each(?))`,
+      JSON.stringify(view.members.map((member) => member.userId)),
+    )
     .toArray();
   const handles = new Map(rows.map((row) => [row.user_id, row.handle]));
-  return { ...view, members: view.members.map((member): Member => (handles.has(member.userId) ? { ...member, handle: handles.get(member.userId) } : member)) };
+  return {
+    ...view,
+    members: view.members.map((member): Member => (handles.has(member.userId) ? { ...member, handle: handles.get(member.userId) } : member)),
+  };
 }
 
 /** The band goes on the player's Bands list and, as a thread, on their Messages list. */
@@ -312,7 +318,10 @@ export const BAND_ROUTES: Record<string, Route> = {
   async "POST /api/bands/join"(c) {
     const row = await bandCode(c);
     const user = signedIn(c);
-    const band = withHandles(c, await fromRoom(roomOf(c, row.target_id).joinBand(who(user), { inviterId: row.created_by, madeAt: row.created_at }, c.now)));
+    const band = withHandles(
+      c,
+      await fromRoom(roomOf(c, row.target_id).joinBand(who(user), { inviterId: row.created_by, madeAt: row.created_at }, c.now)),
+    );
     remember(c, user.user_id, band);
     return { body: band };
   },

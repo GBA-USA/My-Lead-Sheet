@@ -42,7 +42,14 @@ async function check(name: string, run: () => Promise<void> | void) {
 }
 
 // ---- displayName itself, bundled from the Worker source so the check reads the code that ships.
-const bundle = await build({ entryPoints: [join(root, "worker/directory-account.ts")], bundle: true, write: false, format: "esm", platform: "neutral", logLevel: "silent" });
+const bundle = await build({
+  entryPoints: [join(root, "worker/directory-account.ts")],
+  bundle: true,
+  write: false,
+  format: "esm",
+  platform: "neutral",
+  logLevel: "silent",
+});
 const { displayName } = (await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`)) as {
   displayName(value: unknown): string;
 };
@@ -91,9 +98,38 @@ function mulberry32(seed: number) {
 }
 
 const PIECES = [
-  "a", "B", "z", "é", "ñ", "Ü", "ø", "ß", "李", "Ω", "1", "-", "'", " ", "  ", "\t",
-  "\u{1F469}", "\u{1F468}", "\u{1F467}", "\u{1F4BB}", "❤", "\u{1F3F3}", "\u{1F308}", "\u{1F3B8}",
-  "\uFE0F", "\u{1F3FB}", "\u{1F3FD}", ZWJ, ZWJ, ZWJ, ...BIDI, ...ZERO_WIDTH,
+  "a",
+  "B",
+  "z",
+  "é",
+  "ñ",
+  "Ü",
+  "ø",
+  "ß",
+  "李",
+  "Ω",
+  "1",
+  "-",
+  "'",
+  " ",
+  "  ",
+  "\t",
+  "\u{1F469}",
+  "\u{1F468}",
+  "\u{1F467}",
+  "\u{1F4BB}",
+  "❤",
+  "\u{1F3F3}",
+  "\u{1F308}",
+  "\u{1F3B8}",
+  "\uFE0F",
+  "\u{1F3FB}",
+  "\u{1F3FD}",
+  ZWJ,
+  ZWJ,
+  ZWJ,
+  ...BIDI,
+  ...ZERO_WIDTH,
 ];
 
 await check("bidi zero-width (displayName)", () => {
@@ -134,7 +170,7 @@ await check("bidi zero-width (seeded 500)", () => {
     assert.equal(got.saved, want, `${where}: saved ${hex(got.saved!)}, want ${hex(want)}`);
   }
   // The loop proves nothing unless it saw every kind of string.
-  for (const [kind, count] of Object.entries(seen)) assert.ok(count >= 5,`seed ${SEED}: only ${count} ${kind} strings in 500 (${js(seen)})`);
+  for (const [kind, count] of Object.entries(seen)) assert.ok(count >= 5, `seed ${SEED}: only ${count} ${kind} strings in 500 (${js(seen)})`);
   console.log(`     seed ${SEED}: ${js(seen)}`);
 });
 
@@ -183,7 +219,11 @@ class Jar {
   async fetch(url: string, init: RequestInit = {}) {
     const target = url.startsWith(origin) ? new URL(url.slice(origin.length), base) : new URL(url, base);
     const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
-    const response = await fetch(target, { ...init, redirect: "manual", headers: { ...(init.headers as Record<string, string>), ...(cookie ? { cookie } : {}) } });
+    const response = await fetch(target, {
+      ...init,
+      redirect: "manual",
+      headers: { ...(init.headers as Record<string, string>), ...(cookie ? { cookie } : {}) },
+    });
     for (const line of response.headers.getSetCookie()) {
       const [pair] = line.split(";");
       const at = pair.indexOf("=");
@@ -194,7 +234,11 @@ class Jar {
   }
   /** Signs in with Google as `as`, typing no name, and gives the new account's display name. */
   async googleName(as: MockUser) {
-    const started = await this.fetch("/api/auth/google/start", { method: "POST", headers: { "content-type": "application/json", origin }, body: js({ intent: "sign-in" }) });
+    const started = await this.fetch("/api/auth/google/start", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: js({ intent: "sign-in" }),
+    });
     assert.equal(started.status, 200, `Google start answers (${started.status})`);
     mock.signInAs(as);
     const consent = await fetch((await started.json()).url, { redirect: "manual" });
@@ -210,7 +254,11 @@ try {
     assert.equal((await ana.call("/api/me")).body.account.displayName, "Ana", "a password account named Ana\\u202E is saved as Ana");
     const blank = new Phone(base);
     const salt = newSalt();
-    const made = await blank.call("/api/auth/password/create", { name: "\u200B\u2060\u202E", handle: "blankname", salt, key: await passwordKey("violet tram 42 lantern", salt) }, { origin });
+    const made = await blank.call(
+      "/api/auth/password/create",
+      { name: "\u200B\u2060\u202E", handle: "blankname", salt, key: await passwordKey("violet tram 42 lantern", salt) },
+      { origin },
+    );
     assert.deepEqual([made.status, made.body.error], [400, "bad-name"], "a name of only invisible characters is refused bad-name");
   });
 
@@ -220,12 +268,20 @@ try {
     const blank = { sub: "100000000000000000072", email: "blank@example.test", name: "\u200B\u202E\u2060" };
     assert.equal(await new Jar().googleName(blank), "Player", "a Google name of only invisible characters falls back to Player");
     const long = { sub: "100000000000000000073", email: "long@example.test", name: `${"a".repeat(37)}\u{1F469}\u200D\u{1F4BB}` };
-    assert.equal(await new Jar().googleName(long), `${"a".repeat(37)}\u{1F469}`, "a long Google name cut at 40 keeps no joiner with nothing after it");
+    assert.equal(
+      await new Jar().googleName(long),
+      `${"a".repeat(37)}\u{1F469}`,
+      "a long Google name cut at 40 keeps no joiner with nothing after it",
+    );
   });
 
   await check("accents emoji (sign-up API)", async () => {
     const joined = await passwordPlayer(base, origin, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Lee", "familylee");
-    assert.equal((await joined.call("/api/me")).body.account.displayName, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Lee", "a joined emoji name is saved whole");
+    assert.equal(
+      (await joined.call("/api/me")).body.account.displayName,
+      "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Lee",
+      "a joined emoji name is saved whole",
+    );
   });
 
   // ---- member row handle: every BandView reply carries handles, and the Members row shows them.
@@ -241,7 +297,12 @@ try {
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const max = await passwordPlayer(base, origin, "Maximiliana Wolfeschlegelstein", "maximilianawolfesch2");
   const flip = await passwordPlayer(base, origin, "Dee\u202E\u200B", "deeflip");
-  const handles: Record<string, string> = { [sam.userId]: sam.handle, [terry.userId]: "terrybass", [max.userId]: "maximilianawolfesch2", [flip.userId]: "deeflip" };
+  const handles: Record<string, string> = {
+    [sam.userId]: sam.handle,
+    [terry.userId]: "terrybass",
+    [max.userId]: "maximilianawolfesch2",
+    [flip.userId]: "deeflip",
+  };
   const created = await appCalls("/api/bands/create", { name: "Porch Band" });
   const bandId = created.body.bandId as string;
   const code = (await appCalls("/api/codes", { kind: "band", bandId })).body.code as string;
@@ -252,7 +313,8 @@ try {
     const carries = (reply: Reply, what: string) => {
       assert.equal(reply.status, 200, `${what} (${js(reply.body)})`);
       const members = reply.body.members as { userId: string; handle?: string }[];
-      for (const member of members) assert.equal(member.handle, handles[member.userId], `${what}: ${member.userId} carries @${handles[member.userId]}`);
+      for (const member of members)
+        assert.equal(member.handle, handles[member.userId], `${what}: ${member.userId} carries @${handles[member.userId]}`);
       return reply.body;
     };
     carries(created, "POST /api/bands/create");
@@ -273,7 +335,11 @@ try {
   await check("member row handle (Members row at every width, light and dark)", async () => {
     assert.ok(bandId, `the band (${js(created.body)})`);
     await site.evaluate(`location.hash = ${js(`#/band/${bandId}?s=members`)}`);
-    await app.until(`document.querySelector(".band-page")?.dataset.band === ${js(bandId)} && document.querySelectorAll(".band-page .bands-members li").length === 4`, "the four Members rows", 15000);
+    await app.until(
+      `document.querySelector(".band-page")?.dataset.band === ${js(bandId)} && document.querySelectorAll(".band-page .bands-members li").length === 4`,
+      "the four Members rows",
+      15000,
+    );
     for (const width of [360, 390, 768, 1024, 1280]) {
       for (const look of ["day", "stage"] as const) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 2, mobile: width < 1024 });
@@ -315,12 +381,19 @@ try {
         if (SHOTS) {
           mkdirSync(SHOTS, { recursive: true });
           await site.evaluate(`document.querySelector(".band-page .bands-members").scrollIntoView({ block: "start" })`);
-          writeFileSync(join(SHOTS, `members-${width}-${look}.png`), Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+          writeFileSync(
+            join(SHOTS, `members-${width}-${look}.png`),
+            Buffer.from((await site.send("Page.captureScreenshot", { format: "png" })).data, "base64"),
+          );
         }
       }
     }
     const names = await app.texts(".bands-members li > span:first-child");
-    assert.deepEqual(names, ["Sam RiveraAdmin", "Dee", "Maximiliana Wolfeschlegelstein", "Terry Bass"], "the name span reads exactly as before, the @handle outside it");
+    assert.deepEqual(
+      names,
+      ["Sam RiveraAdmin", "Dee", "Maximiliana Wolfeschlegelstein", "Terry Bass"],
+      "the name span reads exactly as before, the @handle outside it",
+    );
     // A row squeezed narrower than its handle cuts the handle with an ellipsis on one line.
     await site.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 844, deviceScaleFactor: 2, mobile: true });
     const squeezed = await site.evaluate<Loose>(`(() => {
@@ -331,7 +404,10 @@ try {
       li.style.width = "";
       return out;
     })()`);
-    assert.ok(squeezed.cut && squeezed.height < squeezed.font * 2 && squeezed.right <= squeezed.edge + 1, `a long @handle in a narrow row is cut with an ellipsis on one line (${js(squeezed)})`);
+    assert.ok(
+      squeezed.cut && squeezed.height < squeezed.font * 2 && squeezed.right <= squeezed.edge + 1,
+      `a long @handle in a narrow row is cut with an ellipsis on one line (${js(squeezed)})`,
+    );
     const errors = (await app.errors()).filter((line) => !/Failed to fetch|NetworkError|AbortError/i.test(line));
     assert.deepEqual(errors, [], "no page errors");
   });

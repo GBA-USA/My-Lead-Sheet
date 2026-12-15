@@ -10,7 +10,10 @@ const MUTANTS = [
   { id: "M3", file: "src/code-link.ts", from: `"code-removed": "You were removed from this band. Ask an admin for a new link.",`, to: `"code-removed": "This code was stopped. Ask for a fresh one.",`, red: ["removed old link"] },
   { id: "M4", file: "worker/codes.ts", from: `(kind === "band" ? BAND_HEADLINE[reason] : undefined)`, to: `(kind === "gig" ? BAND_HEADLINE[reason] : undefined)`, red: ["reset headline"] },
   { id: "M5", file: "src/band-page.tsx", from: `onClick={() => setConfirming("reset-link")}`, to: `onClick={() => run(async () => { await api("/api/bands/reset-link", { bandId }); invite.retry(); setInviteRound((round) => round + 1); setNotice("Link reset. Old codes and links don't work any more."); })}`, red: ["reset asks", "reset ask screens"] },
-  { id: "M6", file: "src/band-page.tsx", from: `                  backToReset.current = true;\n`, to: ``, red: ["reset asks"] },
+  { id: "M6", file: "src/band-page.tsx", from: `                  backToReset.current = true;\n                  setConfirming(null);`, to: `                  setConfirming(null);`, red: ["reset asks"] },
+  // Fix pass 1: M8 is the self-verify judge's mutant (no focus on Cancel when the ask opens); M9 drops the Yes path's focus return.
+  { id: "M8", file: "src/band-page.tsx", from: `if (confirming === "reset-link") cancelResetRef.current?.focus(`, to: `if (false) cancelResetRef.current?.focus(`, red: ["reset asks"] },
+  { id: "M9", file: "src/band-page.tsx", from: `                  backToReset.current = true;\n                  void run(`, to: `                  void run(`, red: ["reset asks"] },
   { id: "M7", file: "src/band-page.tsx", from: `                  setConfirming(null);\n                }}\n              >\n                Cancel`, to: `                  void api("/api/bands/reset-link", { bandId });\n                  setConfirming(null);\n                }}\n              >\n                Cancel`, red: ["reset asks"] },
 ];
 

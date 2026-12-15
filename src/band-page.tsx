@@ -550,7 +550,7 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
             onError={failed}
           />
           <p className="account-note">Whoever scans this or opens the link can join after they sign in.</p>
-          {/* Reset link breaks the link and QR the band already shared, so it asks first; Cancel puts focus back on it. */}
+          {/* Reset link breaks the link and QR the band already shared, so it asks first; Cancel and Yes put focus back on it. */}
           {isAdmin && confirming === "reset-link" ? (
             <>
               <p className="account-note friends-notice" id={resetAskId}>
@@ -561,14 +561,15 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
                 className="account-secondary"
                 disabled={busy}
                 aria-describedby={resetAskId}
-                onClick={() =>
-                  run(async () => {
+                onClick={() => {
+                  backToReset.current = true;
+                  void run(async () => {
                     await api("/api/bands/reset-link", { bandId });
                     invite.retry();
                     setInviteRound((round) => round + 1);
                     setNotice("Link reset. Old codes and links don't work any more.");
-                  })
-                }
+                  });
+                }}
               >
                 Yes, reset
               </button>

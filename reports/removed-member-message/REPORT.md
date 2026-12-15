@@ -106,6 +106,27 @@ All tool-logs paths are under `C:/Users/order/cooks/runs/My-Lead-Sheet_removed-m
 - CLAUDE.md vs the Nov 13 plan: no disagreement met for this change.
 - EDGE-CASES row: `reports/removed-member-message/EDGE-CASES-row.md` claims EC-231 (EC-230 was the highest claimed at 19:40 ET). Grep before pasting.
 
+## Fix pass 1 (self-verify VERDICT FAIL, one P2 and five P3 nits)
+
+Log folder for this pass: `C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-self-fix1_20261214-201212/tool-logs/`. Commits: `e1cc18a` (check cases only, red on the old product), then the fix and this paperwork, then a results commit.
+
+| Finding | What I did | Proof |
+|---|---|---|
+| P2 band-page.tsx:78: opening the ask moves focus to Cancel, but no case asserts it | "reset asks" asserts `document.activeElement` is Cancel right after the ask opens (check :233). The product was already right, so the fail-before is the judge's own mutant, added as M8 to `mutate.mjs`. | M8 KILLED (below) |
+| P3 band-page.tsx:573: after Yes, reset focus drops to body | Fixed. Yes sets `backToReset.current = true` before `run`, the same as Cancel, so the effect puts focus on Reset link when `run` clears `confirming`. `run` clears `busy` in the same render, so Reset link is enabled by then and can take focus. "reset asks" waits for focus on Reset link after Yes. | red at `e1cc18a` (old product + new check), green after; M9 KILLED |
+| P3 scripts check :296: the no-page-errors filter drops any line matching /stopped/i | Dropped `stopped` from the filter. No step in this check produces a page error with that word. | green run, "ok no page errors" |
+| P3 band-page.tsx:554: Escape leaves the ask open | Not changed. The Leave and Remove asks on this page also ignore Escape. The fix belongs to all of them, not just Reset. | n/a |
+| P3 code-link.ts:28: "Ask an admin for a new link" vs Invite re-sharing the same code | Not changed. The words were decided by the owner, and per-person re-invite was REJECTED (F14). | n/a |
+| P3 bands-sheet.tsx:252: scanned-code Join path not driven | Not changed. Both paths read the same `MESSAGES` (spreads `CODE_REFUSED`), and M3 proves the words through the tapped path. | n/a |
+
+Mutants M6 (Cancel focus), M8 and M9 were run against the fixed tree. M6's pattern now includes the line after it, because `backToReset.current = true;` appears twice.
+
+Fix-pass results (filled in after the runs):
+
+| Run | Exit | Log |
+|---|---|---|
+| check:removed-member-code at `e1cc18a` (new check, old product) | 1, only "reset asks" FAIL: "timed out waiting for focus back on Reset link after Yes" | tool-logs/20261214-201327-481702-red-on-head.log |
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -113,4 +134,5 @@ All tool-logs paths are under `C:/Users/order/cooks/runs/My-Lead-Sheet_removed-m
 | true removed message | check:removed-member-code "removed old link" (red on old code; green 3 runs; M1/M2/M3 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
 | rejoin unchanged | check:removed-member-code "new link rejoins" (red on old code at its code-removed step; green 3 runs; M1 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
 | reset wording | check:removed-member-code "reset headline" (red on old code; green 3 runs; M4 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
-| reset confirm | check:removed-member-code "reset asks" (red on old code; green 3 runs; M5/M6/M7 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
+| reset confirm | check:removed-member-code "reset asks" (red on old code; green 3 runs; M5/M6/M7 killed) | PASS |
+| reset ask focus (fix pass 1) | check:removed-member-code "reset asks": focus on Cancel when the ask opens (M8 killed), back on Reset link after Yes (red at e1cc18a, M9 killed) | PENDING | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-self-fix1_20261214-201212/tool-logs/ | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |

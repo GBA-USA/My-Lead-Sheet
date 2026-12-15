@@ -103,8 +103,8 @@ const CAPO_NOTE = /^Capo \d+/;
 const LEFT_OUT: Record<LeftOut["what"], string> = { "tab lines": "tab line", "lines above the first section": "line above the first section", directives: "directive", "site lines": "site line" };
 
 const after = (before: string, text: string) => (before.trim() ? `${before.trimEnd()}\n\n${text}` : text);
-/** "Use it as pasted" shows the paste's own lines, with an app copy's breaks undone so a label is no heading of its own. */
-const shown = (paste: Paste) => after(paste.before, paste.view === "raw" ? (paste.pasted.asPasted ?? paste.raw) : paste.pasted.chart);
+/** "Use it as pasted" shows the paste's own lines, with an app copy's breaks undone so a label is no heading of its own. A paste keeps at most 12000 characters, as the box and the server do. */
+const shown = (paste: Paste) => after(paste.before, paste.view === "raw" ? (paste.pasted.asPasted ?? paste.raw) : paste.pasted.chart).slice(0, 12000);
 const bpmOf = (facts: SongFacts) => (facts.tempo != null && parseBpm(String(facts.tempo)) != null ? String(facts.tempo) : null);
 const list = (parts: string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
 
@@ -620,6 +620,7 @@ function SongEditor({
                   id={ids.title}
                   ref={titleRef}
                   autoComplete="off"
+                  maxLength={200}
                   placeholder="Needed to save"
                   aria-required="true"
                   aria-invalid={untitled || undefined}
@@ -629,7 +630,7 @@ function SongEditor({
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.artist}>Artist</label>
-                <input id={ids.artist} autoComplete="off" value={form.artist} onChange={(event) => set("artist")(event.target.value)} />
+                <input id={ids.artist} autoComplete="off" maxLength={200} value={form.artist} onChange={(event) => set("artist")(event.target.value)} />
               </div>
               <div className="song-data-field">
                 <label htmlFor={ids.key}>Key</label>
@@ -685,6 +686,7 @@ function SongEditor({
                 autoCapitalize="off"
                 wrap="off"
                 rows={12}
+                maxLength={12000}
                 placeholder={"VERSE 1\nA               E\nHoney, load up your questions"}
                 value={form.chart}
                 onChange={(event) => set("chart")(event.target.value)}

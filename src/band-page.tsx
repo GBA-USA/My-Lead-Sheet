@@ -516,12 +516,10 @@ function BandScreen({ me, bandId, section: asked, landing, inbox, onMessage, onS
         <div className="band-status-slot" />
         <div className="band-tabs" role="tablist" aria-label={name}>
           {BAND_SECTIONS.map((key) => (
-            <span key={key} role="tab" aria-selected={section === key}>
-              <button type="button" onClick={() => toSection(key)}>
-                {SECTION_LABELS[key]}
-              </button>
+            <button key={key} type="button" role="tab" aria-selected={section === key} onClick={() => toSection(key)}>
+              {SECTION_LABELS[key]}
               {key === "chat" && badge > 0 ? <span className="chat-badge">{badge}</span> : null}
-            </span>
+            </button>
           ))}
         </div>
         {sections[section]()}

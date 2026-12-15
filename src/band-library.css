@@ -114,24 +114,20 @@
   border-bottom: 1px solid var(--surface);
 }
 
+/* The tab is the button. content-box keeps the 48 px button plus its 3 px marker, as when a wrapper held the marker. */
 .band-tabs [role="tab"] {
   display: flex;
   flex: 1;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  min-width: 0;
-  border-bottom: 3px solid transparent;
-  color: var(--text-dim);
-}
-
-.band-tabs [role="tab"] button {
-  flex: 1;
+  box-sizing: content-box;
   min-width: 0;
   padding: 0 4px;
   border: 0;
+  border-bottom: 3px solid transparent;
   background: transparent;
-  color: inherit;
+  color: var(--text-dim);
   font-weight: 700;
   font-size: 15px;
   cursor: pointer;
@@ -411,16 +407,13 @@
   .band-tabs [role="tab"] {
     flex: none;
     justify-content: flex-start;
+    padding: 0 12px;
     border-bottom: 0;
     border-left: 3px solid transparent;
+    text-align: left;
   }
 
   .band-tabs [role="tab"][aria-selected="true"] {
     border-left-color: var(--accent-text);
-  }
-
-  .band-tabs [role="tab"] button {
-    padding: 0 12px;
-    text-align: left;
   }
 }

@@ -305,7 +305,7 @@ try {
 
       // The words are true: the old link, and the one Invite still hands out, keep Lee out; Reset link makes one that works.
       const back = await lee.call("/api/bands/join", { code: oldCode });
-      assert.deepEqual([back.status, back.body.error], [410, "code-stopped"], `Lee's old invite link won't let him back in (${js(back.body)})`);
+      assert.deepEqual([back.status, back.body.error], [410, "code-removed"], `Lee's old invite link won't let him back in (${js(back.body)})`);
       const invite = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "the code Invite shares now").code as string;
       assert.equal(invite, oldCode, "Invite still shares the same link");
       await app.click("Show as QR", `document.querySelector(".band-page-top")`);
@@ -314,6 +314,11 @@ try {
       await until(
         `(() => { const b = [...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Reset link" && !b.disabled); b?.click(); return !!b; })()`,
         "Sam taps Reset link",
+        10000,
+      );
+      await until(
+        `(() => { const b = [...document.querySelectorAll(".band-page button")].find((b) => b.textContent.trim() === "Yes, reset" && !b.disabled); b?.click(); return !!b; })()`,
+        "Sam taps Yes, reset",
         10000,
       );
       await noticeHas("Link reset.", "the Reset link notice");

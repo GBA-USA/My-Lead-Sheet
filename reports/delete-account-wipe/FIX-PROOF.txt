@@ -1,0 +1,3 @@
+CHECK=check:delete-account-wipe (case "lost sync"; mutant M12 in reports/delete-account-wipe/mutate.mjs)
+CLASS=state-machine
+WHY=The id to wipe after a lost Delete answer now lives only in the ref the unanswered Delete set (useRef<string | null>, not a boolean read alongside the account prop), so the app's own sync nulling `account` first can no longer skip the wipe; "lost sync" is red at 1bc299d and green at the fix, and M12 (take the id from `account` again) is killed by it.

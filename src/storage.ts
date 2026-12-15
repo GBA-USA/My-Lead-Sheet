@@ -1,5 +1,5 @@
 import seedLibrary from "../data/library.json";
-import { PER_ACCOUNT, SONG_SETTING_KEYS } from "./backup-keys";
+import { backupKindOf, PER_ACCOUNT, SONG_SETTING_KEYS } from "./backup-keys";
 import { freezeSent } from "./band-library-model";
 import { chordProToSong, normalizeChordPro, songToChordPro, type SongContent } from "./chordpro";
 import { clampScrollPercent, isNotation, pitchClass, type Notation } from "./music";
@@ -795,6 +795,62 @@ export function removeOwnSong(id: number): boolean {
   removeSongKeys(id);
   storageChanged();
   return true;
+}
+
+/**
+ * Clears what a deleted account kept on this phone, once the server has deleted it: its own songs and setlists (a
+ * built-in song it edited goes back to the built-in), the per-song settings it set, its drafts and kept edits, its set-aside
+ * entry, its marks in leadSheetsLeftBy, its text sizes and Settings defaults, and, while it is the account backed up
+ * here, the backup state, so the sign-out after it marks nothing as this account's and a sync still on its way writes
+ * nothing back. Its values are the ones `leftByOthers` gives it: while it is signed in, everything no other account left
+ * here; otherwise what it left and nobody changed since. What other accounts left stays, and so does the phone's own
+ * text scale and keep-awake. False when the browser refused a write.
+ */
+export function forgetAccountHere(account: string): boolean {
+  ensureOpened();
+  const signedIn = backupAccount() === account;
+  if (signedIn) takeInOldLibrary();
+  const raw = readRaw(LIBRARY_KEY);
+  const values = new Map<string, string>();
+  for (const key of storedKeys()) {
+    const value = readRaw(key);
+    if (value !== null && backupKindOf(key) !== undefined) values.set(key, value);
+  }
+  for (const [key, value] of ownLibraryItems(raw)) values.set(key, value);
+  const leftBy = readLeftBy();
+  const owners = leftByOthers(values, null, leftBy);
+  const mine = (key: string) => (owners.has(key) ? owners.get(key) === account : signedIn) && backupKindOf(key) !== "settings";
+  const items = new Map<string, null>();
+  let ok = true;
+  for (const key of values.keys()) {
+    if (!mine(key)) continue;
+    if (key.startsWith(`${SONG_ROW}.`) || key.startsWith(`${SETLIST_ROW}.`)) items.set(key, null);
+    else ok = removeRaw(key) && ok;
+  }
+  if (items.size > 0) ok = writeRaw(LIBRARY_KEY, withOwnLibraryItems(raw, items)) && ok;
+  for (const key of storedKeys()) {
+    const draft = [SONG_DRAFT_KEY, EDIT_DRAFT_KEY].find((prefix) => key.startsWith(`${prefix}.`));
+    // `<prefix>.<ref key>.<account>`: a ref key holds no dot, so what follows the first dot after it names the account.
+    const rest = draft === undefined ? "" : key.slice(draft.length + 1);
+    if (draft !== undefined && rest.includes(".") && rest.slice(rest.indexOf(".") + 1) === account) ok = removeRaw(key) && ok;
+  }
+  ok = removeRaw(`${SET_ASIDE_KEY}.${account}`) && ok;
+  const marks = Object.keys(leftBy).filter((key) => leftBy[key]?.[0] === account);
+  for (const key of marks) delete leftBy[key];
+  if (marks.length > 0) ok = writeRaw(LEFT_BY_KEY, JSON.stringify(leftBy)) && ok;
+  for (const key of [SONG_TEXT_SIZE_KEY, PERSONAL_KEY]) {
+    const entries = readObject(key);
+    if (!Object.hasOwn(entries, account)) continue;
+    delete entries[account];
+    ok = writeRaw(key, JSON.stringify(entries)) && ok;
+  }
+  delete unsavedSizes[account];
+  if (signedIn) {
+    ok = removeRaw(BACKUP_KEY) && ok;
+    clearOldKeys();
+  }
+  storageChanged();
+  return ok;
 }
 
 /** Clears a removed song's per-song settings, drafts and text size. */

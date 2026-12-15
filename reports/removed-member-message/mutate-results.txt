@@ -1,0 +1,27 @@
+M1 KILLED worker/room-members.ts: expected red ["removed old link","new link rejoins"]; FAIL lines:
+  FAIL removed old link: Lee's pre-removal invite says he was removed ({"error":"code-stopped"})
+  FAIL new link rejoins: before a new link, Lee's old one says he was removed
+M2 KILLED worker/refused.ts: expected red ["removed old link"]; FAIL lines:
+  FAIL removed old link: Lee's pre-removal invite says he was removed ({"error":"code-removed"})
+M3 KILLED src/code-link.ts: expected red ["removed old link"]; FAIL lines:
+  FAIL removed old link: the app tells Sam the truth, in plain words
+M4 KILLED worker/codes.ts: expected red ["reset headline"]; FAIL lines:
+  FAIL reset headline: the headline says reset (<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Groovist</title><h1>This code was stopped</h1><p>This link was reset on December 15, 2026. Ask for a fresh one.</p><p><a href="http://localhost:61581/">Open Groovist</a></p></html>)
+M5 KILLED src/band-page.tsx: expected red ["reset asks","reset ask screens"]; FAIL lines:
+  FAIL reset asks: timed out waiting for the Reset the link? ask at http://localhost:53491/#/band/band_V2PzCarEBgSpkEZC-YQ-ag?s=members
+  FAIL reset ask screens 360-1280 px, day and stage: timed out waiting for the ask at 360 px day at http://localhost:53491/#/band/band_V2PzCarEBgSpkEZC-YQ-ag?s=members
+M6 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
+  FAIL reset asks: focus is back on Reset link
+M7 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
+  FAIL reset asks: Cancel sent no reset
+  FAIL reset ask screens 360-1280 px, day and stage: looking at the ask everywhere reset nothing
+---
+M1 KILLED worker/room-members.ts: expected red ["removed old link","new link rejoins"]; FAIL lines:
+M2 KILLED worker/refused.ts: expected red ["removed old link"]; FAIL lines:
+M3 KILLED src/code-link.ts: expected red ["removed old link"]; FAIL lines:
+M4 KILLED worker/codes.ts: expected red ["reset headline"]; FAIL lines:
+M5 KILLED src/band-page.tsx: expected red ["reset asks","reset ask screens"]; FAIL lines:
+M6 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
+M7 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
+(node:72708) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)

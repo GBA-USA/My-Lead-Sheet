@@ -54,12 +54,12 @@ const refusal = (value: unknown) => {
   }
 };
 
-const BIDI = ["‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩", "‎", "‏", "؜"];
-const ZERO_WIDTH = ["​", "‌", "⁠", "﻿"];
+const BIDI = ["\u202A", "\u202B", "\u202C", "\u202D", "\u202E", "\u2066", "\u2067", "\u2068", "\u2069", "\u200E", "\u200F", "\u061C"];
+const ZERO_WIDTH = ["\u200B", "\u200C", "\u2060", "\uFEFF"];
 const HIDDEN = new Set([...BIDI, ...ZERO_WIDTH]);
-const ZWJ = "‍";
+const ZWJ = "\u200D";
 const PICT = /^\p{Extended_Pictographic}$/u;
-const MODIFIER = /^[\u{FE0F}\u{1F3FB}-\u{1F3FF}]$/u;
+const MODIFIER = /^(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])$/u;
 const hex = (text: string) => [...text].map((ch) => `U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`).join(" ");
 
 /** A U+200D sits between two pictographs (the one before may carry one FE0F or skin tone). */
@@ -93,23 +93,24 @@ function mulberry32(seed: number) {
 const PIECES = [
   "a", "B", "z", "é", "ñ", "Ü", "ø", "ß", "李", "Ω", "1", "-", "'", " ", "  ", "\t",
   "\u{1F469}", "\u{1F468}", "\u{1F467}", "\u{1F4BB}", "❤", "\u{1F3F3}", "\u{1F308}", "\u{1F3B8}",
-  "️", "\u{1F3FB}", "\u{1F3FD}", ZWJ, ZWJ, ZWJ, ...BIDI, ...ZERO_WIDTH,
+  "\uFE0F", "\u{1F3FB}", "\u{1F3FD}", ZWJ, ZWJ, ZWJ, ...BIDI, ...ZERO_WIDTH,
 ];
 
 await check("bidi zero-width (displayName)", () => {
-  assert.equal(displayName("Ana‮"), "Ana", `"Ana\\u202E" saves as Ana`);
-  assert.equal(displayName("A​na"), "Ana", `"A\\u200Bna" saves as Ana`);
+  assert.equal(displayName("Ana\u202E"), "Ana", `"Ana\\u202E" saves as Ana`);
+  assert.equal(displayName("A\u200Bna"), "Ana", `"A\\u200Bna" saves as Ana`);
   for (const ch of [...HIDDEN, ZWJ]) {
     assert.equal(displayName(`A${ch}na`), "Ana", `${hex(ch)} inside a name goes`);
     assert.equal(displayName(`${ch} Ana ${ch}`), "Ana", `${hex(ch)} around a name goes, and the spaces it hid trim`);
   }
-  assert.equal(displayName("‮Sam‬ Rivera"), "Sam Rivera", "a flipped run goes back to plain text");
-  for (const only of ["​", "​‌⁠﻿", "‍", " ​ ‮ ", [...HIDDEN, ZWJ].join("")])
+  assert.equal(displayName("\u202ESam\u202C Rivera"), "Sam Rivera", "a flipped run goes back to plain text");
+  for (const only of ["\u200B", "\u200B\u200C\u2060\uFEFF", "\u200D", " \u200B \u202E ", [...HIDDEN, ZWJ].join("")])
     assert.deepEqual(refusal(only), { refused: "bad-name" }, `a name of only ${hex(only)} is bad-name`);
-  assert.deepEqual(refusal(`${"a".repeat(40)}​`), { saved: "a".repeat(40) }, "a zero-width character does not count toward the 40");
+  assert.deepEqual(refusal(`${"a".repeat(40)}\u200B`), { saved: "a".repeat(40) }, "a zero-width character does not count toward the 40");
 });
 
 await check("bidi zero-width (seeded 500)", () => {
+  const seen = { saved: 0, refused: 0, stripped: 0, keptJoiner: 0 };
   for (let index = 0; index < 500; index += 1) {
     const seed = SEED + index;
     const next = mulberry32(seed);
@@ -119,8 +120,12 @@ await check("bidi zero-width (seeded 500)", () => {
     const where = `seed ${seed} (DNC_SEED=${SEED}, string ${index}) input ${hex(text)}`;
     if (want.length < 1 || want.length > 40) {
       assert.deepEqual(got, { refused: "bad-name" }, `${where}: bad-name`);
+      seen.refused += 1;
       continue;
     }
+    seen.saved += 1;
+    if ([...text].some((ch) => HIDDEN.has(ch))) seen.stripped += 1;
+    if (want.includes(ZWJ)) seen.keptJoiner += 1;
     assert.ok("saved" in got, `${where}: refused ${got.refused}`);
     const chars = [...got.saved!];
     const hidden = chars.find((ch) => HIDDEN.has(ch));
@@ -128,6 +133,9 @@ await check("bidi zero-width (seeded 500)", () => {
     chars.forEach((ch, at) => ch === ZWJ && assert.ok(joinsEmoji(chars, at), `${where}: a U+200D not between two pictographs in ${hex(got.saved!)}`));
     assert.equal(got.saved, want, `${where}: saved ${hex(got.saved!)}, want ${hex(want)}`);
   }
+  // The loop proves nothing unless it saw every kind of string.
+  for (const [kind, count] of Object.entries(seen)) assert.ok(count >= 5,`seed ${SEED}: only ${count} ${kind} strings in 500 (${js(seen)})`);
+  console.log(`     seed ${SEED}: ${js(seen)}`);
 });
 
 const KEPT = [
@@ -136,20 +144,20 @@ const KEPT = [
   "Łukasz Żółć",
   "李小龍",
   "Ana 🎸",
-  "Sam \u{1F469}‍\u{1F4BB}",
-  "\u{1F468}‍\u{1F469}‍\u{1F467} Lee",
-  "Kim \u{1F469}\u{1F3FD}‍\u{1F4BB}",
-  "Pat ❤️‍\u{1F525}",
-  "Rae \u{1F3F3}️‍\u{1F308}",
+  "Sam \u{1F469}\u200D\u{1F4BB}",
+  "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Lee",
+  "Kim \u{1F469}\u{1F3FD}\u200D\u{1F4BB}",
+  "Pat ❤\uFE0F\u200D\u{1F525}",
+  "Rae \u{1F3F3}\uFE0F\u200D\u{1F308}",
   "O'Brien",
 ];
 
 await check("accents emoji (displayName)", () => {
   for (const name of KEPT) assert.equal(displayName(name), name, `${name} (${hex(name)}) saves unchanged`);
-  assert.equal(displayName("A‍na"), "Ana", `"A\\u200Dna" saves as Ana`);
-  assert.equal(displayName("‍\u{1F3B8}"), "\u{1F3B8}", "a joiner with no emoji before it goes");
-  assert.equal(displayName("\u{1F3B8}‍"), "\u{1F3B8}", "a joiner with no emoji after it goes");
-  assert.equal(displayName("\u{1F469}‍‍\u{1F4BB}"), "\u{1F469}\u{1F4BB}", "a doubled joiner goes");
+  assert.equal(displayName("A\u200Dna"), "Ana", `"A\\u200Dna" saves as Ana`);
+  assert.equal(displayName("\u200D\u{1F3B8}"), "\u{1F3B8}", "a joiner with no emoji before it goes");
+  assert.equal(displayName("\u{1F3B8}\u200D"), "\u{1F3B8}", "a joiner with no emoji after it goes");
+  assert.equal(displayName("\u{1F469}\u200D\u200D\u{1F4BB}"), "\u{1F469}\u{1F4BB}", "a doubled joiner goes");
 });
 
 // ---- the Worker: sign-up, the Google name, and the band replies.
@@ -198,24 +206,26 @@ class Jar {
 
 try {
   await check("bidi zero-width (sign-up API)", async () => {
-    const ana = await passwordPlayer(base, origin, "Ana‮", "anaflip");
+    const ana = await passwordPlayer(base, origin, "Ana\u202E", "anaflip");
     assert.equal((await ana.call("/api/me")).body.account.displayName, "Ana", "a password account named Ana\\u202E is saved as Ana");
     const blank = new Phone(base);
     const salt = newSalt();
-    const made = await blank.call("/api/auth/password/create", { name: "​⁠‮", handle: "blankname", salt, key: await passwordKey("violet tram 42 lantern", salt) }, { origin });
+    const made = await blank.call("/api/auth/password/create", { name: "\u200B\u2060\u202E", handle: "blankname", salt, key: await passwordKey("violet tram 42 lantern", salt) }, { origin });
     assert.deepEqual([made.status, made.body.error], [400, "bad-name"], "a name of only invisible characters is refused bad-name");
   });
 
   await check("bidi zero-width (Google name)", async () => {
-    const gail = { sub: "100000000000000000071", email: "gail@example.test", name: "Gail‮​ Google" };
+    const gail = { sub: "100000000000000000071", email: "gail@example.test", name: "Gail\u202E\u200B Google" };
     assert.equal(await new Jar().googleName(gail), "Gail Google", "a Google name loses its invisible characters");
-    const blank = { sub: "100000000000000000072", email: "blank@example.test", name: "​‮⁠" };
+    const blank = { sub: "100000000000000000072", email: "blank@example.test", name: "\u200B\u202E\u2060" };
     assert.equal(await new Jar().googleName(blank), "Player", "a Google name of only invisible characters falls back to Player");
+    const long = { sub: "100000000000000000073", email: "long@example.test", name: `${"a".repeat(37)}\u{1F469}\u200D\u{1F4BB}` };
+    assert.equal(await new Jar().googleName(long), `${"a".repeat(37)}\u{1F469}`, "a long Google name cut at 40 keeps no joiner with nothing after it");
   });
 
   await check("accents emoji (sign-up API)", async () => {
-    const joined = await passwordPlayer(base, origin, "\u{1F468}‍\u{1F469}‍\u{1F467} Lee", "familylee");
-    assert.equal((await joined.call("/api/me")).body.account.displayName, "\u{1F468}‍\u{1F469}‍\u{1F467} Lee", "a joined emoji name is saved whole");
+    const joined = await passwordPlayer(base, origin, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Lee", "familylee");
+    assert.equal((await joined.call("/api/me")).body.account.displayName, "\u{1F468}\u200D\u{1F469}\u200D\u{1F467} Lee", "a joined emoji name is saved whole");
   });
 
   // ---- member row handle: every BandView reply carries handles, and the Members row shows them.
@@ -230,7 +240,7 @@ try {
   const sam = await site.evaluate<{ userId: string; handle: string }>(`fetch("/api/me").then((r) => r.json()).then((body) => body.account)`);
   const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
   const max = await passwordPlayer(base, origin, "Maximiliana Wolfeschlegelstein", "maximilianawolfesch2");
-  const flip = await passwordPlayer(base, origin, "Dee‮​", "deeflip");
+  const flip = await passwordPlayer(base, origin, "Dee\u202E\u200B", "deeflip");
   const handles: Record<string, string> = { [sam.userId]: sam.handle, [terry.userId]: "terrybass", [max.userId]: "maximilianawolfesch2", [flip.userId]: "deeflip" };
   const created = await appCalls("/api/bands/create", { name: "Porch Band" });
   const bandId = created.body.bandId as string;

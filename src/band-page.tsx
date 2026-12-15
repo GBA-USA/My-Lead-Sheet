@@ -682,6 +682,12 @@ const MEMBER_MENU = {
   removed: (name: string) => `Removed ${name}.`,
 };
 
+/**
+ * A Members row's @handle, muted by `.friends-list small`: one line, cut with an ellipsis when the row is narrower. It
+ * takes the room after the name, and wraps under it whole rather than shrinking to nothing beside long words.
+ */
+const HANDLE_LINE = { flex: "1 1 auto", minWidth: 0, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+
 type MemberRowProps = {
   member: Member;
   mine: boolean;
@@ -702,7 +708,8 @@ type MemberRowProps = {
 };
 
 /**
- * One Members row: the name, Message, and for an admin Make admin and Remove. Both ask first, in words beside the
+ * One Members row: the name, the player's @handle (so two players with one name can be told apart), Message, and for
+ * an admin Make admin and Remove. Both ask first, in words beside the
  * answer: Make admin turns into the question with Yes, make admin and Keep (focus goes to Keep, and back to Make admin
  * after it); Remove turns into Yes, remove. A half-second hold anywhere on another player's row (src/hold-menu.tsx),
  * the menu key or a right-click opens the same choices as a menu; the lift after a hold fires none of the row's links,
@@ -738,6 +745,7 @@ function MemberRow(props: MemberRowProps) {
         {member.name}
         {member.role === "admin" ? <small>Admin</small> : null}
       </span>
+      {member.handle ? <small style={HANDLE_LINE}>@{member.handle}</small> : null}
       {!mine ? (
         <button type="button" className="account-link" disabled={busy} onClick={orClose(onMessage)}>
           Message

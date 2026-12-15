@@ -235,6 +235,18 @@ async function bandCode(c: Context) {
 
 export const bandIdsOf = (sql: SqlStorage, userId: string) => sql.exec<{ room_id: string }>(`SELECT room_id FROM band_rooms WHERE user_id = ?`, userId).toArray().map((row) => row.room_id);
 
+/**
+ * The Room keeps no @handles, so every band view the phone gets has each member's handle filled in here from the
+ * Directory's own accounts. A member with no account left keeps no handle.
+ */
+function withHandles(c: Context, view: BandView): BandView {
+  const rows = c.sql
+    .exec<{ user_id: string; handle: string }>(`SELECT user_id, handle FROM users WHERE user_id IN (SELECT value FROM json_each(?))`, JSON.stringify(view.members.map((member) => member.userId)))
+    .toArray();
+  const handles = new Map(rows.map((row) => [row.user_id, row.handle]));
+  return { ...view, members: view.members.map((member): Member => (handles.has(member.userId) ? { ...member, handle: handles.get(member.userId) } : member)) };
+}
+
 /** The band goes on the player's Bands list and, as a thread, on their Messages list. */
 function remember(c: Context, userId: string, band: BandView) {
   c.sql.exec(`INSERT OR IGNORE INTO band_rooms (user_id, room_id) VALUES (?, ?)`, userId, band.bandId);
@@ -282,14 +294,14 @@ export const BAND_ROUTES: Record<string, Route> = {
     const name = displayName(c.body.name);
     const user = signedIn(c);
     const bandId = `band_${toBase64Url(randomBytes(16))}`;
-    const band = await fromRoom(roomOf(c, bandId).createBand(who(user), name, c.now));
+    const band = withHandles(c, await fromRoom(roomOf(c, bandId).createBand(who(user), name, c.now)));
     remember(c, user.user_id, band);
     return { body: band };
   },
 
   async "POST /api/bands/open"(c) {
     const bandId = bandIdIn(c.body);
-    return { body: await fromRoom(roomOf(c, bandId).bandView(signedIn(c).user_id)) };
+    return { body: withHandles(c, await fromRoom(roomOf(c, bandId).bandView(signedIn(c).user_id))) };
   },
 
   async "POST /api/bands/code"(c) {
@@ -300,25 +312,25 @@ export const BAND_ROUTES: Record<string, Route> = {
   async "POST /api/bands/join"(c) {
     const row = await bandCode(c);
     const user = signedIn(c);
-    const band = await fromRoom(roomOf(c, row.target_id).joinBand(who(user), { inviterId: row.created_by, madeAt: row.created_at }, c.now));
+    const band = withHandles(c, await fromRoom(roomOf(c, row.target_id).joinBand(who(user), { inviterId: row.created_by, madeAt: row.created_at }, c.now)));
     remember(c, user.user_id, band);
     return { body: band };
   },
 
   async "POST /api/bands/make-admin"(c) {
     const bandId = bandIdIn(c.body);
-    return { body: await fromRoom(roomOf(c, bandId).makeAdmin(signedIn(c).user_id, userIdIn(c.body))) };
+    return { body: withHandles(c, await fromRoom(roomOf(c, bandId).makeAdmin(signedIn(c).user_id, userIdIn(c.body)))) };
   },
 
   async "POST /api/bands/remove-admin"(c) {
     const bandId = bandIdIn(c.body);
-    return { body: await fromRoom(roomOf(c, bandId).removeAdmin(signedIn(c).user_id, userIdIn(c.body))) };
+    return { body: withHandles(c, await fromRoom(roomOf(c, bandId).removeAdmin(signedIn(c).user_id, userIdIn(c.body)))) };
   },
 
   async "POST /api/bands/remove"(c) {
     const bandId = bandIdIn(c.body);
     const userId = userIdIn(c.body);
-    const band = await fromRoom(roomOf(c, bandId).removeMember(signedIn(c).user_id, userId, c.now));
+    const band = withHandles(c, await fromRoom(roomOf(c, bandId).removeMember(signedIn(c).user_id, userId, c.now)));
     forget(c, userId, bandId);
     return { body: band };
   },
@@ -341,7 +353,7 @@ export const BAND_ROUTES: Record<string, Route> = {
   async "POST /api/bands/settings"(c) {
     const bandId = bandIdIn(c.body);
     if (typeof c.body.scrollWithLeader !== "boolean") throw new Refused("bad-request");
-    return { body: await fromRoom(roomOf(c, bandId).setScrollWithLeader(signedIn(c).user_id, c.body.scrollWithLeader)) };
+    return { body: withHandles(c, await fromRoom(roomOf(c, bandId).setScrollWithLeader(signedIn(c).user_id, c.body.scrollWithLeader))) };
   },
 
   async "POST /api/bands/pack"(c) {

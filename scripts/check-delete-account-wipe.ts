@@ -13,7 +13,9 @@ import { openSite } from "./chrome.ts";
  * server confirms the delete, the phone drops the account's own songs and setlists from leadSheetsLibraryV2, their
  * per-song settings, its drafts and kept edits, its set-aside entry, its marks in leadSheetsLeftBy and its text sizes
  * and Settings defaults, then signs out as before. Another account's songs on the phone stay, a failed delete (server
- * error or no network) clears nothing and stays signed in, and a plain Sign out still only hides the songs.
+ * error or no network) clears nothing and stays signed in, and a plain Sign out still only hides the songs. A delete
+ * the server carried out but whose answer was lost clears the phone when Delete, tapped again, is told signed-out; a
+ * signed-out with no lost answer before it (the session ended elsewhere) only hides the songs, as a sign-out does.
  *
  * Real Worker (Miniflare) and headless Chrome/Edge (`CHROME`): the Delete is tapped in the Account sheet. The songs,
  * drafts and settings are written with the app's own storage and backup modules, bundled, over a copy of the page's
@@ -146,7 +148,7 @@ const draftOwner = (key: string): string | null | undefined => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The phone: the real app in headless Chrome/Edge against a real Worker.
 
-const BROWSER_CASES = ["wipes A", "keeps B", "delete fails", "sign-out"];
+const BROWSER_CASES = ["wipes A", "keeps B", "delete fails", "sign-out", "lost reply"];
 
 /** What one account wrote on the phone, by the ids the app gave it. */
 type Given = { label: string; who: string; one: number; two: number; seedEdit: number; seedSetting: number; setAside: number };
@@ -293,13 +295,24 @@ async function browserCases() {
     assert.ok(Object.keys(holdings(before, given).items).length >= 3, `${label}'s songs and setlist are in leadSheetsLibraryV2`);
     return given;
   };
-  const tapDelete = async () => {
+  const tapDelete = async (first?: () => Promise<unknown>) => {
     await page.click("Delete account");
     await atStep("delete");
     await page.type("Type DELETE to confirm", "DELETE");
     await page.until(`!document.querySelector(".account-sheet button.account-primary")?.disabled`, "Delete to turn on");
+    await first?.();
     await page.click("Delete");
   };
+  /** The next delete reaches the Worker, which carries it out, but its answer never reaches the page. */
+  const loseDeleteReply = () =>
+    site.evaluate(
+      `(() => { let lose = 1; const send = window.fetch; window.fetch = async (input, init) => { const reply = await send(input, init); if (String(input).includes("/api/me/delete") && lose > 0) { lose -= 1; throw new TypeError("Failed to fetch"); } return reply; }; })()`,
+    );
+  /** Ends this phone's session on the server, as signing out on another tab or "sign out everywhere" does, without the page knowing. */
+  const endSessionElsewhere = () =>
+    site.evaluate<number>(
+      `fetch("/api/auth/sign-out", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }).then((reply) => reply.status)`,
+    );
   /** Counts the page's delete requests, so a refusal is known to answer the tap just made. */
   const countDeletes = () =>
     site.evaluate(
@@ -413,6 +426,43 @@ async function browserCases() {
       for (const key of Object.keys(now.items))
         assert.equal((parsed(afterOut, KEYS.leftBy)[key] as string[] | undefined)?.[0], e.who, `${key} is marked as left by Eve`);
       assert.ok(!eveShown, "signed out, My Songs does not list Eve's song");
+    });
+
+    // Fay's delete reaches the server, which deletes her account, but the answer is lost. She taps Delete again and is
+    // told signed-out: her account is gone, so her songs, drafts and settings leave the phone all the same.
+    const f = await newAccount("Fay Lost", "Falost", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9005 });
+    const beaBeforeF = holdings(await readPhone(), b);
+    await openAccount();
+    await countDeletes();
+    await loseDeleteReply();
+    await tapDelete();
+    await refused("lost answer", 1);
+    const stepAfterLost = await step();
+    await page.click("Delete");
+    await atStep("start");
+    const afterLost = await readPhone();
+    await closeSheets();
+    const fayShown = await shown("Falost Song One");
+    // Gus's session ends elsewhere before he taps Delete. Signed-out with no lost answer before it says nothing about his
+    // account, which the server still holds, so his songs stay on the phone, hidden, as after a sign-out.
+    const g = await newAccount("Gus Ended", "Guended", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9006 });
+    const gusBefore = holdings(await readPhone(), g);
+    await openAccount();
+    let ended = 0;
+    await tapDelete(async () => (ended = await endSessionElsewhere()));
+    await atStep("start");
+    const afterEnded = await readPhone();
+    await closeSheets();
+    results.set("lost reply", () => {
+      assert.equal(stepAfterLost, "delete", "after the lost answer the sheet stays on Delete account");
+      assertWiped(afterLost, f);
+      assert.ok(!fayShown, "My Songs no longer lists Fay's song");
+      assert.deepEqual(holdings(afterLost, b), beaBeforeF, "Bea's songs stay through Fay's delete");
+      assert.ok(ended >= 200 && ended < 300, `Gus's session ended on the server (${ended})`);
+      const now = holdings(afterEnded, g);
+      assert.deepEqual(now.items, gusBefore.items, "Gus's songs and setlist stay in leadSheetsLibraryV2");
+      assert.deepEqual(now.keys, gusBefore.keys, "his drafts, per-song settings and set-aside entry stay");
+      assert.equal(js(now.personal), js(gusBefore.personal), "his Settings defaults stay");
     });
   } catch (error) {
     broke = error;

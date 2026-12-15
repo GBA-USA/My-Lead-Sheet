@@ -3,7 +3,7 @@ import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
 import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
-import { shieldTaps, useEscape } from "./hooks";
+import { shieldTaps, trapTab, useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { useMetronome } from "./metronome-view";
 import { parseHash, songHref } from "./route";
@@ -404,6 +404,18 @@ function SongEditor({
     onClose();
   };
 
+  const dialogRef = useRef<HTMLFormElement>(null);
+  /** What had focus as the editor opened: it gets focus back on close, if it is still on the page. */
+  const [opener] = useState(() => document.activeElement);
+  // The dialog itself takes focus, so Tab starts inside it and no field opens a phone keyboard. A waiting paste has put
+  // the cursor in the chart box instead. On close, focus goes back to the opener, or to More when the opener is gone.
+  useEffect(() => {
+    if (!initial.waiting) dialogRef.current?.focus({ preventScroll: true });
+    return () => {
+      const back = opener instanceof HTMLElement && opener !== document.body && opener.isConnected ? opener : document.querySelector<HTMLElement>('.shell-header [aria-label="More"]');
+      back?.focus({ preventScroll: true });
+    };
+  }, []);
   // Escape while the question is up takes it back, so the player is where they were, with nothing lost.
   useEscape(() => (asking ? setAsking(false) : cancel()));
   useEffect(() => {
@@ -582,10 +594,15 @@ function SongEditor({
   return (
     <div className="song-editor-backdrop">
       <form
+        ref={dialogRef}
         className={short ? "song-editor is-short" : "song-editor"}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        tabIndex={-1}
+        // Focus sits on the whole editor only until the first Tab: no ring round all of it, as on the Settings panel.
+        style={{ outline: "none" }}
+        onKeyDown={trapTab}
         onSubmit={(event) => {
           event.preventDefault();
           save();

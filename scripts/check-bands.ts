@@ -139,7 +139,7 @@ async function apiChecks() {
     assert.equal((await dana.call(`/api/rooms/${bandId}`)).status, 403, "and so is the room itself");
     assert.equal((await openSocket(dana, bandId)).opened, false, "a new socket from Dana is refused");
     assert.deepEqual(await bandsOf(dana), [], "the band is off Dana's list");
-    assert.equal((await dana.call("/api/bands/join", { code: fresh.code })).body.error, "code-stopped", "a code made before Dana was removed can't bring her back");
+    assert.equal((await dana.call("/api/bands/join", { code: fresh.code })).body.error, "code-removed", "a code made before Dana was removed can't bring her back");
     assert.equal((await ann.call("/api/bands/join", { code: fresh.code })).status, 200, "though it still joins Ann");
     const again = await invite(terry, bandId);
     assert.equal(again.code, fresh.code, "Terry's live code is unchanged");
@@ -262,6 +262,7 @@ async function appChecks() {
     pass("New band and Invite show a working band code");
 
     await app.click("Reset link");
+    await app.click("Yes, reset");
     await noticed("Link reset");
     const secondLink = await shownLink();
     assert.notEqual(secondLink, firstLink, "Reset link shows a fresh code");

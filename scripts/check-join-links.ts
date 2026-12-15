@@ -135,7 +135,7 @@ await check("every refused code says WHY on the /c/ landing page, with Open the 
     ok(await terry.call("/api/codes/stop", { code }), "Terry resets the invite");
     const stopped = await land(home.base, code);
     const resetWords = [WHY.reset(before), WHY.reset(Date.now())].find((words) => stopped.text.includes(words)) ?? WHY.reset(before);
-    refusedPage(stopped, "a reset link", 410, /This code was stopped/, resetWords);
+    refusedPage(stopped, "a reset link", 410, /This link was reset/, resetWords);
     assert.equal((await terry.call("/api/bands/code", { code })).body.error, "code-stopped", "and it is code-stopped in the app");
 
     const short = ok(await terry.call("/api/codes", { kind: "friend-now" }), "Terry's in-person code") as { code: string; expiresAt: number };

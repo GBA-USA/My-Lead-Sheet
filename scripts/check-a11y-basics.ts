@@ -273,8 +273,9 @@ try {
       return out;
     })()`);
   /** In the page: each tab's box and its label's box, to compare two builds on one machine (A11Y_TAB_RECTS). */
+  type Box = { x: number; y: number; w: number; h: number };
   const tabBoxes = () =>
-    site.evaluate<unknown>(`(() => {
+    site.evaluate<{ list: Box; tabs: { label: string; box: Box; text: Box; badge: Box | null }[] }>(`(() => {
       const r = (b) => ({ x: Math.round(b.left * 100) / 100, y: Math.round(b.top * 100) / 100, w: Math.round(b.width * 100) / 100, h: Math.round(b.height * 100) / 100 });
       const list = ${page}.querySelector(".band-tabs");
       return { list: r(list.getBoundingClientRect()), tabs: [...list.querySelectorAll("[role=tab]")].map((t) => {
@@ -394,11 +395,28 @@ try {
       );
       await openBand();
       await until(`!!${page}.querySelector(".band-tabs .chat-badge")`, "the unread badge", 15000);
-      for (const width of [360, 1280]) {
+      const misplaced: string[] = [];
+      for (const width of [360, 768, 1280]) {
         await screen(width);
-        rects[`${width}-badge`] = await tabBoxes();
+        const boxes = (rects[`${width}-badge`] = await tabBoxes());
         await shoot(`tabs-${width}-badge`);
+        const chat = boxes.tabs.find((tab) => tab.label === "Chat");
+        if (!chat?.badge) {
+          misplaced.push(`${width} px: no badge on Chat`);
+          continue;
+        }
+        const { box, text, badge } = chat;
+        const right = box.x + box.w - (badge.x + badge.w);
+        if (Math.abs(right) > 0.5) misplaced.push(`${width} px: the badge ends ${right.toFixed(2)} px short of the tab's right edge`);
+        if (width < 768) {
+          const widths = boxes.tabs.map((tab) => tab.box.w);
+          if (Math.max(...widths) - Math.min(...widths) >= 0.5) misplaced.push(`${width} px: the tabs differ in width (${js(widths)})`);
+          const off = text.x + text.w / 2 - (box.x + 4 + badge.x - 8) / 2;
+          if (Math.abs(off) > 0.5) misplaced.push(`${width} px: the label is ${off.toFixed(2)} px off the centre of the room left of the badge`);
+        } else if (Math.abs(text.x - (box.x + 15)) > 0.5)
+          misplaced.push(`${width} px: the label starts at ${(text.x - box.x).toFixed(2)} px, not 15 px, into the tab`);
       }
+      assert.deepEqual(misplaced, [], "the Chat badge sits flush at the tab's right edge and the label keeps its place, as the old wrapper put them");
       await screen(390);
       const dom = await tabDom();
       assertTabDom(dom, "Songs", "with a badge");

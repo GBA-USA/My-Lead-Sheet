@@ -151,6 +151,17 @@ html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
   box-shadow: 0 3px 0 var(--accent-text);
 }
 
+/* The label keeps the old inner button's room; the badge sits in the tab's right padding, flush right, where the old wrapper put it. */
+.band-page .band-tabs [role="tab"]:has(> .chat-badge) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.band-tabs [role="tab"] > .chat-badge {
+  position: relative;
+  left: 4px;
+}
+
 .band-library-tools {
   display: grid;
   gap: 8px;
@@ -424,6 +435,10 @@ html[data-theme="contrast"] .band-tabs [role="tab"][aria-selected="true"] {
     border-bottom: 0;
     border-left: 3px solid transparent;
     text-align: left;
+  }
+
+  .band-tabs [role="tab"] > .chat-badge {
+    left: 12px;
   }
 
   .band-tabs [role="tab"][aria-selected="true"] {

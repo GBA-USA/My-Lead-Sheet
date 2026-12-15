@@ -223,9 +223,11 @@ try {
       return painted(6);
     }
     if (!(await site.evaluate<boolean>(`!!${page}`))) await openBand();
-    await site.evaluate(
-      `[...${page}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)})?.click()`,
+    const tapped = await site.evaluate<boolean>(
+      `(() => { const tab = [...${page}.querySelectorAll(".band-tabs [role=tab]")].find((t) => t.firstChild?.textContent.trim() === ${js(name)} && !t.disabled); tab?.click(); return !!tab; })()`,
     );
+    assert.ok(tapped, `a ${name} button to tap`);
+    await settle();
     await app.until(`${page}?.querySelector(".band-tabs [aria-selected=true]")?.firstChild?.textContent.trim() === ${js(name)}`, `the ${name} section`);
     await painted(6);
   };

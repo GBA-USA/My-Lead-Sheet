@@ -148,7 +148,7 @@ const draftOwner = (key: string): string | null | undefined => {
 // ---------------------------------------------------------------------------------------------------------------------
 // The phone: the real app in headless Chrome/Edge against a real Worker.
 
-const BROWSER_CASES = ["wipes A", "keeps B", "delete fails", "sign-out", "lost reply"];
+const BROWSER_CASES = ["wipes A", "keeps B", "delete fails", "sign-out", "lost reply", "lost sync"];
 
 /** What one account wrote on the phone, by the ids the app gave it. */
 type Given = { label: string; who: string; one: number; two: number; seedEdit: number; seedSetting: number; setAside: number };
@@ -470,6 +470,31 @@ async function browserCases() {
       assert.deepEqual(now.items, gusBefore.items, "Gus's songs and setlist stay in leadSheetsLibraryV2");
       assert.deepEqual(now.keys, gusBefore.keys, "his drafts, per-song settings and set-aside entry stay");
       assert.equal(js(now.personal), js(gusBefore.personal), "his Settings defaults stay");
+    });
+
+    // Hal's answer is lost too, then the app comes back to the front and its own backup sync is told signed-out first:
+    // the app turns the backup off and forgets who was signed in. Delete again is still Hal's delete going through.
+    const h = await newAccount("Hal Sync", "Halsync", { seedEdit: seed[7], seedSetting: seed[8], setAside: 9007 });
+    const beaBeforeH = holdings(await readPhone(), b);
+    await openAccount();
+    await countDeletes();
+    await loseDeleteReply();
+    await tapDelete();
+    await refused("lost answer", 1);
+    await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+    await page.until(`localStorage.getItem(${js(KEYS.backup)}) === null`, "the app's sync to be told signed-out and turn the backup off");
+    await settle(1000);
+    const stepAfterSync = await step();
+    await page.click("Delete");
+    await atStep("start");
+    const afterSync = await readPhone();
+    await closeSheets();
+    const halShown = await shown("Halsync Song One");
+    results.set("lost sync", () => {
+      assert.equal(stepAfterSync, "delete", "after the app's sync is told signed-out the sheet stays on Delete account");
+      assertWiped(afterSync, h);
+      assert.ok(!halShown, "My Songs no longer lists Hal's song");
+      assert.deepEqual(holdings(afterSync, b), beaBeforeH, "Bea's songs stay through Hal's delete");
     });
   } catch (error) {
     broke = error;

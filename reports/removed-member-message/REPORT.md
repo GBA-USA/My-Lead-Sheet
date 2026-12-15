@@ -128,6 +128,7 @@ Fix-pass results (filled in after the runs):
 | check:removed-member-code at `e1cc18a` (new check, old product) | 1, only "reset asks" FAIL: "timed out waiting for focus back on Reset link after Yes" | tool-logs/20261214-201327-481702-red-on-head.log |
 | check:removed-member-code at `a4581ba` (fixed) | 0, 6 ok, "all passed" | tool-logs/20261214-201508-481753-green-fix1.log |
 | mutate.mjs M6, M8, M9 at `a4581ba` | 0; M6 KILLED ("focus is back on Reset link"), M8 KILLED ("focus moves to Cancel when the ask opens"), M9 KILLED ("timed out waiting for focus back on Reset link after Yes"); `git status` clean afterwards | tool-logs/20261214-201541-481783-mutate-m6-m8-m9.log |
+| check:removed-member-code at `8453f86` (same command and label as the red run, rerun for the Stop hook) | 0, 6 ok, "all passed" | tool-logs/20261214-202008-481879-red-on-head.log |
 | check:bands (taps Yes, reset) | 0, 12 ok | tool-logs/20261214-201715-481808-fix1-bands.log |
 | check:member-confirms (taps Yes, reset) | 0, 6 ok | tool-logs/20261214-201816-481837-fix1-member-confirms.log |
 

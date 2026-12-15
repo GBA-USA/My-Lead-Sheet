@@ -23,6 +23,8 @@ interface Seen {
 const seen: Seen[] = [];
 let lastAt = 0;
 let rev = 0;
+/** How long the mock waits before it answers a backup request: a slow network. */
+let slowMs = 0;
 const server = createServer((request, response) => {
   const chunks: Buffer[] = [];
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -43,7 +45,10 @@ const server = createServer((request, response) => {
     });
     lastAt = Date.now();
     const rows = body.changes.map((change) => ({ key: change.key, value: change.value, rev: (rev += 1) }));
-    reply(200, { rev, rows, counts: {} });
+    setTimeout(() => {
+      lastAt = Date.now();
+      reply(200, { rev, rows, counts: {} });
+    }, slowMs);
   });
 });
 await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -244,6 +249,26 @@ try {
     const got = await arrived(before);
     await quiet();
     return got.length === 1 && !got[0].keepalive && got[0].keys.includes(key) ? [] : [`got ${js(got)}, want one plain request with ${key}`];
+  });
+
+  await test("slow network: a song saved while a slow sync is on its way, then hidden, still goes out with keepalive", async () => {
+    slowMs = 2500;
+    const before = seen.length;
+    await show();
+    await arrived(before);
+    await settle(300);
+    const key = await save();
+    await settle(200);
+    await hide();
+    const got = await arrived(before, 2, slowMs + 2000);
+    slowMs = 0;
+    await quiet();
+    await show();
+    await quiet();
+    const carrying = got.filter((request) => request.keys.includes(key));
+    return carrying.length === 1 && carrying[0].keepalive
+      ? []
+      : [`${got.length} requests since the slow sync began, ${js(carrying.map(({ keepalive }) => ({ keepalive })))} carried ${key}, want one keepalive request with it`];
   });
 
   await test("leave: a change saved just before navigating away reaches the server after the page is gone", async () => {

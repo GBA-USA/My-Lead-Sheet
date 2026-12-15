@@ -35,6 +35,8 @@ A real Worker (Miniflare) plus headless Edge with CDP touch. Sam is signed in on
 - **reset headline**: Terry resets his band link. The `/c/` page answers 410 with `<h1>This link was reset</h1>` and the text "This link was reset on <Month D, YYYY>. Ask for a fresh one." It names no person or band. A band invite stopped one at a time (Stop this code) says reset too. A stopped friend link keeps "This code was stopped".
 - **reset asks**: on Show as QR, Reset link shows the ask with Yes, reset and Cancel, and Reset link itself is gone. Asking sends 0 reset-link requests. Cancel takes the ask away, sends 0 requests, puts focus back on Reset link, and the old link still joins Ann. Reset link, then Yes, reset gives the notice "Link reset.", exactly 1 request, the old link now `[410, "code-stopped"]`, and a new link that joins Dana.
 - **reset ask screens 360-1280 px, day and stage**: 360, 390, 768, 1024 and 1280 px, each in day and stage (`data-theme`). Reset link, Yes, reset and Cancel are each one line, at least 44x44 px, on screen and not covered. The ask is on screen, with no sideways scroll. The ask's colour differs between day and stage (theme tokens). Looking at it everywhere sends no reset.
+- **reset asks: Yes with no signal** (fix pass 2): with the phone offline, Yes shows the connection error and no notice. The ask closes, Reset link comes back enabled and focused, and exactly 1 request is tried, with none resent on reconnect. The old link still joins.
+- **reset asks: Yes after Sam stops being an admin** (fix pass 2): another admin demotes Sam while the ask is open. Yes gets the server's refusal, and the ask and Reset link go away with no notice. The other admin's link still joins.
 - **no page errors**.
 
 prefers-reduced-motion: the ask adds no motion (no transition or animation), so nothing to test there.
@@ -134,6 +136,30 @@ Fix-pass results (filled in after the runs):
 
 Not run, per the runner rule: the full `npm run verify`.
 
+## Fix pass 2 (laptop verify of PR #256 at 4678151: VERDICT FAIL, two P2s)
+
+Log folder for this pass: `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-fix_20261214-205847/tool-logs/`. One commit. No product code changed: head's product already behaves correctly on a failed Yes. What it lacked was a check, plus one malformed table row.
+
+| Finding | What I did | Proof |
+|---|---|---|
+| P2 state-machine band-page.tsx:564-572: no check drives a **Yes, reset** that fails | Two new cases in check:removed-member-code. **reset asks: Yes with no signal** opens the ask, goes offline (CDP `Network.emulateNetworkConditions`) and taps Yes. Then it asserts: the connection error shows, no "Link reset." appears, the ask closes, Reset link is back enabled and focused, and exactly 1 request is sent. Back online, nothing is resent after 1.5 s, the old link still joins Lee, and the ask opens and cancels again. **reset asks: Yes after Sam stops being an admin**: Sam makes Ann an admin, opens the ask, and Ann demotes Sam on her own phone. Sam taps Yes. Then it asserts: the server's "Only a band admin can do that." shows, the ask and Reset link go away, there is no false notice, exactly 1 request is sent, and Ann's link still joins Terry. Ann then makes Sam an admin again. Both run after the screen sweep, so a red one cannot leave Sam demoted for it. | Head's product is correct, so the new cases are green on it (`head-new-cases` exit 0). They go red on the mutants the verify described, added to `mutate.mjs`: M10 ask stays open after an error, M11 busy left set after an error, M12 focus not returned after an error, M13 notice set before the answer, M14 no reread after a refusal. All 5 were KILLED (`mutants-m10-m14` exit 0), and every one of them passes every committed check at 4678151. |
+| P2 paperwork REPORT.md:144-145: "reset confirm" row has an empty Log path cell, and its path is a stray fifth cell on the next row | Moved the path back into row 144. Added `evidence-cells.awk`, which fails when any EVIDENCE row does not have exactly 4 cells. | At 4678151: `git show HEAD:…/REPORT.md \| awk -f evidence-cells.awk` gives "row 144: 3 cells, row 145: 5 cells, EVIDENCE FAIL 2 malformed rows", exit 1. Now: "EVIDENCE ok every row has 4 cells", exit 0. |
+| P3 stale-ui band-page.tsx:290: `asAdmin`'s demoted path leaves `confirming` | Not changed. The stale ask cannot be seen. The only way back to the invite view is Show as QR, which calls `go()`, and `go()` clears `confirming` first. The band view renders nothing for `"reset-link"`. I wrote a case for the verify's repro (ask open, demoted, Copy link, promoted again, Show as QR). It could only pass at head, so I dropped it rather than commit a test that never bites. | reasoning, band-page.tsx:94-99 and :650 |
+| P3 layout-width check :264: no 1440 px | Not changed. Adding it means renaming the case "360-1280 px", and a renamed case trips the weakened-check scan. The brief asked for 360-1280. | n/a |
+| P3 code-link.ts:27/:28 (in-app words for a reset invite; an old bundle meeting `code-removed`), P3 band-page.tsx:554 Escape, P3 PRE-EXISTING band-page.tsx:142 double admin note | Not changed. These are outside the brief's scope (landing page only, words decided by the owner), the Escape fix belongs to all three asks on the page, and the double note is pre-existing. | n/a |
+
+Fix-pass 2 results:
+
+| Run | Exit | Log |
+|---|---|---|
+| check:removed-member-code, `RMC_ONLY='^reset asks'`, new cases on the head product | 0, 3 ok | tool-logs/20261214-210144-800-head-new-cases.log |
+| mutate.mjs M10-M14, `RMC_ONLY='^reset asks'` | 0; all 5 KILLED; `git status` shows no src/ change afterwards | tool-logs/20261214-210255-254-mutants-m10-m14.log |
+| npm run build | 0 | tool-logs/20261214-210647-1754-build.log |
+| check:removed-member-code (full) | 0, 8 ok, "all passed" | tool-logs/20261214-210714-1783-green-full.log |
+| check:removed-member-code (full, second run) | 0, 8 ok, "all passed" | tool-logs/20261214-210804-303-green-full-2.log |
+
+Not run, per the brief: the full suite, `npm run verify`, and checks the findings do not name. check:bands and check:member-confirms test files this pass did not touch.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -141,5 +167,6 @@ Not run, per the runner rule: the full `npm run verify`.
 | true removed message | check:removed-member-code "removed old link" (red on old code; green 3 runs; M1/M2/M3 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
 | rejoin unchanged | check:removed-member-code "new link rejoins" (red on old code at its code-removed step; green 3 runs; M1 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
 | reset wording | check:removed-member-code "reset headline" (red on old code; green 3 runs; M4 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
-| reset confirm | check:removed-member-code "reset asks" (red on old code; green 3 runs; M5/M6/M7 killed) | PASS |
-| reset ask focus (fix pass 1) | check:removed-member-code "reset asks": focus on Cancel when the ask opens (M8 killed), back on Reset link after Yes (red at e1cc18a, M9 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-self-fix1_20261214-201212/tool-logs/20261214-201541-481783-mutate-m6-m8-m9.log | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
+| reset confirm | check:removed-member-code "reset asks" (red on old code; green 3 runs; M5/M6/M7 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
+| reset ask focus (fix pass 1) | check:removed-member-code "reset asks": focus on Cancel when the ask opens (M8 killed), back on Reset link after Yes (red at e1cc18a, M9 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-self-fix1_20261214-201212/tool-logs/20261214-201541-481783-mutate-m6-m8-m9.log |
+| failed Yes, reset (fix pass 2) | check:removed-member-code "reset asks: Yes with no signal" and "reset asks: Yes after Sam stops being an admin" (green on head product; M10-M14 killed) | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-fix_20261214-205847/tool-logs/20261214-210255-254-mutants-m10-m14.log |

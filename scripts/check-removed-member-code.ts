@@ -34,6 +34,9 @@ const WORDS = {
   yes: "Yes, reset",
   cancel: "Cancel",
   resetLink: "Reset link",
+  offline: "Can't reach the server. Check your connection and try again.",
+  notAdmin: "Only a band admin can do that.",
+  linkReset: "Link reset.",
 };
 
 let failed = 0;
@@ -136,6 +139,17 @@ try {
     writeFileSync(join(SHOTS, `${name}.png`), Buffer.from(reply.data, "base64"));
   };
   const sheetAlert = `[...document.querySelectorAll(".bands-sheet [role=alert]")].map((el) => el.textContent.trim()).join(" | ")`;
+  const pageAlert = `[...document.querySelectorAll(".band-page [role=alert]")].map((el) => el.textContent.trim()).join(" | ")`;
+  const pageNotice = `(document.querySelector(".band-page .bands-notice")?.textContent ?? "")`;
+  await site.send("Network.enable");
+  const offline = (off: boolean) => site.send("Network.emulateNetworkConditions", { offline: off, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  /** After any way out of the ask: it is gone, and Reset link is back, enabled and focused. */
+  const askClosedOnReset = (what: string) =>
+    until(
+      `!(${askNode}) && !(${pageButton(WORDS.yes)}) && !!(${pageButton(WORDS.resetLink)}) && !(${pageButton(WORDS.resetLink)}).disabled && document.activeElement === ${pageButton(WORDS.resetLink)}`,
+      what,
+      10000,
+    );
 
   // ---- boot: Sam signs up on this phone and makes Porch Band. Mike, on his own phone, makes Mike's Band.
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
@@ -289,6 +303,51 @@ try {
     } finally {
       await size(390);
       await site.evaluate(`delete document.documentElement.dataset.theme`);
+    }
+  });
+
+  await check("reset asks: Yes with no signal", async () => {
+    await openInvite();
+    const held = ok(await appCalls("/api/codes", { kind: "band", bandId: porch }), "Porch Band's invite before the Yes").code as string;
+    const sent = await resets();
+    await tap(pageButton(WORDS.resetLink), "Reset link");
+    await until(`!!(${askNode})`, "the ask", 5000);
+    await offline(true);
+    try {
+      await tap(pageButton(WORDS.yes), "Yes, reset with no signal");
+      await until(`(${pageAlert}).includes(${js(WORDS.offline)})`, "the connection error", 15000);
+      await askClosedOnReset("the ask to close with Reset link enabled and focused");
+      assert.ok(!(await site.evaluate<string>(pageNotice)).includes(WORDS.linkReset), "no Link reset notice");
+    } finally {
+      await offline(false);
+    }
+    await settle(1500);
+    assert.equal(await resets(), sent + 1, "one reset was tried, and nothing is resent when the signal comes back");
+    ok(await lee.call("/api/bands/join", { code: held }), "the old link still works, since nothing was reset");
+
+    await tap(pageButton(WORDS.resetLink), "Reset link once the signal is back");
+    await until(`!!(${askNode}) && !(${pageButton(WORDS.yes)}).disabled`, "the ask again, ready for a tap", 5000);
+    await tap(pageButton(WORDS.cancel), "Cancel");
+    await askClosedOnReset("Cancel to close the ask");
+  });
+
+  await check("reset asks: Yes after Sam stops being an admin", async () => {
+    ok(await appCalls("/api/bands/make-admin", { bandId: porch, userId: ann.userId }), "Sam makes Ann an admin");
+    const annCode = ok(await ann.call("/api/codes", { kind: "band", bandId: porch }), "Ann's invite").code as string;
+    await openInvite();
+    const sent = await resets();
+    await tap(pageButton(WORDS.resetLink), "Reset link");
+    await until(`!!(${askNode})`, "the ask", 5000);
+    ok(await ann.call("/api/bands/remove-admin", { bandId: porch, userId: samId }), "Ann, on her phone, makes Sam a member");
+    try {
+      await tap(pageButton(WORDS.yes), "Yes, reset after the role is gone");
+      await until(`(${pageAlert}).includes(${js(WORDS.notAdmin)})`, "the server's refusal", 15000);
+      await until(`!(${askNode}) && !(${pageButton(WORDS.yes)}) && !(${pageButton(WORDS.resetLink)})`, "the ask and Reset link to go away", 10000);
+      assert.ok(!(await site.evaluate<string>(pageNotice)).includes(WORDS.linkReset), "no Link reset notice");
+      assert.equal(await resets(), sent + 1, "one reset was asked for");
+      ok(await terry.call("/api/bands/join", { code: annCode }), "Ann's link was not stopped");
+    } finally {
+      ok(await ann.call("/api/bands/make-admin", { bandId: porch, userId: samId }), "Ann makes Sam an admin again");
     }
   });
 

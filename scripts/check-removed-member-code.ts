@@ -231,6 +231,7 @@ try {
     await tap(pageButton(WORDS.resetLink), "Reset link");
     await until(`!!(${askNode})`, "the Reset the link? ask", 5000);
     assert.equal(await site.evaluate<boolean>(`!!(${pageButton(WORDS.yes)}) && !!(${pageButton(WORDS.cancel)})`), true, "the ask offers Yes, reset and Cancel");
+    assert.equal(await site.evaluate<boolean>(`document.activeElement === ${pageButton(WORDS.cancel)}`), true, "focus moves to Cancel when the ask opens");
     assert.equal(await site.evaluate<boolean>(`!!(${pageButton(WORDS.resetLink)})`), false, "Reset link itself has turned into the question");
     await settle(500);
     assert.equal(await resets(), sent, "asking sent no reset");
@@ -253,6 +254,7 @@ try {
     assert.notEqual(fresh, oldCode, "and Show as QR has a new one");
     ok(await dana.call("/api/bands/join", { code: fresh }), "which works");
     assert.equal(await site.evaluate<boolean>(`!!(${askNode})`), false, "the ask is gone after Yes");
+    await until(`document.activeElement === ${pageButton(WORDS.resetLink)}`, "focus back on Reset link after Yes", 5000);
   });
 
   await check("reset ask screens 360-1280 px, day and stage", async () => {
@@ -293,7 +295,7 @@ try {
   await check("no page errors", async () => {
     const errors = await app.errors();
     assert.deepEqual(
-      errors.filter((line) => !/Failed to fetch|NetworkError|offline|AbortError|stopped/i.test(line)),
+      errors.filter((line) => !/Failed to fetch|NetworkError|offline|AbortError/i.test(line)),
       [],
       "no page errors",
     );

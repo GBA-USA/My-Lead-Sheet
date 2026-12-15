@@ -34,7 +34,7 @@ async function check(name: string, run: () => Promise<void>) {
 const CASES = [
   "1. open focus: + Add a song and Edit on a saved song each open with the dialog itself focused (no input, select or textarea, so no phone keyboard opens), nothing scrolled, and one Tab reaches the editor's first control; a paste with an unreadable clipboard keeps the chart box focused, from the song page's Paste what you copied and from Paste a sheet",
   "2. 40 tabs: in a new and a saved song's editor, 40 Tabs never take focus out of the dialog and come round from Save to its first control; Shift+Tab from the dialog or its first control wraps to Save, and 40 Shift+Tabs stay inside",
-  "3. return focus: Cancel, Escape and Save give focus back to the control that opened the editor (+ Add a song), or to More when it is gone (Edit from the More menu, a new song saved onto its own page)",
+  "3. return focus: Cancel, Escape and Save give focus back to the control that opened the editor (+ Add a song), or to More when it is gone (Edit from the More menu, a new song saved onto its own page, a phone tap that focused nothing)",
   "4. screens: at 360, 390, 768, 1024 and 1280 px, light and dark, and with reduced motion: the editor opens focused with no ring drawn round it and nothing scrolled, 40 Tabs stay inside, and Cancel gives focus back to More; no page errors in the whole run",
 ];
 
@@ -121,7 +121,8 @@ if (site) {
     const editor = `document.querySelector(".song-editor[role=dialog]")`;
     const more = `document.querySelector('.shell-header [aria-label="More"]')`;
     const addButton = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "+ Add a song")`;
-    const buttonIn = (scope: string, text: string) => `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled)`;
+    const buttonIn = (scope: string, text: string) =>
+      `[...(${scope}?.querySelectorAll("button") ?? [])].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled)`;
     /** The controls Tab stops at inside the editor, in page order, as the browser sees them. */
     const stops = `[...${editor}.querySelectorAll("button, a[href], input, select, textarea, [tabindex]")].filter((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0)`;
     const inEditor = `(() => { const d = ${editor}; return !!d && (document.activeElement === d || d.contains(document.activeElement)); })()`;
@@ -134,7 +135,8 @@ if (site) {
         const label = el.getAttribute("aria-label") || (el.labels && el.labels[0] ? el.labels[0].textContent.trim() : "") || el.textContent.trim().slice(0, 40);
         return el.tagName.toLowerCase() + (label ? " " + JSON.stringify(label) : "") + (el.closest(".song-editor") ? " (in the editor)" : " (outside the editor)");
       })()`);
-    const isFocused = (expression: string) => s.evaluate<boolean>(`(() => { const el = ${expression}; return !!el && document.activeElement === el; })()`);
+    const isFocused = (expression: string) =>
+      s.evaluate<boolean>(`(() => { const el = ${expression}; return !!el && document.activeElement === el; })()`);
     const key = async (name: "Tab" | "Escape", shift = false) => {
       const code = name === "Tab" ? 9 : 27;
       const base = { key: name, code: name, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code, modifiers: shift ? 8 : 0 };
@@ -156,7 +158,9 @@ if (site) {
     };
     /** A keyboard press of a button: focus on it, then its click, as Enter or Space gives it. */
     const press = async (scope: string, text: string) => {
-      const pressed = await s.evaluate<boolean>(`(() => { const el = ${buttonIn(scope, text)}; if (!el) return false; el.focus(); el.click(); return true; })()`);
+      const pressed = await s.evaluate<boolean>(
+        `(() => { const el = ${buttonIn(scope, text)}; if (!el) return false; el.focus(); el.click(); return true; })()`,
+      );
       assert.ok(pressed, `a ${text} button to press`);
       await settle(250);
     };
@@ -198,19 +202,30 @@ if (site) {
       if (await isOpen()) {
         await press(editor, "Cancel");
         const ask = `${editor}?.querySelector(".song-editor-ask")`;
-        if (await s.evaluate<boolean>(`!!${ask}`)) await press(ask, (await s.evaluate<boolean>(`!!${buttonIn(ask, "Discard changes")}`)) ? "Discard changes" : "Discard");
+        if (await s.evaluate<boolean>(`!!${ask}`))
+          await press(ask, (await s.evaluate<boolean>(`!!${buttonIn(ask, "Discard changes")}`)) ? "Discard changes" : "Discard");
       }
       await until(`!${editor}`, "the editor to close");
     };
     /** Where the page and the editor sit, to tell a scroll jump. */
     const scrolled = () =>
-      s.evaluate<{ page: number; editor: number }>(`({ page: Math.round(scrollY), editor: Math.round(document.querySelector(".song-editor-backdrop")?.scrollTop ?? 0) })`);
+      s.evaluate<{ page: number; editor: number }>(
+        `({ page: Math.round(scrollY), editor: Math.round(document.querySelector(".song-editor-backdrop")?.scrollTop ?? 0) })`,
+      );
     /** Opened: the dialog itself holds focus, no text field or menu does, and one Tab lands on its first control. */
     const openedFocused = async (what: string) => {
       assert.equal(await isFocused(editor), true, `${what} opens with the editor dialog focused, not ${await focused()}`);
-      assert.equal(await s.evaluate<boolean>(`document.activeElement?.matches("input, select, textarea") ?? false`), false, `${what}: no field is focused, so no keyboard opens`);
+      assert.equal(
+        await s.evaluate<boolean>(`document.activeElement?.matches("input, select, textarea") ?? false`),
+        false,
+        `${what}: no field is focused, so no keyboard opens`,
+      );
       await key("Tab");
-      assert.equal(await s.evaluate<boolean>(`document.activeElement === ${stops}[0]`), true, `${what}: one Tab reaches the first control, not ${await focused()}`);
+      assert.equal(
+        await s.evaluate<boolean>(`document.activeElement === ${stops}[0]`),
+        true,
+        `${what}: one Tab reaches the first control, not ${await focused()}`,
+      );
     };
     /** 40 Tabs (or Shift+Tabs) from where focus is: each lands inside the editor. Gives back the stops it saw, in order. */
     const tabAround = async (what: string, shift = false) => {
@@ -245,7 +260,9 @@ if (site) {
       assert.deepEqual(await scrolled(), { page: onPage.page, editor: 0 }, "Edit scrolls nothing");
       await openedFocused("Edit on a saved song");
       // Paste a sheet with a clipboard the app may not read: the chart box waits for the paste, with the cursor in it.
-      await s.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.reject(new Error("no clipboard")) } })`);
+      await s.evaluate(
+        `Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.reject(new Error("no clipboard")) } })`,
+      );
       await press(editor, "Paste a sheet");
       await until(`!!${editor}?.querySelector(".song-editor-hint[role=status] strong")`, "the place to paste");
       await settle(200);
@@ -254,7 +271,9 @@ if (site) {
       // The song page's Paste what you copied, with nothing it can read: the editor opens on the box, cursor in it.
       await openSong(BLANK);
       await until(`!!document.querySelector("#sheet-scroll .song-search-start")`, "the start panel");
-      await s.evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.reject(new Error("no clipboard")) } })`);
+      await s.evaluate(
+        `Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.reject(new Error("no clipboard")) } })`,
+      );
       await press(`document.querySelector("#sheet-scroll .song-search-start")`, "Paste what you copied");
       await until(`!!${editor}`, "the editor on the paste");
       await settle(300);
@@ -277,10 +296,18 @@ if (site) {
         // Shift+Tab from the dialog itself, and from its first control, goes to Save.
         await s.evaluate(`${editor}.focus()`);
         await key("Tab", true);
-        assert.equal(await s.evaluate<boolean>(`document.activeElement === ${stops}.at(-1)`), true, `${what}: Shift+Tab from the dialog goes to Save, not ${await focused()}`);
+        assert.equal(
+          await s.evaluate<boolean>(`document.activeElement === ${stops}.at(-1)`),
+          true,
+          `${what}: Shift+Tab from the dialog goes to Save, not ${await focused()}`,
+        );
         await s.evaluate(`${stops}[0].focus()`);
         await key("Tab", true);
-        assert.equal(await s.evaluate<boolean>(`document.activeElement === ${stops}.at(-1)`), true, `${what}: Shift+Tab from the first control goes to Save, not ${await focused()}`);
+        assert.equal(
+          await s.evaluate<boolean>(`document.activeElement === ${stops}.at(-1)`),
+          true,
+          `${what}: Shift+Tab from the first control goes to Save, not ${await focused()}`,
+        );
         await tabAround(`${what}, backward`, true);
         await clean();
       }
@@ -315,6 +342,19 @@ if (site) {
       await until(`/^#\\/song\\/\\d+/.test(location.hash) && !${editor}`, "the new song's page");
       await settle(250);
       assert.equal(await isFocused(more), true, `Save on a new song gives focus to More on its page, not ${await focused()}`);
+      // A phone tap focuses nothing, so the page body had focus as the editor opened: More takes focus on close.
+      await openSong(BLANK);
+      const startPanel = `document.querySelector("#sheet-scroll .song-search-start")`;
+      await until(`!!${startPanel}`, "the start panel");
+      await s.evaluate(
+        `Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: () => Promise.reject(new Error("no clipboard")) } })`,
+      );
+      await s.evaluate(`document.activeElement?.blur(); ${buttonIn(startPanel, "Paste what you copied")}.click()`);
+      await until(`!!${editor}`, "the editor on a tapped paste");
+      await settle(300);
+      await press(editor, "Cancel");
+      assert.equal(await isOpen(), false, "Cancel closes the editor with nothing pasted");
+      assert.equal(await isFocused(more), true, `Cancel after a tap that focused nothing gives focus to More, not ${await focused()}`);
     });
 
     await check(CASES[3], async () => {
@@ -338,7 +378,8 @@ if (site) {
                 return { outline: style.outlineStyle, page: Math.round(scrollY), editor: Math.round(document.querySelector(".song-editor-backdrop").scrollTop), wide: document.documentElement.scrollWidth, inner: innerWidth };
               })()`);
               if (look.outline !== "none") problems.push(`${at}: a ${look.outline} ring is drawn round the whole editor`);
-              if (look.page !== onPage.page || look.editor !== 0) problems.push(`${at}: opening scrolled (page ${onPage.page} -> ${look.page}, editor ${look.editor})`);
+              if (look.page !== onPage.page || look.editor !== 0)
+                problems.push(`${at}: opening scrolled (page ${onPage.page} -> ${look.page}, editor ${look.editor})`);
               if (look.wide > look.inner) problems.push(`${at}: the page scrolls sideways (${look.wide} > ${look.inner})`);
               if (SHOTS) await app.shot(join(SHOTS, `editor-${width}-${theme}${motion === "reduce" ? "-reduced" : ""}.png`));
               try {

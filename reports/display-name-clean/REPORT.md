@@ -79,6 +79,17 @@ None.
 
 package.json has no `lint` script, only `lint:report`. Running ESLint on the changed files leaves 2 errors and 6 warnings, and all of them exist on base too: `band-page.tsx:218` set-state-in-effect, and the unused `_` in `directory-account.ts` (`:487` on base, `:496` here). `lint:report` also flagged 2 errors in mutate.mjs, fixed in 6c93f1e. Prettier: my new lines follow it, and the 2 new files pass `prettier --check`. package.json, band-page.tsx, directory-account.ts and room-members.ts already fail Prettier on base.
 
+**Session 1.**
+- `lint:report` at head exits 0 and prints `lint: 2 errors, 6 warnings; format: 4 files differ` (log `tool-logs\20261215-014204-512399-s1-lint-report.log`).
+- ESLint (JSON output) on the base copies of the same files gives the same 2 errors and 6 warnings:
+  - band-page.tsx: 215, 218 (error, set-state-in-effect), 219, 226, 235, 239, 251.
+  - directory-account.ts: 487 (error, no-unused-vars). It moves to 496 at head because 9 lines were added above it.
+- `prettier --check` on base: the same 4 files differ.
+
+The branch adds no lint findings and no new format differences.
+
+**Files in the diff.** Six code files are owned by the brief: worker/directory-account.ts, worker/room-members.ts, src/band-page.tsx (member row only: the `HANDLE_LINE` style, the row's doc comment and one `<small>` after the name span), src/bands-model.ts, scripts/check-display-name-clean.ts and package.json (one line). The five files under `reports/display-name-clean/` are paperwork the brief requires: REPORT.md and FIX-PROOF.txt (PAPERWORK PATH), mutate.mjs and mutate-results.txt (bite proof), and EDGE-CASES-row.md (the EC row, since `cooks/EDGE-CASES.md` is outside this run's write jail).
+
 ## EDGE-CASES row
 
 The ready-to-paste row is in `reports/display-name-clean/EDGE-CASES-row.md`, claiming **EC-234**. On Dec 15 in session 1, `cooks/EDGE-CASES.md` tops out at EC-220, and the highest id claimed in another worktree's row is EC-231, so EC-234 is free. Grep again before pasting.

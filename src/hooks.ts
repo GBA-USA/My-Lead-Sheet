@@ -358,6 +358,25 @@ export function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
+/** How long `shieldTaps` lasts: long enough for a fast second and third tap, short enough that a deliberate next tap works. */
+const TAP_SHIELD_MS = 500;
+
+/**
+ * After a tap that swaps the screen at once, such as Delete sending the page to My Songs, the same finger's fast extra taps
+ * would land on whatever is under it now. For `TAP_SHIELD_MS` this eats every pointerdown, pointerup and click on the page
+ * in the capture phase, then removes itself. Pointerdown goes too, so an extra tap whose finger stays down starts nothing,
+ * such as a My Songs row's hold menu. Call it only once the action went through.
+ */
+export function shieldTaps() {
+  const types = ["pointerdown", "pointerup", "click"] as const;
+  const eat = (event: Event) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  types.forEach((type) => window.addEventListener(type, eat, true));
+  window.setTimeout(() => types.forEach((type) => window.removeEventListener(type, eat, true)), TAP_SHIELD_MS);
+}
+
 export const focusable = (sheet: HTMLElement) =>
   [...sheet.querySelectorAll<HTMLElement>("button, a[href], input, [tabindex]")].filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0);
 

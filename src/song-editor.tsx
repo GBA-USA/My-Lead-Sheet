@@ -3,7 +3,7 @@ import type { Owner } from "./account";
 import { content } from "./band-library";
 import { tempoChoices } from "./bpm-detect";
 import { dropKeptEdit, loadKeptEdit, NEW_SONG, typedNew, useKeptEdit, useKeptEditElsewhere, type Form } from "./editor-draft";
-import { useEscape } from "./hooks";
+import { shieldTaps, useEscape } from "./hooks";
 import { lazySheet } from "./lazy-sheet";
 import { useMetronome } from "./metronome-view";
 import { parseHash, songHref } from "./route";
@@ -854,12 +854,17 @@ function KeptNote({ onKeep, onDiscard }: { onKeep: () => void; onDiscard: () => 
 }
 
 /** Delete asks first. The song leaves My Songs and this player's setlists; bands and friends keep the copies they were sent. */
+/** The Delete question sits outside `.song-editor`, so its buttons get the 44 px touch size here. */
+const TOUCH_SIZE = { minHeight: 44, height: "auto" } as const;
+
 function DeleteSong({ song, onClose }: { song: Song; onClose: () => void }) {
   const titleId = useId();
   const [failed, setFailed] = useState(false);
   useEscape(onClose);
   const remove = () => {
     if (!removeOwnSong(song.id)) return setFailed(true);
+    // My Songs comes up under the finger at once; a fast second or third tap must not open the row now there.
+    shieldTaps();
     window.location.hash = "#/songs";
   };
   return (
@@ -869,10 +874,10 @@ function DeleteSong({ song, onClose }: { song: Song; onClose: () => void }) {
         <p className="song-editor-hint">It leaves My Songs and your setlists.</p>
         {failed ? <p className="song-editor-problem" role="alert">This phone couldn&apos;t delete the song. Try again.</p> : null}
         <div className="song-data-actions">
-          <button type="button" onClick={onClose}>
+          <button type="button" style={TOUCH_SIZE} onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="is-danger" onClick={remove}>
+          <button type="button" className="is-danger" style={TOUCH_SIZE} onClick={remove}>
             Delete
           </button>
         </div>

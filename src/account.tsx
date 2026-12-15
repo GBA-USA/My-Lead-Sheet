@@ -350,8 +350,8 @@ export function AccountSheet({
   /** An account with no way to sign back in (a Preview account) is gone once signed out, so Sign out asks first. Any other account signs out at once. */
   const askSignOut = (path: string) => (account && account.ways.length === 0 ? go({ name: "sign-out", path }) : signOut(path));
 
-  /** A Delete went out and no answer came back, so the server may have deleted the account already. */
-  const deleteUnanswered = useRef(false);
+  /** The account a Delete went out for with no answer back, so the server may have deleted it already. */
+  const deleteUnansweredFor = useRef<string | null>(null);
 
   /**
    * Once the server has deleted the account, its songs, drafts and settings leave this phone too. A refused delete clears
@@ -360,14 +360,16 @@ export function AccountSheet({
    */
   const deleteAccount = () =>
     run(async () => {
+      let gone = account?.userId ?? null;
       try {
         await api("/api/me/delete", { confirm: "DELETE" });
       } catch (caught) {
-        const went = caught instanceof ApiError && caught.reason === "signed-out" && deleteUnanswered.current;
-        if (caught instanceof ApiError && caught.status === 0) deleteUnanswered.current = true;
-        if (!went) throw caught;
+        if (!(caught instanceof ApiError)) throw caught;
+        if (caught.status === 0 && account) deleteUnansweredFor.current = account.userId;
+        if (caught.reason !== "signed-out" || deleteUnansweredFor.current === null) throw caught;
+        gone = deleteUnansweredFor.current;
       }
-      if (account) forgetAccountHere(account.userId);
+      if (gone !== null) forgetAccountHere(gone);
       signedOutHere();
     });
 

@@ -67,7 +67,7 @@ const signedInMark = () => {
  * the account from the mark, so its changes on this phone stay its own.
  * That launch asks again when the signal comes back: on the window's `online` event and each time the app comes back
  * to the screen, at most 3 times per launch, one at a time, each cut after 5 seconds, in the background (never
- * `checking`, nothing shown). An account it finds is set as the launch's would have been, so Add a song, Import files and
+ * `checking`, nothing shown). Coming back to the screen while the phone has no signal sends nothing and spends no try. An account it finds is set as the launch's would have been, so Add a song, Import files and
  * the account button work with no reload; a 401 signs out as the launch's would. Any other outcome changes nothing. A
  * reply is used only while nothing has decided the account meanwhile and the mark is the one this launch had.
  */
@@ -113,7 +113,8 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
     function retry(event: Event) {
       if (event.type === "visibilitychange" && document.visibilityState !== "visible") return;
       if (!stillOpen() || tries >= RETRIES) return stop();
-      if (out) return;
+      // With no signal the request is bound to fail, so it would only spend a try the online event needs.
+      if (out || !navigator.onLine) return;
       tries += 1;
       const cut = (out = new AbortController());
       // The cut also frees the slot, so a request that never settles cannot hold back the next retry.

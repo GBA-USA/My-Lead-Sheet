@@ -1,0 +1,17 @@
+session-recover-notice FIX-PROOF (logs under C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/)
+
+RED  old useAccount, check commit debab80:
+  q: [red-old] exit=1  -> 0 of 8 cases ok, 8 FAIL (online restores / still offline / retry 401 / late reply, app + node)  20261215-150509-1170-red-old.log
+GREEN fix commit 61c47b1:
+  q: [green-1] exit=0  8 of 8  20261215-150641-1939-green-1.log
+  q: [green-2] exit=0  8 of 8  20261215-150735-706-green-2.log
+  q: [green-3] exit=0  8 of 8  20261215-150822-795-green-3.log
+MUTANTS (reports/session-recover-notice/mutate.mjs): q: [mutate] exit=0, 7 of 7 KILLED  20261215-151513-1056-mutate.log
+OTHER
+  q: [build] exit=0                 20261215-150614-1910-build.log
+  q: [session-probe] exit=0         20261215-150910-850-session-probe.log
+  q: [save-on-exit] exit=0          20261215-151021-903-save-on-exit.log
+  q: [account] exit=0               20261215-151429-982-account.log
+  q: [backup] exit=0                20261215-151440-1013-backup.log
+  q: [metronome-start] exit=0       20261215-151533-1080-metronome-start.log
+  npm run lint: no lint script (exit=1 "Missing script")  20261215-150750-725-npm-run-lint.log

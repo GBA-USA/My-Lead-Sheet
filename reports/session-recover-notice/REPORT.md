@@ -1,0 +1,93 @@
+## HANDOFF
+GOAL: A phone that opened offline gets its signed-in state back when the signal returns.
+DECIDED: Opus high, after signed-out-session-probe (same hook). useAccount (src/account.tsx): when the launch /api/me with a mark got no answer (offline, timeout, cut body; not 401), retry on the window online event and on visibilitychange to visible, at most 3 retries per launch, 5 s timeout each, in the background; never sets checking, never blocks a screen; 401 does what it does today; a success sets the account so + Add a song, Import files and the account button work without reload.
+REJECTED: changing the no-mark startup probe (signed-out-session-probe owns it, Terry t1737u); retries without a cap; any spinner or wait; clearing data on a failed retry.
+Ruled out: D1 Preview auto-accounts (left alone); sign-out confirm; Delete account (cook delete-account-wipe); the backup-401 "signed out" notice (V3-5: its render site is a separate cook).
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: VET3 V3-3 (board P1a) account.tsx:74-84 never retries; App.tsx:398,402 gate Add/Import on account. (/workspace/groovist-qa-2026-12-14/VET3.md), re-read at your start head.
+NEEDS TERRY: none. Terry go Dec 14 2026 6:32 AM ET (pt1867u, "fix the twelve that you verified").
+Context budget: 200K. One slice; if it needs more, split it.
+Changes: useAccount retries /api/me after an offline launch; nothing else visible.
+
+# session-recover-notice: REPORT
+
+Branch `cook/session-recover-notice`, started at `eed592a` (origin/mls-int-20261113 head). Commits:
+
+- `debab80` check:session-recover, committed alone on the old `useAccount` (red, see below)
+- `61c47b1` the `useAccount` change
+- this commit: REPORT, FIX-PROOF, mutate proof
+
+Files: `src/account.tsx` (useAccount and its comment only), `scripts/check-session-recover.ts` (new), `package.json` (one line), `reports/session-recover-notice/*`.
+
+## What changed
+
+`useAccount`, launch with a signed-in mark:
+
+- The launch's GET /api/me is today's, byte for byte: untimed, in the foreground (`checking`), with the same outcomes. A reply with `account` sets it. A 401 signs out (mark gone, `clearPhone`).
+- New: any other outcome counts as "no answer" and arms the retries. That covers no signal, airplane mode, a cut-off body (read as `{}`) and a 5xx. The retries listen on the window `online` event and on `visibilitychange` to `visible`.
+- Each retry is GET /api/me with an abort signal, cut at 5 s. When the cut fires it also frees the slot, so a request that never settles can't hold back the next retry.
+- At most 3 retries per launch, one at a time: events that arrive while a retry is out send nothing. A cut retry counts toward the 3.
+- After the 3rd retry, an account, a 401, or unmount, the listeners leave and any retry still out is cut.
+- A retry never touches `checking` and shows nothing.
+- An account sets as the launch's would (`remember`), so + Add a song, Import files and the account button appear with no reload.
+- A 401 does exactly what the launch's 401 does.
+- Any other outcome changes nothing: no wipe, no error, the mark and `owner` stay.
+- A retry reply is dropped if it lands after its 5 s cut, after anything decided the account meanwhile (a sign-in, sign-out or Preview account through `setAccount`), or after another tab changed the mark.
+- The no-mark probe (signed-out-session-probe) is untouched. A no-mark launch arms no listeners.
+
+Not changed: App.tsx, the sheet, the backup. With a mark the backup flag was already on from the earlier sign-in, so a recovered account goes through `remember` exactly as today's launch success does.
+
+## Test cases (required) and bite proof
+
+All in `check:session-recover`. Part 1 is the built app in headless Chrome (Edge via `CHROME` on this laptop). Part 2 is the real `useAccount` in fake-dom with a mock fetch, counted requests, a fake clock for the 5 s cap, and counted `clearPhone`/backup stand-ins.
+
+| Case | What it proves | Red on old code (by name) | Mutant it kills |
+|---|---|---|---|
+| online restores | Offline, airplane mode, cut body or 503 at launch, then `online` or back to visible: Sam comes back; + Add a song and Import files appear and open (Import files sheet, new song sheet); Settings shows Account / Friends / Messages and Account opens; same page (no reload); no wipe; `checking` never on; listeners leave. A hidden screen sends nothing. App at 360/390/768/1024/1280, day and stage: 44 px hit boxes, Add and Import on one line, no sideways scroll | FAIL (app: timed out waiting for + Add a song; node: no retry listeners) | M5 no online listener, M6 hidden screen retries, M7 retry turns checking on |
+| still offline | 10 online + 10 visible events: exactly 3 retries, then the listeners leave. Storage, mark and owner unchanged, no clearPhone/backup, no timers left. One at a time (5 events while one is out = 1 retry). A cut retry counts. Unmount cuts a retry and removes listeners. A launch that answered, or one with no mark, arms nothing. App: 12 events = 4 GET /api/me; words and screenshots before and after match at every width and theme; no error words | FAIL ("got 1, want 4") | M1 no cap, M2 no one-at-a-time |
+| retry 401 | A retry 401 leaves state, `clearPhone` log and storage identical to a launch 401. App: mark gone, Settings and screen words identical to a launch 401 | FAIL (no retry sent) | M3 retry 401 ignored |
+| late reply | 4 s reply used. 6 s reply cut at 5 s and dropped, even when the request ignores the cut. The next event sends the next retry. Sam's reply or a 401 arriving after a manual sign-in, a manual sign-out, another tab's sign-out or another tab's sign-in is dropped, with no retry after. App: screen unchanged while a retry is out (no spinner); the stalled retry is cut at 4.9 to 5.6 s; the next retry recovers | FAIL (no retry; Sam never back) | M4 late replies kept |
+
+- Red run on the old code, check commit `debab80` with the old `src/account.tsx`: exit=1, 0 of 8 cases ok, 8 FAIL, each by name. Log: `tool-logs/20261215-150509-1170-red-old.log`.
+- Green, 3 runs on `61c47b1`, all exit=0, 8 of 8: `20261215-150641-1939-green-1.log`, `20261215-150735-706-green-2.log`, `20261215-150822-795-green-3.log`.
+- Mutants: `reports/session-recover-notice/mutate.mjs`, 7 of 7 killed, each by its named case. Results in `mutate-results.txt` (log `20261215-151513-1056-mutate.log`). The file was restored byte for byte and the tree was clean after.
+- prefers-reduced-motion: no motion changes (no new animation or transition), so nothing to prove there.
+- Screens were looked at, 360 px day offline and 360 px stage restored. Offline: no Add/Import row and the plain account icon. Restored: "+ Add a song" and "Import files" on one line, account button "S". Theme tokens unchanged; no CSS touched.
+
+## Other checks run (briefed and RUN-LOCAL)
+
+Exit codes as q printed them. Log dir: `C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/`.
+
+- build: exit=0 (`20261215-150614-1910-build.log`)
+- check:session-probe: exit=0 (`20261215-150910-850-session-probe.log`). It pins "with a mark, no signal: requests after a minute = 1" and "no cap on today's check". Both still hold: retries are event-driven only, and the launch check stays untimed.
+- check:save-on-exit: exit=0 (`20261215-151021-903-save-on-exit.log`)
+- check:account: exit=0 (`20261215-151429-982-account.log`)
+- check:backup: exit=0 (`20261215-151440-1013-backup.log`)
+- check:metronome-start (RUN-LOCAL in the check map): exit=0 (`20261215-151533-1080-metronome-start.log`)
+- Lint: package.json has no `lint` script. `npm run lint` gives exit=1 "Missing script" (`20261215-150750-725-npm-run-lint.log`).
+- `npx eslint` on the two changed files (`20261215-150754-755-eslint.log`): 1 error and 7 warnings, all on lines that were already there. Line 90 is the `catch {}` in `remember`, line 100 is the launch effect's `[]` deps; the rest are fast-refresh and older deps warnings. None are in the new retry effect or the new check.
+- Prettier: the new check file is clean. In `src/account.tsx` the hunk is clean; prettier only rewraps older long lines elsewhere in the file, which I left alone.
+- Auth-family checks ran one at a time. Windows has no `flock`, so they ran serially with no other cook's checks alongside. Full `npm run verify` was not run (laptop rule).
+
+## Rule flips
+
+None. The MAY-RE-PIN list is empty and no existing check went red.
+
+## Decisions and questions
+
+- **5xx counts as "no answer".** The brief lists offline, timeout and cut body, "not 401". A 500/503 decides nothing about the session, so it arms the retries too, inside the same cap. Pinned in "online restores" (503 row).
+- **"Timeout" on the launch check.** The launch check stays untimed: check:session-probe pins "no cap on today's check", and the brief keeps that path as it is. A launch fetch that hangs arms the retries only when the browser gives up on it. Retries themselves are cut at 5 s.
+- **Mark match.** A retry reply applies only while the mark is the one this launch had. Another tab's sign-out or sign-in drops it, and `owner` stays what today's code shows.
+- **Tooling.** The pstack poteto-mode skill could not be loaded. The Skill tool refused it (`disable-model-invocation`: only the user can start it), so this cook ran without it.
+- `npm ci` was run in the worktree, since node_modules was missing. That changed nothing tracked.
+- context/INDEX.md and the code at the start head agree on this path. INDEX says signed-out-session-probe rejected "a retry or online listener" for the no-mark probe; this change keeps that and adds retries only on the mark path, as the HANDOFF decides.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| offline launch recovers | check:session-recover "online restores" (app + node), exit=0 ×3; red on old code | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150641-1939-green-1.log (also -green-2, -green-3; red: 20261215-150509-1170-red-old.log) |
+| offline unchanged, capped | check:session-recover "still offline" (app + node), exit=0 ×3; red on old code; M1, M2 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150735-706-green-2.log |
+| late reply dropped | check:session-recover "late reply" (app + node), exit=0 ×3; red on old code; M4 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150822-795-green-3.log |
+| retry 401 signs out as today | check:session-recover "retry 401" (app + node), exit=0 ×3; red on old code; M3 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150641-1939-green-1.log |
+| nothing else broke | build, check:session-probe, check:save-on-exit, check:account, check:backup, check:metronome-start all exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/ (build 150614, session-probe 150910, save-on-exit 151021, account 151429, backup 151440, metronome-start 151533) |

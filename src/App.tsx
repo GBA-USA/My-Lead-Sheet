@@ -105,8 +105,8 @@ export function App() {
 
   const [backup, setBackup] = useState<BackupResult | null>(null);
 
-  const runBackup = useCallback(async (onlyIfChanged = false) => {
-    const result = await syncBackup({ onlyIfChanged });
+  const runBackup = useCallback(async (onlyIfChanged = false, keepalive = false) => {
+    const result = await syncBackup({ onlyIfChanged, keepalive });
     if (result.signedOut) setAccount(null);
     setBackup(result);
     return result;
@@ -114,13 +114,13 @@ export function App() {
 
   useEffect(() => {
     runBackup();
+    const stop = new AbortController();
     const timer = setInterval(() => runBackup(true), BACKUP_EVERY_MS);
-    const onShow = () => document.visibilityState === "visible" && runBackup();
-    document.addEventListener("visibilitychange", onShow);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", onShow);
-    };
+    stop.signal.addEventListener("abort", () => clearInterval(timer));
+    const onTurn = (event: Event) => (event.type === "visibilitychange" && document.visibilityState === "visible" ? runBackup() : runBackup(true, true));
+    document.addEventListener("visibilitychange", onTurn, { signal: stop.signal });
+    window.addEventListener("pagehide", onTurn, { signal: stop.signal });
+    return () => stop.abort();
   }, [runBackup]);
 
   const onAccount = useCallback(

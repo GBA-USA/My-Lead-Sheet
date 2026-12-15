@@ -406,7 +406,13 @@ function save(state: State) {
   if (stillOn(state)) writeState(state);
 }
 
-async function syncOnce(state: State): Promise<BackupResult> {
+/** The most a keepalive request may carry: browsers refuse a bigger body, so a bigger one goes as a plain request. */
+const KEEPALIVE_BYTES = 64 * 1024;
+
+/** Sends with `keepalive` when the body fits, so the request outlives a page that is closing. */
+const sendKeepalive = (input: string, init: RequestInit) => fetch(input, { ...init, keepalive: new TextEncoder().encode(String(init.body ?? "")).length < KEEPALIVE_BYTES });
+
+async function syncOnce(state: State, keepalive: boolean): Promise<BackupResult> {
   const changed = new Set<string>();
   let serverCounts: Record<string, number> = {};
   for (let round = 0; round < ROUNDS; round += 1) {
@@ -416,7 +422,7 @@ async function syncOnce(state: State): Promise<BackupResult> {
       const left = new Map([...pending(state, readLocal(state.account)).changes].filter(([key]) => !sentThisRound.has(key)));
       const batch = nextBatch(left);
       const changes = [...batch].map(([key, value]) => ({ key, kind: backupKindOf(key), value, base: state.synced[key]?.[0] ?? 0 }));
-      const reply = await api<Reply>("/api/backup", { since: state.pulled, changes });
+      const reply = await api<Reply>("/api/backup", { since: state.pulled, changes }, keepalive ? sendKeepalive : undefined);
       if (stillOn(state)) noteMode(reply);
       conflicts += apply(state, batch, reply, changed);
       serverCounts = reply.counts;
@@ -439,15 +445,17 @@ let running: { account: string; done: Promise<BackupResult> } | null = null;
  * Sends this phone's changes to the account's backup and pulls the other phones'. Signed out it returns at once
  * without calling the server. The first sync uploads everything and changes nothing on this phone. With
  * `onlyIfChanged`, a phone with nothing new to send skips the call, so an idle open app costs no requests. A sync
- * another account started is never this account's answer: this one starts after it ends.
+ * another account started is never this account's answer: this one starts after it ends. With `keepalive`, used as the
+ * page hides, each request under 64 KB is sent so that it still arrives if the page closes before the answer, and a
+ * sync already on its way is followed by one more, since a change saved after its request left is not in it.
  */
-export function syncBackup({ onlyIfChanged = false } = {}): Promise<BackupResult> {
+export function syncBackup({ onlyIfChanged = false, keepalive = false } = {}): Promise<BackupResult> {
   ensureOpened();
   const state = readState();
   if (!state) return running?.done ?? Promise.resolve({ changed: [], at: null, ok: true, heldBack: 0 });
-  if (running) return running.account === state.account ? running.done : running.done.then(() => syncBackup({ onlyIfChanged }));
+  if (running) return running.account === state.account && !keepalive ? running.done : running.done.then(() => syncBackup({ onlyIfChanged, keepalive }));
   if (onlyIfChanged && pending(state, readLocal(state.account)).changes.size === 0) return Promise.resolve({ changed: [], at: state.at, ok: true, heldBack: 0 });
-  const done = syncOnce(state)
+  const done = syncOnce(state, keepalive)
     .catch((error): BackupResult => {
       if (error instanceof ApiError && error.status === 401 && stillOn(state)) {
         backupOff();

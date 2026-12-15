@@ -25,6 +25,8 @@ let lastAt = 0;
 let rev = 0;
 /** How long the mock waits before it answers a backup request: a slow network. */
 let slowMs = 0;
+/** Backup requests the mock has not answered yet. */
+let unanswered = 0;
 const server = createServer((request, response) => {
   const chunks: Buffer[] = [];
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -45,7 +47,9 @@ const server = createServer((request, response) => {
     });
     lastAt = Date.now();
     const rows = body.changes.map((change) => ({ key: change.key, value: change.value, rev: (rev += 1) }));
+    unanswered += 1;
     setTimeout(() => {
+      unanswered -= 1;
       lastAt = Date.now();
       reply(200, { rev, rows, counts: {} });
     }, slowMs);
@@ -91,10 +95,10 @@ try {
     for (const end = Date.now() + ms; Date.now() < end; await settle()) if (await site.evaluate<boolean>(expression)) return;
     throw new Error(`timed out waiting for ${what}`);
   };
-  /** Waits until no backup request has reached the mock for 600 ms. */
+  /** Waits until every backup request is answered and none has reached the mock or been answered for 600 ms. */
   const quiet = async () => {
     for (const end = Date.now() + 10_000; Date.now() < end; await settle())
-      if (Date.now() - lastAt > 600 && (await site.evaluate<number>("__sent.length")) <= seen.length) return;
+      if (unanswered === 0 && Date.now() - lastAt > 600 && (await site.evaluate<number>("__sent.length")) <= seen.length) return;
   };
   await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
   await until(`!!document.querySelector(".shell-header")`, "the app");

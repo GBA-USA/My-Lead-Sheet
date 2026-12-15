@@ -15,8 +15,8 @@ const MUTANTS = {
   M2: {
     what: "wipe before the server answers (a failed delete wipes)",
     file: "src/account.tsx",
-    from: `      await api("/api/me/delete", { confirm: "DELETE" });\r\n      if (account) forgetAccountHere(account.userId);`,
-    to: `      if (account) forgetAccountHere(account.userId);\r\n      await api("/api/me/delete", { confirm: "DELETE" });`,
+    from: `      try {\r\n        await api("/api/me/delete", { confirm: "DELETE" });`,
+    to: `      if (account) forgetAccountHere(account.userId);\r\n      try {\r\n        await api("/api/me/delete", { confirm: "DELETE" });`,
     cases: ["delete fails"],
   },
   M3: {
@@ -67,6 +67,20 @@ const MUTANTS = {
     from: "for (const key of [SONG_TEXT_SIZE_KEY, PERSONAL_KEY]) {",
     to: "for (const key of [] as string[]) {",
     cases: ["wipes A", "seeded"],
+  },
+  M10: {
+    what: "wipe on any signed-out answer to Delete, even with no unanswered Delete before it",
+    file: "src/account.tsx",
+    from: `caught.reason === "signed-out" && deleteUnanswered.current;`,
+    to: `caught.reason === "signed-out";`,
+    cases: ["lost reply"],
+  },
+  M11: {
+    what: "never note an unanswered Delete, so signed-out after a lost answer keeps the deleted account's data",
+    file: "src/account.tsx",
+    from: "if (caught instanceof ApiError && caught.status === 0) deleteUnanswered.current = true;",
+    to: "if (caught instanceof ApiError && caught.status === 0) void deleteUnanswered;",
+    cases: ["lost reply"],
   },
 };
 

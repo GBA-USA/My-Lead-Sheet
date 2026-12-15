@@ -78,6 +78,7 @@ before a reload. Delete is tapped in the Account sheet (Delete account → type 
 | keeps B | Bea's songs, drafts, settings, set-aside entry and leftBy marks are byte-identical before and after Ana's delete, and so is the signed-out player's draft. Bea signs back in (the app's backupOn): she sees her 2 songs, built-in edit and set-aside song, her draft and setting, and none of Ana's. |
 | delete fails | Dee's Delete first gets a server error (the API is swapped for a server answering 500), then no network (CDP offline). After each, the sheet stays on Delete account, the phone is still signed in to Dee with backup on, and none of Dee's values changed. Each refusal is counted as an actual `/api/me/delete` request. Delete again with the network back wipes Dee, and Bea's values are still intact. |
 | sign-out | Eve signs out (no delete). Her songs, setlist, drafts, settings, text sizes and defaults all stay, her rows are marked as left by Eve, and signed out, My Songs does not list her song: hidden, as today. |
+| lost reply (fix pass 1) | Fay's Delete is carried out but its answer is lost; Delete again, told signed-out, still leaves nothing of hers and keeps Bea's. Gus's session ends elsewhere before Delete; signed-out with no lost answer before it keeps all his values. See "Fix pass 1". |
 | seeded loop | 500 seeded random phones: 3 accounts plus signed-out use, random sign-ins and sign-outs, adds, edits (built-in songs too), removals, setlists, per-song settings, drafts, text sizes, defaults and text scale. 80% end with Ana signed in, 20% with her only having left songs. The check keeps its own ownership model (last changer owns; a signed-out change goes to the next account that signs out; a signed-in account owns the unowned) and compares the wipe against it. Exactly Ana's values go; every other backed-up value, draft, leftBy mark, set-aside entry, text size and default is unchanged; and the sign-out after it marks nothing as Ana's. A failure prints `seed <n>` and `SEED=<n>` reruns it. Coverage printed each run: `{"anaValues":2147,"otherValues":3441,"mixedPhones":235,"leftOnly":49,"anaDrafts":219}`. |
 
 ## Bite proof per case
@@ -146,6 +147,62 @@ warnings left are all in src/storage.ts (11) and src/account.tsx (1 error, 7 war
 those files at origin/mls-int-20261113. package.json, src/account.tsx and src/storage.ts already fail prettier at
 base. So the branch adds zero lint or format findings.
 
+## Fix pass 1 (self-verify finding P2, CLASS=state-machine)
+
+**Finding.** The server deletes the account but its answer is lost (socket cut after the Worker answered 200). The sheet
+stays on Delete with "Can't reach the server". Delete again gets 401 `signed-out`; `run`'s catch only calls
+`signedOutHere()`, so App's `backupOff` → `leave()` marks the deleted account's values as left by a dead id and they stay.
+
+**Data shape.** One fact the sheet did not keep: "a Delete went out and got no answer". `ApiError.status === 0` is
+exactly "no answer" (`api()` in src/sign-in-methods.ts gives status 0 only when `fetch` itself threw).
+
+**Fix** (src/account.tsx, `deleteAccount` only): a `deleteUnanswered` ref, set when a Delete gets no answer. A later
+`signed-out` answer to Delete with that ref set means the earlier Delete went through, so it takes the success path:
+`forgetAccountHere(account.userId)`, then `signedOutHere()`, with no error shown. A `signed-out` with no unanswered
+Delete before it is thrown as before (sign out, keep the songs hidden): the session may simply have ended elsewhere
+while the account still exists, and wiping then would lose a live account's phone data. If the app's own sync notices
+the 401 first and runs `backupOff` → `leave()`, the wipe still finds the values through their leftBy marks
+(`forgetAccountHere` signed-out branch), so either order converges.
+
+**New case "lost reply"** (check commits ea6170a, 1d47ce2, before the fix):
+- Fay: a page-side `fetch` wrapper lets the Delete reach the Worker, which deletes her, then throws as a cut socket
+  would. The sheet must stay on Delete. Delete again (told `signed-out`) must leave nothing of hers (`assertWiped`),
+  My Songs must not list her song, and Bea's values must be unchanged.
+- Gus: his session is ended on the server (`POST /api/auth/sign-out` from the page) right before he taps Delete. With
+  no unanswered Delete before it, his songs, setlist, drafts, settings and defaults must all stay.
+- 1d47ce2 gives Fay and Gus a fresh virtual authenticator: the page's authenticator holds three passkeys, so a fourth
+  Face ID sign-up was refused (`NotAllowedError`) before the case reached the delete.
+
+**Red on the current head** (1d47ce2, src unchanged from e914b0f): `q -l red-lost-reply-head`, exit=1,
+`C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214304-488135-red-lost-reply-head.log`
+
+```
+FAIL lost reply: leadSheetsLibraryV2 no longer holds Falost's songs, setlist or built-in edit
+check:delete-account-wipe: 1 failed
+```
+
+The Gus half is a guard the old code keeps by construction. Mutants pin both halves: M10 (wipe on any `signed-out`) must
+be killed by the Gus half and M11 (never note the unanswered Delete) by the Fay half. M2 now moves the wipe before the
+`try` (same rule as before: wipe before the server answers).
+
+**Nits, not fixed (P3):**
+- Second phone still signed in to the deleted account: it learns from `/api/me` 401 and only hides. Pre-existing, and
+  the brief scopes the wipe to this phone.
+- Lost answer, then the sheet closed instead of Delete again: the ref lives in the sheet, so the data stays hidden like
+  the second-phone case. Covering it needs a persisted "delete pending" mark, which is outside `deleteAccount`.
+- `forgetAccountHere` returning false (a refused localStorage write) is still not shown. No words for it exist and the
+  brief allows no visible change.
+- A second tab with an unsaved editor: not probed (verifier's guess).
+
+Fix-pass runs and mutation results: see "Runs (fix pass 1)" below.
+
+### Runs (fix pass 1)
+
+| Run | Exit | Log |
+|---|---|---|
+| lost reply on head 1d47ce2 (before the fix) | 1 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214304-488135-red-lost-reply-head.log |
+| check:delete-account-wipe green 1-3, build, check:account, check:account-library, check:my-songs-per-account, mutate.mjs | pending | labels fix1-* in the same tool-logs folder |
+
 ## Rule flips
 
 None. No existing check was re-pinned (the MAY-RE-PIN list in briefs\delete-account-wipe.checks.md is empty, and no
@@ -170,3 +227,4 @@ See EDGE-CASES-row.md (EC-232: the highest id in cooks/EDGE-CASES.md plus every 
 | delete wipes own data | check:delete-account-wipe "wipes A": red on old code, green 3 runs; M4, M5, M8, M9 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
 | others kept | check:delete-account-wipe "keeps B": green 3 runs; M1 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
 | failed delete safe | check:delete-account-wipe "delete fails": red on old code (Delete-again half), green 3 runs; M2 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
+| lost answer, Delete again still wipes (fix pass 1) | check:delete-account-wipe "lost reply": red on 1d47ce2, green 3 runs; M10, M11 killed | UNPROVEN | pending (fix1-* labels) |

@@ -38,6 +38,7 @@
                     "check:deep-verify-reuse":  "node --experimental-strip-types scripts/check-deep-verify-reuse.ts",
                     "check:delete-account-wipe":  "tsc -p worker && node --experimental-strip-types scripts/check-delete-account-wipe.ts",
                     "check:delete-tap-through":  "node --experimental-strip-types scripts/check-delete-tap-through.ts",
+                    "check:display-name-clean":  "tsc -p worker && node --experimental-strip-types scripts/check-display-name-clean.ts",
                     "check:e2e-walks":  "tsc -p worker && node --experimental-strip-types scripts/check-e2e-walks.ts",
                     "check:edit-cleanup":  "node --experimental-strip-types scripts/check-edit-cleanup.ts",
                     "check:existing-song-cancel":  "node --experimental-strip-types scripts/check-existing-song-cancel.ts",

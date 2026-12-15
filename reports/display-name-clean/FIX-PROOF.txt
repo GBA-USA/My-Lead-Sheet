@@ -1,0 +1,3 @@
+CHECK=check:display-name-clean
+CLASS=input-validation
+WHY=A display name could carry bidi controls and zero-width characters (worker/directory-account.ts displayName trimmed and length-checked only; the Google name likewise), so a name could look like someone else's or flip the text around it, and a band's Members rows gave no @handle to tell two players apart. The check is red by name on the old code (base 7dd442f, log 20261215-012824-511618-red-base-final.log: 7 failed) and green 3 runs at 6c93f1e; bite proof reports/display-name-clean/mutate.mjs M1-M15, all KILLED (mutate-results.txt).

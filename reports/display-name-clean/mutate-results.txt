@@ -1,0 +1,45 @@
+M1 KILLED (no bidi or zero-width strip; want red: bidi zero-width)
+    FAIL bidi zero-width (displayName): "Ana\u202E" saves as Ana
+    FAIL bidi zero-width (seeded 500): seed 20261215 (DNC_SEED=20261215, string 0) input U+200E U+00F8 U+00DF U+202D U+200E U+1F467: kept U+200E in U+200E U+00F8 U+00DF U+202D U+200E U+1F467
+    FAIL bidi zero-width (sign-up API): a password account named Ana\u202E is saved as Ana
+    FAIL bidi zero-width (Google name): a Google name loses its invisible characters
+    FAIL member row handle (every BandView reply): Dee\u202E\u200B is saved as Dee
+    FAIL member row handle (Members row at every width, light and dark): the name span reads exactly as before, the @handle outside it
+M2 KILLED (every U+200D dropped, joined emoji broken; want red: accents emoji)
+    FAIL bidi zero-width (seeded 500): seed 20261218 (DNC_SEED=20261215, string 3) input U+200D U+00F1 U+2066 U+0042 U+1F469 U+0042 U+2060 U+1F3F3 U+200D U+1F469 U+0020: saved U+00F1 U+0042 U+1F469 U+0042 U+1F3F3 U+1F469, wa
+    FAIL accents emoji (displayName): Sam 👩‍💻 (U+0053 U+0061 U+006D U+0020 U+1F469 U+200D U+1F4BB) saves unchanged
+    FAIL bidi zero-width (Google name): a long Google name cut at 40 keeps no joiner with nothing after it
+    FAIL accents emoji (sign-up API): a joined emoji name is saved whole
+M3 KILLED (every U+200D kept; want red: accents emoji)
+    FAIL bidi zero-width (displayName): U+200D inside a name goes
+    FAIL bidi zero-width (seeded 500): seed 20261217 (DNC_SEED=20261215, string 2) input U+00DF U+200D U+03A9 U+002D: a U+200D not between two pictographs in U+00DF U+200D U+03A9 U+002D
+    FAIL accents emoji (displayName): "A\u200Dna" saves as Ana
+    FAIL bidi zero-width (Google name): a long Google name cut at 40 keeps no joiner with nothing after it
+M4 KILLED (a joiner with no emoji after it kept; want red: accents emoji)
+    FAIL bidi zero-width (seeded 500): seed 20261219 (DNC_SEED=20261215, string 4) input U+00DF U+1F4BB U+2068 U+2060 U+1F3FB U+0031 U+1F3FB U+1F3B8 U+1F467 U+200D U+00F8 U+00E9: a U+200D not between two pictographs in U+00D
+    FAIL accents emoji (displayName): a joiner with no emoji after it goes
+    FAIL bidi zero-width (Google name): a long Google name cut at 40 keeps no joiner with nothing after it
+M5 KILLED (a joiner after a skin tone or FE0F dropped; want red: accents emoji)
+    FAIL bidi zero-width (seeded 500): seed 20261276 (DNC_SEED=20261215, string 61) input U+00E9 U+2764 U+FEFF U+1F308 U+1F3FD U+200D U+1F4BB U+200D U+1F4BB U+202A U+FEFF U+202D U+1F468 U+0009: saved U+00E9 U+2764 U+1F308 U+
+    FAIL accents emoji (displayName): Kim 👩🏽‍💻 (U+004B U+0069 U+006D U+0020 U+1F469 U+1F3FD U+200D U+1F4BB) saves unchanged
+M6 KILLED (Google name not cleaned (old line); want red: bidi zero-width (Google name))
+    FAIL bidi zero-width (Google name): a Google name loses its invisible characters
+M7 KILLED (Google name not cleaned again after the 40 cut; want red: bidi zero-width (Google name))
+    FAIL bidi zero-width (Google name): a long Google name cut at 40 keeps no joiner with nothing after it
+M8 KILLED (settings reply without handles; want red: member row handle (every BandView reply))
+    FAIL member row handle (every BandView reply): POST /api/bands/settings: 01M9W6JAEZMBWJ4N9RZR0HA4PY carries @samrivera
+M9 KILLED (open reply without handles; want red: member row handle)
+    FAIL member row handle (every BandView reply): POST /api/bands/open: 01M9W6JMHXG8ANNVPKMT1R53T1 carries @samrivera
+    FAIL member row handle (Members row at every width, light and dark): 360 px day: Sam RiveraAdmin's row has an @handle after the name
+M10 KILLED (join reply without handles; want red: member row handle (every BandView reply))
+    FAIL member row handle (every BandView reply): POST /api/bands/join (terrybass): 01M9W6JYQBHYDG5B8WWMCMY36E carries @samrivera
+M11 KILLED (@handle inside the name span; want red: member row handle (Members row)
+    FAIL member row handle (Members row at every width, light and dark): 360 px day: Sam RiveraAdmin@samrivera's row has an @handle after the name
+M12 KILLED (@handle may wrap; want red: member row handle (Members row)
+    FAIL member row handle (Members row at every width, light and dark): 360 px day: Sam Rivera's @handle is one line with an ellipsis ({"name":"Sam Rivera","tag":"@samrivera","afterName":true,"inside":true,"color":"rgb(85, 
+M13 KILLED (@handle with no ellipsis; want red: member row handle (Members row)
+    FAIL member row handle (Members row at every width, light and dark): 360 px day: Sam Rivera's @handle is one line with an ellipsis ({"name":"Sam Rivera","tag":"@samrivera","afterName":true,"inside":true,"color":"rgb(85, 
+M14 KILLED (@handle squeezed beside the name (zero basis); want red: member row handle (Members row)
+    FAIL member row handle (Members row at every width, light and dark): 360 px day: Dee's @handle is whole and on screen ({"name":"Dee","tag":"@deeflip","afterName":true,"inside":true,"color":"rgb(85, 113, 142)","dim":"rgb(
+M15 KILLED (no @handle on the row; want red: member row handle (Members row)
+    FAIL member row handle (Members row at every width, light and dark): 360 px day: Sam RiveraAdmin's row has an @handle after the name

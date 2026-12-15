@@ -19,6 +19,7 @@ import {
   type AuthConfig,
   type SignedIn,
 } from "./sign-in-methods";
+import { forgetAccountHere } from "./storage";
 import "./account.css";
 
 type Step =
@@ -349,9 +350,11 @@ export function AccountSheet({
   /** An account with no way to sign back in (a Preview account) is gone once signed out, so Sign out asks first. Any other account signs out at once. */
   const askSignOut = (path: string) => (account && account.ways.length === 0 ? go({ name: "sign-out", path }) : signOut(path));
 
+  /** Once the server has deleted the account, its songs, drafts and settings leave this phone too. A refused delete clears nothing. */
   const deleteAccount = () =>
     run(async () => {
       await api("/api/me/delete", { confirm: "DELETE" });
+      if (account) forgetAccountHere(account.userId);
       signedOutHere();
     });
 

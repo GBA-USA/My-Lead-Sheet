@@ -433,6 +433,9 @@ const A = ACCOUNTS[0];
  * change belongs to the next account that signs out here, and while an account is signed in everything nobody owns is
  * its too. Drafts belong to the account their key names. Returns why the wipe was wrong, or null.
  */
+/** How much the seeded phones held, so a loop that never meets both owners fails. */
+const tally = { anaValues: 0, otherValues: 0, mixedPhones: 0, leftOnly: 0, anaDrafts: 0 };
+
 function seededPhone(seed: number): string | null {
   const rand = random(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rand() * list.length)];
@@ -508,6 +511,12 @@ function seededPhone(seed: number): string | null {
   const valuesBefore = backedUp(store);
   const anaSignedIn = current === A;
   const mine = new Set([...owners].filter(([key, entry]) => !EXACT.includes(key) && (entry.owner === A || (anaSignedIn && entry.owner === null))).map(([key]) => key));
+  const others = [...owners.values()].filter((entry) => entry.owner !== null && entry.owner !== A).length;
+  tally.anaValues += mine.size;
+  tally.otherValues += others;
+  if (mine.size > 0 && others > 0) tally.mixedPhones += 1;
+  if (mine.size > 0 && !anaSignedIn) tally.leftOnly += 1;
+  tally.anaDrafts += [...before.keys()].filter((key) => draftOwner(key) === A).length;
   try {
     forget(A);
   } catch (error) {
@@ -554,14 +563,15 @@ await browserCases();
 // SEED=<n> runs only that seed.
 const ONLY = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: SEEDS }, (_, index) => index + 1);
 await check(`seeded loop: ${ONLY.length} random phones, the wipe removes exactly Ana's`, () => {
-  let mixed = 0;
   for (const seed of ONLY) {
     const problem = seededPhone(seed);
     if (problem !== null) throw new Error(`seed ${seed}: ${problem} (rerun: SEED=${seed})`);
-    const owners = new Set(Object.values(parsed(localStorage as unknown as FakeStorage, KEYS.leftBy)).map((entry) => (Array.isArray(entry) ? entry[0] : "")));
-    if (owners.size > 0) mixed += 1;
   }
-  if (ONLY.length > 1) assert.ok(mixed > ONLY.length / 4, `enough phones held another account's songs (${mixed} of ${SEEDS})`);
+  console.log(`     ${js(tally)}`);
+  if (ONLY.length > 1) {
+    assert.ok(tally.mixedPhones > ONLY.length / 4, `a quarter of the phones held values of Ana's and of another account (${tally.mixedPhones})`);
+    assert.ok(tally.leftOnly > 0 && tally.anaDrafts > 0, "some phones had Ana signed out, and some held her drafts");
+  }
 });
 
 console.log(failed ? `check:delete-account-wipe: ${failed} failed` : "check:delete-account-wipe passed");

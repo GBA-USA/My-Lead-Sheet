@@ -105,6 +105,19 @@ The ready-to-paste row is in `reports/display-name-clean/EDGE-CASES-row.md`, cla
 7. **Mutants M1-M3 first read SURVIVED by mistake.** On the first mutate run, M1-M3 showed SURVIVED with no case output: `tsc -p worker` had stopped on unused constants, so the check never ran. I rewrote those mutants, and the script now labels such a run NO RUN instead of SURVIVED.
 8. **The first check commit held raw invisible characters.** In ef9429b the check file held raw invisible characters, because the edit tool decodes `\u` escapes. e02183c fixed this, and a node scan shows 0 raw invisibles in the final tree.
 
+## Fix round (laptop check of PR #259 at f585209)
+
+Worktree `C:\Users\guard\cooks\wt-fix-pr259`, detached at f585209. Fix commit 60e7a7e. Logs are in `C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-display-name-clean-fix_20261215-022321\tool-logs\`. Nothing was pushed, merged or deployed.
+
+- [x] P0 | CLASS=other | scripts/check-display-name-clean.ts: hard-coded credential (added line 200). **FIXED in 60e7a7e.** The mock Google client secret now comes from `DNC_GOOGLE_CLIENT_SECRET`, or from a fresh `randomUUID()` each run. The value was never a real credential, since only the check's own mock Google reads it, but it was a literal in the diff and the guardrail was right to flag it. Proof is the new case `no literal credential` in `check:display-name-clean`. It runs the guardrail's own regex (cooks `guardrails-lib.ps1:91`) over this PR's five code files.
+  - Red first. With only the case added, the check reported `FAIL no literal credential: a credential literal sits at scripts/check-display-name-clean.ts:213` (line 200 at f585209, moved down by the new case), and every other case was ok. `q: [red-head] exit=1`, 20261215-022508-1250-red-head.log.
+  - Green after. `q: [green] exit=0` with the random secret (20261215-022627-2104-green.log). `q: [green-env] exit=0` with `DNC_GOOGLE_CLIENT_SECRET` set, on the final bytes after prettier (20261215-022732-1870-green-env.log). `npm run build` gave `q: [build] exit=0` (20261215-022603-2075-build.log).
+  - Whole diff. With the same regex over every added line from 7dd442f, f585209 has 1 hit and 60e7a7e has 0.
+- P3 CLASS=paperwork, REPORT.md:23. **FIXED in 60e7a7e.** "Directory `accounts` table" now reads "`users` table", which matches `worker/room-members.ts:245` (`SELECT user_id, handle FROM users ...`).
+- The other P3 nits are not on the failing list, so this round leaves them alone.
+
+Make it impossible. The guard is level 4, an assertion in this PR's own check. Levels 1 to 3 would reach outside this PR: `scripts/check-google.ts:7`, `check-ux-invite-links.ts:20` and `check-ux-passkey-msg-fix.ts:8` carry the same literal, so a lint rule would fail on files this PR does not own. The follow-up for CoS is one `mockGoogleClient()` in `scripts/mock-google.ts` that makes the per-run secret, with those three checks moved onto it. FIX-PROOF.txt: CHECK=check:display-name-clean, CLASS=other.
+
 ## Checks run
 
 All logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_display-name-clean_20261215-010811\tool-logs\`. Every run went through `q`. Session 0 ran them at 6c93f1e and session 1 at 08fdb08; the code is the same at both, because 08fdb08 adds only report files.
@@ -128,3 +141,4 @@ All logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_display-name-clean_2026
 | invisible chars stripped | check:display-name-clean "bidi zero-width" (displayName, seeded 500, sign-up API, Google name); red on base, M1/M3/M6/M7 KILLED | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_display-name-clean_20261215-010811\tool-logs\20261215-013736-512168-s1-dnc3.log |
 | normal names kept | check:display-name-clean "accents emoji" (displayName, sign-up API); red on base for "A" + U+200D + "na", M2/M4/M5 KILLED | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_display-name-clean_20261215-010811\tool-logs\20261215-013736-512168-s1-dnc3.log |
 | handle shown | check:display-name-clean "member row handle" (every BandView reply; Members row at 360/390/768/1024/1280 px, day and stage); red on base, M8-M15 KILLED | PASS | C:\Users\order\cooks\runs\My-Lead-Sheet_display-name-clean_20261215-010811\tool-logs\20261215-013736-512168-s1-dnc3.log |
+| no literal credential in the diff | check:display-name-clean "no literal credential"; FAIL at f585209, ok at 60e7a7e (random and env secret) | PASS | C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-display-name-clean-fix_20261215-022321\tool-logs\20261215-022732-1870-green-env.log |

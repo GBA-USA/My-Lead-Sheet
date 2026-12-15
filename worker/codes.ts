@@ -165,6 +165,12 @@ const HEADLINE: Record<CodeRefusal, string> = {
   "code-replaced": "This code doesn't work",
   "code-ended": "This code has ended",
   "code-stopped": "This code was stopped",
+  "code-removed": "You were removed from this band",
+};
+
+/** A band invite stops when an admin taps Reset link (or Stop under Show as QR), so its link says it was reset. */
+const BAND_HEADLINE: Partial<Record<CodeRefusal, string>> = {
+  "code-stopped": "This link was reset",
 };
 
 /** A guest pass is the band's to end, so its link says so in a guest's words (PLAN.md 7.14). */
@@ -198,8 +204,10 @@ export async function codeLanding(sql: SqlStorage, env: Env, payload: string): P
   } catch (error) {
     if (!(error instanceof Refused) || !(error.reason in CODE_REFUSED)) throw error;
     const reason = error.reason as CodeRefusal;
-    const guest = readPayload(payload)?.kind === "guest" ? GUEST_HEADLINE[reason] : undefined;
-    const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${APP_NAME}</title><h1>${escapeHtml(guest ?? HEADLINE[reason])}</h1><p>${escapeHtml(guest ? GUEST_WHY : whyLine(sql, reason, payload))}</p><p><a href="${escapeHtml(origin)}/">Open ${APP_NAME}</a></p></html>`;
+    const kind = readPayload(payload)?.kind;
+    const guest = kind === "guest" ? GUEST_HEADLINE[reason] : undefined;
+    const title = guest ?? (kind === "band" ? BAND_HEADLINE[reason] : undefined) ?? HEADLINE[reason];
+    const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${APP_NAME}</title><h1>${escapeHtml(title)}</h1><p>${escapeHtml(guest ? GUEST_WHY : whyLine(sql, reason, payload))}</p><p><a href="${escapeHtml(origin)}/">Open ${APP_NAME}</a></p></html>`;
     return new Response(page, { status: error.status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
   }
 }

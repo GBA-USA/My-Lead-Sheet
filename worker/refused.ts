@@ -19,6 +19,7 @@ const ROOM_REFUSALS = {
   "last-admin": 409,
   "band-exists": 409,
   "code-stopped": 410,
+  "code-removed": 410,
   yourself: 400,
   "not-yours": 403,
   "not-a-band-song": 400,

@@ -18,12 +18,14 @@ export const CODE_SCREEN: Record<CodeKind, CodeScreen> = {
 /**
  * Why a code is refused, in the player's words. `bad-code` is a signature that doesn't check out: a typo, a link cut
  * short, or one signed before a key change. `code-replaced` is a real signature whose code the server no longer holds.
+ * `code-removed` is a band invite made before its player was removed from that band (worker/room-members.ts join).
  */
-export const CODE_REFUSED: Record<"bad-code" | "code-replaced" | "code-ended" | "code-stopped", string> = {
+export const CODE_REFUSED: Record<"bad-code" | "code-replaced" | "code-ended" | "code-stopped" | "code-removed", string> = {
   "bad-code": "This link is incomplete or out of date. Copy it again, or ask for a fresh one.",
   "code-replaced": "This link was replaced. Ask for a fresh one.",
   "code-ended": "This code has ended. Ask for a fresh one.",
   "code-stopped": "This code was stopped. Ask for a fresh one.",
+  "code-removed": "You were removed from this band. Ask an admin for a new link.",
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;

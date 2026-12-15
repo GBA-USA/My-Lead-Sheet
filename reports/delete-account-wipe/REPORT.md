@@ -194,14 +194,29 @@ be killed by the Gus half and M11 (never note the unanswered Delete) by the Fay 
   brief allows no visible change.
 - A second tab with an unsaved editor: not probed (verifier's guess).
 
-Fix-pass runs and mutation results: see "Runs (fix pass 1)" below.
+Mutation (fix pass 1): M2 killed by "delete fails" ("after a server error Dee's backup is still on"); M10 killed by
+"lost reply" ("Gus's songs and setlist stay in leadSheetsLibraryV2"); M11 killed by "lost reply" ("leadSheetsLibraryV2
+no longer holds Falost's songs, setlist or built-in edit"). src clean afterwards. Results appended to mutate-results.txt.
+
+The case commits: ea6170a (case), 1d47ce2 (fresh authenticator), then the fix b18a6c1, then 37b42dd (Fay and Gus on their
+own seed songs). Red was re-proven with the final case against the pre-fix account.tsx (first row below).
 
 ### Runs (fix pass 1)
 
 | Run | Exit | Log |
 |---|---|---|
 | lost reply on head 1d47ce2 (before the fix) | 1 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214304-488135-red-lost-reply-head.log |
-| check:delete-account-wipe green 1-3, build, check:account, check:account-library, check:my-songs-per-account, mutate.mjs | pending | labels fix1-* in the same tool-logs folder |
+| lost reply on old account.tsx (from 1d47ce2, restored in place) with the final case (37b42dd) | 1 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214739-488313-fix1-red-old-account.log |
+| lost reply on b18a6c1, before the seed fix: Fay's scroll on seed[4] equalled Eve's left value, so it stayed Eve's (test setup, fixed in 37b42dd) | 1 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214549-488214-fix1-lost-reply-green.log |
+| lost reply at 37b42dd | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214657-488281-fix1-lost-reply-green2.log |
+| npm run build | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214630-488245-fix1-build.log |
+| check:delete-account-wipe green 1 (all 6 cases) | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-214825-488347-fix1-green-1.log |
+| check:delete-account-wipe green 2 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215037-488384-fix1-green-2.log |
+| check:delete-account-wipe green 3 | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215243-488413-fix1-green-3.log |
+| check:account | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215451-488442-fix1-check-account.log |
+| check:account-library | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215459-488471-fix1-check-account-library.log |
+| check:my-songs-per-account | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215634-488501-fix1-check-my-songs-per-account.log |
+| mutate.mjs M2 M10 M11 (the mutants on the changed lines; M1, M3-M9 patterns are untouched) | 0 (3/3 killed) | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215658-488532-fix1-mutate.log |
 
 ## Rule flips
 
@@ -227,4 +242,4 @@ See EDGE-CASES-row.md (EC-232: the highest id in cooks/EDGE-CASES.md plus every 
 | delete wipes own data | check:delete-account-wipe "wipes A": red on old code, green 3 runs; M4, M5, M8, M9 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
 | others kept | check:delete-account-wipe "keeps B": green 3 runs; M1 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
 | failed delete safe | check:delete-account-wipe "delete fails": red on old code (Delete-again half), green 3 runs; M2 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
-| lost answer, Delete again still wipes (fix pass 1) | check:delete-account-wipe "lost reply": red on 1d47ce2, green 3 runs; M10, M11 killed | UNPROVEN | pending (fix1-* labels) |
+| lost answer, Delete again still wipes (fix pass 1) | check:delete-account-wipe "lost reply": red on pre-fix account.tsx, green 3 runs; M10, M11 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215243-488413-fix1-green-3.log |

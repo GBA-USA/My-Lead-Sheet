@@ -412,10 +412,14 @@ function SongEditor({
   useEffect(() => {
     if (!initial.waiting) dialogRef.current?.focus({ preventScroll: true });
     return () => {
-      const back = opener instanceof HTMLElement && opener !== document.body && opener.isConnected ? opener : document.querySelector<HTMLElement>('.shell-header [aria-label="More"]');
+      const back =
+        opener instanceof HTMLElement && opener !== document.body && opener.isConnected
+          ? opener
+          : document.querySelector<HTMLElement>('.shell-header [aria-label="More"]');
       back?.focus({ preventScroll: true });
     };
-  }, []);
+    // Both are fixed for the editor's life, so this runs once, on open, and cleans up once, on close.
+  }, [initial.waiting, opener]);
   // Escape while the question is up takes it back, so the player is where they were, with nothing lost.
   useEscape(() => (asking ? setAsking(false) : cancel()));
   useEffect(() => {

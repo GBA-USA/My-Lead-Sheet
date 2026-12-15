@@ -437,7 +437,7 @@ async function browserCases() {
 
     // Fay's delete reaches the server, which deletes her account, but the answer is lost. She taps Delete again and is
     // told signed-out: her account is gone, so her songs, drafts and settings leave the phone all the same.
-    const f = await newAccount("Fay Lost", "Falost", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9005 });
+    const f = await newAccount("Fay Lost", "Falost", { seedEdit: seed[7], seedSetting: seed[8], setAside: 9005 });
     const beaBeforeF = holdings(await readPhone(), b);
     await openAccount();
     await countDeletes();
@@ -452,7 +452,7 @@ async function browserCases() {
     const fayShown = await shown("Falost Song One");
     // Gus's session ends elsewhere before he taps Delete. Signed-out with no lost answer before it says nothing about his
     // account, which the server still holds, so his songs stay on the phone, hidden, as after a sign-out.
-    const g = await newAccount("Gus Ended", "Guended", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9006 });
+    const g = await newAccount("Gus Ended", "Guended", { seedEdit: seed[9], seedSetting: seed[10], setAside: 9006 });
     const gusBefore = holdings(await readPhone(), g);
     await openAccount();
     let ended = 0;

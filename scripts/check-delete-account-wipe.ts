@@ -428,6 +428,13 @@ async function browserCases() {
       assert.ok(!eveShown, "signed out, My Songs does not list Eve's song");
     });
 
+    // A virtual authenticator holds three passkeys (Ana, Dee, Eve made them), so Fay and Gus get a new one.
+    await site.send("WebAuthn.disable");
+    await site.send("WebAuthn.enable");
+    await site.send("WebAuthn.addVirtualAuthenticator", {
+      options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
+
     // Fay's delete reaches the server, which deletes her account, but the answer is lost. She taps Delete again and is
     // told signed-out: her account is gone, so her songs, drafts and settings leave the phone all the same.
     const f = await newAccount("Fay Lost", "Falost", { seedEdit: seed[2], seedSetting: seed[4], setAside: 9005 });

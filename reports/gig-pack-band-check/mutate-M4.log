@@ -1,0 +1,186 @@
+
+> lead-sheets@0.1.0 check:gig-pack-band
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts
+
+ok   same gigId two bands: band B's pack under the gig id never shows or stays as band A's pack
+ok   packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone
+ok   offline happy: a single-band lineup pack shows from the phone with no signal and no server call
+ok   guest pack: a live pass shows its pack, and a pass the server calls revoked still takes it off the phone
+FAIL corrupt stored pack with no gig.bandId is treated as absent: the gig shows no pack from a row with no band
++ actual - expected
+
++ {
++   expiresAt: null,
++   gig: {
++     address: null,
++     backup: null,
++     callTime: null,
++     date: '2026-12-19',
++     gigId: 'gig_2KLqDqFnsw49uG5feOIUOA',
++     kind: 'gig',
++     leader: '01M9V8B3KSS4KGJ61VWWW4FYCW',
++     lineup: [
++       '01M9V8B3KSS4KGJ61VWWW4FYCW',
++       '01M9V8B44QYMB5757HHF0GY7ZM'
++     ],
++     name: 'Blue Notes Sunday brunch',
++     notes: null,
++     route: 'auto',
++     setlistId: 'setlist_FOALMSZdrIn36LE4CJsJNw',
++     startTime: null,
++     status: 'planned',
++     venue: null
++   },
++   packRev: 51,
++   scrollWithLeader: false,
++   secret: 'eUE6JN5WKQp7ZswTa__drD90slqQa5fCCyFnedDT8CQ',
++   songIds: [
++     'song_3zVQY2kPmPcijRdqK-s11w',
++     'song_-rMspAQriWxBkACT75Bd9Q',
++     'song_GfXNM4xAma9VlFcc5HazNw'
++   ],
++   songs: [
++     {
++       bandTiming: null,
++       song: {
++         artist: 'Chris Stapleton',
++         atAGlance: 'Intro (A E F#m D) → Verse 1 → Pre (Bm F#m E) → Chorus (F#m E A D E) → Verse 2 → Pre 2 → Chorus → Chorus → Outro, end on A.',
++         bassNotes: [],
++         body: [
++           {
++             heading: 'INTRO (instrumental — same pattern as the verse start)',
++             lines: [
++               {
++                 bars: '| A | E | F#m | F#m |'
++               },
++               {
++                 bars: '| A | E | F#m  D | A |'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 1',
++             lines: [
++               {
++                 chords: 'A               E                F#m',
++                 lyrics: 'Honey, load up your questions and pick up your sticks and your stones'
++               },
++               {
++                 chords: 'A               E                F#m           D             A',
++                 lyrics: "And pretend I'm a shelter for heartaches that don't have a home"
++               }
++             ]
++           },
++           {
++             heading: 'PRE-CHORUS 1',
++             lines: [
++               {
++                 chords: 'Bm                          F#m',
++                 lyrics: 'Choose the words that cut like a razor'
++               },
++               {
++                 chords: 'Bm                                   F#m               E',
++                 lyrics: "And all that I'll say is..."
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS',
++             lines: [
++               {
++                 chords: 'F#m         E          A        D     E',
++                 lyrics: 'Fire away'
++               },
++               {
++                 chords: 'F#m                         E',
++                 lyrics: 'Take your best shot, show me what you got'
++               },
++               {
++                 chords: 'A                 D           E',
++                 lyrics: "Honey, I'm not afraid"
++               },
++               {
++                 chords: 'F#m               E           A',
++                 lyrics: 'Rear back and take aim and fire away'
++               }
++             ]
++           },
++           {
++             heading: 'VERSE 2 (same pattern as Verse 1)',
++             lines: [
++               {
++                 chords: 'A               E                F#m',
++                 lyrics: "Well, I wish I could say that I've never been here before"
++               },
++               {
++                 chords: 'A               E                F#m           D                         A',
++                 lyrics: "But you know and I know that I'll always come back for more"
++               }
++             ]
++           },
++           {
++             heading: 'PRE-CHORUS 2',
++             lines: [
++               {
++                 chords: 'Bm                          F#m',
++                 lyrics: 'Your love might be my damnation'
++               },
++               {
++                 chords: 'Bm                                                     F#m          E',
++                 lyrics: "But I'll cry to my grave"
++               }
++             ]
++           },
++           {
++             heading: 'CHORUS — repeat twice the second time through',
++             lines: [
++               {
++                 chords: 'F#m         E          A        D     E',
++                 lyrics: 'Fire away'
++               },
++               {
++                 chords: 'F#m                         E',
++                 lyrics: 'Take your best shot, show me what you got'
++               },
++               {
++                 chords: 'A                 D           E',
++                 lyrics: "Honey, I'm not afraid"
++               },
++               {
++                 chords: 'F#m               E           A',
++                 lyrics: 'Rear back and take aim and fire away'
++               }
++             ]
++           },
++           {
++             heading: 'OUTRO',
++             lines: [
++               {
++                 note: 'Repeat the chorus chords | F#m | E | A | D E | singing "Fire away... fire away..." — END on A. Last bass note: open A string, let it ring out.'
++               }
++             ]
++           }
++         ],
++         feel: 'Slow soul ballad — big, sparse, let notes ring',
++         howToPlay: "In 3/4, hit the root on beat 1 only and let it ring through 2-3. That's the record. As you get comfortable, add a soft 5th or octave on beat 3 in the choruses only. Verses: stay sparse. Do NOT play busy 1-2-3 patterns — the space is the groove. Good walk-ups: D → E → F#m into the chorus, and E → F# → A coming home.",
++         keyLabel: 'A major',
++         keyMode: 'major',
++         keyNote: 'Many online charts write this in G with capo 2 — they sound in A; on bass play the A notes below.',
++         keyRoot: 'A',
++         officialRuntimeSec: 244,
++         practiceTip: "Loop the chorus first — it's the same 5-chord loop (6-5-1-4-5) the whole way. Once your hand knows F#m-E-A-D-E without looking, the verses are just 1-5-6-4.",
++         sourceNote: 'Album version (Traveller, 2015). Length 4:04.',
++         tempo: 116,
++         tempoNote: '',
++         timeSignature: '3/4 — waltz, count 1-2-3',
++         title: 'Fire Away'
++       },
++       songId: 'song_3zVQY2kPmPcijRdqK-s11w'
++     }
++   ]
++ }
+- null
+
+ok   same gigId two bands, gig page: band A's gig view never shows band B's songs, and Get ready brings band A's
+1 case(s) failed
+

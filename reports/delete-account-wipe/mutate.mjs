@@ -71,16 +71,23 @@ const MUTANTS = {
   M10: {
     what: "wipe on any signed-out answer to Delete, even with no unanswered Delete before it",
     file: "src/account.tsx",
-    from: `caught.reason === "signed-out" && deleteUnanswered.current;`,
-    to: `caught.reason === "signed-out";`,
+    from: `if (caught.reason !== "signed-out" || deleteUnansweredFor.current === null) throw caught;\r\n        gone = deleteUnansweredFor.current;`,
+    to: `if (caught.reason !== "signed-out") throw caught;\r\n        gone = deleteUnansweredFor.current ?? gone;`,
     cases: ["lost reply"],
   },
   M11: {
     what: "never note an unanswered Delete, so signed-out after a lost answer keeps the deleted account's data",
     file: "src/account.tsx",
-    from: "if (caught instanceof ApiError && caught.status === 0) deleteUnanswered.current = true;",
-    to: "if (caught instanceof ApiError && caught.status === 0) void deleteUnanswered;",
-    cases: ["lost reply"],
+    from: "if (caught.status === 0 && account) deleteUnansweredFor.current = account.userId;",
+    to: "if (caught.status === 0 && account) void deleteUnansweredFor;",
+    cases: ["lost reply", "lost sync"],
+  },
+  M12: {
+    what: "take the id to wipe from the account prop when signed-out comes back (fix pass 1), which the app's sync may have nulled",
+    file: "src/account.tsx",
+    from: "gone = deleteUnansweredFor.current;",
+    to: "gone = account?.userId ?? null;",
+    cases: ["lost sync"],
   },
 };
 

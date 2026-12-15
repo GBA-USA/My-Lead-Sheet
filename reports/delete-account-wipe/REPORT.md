@@ -162,7 +162,8 @@ exactly "no answer" (`api()` in src/sign-in-methods.ts gives status 0 only when 
 Delete before it is thrown as before (sign out, keep the songs hidden): the session may simply have ended elsewhere
 while the account still exists, and wiping then would lose a live account's phone data. If the app's own sync notices
 the 401 first and runs `backupOff` → `leave()`, the wipe still finds the values through their leftBy marks
-(`forgetAccountHere` signed-out branch), so either order converges.
+(`forgetAccountHere` signed-out branch), so either order converges. **Wrong, see Fix pass 2:** the wipe read the id
+from `account`, which that same 401 had already nulled, so it never ran in that order.
 
 **New case "lost reply"** (check commits ea6170a, 1d47ce2, before the fix):
 - Fay: a page-side `fetch` wrapper lets the Delete reach the Worker, which deletes her, then throws as a cut socket
@@ -218,6 +219,70 @@ own seed songs). Red was re-proven with the final case against the pre-fix accou
 | check:my-songs-per-account | 0 | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215634-488501-fix1-check-my-songs-per-account.log |
 | mutate.mjs M2 M10 M11 (the mutants on the changed lines; M1, M3-M9 patterns are untouched) | 0 (3/3 killed) | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215658-488532-fix1-mutate.log |
 
+## Fix pass 2 (laptop verify of PR #257 at 1bc299d, P2 CLASS=state-machine)
+
+**Reviewer's failing item, answered.**
+- [x] P2 | CLASS=state-machine | src/account.tsx:370 | The lost-reply fix (fix pass 1) does not wipe when the app's own
+  background sync sees the 401 before Delete is tapped again. **FIXED** in eefaa21, proven by check:delete-account-wipe
+  case "lost sync" (added in 2d3743f): red at 1bc299d, green at eefaa21, and mutant M12 is killed by it.
+
+**Finding.** After the lost answer, the app comes back to the front (`visibilitychange` → `runBackup` → `syncBackup`
+→ 401). App runs `backupOff()` and `setAccount(null)` while the sheet stays on Delete. Delete again gets `signed-out`
+with the unanswered-Delete flag set, but `deleteAccount` wiped only `if (account)`, and `account` was already null. The
+deleted account's songs, setlist, built-in edit, drafts and settings stayed on the phone, hidden. The `useInbox` 401
+path (src/chat.tsx:77) nulls `account` the same way, and the same fix covers it.
+
+**Data shape.** The fact to keep is "which account the unanswered Delete was sent for", not just "a Delete went
+unanswered". The ref is now `deleteUnansweredFor: useRef<string | null>`, set to `account.userId` when a Delete gets no
+answer (status 0). A later `signed-out` answer wipes that id. The confirmed path still wipes `account.userId`. The id to
+wipe after a lost answer has one owner, the ref, so nothing that nulls `account` can skip the wipe.
+`forgetAccountHere`'s signed-out branch finds the values through the leftBy marks `backupOff` wrote for that id.
+
+**New case "lost sync"** (2d3743f, committed before the fix): Hal signs up and gets songs. His Delete reaches the Worker
+and the answer is lost. The page fires `visibilitychange`, the case waits until `leadSheetsBackupV2` is gone (the app's
+sync was told signed-out), then he taps Delete again. The sheet must still be on Delete, nothing of Hal's may remain
+(`assertWiped`), My Songs must not list his song, and Bea's values must be unchanged. This is the reviewer's probe
+(probe-lost-sync.patch) made into its own named case.
+
+**Red on the head** (1bc299d + the case, src unchanged), `q -l red-lost-sync`, exit=1:
+
+```
+ok   lost reply
+FAIL lost sync: leadSheetsLibraryV2 no longer holds Halsync's songs, setlist or built-in edit
+check:delete-account-wipe: 1 failed
+```
+
+**Green at eefaa21**, all 7 named results: `ok wipes A`, `ok keeps B`, `ok delete fails`, `ok sign-out`,
+`ok lost reply`, `ok lost sync`, `ok seeded loop: 500 random phones`.
+
+**Make it impossible.** Structure plus check: the id lives in the ref (`string | null`), and "lost sync" plus M12 (take
+the id from `account` again, as fix pass 1 did) pin the order. M10 and M11 were rewritten for the new lines. M11 now
+also runs "lost sync". FIX-PROOF.txt holds CHECK, CLASS and WHY.
+
+**Nits from this verify, not fixed** (P3, outside "Exact failing items"): `deleteUnansweredFor` is still never reset, so
+after an offline Delete that never reached the server, a later `signed-out` in the same open sheet still wipes the id
+it holds (now always the account that Delete was sent for, never whoever is signed in by then). The
+`forgetAccountHere` false return is still dropped. `leadSheetsGigDraft` is still left. The second tab is not probed. The
+EVIDENCE log paths under C:/Users/order/ come from the Linux-side runs of earlier passes and are left as written. This
+pass's logs are on this laptop.
+
+### Runs (fix pass 2, this laptop, Chrome at C:/Program Files/Google/Chrome/Application/chrome.exe)
+
+Logs under C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-fix_20261214-231030/tool-logs/.
+
+| Run | Exit | Log |
+|---|---|---|
+| "lost" cases on 1bc299d + the case (before the fix): lost reply ok, lost sync FAIL | 1 | 20261214-231145-1896-red-lost-sync.log |
+| npm run build | 0 | 20261214-231322-316-build.log |
+| check:delete-account-wipe (all cases) at the fix | 0 | 20261214-231343-345-green-wipe.log |
+| check:account | 0 | 20261214-231746-980-account.log |
+| check:account-library | 0 | 20261214-231759-1018-account-library.log |
+| check:my-songs-per-account | 0 | 20261214-232132-1116-my-songs-per-account.log |
+| mutate.mjs M2 M10 M11 M12 | 0 (4/4 killed, 5 KILLED case runs) | 20261214-232213-1678-fix2-mutate.log |
+
+Not run, per the brief: the full suite and `npm run verify` (merge gate only). The auth-family check:account ran alone,
+with no other check running. This laptop has no flock.
+
 ## Rule flips
 
 None. No existing check was re-pinned (the MAY-RE-PIN list in briefs\delete-account-wipe.checks.md is empty, and no
@@ -243,3 +308,4 @@ See EDGE-CASES-row.md (EC-232: the highest id in cooks/EDGE-CASES.md plus every 
 | others kept | check:delete-account-wipe "keeps B": green 3 runs; M1 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
 | failed delete safe | check:delete-account-wipe "delete fails": red on old code (Delete-again half), green 3 runs; M2 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_delete-account-wipe_20261214-204508/tool-logs/20261214-212155-486875-lintfix-green-3.log |
 | lost answer, Delete again still wipes (fix pass 1) | check:delete-account-wipe "lost reply": red on pre-fix account.tsx, green 3 runs; M10, M11 killed | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-self-fix1_20261214-213641/tool-logs/20261214-215243-488413-fix1-green-3.log |
+| lost answer, app sync told signed-out first, Delete again still wipes (fix pass 2) | check:delete-account-wipe "lost sync": red at 1bc299d, green at eefaa21; M11, M12 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-delete-account-wipe-fix_20261214-231030/tool-logs/20261214-231343-345-green-wipe.log |

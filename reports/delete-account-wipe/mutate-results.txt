@@ -35,3 +35,15 @@ M10 (wipe on any signed-out answer to Delete, even with no unanswered Delete bef
     FAIL lost reply: Gus's songs and setlist stay in leadSheetsLibraryV2
 M11 (never note an unanswered Delete, so signed-out after a lost answer keeps the deleted account's data) case "lost reply": exit 1 KILLED
     FAIL lost reply: leadSheetsLibraryV2 no longer holds Falost's songs, setlist or built-in edit
+
+Fix pass 2 (eefaa21, check 2d3743f): node reports/delete-account-wipe/mutate.mjs M2 M10 M11 M12, q exit=0
+M2 (wipe before the server answers (a failed delete wipes)) case "delete fails": exit 1 KILLED
+    FAIL delete fails: after a server error Dee's backup is still on
+M10 (wipe on any signed-out answer to Delete, even with no unanswered Delete before it) case "lost reply": exit 1 KILLED
+    FAIL lost reply: Gus's songs and setlist stay in leadSheetsLibraryV2
+M11 (never note an unanswered Delete, so signed-out after a lost answer keeps the deleted account's data) case "lost reply": exit 1 KILLED
+    FAIL lost reply: leadSheetsLibraryV2 no longer holds Falost's songs, setlist or built-in edit
+M11 (never note an unanswered Delete, so signed-out after a lost answer keeps the deleted account's data) case "lost sync": exit 1 KILLED
+    FAIL lost sync: leadSheetsLibraryV2 no longer holds Halsync's songs, setlist or built-in edit
+M12 (take the id to wipe from the account prop when signed-out comes back (fix pass 1), which the app's sync may have nulled) case "lost sync": exit 1 KILLED
+    FAIL lost sync: leadSheetsLibraryV2 no longer holds Halsync's songs, setlist or built-in edit

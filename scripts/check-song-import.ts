@@ -847,7 +847,8 @@ await check("B14. a zip entry that would inflate past the size limit gets too-bi
 const ACCOUNT = { userId: "u_song_import", handle: "pat", displayName: "Pat Bass", ways: [] };
 const SECOND = { userId: "u_song_import_two", handle: "sam", displayName: "Sam Keys", ways: [{ kind: "password", id: "pw1" }] };
 const SALT = newSalt();
-const server = { me: ACCOUNT as typeof ACCOUNT | null, backup: 404 };
+// No session until U1's signed-out phone signs in, so a launch with no mark finds no account.
+const server = { me: null as typeof ACCOUNT | null, backup: 404 };
 const api = createServer(async (request, response) => {
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   for await (const _ of request);
@@ -1159,6 +1160,7 @@ if (site) {
       await sleep(400);
       assert.equal(await s.evaluate<boolean>(`!!document.querySelector(".song-import")`), false, "a drag opens nothing");
       assert.equal(dropped, false, "the page takes no drop");
+      server.me = ACCOUNT;
       await s.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(ACCOUNT.userId)})`);
       await s.send("Page.reload");
       await app.library();
@@ -1166,6 +1168,7 @@ if (site) {
       await app.until(`!!${importButton}`, "Import files, signed in", 8000);
       assert.equal(await s.evaluate<string>(`${button("+ Add a song")}.nextElementSibling?.textContent.trim()`), "Import files", "right under + Add a song");
     });
+    server.me = ACCOUNT;
     if (!(await s.evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`))) {
       await s.evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(ACCOUNT.userId)})`);
       await s.send("Page.reload");

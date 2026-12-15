@@ -61,11 +61,11 @@ async function fetchPack(me: string, bandId: string, gigId: string) {
  * The pack this phone holds for the gig: `undefined` while it looks, `null` when there is none for this account. A
  * guest's pack is read again the moment its pass ends, so its charts leave the screen then, not on the next open.
  */
-export function useGigPack(me: string | null, gigId: string): GigPack | null | undefined {
+export function useGigPack(me: string | null, bandId: string, gigId: string): GigPack | null | undefined {
   const generation = useSyncExternalStore(onPhoneChange, phoneGeneration, phoneGeneration);
   const round = useSyncExternalStore(onPackRound, packRoundNow, packRoundNow);
   const [ends, readAgain] = useReducer((n: number) => n + 1, 0);
-  const key = `${me}/${gigId}`;
+  const key = `${me}/${bandId}/${gigId}`;
   const [found, setFound] = useState<{ key: string; pack: GigPack | null } | null>(null);
 
   useEffect(() => {
@@ -77,7 +77,7 @@ export function useGigPack(me: string | null, gigId: string): GigPack | null | u
       setFound({ key, pack });
       cancel = atPassEnd(pack, readAgain);
     };
-    packToShow(gigId).then(show, () => show(null));
+    packToShow(bandId, gigId).then(show, () => show(null));
     return () => {
       live = false;
       cancel();

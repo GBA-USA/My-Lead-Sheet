@@ -130,7 +130,8 @@ try {
     }
 
     await fresh(browserOff);
-    assert.deepEqual(await apiCalls(), [], "flag off: a signed-out launch still calls no API");
+    await app.until(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`, "the launch's one session probe", 8000);
+    assert.deepEqual(await apiCalls(), ["/api/me"], "flag off: a signed-out launch calls only the one GET /api/me");
     await tapBands();
     await app.until(`document.querySelector(".bands-tab-note")?.textContent === "Sign in to see your bands." && ${button("Sign in")}`, "the signed-out Bands tab with its Sign in button", 8000);
     await settle(500);
@@ -167,7 +168,8 @@ try {
     }
 
     await fresh(browserOn);
-    assert.deepEqual(await apiCalls(), [], "a signed-out launch on My Songs calls no API before Band opens");
+    await app.until(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`, "the launch's one session probe", 8000);
+    assert.deepEqual(await apiCalls(), ["/api/me"], "a signed-out launch on My Songs calls only the one GET /api/me before Band opens");
     await tapBands();
     await app.until(button("+ New band"), "the Bands tab, signed in", 10000);
     await app.until(`document.querySelector(".bands-tab-note")?.textContent === "No bands yet. Make one, or scan a bandmate's code."`, "the empty band list", 8000);

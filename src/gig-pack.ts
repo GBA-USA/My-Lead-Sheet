@@ -71,13 +71,22 @@ const ASK_PASS_MS = 4000;
 export const dropEndedPacks = (now = Date.now()) => dropGigPacks((pack) => packEnded(pack, now));
 
 /**
+ * The pack stored on this phone under `gigId` when it is `bandId`'s, else undefined. Two bands can hold gigs under one
+ * gig id and the store is keyed by gig id alone, so a pack of another band, or a row that names no band, is no pack here.
+ */
+async function bandPack(bandId: string, gigId: string): Promise<StoredGigPack | undefined> {
+  const stored = await getFromPhone("gigPacks", gigId);
+  return stored?.gig?.bandId === bandId ? stored : undefined;
+}
+
+/**
  * The pack this phone may show for the gig, or null. A lineup player's pack shows at once, with or without a signal. A
  * guest's pack shows once the server says the pass still opens the gig, so a revoked pass's charts don't flash up. With
  * no signal, or no answer within ASK_PASS_MS, the pack's own end decides. A pass the server calls revoked or ended
  * takes its pack off the phone even when the answer comes late, and the screens showing it read again.
  */
-export async function packToShow(gigId: string): Promise<GigPack | null> {
-  const stored = await getFromPhone("gigPacks", gigId);
+export async function packToShow(bandId: string, gigId: string): Promise<GigPack | null> {
+  const stored = await bandPack(bandId, gigId);
   if (!stored) return null;
   if (packEnded(stored)) return dropEndedPacks().then(() => null);
   const pack = packFromStored(stored);
@@ -113,24 +122,27 @@ export function packToKeep(held: StoredGigPack | undefined, fresh: StoredGigPack
   return { ...fresh, songs: [...songs, ...fresh.songs.filter((item) => !placed.has(item.songId))] };
 }
 
-/** Downloads the pack and keeps on this phone what `packToKeep` says, under the gig's id, by the gig's order the pack carries. */
+/**
+ * Downloads the pack and keeps on this phone what `packToKeep` says, under the gig's id, by the gig's order the pack
+ * carries. A held pack of another band under the same id counts as none, so the fresh pack replaces it whole.
+ */
 export async function downloadPack(userId: string, bandId: string, gigId: string): Promise<GigPack> {
   const fresh = await api<StoredGigPack>("/api/bands/gig/pack", { bandId, gigId });
   await claimPhone(userId);
-  const held = await getFromPhone("gigPacks", gigId);
+  const held = await bandPack(bandId, gigId);
   const kept = packToKeep(held, fresh, fresh.songIds ?? null);
   if (kept !== held) await putOnPhone("gigPacks", gigId, kept);
   return packFromStored(kept);
 }
 
-/** The packs on this phone for these gigs that `userId` downloaded. A phone that can't open its database has none. */
-export async function packsOnPhone(userId: string, gigIds: string[]): Promise<Record<string, GigPack>> {
+/** The packs on this phone for these gigs of `bandId` that `userId` downloaded. A phone that can't open its database has none. */
+export async function packsOnPhone(userId: string, bandId: string, gigIds: string[]): Promise<Record<string, GigPack>> {
   const claimed = await claimPhone(userId).then(
     () => true,
     () => false,
   );
   if (!claimed) return {};
-  const found = await Promise.all(gigIds.map((gigId) => getFromPhone("gigPacks", gigId).catch(() => undefined)));
+  const found = await Promise.all(gigIds.map((gigId) => bandPack(bandId, gigId).catch(() => undefined)));
   return Object.fromEntries(found.flatMap((pack) => (pack && !packEnded(pack) ? [[pack.gig.gigId, packFromStored(pack)]] : [])));
 }
 
@@ -139,7 +151,7 @@ export async function packsOnPhone(userId: string, gigIds: string[]): Promise<Re
  * only for that night leaves the phone. A pack the server now refuses this player leaves too. With no signal it waits for the next look.
  */
 export async function settleEndedPacks(userId: string, bandId: string, gigIds: string[]): Promise<void> {
-  const held = Object.values(await packsOnPhone(userId, gigIds)).filter((pack) => pack.gig.status !== "ended");
+  const held = Object.values(await packsOnPhone(userId, bandId, gigIds)).filter((pack) => pack.gig.status !== "ended");
   await Promise.all(
     held.map(({ gig }) =>
       downloadPack(userId, bandId, gig.gigId).catch(async (error) => {

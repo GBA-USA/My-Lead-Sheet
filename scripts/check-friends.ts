@@ -156,7 +156,7 @@ async function appChecks() {
     await app.shot(shots && `${shots}/menu-signed-out.png`);
     await app.closeMenu();
     const early = await site.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.includes("/api/"))`);
-    assert.deepEqual(early, [], "signed-out use still calls no API");
+    assert.deepEqual(early.map((name) => new URL(name).pathname), ["/api/me"], "signed-out use calls only the one GET /api/me");
     pass("signed out, there is no Friends item and the app is unchanged");
 
     await app.signUp("Sam Rivera");

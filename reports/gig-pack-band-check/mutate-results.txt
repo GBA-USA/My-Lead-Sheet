@@ -1,0 +1,7 @@
+M1 | packToShow reads the gig id alone (ignores the band) | exit 1 | red: same gigId two bands ; corrupt stored pack with no gig.bandId is treated as absent ; same gigId two bands, gig page
+M2 | packsOnPhone reads the gig id alone (ignores the band) | exit 1 | red: packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone ; corrupt stored pack with no gig.bandId is treated as absent
+M3 | downloadPack hands another band's held pack to packToKeep (old merge path) | exit 1 | red: same gigId two bands ; corrupt stored pack with no gig.bandId is treated as absent
+M4 | a stored row that names no band counts as the band's | exit 1 | red: corrupt stored pack with no gig.bandId is treated as absent
+M5 | a lineup pack asks the server before it shows (offline happy path changed) | exit 1 | red: offline happy
+M6 | a revoked guest pass no longer takes its pack off the phone | exit 1 | red: guest pack
+M7 | useGigStage passes no band to useGigPack (caller wiring) | exit 1 | red: same gigId two bands, gig page

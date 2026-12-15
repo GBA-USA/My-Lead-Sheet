@@ -2128,6 +2128,21 @@ try {
   await check("B13 signed out, and a shared phone", async () => {
     // 1. Signed out on Chrome: make a setlist, add 2 songs, reorder, reload, with no sign-in asked
     if (await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`)) {
+      // A loaded phone answers the launch's account check after Settings is already up (CI run 49377336696).
+      const slowAccountCheck = `(() => {
+        const real = window.fetch;
+        window.fetch = function (input, init) {
+          const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+          const held = url.pathname === "/api/me" && (init?.method ?? "GET") === "GET";
+          return held ? new Promise((wait) => setTimeout(wait, 3000)).then(() => real.call(this, input, init)) : real.call(this, input, init);
+        };
+      })()`;
+      const { identifier } = await s.send("Page.addScriptToEvaluateOnNewDocument", { source: slowAccountCheck });
+      try {
+        await reloadSetlists();
+      } finally {
+        await s.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      }
       await app.openMenu();
       await app.pick("Account");
       await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "account sheet");

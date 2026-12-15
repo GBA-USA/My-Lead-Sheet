@@ -54,7 +54,13 @@ export async function appPage(site: Site) {
     await site.evaluate(`document.querySelector(".settings") && document.querySelector(".shell-header [aria-label=Back]").click()`);
     await settle();
   };
-  const pick = (item: string) => click(item, `document.querySelector(${js(ACCOUNT_ROWS)})`);
+  const pick = async (item: string) => {
+    await until(
+      `[...document.querySelectorAll(${js(`${ACCOUNT_ROWS} button`)})].some((b) => b.textContent.trim() === ${js(item)} && !b.disabled)`,
+      `the ${item} row in Settings once the account check answers`,
+    );
+    await click(item, `document.querySelector(${js(ACCOUNT_ROWS)})`);
+  };
   const openBands = async () => {
     await closeMenu();
     await site.evaluate(`location.hash = "#/bands"`);

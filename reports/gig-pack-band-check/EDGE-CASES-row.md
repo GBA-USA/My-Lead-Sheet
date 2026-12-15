@@ -1,0 +1,7 @@
+# Proposed EDGE-CASES.md row for gig-pack-band-check
+
+From the gig-pack-band-check cook (cook/gig-pack-band-check, check 87f8493, fix 9e6e4e8, Dec 14 2026). The CoS should paste it after the last row in EDGE-CASES.md with the next free id. It was EC-225 when written; renumbered EC-226 by CoS Dec 14 2026 because PR 251 signed-out-session-probe claimed EC-225: on Dec 14 EC-221 to EC-224 were claimed (EC-224 by gig-date-window), and no report file named EC-225 to EC-229. Grep for the id before pasting.
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|---|---|---|---|---|
+| EC-226 | Two bands hold gigs under the same gig id (gig/plan takes the admin's `gigId`), and the phone's `gigPacks` store is keyed by gig id alone. A member of both bands who got ready for band B's gig saw band B's songs on band A's gig page, band A's page counted band B's pack as its own, and Get ready for band A kept band B's newer-rev pack through `packToKeep`. Every pack reader must name the band and treat another band's pack, or a row with no `gig.bandId`, as no pack. | VET3 V3-6 (lane 2 B-1), gig-pack-band-check Dec 14 2026 | `check:gig-pack-band` (same gigId two bands, node and gig page; packsOnPhone; offline happy; guest pack; corrupt pack), 7/7 mutants killed (reports/gig-pack-band-check/mutate.mjs) | Any change to `src/gig-pack.ts` readers, the `gigPacks` key, `useGigPack`, or a new reader of the phone's packs; any route that lets the client choose an id that another band or account can also choose |

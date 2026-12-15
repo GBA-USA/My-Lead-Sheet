@@ -102,8 +102,16 @@ export function createAccountTables(sql: SqlStorage) {
   for (const statement of SCHEMA) sql.exec(statement);
 }
 
+/** Bidi controls and zero-width characters, which can hide a name or flip the text around it. */
+const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B\u200C\u2060\uFEFF]/g;
+/** A zero-width joiner, except one inside an emoji sequence (woman + joiner + laptop, or a family of three), which it holds together. */
+const LOOSE_JOINER = /(?<!\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)\u200D|\u200D(?!\p{Extended_Pictographic})/gu;
+
+/** A name with nothing hidden in it, its spaces trimmed and collapsed. */
+const cleanName = (value: string) => value.replace(HIDDEN, "").replace(LOOSE_JOINER, "").trim().replace(/\s+/g, " ");
+
 export function displayName(value: unknown): string {
-  const name = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
+  const name = typeof value === "string" ? cleanName(value) : "";
   if (name.length < 1 || name.length > 40) throw new Refused("bad-name");
   return name;
 }
@@ -284,7 +292,8 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
     touch(linked.user_id);
     return { googleReturn: "in", signIn: userById(c.sql, linked.user_id) };
   }
-  const name = flow.display_name || identity.name.trim().replace(/\s+/g, " ").slice(0, 40) || "Player";
+  // Cleaned again after the cut, which can leave a joiner with no emoji after it.
+  const name = flow.display_name || cleanName(cleanName(identity.name).slice(0, 40)) || "Player";
   const user = c.storage.transactionSync(() => {
     const made = insertUser(c, ulid(c.now), name);
     touch(made.user_id);

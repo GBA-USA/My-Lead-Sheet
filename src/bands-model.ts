@@ -1,5 +1,6 @@
 export type Role = "admin" | "member";
-export type Member = { userId: string; name: string; role: Role };
+/** `handle` is filled by the Directory (worker/room-members.ts `withHandles`); the Room itself keeps none. */
+export type Member = { userId: string; name: string; role: Role; handle?: string };
 
 export type BandSummary = { bandId: string; name: string; role: Role; members: number };
 

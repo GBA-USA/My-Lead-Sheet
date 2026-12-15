@@ -35,6 +35,8 @@ type Step =
   | { name: "sign-out"; path: string }
   | { name: "delete" };
 
+const SIGNED_OUT_STEPS: ReadonlySet<Step["name"]> = new Set<Step["name"]>(["start", "create", "forgot", "password", "make-password"]);
+
 /** The word the Worker put in `?google=` when it sent the phone back from Google, or null. */
 export const googleReturn = () => new URLSearchParams(window.location.search).get("google");
 
@@ -297,7 +299,9 @@ export function AccountSheet({
   const nameId = useId();
   const handleId = useId();
   const secretId = useId();
-  const [step, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
+  const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
+  // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
+  const step: Step = account && SIGNED_OUT_STEPS.has(chosen.name) ? { name: "account" } : chosen;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReactNode>("");
   const [name, setName] = useState("");

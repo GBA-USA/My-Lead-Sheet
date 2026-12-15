@@ -17,6 +17,8 @@ import { fakeDom } from "./fake-dom.ts";
  * screen with no signal (navigator.onLine false) sends nothing and spends no retry. An account it finds
  * is set with no reload, so + Add a song, Import files and the account button work. A 401 signs out exactly as the
  * launch's 401 does. A reply that lands after the 5 second cut, a sign-in, a sign-out or another tab's change is dropped.
+ * An account sheet already open on Sign in when the account comes back shows the account; one a waiting invite opened
+ * closes, so the invite goes on.
  *
  * Part 1 runs the built app in headless Chrome. A page-side stand-in answers every /api/ request in a network shape the
  * check switches (`window.__net`), counts the requests, and screenshots the songs screen at 360 to 1280 px, light and
@@ -64,6 +66,9 @@ const ANN = {
   ways: [{ kind: "password", id: "w-ann", createdAt: 1, lastUsedAt: null }],
 };
 const MARK = "leadSheetsSignedIn";
+const PENDING_INVITE_KEY = "leadSheetsPendingInvite";
+/** A band code in the shape `readPayload` reads; nothing here checks its signature. */
+const BAND_INVITE = `band.${"b".repeat(16)}.9999999999999.${"n".repeat(8)}.${"m".repeat(42)}A`;
 
 const NAMES = {
   restores:
@@ -74,19 +79,22 @@ const NAMES = {
   late: "late reply: a retry reply after its 5 second cut, a sign-in, a sign-out or another tab's change is dropped, and the first screen never waits on a retry",
   switches:
     "offline switches: coming back to the app while the phone has no signal (navigator.onLine false) sends nothing and spends no retry, so the online event after any number of switches still brings the account back",
+  sheet: "open sheet: a Sign in sheet tapped open with no signal follows the account a retry brings back and shows the account, with no sign-in offered",
+  invite: "invite sheet: the sheet a waiting band invite opens by itself with no signal closes once a retry brings the account back, so the invite goes on",
 } as const;
 const APP = (name: string) => `${name.split(":")[0]}, in the app`;
 
 // ---- Part 1: the built app in headless Chrome ----------------------------------------------------------------------
 
 /** Installed before the app runs: a phone signed in as Sam whose network the check switches through `window.__net`. */
-const pageMock = (net: string, seedMark: boolean) => `(() => {
+const pageMock = (net: string, seedMark: boolean, invite: string | null) => `(() => {
   const sam = ${js(SAM)};
   try {
     const tip = localStorage.getItem(${js(HOLD_TIP_KEY)});
     localStorage.clear();
     if (tip !== null) localStorage.setItem(${js(HOLD_TIP_KEY)}, tip);
     ${seedMark ? `localStorage.setItem(${js(MARK)}, sam.userId);` : ""}
+    ${invite ? `localStorage.setItem(${js(PENDING_INVITE_KEY)}, JSON.stringify({ code: ${js(invite)}, at: Date.now() }));` : ""}
   } catch {}
   window.__net = ${js(net)};
   window.__page = Math.random();
@@ -131,9 +139,9 @@ async function appPart(s: Site) {
   const app = await appPage(s);
   let script: string | null = null;
   let launches = 0;
-  const launch = async (net: string, width = 390, seedMark = true) => {
+  const launch = async (net: string, width = 390, seedMark = true, invite: string | null = null) => {
     if (script) await s.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: script });
-    script = (await s.send("Page.addScriptToEvaluateOnNewDocument", { source: pageMock(net, seedMark) })).identifier;
+    script = (await s.send("Page.addScriptToEvaluateOnNewDocument", { source: pageMock(net, seedMark, invite) })).identifier;
     await s.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 1024 });
     await s.send("Page.navigate", { url: "about:blank" });
     await settle(300);
@@ -319,6 +327,42 @@ async function appPart(s: Site) {
     } finally {
       await signal(true);
     }
+  });
+
+  // The account sheet is the one `.account-sheet` with a step; the bands sheet an invite lands on shares the class.
+  const ACCOUNT_SHEET = `document.querySelector(".account-sheet[data-step]")`;
+  const step = () => s.evaluate<string | null>(`${ACCOUNT_SHEET}?.dataset.step ?? null`);
+  const sheetWords = async () => (await s.evaluate<string>(`${ACCOUNT_SHEET}?.innerText ?? ""`)).replace(/\s+/g, " ");
+  const onStep = (name: string, what: string, ms?: number) =>
+    app.until(`${ACCOUNT_SHEET}?.dataset.step === ${js(name)}`, what, ms).catch(async (error) => {
+      throw new Error(`${error.message}; the sheet is on ${js(await step())} showing ${js((await sheetWords()).slice(0, 120))}`);
+    });
+
+  await check(APP(NAMES.sheet), async () => {
+    await launch("offline");
+    same(await app.openMenu(), ["Sign in"], "offline launch: Settings offers Sign in");
+    await app.pick("Sign in");
+    await onStep("start", "the Sign in screen with no signal");
+    await net("ok");
+    await online();
+    await app.until(`document.querySelectorAll(".song-list-actions button").length === 2`, "+ Add a song and Import files after the online event");
+    await onStep("account", "the open sheet moving from Sign in to the account", 3000);
+    expect(!/Create an account|Sign in with/.test(await sheetWords()), `the sheet offers no sign-in once signed in (${js(await sheetWords())})`);
+    await app.click("✕");
+    same(await menu(), ["Account", "Friends", "Messages"], "Settings shows the account rows");
+  });
+
+  await check(APP(NAMES.invite), async () => {
+    await launch("offline", 390, true, BAND_INVITE);
+    await onStep("start", "the invite's sheet opening by itself on Sign in with no signal");
+    await net("ok");
+    await online();
+    await app.until(`!${ACCOUNT_SHEET}`, "the invite's sheet closing once the account is back", 3000).catch(async (error) => {
+      throw new Error(`${error.message}; the sheet is on ${js(await step())}`);
+    });
+    await app.until(`!!document.querySelector(".bands-sheet")`, "the band invite landing on the bands sheet");
+    same(await s.evaluate<string | null>(`localStorage.getItem(${js(PENDING_INVITE_KEY)})`), null, "the invite is no longer waiting");
+    same(await mark(), SAM.userId, "the mark stays Sam's");
   });
 }
 

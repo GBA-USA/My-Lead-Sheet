@@ -17,7 +17,7 @@ Branch `cook/session-recover-notice`, started at `eed592a` (origin/mls-int-20261
 - `61c47b1` the `useAccount` change
 - `f6664dc` and the next commit: REPORT and FIX-PROOF (the mutate proof lives in the appendix below)
 
-Files: `src/account.tsx` (useAccount and its comment only), `scripts/check-session-recover.ts` (new), `package.json` (one line), `reports/session-recover-notice/*`.
+Files: `src/account.tsx` (useAccount and its comment; since the PR #262 fix round also the AccountSheet shown step, see that section), `scripts/check-session-recover.ts` (new), `package.json` (one line), `reports/session-recover-notice/*`.
 
 ## What changed
 
@@ -35,7 +35,7 @@ Files: `src/account.tsx` (useAccount and its comment only), `scripts/check-sessi
 - A retry reply is dropped if it lands after its 5 s cut, after anything decided the account meanwhile (a sign-in, sign-out or Preview account through `setAccount`), or after another tab changed the mark.
 - The no-mark probe (signed-out-session-probe) is untouched. A no-mark launch arms no listeners.
 
-Not changed: App.tsx, the sheet, the backup. With a mark the backup flag was already on from the earlier sign-in, so a recovered account goes through `remember` exactly as today's launch success does.
+Not changed: App.tsx and the backup. (The sheet changed in the PR #262 fix round, below.) With a mark the backup flag was already on from the earlier sign-in, so a recovered account goes through `remember` exactly as today's launch success does.
 
 ## Test cases (required) and bite proof
 
@@ -47,6 +47,9 @@ All in `check:session-recover`. Part 1 is the built app in headless Chrome (Edge
 | still offline | 10 online + 10 visible events: exactly 3 retries, then the listeners leave. Storage, mark and owner unchanged, no clearPhone/backup, no timers left. One at a time (5 events while one is out = 1 retry). A cut retry counts. Unmount cuts a retry and removes listeners. A launch that answered, or one with no mark, arms nothing. App: 12 events = 4 GET /api/me; words and screenshots before and after match at every width and theme; no error words | FAIL ("got 1, want 4") | M1 no cap, M2 no one-at-a-time |
 | retry 401 | A retry 401 leaves state, `clearPhone` log and storage identical to a launch 401. App: mark gone, Settings and screen words identical to a launch 401 | FAIL (no retry sent) | M3 retry 401 ignored |
 | late reply | 4 s reply used. 6 s reply cut at 5 s and dropped, even when the request ignores the cut. The next event sends the next retry. Sam's reply or a 401 arriving after a manual sign-in, a manual sign-out, another tab's sign-out or another tab's sign-in is dropped, with no retry after. App: screen unchanged while a retry is out (no spinner); the stalled retry is cut at 4.9 to 5.6 s; the next retry recovers | FAIL (no retry; Sam never back) | M4 late replies kept |
+| offline switches (fix pass 1) | Returns to the app with `navigator.onLine` false send nothing and spend no try; the `online` event after any number of switches still brings Sam back. Node: 3 and 10 switches, and 2 lie-fi tries then 5 switches. App: CDP network offline, 5 visibilitychange events = only the launch's GET /api/me, then signal on: Chrome's own `online` brings Add and Import back | FAIL on the c504e9d useAccount (app "got 4, want 1"; node "no request while the phone has no signal") | M8 fix reverted (`if (out) return;`) |
+| open sheet (PR #262 fix round, app) | Offline launch with Sam's mark, Settings offers Sign in, the sheet opens on `start`. Signal back and `online`: + Add a song and Import files appear, and the open sheet moves to `account` within 3 s with no "Create an account" or "Sign in with"; after ✕ Settings shows Account / Friends / Messages | FAIL on ca7ae0c (sheet stays on "start" showing "Sign in with Face ID or fingerprint … Create an account") | M9 `start` dropped from SIGNED_OUT_STEPS |
+| invite sheet (PR #262 fix round, app) | Offline launch with Sam's mark and a waiting band invite: the sheet opens by itself on `start`. Signal back and `online`: the account sheet closes within 3 s, the invite lands on the bands sheet, the invite is no longer waiting, the mark stays | FAIL on ca7ae0c (sheet stays on "start") | M9, M10 invite close reads the stored step |
 
 - Red run on the old code, check commit `debab80` with the old `src/account.tsx`: exit=1, 0 of 8 cases ok, 8 FAIL, each by name. Log: `tool-logs/20261215-150509-1170-red-old.log`.
 - Green, 3 runs on `61c47b1`, all exit=0, 8 of 8: `20261215-150641-1939-green-1.log`, `20261215-150735-706-green-2.log`, `20261215-150822-795-green-3.log`.
@@ -100,6 +103,33 @@ The finding: launch with Sam's mark and no signal, then switch apps 3 times whil
 Nits:
 - P3 pre-existing, `src/account.tsx:94`: the launch check with a mark has no 5 s cap, so on lie-fi a fetch that never settles keeps `checking` on and the retries never arm. Left alone: the brief keeps the launch check as it is today, and check:session-probe pins "no cap on today's check". For CoS.
 - P3, a phone left open for days on flaky signal: true offline no longer spends tries (this fix). Lie-fi, where `navigator.onLine` is true but nothing answers, still spends up to 3 tries per launch, as the brief asks ("at most 3 per launch"). Making the cap per signal return instead of per launch would go past the brief. Question for CoS.
+
+## Fix round PR #262 (laptop verify at ca7ae0c, P2 stale-ui, src/account.tsx:300)
+
+Goal: when the retry brings the account back while the account sheet is open, the sheet follows.
+
+Failing item, answered:
+
+- [x] P2 | CLASS=stale-ui | src/account.tsx:300 (AccountSheet step) with src/account.tsx:130-140 (new retry): **FIXED** in `9d344f4`. Proved by check:session-recover cases "open sheet, in the app" and "invite sheet, in the app", added alone in `632cece`. Both are red on the ca7ae0c AccountSheet and green ×3 on `9d344f4` (12 of 12).
+
+What changed:
+
+- `632cece` check only. "open sheet": an offline launch with Sam's mark, tap Sign in, the sheet is on `start`, then signal and `online`. The sheet must reach `account` within 3 s, with no sign-in offered. "invite sheet": an offline launch with a waiting band invite (a well-formed band payload in `leadSheetsPendingInvite`). The sheet opens by itself on `start`, then signal and `online`. The account sheet must close within 3 s, and the invite must land on the bands sheet. Both cases find the account sheet by `.account-sheet[data-step]`, because the bands sheet shares the `.account-sheet` class.
+- `9d344f4` AccountSheet. The stored step is now `chosen`, and the step the sheet shows is derived: with an account set, a signed-out step (`start`, `create`, `forgot`, `password`, `make-password`) shows as `account`. The invite close effect already reads `step`, so it now closes the invite's sheet. `loading` is left out on purpose. A Google "new" return holds `loading` with the account set while it waits for config to pick the nudge, and showing `account` there would flash it first. If the retry lands during `loading`, the sheet's own error path moves it to `start` within CONFIG_WAIT_MS, and the rule then shows `account`.
+- Make it impossible (level 1, structure): one owner for the account (App's `account` prop). The sheet can no longer hold a signed-out screen beside it, whoever set it. There is no setter for the shown step, so no future path can write the stale state. CHECK=check:session-recover, CLASS=stale-ui (FIX-PROOF.txt).
+- Signed-in screens only link to signed-in steps (`set-password`, `sign-out`, `delete`; the password method's `add` is `set-password`), so no signed-in flow passes through the five signed-out steps.
+
+Proof (logs in `C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-fix_20261215-164357/tool-logs/`, all lines in FIX-PROOF.txt):
+
+- Red on the ca7ae0c `src/account.tsx`: `q: [session-recover-red] exit=1` (10 of 11, "open sheet" FAIL), `q: [session-recover-red2] exit=1` (app part, both new cases FAIL), `q: [session-recover-red-final] exit=1` (the final check text, HEAD account.tsx rebuilt, both FAIL). The header comment of the check was added after these runs, with no code change.
+- Green on `9d344f4`: `q: [session-recover-green1] exit=0`, `-green2 exit=0`, `-green3 exit=0`, each 12 of 12.
+- Mutants 2 of 2 killed. M9 drops `start` from SIGNED_OUT_STEPS: both new cases FAIL. M10 has the invite close read `chosen.name`: "invite sheet" FAILs with the sheet stuck on `account`.
+- `q: [build-final] exit=0` (`tsc --noEmit && vite build`).
+- Only `npm run build` and `npm run check:session-recover` ran, as briefed. The auth-family checks that drive this sheet (`check:account`, `check:auth`, `check:google`, `check:password`) were not run here. The full suite at the merge gate covers them. Inferred, not run: their flows set the account and the step in the same handler (`signedIn`, `signedOutHere`), so the derived step matches what they saw before.
+
+Nits from the verify: the P3 paperwork nit (no "offline switches" row in the test-case table) is fixed above. The other three P3s are left for CoS, as the brief says "Do not touch anything else": the launch check with no cap is pre-existing and pinned by check:session-probe; an `online` event that arrives while a retry is out is dropped, by the brief's design; and 1440 px is not among the widths, which the brief did not list.
+
+Tooling: `/deslop` (cursor-team-kit) is not installed in this session, so I reviewed the diff by hand before committing.
 
 ## Appendix: bite-proof mutants (kept in this REPORT, per "Bite proof in REPORT.md per case")
 
@@ -187,4 +217,5 @@ process.exit(bad ? 1 : 0);
 | late reply dropped | check:session-recover "late reply" (app + node), exit=0 ×3; red on old code; M4 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150822-795-green-3.log |
 | retry 401 signs out as today | check:session-recover "retry 401" (app + node), exit=0 ×3; red on old code; M3 killed | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/20261215-150641-1939-green-1.log |
 | fix pass 1: no-signal app switches spend no retry | check:session-recover "offline switches" (app + node): red on e0825a2 with the c504e9d useAccount, green ×3 on 3bb93a0 (10 of 10); M8 killed (8 of 8); build, check:session-probe, check:account exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-self-fix1_20261215-153040/tool-logs/20261215-153349-1308-red-old-fix1.log (red), 20261215-153441-1335-green-fix1-1.log (also -153533-1357-green-fix1-2, -153620-1379-green-fix1-3), 20261215-153716-1407-mutate-fix1.log |
+| PR #262 fix round: an open account sheet follows the account a retry brings back | check:session-recover "open sheet" and "invite sheet" (app): red on ca7ae0c AccountSheet, green ×3 on 9d344f4 (12 of 12); M9, M10 killed; build exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-session-recover-notice-fix_20261215-164357/tool-logs/20261215-165300-2080-session-recover-red-final.log (red), 20261215-165134-2017-session-recover-green1.log (also -165717-2274-session-recover-green2, -165810-2304-session-recover-green3), -165425-2148-session-recover-m1.log, -165546-2211-session-recover-m2.log |
 | nothing else broke | build, check:session-probe, check:save-on-exit, check:account, check:backup, check:metronome-start all exit=0 | PASS | C:/Users/guard/cooks/runs/My-Lead-Sheet_session-recover-notice_20261215-145630/tool-logs/ (build 150614, session-probe 150910, save-on-exit 151021, account 151429, backup 151440, metronome-start 151533) |

@@ -19,6 +19,7 @@ import {
   type AuthConfig,
   type SignedIn,
 } from "./sign-in-methods";
+import { forgetAccountHere } from "./storage";
 import "./account.css";
 
 type Step =
@@ -349,9 +350,26 @@ export function AccountSheet({
   /** An account with no way to sign back in (a Preview account) is gone once signed out, so Sign out asks first. Any other account signs out at once. */
   const askSignOut = (path: string) => (account && account.ways.length === 0 ? go({ name: "sign-out", path }) : signOut(path));
 
+  /** The account a Delete went out for with no answer back, so the server may have deleted it already. */
+  const deleteUnansweredFor = useRef<string | null>(null);
+
+  /**
+   * Once the server has deleted the account, its songs, drafts and settings leave this phone too. A refused delete clears
+   * nothing. Signed-out after an unanswered Delete means that Delete went through; signed-out with none before it only
+   * means the session ended, so the songs stay hidden as after a sign-out.
+   */
   const deleteAccount = () =>
     run(async () => {
-      await api("/api/me/delete", { confirm: "DELETE" });
+      let gone = account?.userId ?? null;
+      try {
+        await api("/api/me/delete", { confirm: "DELETE" });
+      } catch (caught) {
+        if (!(caught instanceof ApiError)) throw caught;
+        if (caught.status === 0 && account) deleteUnansweredFor.current = account.userId;
+        if (caught.reason !== "signed-out" || deleteUnansweredFor.current === null) throw caught;
+        gone = deleteUnansweredFor.current;
+      }
+      if (gone !== null) forgetAccountHere(gone);
       signedOutHere();
     });
 

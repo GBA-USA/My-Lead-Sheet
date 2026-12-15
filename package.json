@@ -36,6 +36,7 @@
                     "check:codes":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-codes.ts",
                     "check:data":  "node scripts/check-library.mjs",
                     "check:deep-verify-reuse":  "node --experimental-strip-types scripts/check-deep-verify-reuse.ts",
+                    "check:delete-account-wipe":  "tsc -p worker && node --experimental-strip-types scripts/check-delete-account-wipe.ts",
                     "check:delete-tap-through":  "node --experimental-strip-types scripts/check-delete-tap-through.ts",
                     "check:e2e-walks":  "tsc -p worker && node --experimental-strip-types scripts/check-e2e-walks.ts",
                     "check:edit-cleanup":  "node --experimental-strip-types scripts/check-edit-cleanup.ts",

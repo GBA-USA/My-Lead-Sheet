@@ -15,7 +15,7 @@ Branch `cook/session-recover-notice`, started at `eed592a` (origin/mls-int-20261
 
 - `debab80` check:session-recover, committed alone on the old `useAccount` (red, see below)
 - `61c47b1` the `useAccount` change
-- this commit: REPORT, FIX-PROOF, mutate proof
+- `f6664dc` and the next commit: REPORT and FIX-PROOF (the mutate proof lives in the appendix below)
 
 Files: `src/account.tsx` (useAccount and its comment only), `scripts/check-session-recover.ts` (new), `package.json` (one line), `reports/session-recover-notice/*`.
 
@@ -50,7 +50,7 @@ All in `check:session-recover`. Part 1 is the built app in headless Chrome (Edge
 
 - Red run on the old code, check commit `debab80` with the old `src/account.tsx`: exit=1, 0 of 8 cases ok, 8 FAIL, each by name. Log: `tool-logs/20261215-150509-1170-red-old.log`.
 - Green, 3 runs on `61c47b1`, all exit=0, 8 of 8: `20261215-150641-1939-green-1.log`, `20261215-150735-706-green-2.log`, `20261215-150822-795-green-3.log`.
-- Mutants: `reports/session-recover-notice/mutate.mjs`, 7 of 7 killed, each by its named case. Results in `mutate-results.txt` (log `20261215-151513-1056-mutate.log`). The file was restored byte for byte and the tree was clean after.
+- Mutants: 7 of 7 killed, each by its named case; script and results in the appendix below (log `20261215-151513-1056-mutate.log`). The file was restored byte for byte and the tree was clean after.
 - prefers-reduced-motion: no motion changes (no new animation or transition), so nothing to prove there.
 - Screens were looked at, 360 px day offline and 360 px stage restored. Offline: no Add/Import row and the plain account icon. Restored: "+ Add a song" and "Import files" on one line, account button "S". Theme tokens unchanged; no CSS touched.
 
@@ -81,6 +81,69 @@ None. The MAY-RE-PIN list is empty and no existing check went red.
 - **Tooling.** The pstack poteto-mode skill could not be loaded. The Skill tool refused it (`disable-model-invocation`: only the user can start it), so this cook ran without it.
 - `npm ci` was run in the worktree, since node_modules was missing. That changed nothing tracked.
 - context/INDEX.md and the code at the start head agree on this path. INDEX says signed-out-session-probe rejected "a retry or online listener" for the no-mark probe; this change keeps that and adds retries only on the mark path, as the HANDOFF decides.
+
+
+## Appendix: bite-proof mutants (kept in this REPORT, per "Bite proof in REPORT.md per case")
+
+Results (q: [mutate] exit=0, log 20261215-151513-1056-mutate.log):
+
+```
+KILLED M1 no cap (RETRIES 3 -> 99): exit=1; red cases: still offline; wanted red: still offline
+KILLED M2 no one-at-a-time (drop `if (out) return`): exit=1; red cases: still offline; wanted red: still offline
+KILLED M3 a retry 401 ignored: exit=1; red cases: retry 401; wanted red: retry 401
+KILLED M4 late replies kept (live always true): exit=1; red cases: late reply; wanted red: late reply
+KILLED M5 no online listener: exit=1; red cases: online restores | still offline | retry 401 | late reply; wanted red: online restores
+KILLED M6 a hidden screen retries too: exit=1; red cases: online restores | still offline; wanted red: online restores
+KILLED M7 a retry turns checking on: exit=1; red cases: online restores | still offline | retry 401 | late reply; wanted red: online restores
+restored src/account.tsx
+```
+
+The script, run from the repo root as `node mutate.mjs` after copying it out of this block:
+
+```js
+// Bite proof: each mutant breaks one rule of the useAccount retry; the named case of check:session-recover (fake-dom
+// part) must go red on it. src/account.tsx is restored byte for byte after every mutant and at the end.
+// Run from the repo root: node mutate.mjs
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+
+const FILE = "src/account.tsx";
+const original = readFileSync(FILE, "utf8");
+const MUTANTS = [
+  ["M1 no cap (RETRIES 3 -> 99)", "const RETRIES = 3;", "const RETRIES = 99;", "still offline"],
+  ["M2 no one-at-a-time (drop `if (out) return`)", "      if (out) return;\n", "", "still offline"],
+  ["M3 a retry 401 ignored", "if (!live() || !(error instanceof ApiError && error.status === 401)) return;", "return;", "retry 401"],
+  ["M4 late replies kept (live always true)", "const live = () => !cut.signal.aborted && stillOpen();", "const live = () => true;", "late reply"],
+  ["M5 no online listener", 'addEventListener("online", retry);\n', "", "online restores"],
+  ["M6 a hidden screen retries too", 'if (event.type === "visibilitychange" && document.visibilityState !== "visible") return;', "", "online restores"],
+  ["M7 a retry turns checking on", "      tries += 1;\n", "      tries += 1;\n      setChecking(true);\n", "online restores"],
+];
+
+let bad = 0;
+try {
+  for (const [name, from, to, want] of MUTANTS) {
+    const text = original.replace(/\r\n/g, "\n");
+    if (!text.includes(from)) {
+      console.log(`SKIP ${name}: pattern not found`);
+      bad += 1;
+      continue;
+    }
+    writeFileSync(FILE, text.replace(from, to));
+    const run = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/check-session-recover.ts"], {
+      env: { ...process.env, SESSION_RECOVER_PART: "node" },
+      encoding: "utf8",
+    });
+    const fails = run.stdout.split("\n").filter((line) => line.startsWith("FAIL ")).map((line) => line.slice(5).split(":")[0]);
+    const killed = fails.includes(want);
+    if (!killed) bad += 1;
+    console.log(`${killed ? "KILLED" : "SURVIVED"} ${name}: exit=${run.status}; red cases: ${fails.join(" | ") || "none"}; wanted red: ${want}`);
+  }
+} finally {
+  writeFileSync(FILE, original);
+}
+console.log(readFileSync(FILE, "utf8") === original ? "restored src/account.tsx" : "RESTORE FAILED");
+process.exit(bad ? 1 : 0);
+```
 
 ## EVIDENCE
 

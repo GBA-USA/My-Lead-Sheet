@@ -1,8 +1,0 @@
-KILLED M1 no cap (RETRIES 3 -> 99): exit=1; red cases: still offline; wanted red: still offline
-KILLED M2 no one-at-a-time (drop `if (out) return`): exit=1; red cases: still offline; wanted red: still offline
-KILLED M3 a retry 401 ignored: exit=1; red cases: retry 401; wanted red: retry 401
-KILLED M4 late replies kept (live always true): exit=1; red cases: late reply; wanted red: late reply
-KILLED M5 no online listener: exit=1; red cases: online restores | still offline | retry 401 | late reply; wanted red: online restores
-KILLED M6 a hidden screen retries too: exit=1; red cases: online restores | still offline; wanted red: online restores
-KILLED M7 a retry turns checking on: exit=1; red cases: online restores | still offline | retry 401 | late reply; wanted red: online restores
-restored src/account.tsx

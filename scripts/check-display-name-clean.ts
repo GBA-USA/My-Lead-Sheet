@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -17,8 +18,9 @@ import { startMockGoogle, type MockUser } from "./mock-google.ts";
  * U+2060, U+FEFF) go; U+200D stays only inside an emoji sequence, so a joined emoji stays whole. A name of nothing but
  * those is bad-name. Real Worker (Miniflare), a mock Google and headless Edge/Chrome.
  *
- * Cases, by name: "bidi zero-width", "accents emoji", "member row handle". DNC_SEED moves the 500-string loop's seed;
- * DNC_SHOTS=<folder> saves a screenshot per width and theme.
+ * Cases, by name: "bidi zero-width", "accents emoji", "no literal credential", "member row handle". DNC_SEED moves the
+ * 500-string loop's seed; DNC_SHOTS=<folder> saves a screenshot per width and theme; DNC_GOOGLE_CLIENT_SECRET sets the
+ * mock Google's client secret (a fresh random one per run otherwise).
  */
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -196,8 +198,28 @@ await check("accents emoji (displayName)", () => {
   assert.equal(displayName("\u{1F469}\u200D\u200D\u{1F4BB}"), "\u{1F469}\u{1F4BB}", "a doubled joiner goes");
 });
 
+// The laptop guardrail's secrets rule (cooks guardrails-lib.ps1, "hard-coded credential"), run over this PR's code files.
+const CREDENTIAL =
+  /\b(api[_-]?key|secret[_-]?key|client[_-]?secret|access[_-]?token|auth[_-]?token|password|passwd)\b["']?\s*[:=]\s*["'][^"'\s]{16,}["']/i;
+const OWNED = [
+  "scripts/check-display-name-clean.ts",
+  "worker/directory-account.ts",
+  "worker/room-members.ts",
+  "src/band-page.tsx",
+  "src/bands-model.ts",
+];
+
+await check("no literal credential", () => {
+  const hits = OWNED.flatMap((file) =>
+    readFileSync(join(root, file), "utf8")
+      .split("\n")
+      .flatMap((line, at) => (CREDENTIAL.test(line) ? [`${file}:${at + 1}`] : [])),
+  );
+  assert.deepEqual(hits, [], `a credential literal sits at ${hits.join(", ")}; read it from process.env or make one per run`);
+});
+
 // ---- the Worker: sign-up, the Google name, and the band replies.
-const CLIENT = { clientId: "check-client.apps.example", clientSecret: "check-only-google-secret" };
+const CLIENT = { clientId: "check-client.apps.example", clientSecret: process.env.DNC_GOOGLE_CLIENT_SECRET || randomUUID() };
 const mock = await startMockGoogle(CLIENT);
 let apiBase = "";
 const site = await openSite(root, "check-display-name-clean", () => apiBase);

@@ -11,6 +11,7 @@
                     "check:api":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-api.ts",
                     "check:auth":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-auth.ts",
                     "check:backup":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-backup.ts",
+                    "check:backup-on-hide":  "node --experimental-strip-types scripts/check-backup-on-hide.ts",
                     "check:band-chart-room":  "node --experimental-strip-types scripts/check-band-chart-room.ts",
                     "check:band-library":  "node --experimental-strip-types scripts/check-band-library.ts",
                     "check:band-song-dupes":  "node --experimental-strip-types scripts/check-band-song-dupes.ts",

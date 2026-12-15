@@ -25,3 +25,6 @@ M6 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
 M7 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
 (node:72708) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
 (Use `node --trace-deprecation ...` to show where the warning was created)
+fix pass 1 (a4581ba): M6 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
+fix pass 1 (a4581ba): M8 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:
+fix pass 1 (a4581ba): M9 KILLED src/band-page.tsx: expected red ["reset asks"]; FAIL lines:

@@ -126,6 +126,12 @@ Fix-pass results (filled in after the runs):
 | Run | Exit | Log |
 |---|---|---|
 | check:removed-member-code at `e1cc18a` (new check, old product) | 1, only "reset asks" FAIL: "timed out waiting for focus back on Reset link after Yes" | tool-logs/20261214-201327-481702-red-on-head.log |
+| check:removed-member-code at `a4581ba` (fixed) | 0, 6 ok, "all passed" | tool-logs/20261214-201508-481753-green-fix1.log |
+| mutate.mjs M6, M8, M9 at `a4581ba` | 0; M6 KILLED ("focus is back on Reset link"), M8 KILLED ("focus moves to Cancel when the ask opens"), M9 KILLED ("timed out waiting for focus back on Reset link after Yes"); `git status` clean afterwards | tool-logs/20261214-201541-481783-mutate-m6-m8-m9.log |
+| check:bands (taps Yes, reset) | 0, 12 ok | tool-logs/20261214-201715-481808-fix1-bands.log |
+| check:member-confirms (taps Yes, reset) | 0, 6 ok | tool-logs/20261214-201816-481837-fix1-member-confirms.log |
+
+Not run, per the runner rule: the full `npm run verify`.
 
 ## EVIDENCE
 
@@ -135,4 +141,4 @@ Fix-pass results (filled in after the runs):
 | rejoin unchanged | check:removed-member-code "new link rejoins" (red on old code at its code-removed step; green 3 runs; M1 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
 | reset wording | check:removed-member-code "reset headline" (red on old code; green 3 runs; M4 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
 | reset confirm | check:removed-member-code "reset asks" (red on old code; green 3 runs; M5/M6/M7 killed) | PASS |
-| reset ask focus (fix pass 1) | check:removed-member-code "reset asks": focus on Cancel when the ask opens (M8 killed), back on Reset link after Yes (red at e1cc18a, M9 killed) | PENDING | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-self-fix1_20261214-201212/tool-logs/ | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |
+| reset ask focus (fix pass 1) | check:removed-member-code "reset asks": focus on Cancel when the ask opens (M8 killed), back on Reset link after Yes (red at e1cc18a, M9 killed) | PASS | C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-removed-member-message-self-fix1_20261214-201212/tool-logs/20261214-201541-481783-mutate-m6-m8-m9.log | C:/Users/order/cooks/runs/My-Lead-Sheet_removed-member-message_20261214-192918/tool-logs/20261214-194744-479696-green3.log |

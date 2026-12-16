@@ -1,9 +1,12 @@
 import { codeView, liveCode, storeCode } from "./codes";
-import { signedIn, userById, type Context, type Route } from "./directory-http";
+import { callerOrNobody, signedIn, userById, type Context, type Person, type Route } from "./directory-http";
+import { GUEST_ID, guestCookie, newGuestId, signGuest } from "./guest-session";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
+import { addColumns } from "./room-chat";
 import { gigIdIn } from "./room-gig";
 import { bandIdIn, bandRoom, roomOf, shutOut, type RoomStore } from "./room-members";
-import { randomBytes, toBase64Url } from "./bytes";
+import { randomBytes, sha256, toBase64Url, utf8 } from "./bytes";
+import { admitGuestCall } from "./usage-limits";
 
 /**
  * Guest passes (PLAN.md 7.14): a fill-in player who isn't in the band follows one gig for as long as the admin chose.
@@ -23,6 +26,14 @@ const MAX_PASS_MS = 366 * DAY_MS;
 const PAST_GIG_MS = 15 * DAY_MS + 18 * 60 * 60 * 1000;
 const FLOOR_MS = 8 * DAY_MS;
 const MAX_NAME = 40;
+/** The random key a phone with no account sends with its claim, so a retry after a lost answer finds its own guest again. */
+const CLAIM_KEY = /^[A-Za-z0-9_-]{22}$/;
+/** A guest row and its gig rows go this long after the guest's last pass ended (docs/PLAN-signin-guest.md 3.8). */
+const GUEST_KEEP_MS = 30 * DAY_MS;
+/** Old guests removed on one claim, so the cleanup never makes a claim slow. */
+const GUEST_CLEANUP_ROWS = 50;
+/** The chat name of a guest whose pass has no name. */
+const GUEST_NAME = "Guest";
 
 export type PassRow = {
   pass_id: string;
@@ -35,6 +46,8 @@ export type PassRow = {
   claimed_by: string | null;
   can_see_chat: 0 | 1;
   can_see_setlists: 0 | 1;
+  /** The SHA-256 (base64url) of the claim key of the phone with no account that accepted the pass. Null for an account. */
+  claim_key: string | null;
 };
 
 /** A pass as the admin's Guests screen lists it. `claimedName` comes from the Directory, which knows the account. */
@@ -75,11 +88,20 @@ export function createGuestTables(sql: SqlStorage) {
     pass_id TEXT PRIMARY KEY, gig_id TEXT NOT NULL, name TEXT NOT NULL, created_by TEXT NOT NULL, expires_at INTEGER NOT NULL,
     revoked INTEGER NOT NULL DEFAULT 0, code_id TEXT NOT NULL, claimed_by TEXT, can_see_chat INTEGER NOT NULL, can_see_setlists INTEGER NOT NULL
   )`);
+  addColumns(sql, "guest_passes", { claim_key: "TEXT" });
 }
 
 /** The Directory's note of which gigs each account holds a pass for, so the phone's live gigs and the share guard can find them. */
 export function createGuestIndex(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS guest_gigs (user_id TEXT NOT NULL, band_id TEXT NOT NULL, gig_id TEXT NOT NULL, PRIMARY KEY (user_id, gig_id))`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS guests (guest_id TEXT PRIMARY KEY, version INTEGER NOT NULL, created_at INTEGER NOT NULL, last_pass_end INTEGER NOT NULL)`);
+}
+
+/** A guest's socket for `roomId` (a band): their `guests` row still has `version`, and they hold a pass in that band. */
+export function authorizeGuestRoom(sql: SqlStorage, guestId: string, version: number, roomId: string): boolean {
+  const row = sql.exec<{ version: number }>(`SELECT version FROM guests WHERE guest_id = ?`, guestId).toArray()[0];
+  if (!row || row.version !== version) return false;
+  return sql.exec(`SELECT 1 FROM guest_gigs WHERE user_id = ? AND band_id = ? LIMIT 1`, guestId, roomId).toArray().length > 0;
 }
 
 export const guestGigsOf = (sql: SqlStorage, userId: string) => sql.exec<{ band_id: string; gig_id: string }>(`SELECT band_id, gig_id FROM guest_gigs WHERE user_id = ?`, userId).toArray();
@@ -126,6 +148,19 @@ export function guestOpens(sql: SqlStorage, me: GuestMe, now: number): GuestOpen
   };
 }
 
+/**
+ * The name a chat post is stored under. A guest with no account cannot type one: it is the name the admin gave the pass
+ * that opens the chat, or "Guest" when that is blank. Anyone else posts under the name the Directory sent.
+ */
+export function chatAuthor(sql: SqlStorage, author: Person): Person {
+  if (!GUEST_ID.test(author.userId)) return author;
+  try {
+    return { userId: author.userId, name: guestIn(sql, author.userId, "chat", Date.now()).pass.name || GUEST_NAME };
+  } catch {
+    return { userId: author.userId, name: GUEST_NAME };
+  }
+}
+
 /** A member as a guest sees them: first name only (PLAN.md 7.14). */
 export const firstName = (displayName: string) => displayName.trim().split(/\s+/)[0];
 
@@ -156,12 +191,17 @@ const gigOf = (sql: SqlStorage, gigId: string) => sql.exec<{ name: string; statu
 /** The account a pass makes a guest of: whoever holds it, unless they are in the band, since a member is never a guest. */
 const guestHolding = (sql: SqlStorage, row: PassRow) => (row.claimed_by !== null && shutOut(sql, row.claimed_by) ? row.claimed_by : null);
 
-/** A pass `userId` may open now. A band member is told they're in the band. Someone else's pass says only that it is taken, before anything about its end. */
-function usable(sql: SqlStorage, userId: string, passId: string, now: number): PassRow {
+/**
+ * A pass `userId` may open now, where null is a phone with no account and no guest cookie. A band member is told they're
+ * in the band. Someone else's pass says only that it is taken, before anything about its end, unless `claimKeyHash` is
+ * the key the phone that took it sent: that is the same phone asking again after a lost answer.
+ */
+function usable(sql: SqlStorage, userId: string | null, passId: string, now: number, claimKeyHash: string | null = null): PassRow {
   const row = passRow(sql, passId);
   if (!row) throw refused("not-found");
-  if (!shutOut(sql, userId)) throw refused("in-band");
-  if (row.claimed_by !== null && row.claimed_by !== userId) throw refused("pass-claimed");
+  if (userId !== null && !shutOut(sql, userId)) throw refused("in-band");
+  const sameKey = claimKeyHash !== null && row.claim_key === claimKeyHash;
+  if (row.claimed_by !== null && row.claimed_by !== userId && !sameKey) throw refused("pass-claimed");
   if (row.revoked) throw refused("pass-revoked");
   const gig = gigOf(sql, row.gig_id);
   if (row.expires_at <= now || !gig || gig.status === "ended") throw refused("pass-ended");
@@ -224,16 +264,22 @@ export const guestRoom = {
     return { pass: viewOf(after), codeId: after.code_id, guest: guestHolding(band.sql, after) };
   },
 
-  open(band: RoomStore, userId: string, passId: string, now: number): PassOpening {
-    const row = usable(band.sql, userId, passId, now);
+  /** `userId` null is a phone with no account: it may read an unclaimed pass, never a claimed one. */
+  open(band: RoomStore, userId: string | null, passId: string, now: number, claimKeyHash: string | null = null): PassOpening {
+    const row = usable(band.sql, userId, passId, now, claimKeyHash);
     return { bandId: band.bandId, gigId: row.gig_id, gigName: gigOf(band.sql, row.gig_id).name, bandName: bandRoom.nameOf(band), expiresAt: row.expires_at };
   },
 
-  /** Binds the pass to the first account that opens it. The read and the write are one step, so two phones opening one code at once can't both hold it. */
-  claim(band: RoomStore, userId: string, passId: string, now: number): PassOpening {
-    const opening = guestRoom.open(band, userId, passId, now);
-    band.sql.exec(`UPDATE guest_passes SET claimed_by = ? WHERE pass_id = ? AND claimed_by IS NULL`, userId, passId);
-    return opening;
+  /**
+   * Binds the pass to the first account or guest that opens it. The read and the write are one step, so two phones
+   * opening one code at once can't both hold it. A guest with no account comes with a fresh id and the hash of its claim
+   * key, which is stored with the claim; the same key again answers the guest that already holds the pass. `holder` is
+   * whoever holds it after this call.
+   */
+  claim(band: RoomStore, userId: string, passId: string, now: number, claimKeyHash: string | null = null): PassOpening & { holder: string } {
+    const opening = guestRoom.open(band, userId, passId, now, claimKeyHash);
+    band.sql.exec(`UPDATE guest_passes SET claimed_by = ?, claim_key = ? WHERE pass_id = ? AND claimed_by IS NULL`, userId, claimKeyHash, passId);
+    return { ...opening, holder: passRow(band.sql, passId).claimed_by ?? userId };
   },
 };
 
@@ -254,11 +300,40 @@ function fieldsIn(c: Context): PassFields {
 /** The admin sees who holds each pass by the name bandmates see. */
 const named = (c: Context, pass: GuestPassView): GuestPassView => ({ ...pass, claimedName: pass.claimedBy ? (userById(c.sql, pass.claimedBy)?.display_name ?? null) : null });
 
-/** A guest code names the band and the pass. The phone never sees the pass id in it. */
+function claimKeyIn(value: unknown): string {
+  if (typeof value !== "string" || !CLAIM_KEY.test(value)) throw new Refused("bad-request");
+  return value;
+}
+
+/**
+ * A guest code names the band and the pass. The phone never sees the pass id in it. The code's signature is checked
+ * before anything is counted or read, then its calls are counted: 30 a minute for one code, 600 for all.
+ */
 async function passOf(c: Context) {
   const row = await liveCode(c.sql, c.env, c.body.code, c.now, { kind: "guest", refusal: "not-a-guest-code" });
+  const admit = admitGuestCall(c.sql, row.code_id, c.now);
+  if (!admit.admit) throw new Refused("busy", 429, { retryAfter: admit.retryAfter });
   const [bandId, passId] = row.target_id.split("/");
   return { room: roomOf(c, bandId), passId };
+}
+
+/**
+ * Makes the guest the Room just bound the pass to, or finds them again, and signs their cookie. Old guests whose last
+ * pass ended 30 days ago go first, a few at a time. Called only after the Room said yes, so a refused claim stores nothing.
+ */
+async function guestAfterClaim(c: Context, guestId: string, opening: PassOpening): Promise<string> {
+  const stale = c.now - GUEST_KEEP_MS;
+  c.sql.exec(`DELETE FROM guest_gigs WHERE user_id IN (SELECT guest_id FROM guests WHERE last_pass_end < ? LIMIT ?)`, stale, GUEST_CLEANUP_ROWS);
+  c.sql.exec(`DELETE FROM guests WHERE guest_id IN (SELECT guest_id FROM guests WHERE last_pass_end < ? LIMIT ?)`, stale, GUEST_CLEANUP_ROWS);
+  c.sql.exec(
+    `INSERT INTO guests (guest_id, version, created_at, last_pass_end) VALUES (?, 1, ?, ?) ON CONFLICT (guest_id) DO UPDATE SET last_pass_end = max(guests.last_pass_end, excluded.last_pass_end)`,
+    guestId,
+    c.now,
+    opening.expiresAt,
+  );
+  c.sql.exec(`INSERT OR IGNORE INTO guest_gigs (user_id, band_id, gig_id) VALUES (?, ?, ?)`, guestId, opening.bandId, opening.gigId);
+  const { version } = c.sql.exec<{ version: number }>(`SELECT version FROM guests WHERE guest_id = ?`, guestId).one();
+  return guestCookie(await signGuest(c.env.SESSION_SECRET, { guestId, version, issuedAt: c.now }));
 }
 
 export const GUEST_ROUTES: Record<string, Route> = {
@@ -285,17 +360,30 @@ export const GUEST_ROUTES: Record<string, Route> = {
     return { body: { pass: named(c, revoked.pass) } };
   },
 
+  /** Needs no identity: a phone with no account reads an unclaimed pass's band, gig and end before it accepts. */
   async "POST /api/guest/open"(c) {
-    const me = signedIn(c).user_id;
     const { room, passId } = await passOf(c);
-    return { body: await fromRoom(room.guestOpen(me, passId, c.now)) };
+    const me = callerOrNobody(c);
+    return { body: await fromRoom(room.guestOpen(me?.id ?? null, passId, c.now)) };
   },
 
+  /**
+   * An account (as before) or a guest cookie claims as itself. A phone with neither must send a `claimKey`; the Directory
+   * draws a guest id, the Room binds the pass to it, and only then is the guest stored and its cookie set.
+   */
   async "POST /api/guest/claim"(c) {
-    const me = signedIn(c).user_id;
+    const me = callerOrNobody(c);
+    const claimKey = me ? null : claimKeyIn(c.body.claimKey);
     const { room, passId } = await passOf(c);
-    const opening = await fromRoom(room.guestClaim(me, passId, c.now));
-    c.sql.exec(`INSERT OR IGNORE INTO guest_gigs (user_id, band_id, gig_id) VALUES (?, ?, ?)`, me, opening.bandId, opening.gigId);
-    return { body: opening };
+    if (me) {
+      const { holder: _holder, ...opening } = await fromRoom(room.guestClaim(me.id, passId, c.now));
+      if (me.kind === "guest") return { body: opening, cookies: [await guestAfterClaim(c, me.id, opening)] };
+      c.sql.exec(`INSERT OR IGNORE INTO guest_gigs (user_id, band_id, gig_id) VALUES (?, ?, ?)`, me.id, opening.bandId, opening.gigId);
+      return { body: opening };
+    }
+    const keyHash = toBase64Url(await sha256(utf8(claimKey!)));
+    const { holder, ...opening } = await fromRoom(room.guestClaim(newGuestId(), passId, c.now, keyHash));
+    if (!GUEST_ID.test(holder)) throw refused("pass-claimed");
+    return { body: opening, cookies: [await guestAfterClaim(c, holder, opening)] };
   },
 };

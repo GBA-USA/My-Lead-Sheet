@@ -102,16 +102,25 @@ const today = () => new Date().toLocaleDateString("en-CA");
 const guestPair = (reply: Reply) => /(?:^|,\s*)(mls_guest=[^;]+)/.exec(reply.setCookie ?? "")?.[1] ?? "";
 const guestIdOf = (pair: string) => pair.slice("mls_guest=".length).split(".")[0];
 
-type Socket = { ws: WebSocket; opened: boolean };
+type Socket = { ws: WebSocket; opened: boolean; messages: any[] };
 function openSocket(base: string, room: string, cookie: string): Promise<Socket> {
   const url = new URL(`/api/rooms/${room}`, base).href.replace(/^http/, "ws");
   const ws = new WebSocket(url, { headers: { origin: TEST_ORIGIN, cookie } } as unknown as string[]);
+  const messages: any[] = [];
+  ws.addEventListener("message", (event) => messages.push(JSON.parse(String(event.data))));
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve({ ws, opened: false }), 5000);
-    ws.addEventListener("message", () => (clearTimeout(timer), resolve({ ws, opened: true })), { once: true });
-    ws.addEventListener("close", () => (clearTimeout(timer), resolve({ ws, opened: false })), { once: true });
-    ws.addEventListener("error", () => (clearTimeout(timer), resolve({ ws, opened: false })), { once: true });
+    const timer = setTimeout(() => resolve({ ws, opened: false, messages }), 5000);
+    ws.addEventListener("message", () => (clearTimeout(timer), resolve({ ws, opened: true, messages })), { once: true });
+    ws.addEventListener("close", () => (clearTimeout(timer), resolve({ ws, opened: false, messages })), { once: true });
+    ws.addEventListener("error", () => (clearTimeout(timer), resolve({ ws, opened: false, messages })), { once: true });
   });
+}
+async function heard(socket: Socket, match: (message: any) => boolean, what: string) {
+  for (const end = Date.now() + 5000; Date.now() < end; await settle(50)) {
+    const found = socket.messages.find(match);
+    if (found) return found;
+  }
+  throw new Error(`timed out waiting for ${what} (heard ${js(socket.messages.map((m) => m.kind))})`);
 }
 async function socketLetsIn(base: string, room: string, cookie: string) {
   const socket = await openSocket(base, room, cookie);
@@ -150,6 +159,15 @@ type GuestSessionModule = {
   readGuest(secret: string, header: string | null, now: number): Promise<unknown>;
   signGuest(secret: string, guest: { guestId: string; version: number; issuedAt: number }): Promise<string>;
 };
+/** The phone's own gig-start state, bundled the way the phone gets it. */
+async function loadPhone<T>(contents: string): Promise<T> {
+  const bundled = await build({ stdin: { contents, resolveDir: root, loader: "ts" }, bundle: true, write: false, format: "esm", platform: "browser", jsx: "automatic", loader: { ".css": "empty" }, logLevel: "silent" });
+  const file = join(mkdtempSync(join(tmpdir(), "check-guest-identity-phone-")), "phone.mjs");
+  writeFileSync(file, bundled.outputFiles[0].text);
+  return import(pathToFileURL(file).href);
+}
+const { startGig } = await loadPhone<{ startGig: typeof import("../src/gig-state.ts").startGig }>(`export { startGig } from "./src/gig-state.ts";`);
+
 const guestSession = await loadWorker<GuestSessionModule>(`export { readGuest, signGuest } from "./worker/guest-session.ts";`).catch(() => null);
 
 await check('readGuest: a seeded loop of 500 random cookie strings reads as no guest, and a signed cookie reads back ("random cookies")', async () => {
@@ -275,15 +293,30 @@ try {
     assert.deepEqual(view.names, { [terry.userId]: "Terry", [mike.userId]: "Mike" }, "members by first name only");
     const pack = ok(await call("/api/bands/gig/pack", samCookie, { bandId, gigId }), "the guest downloads the pack");
     assert.deepEqual(pack.songs.map((item: any) => item.song.title), ["Elks Opener"], "with tonight's charts");
+    const samRoom = await openSocket(base, bandId, samCookie);
+    const terryRoom = await openSocket(base, bandId, terry.cookie);
+    try {
+      assert.ok(samRoom.opened, "the band room's socket lets the guest in");
+      assert.deepEqual((await heard(samRoom, (m) => m.kind === "hello", "hello")).lineups, [gigId], "and names only the pass's gig");
+      for (const room of [samRoom, terryRoom]) {
+        room.ws.send(js({ kind: "join-gig", gigId }));
+        await heard(room, (m) => m.kind === "gig" && m.gigId === gigId, "the room's gig reply");
+      }
+      const state = startGig({ gigId, order: [songId], leader: terry.userId, admin: terry.userId, backup: null, lineup: [terry.userId, mike.userId], route: "auto", scrollAlong: false, now: Date.now() });
+      terryRoom.ws.send(js({ kind: "gig-start", state, at: Date.now() }));
+      await heard(samRoom, (m) => m.kind === "gig-state" && m.state?.gigId === gigId, "the leader's state on the guest's socket");
+    } finally {
+      samRoom.ws.close();
+      terryRoom.ws.close();
+    }
     const live = ok(await call("/api/bands/gig/live", samCookie, {}), "the guest's live gigs");
-    assert.deepEqual(live.gigs.map((gig: any) => gig.gigId), [gigId], "list the pass's gig only");
+    assert.deepEqual(live.gigs.map((gig: any) => [gig.gigId, gig.status]), [[gigId, "live"]], "list the pass's gig only, once it is live");
     const library = ok(await call("/api/bands/library", samCookie, { bandId }), "the setlists switch opens the band's setlists");
     assert.ok(library.setlists.some((item: any) => item.name === "Friday set"), "the band's setlists");
     ok(await call("/api/chat/open", samCookie, { roomId: bandId }), "the chat switch opens the band chat");
     ok(await call("/api/chat/send", samCookie, { roomId: bandId, msgId: newMsgId(), text: "Hi band" }), "and lets the guest post");
     ok(await call("/api/guest/open", samCookie, { code: sam.code }), "the guest opens their own pass again");
     ok(await call("/api/guest/claim", samCookie, { code: sam.code }), "and claims it again with the cookie alone");
-    assert.ok(await socketLetsIn(base, bandId, samCookie), "the band room's socket lets the guest in");
 
     assert.deepEqual(refusal(await call("/api/bands/gig/open", samCookie, { bandId, gigId: otherGig })), [403, "guest"], "another gig of the band is refused");
     assert.deepEqual(refusal(await call("/api/bands/gig/pack", samCookie, { bandId, gigId: otherGig })), [403, "guest"], "and its pack");

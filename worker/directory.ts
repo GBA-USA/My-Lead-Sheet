@@ -1,20 +1,21 @@
 import { DurableObject } from "cloudflare:workers";
 import { codeLanding, CODE_ROUTES, createCodeTables, LANDING_PATH } from "./codes";
 import { ACCOUNT_ROUTES, authorizeRoom, closeRooms, createAccountTables } from "./directory-account";
-import { handleDirectoryRequest } from "./directory-http";
+import { currentUser, handleDirectoryRequest } from "./directory-http";
 import { createFriendTables, FRIEND_ROUTES } from "./directory-friends";
 import { CHAT_ROUTES, createInboxTables } from "./directory-inbox";
 import type { Env } from "./index";
 import { EXPORT_ROUTES } from "./room-export";
 import { GIG_ROUTES } from "./room-gig";
-import { createGuestIndex, GUEST_ROUTES } from "./room-guest";
+import { authorizeGuestRoom, createGuestIndex, GUEST_ROUTES } from "./room-guest";
 import { LIBRARY_ROUTES } from "./room-library";
 import { BAND_ROUTES, createBandIndex } from "./room-members";
 import { NOTE_ROUTES } from "./room-notes";
 import { SHARE_ROUTES } from "./shares";
-import { accountScope, capsFor, dayKey, decide, GLOBAL_SCOPE, minuteBucket, oldestKeptDay, type TrafficKind } from "./usage-limits";
+import { accountScope, addDay, bump, capsFor, countOf, decide, GLOBAL_SCOPE, minuteBucket, oldestKeptDay, type TrafficKind } from "./usage-limits";
 
-const ROUTES = { ...ACCOUNT_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES, ...SHARE_ROUTES };
+/** Every Directory route. Exported so check:guest-identity can call each one with a guest cookie. */
+export const ROUTES = { ...ACCOUNT_ROUTES, ...CODE_ROUTES, ...FRIEND_ROUTES, ...BAND_ROUTES, ...LIBRARY_ROUTES, ...GIG_ROUTES, ...CHAT_ROUTES, ...EXPORT_ROUTES, ...NOTE_ROUTES, ...GUEST_ROUTES, ...SHARE_ROUTES };
 
 type DayRow = { day: string; connects: number; messages: number; backups: number; bytes: number; busy: number };
 type Gate = { status: "ok" } | { status: "paused" } | { status: "busy"; retryAfter: number };
@@ -39,6 +40,15 @@ export class Directory extends DurableObject<Env> {
 
   authorizeRoom(userId: string, version: number, roomId: string): boolean {
     return authorizeRoom(this.ctx.storage.sql, userId, version, roomId);
+  }
+
+  /**
+   * A guest's socket or probe for `roomId`: the `guests` row still has `version` and a `guest_gigs` row names that band.
+   * A phone whose session is current is answered as its account, never as a guest. The Room then checks the live pass.
+   */
+  authorizeGuestRoom(guestId: string, version: number, roomId: string, session: { userId: string; version: number; issuedAt: number } | null): boolean {
+    if (currentUser(this.ctx.storage.sql, session)) return false;
+    return authorizeGuestRoom(this.ctx.storage.sql, guestId, version, roomId);
   }
 
   alarm(): Promise<void> {
@@ -117,32 +127,4 @@ function createUsageTables(sql: SqlStorage) {
   sql.exec(`CREATE TABLE IF NOT EXISTS usage_minute (bucket INTEGER NOT NULL, kind TEXT NOT NULL, scope TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (bucket, kind, scope))`);
   sql.exec(`CREATE TABLE IF NOT EXISTS usage_day (day TEXT PRIMARY KEY, connects INTEGER NOT NULL, messages INTEGER NOT NULL, backups INTEGER NOT NULL, bytes INTEGER NOT NULL, busy INTEGER NOT NULL)`);
   sql.exec(`CREATE TABLE IF NOT EXISTS relay_switch (id INTEGER PRIMARY KEY CHECK (id = 1), paused INTEGER NOT NULL)`);
-}
-
-function countOf(sql: SqlStorage, bucket: number, kind: string, scope: string): number {
-  return sql.exec<{ n: number }>(`SELECT n FROM usage_minute WHERE bucket = ? AND kind = ? AND scope = ?`, bucket, kind, scope).toArray()[0]?.n ?? 0;
-}
-
-function bump(sql: SqlStorage, bucket: number, kind: string, scope: string) {
-  sql.exec(
-    `INSERT INTO usage_minute (bucket, kind, scope, n) VALUES (?, ?, ?, 1) ON CONFLICT (bucket, kind, scope) DO UPDATE SET n = n + 1`,
-    bucket,
-    kind,
-    scope,
-  );
-}
-
-function addDay(sql: SqlStorage, now: number, delta: { connects?: number; messages?: number; backups?: number; bytes?: number; busy?: number }) {
-  const day = dayKey(now);
-  sql.exec(`INSERT INTO usage_day (day, connects, messages, backups, bytes, busy) VALUES (?, 0, 0, 0, 0, 0) ON CONFLICT (day) DO NOTHING`, day);
-  sql.exec(
-    `UPDATE usage_day SET connects = connects + ?, messages = messages + ?, backups = backups + ?, bytes = bytes + ?, busy = busy + ? WHERE day = ?`,
-    delta.connects ?? 0,
-    delta.messages ?? 0,
-    delta.backups ?? 0,
-    delta.bytes ?? 0,
-    delta.busy ?? 0,
-    day,
-  );
-  sql.exec(`DELETE FROM usage_day WHERE day < ?`, oldestKeptDay(now));
 }

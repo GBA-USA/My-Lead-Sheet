@@ -261,7 +261,13 @@ try {
   });
 
   await check("the pass binds to the first account that opens it and a second account with the same code is refused", async () => {
-    assert.equal((await new Phone(base).call("/api/guest/claim", { code: samCode }, { origin })).status, 401, "nobody joins as a guest signed out: there is no name-only path");
+    // Rule flip (signin-guest-identity): a signed-out claim was 401. With no session it now needs a claimKey (400 bad-request
+    // without one, still no name-only path), and with one the phone joins as a guest with no account.
+    assert.deepEqual(refusal(await new Phone(base).call("/api/guest/claim", { code: samCode }, { origin })), [400, "bad-request"], "a signed-out claim with no claimKey is refused: there is no name-only path");
+    const noAccountCode = ok(await makePass(terry, { name: "No account", gig: brunchGig }), "a pass for a phone with no account").code as string;
+    const noAccount = new Phone(base);
+    ok(await noAccount.call("/api/guest/claim", { code: noAccountCode, claimKey: randomBytes(16).toString("base64url").slice(0, 22) }, { origin }), "a signed-out phone with a claimKey joins as a guest");
+    assert.ok(noAccount.cookie.startsWith("mls_guest="), `with a guest cookie, not a session (${noAccount.cookie.split("=")[0]})`);
     const opened = ok(await sam.call("/api/guest/open", { code: samCode }), "Sam opens the pass");
     assert.equal(opened.gigName, "Friday at the Elks", "the pass names its gig");
     const claimed = ok(await sam.call("/api/guest/claim", { code: samCode }), "Sam joins as a guest");

@@ -3,6 +3,7 @@ import type { Directory } from "./directory";
 import { readJsonObject, Refused } from "./refused";
 import { BACKUP_PATH, SESSION_HEADER, USER_HEADER, type Room } from "./room";
 import { selfRoomId } from "./room-backup";
+import { readGuest } from "./guest-session";
 import { readSession } from "./session";
 import { BUSY_RETRY_SECONDS } from "./usage-limits";
 
@@ -71,28 +72,47 @@ async function adminUsage(request: Request, env: Env): Promise<Response> {
   }
 }
 
+/**
+ * Who opens a room: the account whose session the Directory still honours, else, for a band room path only (never the
+ * backup), a guest whose cookie and `guests` row agree and who holds a pass in that band. A current session always wins.
+ */
+async function roomCaller(request: Request, env: Env, roomOf: (userId: string) => string, traffic: "room" | "backup") {
+  const now = Date.now();
+  const directory = env.DIRECTORY.getByName("directory");
+  const session = await readSession(env.SESSION_SECRET, request.headers.get("Cookie"), now);
+  if (session) {
+    const roomId = roomOf(session.userId);
+    if (await directory.authorizeRoom(session.userId, session.version, roomId)) return { id: session.userId, version: session.version, roomId };
+  }
+  if (traffic !== "room") return null;
+  const guest = await readGuest(env.SESSION_SECRET, request.headers.get("Cookie"), now);
+  if (!guest) return null;
+  const roomId = roomOf(guest.guestId);
+  return (await directory.authorizeGuestRoom(guest.guestId, guest.version, roomId, session)) ? { id: guest.guestId, version: guest.version, roomId } : null;
+}
+
 async function enterRoom(request: Request, env: Env, roomOf: (userId: string) => string, traffic: "room" | "backup"): Promise<Response> {
   const upgrade = request.headers.get("Upgrade") === "websocket";
   const writes = upgrade || request.method !== "GET";
   if (writes && !fromApp(request, env)) return refuse("wrong-origin", 403);
-  const session = await readSession(env.SESSION_SECRET, request.headers.get("Cookie"), Date.now());
-  const roomId = session ? roomOf(session.userId) : "";
-  if (!session || !(await env.DIRECTORY.getByName("directory").authorizeRoom(session.userId, session.version, roomId))) return refuse("signed-out", 401);
+  const caller = await roomCaller(request, env, roomOf, traffic);
+  if (!caller) return refuse("signed-out", 401);
+  const { id, version, roomId } = caller;
   const directory = env.DIRECTORY.getByName("directory");
   if (traffic === "backup" && request.method === "POST") {
     const bytes = Number(request.headers.get("Content-Length") ?? 0);
-    const gate = await directory.gate(session.userId, "backup", Number.isFinite(bytes) ? bytes : 0);
+    const gate = await directory.gate(id, "backup", Number.isFinite(bytes) ? bytes : 0);
     if (gate.status !== "ok") return busy(gate.status === "paused" ? 503 : 429, gate.status === "busy" ? gate.retryAfter : BUSY_RETRY_SECONDS);
   } else if (traffic === "room" && upgrade) {
-    const gate = await directory.gate(session.userId, "connect", 0);
+    const gate = await directory.gate(id, "connect", 0);
     if (gate.status !== "ok") return busy(gate.status === "paused" ? 503 : 429, gate.status === "busy" ? gate.retryAfter : BUSY_RETRY_SECONDS);
   } else if (traffic === "room" && request.method === "GET") {
-    const gate = await directory.probe(session.userId);
+    const gate = await directory.probe(id);
     if (gate.status !== "ok") return busy(gate.status === "paused" ? 503 : 429, gate.status === "busy" ? gate.retryAfter : BUSY_RETRY_SECONDS);
   }
   const forwarded = new Request(request);
-  forwarded.headers.set(USER_HEADER, session.userId);
-  forwarded.headers.set(SESSION_HEADER, String(session.version));
+  forwarded.headers.set(USER_HEADER, id);
+  forwarded.headers.set(SESSION_HEADER, String(version));
   return env.ROOM.getByName(roomId).fetch(forwarded);
 }
 

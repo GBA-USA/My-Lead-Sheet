@@ -217,12 +217,22 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "guest_passes",
     place: "server",
-    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account that first opened it, and whether the guest may see the band chat and the other setlists.",
+    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account or guest phone that first opened it, whether the guest may see the band chat and the other setlists, and for a guest phone with no account a one-way hash of the random key it sent, so it can accept the pass again if the first answer was lost.",
   },
   {
     key: "guest_gigs",
     place: "server",
-    what: "Which gigs you hold a guest pass for, so your phone can offer Join gig for them, and so the songs of that band are never passed on from your account.",
+    what: "Which gigs your account or guest phone holds a guest pass for, so your phone can offer Join gig for them, and so the songs of that band are never passed on from your account.",
+  },
+  {
+    key: "guests",
+    place: "server",
+    what: "For a guest who accepted a pass with no account: a random guest id, a number that would end its cookie if it changed, when it was made, and when its last pass ends. No name, email or sign-in. Deleted 30 days after its last pass ends.",
+  },
+  {
+    key: "mls_guest",
+    place: "phone",
+    what: "A cookie on a guest phone with no account, set when it accepts a guest pass: the guest id, signed by the server so it can't be changed or made up, and when it was made. It opens only that pass's gig, and the chat and setlists the pass allows. It lasts 8 days; the pass's own end and the band's Revoke still close it sooner.",
   },
   { key: "pack_receipts", place: "server", what: "For each gig: who on the lineup downloaded the gig to their phone, which version of it, and when, so the gig card can show Downloaded." },
   { key: "gig_ops", place: "server", what: "For each live gig: the id of each change the leader makes and when, so a change sent twice counts once. Nothing is written here until live gigs are built." },

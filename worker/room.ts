@@ -10,7 +10,7 @@ import { chatRoom, createChatTables, type Card, type Posted } from "./room-chat"
 import { exportBand, importBandFile } from "./room-export";
 import { bandLibrary, createLibraryTables, selfCopies, type SentSetlist, type SetlistFields, type SetlistSend, type SetlistShare, type SongChange, type SongShare } from "./room-library";
 import { createGigTables, gigRoom, type GigFields } from "./room-gig";
-import { createGuestTables, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
+import { chatAuthor, createGuestTables, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
 import { gigRelay } from "./room-relay";
 import { bandRoom, createMemberTables, readsChat, shutOut } from "./room-members";
 import { createNoteTables, noteRoom, type NoteFields } from "./room-notes";
@@ -229,7 +229,7 @@ export class Room extends DurableObject<Env> {
 
   /** Stores the post, and a post this call stored goes to every phone on the room's socket. */
   chatPost(author: Person, msgId: string, text: string, now: number, card: Card | null = null) {
-    return this.broadcast(chatRoom.post(this.band, author, msgId, text, now, card));
+    return this.broadcast(chatRoom.post(this.band, chatAuthor(this.ctx.storage.sql, author), msgId, text, now, card));
   }
 
   /** Stops the author's song card and its update chain. Each card this call stopped goes to every phone on the room's socket, so an open thread reads it at once. */
@@ -343,12 +343,14 @@ export class Room extends DurableObject<Env> {
     return revoked;
   }
 
-  guestOpen(userId: string, passId: string, now: number) {
+  /** `userId` null is a phone with no account and no guest cookie. */
+  guestOpen(userId: string | null, passId: string, now: number) {
     return guestRoom.open(this.band, userId, passId, now);
   }
 
-  guestClaim(userId: string, passId: string, now: number) {
-    return this.ctx.storage.transactionSync(() => guestRoom.claim(this.band, userId, passId, now));
+  /** A guest with no account sends the hash of its claim key, stored with the claim in the same one-step write. */
+  guestClaim(userId: string, passId: string, now: number, claimKeyHash: string | null = null) {
+    return this.ctx.storage.transactionSync(() => guestRoom.claim(this.band, userId, passId, now, claimKeyHash));
   }
 
   songNotes(userId: string, songId: string) {

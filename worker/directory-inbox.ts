@@ -5,7 +5,7 @@ import type { ShareChoice } from "../src/share-rule";
 import type { SongData } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
 import { pairOf } from "./directory-friends";
-import { signedIn, userById, wantsChordPro, who, type Context, type Route, type User } from "./directory-http";
+import { caller, signedIn, userById, wantsChordPro, who, type Caller, type Context, type Person, type Route, type User } from "./directory-http";
 import { fromRoom, Refused } from "./refused";
 import type { Card, Posted } from "./room-chat";
 import { liveCode } from "./codes";
@@ -187,6 +187,21 @@ async function allowRoom(c: Context, me: User, roomId: string) {
   await allowDm(c, me, other);
 }
 
+/**
+ * `allowRoom` for the two chat routes a guest with no account may use. A guest reaches band rooms only, where the Room
+ * checks their pass; a `dm_` room is refused here, before anything about it is read. An account is checked as before.
+ * Answers who the post is from: the account by the name bandmates see, a guest by id (the Room names them from the pass).
+ */
+async function allowCaller(c: Context, me: Caller, roomId: string): Promise<Person> {
+  if (me.kind === "guest") {
+    if (roomId.startsWith("dm_")) throw new Refused("not-a-member", 403);
+    return { userId: me.id, name: me.name };
+  }
+  const user = signedIn(c);
+  await allowRoom(c, user, roomId);
+  return who(user);
+}
+
 /** The one DM room for this pair: the index row goes in first, so two phones asking at once get the same room. */
 async function dmRoomFor(c: Context, me: User, other: User): Promise<string> {
   const key = pairKey(me.user_id, other.user_id);
@@ -239,9 +254,8 @@ export const CHAT_ROUTES: Record<string, Route> = {
   async "POST /api/chat/open"(c) {
     const roomId = roomIdIn(c.body);
     const after = c.body.after === undefined ? 0 : seqIn(c.body.after);
-    const me = signedIn(c);
-    await allowRoom(c, me, roomId);
-    return { body: { messages: await fromRoom(c.env.ROOM.getByName(roomId).chatMessages(me.user_id, after)) } };
+    const me = await allowCaller(c, caller(c), roomId);
+    return { body: { messages: await fromRoom(c.env.ROOM.getByName(roomId).chatMessages(me.userId, after)) } };
   },
 
   async "POST /api/chat/send"(c) {
@@ -249,9 +263,8 @@ export const CHAT_ROUTES: Record<string, Route> = {
     const text = typeof c.body.text === "string" ? c.body.text.trim() : "";
     if (typeof c.body.msgId !== "string" || !MSG_ID.test(c.body.msgId) || text.length < 1 || text.length > MAX_MESSAGE_CHARS) throw new Refused("bad-request");
     const card = cardIn(c.body, roomId);
-    const me = signedIn(c);
-    await allowRoom(c, me, roomId);
-    const posted = await fromRoom(c.env.ROOM.getByName(roomId).chatPost(who(me), c.body.msgId, text, c.now, card));
+    const me = await allowCaller(c, caller(c), roomId);
+    const posted = await fromRoom(c.env.ROOM.getByName(roomId).chatPost(me, c.body.msgId, text, c.now, card));
     deliver(c, roomId, posted);
     return { body: { message: posted.message } };
   },

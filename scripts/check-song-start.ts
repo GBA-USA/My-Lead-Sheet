@@ -174,7 +174,7 @@ const SCREEN_NAMES = [
 
 let site: Site | null = null;
 try {
-  site = await openSite(root, "check-song-start", () => apiBase);
+  site = await openSite(root, "check-song-start", () => apiBase, process.platform === "win32" ? ["--no-sandbox"] : []);
 } catch (error) {
   for (const name of SCREEN_NAMES) {
     failed += 1;

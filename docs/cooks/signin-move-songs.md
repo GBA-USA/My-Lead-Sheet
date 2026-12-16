@@ -7,7 +7,7 @@ REJECTED: moving anything without the tap (Terry decision 5); deleting anything 
 Ruled out: the wall itself (cook signin-wall, merged before this); session-end handling (session-end-keep-data); what an account leaves when it signs out (`leave` for real accounts stays as it is); the Worker (no route or table changes); src/App.tsx.
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
 SOURCE: docs/PLAN-signin-guest.md section 4.3; Terry decision 5, Dec 15 2026; re-read `backupOn`, `arrive`, `leave`, `syncBackup` in src/backup.ts, `leftByOthers`, `withoutOthers`, `forgetAccountHere` in src/storage.ts and `AccountSheet` in src/account.tsx at your start head.
-NEEDS TERRY: plan section 9 Q7, what Not now should offer besides leaving the songs on the phone, and what a second account on the same phone should see. Do not start until CoS writes the answer here.
+NEEDS TERRY: none. Terry skipped Q7 (card t1962s8884, Dec 16 2026 10:16 AM ET), so the default stands: Not now only leaves the songs on the phone, never deleted, and the account-screen row keeps offering them until one account taps Move them; a second account on the same phone is asked too, and whoever taps Move them first takes them.
 Context budget: 300K, reason: storage and backup paths, 9 checks, a seeded loop.
 Changes: a first sign-in on a phone that holds no-account songs no longer backs them up by itself; a new step in the account sheet asks; a new row on the account screen while songs wait. No new localStorage key: the holder `phone` is a new value inside `leadSheetsLeftBy`.
 

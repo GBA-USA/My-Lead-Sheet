@@ -145,7 +145,7 @@ No product question. The one open item is the save-model :515 re-pin above. Foll
 | check:privacy | 0 | 20261216-024803-6501-r2-privacy |
 | check:metronome-start | 0 | 20261216-024818-6537-r2-metronome-start |
 | check:delete-account-wipe | 0 | 20261216-025124-6637-r2-delete-account-wipe |
-| check:song-import | **1** on this laptop: `perf 2` only (11828 ms vs 5 s at 4× CPU slowdown). Base 106e0cd fails it here too (16870 ms). On Linux Deep verify at c9b9bc9: **0** (shard 2, 33 s) | 20261216-025403-6671-r2-song-import; L\20261216-012612-5028-base-song-import; CI run 49739973239 |
+| check:song-import | **1** on this laptop: `perf 2` only (11828 ms vs 5 s at 4× CPU slowdown). Base 106e0cd fails it here too (16870 ms). On Linux Deep verify at c9b9bc9: **0** (shard 2, 33 s) | 20261216-025403-6671-r2-song-import; idle rerun 20261216-030442-6899-r2-song-import-idle (exit 1, `perf 2` 12152 ms); L\20261216-012612-5028-base-song-import; CI run 49739973239 |
 | check:settings-panel | 0 | 20261216-025516-6706-r2-settings-panel |
 | check:chat | 0 | 20261216-025723-6748-r2-chat |
 | check:search | 0 | 20261216-025807-6778-r2-search |

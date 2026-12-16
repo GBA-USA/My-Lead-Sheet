@@ -2,7 +2,7 @@
 
 ## HANDOFF
 GOAL: Song lengths make sense, search finds common songs, chart parsing handles two reported inputs, and a handful of small labels and limits behave.
-DECIDED: Polish writer (Hydrogen). Reproduce each item first with a failing case; fix only what reproduces and list the rest in REPORT as not reproduced. (1) Hand-added songs can have a length (mm:ss field in the song editor); a catalog total never shows a nonsense value like "318:00" (find where the total is summed and show hours as "5 h 18 min" past 60 minutes) in `setlistRuntimeLabel` only; `formatMmSs` and `songLengthText` stay as they are (per-song "62:05" is pinned at scripts/check-setlist-song-length.ts:361). (2) Search ranks an exact title match ("Wagon Wheel") first. (3) Chart parse: a "VERSE 1" heading is not duplicated; a long single-line chart becomes one section instead of failing "Add at least one section". (4) Small items: starter songs carry a "Sample" label; BPM 0 is refused with a message; values like 99/99 that are out of range are refused with a message; prose chords transpose with the key.
+DECIDED: Polish writer (Hydrogen). Reproduce each item first with a failing case; fix only what reproduces and list the rest in REPORT as not reproduced. (1) Hand-added songs can already take a length in Song timing (src/song-data-editor.tsx:113-125, opened as editing "timing", src/song-editor.tsx:261; "3:75" is refused by `parseRuntime`): reproduce V4-27 against it and add no second length field; a catalog total never shows a nonsense value like "318:00" (find where the total is summed and show hours as "5 h 18 min" past 60 minutes) in `setlistRuntimeLabel` only; `formatMmSs` and `songLengthText` stay as they are (per-song "62:05" is pinned at scripts/check-setlist-song-length.ts:361). (2) Search ranks an exact title match ("Wagon Wheel") first. (3) Chart parse: a "VERSE 1" heading is not duplicated; a long single-line chart becomes one section instead of failing "Add at least one section". (4) Small items: starter songs carry a "Sample" label; BPM 0 is refused with a message (already true in the song editor, src/song-editor.tsx:531, pinned by scripts/check-new-song.ts:916; if Song timing, src/song-data-editor.tsx:20-23, refuses it silently, that file is a follow-up); values like 99/99 that are out of range are refused with a message; prose chords transpose with the key.
 REJECTED: changing the stored song shape; a new search engine; touching real lyrics (made-up songs only in tests).
 Ruled out: sign-in flips (signin-flip-songs, merged before this); per-song length in the setlist builder beyond the total's format.
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
@@ -17,11 +17,11 @@ src/song-editor.tsx, src/chordpro.ts (parse fixes only), src/import-read.ts, src
 ## Required test cases
 - A time signature like "99/99" is refused with a message.
 - A chord inside a prose line transposes with the key.
-- A hand-added song saves "3:45" and shows it; "3:75" is refused.
+- A hand-added song saves "3:45" and shows it; "3:75" is refused. (if green on the old code, it is a guard: name the mutation that turns it red instead of a red run)
 - Catalog total of 318 minutes shows "5 h 18 min".
 - Search "wagon wheel" ranks the exact title first.
 - "VERSE 1" heading parses to one heading; a 2,000-character single line parses to one section.
-- BPM 0 refused with a message; starter songs show "Sample".
+- BPM 0 refused with a message; starter songs show "Sample". (if green on the old code, it is a guard: name the mutation that turns it red instead of a red run)
 - Each changed screen at 360/390/768/1024/1280 px, light and dark.
 ### Tests the reviewer will expect
 - A seeded loop of 500 random chart texts (mid-word chords, curly quotes, empty lines) through the parser with no throw; print the failing seed.

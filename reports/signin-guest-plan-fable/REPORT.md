@@ -196,6 +196,19 @@ live before the phone build or with it).
 | `q -l lint-report2 -- npm run lint:report`, after `prettier --write` on those two files | `q: [lint-report2] exit=0`, "lint: 0 errors, 0 warnings; format: 0 files differ" | `20261216-010256-1336-lint-report2.log` |
 | `node reports/signin-guest-plan-fable/audit-briefs.mjs` | `17 briefs, 0 gaps`, exit 0; `signin-wall` now has 15 evidence rows | `reports/signin-guest-plan-fable/brief-audit.md` |
 
+Final head. `1817af1` holds the docs fix, the paperwork and the formatted scripts. Every named check was run again
+there; the commit after it changes only this REPORT (these rows), so its tree outside `reports/` is the tree the
+logs ran on.
+
+| Command at `1817af1` | Result | Log |
+|---|---|---|
+| `q -l final-build -- npm run build` | `q: [final-build] exit=0` | `20261216-010440-779-final-build.log` |
+| `q -l final-plan-docs -- npm run check:plan-docs` | `q: [final-plan-docs] exit=0`, "all passed" | `20261216-010455-626-final-plan-docs.log` |
+| `q -l final-portable -- npm run check:portable` | `q: [final-portable] exit=0` | `20261216-010501-660-final-portable.log` |
+| `q -l final-lint-report -- npm run lint:report` | `q: [final-lint-report] exit=0`, "lint: 0 errors, 0 warnings; format: 0 files differ" | `20261216-010504-689-final-lint-report.log` |
+| `q -l final-wall-launch -- node reports/signin-guest-plan-fable/wall-launch.mjs` | `q: [final-wall-launch] exit=0`, 42 lines, all ok | `20261216-010508-718-final-wall-launch.log` |
+| `q -l final-audit -- node reports/signin-guest-plan-fable/audit-briefs.mjs` | `q: [final-audit] exit=0`, "17 briefs, 0 gaps" | `20261216-010508-740-final-audit.log` |
+
 Paperwork: `FIX-PROOF.txt` (`CHECK=none`: a docs-only cook may not register a check) and `EDGE-CASES-row.md`
 (EC-241, ready to paste; `cooks/EDGE-CASES.md` is outside this cook's write jail, so the row was not appended).
 The fix pass ran in two sessions: the first stopped at its context budget after committing the probe (`1a2a1a0`)
@@ -206,14 +219,14 @@ refused `pstack:poteto-mode` in the second session; it was not loaded and not im
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| docs only | The name-only diff above: 24 files, all `docs/PLAN-signin-guest.md`, `docs/cooks/signin-*.md` or `reports/signin-guest-plan-fable/*` | PASS | `git diff --name-only origin/mls-int-20261113...HEAD` |
+| docs only | The name-only diff above: 28 files, all `docs/PLAN-signin-guest.md`, `docs/cooks/signin-*.md` or `reports/signin-guest-plan-fable/*` | PASS | `git diff --name-only origin/mls-int-20261113...HEAD` |
 | each Terry decision 1-8 mapped | Plan section 0 "Decision map": 8 rows, each with its plan section and the cook that builds it | PASS | `docs/PLAN-signin-guest.md` section 0 |
 | check fallout measured | Plan section 2.2 (35 rows) and Appendix A (111 rows): check, signs in yes or no, the grep line; made by `measure-checks.mjs fallout` | PASS | `reports/signin-guest-plan-fable/check-fallout.md` |
 | briefs build-ready | Plan section 6 "Brief audit": one row per `docs/cooks/signin-*.md` with HANDOFF, Changes, Owned files, Rule flips with file:line, Evidence; `audit-briefs.mjs` exit 0, 17 briefs, 0 gaps | PASS | `reports/signin-guest-plan-fable/brief-audit.md` |
-| build green (after fix pass 1) | `q: [build] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010122-1889-build.log` |
-| check:plan-docs green (after fix pass 1) | `q: [plan-docs] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010135-510-plan-docs.log` |
-| check:portable green (after fix pass 1) | `q: [portable] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010141-542-portable.log` |
-| lint clean | No `lint` script in package.json; `lint:report`: 0 errors, 0 warnings, 0 files differ | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010256-1336-lint-report2.log` |
+| build green (final head `1817af1`) | `q: [final-build] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010440-779-final-build.log` |
+| check:plan-docs green (final head `1817af1`) | `q: [final-plan-docs] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010455-626-final-plan-docs.log` |
+| check:portable green (final head `1817af1`) | `q: [final-portable] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010501-660-final-portable.log` |
+| lint clean | No `lint` script in package.json; `lint:report` at `1817af1`: 0 errors, 0 warnings, 0 files differ | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010504-689-final-lint-report.log` |
 | self-check P2 fixed: a phone already in use is never walled while the setting is off | `wall-launch.mjs`: exit 1 with 26 FAIL lines on the docs of `7f866ce`, exit 0 with 42 ok lines at `579ff4a`; the model's rejected rules each break exactly the invariant they are rejected for | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010117-1278-wall-launch-red-7f866ce.log`, `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010111-1777-wall-launch-green.log` |
 | self-check P3 nits fixed (parallel lists; Q10 held with Q1) | the same two runs: 4 of the 26 FAIL lines, all ok after | PASS | the same two logs |
 | fix-round paperwork | `FIX-PROOF.txt` (`CHECK=none`, `CLASS=state-machine`, `WHY=`) and `EDGE-CASES-row.md` (EC-241, five columns) are committed | PASS | `reports/signin-guest-plan-fable/` |

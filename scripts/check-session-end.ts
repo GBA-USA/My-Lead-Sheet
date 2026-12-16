@@ -497,22 +497,34 @@ async function run(s: Site) {
     const shown = async () => js((await s.evaluate<string>("document.body.innerText")).replace(/\s+/g, " ").slice(0, 240));
     const bandServerCalls = async () => (await log()).filter((r) => r.p.startsWith("/api/bands") && r.s > 0).length;
     const bandCallsBefore = await bandServerCalls();
+    const bandPage = async (what: string) => {
+      await go(`#/band/${BAND.bandId}`);
+      await app.until(`document.body.innerText.includes(${js(BAND.bandName)}) && document.body.innerText.includes("Open Friday")`, `${what}: the band page showing The Seeds and Open Friday from the phone`, 6000).catch(async (error) => {
+        throw new Error(`${error.message}; on screen: ${await shown()}`);
+      });
+    };
+    await bandPage("no signal");
     await go("#/bands");
     await settle(400);
     const tab = await s.evaluate<string>("document.body.innerText");
     expect(!tab.includes("Sign in to see your bands") && tab.includes("Can't reach the server"), `no signal: Bands says it can't reach the server, as with no 401, not Sign in (${await shown()})`);
-    await go(`#/band/${BAND.bandId}`);
-    await app.until(`document.body.innerText.includes(${js(BAND.bandName)}) && document.body.innerText.includes("Open Friday")`, "no signal: the band page showing The Seeds and Open Friday from the phone", 6000).catch(async (error) => {
-      throw new Error(`${error.message}; on screen: ${await shown()}`);
-    });
-    // The signal comes back on the band page: it gives up the ended account and asks for sign-in behind the sheet.
+    // The signal comes back on Bands: the tab's own refresh on `online` must not go out as the ended account.
     await signal(true);
     await onStep("start", "signal back: the sign-in screen");
     same((await phone()).close, false, "signal back: the sign-in screen has no ✕");
     await settle(600);
+    same(await bandServerCalls(), bandCallsBefore, "signal back on Bands: no band request reached the server while the session was over");
+    // Again with the band page open: it gives up the ended account and asks for sign-in behind the sheet.
+    await signal(false);
+    await relaunch();
+    same((await phone()).step, null, "relaunched with no signal on Bands: no sign-in screen");
+    await bandPage("no signal again");
+    await signal(true);
+    await onStep("start", "signal back on the band page: the sign-in screen");
+    await settle(600);
     const behind = await s.evaluate<string>("document.body.innerText");
     expect(behind.includes("Sign in to see your bands") && !behind.includes("Open Friday"), `signal back: the band page behind the sheet asks for sign-in, not the ended account's band (${await shown()})`);
-    same(await bandServerCalls(), bandCallsBefore, "no band request reached the server while the session was over");
+    same(await bandServerCalls(), bandCallsBefore, "signal back on the band page: no band request reached the server while the session was over");
     await go("#/songs");
 
     // Signal back while the session lives after all: the sheet is open on Sign in (the first retry's answer is lost, the

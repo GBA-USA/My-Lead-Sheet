@@ -165,9 +165,10 @@ type Api = {
   sent: { who: string; key: string; value: string | null }[];
   log: Request[];
   loseDelete: boolean;
+  loseMe: number;
   fake: boolean;
 };
-const INITIAL: Api = { net: "ok", dead: [], who: SAM.userId, rows: {}, rev: 0, sent: [], log: [], loseDelete: false, fake: false };
+const INITIAL: Api = { net: "ok", dead: [], who: SAM.userId, rows: {}, rev: 0, sent: [], log: [], loseDelete: false, loseMe: 0, fake: false };
 
 /** Installed before the app runs. Seeds the phone on a case's first load only, so a reload is a relaunch of the same phone. */
 const pageMock = (caseId: string, seed: Record<string, string>, start: Partial<Api>) => `(() => {
@@ -234,6 +235,7 @@ const pageMock = (caseId: string, seed: Record<string, string>, start: Partial<A
     const answer = (status, body) => new Promise((done) => tick(() => { entry.s = status; save(); done(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })); }, 0));
     const lost = () => new Promise((_, fail) => tick(() => { entry.s = -1; save(); fail(new TypeError("Failed to fetch")); }, 0));
     if (!navigator.onLine) return lost();
+    if (path === "/api/me" && api.loseMe > 0) { api.loseMe -= 1; return lost(); }
     const body = typeof init.body === "string" ? JSON.parse(init.body) : {};
     if (path === "/api/auth/config") return answer(200, { google: false, password: true });
     if (path === "/api/auth/password/salt") return answer(200, { salt: "AAAAAAAAAAAAAAAAAAAAAA" });
@@ -494,12 +496,17 @@ async function run(s: Site) {
     await onStep("start", "signal back: the sign-in screen");
     same((await phone()).close, false, "signal back: the sign-in screen has no ✕");
 
-    // Signal back while the session lives after all (the launch's retry gets Sam): the sheet leaves Sign in.
+    // Signal back while the session lives after all: the sheet is open on Sign in (the first retry's answer is lost, the
+    // sheet's own /api/me is refused), then the next retry gets Sam and the sheet leaves Sign in (PR 262 stale-ui).
     await signal(false);
     await relaunch();
     same((await phone()).step, null, "relaunched with no signal again: no sign-in screen");
-    await set({ dead: [] });
+    await set({ dead: ["/api/me"], loseMe: 1 });
     await signal(true);
+    await onStep("start", "signal back: the sign-in screen while the retry has no answer yet");
+    await settle(400);
+    await set({ dead: [] });
+    await visible();
     await app.until(`${ACCOUNT_SHEET}?.dataset.step !== "start"`, "the sheet moving off Sign in once the retry brings Sam back");
     await app.until(`localStorage.getItem(${js(KEYS.ended)}) === null`, "the session-ended key leaving");
     same(await app.openMenu(), ["Account", "Friends", "Messages"], "Settings shows Sam's account");

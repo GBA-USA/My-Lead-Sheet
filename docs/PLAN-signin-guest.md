@@ -28,8 +28,8 @@ What ships, in the order it lands:
 4. **Turn it on, then remove the switch.** One config cook turns the setting on for test and production (the deploy
    stays Terry's). Two cleanup cooks then delete the switch and the signed-out screens nothing can reach.
 
-17 build cooks, 17 briefs in `docs/cooks/signin-*.md`. Eleven open questions are in section 9. Four of them hold a
-cook (Q1, Q2, Q7, Q9); none holds the first four cooks, which can start now.
+17 build cooks, 17 briefs in `docs/cooks/signin-*.md`. Eleven open questions are in section 9. Five of them hold a
+cook (Q1, Q2, Q7, Q9, Q10); none holds the first four cooks, which can start now.
 
 ### Decision map
 
@@ -319,7 +319,7 @@ someone adds it there on purpose. The same sweep runs with a revoked pass and wi
 | Guest accepts | `claimed_by` is set; the end does not move | `claimed_by`, a new `claimed_at = now`, and `expires_at = now + 7 days`, in the same one-step write |
 | The gig ends | The pass ends with it (`stateOf`, `usable`) | A pass with a `claimed_at` ends only by time or revoke. The guest keeps the ended gig's setlist and charts, and the chat and setlists its switches open, to the end of day 7 |
 | An invite nobody accepted | Ends at the picked time or with the gig | Ends at the invite deadline. One for a gig that has ended still cannot be accepted (`pass-ended`), as today |
-| Passes that exist on the day this ships | | A pass already claimed has no `claimed_at`. It keeps its stored end and the old ends-with-the-gig rule, so no ended pass comes back to life. An unclaimed one follows the new rule when accepted |
+| Passes that exist on the day this ships | | Section 9 Q10, put to Terry together with Q1, because it decides whether decision 7 reaches passes accepted before that day. This plan's default: a pass already claimed has no `claimed_at`; it keeps its stored end and the old ends-with-the-gig rule, so no ended pass comes back to life. An unclaimed one follows the new rule when accepted |
 
 Mechanics: `guest_passes` gains `claimed_at INTEGER` (and `claim_key TEXT` in `signin-guest-identity`), added the
 way `worker/room-chat.ts:25` adds a column (`ALTER TABLE ... ADD COLUMN` only when missing). No row is rewritten,
@@ -386,6 +386,10 @@ What a phone shows at launch, by what it holds:
 | A guest invite just opened, no mark | The pass sheet with Join; never the sign-in screen | The pass sheet's "can't reach the server" line and Try again, as today |
 | Nothing | **The wall:** the sign-in screen, with sign in and create account, and no way to close it | The same screen with "Can't reach the server. Check your connection and try again." (the sheet's existing `offline` line) and Try again |
 
+The table is the end state, with accounts required. While the setting of section 4.2 is off, the "Nothing" row
+splits in two: a phone already in use with no account opens today's app, with or without a signal, and only a
+brand-new phone waits for the server's answer. The launch table in 4.2 gives every case.
+
 - **One sheet, one cannot-close mode.** `session-end-keep-data` gives `AccountSheet` a mode with no close button,
   where Escape and a tap on the backdrop do nothing. `signin-wall` turns the same mode on when the phone is walled.
   It adds no second sheet and no notice. The sheet's "You're signed out. Sign in again." line is not shown.
@@ -393,8 +397,10 @@ What a phone shows at launch, by what it holds:
 - **Links.** A band, friend, code or setlist link opened on a walled phone is kept by `src/pending-invite.ts` as
   today (24 hours) and runs after sign-in or sign-up. Today closing the sheet drops it; under the wall there is no
   close, so the invite is dropped only when used, refused or a day old.
-- **No flash.** On the first launch of a phone that holds nothing, the app shows the existing "Checking…" hold
-  (the `holding` line on the Bands tab) until the launch probe answers or its 5 seconds pass. Then the wall.
+- **No flash.** A phone whose stored answer is "1" (section 4.2: a brand-new phone, or one the server told) shows
+  the existing "Checking…" hold (the `holding` line on the Bands tab) until the launch probe answers or its 5
+  seconds pass. Then the wall, or the app if the server says accounts are not required. A phone at "0" is never
+  held.
 - **The iOS purge case stays.** A phone whose storage was cleared but whose session cookie lives is found by the
   no-mark probe in `useAccount` and opens signed in with no wall (`check:session-probe`).
 - **Preview servers** (`PREVIEW_OPEN_ACCESS`) are section 9 Q5. Until Terry answers, Preview keeps
@@ -411,13 +417,60 @@ adds the wall, and that PR would have to own about 54 files. So the wall ships d
   `GET /api/auth/config` gains `accountRequired: true | false`, and the `401` of `GET /api/me` carries
   `accountRequired` in its body (`Refused`'s detail, `worker/refused.ts`). The no-mark launch probe therefore
   learns the rule in its one request, and `check:session-probe`'s "exactly one anonymous GET /api/me" stays true.
-- **Phone.** A new key `leadSheetsAccountRequired` holds the last answer, "1" or "0". **No stored answer means
-  required**, because a first open needs a signal anyway. "0" keeps today's signed-out app. So a phone on Live that
-  was used with no account keeps working offline until the day it is online and the server says "1".
-- **Checks.** `startApi` (`scripts/api-session.ts`) starts the Worker with no var, so every existing signed-out
-  case sees "0" and stays green. `MLS_ACCOUNT_REQUIRED=1` in the environment makes `startApi` pass
-  `ACCOUNT_REQUIRED=1`; that knob is in the harness, not the product. A static site has no Worker and no stored
-  answer, so it is walled: this is why the 35 never-sign-in checks move first.
+- **Phone.** A new key `leadSheetsAccountRequired` holds the answer, "1" or "0". "1" walls a phone that has no
+  account mark, no live guest pass and no guest invite waiting. "0" keeps today's signed-out app.
+  - **A reply that carries the field writes the key.** A reply with no field (an older Worker) and no reply at all
+    leave it as it is.
+  - **A launch that finds no key writes one first, once:** "0" when the phone already holds a library
+    (`LIBRARY_KEY`, or `OLD_LIBRARY_KEY` on a phone not yet moved to V2, in `src/storage.ts`), "1" when it holds
+    neither. A phone that holds a library opened the app before this build, so it keeps today's app until a
+    server tells it otherwise. A phone that holds none is brand new, and a first open needs a signal anyway
+    (decision 1).
+  - **The read comes before the launch's first `loadLibrary` call,** because that call writes the built-in songs
+    under the library key on every phone. Measured by `reports/signin-guest-plan-fable/probe-first-launch-keys.mjs`:
+    an empty phone holds exactly that one key after a launch with no tap.
+  - **Written, not worked out again at each launch.** After one launch every phone holds a library, so a rule
+    that looked at the library every time would open the app on a walled new phone at its second launch.
+    `reports/signin-guest-plan-fable/wall-launch.mjs` models the three candidate rules (missing means required;
+    worked out at every launch; written once) and shows only the third holds every case below.
+- **Checks.** `startApi` (`scripts/api-session.ts`) starts the Worker with no var, so a check page gets
+  `accountRequired: false` at its first launch, stores "0" and stays green. `MLS_ACCOUNT_REQUIRED=1` in the
+  environment makes `startApi` pass `ACCOUNT_REQUIRED=1`; that knob is in the harness, not the product. A check
+  page starts as a brand-new phone: the harness seeds only the Hold tip key, never the library (the probe's
+  "check page" line). On a static site it has no Worker to answer, so it is walled: this is why the 35
+  never-sign-in checks move first.
+- **Deploy order.** The Worker that carries the field goes live before the phone build, or with it. If the phone
+  build went first, a brand-new phone would get a reply with no field and see the sign-in screen while the setting
+  is meant to be off. A phone already in use is safe either way.
+
+What a launch shows on a phone with no account mark, no guest pass and no guest invite (made by
+`node reports/signin-guest-plan-fable/wall-launch.mjs table`; the same script fails if this table and its model
+ever differ):
+
+| The phone when the launch starts (no account mark, no guest pass, no guest invite) | Stored answer | The launch probe's answer | The phone shows | Stored afterwards |
+|---|---|---|---|---|
+| Empty: no library key and no stored answer (its first launch ever) | none; this launch writes "1" | `accountRequired: true` | Checking…, then the wall | "1" |
+| Empty: no library key and no stored answer (its first launch ever) | none; this launch writes "1" | `accountRequired: false` | Checking…, then the app | "0" |
+| Empty: no library key and no stored answer (its first launch ever) | none; this launch writes "1" | a reply with no field (an older Worker) | Checking…, then the wall | "1" |
+| Empty: no library key and no stored answer (its first launch ever) | none; this launch writes "1" | no reply (no signal, or slower than 5 seconds) | Checking…, then the wall | "1" |
+| In use: a library key and no stored answer (its first launch on the wall build) | none; this launch writes "0" | `accountRequired: true` | the app, then the wall when the answer comes | "1" |
+| In use: a library key and no stored answer (its first launch on the wall build) | none; this launch writes "0" | `accountRequired: false` | the app at once, as today | "0" |
+| In use: a library key and no stored answer (its first launch on the wall build) | none; this launch writes "0" | a reply with no field (an older Worker) | the app at once, as today | "0" |
+| In use: a library key and no stored answer (its first launch on the wall build) | none; this launch writes "0" | no reply (no signal, or slower than 5 seconds) | the app at once, as today | "0" |
+| Stored "1" | "1" | `accountRequired: true` | Checking…, then the wall | "1" |
+| Stored "1" | "1" | `accountRequired: false` | Checking…, then the app | "0" |
+| Stored "1" | "1" | a reply with no field (an older Worker) | Checking…, then the wall | "1" |
+| Stored "1" | "1" | no reply (no signal, or slower than 5 seconds) | Checking…, then the wall | "1" |
+| Stored "0" | "0" | `accountRequired: true` | the app, then the wall when the answer comes | "1" |
+| Stored "0" | "0" | `accountRequired: false` | the app at once, as today | "0" |
+| Stored "0" | "0" | a reply with no field (an older Worker) | the app at once, as today | "0" |
+| Stored "0" | "0" | no reply (no signal, or slower than 5 seconds) | the app at once, as today | "0" |
+
+Read with the setting off, the table says: a phone already in use never sees the hold or the wall, signal or
+not. A brand-new phone sees "Checking…" once and then today's app; if no answer comes at that launch it sees the
+sign-in screen with the can't-reach line and Try again, and the next answer opens the app. Read with the setting
+on: a brand-new phone is walled with or without a signal, at its first launch and every later one, and a phone
+in use is walled at the first answer it gets.
 - **Order of life.** Off (after `signin-wall`) → four flip cooks convert the signed-out cases, each proving its
   checks green with the knob on → `signin-wall-on` sets "1" in the test and production config and in `startApi`'s
   default → Terry deploys when he chooses → `signin-wall-cleanup` deletes the var, the key, the "0" branch and the
@@ -513,10 +566,10 @@ start touch no hard-gate file; they are marked "Opus; Sonnet-eligible" for the d
 | # | Cook id | Purpose | Owned files (new files marked +) | Model | After / parallel with | Checks it must run |
 |---|---|---|---|---|---|---|
 | 1 | `signin-checks-helpers` | One shared returning-phone start, a two-start `signUp`, the harness knob; move 7 checks | `scripts/app-page.ts`, `scripts/api-session.ts`, 7 `scripts/check-*.ts` | Opus | Now. Parallel with SEK and #4 | the 7 moved, plus `check:a11y-basics`, `check:hold-tip`, `check:list-rows`, `check:song-info`, `check:ux-layout-fix` |
-| 2 | `signin-checks-start-a` | Move 14 never-sign-in checks | 14 `scripts/check-*.ts` | Opus; Sonnet-eligible | After #1. Parallel with #3, #4, #5 | the 14 |
-| 3 | `signin-checks-start-b` | Move 11 more, prove 3 need nothing | 11 `scripts/check-*.ts` | Opus; Sonnet-eligible | After #1. Parallel with #2, #4, #5 | the 14 |
+| 2 | `signin-checks-start-a` | Move 14 never-sign-in checks | 14 `scripts/check-*.ts` | Opus; Sonnet-eligible | After #1. Parallel with #3 and #4 | the 14 |
+| 3 | `signin-checks-start-b` | Move 11 more, prove 3 need nothing | 11 `scripts/check-*.ts` | Opus; Sonnet-eligible | After #1. Parallel with #2 and #4 | the 14 |
 | 4 | `signin-guest-identity` | The Worker knows a guest with no account; 8 routes and the socket open to it; all else closed | + `worker/guest-session.ts`, `worker/directory-http.ts`, `worker/directory.ts`, `worker/index.ts`, `worker/room-guest.ts`, `worker/room.ts`, `worker/room-gig.ts`, `worker/room-library.ts`, `worker/directory-inbox.ts`, `worker/usage-limits.ts`, `src/data-kinds.ts`, + `scripts/check-guest-identity.ts`, `scripts/check-guest.ts` (one flip), `package.json` | Opus | After SEK (both edit `src/data-kinds.ts`). Parallel with #1-#3 | `check:guest-identity`, `check:guest`, `check:guest-pass-cap`, `check:guest-pass-revoke`, `check:chat`, `check:gig-plan`, `check:api`, `check:codes`, `check:join-links`, `check:sql-audit`, `check:privacy`, `check:one-copy`, `check:portable` |
-| 5 | `signin-guest-week` | Flat 7 days from accepting; the pass outlives its gig; no picker | `worker/room-guest.ts`, `worker/room.ts`, `worker/index.ts`, `worker/refused.ts`, `src/guest-pass.tsx`, `src/data-kinds.ts`, + `scripts/check-guest-week.ts`, `scripts/check-guest.ts`, `scripts/check-guest-pass-cap.ts` (retired), `scripts/check-guest-pass-revoke.ts`, `package.json` | Opus | After #4 (same Worker file). Held on Q1 | `check:guest-week`, `check:guest`, `check:guest-pass-revoke`, `check:guest-identity`, `check:join-links`, `check:gig-pack-band`, `check:gig-end-first-open`, `check:sql-audit`, `check:privacy` |
+| 5 | `signin-guest-week` | Flat 7 days from accepting; the pass outlives its gig; no picker | `worker/room-guest.ts`, `worker/room.ts`, `worker/index.ts`, `worker/refused.ts`, `src/guest-pass.tsx`, `src/data-kinds.ts`, + `scripts/check-guest-week.ts`, `scripts/check-guest.ts`, `scripts/check-guest-pass-cap.ts` (retired), `scripts/check-guest-pass-revoke.ts`, `package.json` | Opus | After #4 (same Worker file). Held on Q1 and Q10 | `check:guest-week`, `check:guest`, `check:guest-pass-revoke`, `check:guest-identity`, `check:join-links`, `check:gig-pack-band`, `check:gig-end-first-open`, `check:sql-audit`, `check:privacy` |
 | 6 | `signin-guest-phone` | A phone with no account accepts an invite and sees only its gig | `src/App.tsx`, `src/guest-pass.tsx`, `src/pending-invite.ts`, + `src/guest-phone.ts`, + `src/guest-home.tsx`, `src/gig-view.tsx`, `src/main.tsx`, `src/account.css`, `src/data-kinds.ts`, + `scripts/check-guest-no-account.ts`, `scripts/check-guest.ts`, `package.json` | Opus | After #4, #5 and SEK | `check:guest-no-account`, `check:guest`, `check:guest-identity`, `check:ux-invite-links`, `check:links`, `check:ux-gig-view`, `check:privacy`, `check:metronome-start`, `check:one-copy` |
 | 7 | `signin-guest-reminders` | 1 day and 1 hour reminders, the ended screen | `src/guest-phone.ts`, `src/guest-home.tsx`, `src/gig-view.tsx`, `src/account.css`, + `scripts/check-guest-reminders.ts`, `package.json` | Opus | After #6. Parallel with #8, #9 | `check:guest-reminders`, `check:guest-no-account`, `check:ux-gig-view`, `check:stage` |
 | 8 | `signin-guest-keep` | A guest who creates an account inside the 7 days keeps the gig to its end | `worker/room-guest.ts`, `worker/room.ts`, `src/guest-phone.ts`, `src/data-kinds.ts`, + `scripts/check-guest-keep.ts`, `package.json` | Opus | After #6. Held on Q2 | `check:guest-keep`, `check:guest-identity`, `check:guest-week`, `check:guest-no-account`, `check:privacy` |
@@ -535,7 +588,7 @@ start touch no hard-gate file; they are marked "Opus; Sonnet-eligible" for the d
 ```
 now:        #1 checks-helpers        (SEK running)
 then:       #2 start-a, #3 start-b   #4 guest-identity (after SEK)
-then:       #5 guest-week (Q1)
+then:       #5 guest-week (Q1 and Q10)
 then:       #6 guest-phone
 then:       #7 guest-reminders   #8 guest-keep (Q2)   #9 wall (Q9)
 then:       #10 move-songs (Q7)  #11-#14 the four flips, in parallel
@@ -612,7 +665,7 @@ ranges cited under Rule flips.
 | `docs/cooks/signin-screens-cleanup.md` | 9 of 9 lines | stated | 9 | 14 line refs in 15 check files | 6 rows | ready |
 | `docs/cooks/signin-wall-cleanup.md` | 9 of 9 lines | stated | 10 | 4 line refs in 4 check files | 7 rows | ready |
 | `docs/cooks/signin-wall-on.md` | 9 of 9 lines | stated | 4 | 3 line refs in 3 check files | 6 rows | ready |
-| `docs/cooks/signin-wall.md` | 9 of 9 lines | stated | 11 | 14 line refs in 5 check files | 12 rows | ready |
+| `docs/cooks/signin-wall.md` | 9 of 9 lines | stated | 11 | 14 line refs in 5 check files | 15 rows | ready |
 
 17 briefs, 0 gaps.
 
@@ -676,7 +729,7 @@ If Terry wants push sooner, the spike on payload-free push on an iPhone Home Scr
 | Files | About 34 product files touched or added (14 under `worker/`, 20 under `src/`), 7 new checks, 2 checks retired, and about 77 existing check files edited (32 seeded for a returning-phone start, 43 flipped, 2 guest checks re-pinned) |
 | Each cook | Sized for one sitting of about an hour plus its proof runs. The largest are `signin-guest-identity` (14 files), `signin-guest-phone` (12) and `signin-wall` (11); each says why it is over 10 |
 | CI | One Deep verify per PR (about 110 minutes each); `signin-wall-on` is the one PR whose proof is the whole suite |
-| Terry | Four answers before their cooks (Q1, Q2, Q7, Q9), the go for `signin-wall-on`, the deploy, and the word that lets `signin-wall-cleanup` start |
+| Terry | Five answers before their cooks (Q1, Q2, Q7, Q9, Q10), the go for `signin-wall-on`, the deploy, and the word that lets `signin-wall-cleanup` start |
 
 The alternative to the switch, one PR that adds the wall and flips every pinned check, would own about 54 files
 (11 product, 43 checks), could not be reviewed as one change, and every flaky auth check would gate it at once.
@@ -691,6 +744,9 @@ It is not recommended.
 | Line numbers in the briefs go stale when `session-end-keep-data` merges | Every brief gives the grep that finds its pins again; the three source files are cited by function |
 | A guest accepts in Safari, then adds the app to the Home Screen on an iPhone, and the new app has no pass | Today's rule answers it (`pass-claimed`, ask the band for a new one); Q3 asks Terry whether that is good enough |
 | A Live user with no account clears their browser before signing up | Their songs were only ever on that phone; this is true today. The wall does not delete or hide them, and the asked move uploads them on a yes |
+| A phone already in use with no account gets the wall build while the setting is off | Its first launch on that build writes "0" before anything else, so it opens today's app with or without a signal, on an older Worker too. `check:signin-wall` "in use, off" covers no signal, a slow reply and a reply with no field |
+| A brand-new phone that cannot reach the server while the setting is off | It sees the sign-in screen with the can't-reach line and Try again, where today it would open the app with the built-in songs. It holds nothing, it can sign in or create an account, and the next answer opens the app. It only happens when the Worker is down or slower than 5 seconds at that one launch, since the phone has just loaded the app from the network. Named in Q9, because Q9 is the go for shipping dark |
+| The phone build goes live before the Worker that carries the field | Then every brand-new phone gets a reply with no field and is walled while the setting is off. The Worker deploys before the phone build or with it (section 4.2); the deploy is Terry's, and the `signin-wall` brief says so in its REPORT note for him. A phone already in use is not affected |
 | A phone that last heard "0" stays in the old mode while it has no signal | By design until it is next online; `signin-wall-cleanup` removes the old mode for good |
 | Two modes live during the rollout | The window is bounded by `signin-wall-cleanup`; `check:signin-wall` proves both modes while both exist |
 | A guest cookie and a session on one phone | "Session wins" is one rule in `caller(c)`, with a case in `check:guest-identity`; the shared-phone cases in `check:guest-no-account` |
@@ -701,7 +757,7 @@ It is not recommended.
 ## 9. NEEDS TERRY
 
 None of these is settled by this plan. Each has the default the plan was written around, so a "yes, as written"
-releases the cook unchanged. Four hold a cook; the rest hold nothing but should be seen before the wall goes live.
+releases the cook unchanged. Five hold a cook; the rest hold nothing but should be seen before the wall goes live.
 
 | # | Question | The plan's default | Holds |
 |---|---|---|---|
@@ -713,8 +769,8 @@ releases the cook unchanged. Four hold a cook; the rest hold nothing but should 
 | Q6 | Should one gig have a cap on guest passes, since each accepted pass now makes an identity with no account behind it? | 30 passes that are neither revoked nor ended. Not in any brief until answered; it would join `signin-guest-week` | nothing |
 | Q7 | The asked move: when the player taps Not now, is leaving the songs on the phone with a "Move them" row enough, or should there also be a way to delete them? And if a second account signs in on that phone first, may it take them? | The songs stay on the phone and are never deleted by the ask; any account that signs in on that phone is offered them until one takes them | `signin-move-songs` |
 | Q8 | A person who already has an account and is signed in opens a guest invite. | As today: the pass binds to their account, with the flat 7 days | nothing |
-| Q9 | May the wall ship turned off behind a server setting, be turned on by config when you say go, and have the setting deleted afterwards? | Yes (section 4.2). The other way is one PR of about 54 files | `signin-wall` and everything after it |
-| Q10 | Guest passes that already exist on the day `signin-guest-week` ships. | Accepted ones keep the end the admin picked and still end with their gig; unaccepted ones follow the new rule when accepted | nothing (answer with Q1 if different) |
+| Q9 | May the wall ship turned off behind a server setting, be turned on by config when you say go, and have the setting deleted afterwards? While it is off, a phone already in use sees no change. One thing does change: a brand-new phone that cannot reach the server at its first launch sees the sign-in screen with Try again, not the app (section 8.2). | Yes (section 4.2). The other way is one PR of about 54 files | `signin-wall` and everything after it |
+| Q10 | Guest passes that already exist on the day `signin-guest-week` ships. Decision 7 says a pass runs its full 7 days even if its gig ends sooner; does that reach a pass accepted before that day? | No: accepted ones keep the end the admin picked and still end with their gig, so no ended pass comes back; unaccepted ones follow the new rule when accepted | `signin-guest-week` (put to Terry together with Q1; the cook is already held on Q1, so this adds no wait) |
 | Q11 | Should players on Live who have no account be told before the wall turns on (a line in the app for a week or two)? | No notice is planned; their songs stay on the phone and the asked move offers them at sign-up | nothing (a yes would be one small cook before `signin-wall-on`) |
 
 ## 10. Where this plan changed the brief, and why
@@ -725,6 +781,7 @@ releases the cook unchanged. Four hold a cook; the rest hold nothing but should 
 | 35 never-sign-in checks, not "about 28" | 28 use the shared openers; 7 more start Chrome themselves, use the fake DOM or server-render. All 35 are in section 2.2 |
 | Three tests-only cooks, not one | The shared helper lands alone first; the 25 files that lean on it follow in two parallel cooks |
 | A rollout switch, `ACCOUNT_REQUIRED` | Not asked for. Without it the wall PR owns about 54 files. It is the release lever for Live and is deleted at the end (Q9) |
+| The first launch on the wall build writes the stored answer: "0" on a phone that already holds a library, "1" on a brand-new one | Not asked for. The first draft said a missing answer means required, which would have walled every no-account phone on Live that opened with no signal while the setting was still off (self-check P2, Dec 15). The launch table in 4.2 is generated from a model that fails if the docs drift from it |
 | A `claimKey` on the claim | The brief listed "claim token"; here it has a job: a claim whose answer is lost can be repeated without locking the guest out |
 | `signin-guest-keep` | Decision 8 covers after the 7 days only; a guest who signs up inside them needed an answer (Q2) |
 | The reminder words promise the app, not the gig | Decision 8: an account does not bring the gig back, so the nudge must not say it does |

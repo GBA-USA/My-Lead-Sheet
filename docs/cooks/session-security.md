@@ -15,7 +15,7 @@ Changes: `POST /api/me/password` and account delete need `currentKey` or a fresh
 src/sign-in-methods.ts (`setPassword` sends `currentKey`, keyed with the salt from the existing `POST /api/auth/password/salt` route); setup lines only in scripts/check-account-delete.ts, scripts/check-delete-account-wipe.ts, scripts/check-password.ts, scripts/check-session-end.ts, scripts/check-setlist-builder.ts (see Rule flips); worker/session.ts, worker/directory-http.ts, worker/directory-account.ts, worker/auth-password.ts, worker/account-delete.ts, worker/refused.ts (new code line), worker/room-members.ts or the room close path only if `sid` must reach it, src/account.tsx (Current password field and messages), src/data-kinds.ts (`revoked_sessions`), new scripts/check-session-security.ts, package.json (one line).
 
 ## Rule flips
-Setup-only flips (the call now sends `currentKey`; no assert changes meaning): the `/api/me/delete` and `/api/me/password` calls in scripts/check-account-delete.ts (7 sites), scripts/check-delete-account-wipe.ts, scripts/check-password.ts, scripts/check-session-end.ts and scripts/check-setlist-builder.ts. Log each under Rule flips in REPORT.
+Setup-only flips (the call now sends `currentKey`; no assert changes meaning): the `/api/me/delete` and `/api/me/password` calls in scripts/check-account-delete.ts (7 sites), scripts/check-delete-account-wipe.ts, scripts/check-password.ts, scripts/check-session-end.ts and scripts/check-setlist-builder.ts. Log each under Rule flips in REPORT. scripts/check-account-delete.ts is not registered (EC-79): run it as `node --experimental-strip-types scripts/check-account-delete.ts` (after `tsc -p worker`) and log the exit code in REPORT.
 
 ## Required test cases
 - Copy a signed-in cookie, sign out with the original: the copy gets 401 at once; a second phone on the same account stays signed in.
@@ -30,7 +30,7 @@ Setup-only flips (the call now sends `currentKey`; no assert changes meaning): t
 ### Tests the reviewer will expect
 - A seeded loop of 500 random cookie payloads (old and new shape, tampered bytes): only untampered, unrevoked ones pass; print the failing seed.
 - Server-side auth on every changed route; raw requests with and without the cookie.
-- Also run: build, check:auth, check:password, check:account, check:account-signout-handles, check:session-end, check:session-probe, check:delete-account-wipe, check:google, check:chat, check:sql-audit, check:privacy, check:account-delete, check:setlist-builder.
+- Also run: build, check:auth, check:password, check:account, check:account-signout-handles, check:session-end, check:session-probe, check:delete-account-wipe, check:google, check:chat, check:sql-audit, check:privacy, check:setlist-builder.
 - Bite proof: drop the revoked check in `currentUser` and show the copy case red.
 
 ## Evidence checklist

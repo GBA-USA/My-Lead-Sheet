@@ -6,13 +6,13 @@ DECIDED: Hard gate (room permissions, Worker data path). (1) A socket or chat ca
 REJECTED: blocking Unicode letters or emoji; a global rate limit; deleting old gig packs.
 Ruled out: session revocation (session-security, merged before this); guest access (guest chain, merged before this).
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
-SOURCE: VET4 V4-8, V4-9, V4-11, V4-12, V4-13 at 5107f3c (V4-13 unconfirmed: reproduce it first and say in REPORT whether it was real).
+SOURCE: VET4 V4-8, V4-9, V4-11, V4-12, V4-13 at 5107f3c (V4-13 unconfirmed: reproduce it first and say in REPORT whether it was real; if it does not reproduce, the "chart owner" case stays as a guard: name the mutation that turns it red instead of a red run on the old code).
 NEEDS TERRY: none.
 Context budget: 250K, reason: five small server and phone fixes.
 Changes: new refusals `no-room` and `slow-down`; gig pack storage key changes (with a one-time move).
 
 ## Owned files
-worker/room-members.ts, worker/directory-account.ts (`authorizeRoom` only), worker/directory-inbox.ts, worker/directory-friends.ts, worker/refused.ts, `HIDDEN` moved from worker/directory-account.ts:106 to one exported home that both files import, src/gig-pack.ts, src/phone-db.ts, src/data-kinds.ts, new scripts/check-abuse-hardening.ts, package.json (one line).
+worker/room-members.ts, worker/directory-account.ts (`authorizeRoom` only), worker/directory-inbox.ts, worker/directory-friends.ts, worker/refused.ts, worker/room-library.ts (the title and setlist-name checks at :660, :663, :681, :756 only), `HIDDEN` moved from worker/directory-account.ts:106 to one exported home that both files import, src/gig-pack.ts, src/phone-db.ts, src/data-kinds.ts, new scripts/check-abuse-hardening.ts, package.json (one line).
 
 ## Required test cases
 - Socket and chat to a made-up room name: `no-room`; to the caller's band, DM and own room: allowed.
@@ -22,7 +22,7 @@ worker/room-members.ts, worker/directory-account.ts (`authorizeRoom` only), work
 - Cached chart with another owner: not shown, fetched instead.
 ### Tests the reviewer will expect
 - A seeded loop of 500 random strings with mixed invisible and normal characters through the clean helper; print the failing seed.
-- Also run: build, check:chat, check:friends, check:gig-pack-band, check:band-chart-room, check:display-name-clean, check:guest, check:sql-audit, check:privacy.
+- Also run: build, check:chat, check:friends, check:gig-pack-band, check:band-chart-room, check:display-name-clean, check:guest, check:sql-audit, check:privacy, check:one-copy.
 - Bite proof per fix.
 
 ## Evidence checklist

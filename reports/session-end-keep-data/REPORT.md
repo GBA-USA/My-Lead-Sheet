@@ -93,7 +93,7 @@ Each one is limited to the assert that this change forces. Each named site was r
 
 ### Not caused by this change: song-import `perf 2`
 
-check:song-import fails only `perf 2` (100 picked text files within 5 s at 4× CPU slowdown): 11875 ms on the branch. The base 106e0cd fails the same case on this laptop, at 16870 ms (base-song-import). It is a timing case outside the 1760-1776 site, so nothing was changed. On Linux CI it should be judged by Deep verify.
+check:song-import fails only `perf 2` (100 picked text files within 5 s at 4× CPU slowdown): 11875 ms on the branch. The base 106e0cd fails the same case on this laptop, at 16870 ms (base-song-import). It is a timing case outside the 1760-1776 site, so nothing was changed. One rerun on the branch, per CLAUDE.md rule 5: the same case fails at 13761 ms (rerun-song-import). On Linux CI it should be judged by Deep verify.
 
 ## For a later cook (not changed here)
 

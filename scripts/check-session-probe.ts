@@ -624,7 +624,7 @@ async function nodePart() {
     // A phone with a mark: the check it always made, untimed and in the foreground, with today's outcomes.
     const today: [string, (call: Call) => Promise<Response>, { account: string | null; owner: string | null; mark: string | null }, string[]][] = [
       ["a live session", () => Promise.resolve(json(200, { account: SAM })), { account: SAM.userId, owner: SAM.userId, mark: SAM.userId }, []],
-      ["an ended session", () => Promise.resolve(json(401, { error: "signed-out" })), { account: null, owner: null, mark: null }, ["clearPhone"]],
+      ["an ended session", () => Promise.resolve(json(401, { error: "signed-out" })), { account: null, owner: SAM.userId, mark: SAM.userId }, []],
       ["no signal", () => Promise.reject(new TypeError("Failed to fetch")), { account: null, owner: SAM.userId, mark: SAM.userId }, []],
     ];
     for (const [what, reply, want, log] of today) {

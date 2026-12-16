@@ -284,7 +284,7 @@ try {
   const after = await b.sync();
   check(after.signedOut === true && !after.ok, "after Sign out everywhere the other phone's sync is refused");
   b.use();
-  check(b.store.getItem(app.BACKUP_KEY) === null && JSON.stringify(b.backedUp()) === kept, "being signed out stops backup and keeps every song and setting on the phone");
+  check(JSON.parse(b.store.getItem(app.BACKUP_KEY) ?? "null")?.account === userId && JSON.stringify(b.backedUp()) === kept, "being signed out stops backup and keeps every song and setting on the phone");
   const callsBefore = b.calls;
   await b.sync();
   check(b.calls === callsBefore, "once signed out the phone stops calling the server");

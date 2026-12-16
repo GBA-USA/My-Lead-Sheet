@@ -450,7 +450,7 @@ let running: { account: string; done: Promise<BackupResult> } | null = null;
  * page hides, each request under 64 KB is sent so that it still arrives if the page closes before the answer, and a
  * sync already on its way is followed by one more, since a change saved after its request left is not in it.
  * A 401 means the session ended on the server: the backup state stays, so this account's changes still go out once it
- * signs in again, and until then (SESSION_ENDED_KEY set) it returns at once, signed out, without calling the server.
+ * signs in again, and until then (it sets SESSION_ENDED_KEY) it returns at once, signed out, without calling the server.
  */
 export function syncBackup({ onlyIfChanged = false, keepalive = false } = {}): Promise<BackupResult> {
   ensureOpened();
@@ -461,7 +461,10 @@ export function syncBackup({ onlyIfChanged = false, keepalive = false } = {}): P
   if (onlyIfChanged && pending(state, readLocal(state.account)).changes.size === 0) return Promise.resolve({ changed: [], at: state.at, ok: true, heldBack: 0 });
   const done = syncOnce(state, keepalive)
     .catch((error): BackupResult => {
-      if (error instanceof ApiError && error.status === 401 && stillOn(state)) return { changed: [], at: state.at, ok: false, heldBack: 0, signedOut: true };
+      if (error instanceof ApiError && error.status === 401 && stillOn(state)) {
+        localStorage.setItem(SESSION_ENDED_KEY, "1");
+        return { changed: [], at: state.at, ok: false, heldBack: 0, signedOut: true };
+      }
       const problem = !(error instanceof ApiError) ? "failed" : error.status === 0 ? "offline" : error.reason === "backup-full" ? "full" : "failed";
       return { changed: [], at: state.at, ok: false, heldBack: 0, problem };
     })

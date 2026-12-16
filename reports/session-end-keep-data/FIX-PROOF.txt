@@ -1,17 +1,25 @@
 CHECK=check:session-end
 CLASS=state-machine
-WHY=Case "offline relaunch" opens #/bands and #/band/b-seeds offline after the 401, wants the can't-reach words (not Sign in) on Bands and The Seeds and Open Friday on the band page, then brings the signal back on #/band/b-seeds and wants "Sign in to see your bands" (no Open Friday) behind the sign-in sheet and no band request to reach the server.
+WHY=Case "offline relaunch", after the 401 with no signal: #/band/b-seeds shows The Seeds and Open Friday, #/bands shows the can't-reach words (not Sign in). Signal back on #/bands: the sign-in sheet opens, no X, no band request reaches the server. Signal drops, relaunch, band page offline again. Signal back on #/band/b-seeds: the page behind the sheet says "Sign in to see your bands" (no Open Friday) and no band request reaches the server.
 
 DEEP FIX ROUND for the PR #264 re-check at 7c1c492 (P2 state-machine: no check covers the band page giving up the kept account when the signal comes back)
 L4 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix-deep_20261216-044718\tool-logs
-  Check commit 53943e5 (scripts/check-session-end.ts only; src unchanged from 7c1c492, which is already correct).
-  RED, new case on the mutant bandMe = ended ? (owner ?? null) : me (src/App.tsx, temporary, restored):
-    L4\20261216-044928-8040-session-end-offline-MUTANT-newcheck.log  exit=1  "FAIL offline relaunch: signal back: the band page behind the sheet asks for sign-in, not the ended account's band"
-  GAP reproduced, old case (7c1c492 check) on the same mutant:
-    L4\20261216-044949-8076-session-end-offline-MUTANT-oldcheck.log  exit=0  "1 of 1 cases ok"
-  GREEN, new case on the 7c1c492 src:
-    L4\20261216-044858-8008-session-end-offline-head.log             exit=0  "1 of 1 cases ok"
-    L4\20261216-045013-8116-session-end-full-head.log                exit=0  "11 of 11 cases ok"
+  No product change: src at HEAD equals 7c1c492 (git diff 7c1c492 HEAD -- src is empty), which is already correct.
+  So every RED run is on a temporary mutant in src/App.tsx (restored with git checkout). An "exit 1 at the failed head" proof cannot hold here.
+  Check commits: 53943e5 (signal back moved onto the band page), then 49dd3aa (both passes; scripts/check-session-end.ts only).
+  GAP reproduced, 7c1c492's case on the mutant bandMe = ended ? (owner ?? null) : me:
+    L4\20261216-044949-8076-session-end-offline-MUTANT-oldcheck.log                  exit=0  "1 of 1 cases ok"
+  53943e5 DROPPED the Bands pass. Mutant <BandsTab me={bandMe}> (App.tsx:402):
+    L4\20261216-045436-8227-session-end-offline-MUTANT-bandstab-on-fb0e67b.log       exit=0  "1 of 1 cases ok" (53943e5 check: missed)
+    L4\20261216-045504-8262-session-end-offline-MUTANT-bandstab-on-7c1c492check.log  exit=1  "got 3, want 2" (7c1c492 check: caught)
+  RED on the 49dd3aa check, both mutants:
+    L4\20261216-045608-8332-session-end-offline-v2-MUTANT-bandme-ignores-signal.log  exit=1  "FAIL offline relaunch: signal back: the band page behind the sheet asks for sign-in, not the ended account's band"
+    L4\20261216-045623-8366-session-end-offline-v2-MUTANT-bandstab-gets-bandme.log   exit=1  "FAIL offline relaunch: signal back on Bands: no band request reached the server while the session was over: got 3, want 2"
+  GREEN on the 49dd3aa tree (src = 7c1c492):
+    L4\20261216-045550-8301-session-end-offline-v2-head.log    exit=0  "1 of 1 cases ok"
+    L4\20261216-050030-8474-session-end-offline-v2-head-2.log  exit=0  "1 of 1 cases ok"
+    L4\20261216-050051-8503-session-end-offline-v2-head-3.log  exit=0  "1 of 1 cases ok"
+    L4\20261216-045642-8400-session-end-v2-full-head.log       exit=0  "11 of 11 cases ok"
 
 FIX ROUND for the PR #264 laptop check at 6ccd6da (P2 state-machine: Bands and the band page said "Sign in to see your bands" offline after a 401)
 L3 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix_20261216-041028\tool-logs

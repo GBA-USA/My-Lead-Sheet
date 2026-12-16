@@ -51,7 +51,10 @@ const rows = briefs.map((name) => {
     ...SECTIONS.filter((title) => !text.includes(`\n${title}\n`)),
     ...(text.includes(LAST) ? [] : ["last line"]),
   ];
-  const owned = section(text, "## Owned files");
+  // A brief may name a file only to say the cook does not own it ("No package.json line", "`x` is not needed"); those are not owned.
+  const owned = section(text, "## Owned files")
+    .replace(/\b[Nn]o (?:new check and no )?package\.json line/g, "")
+    .replace(/`[^`]+` is not needed/g, "");
   const files = [...new Set(owned.match(/(?:src|worker|scripts|functions|public)\/[\w./-]+\.\w+|package\.json/g) ?? [])];
   const absent = files.filter((file) => !existsSync(join(root, file)) && !created.has(file));
   const flips = section(text, "## Rule flips");

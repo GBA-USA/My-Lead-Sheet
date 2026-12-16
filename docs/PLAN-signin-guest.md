@@ -521,7 +521,7 @@ start touch no hard-gate file; they are marked "Opus; Sonnet-eligible" for the d
 | 7 | `signin-guest-reminders` | 1 day and 1 hour reminders, the ended screen | `src/guest-phone.ts`, `src/guest-home.tsx`, `src/gig-view.tsx`, `src/account.css`, + `scripts/check-guest-reminders.ts`, `package.json` | Opus | After #6. Parallel with #8, #9 | `check:guest-reminders`, `check:guest-no-account`, `check:ux-gig-view`, `check:stage` |
 | 8 | `signin-guest-keep` | A guest who creates an account inside the 7 days keeps the gig to its end | `worker/room-guest.ts`, `worker/room.ts`, `src/guest-phone.ts`, `src/data-kinds.ts`, + `scripts/check-guest-keep.ts`, `package.json` | Opus | After #6. Held on Q2 | `check:guest-keep`, `check:guest-identity`, `check:guest-week`, `check:guest-no-account`, `check:privacy` |
 | 9 | `signin-wall` | The wall, dark behind `ACCOUNT_REQUIRED` | `worker/directory-account.ts`, `worker/index.ts`, `worker/wrangler.jsonc`, `worker/README.md`, `src/account.tsx`, `src/App.tsx`, `src/sign-in-methods.ts`, `src/data-kinds.ts`, + `scripts/check-signin-wall.ts`, `scripts/check-session-probe.ts`, `package.json` | Opus | After SEK, #1-#3 and #6. Held on Q9 | `check:signin-wall`, `check:session-probe`, `check:session-end`, `check:session-recover`, `check:account`, `check:password`, `check:google`, `check:ux-preview-entry`, `check:guest-no-account`, `check:privacy`, `check:portable`, `check:metronome-start` |
-| 10 | `signin-move-songs` | Ask before no-account songs become the account's | `src/backup.ts`, `src/storage.ts`, `src/account.tsx`, `src/data-kinds.ts`, + `scripts/check-move-songs.ts`, `package.json` | Opus | After #9 (same sheet). Held on Q7 | `check:move-songs`, `check:backup`, `check:account-library`, `check:my-songs-per-account`, `check:library-consistency`, `check:setlist-builder`, `check:headless-edit`, `check:storage`, `check:privacy` |
+| 10 | `signin-move-songs` | Ask before no-account songs become the account's | `src/backup.ts`, `src/storage.ts`, `src/account.tsx`, `src/account.css` (only if the step needs a rule the sheet does not have), `src/data-kinds.ts`, + `scripts/check-move-songs.ts`, `package.json` | Opus | After #9 (same sheet). Held on Q7 | `check:move-songs`, `check:backup`, `check:account-library`, `check:my-songs-per-account`, `check:library-consistency`, `check:setlist-builder`, `check:headless-edit`, `check:storage`, `check:privacy` |
 | 11 | `signin-flip-bands` | Convert the signed-out cases of the band and gig checks to the wall | 10 `scripts/check-*.ts` | Opus | After #9. Parallel with #12-#14 | the 10, each with its Worker on `ACCOUNT_REQUIRED` "1" |
 | 12 | `signin-flip-songs` | The same for songs and setlists | 11 `scripts/check-*.ts`, `package.json` (one check retired) | Opus | After #9. Parallel with #11, #13, #14 | the 11 |
 | 13 | `signin-flip-links` | The same for links, invites, chat and shares | 11 `scripts/check-*.ts` | Opus | After #9. Parallel | the 11 |
@@ -596,22 +596,22 @@ ranges cited under Rule flips.
 
 | Brief | HANDOFF | Changes | Owned files | Rule flips with file:line | Evidence | Audit |
 |---|---|---|---|---|---|---|
-| `docs/cooks/signin-checks-helpers.md` | 9 of 9 lines | none in the product | 10 | 4 line refs in 1 check files | 5 rows | ready |
-| `docs/cooks/signin-checks-start-a.md` | 9 of 9 lines | none in the product | 15 | 8 line refs in 14 check files | 4 rows | ready |
-| `docs/cooks/signin-checks-start-b.md` | 9 of 9 lines | none in the product | 12 | 9 line refs in 11 check files | 5 rows | ready |
-| `docs/cooks/signin-flip-account.md` | 9 of 9 lines | none in the product | 12 | 59 line refs in 11 check files | 6 rows | ready |
-| `docs/cooks/signin-flip-bands.md` | 9 of 9 lines | none in the product | 11 | 59 line refs in 10 check files | 5 rows | ready |
-| `docs/cooks/signin-flip-links.md` | 9 of 9 lines | none in the product | 12 | 35 line refs in 11 check files | 6 rows | ready |
+| `docs/cooks/signin-checks-helpers.md` | 9 of 9 lines | none in the product | 9 | 4 line refs in 1 check files | 5 rows | ready |
+| `docs/cooks/signin-checks-start-a.md` | 9 of 9 lines | none in the product | 14 | 8 line refs in 14 check files | 4 rows | ready |
+| `docs/cooks/signin-checks-start-b.md` | 9 of 9 lines | none in the product | 11 | 9 line refs in 11 check files | 5 rows | ready |
+| `docs/cooks/signin-flip-account.md` | 9 of 9 lines | none in the product | 11 | 59 line refs in 11 check files | 6 rows | ready |
+| `docs/cooks/signin-flip-bands.md` | 9 of 9 lines | none in the product | 10 | 59 line refs in 10 check files | 5 rows | ready |
+| `docs/cooks/signin-flip-links.md` | 9 of 9 lines | none in the product | 11 | 35 line refs in 11 check files | 6 rows | ready |
 | `docs/cooks/signin-flip-songs.md` | 9 of 9 lines | none in the product | 12 | 39 line refs in 11 check files | 5 rows | ready |
 | `docs/cooks/signin-guest-identity.md` | 9 of 9 lines | stated | 14 | 10 line refs in 3 check files | 9 rows | ready |
-| `docs/cooks/signin-guest-keep.md` | 9 of 9 lines | stated | 7 | 3 line refs in 3 check files | 6 rows | ready |
+| `docs/cooks/signin-guest-keep.md` | 9 of 9 lines | stated | 6 | 3 line refs in 3 check files | 6 rows | ready |
 | `docs/cooks/signin-guest-phone.md` | 9 of 9 lines | stated | 12 | 17 line refs in 3 check files | 9 rows | ready |
 | `docs/cooks/signin-guest-reminders.md` | 9 of 9 lines | stated | 6 | 3 line refs in 3 check files | 8 rows | ready |
-| `docs/cooks/signin-guest-week.md` | 9 of 9 lines | stated | 11 | 30 line refs in 3 check files | 7 rows | ready |
+| `docs/cooks/signin-guest-week.md` | 9 of 9 lines | stated | 11 | 30 line refs in 3 check files | 8 rows | ready |
 | `docs/cooks/signin-move-songs.md` | 9 of 9 lines | stated | 7 | 11 line refs in 8 check files | 8 rows | ready |
-| `docs/cooks/signin-screens-cleanup.md` | 9 of 9 lines | stated | 10 | 14 line refs in 15 check files | 6 rows | ready |
+| `docs/cooks/signin-screens-cleanup.md` | 9 of 9 lines | stated | 9 | 14 line refs in 15 check files | 6 rows | ready |
 | `docs/cooks/signin-wall-cleanup.md` | 9 of 9 lines | stated | 10 | 4 line refs in 4 check files | 7 rows | ready |
-| `docs/cooks/signin-wall-on.md` | 9 of 9 lines | stated | 5 | 3 line refs in 3 check files | 6 rows | ready |
+| `docs/cooks/signin-wall-on.md` | 9 of 9 lines | stated | 4 | 3 line refs in 3 check files | 6 rows | ready |
 | `docs/cooks/signin-wall.md` | 9 of 9 lines | stated | 11 | 14 line refs in 5 check files | 12 rows | ready |
 
 17 briefs, 0 gaps.

@@ -121,6 +121,39 @@ reports/signin-guest-plan-fable/measure-checks.mjs
 | `node reports/signin-guest-plan-fable/measure-checks.mjs summary` | `checks: 179; open the app: 146; never sign in: 35; sign in on the sign-in screen: 76; sign in by API, cookie or mark only: 35; never open the app: 33` | stdout |
 | `node reports/signin-guest-plan-fable/audit-briefs.mjs` | `17 briefs, 0 gaps`, exit 0 | `reports/signin-guest-plan-fable/brief-audit.md` |
 
+## Resume session (Dec 15 2026, after the context-budget handoff)
+
+The first session stopped at its context budget with the work committed as `8a29903`. The resume session re-ran the
+named checks and skimmed the plan and briefs for consistency. It found and fixed two things, both in docs:
+
+- **The Brief audit's "Owned files" count was one too high in 9 briefs.** `audit-briefs.mjs` also counted a file a
+  brief names only to say the cook does not own it ("No package.json line", "`worker/index.ts` is not needed"). The
+  script now leaves those out, `brief-audit.md` and the plan's Brief audit table were regenerated, and the counts
+  now equal the split table's lists (for example `signin-guest-keep` 6, `signin-wall-on` 4). The same regeneration
+  corrected one stale cell in the plan: `signin-guest-week` has 8 evidence rows, not 7. No brief changed.
+- **The split table row for `signin-move-songs` left out `src/account.css`,** which that brief owns "only if the
+  step needs a rule the sheet does not have". The row now lists it, as the brief does.
+
+Checked and found in step: the 146 rows of plan section 2.2 and Appendix A are each word for word in a fresh
+`measure-checks.mjs fallout` run; `check-fallout.md` and `check-pins.txt` equal a fresh run; each brief's NEEDS TERRY
+line names the question the plan says holds it (Q1, Q2, Q7, Q9, and Terry's go for `signin-wall-on` and
+`signin-wall-cleanup`).
+
+| Command | Result | Log |
+|---|---|---|
+| `q -l build -- npm run build` at `8a29903` | `q: [build] exit=0` | `20261215-215912-1308-build.log` |
+| `q -l plan-docs -- npm run check:plan-docs` at `8a29903` | `q: [plan-docs] exit=0` | `20261215-215921-1337-plan-docs.log` |
+| `q -l portable -- npm run check:portable` at `8a29903` | `q: [portable] exit=0` | `20261215-215926-1369-portable.log` |
+| `q -l lint-report -- npm run lint:report` at `8a29903` | `q: [lint-report] exit=0`, 0 errors, 0 warnings, 0 files differ | `20261215-215929-1398-lint-report.log` |
+| `q -l build2 -- npm run build`, with the two fixes | `q: [build2] exit=0` | `20261215-220141-1873-build2.log` |
+| `q -l plan-docs2 -- npm run check:plan-docs`, with the two fixes | `q: [plan-docs2] exit=0` | `20261215-220149-1901-plan-docs2.log` |
+| `q -l portable2 -- npm run check:portable`, with the two fixes | `q: [portable2] exit=0` | `20261215-220156-1930-portable2.log` |
+| `q -l lint-report2 -- npm run lint:report`, with the two fixes | `q: [lint-report2] exit=0`, 0 errors, 0 warnings, 0 files differ | `20261215-220201-1958-lint-report2.log` |
+| `node reports/signin-guest-plan-fable/audit-briefs.mjs`, with the two fixes | `17 briefs, 0 gaps`, exit 0 | `reports/signin-guest-plan-fable/brief-audit.md` |
+
+The Skill tool refused `pstack:poteto-mode` again in the resume session; it was not loaded and not imitated.
+The name-only diff is unchanged: the same 24 files. Nothing was pushed.
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
@@ -129,10 +162,10 @@ reports/signin-guest-plan-fable/measure-checks.mjs
 | each Terry decision 1-8 mapped | Plan section 0 "Decision map": 8 rows, each with its plan section and the cook that builds it | PASS | `docs/PLAN-signin-guest.md` section 0 |
 | check fallout measured | Plan section 2.2 (35 rows) and Appendix A (111 rows): check, signs in yes or no, the grep line; made by `measure-checks.mjs fallout` | PASS | `reports/signin-guest-plan-fable/check-fallout.md` |
 | briefs build-ready | Plan section 6 "Brief audit": one row per `docs/cooks/signin-*.md` with HANDOFF, Changes, Owned files, Rule flips with file:line, Evidence; `audit-briefs.mjs` exit 0, 17 briefs, 0 gaps | PASS | `reports/signin-guest-plan-fable/brief-audit.md` |
-| build green | `q: [build] exit=0` | PASS | `tool-logs/20261215-215653-700-build.log` |
-| check:plan-docs green | `q: [plan-docs] exit=0` | PASS | `tool-logs/20261215-215704-1898-plan-docs.log` |
-| check:portable green | `q: [portable] exit=0` | PASS | `tool-logs/20261215-215712-439-portable.log` |
-| lint clean | No `lint` script; `lint:report`: 0 errors, 0 warnings, 0 files differ | PASS | `tool-logs/20261215-215722-1977-lint-report.log` |
+| build green | `q: [build2] exit=0` | PASS | `tool-logs/20261215-220141-1873-build2.log` |
+| check:plan-docs green | `q: [plan-docs2] exit=0` | PASS | `tool-logs/20261215-220149-1901-plan-docs2.log` |
+| check:portable green | `q: [portable2] exit=0` | PASS | `tool-logs/20261215-220156-1930-portable2.log` |
+| lint clean | No `lint` script; `lint:report`: 0 errors, 0 warnings, 0 files differ | PASS | `tool-logs/20261215-220201-1958-lint-report2.log` |
 | push not in any brief | `grep -l "PushManager" docs/cooks/signin-*.md` names only `signin-guest-reminders.md`, in its REJECTED line and its "no push code added" proof row | PASS | `docs/cooks/signin-guest-reminders.md` |
 | no cook id has "fable" | `audit-briefs.mjs` checks every id | PASS | `reports/signin-guest-plan-fable/brief-audit.md` |
 | full check suite at this head | Not run: docs only, and the brief names only build and check:plan-docs. CI Deep verify is the gate | UNPROVEN | none |

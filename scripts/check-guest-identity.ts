@@ -614,7 +614,7 @@ try {
         ["the guest id edited", `mls_guest=${[`guest_${randomBytes(16).toString("base64url")}`, version, issued, signature].join(".")}`],
         ["the version edited", `mls_guest=${[id, Number(version) + 1, issued, signature].join(".")}`],
         ["the issued time edited", `mls_guest=${[id, version, Number(issued) - 1, signature].join(".")}`],
-        ["the signature edited", `mls_guest=${[id, version, issued, flip(signature)].join(".")}`],
+        ["the signature edited", `mls_guest=${[id, version, issued, `${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`].join(".")}`], // first char: the last base64url char of 32 bytes carries 2 unused bits
         ["a session's value in mls_guest", `mls_guest=${oz.cookie.slice("mls_session=".length)}`],
         ["a guest's value in mls_session", `mls_session=${value}`],
         ["a signed cookie for a version the guest row doesn't have", `mls_guest=${forgeGuest(id, Number(version) + 1, Date.now())}`],

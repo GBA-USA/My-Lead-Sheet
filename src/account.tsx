@@ -453,10 +453,12 @@ export function AccountSheet({
     go({ name: "start" });
   };
 
-  /** The session ended on the server: back to Sign in with nothing said, while the phone keeps the account's songs and band data. */
+  /** The session ended on the server: back to Sign in with nothing said, while the phone keeps the account's songs and band data. The name and @name boxes start empty, as after a sign-out. */
   const endedHere = () => {
     accountSet.current = true;
     onEnded();
+    setName("");
+    setHandle("");
     go({ name: "start" });
   };
 

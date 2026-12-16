@@ -164,7 +164,7 @@ const REPLY: Record<Reply, (s: State) => void> = {
     s.background && (s.account || s.storedMark !== null)
       ? (s.asking = false)
       : Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT }),
-  "401": (s) => (s.background ? (s.asking = false) : Object.assign(s, { asking: false, account: false, mark: null, storedMark: null })),
+  "401": (s) => (s.background ? (s.asking = false) : Object.assign(s, { asking: false, account: false })),
   offline: (s) => (s.asking = false),
 };
 const REPLY_MOVE: Record<Reply, string> = { A: "me answers A", "401": "me answers 401", offline: "me offline" };

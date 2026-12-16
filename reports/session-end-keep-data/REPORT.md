@@ -129,34 +129,37 @@ Deep verify failed on check:teach, check:chordpro-phone and check:password. The 
 
 No product question. The one open item is the save-model :515 re-pin above. Following the brief's rule, the job stops there.
 
-## Briefed checks on the final source (src unchanged since efec4e8; final-* logs ran at e70bb27, plus the reruns named)
+## Briefed checks at the retry-2 head (src edc171c; logs in L2)
 
-| Check | Exit | Log |
+| Check | Exit | Log (L2 unless named) |
 |---|---|---|
-| build | 0 | final-build |
-| check:session-end | 0 (10 of 10), 3 runs on the final check file | green-session-end-1, -2, -3 |
-| check:account | 0 | final-account |
-| check:backup | 0 | final-backup |
-| check:session-probe | 0 | final-session-probe |
-| check:session-recover | 0 | final-session-recover |
-| check:save-on-exit | 0 | final-save-on-exit |
-| check:account-signout-handles | 0 | final-account-signout-handles |
-| check:save-model | **1** (REPIN-NEEDED :515) | final-save-model; scratch-save-model-515 (0 with :515 re-pinned) |
-| check:privacy | 0 | final-privacy |
-| check:metronome-start | 0 | final-metronome-start |
-| check:delete-account-wipe | 0 | final-delete-account-wipe |
-| check:song-import | **1** (`perf 2` only; also red at base 106e0cd) | final-song-import; base-song-import |
-| check:settings-panel | 0 after the P23 :930 flip | flip-settings-panel |
-| check:chat | 0 | final-chat |
-| check:search | 0 | final-search |
-| check:setlist-code | 0 | final-setlist-code |
-| check:unsaved-edit-guard | 0 | final-unsaved-edit-guard |
+| build | 0 | 20261216-023418-5809-r2-build |
+| check:session-end | 0 (11 of 11, incl. "bare host"), 3 runs | 20261216-023432-5848-, -023547-5908-, -023703-5968-r2-session-end |
+| check:account | 0 | 20261216-023821-6060-r2-account |
+| check:backup | 0 | 20261216-023832-6094-r2-backup |
+| check:session-probe | 0 | 20261216-023852-6132-r2-session-probe |
+| check:session-recover | 0 | 20261216-023953-6186-r2-session-recover |
+| check:save-on-exit | 0 | 20261216-024045-6236-r2-save-on-exit |
+| check:account-signout-handles | 0 | 20261216-024448-6363-r2-account-signout-handles |
+| check:save-model | 0 (:515 re-pinned in c9b9bc9, CoS-approved) | 20261216-024538-6413-r2-save-model |
+| check:privacy | 0 | 20261216-024803-6501-r2-privacy |
+| check:metronome-start | 0 | 20261216-024818-6537-r2-metronome-start |
+| check:delete-account-wipe | 0 | 20261216-025124-6637-r2-delete-account-wipe |
+| check:song-import | **1** on this laptop: `perf 2` only (11828 ms vs 5 s at 4× CPU slowdown). Base 106e0cd fails it here too (16870 ms). On Linux Deep verify at c9b9bc9: **0** (shard 2, 33 s) | 20261216-025403-6671-r2-song-import; L\20261216-012612-5028-base-song-import; CI run 49739973239 |
+| check:settings-panel | 0 | 20261216-025516-6706-r2-settings-panel |
+| check:chat | 0 | 20261216-025723-6748-r2-chat |
+| check:search | 0 | 20261216-025807-6778-r2-search |
+| check:setlist-code | 0 | 20261216-025839-6808-r2-setlist-code |
+| check:unsaved-edit-guard | 0 | 20261216-025927-6838-r2-unsaved-edit-guard |
+| check:teach (retry 2) | 0 | 20261216-023818-6028-r2-teach |
+| check:chordpro-phone (retry 2) | 0 (P11 race explained above) | 20261216-022646-5367-chordpro-phone-head |
+| check:password (retry 2) | 0 (one rerun) | 20261216-023038-5577-password-head |
 
-Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs\` (this session; each file name begins with a timestamp) and `…_20261215-211229\tool-logs\` (first session).
+No lint script in package.json. Earlier runs (src efec4e8) are in `…_20261216-005123\tool-logs` and `…_20261215-211229\tool-logs`.
 
 ## EVIDENCE
 
-Log folder L = `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs\`. Each check:session-end row passed in all 3 green runs on the final head: L\20261216-013021-5101-green-session-end-1.log, L\20261216-013145-5131-green-session-end-2.log, L\20261216-013301-5161-green-session-end-3.log. It was red by name on the old src: L\20261216-010341-3980-session-end-RED-old-final.log (8 FAIL; the guards pass, and each guard's mutant is under "For a later cook").
+L2 = `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-022513\tool-logs\` (retry 2: every check:session-end row also passed 3 times there with 11 of 11 cases, r2-session-end logs). Log folder L = `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs\`. Each check:session-end row passed in all 3 green runs on the final head: L\20261216-013021-5101-green-session-end-1.log, L\20261216-013145-5131-green-session-end-2.log, L\20261216-013301-5161-green-session-end-3.log. It was red by name on the old src: L\20261216-010341-3980-session-end-RED-old-final.log (8 FAIL; the guards pass, and each guard's mutant is under "For a later cook").
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
@@ -170,4 +173,5 @@ Log folder L = `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20
 | Sign out and Delete account unchanged | check:session-end "sign out unchanged" (incl. Delete again after a lost answer and a background 401); guard, killed by mutant | PASS | L\20261216-013021-5101-green-session-end-1.log; L\20261216-010008-3790-mutant-sign-out.log |
 | online after 401: no request storm | check:session-end "online quiet" | PASS | L\20261216-013021-5101-green-session-end-1.log |
 | sign-in screen 360/390/768/1024/1280 px light and dark, Sign out reachable, 44 px | check:session-end "screens"; shots in reports/session-end-keep-data/shots | PASS | L\20261216-013021-5101-green-session-end-1.log |
-| briefed checks green | 16 of 18 exit 0. check:save-model exits 1 (REPIN-NEEDED :515, not briefed). check:song-import exits 1 (`perf 2`, red at base too). | FAIL | L\20261216-011016-4225-final-save-model.log; L\20261216-011642-4464-final-song-import.log; L\20261216-012612-5028-base-song-import.log |
+| briefed checks green | 17 of 18 exit 0 at the retry-2 head (table above). check:song-import exits 1 on this laptop on `perf 2` only. It is red at base too, and exits 0 on Linux Deep verify at c9b9bc9. | PASS on CI; laptop `perf 2` timing only | L2\20261216-025403-6671-r2-song-import.log; CI run 49739973239 |
+| Deep verify retry 2 (teach, chordpro-phone, password) | teach: "bare host" red then green, check:teach 0. chordpro-phone: P11 race reproduced with a slow band load, 0 on head. password: 0 on rerun | PASS | L2\20261216-022955-5491-session-end-bare-head2.log; L2\20261216-023011-5520-session-end-bare-fix.log; L2\20261216-023818-6028-r2-teach.log; L2\20261216-023249-5722-chordpro-phone-DEMO-slow-band.log; L2\20261216-023038-5577-password-head.log |

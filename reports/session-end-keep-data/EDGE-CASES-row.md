@@ -1,0 +1,6 @@
+# Proposed EDGE-CASES.md rows (session-end-keep-data, corrective retry 2)
+
+| id | Edge case | Where it bit | Test that must exist | Trigger (when a cook must pull this row) |
+|----|-----------|--------------|----------------------|----------------------------------------|
+| EC-next | A hook that App mounts on every launch uses a bare global (`addEventListener`, `navigator.onLine`). The fake-dom checks set listeners only on `window`, and Node's navigator has no `onLine`, so the hook throws and React unmounts the whole app. | cook/session-end-keep-data c9b9bc9, Deep verify check:teach (9 FAIL, empty app); fixed in edc171c | check:session-end "bare host": mounts App on fake-dom with listeners only on `window`, and Node's navigator; the app shows something on #/songs | A change adds an always-mounted hook or effect in App.tsx or account.tsx that touches window, document or navigator |
+| EC-next | A screen check waits on a `data-view` that the loading state also carries, then taps once. It passes locally and fails on a slow CI runner. | Deep verify check:chordpro-phone P11 ("a Songs button to tap"); src/band-page.tsx:625-626 loading branch has data-view="band" | check:chordpro-phone P11 waits for `.band-tabs` before tapping Songs (not yet changed; later cook) | A check taps a band-page tab right after waiting on `.band-page` data-view |

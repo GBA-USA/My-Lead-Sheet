@@ -25,3 +25,18 @@ App.tsx (committed blob, LF): 459 lines = merge-base 459; longest line 368 (<= 3
 Open: check:save-model exit=1 at :516 (want on :515, not a briefed site) -> REPIN-NEEDED in REPORT;
       with :515 re-pinned (scratch, not committed): L\20261216-012751-5066-scratch-save-model-515.log exit=0.
       check:song-import exit=1 on perf 2 only; red at base 106e0cd too: L\20261216-012612-5028-base-song-import.log.
+
+CORRECTIVE RETRY 2 (Deep verify run 49739973239 at c9b9bc9: check:teach, check:chordpro-phone, check:password)
+L2 = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-022513\tool-logs
+check:teach (real; fixed):
+  case first, check:session-end "bare host" (commit 58561ae), RED on c9b9bc9 src:
+    L2\20261216-022955-5491-session-end-bare-head2.log  exit=1  "FAIL bare host: the app shows nothing on #/songs"
+    L2\20261216-022616-5323-teach-head.log              exit=1  "9 teach check(s) failed" (same as CI)
+  fix edc171c (src/account.tsx useOnline: window.addEventListener; a missing navigator.onLine counts as online):
+    L2\20261216-023011-5520-session-end-bare-fix.log    exit=0  "ok   bare host"
+    L2\20261216-023013-5542-teach-fix.log               exit=0  "teach ok: ..."
+check:chordpro-phone P11 (race in the check's wait vs band-page.tsx:625 loading data-view="band"; neither file in this diff):
+    L2\20261216-022646-5367-chordpro-phone-head.log            exit=0  P11 ok on head
+    L2\20261216-023249-5722-chordpro-phone-DEMO-slow-band.log  exit=1  P11 "a Songs button to tap" with /api/bands/open +2.5 s (temporary, reverted)
+check:password (known flaky; no worker/ change in this diff), one rerun:
+    L2\20261216-023038-5577-password-head.log           exit=0

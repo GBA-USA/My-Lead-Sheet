@@ -83,7 +83,7 @@ Each one is limited to the assert that this change forces. Each named site was r
 - **No flip needed:** delete-account-wipe 459-462 and helper closeSheets 274-279, song-import 1760-1776, and chat 409-418 were all green.
 - **settings-panel P23, :930 (inside 918-933): red, then flipped.** The case ended with `closeBy("Escape")`. After the 401 the locked session-ended sign-in sheet stays open in front of the panel, so Escape cannot close the panel (final-settings-panel log, line 27). The line now waits for that sheet with no ✕ in front of the panel. The case's other asserts are unchanged, including :926 (the panel shows Sign in). After the flip: exit 0 (flip-settings-panel).
 
-### REPIN-NEEDED
+### REPIN-NEEDED (resolved: CoS approved the :515 re-pin; done in c9b9bc9)
 
 `REPIN-NEEDED check:save-model:515 leaveAsAnswered's want is null for a foreground 401 (the replay's copy of the :167 model rule); the session-end rule keeps the mark, so the replay stops at :516 "the 401 answer had not reached useAccount before the leave (mark 1)". The brief names only :167 in check:save-model.`
 
@@ -95,7 +95,21 @@ Each one is limited to the assert that this change forces. Each named site was r
 
 check:song-import fails only `perf 2` (100 picked text files within 5 s at 4× CPU slowdown): 11875 ms on the branch. The base 106e0cd fails the same case on this laptop, at 16870 ms (base-song-import). It is a timing case outside the 1760-1776 site, so nothing was changed. One rerun on the branch, per CLAUDE.md rule 5: the same case fails at 13761 ms (rerun-song-import). On Linux CI it should be judged by Deep verify.
 
+## Corrective retry 2: Deep verify at c9b9bc9 (run 49739973239)
+
+Deep verify failed on check:teach, check:chordpro-phone and check:password. The shard logs came from the run's `logs-shard-3/4/5` artifacts. Logs below are in L2 = `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-022513\tool-logs\`.
+
+- **check:teach: a real regression, fixed.** All 9 cases failed with an empty app: "no "Scroll settings" button in: ". `useOnline` (new in src/account.tsx) runs on every App mount. It subscribed with a bare `addEventListener` and read `navigator.onLine`. check:teach mounts the App on fake-dom, where only `window` carries `addEventListener` and Node's navigator has no `onLine`. The subscribe threw, and React unmounted the whole tree. The `addEventListener` calls that were already in `useAccount` only run after a failed launch or a Preview retry, so check:teach never reached them.
+  - Reproduced first: the new check:session-end case **"bare host"** mounts the App the way check:teach does. Committed alone (58561ae). Red on c9b9bc9: "FAIL bare host: the app shows nothing on #/songs" (L2\20261216-022955-5491-session-end-bare-head2.log, exit=1). check:teach was red the same way locally (L2\20261216-022616-5323-teach-head.log, exit=1).
+  - Fix (edc171c): `useOnline` now listens through `window.addEventListener` and treats a missing `onLine` as a signal (`typeof navigator === "undefined" || navigator.onLine !== false`, as in src/saved-links.ts). Browsers behave the same as before. After the fix: "bare host" ok (L2\20261216-023011-5520-session-end-bare-fix.log) and check:teach "teach ok" (L2\20261216-023013-5542-teach-fix.log).
+- **check:chordpro-phone P11: a timing race in the check and band-page, not caused by this branch.** CI said "P11 … a Songs button to tap". P11 waits for `.band-page` `data-view === "band"` and then taps the Songs tab once. But src/band-page.tsx:625-626 renders the loading state (`!band && !cached`) with `data-view="band"` too, so when `POST /api/bands/open` is slow the wait passes before the tabs exist. This branch changes neither band-page.tsx, scripts/check-chordpro-phone.ts nor scripts/app-page.ts (`git diff origin/mls-int-20261113...HEAD` on them is empty).
+  - Reproduced: with a 2.5 s delay added to `/api/bands/open` in the check's own fetch spy (a temporary edit, reverted and never committed), P11 fails with the CI message (L2\20261216-023249-5722-chordpro-phone-DEMO-slow-band.log, exit=1). Unchanged, it passes on the head twice (L2\20261216-022646-5367-chordpro-phone-head.log, exit=0, plus the second unpatched run before the demo).
+  - Not fixed here: the fix is a wait for `.band-tabs` in check-chordpro-phone.ts. That file is not owned by this brief, and the retry rule says not to edit tests written earlier. It is listed for a later cook.
+- **check:password: a flake under load (CLAUDE.md lists it as known flaky).** CI: "Kim's password is waiting" got 401, want 429 (:145, a Worker-only API case). This branch changes no `worker/` file and nothing on the password path. One rerun on the head, per rule 5: exit 0 (L2\20261216-023038-5577-password-head.log). Deep verify's history shows the same pattern on other branches: a check fails once and passes at the same SHA (mirror, song-paste, sync-rating, guest, library-consistency).
+
 ## For a later cook (not changed here)
+
+- **check:chordpro-phone P11 race:** wait for `.band-tabs` (or for the band to load) before tapping Songs. src/band-page.tsx:625-626 gives the loading state `data-view="band"`, so the current wait can pass too early on a slow runner.
 
 - **Per-screen 401 words in files this brief does not own:** src/send-song, song-notes, shared-by-me, library-lists holds, band-library, gig-setlist-pick, sync-bandmate, share-sync. These still show their own signed-out words. Any `onSignedOut` they call now reaches `endSession` through App.tsx.
 - **Stale test titles outside the flip lines:**

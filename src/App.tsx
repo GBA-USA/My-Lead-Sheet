@@ -81,8 +81,8 @@ export function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
-  // After a 401 (`ended`) the account's data stays on the phone as `owner`'s, but `me`, which signed-in requests go out as, is null until sign-in.
-  const { account, setAccount, checking, owner, ended, endSession } = useAccount(), me = ended ? null : (owner ?? null), signal = useOnline();
+  // After a 401 (`ended`) the account's data stays on the phone as `owner`'s, but `me`, which signed-in requests go out as, is null until sign-in. With no signal too (`kept`) the band page reads this phone as `owner`, as with no 401.
+  const { account, setAccount, checking, owner, ended, endSession } = useAccount(), me = ended ? null : (owner ?? null), signal = useOnline(), kept = ended && !signal, bandMe = kept ? (owner ?? null) : me;
   const [personal, setPersonal] = useStored(() => loadPersonal(owner ?? null), owner);
   const [accountOpen, setAccountOpen] = useState(() => googleReturn() !== null), offerSignIn = owner === null ? () => setAccountOpen(true) : undefined;
   const [friends, setFriends] = useState<{ code?: string } | null>(null);
@@ -399,9 +399,9 @@ export function App() {
         {route.name === "missing" ? <MissingPage route={route} /> : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} onSignIn={() => setAccountOpen(true)} userId={owner ?? null} mark={route.mark} /> : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
-        {route.name === "bands" && !holding ? <BandsTab me={me} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} /> : null}
+        {route.name === "bands" && !holding ? <BandsTab me={me} kept={kept} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} /> : null}
         {route.name === "band" && !holding ? (
-          <BandPage key={`${owner}/${route.bandId}`} me={me} bandId={route.bandId} section={route.section} landing={landing?.bandId === route.bandId ? landing : undefined}
+          <BandPage key={`${owner}/${route.bandId}`} me={bandMe} bandId={route.bandId} section={route.section} landing={landing?.bandId === route.bandId ? landing : undefined}
             inbox={inbox} onMessage={messageUser} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onGone={(words) => gone("#/bands", words)} />
         ) : null}
         {route.name === "band-plan" && !holding ? <PlanGigScreen key={`${owner}/${route.bandId}/${route.gigId}`} me={me} checking={checking} bandId={route.bandId} gigId={route.gigId} setlistId={route.setlistId} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onDone={(next) => openBand(next, true)} /> : null}

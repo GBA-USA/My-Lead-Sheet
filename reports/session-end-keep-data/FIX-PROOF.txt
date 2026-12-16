@@ -1,5 +1,19 @@
+CHECK=check:session-end
+CLASS=state-machine
+WHY=Case "offline relaunch" opens #/band/b-seeds and #/bands offline after the 401, wants The Seeds and Open Friday on the band page and the can't-reach words (not Sign in) on Bands, then brings the signal back on #/bands and wants no band request to reach the server.
+
+FIX ROUND for the PR #264 laptop check at 6ccd6da (P2 state-machine: Bands and the band page said "Sign in to see your bands" offline after a 401)
+L3 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix_20261216-041028\tool-logs
+  RED, new case on the 6ccd6da src:
+    L3\20261216-041417-7175-session-end-offline-before.log  exit=1  "FAIL offline relaunch: timed out waiting for no signal: the band page showing The Seeds and Open Friday ... on screen: ... Sign in to see your bands."
+  RED, band page fixed but Bands still given the account (its "online" refresh fires before App re-renders):
+    L3\20261216-041529-7240-session-end-offline-after.log   exit=1  "FAIL offline relaunch: no band request reached the server while the session was over: got 5, want 4"
+  GREEN, the fix:
+    L3\20261216-041740-7389-session-end-offline-after3.log  exit=0  "1 of 1 cases ok"
+  App.tsx at the fix: 459 lines (= 6ccd6da), longest line 368 (<= 372).
+
 session-end-keep-data FIX-PROOF (laptop, Windows, headless Edge via CHROME; 2026-12-16)
-L  = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs
+L  =C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs
 L0 = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261215-211229\tool-logs (first session)
 
 RED on the old code (src from 106e0cd, check from f0487b8, scratch worktree under %TEMP%):

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { plural } from "./band-library";
-import type { BandSummary } from "./bands-model";
+import { OFFLINE, type BandSummary } from "./bands-model";
 import { listed, message, SignInToBands, Status } from "./bands-sheet";
 import { bandHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
@@ -15,9 +15,10 @@ const BANDS_REFRESH_MS = 10_000;
 
 /**
  * The Bands tab: the player's bands, each opening its band page, and + New band for the sheet. The list keeps up with
- * bands joined or left on another phone while it is on screen. A refresh that fails keeps the list it has.
+ * bands joined or left on another phone while it is on screen. A refresh that fails keeps the list it has. `kept`
+ * (the session ended, no signal) asks the server nothing and says it can't reach it.
  */
-export function BandsTab({ me, notice, onNew, onSignIn, onSignedOut }: { me: string | null; notice: string; onNew: () => void; onSignIn: () => void; onSignedOut: () => void }) {
+export function BandsTab({ me, kept, notice, onNew, onSignIn, onSignedOut }: { me: string | null; kept: boolean; notice: string; onNew: () => void; onSignIn: () => void; onSignedOut: () => void }) {
   const [bands, setBands] = useState<BandSummary[] | null>(null);
   const [error, setError] = useState("");
   const load = (quiet = false) => {
@@ -45,6 +46,14 @@ export function BandsTab({ me, notice, onNew, onSignIn, onSignedOut }: { me: str
     };
   }, [me]);
 
+  if (kept)
+    return (
+      <div className="bands-tab">
+        <p className="bands-tab-note" role="alert">
+          {OFFLINE}
+        </p>
+      </div>
+    );
   if (!me) return <SignInToBands onSignIn={onSignIn} />;
   return (
     <div className="bands-tab">

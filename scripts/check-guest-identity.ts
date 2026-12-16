@@ -412,11 +412,14 @@ try {
     const value = samCookie.slice("mls_guest=".length);
     const parts = value.split(".");
     const flip = (text: string) => (text[text.length - 1] === "A" ? `${text.slice(0, -1)}B` : `${text.slice(0, -1)}A`);
+    // The signature's first character, not its last: the last base64url character of 32 bytes also carries 2 unused bits,
+    // so an edit there can decode to the same signature.
+    const flipFirst = (text: string) => `${text[0] === "A" ? "B" : "A"}${text.slice(1)}`;
     const edits = [
       [flip(parts[0]), parts[1], parts[2], parts[3]],
       [parts[0], String(Number(parts[1]) + 1), parts[2], parts[3]],
       [parts[0], parts[1], String(Number(parts[2]) - 1), parts[3]],
-      [parts[0], parts[1], parts[2], flip(parts[3])],
+      [parts[0], parts[1], parts[2], flipFirst(parts[3])],
     ];
     for (const [index, edited] of edits.entries()) {
       assert.deepEqual(refusal(await call("/api/bands/gig/open", `mls_guest=${edited.join(".")}`, { bandId, gigId })), [401, "signed-out"], `a guest cookie edited in part ${index + 1}`);

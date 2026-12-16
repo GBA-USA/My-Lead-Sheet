@@ -1,0 +1,39 @@
+/pstack:poteto-mode
+
+## HANDOFF
+GOAL: The last 11 checks that open the app and never sign in start as a phone that signed in before, and three fake-DOM checks are proven to need nothing. Tests only.
+DECIDED: Opus high; Sonnet-eligible if the routing script allows it. Seven checks use `scripts/chrome.ts` and call `returningPhone(site)` from `scripts/app-page.ts` before their first load. Two start their own Chrome (`check:chords`, `check:headers`): they write the same `leadSheetsSignedIn` key with the `localStorage.setItem` call they already use for the text scale (scripts/check-chords.ts:157, scripts/check-headers.ts:117), before the app's first load. `check:teach` mounts `App` in the fake DOM (scripts/check-teach.ts:16) and `check:screens` server-renders it (scripts/check-screens.ts:24): each puts the key in the storage stub it already builds. `check:bpm`, `check:learn` and `check:metronome` mount single components, no `App`: run them, change nothing, and say so.
+REJECTED: any product change; skipping or deleting a case; a third copy of the seeding logic where the helper can be imported.
+Ruled out: `scripts/app-page.ts`, `scripts/chrome.ts`, `scripts/fake-dom.ts` (not yours); the signed-out line in check:screens (scripts/check-screens.ts:120, "Sign in to see your messages.") which is cook signin-flip-links's.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: docs/PLAN-signin-guest.md sections 2.2 to 2.4; `node reports/signin-guest-plan-fable/measure-checks.mjs fallout`.
+NEEDS TERRY: none.
+Context budget: 200K, reason: 11 files, 14 checks, three runs each.
+Changes: none in the product. Checks only.
+
+## Owned files
+scripts/check-sheet-keyboard-resize.ts, scripts/check-teach-screen.ts, scripts/check-theme-river-chip.ts, scripts/check-theme-river.ts, scripts/check-ux-chords-only.ts, scripts/check-ux-datamuse-fix.ts, scripts/check-ux-theme-tokens.ts, scripts/check-chords.ts, scripts/check-headers.ts, scripts/check-teach.ts, scripts/check-screens.ts. (11 files: each gets the same few lines. No package.json line.)
+
+## Rule flips
+None are planned. Where each opens the app, at 106e0cd: check-sheet-keyboard-resize.ts:7, check-teach-screen.ts:3, check-theme-river-chip.ts:9, check-theme-river.ts:4, check-ux-chords-only.ts:10, check-ux-datamuse-fix.ts:6, check-ux-theme-tokens.ts:4 (import lines; seed before each first `openSite(`), check-chords.ts:53 (its own Chrome), check-headers.ts:41, check-teach.ts:16, check-screens.ts:24 (its storage stub starts at :48). `check:chords` guards Top rule 1 (chords over their syllable): a returning phone shows the same sheet, so no measured position may move; if one does, stop with REPIN-NEEDED, do not re-pin. check-screens.ts:120 stays as it is in this cook: a returning phone on `#/messages` with no network still shows the signed-in Messages shell, so if :120 turns red, seed only the routes that do not test the signed-out line and leave that one case unseeded. check-ux-datamuse-fix.ts:103-104 mention a guest pass in setup only. The three known differences of a returning phone (plan 2.3) are the only reasons a wait or assert may change, that line only, logged under Rule flips. Anything else red: `REPIN-NEEDED <check>:<line> <reason>` and stop.
+
+## Required test cases
+- Each of the 11 is green before and after, 3 runs, same case count (table in REPORT). On the laptop `check:chords` and the theme checks run with Edge; if one is already red on the untouched base, show the base run and mark it UNPROVEN for CI, not FAIL.
+- `check:bpm`, `check:learn`, `check:metronome`: one green run each and the grep that shows no `App` import.
+### Tests the reviewer will expect
+- Bite proof: for `check:screens`, show the server-rendered markup with and without the key for one route.
+- Chords: the 6 text sizes still measured (same count of `ok` lines as base).
+- UI widths, light and dark: does not apply, no screen changes.
+
+## Evidence checklist
+| Objective | One proof |
+|---|---|
+| 11 checks seeded | grep of the seed per file, in REPORT |
+| each green before and after, same case count | `q -l <check> -- npm run check:<name>` x3 each; counts table |
+| three fake-DOM checks need nothing | their green runs and the `App` grep (0 lines) |
+| chords positions unchanged | `check:chords` ok-line count equal to base |
+| product untouched | name-only diff lists only scripts/ and reports/ |
+End REPORT.md with: Objective | Proof | PASS/FAIL/UNPROVEN | Log path.
+
+## Rules
+Own cook/signin-checks-start-b worktree off origin/mls-int-20261113, after signin-checks-helpers has merged. Before starting, read context/INDEX.md (your laptop's cooks\context\INDEX.md, read only) and open only what this job needs. Never push, deploy, run wrangler, or touch Live, main, Brian's repo or Cloudflare Access. No secrets. No edit under src/, worker/ or functions/. Any red check outside the Rule flips note: `REPIN-NEEDED <check>:<line> <reason>` in REPORT and stop. Named checks only, through `q`. Report: reports/signin-checks-start-b/REPORT.md.

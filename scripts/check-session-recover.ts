@@ -265,15 +265,15 @@ async function appPart(s: Site) {
     await launch("401");
     await settle(300);
     const today = { mark: await mark(), menu: await menu(), words: await shown() };
-    same(today.mark, null, "a launch 401: the mark leaves");
+    same(today.mark, SAM.userId, "a launch 401: the session ends and the mark stays (session-end-keep-data)");
 
     await launch("offline");
     await net("401");
     await online();
-    await app.until(`localStorage.getItem(${js(MARK)}) === null`, "the retry's 401 removing the mark");
+    await app.until(`localStorage.getItem("leadSheetsSessionEnded") !== null`, "the retry's 401 ending the session (session-end-keep-data)");
     await settle(300);
     same({ mark: await mark(), menu: await menu(), words: await shown() }, today, "a retry 401 leaves the app as a launch 401 does");
-    same((await log()).me.length, 2, "GET /api/me: the launch's and one retry");
+    same((await log()).me.length, 3, "GET /api/me: the launch's, one retry and the session-ended sign-in sheet's own (session-end-keep-data)");
   });
 
   await check(APP(NAMES.late), async () => {
@@ -728,7 +728,7 @@ async function nodePart() {
   await check(NAMES.refused, async () => {
     await launch(() => Promise.resolve(json(401, { error: "signed-out" })));
     const today = { state: state(), log: [...stand.log], store: writes() };
-    same(today.state, SIGNED_OUT, "a launch 401 signs out");
+    same({ state: today.state, log: today.log }, { state: OFFLINE_SAM, log: [] }, "a launch 401 ends the session: owner and mark stay, no wipe (session-end-keep-data)");
 
     await launch(noSignal);
     const from = real.seen.length;

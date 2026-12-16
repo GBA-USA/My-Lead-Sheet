@@ -2,7 +2,7 @@
 
 ## HANDOFF
 GOAL: Keyboard focus stays inside the Account and New setlist pop-ups and comes back when they close, length limits are visible, every tap target is at least 44 px, and five layout faults found in QA are fixed.
-DECIDED: UI writer (Neon). (1) Focus: the Account sheet (src/account.tsx:822) and the New setlist dialog (src/setlist-builder.tsx:622) use `trapTab` from src/hooks.ts like the song editor (song-editor.tsx:609) and return focus to the control that opened them. (2) Length: each text field with a max length shows a counter from 80% of the limit ("190/200") and says so when full; no silent cut. Find each field's real limit in the code first and list them in REPORT (QA saw title cut at 100 in one place and ~260 accepted in another). (3) Tap targets: every button, link and toggle on the main screens is at least 44 by 44 px. (4) Layout: the settings drawer has no horizontal scroll or clipping at 1280 and 1920 px; the gig-plan form is not pinned to the left at wide widths; a non-member opening a gig link sees only the denial, not "Get ready"; chat and DM inputs have accessible names and the DM header says who it is with.
+DECIDED: UI writer (Neon). (1) Focus: the Account sheet (src/account.tsx:822) and the New setlist dialog (src/setlist-builder.tsx:622) use `trapTab` from src/hooks.ts like the song editor (song-editor.tsx:609) and return focus to the control that opened them. (2) Length: each text field with a max length shows a counter from 80% of the limit ("190/200") and says so when full; no silent cut. Find each field's real limit in the code first and list them in REPORT; counters only on fields in your owned files; fields in other files (bands-sheet.tsx:223, guest-pass.tsx:223, room.tsx:189, song-notes.tsx:165) go in REPORT as follow-ups (QA saw title cut at 100 in one place and ~260 accepted in another). (3) Tap targets: every button, link and toggle on the main screens is at least 44 by 44 px. (4) Layout: the settings drawer has no horizontal scroll or clipping at 1280 and 1920 px; the gig-plan form is not pinned to the left at wide widths; a non-member opening a gig link sees only the denial, not "Get ready"; chat and DM inputs have accessible names and the DM header says who it is with.
 REJECTED: changing field limits; new colors or fonts; a redesign of the drawer.
 Ruled out: tabs and session messages (tabs-session-end, merged before this); the move-songs step (signin-move-songs, merged before this).
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
@@ -12,7 +12,7 @@ Context budget: 250K, reason: many small screens.
 Changes: counters on long fields; focus trap on two dialogs; the non-member gig page loses "Get ready".
 
 ## Owned files
-src/account.tsx, src/setlist-builder.tsx, src/song-editor.tsx (counter only), src/settings.tsx and its CSS, src/gig-plan.tsx and its CSS, src/gig-view.tsx, src/chat.tsx, src/friends.tsx, the CSS files holding the changed hit boxes, new scripts/check-a11y-bundle.ts, package.json (one line).
+src/account.tsx, src/setlist-builder.tsx, src/song-editor.tsx (counter only), src/settings.tsx, src/gig-plan.tsx, src/gig-view.tsx, src/chat.tsx, src/friends.tsx, src/settings.css, src/account.css, src/setlist-builder.css, src/chat.css, src/friends.css (hit-box rules only), new scripts/check-a11y-bundle.ts, package.json (one line).
 
 ## Required test cases
 - Tab and Shift+Tab inside Account and New setlist never leave the dialog; Escape returns focus to the opener.

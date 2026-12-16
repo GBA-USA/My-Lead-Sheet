@@ -4,7 +4,7 @@
 GOAL: Song lengths make sense, search finds common songs, chart parsing handles two reported inputs, and a handful of small labels and limits behave.
 DECIDED: Polish writer (Hydrogen). Reproduce each item first with a failing case; fix only what reproduces and list the rest in REPORT as not reproduced. (1) Hand-added songs can have a length (mm:ss field in the song editor); a catalog total never shows a nonsense value like "318:00" (find where the total is summed and show hours as "5 h 18 min" past 60 minutes). (2) Search ranks an exact title match ("Wagon Wheel") first. (3) Chart parse: a "VERSE 1" heading is not duplicated; a long single-line chart becomes one section instead of failing "Add at least one section". (4) Small items: starter songs carry a "Sample" label; BPM 0 is refused with a message; values like 99/99 that are out of range are refused with a message; prose chords transpose with the key.
 REJECTED: changing the stored song shape beyond an optional length field; a new search engine; touching real lyrics (made-up songs only in tests).
-Ruled out: sign-in flips (signin-flip-songs, merged before this); setlist song length (PR for setlist-song-length).
+Ruled out: sign-in flips (signin-flip-songs, merged before this); per-song length in the setlist builder beyond the total's format.
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
 SOURCE: VET4 V4-27, V4-28, V4-29 at 5107f3c (not traced in code: reproduce first); Terry go Dec 16 2026 (t1971u).
 NEEDS TERRY: none.
@@ -12,9 +12,11 @@ Context budget: 200K.
 Changes: a length field in the song editor; catalog total format; "Sample" label on starter songs.
 
 ## Owned files
-src/song-editor.tsx, src/chordpro.ts (parse fixes only), src/import-read.ts, the search ranking file, the catalog total display, src/data-kinds.ts (optional length), new scripts/check-song-chart-polish.ts, package.json (one line).
+src/song-editor.tsx, src/chordpro.ts (parse fixes only), src/import-read.ts, src/song-search-model.ts (the sort at :152), src/setlist-builder-model.ts (`setlistRuntimeLabel`, `formatMmSs`), no new field: the length is the existing `officialRuntimeSec` (src/types.ts:34; validator src/storage.ts:120), new scripts/check-song-chart-polish.ts, package.json (one line).
 
 ## Required test cases
+- A time signature like "99/99" is refused with a message.
+- A chord inside a prose line transposes with the key.
 - A hand-added song saves "3:45" and shows it; "3:75" is refused.
 - Catalog total of 318 minutes shows "5 h 18 min".
 - Search "wagon wheel" ranks the exact title first.

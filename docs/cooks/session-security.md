@@ -9,10 +9,13 @@ DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and end
 SOURCE: VET4 V4-1, V4-2, V4-10 (groovist-qa-2026-12-16, Dec 16 2026) at 5107f3c; Terry go Dec 16 2026 (t1971u).
 NEEDS TERRY: none.
 Context budget: 250K, reason: cookie format, three routes, socket close, lockout rule.
-Changes: `POST /api/me/password` and account delete need `currentKey` or a fresh session; the password-change form in src/account.tsx gains a "Current password" field; new refusal `reauth-needed`.
+Changes: `POST /api/me/password` and account delete need `currentKey` or a fresh session; the password-change form in src/account.tsx gains a "Current password" field; new refusal `reauth-needed`. The Delete account step gains the same Current password field.
 
 ## Owned files
-worker/session.ts, worker/directory-http.ts, worker/directory-account.ts, worker/auth-password.ts, worker/account-delete.ts, worker/refused.ts (new code line), worker/room-members.ts or the room close path only if `sid` must reach it, src/account.tsx (Current password field and messages), src/data-kinds.ts (`revoked_sessions`), new scripts/check-session-security.ts, package.json (one line).
+src/sign-in-methods.ts (`setPassword` sends `currentKey`, keyed with the salt from the existing `POST /api/auth/password/salt` route); setup lines only in scripts/check-account-delete.ts, scripts/check-delete-account-wipe.ts, scripts/check-password.ts, scripts/check-session-end.ts, scripts/check-setlist-builder.ts (see Rule flips); worker/session.ts, worker/directory-http.ts, worker/directory-account.ts, worker/auth-password.ts, worker/account-delete.ts, worker/refused.ts (new code line), worker/room-members.ts or the room close path only if `sid` must reach it, src/account.tsx (Current password field and messages), src/data-kinds.ts (`revoked_sessions`), new scripts/check-session-security.ts, package.json (one line).
+
+## Rule flips
+Setup-only flips (the call now sends `currentKey`; no assert changes meaning): the `/api/me/delete` and `/api/me/password` calls in scripts/check-account-delete.ts (7 sites), scripts/check-delete-account-wipe.ts, scripts/check-password.ts, scripts/check-session-end.ts and scripts/check-setlist-builder.ts. Log each under Rule flips in REPORT.
 
 ## Required test cases
 - Copy a signed-in cookie, sign out with the original: the copy gets 401 at once; a second phone on the same account stays signed in.
@@ -27,7 +30,7 @@ worker/session.ts, worker/directory-http.ts, worker/directory-account.ts, worker
 ### Tests the reviewer will expect
 - A seeded loop of 500 random cookie payloads (old and new shape, tampered bytes): only untampered, unrevoked ones pass; print the failing seed.
 - Server-side auth on every changed route; raw requests with and without the cookie.
-- Also run: build, check:auth, check:password, check:account, check:account-signout-handles, check:session-end, check:session-probe, check:delete-account-wipe, check:google, check:chat, check:sql-audit, check:privacy.
+- Also run: build, check:auth, check:password, check:account, check:account-signout-handles, check:session-end, check:session-probe, check:delete-account-wipe, check:google, check:chat, check:sql-audit, check:privacy, check:account-delete, check:setlist-builder.
 - Bite proof: drop the revoked check in `currentUser` and show the copy case red.
 
 ## Evidence checklist
@@ -44,4 +47,4 @@ worker/session.ts, worker/directory-http.ts, worker/directory-account.ts, worker
 End REPORT.md with: Objective | Proof | PASS/FAIL/UNPROVEN | Log path.
 
 ## Rules
-Own cook/session-security worktree off origin/mls-int-20261113. Before starting, read context/INDEX.md (read only) and open only what this job needs. Never push to mls-int or main, never deploy, run wrangler, or touch Live, Brian's repo or Cloudflare Access. No secrets. Parameterized SQL only; a new column or table is added only when missing, no row rewritten, down path in REPORT. Theme tokens only, 44 px hit boxes, one line at 360 px, light and dark; no gradients, glows, glassy panels or card stacks; screen words through the messages map, no internal labels. Commit the new check first; each case red on the old code by name, then green 3 runs. Never remove, skip or loosen an existing check; re-pin only the assert your change forces, each logged under Rule flips in REPORT; any other red check: `REPIN-NEEDED <check>:<line> <reason>` and stop. If the code raises a product question, write it in QUESTIONS.md, commit, and stop. Named checks only. Report: reports/session-security/REPORT.md (HANDOFF first, EVIDENCE table last) plus reports/session-security/EDGE-CASES-row.md.
+Own cook/session-security worktree off origin/mls-int-20261113, after signin-guest-identity has merged (both edit worker/directory-http.ts and src/data-kinds.ts). Before starting, read context/INDEX.md (read only) and open only what this job needs. Never push to mls-int or main, never deploy, run wrangler, or touch Live, Brian's repo or Cloudflare Access. No secrets. Parameterized SQL only; a new column or table is added only when missing, no row rewritten, down path in REPORT. Theme tokens only, 44 px hit boxes, one line at 360 px, light and dark; no gradients, glows, glassy panels or card stacks; screen words through the messages map, no internal labels. Commit the new check first; each case red on the old code by name, then green 3 runs. Never remove, skip or loosen an existing check; re-pin only the assert your change forces, each logged under Rule flips in REPORT; any other red check: `REPIN-NEEDED <check>:<line> <reason>` and stop. If the code raises a product question, write it in QUESTIONS.md, commit, and stop. Named checks only. Report: reports/session-security/REPORT.md (HANDOFF first, EVIDENCE table last) plus reports/session-security/EDGE-CASES-row.md.

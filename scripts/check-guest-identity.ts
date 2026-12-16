@@ -609,7 +609,6 @@ try {
     async () => {
       const value = cookieOf(samPhone, "mls_guest");
       const [id, version, issued, signature] = value.split(".");
-      const flip = (text: string) => `${text.slice(0, -1)}${text.endsWith("A") ? "B" : "A"}`;
       const kinds: [string, string][] = [
         ["the guest id edited", `mls_guest=${[`guest_${randomBytes(16).toString("base64url")}`, version, issued, signature].join(".")}`],
         ["the version edited", `mls_guest=${[id, Number(version) + 1, issued, signature].join(".")}`],

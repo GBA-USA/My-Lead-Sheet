@@ -1,0 +1,58 @@
+
+> lead-sheets@0.1.0 check:guest-identity
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-identity.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+(node:1645) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL readGuest: a seeded loop of 500 random cookie strings reads as no guest, and a signed cookie reads back ("random cookies"): worker/guest-session.ts exports readGuest and signGuest
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL a phone with no account accepts a live pass and becomes a guest, never an account ("claim with no account"): with no session and no claimKey the claim is a bad request
++ actual - expected
+
+  [
++   401,
++   'signed-out'
+-   400,
+-   'bad-request'
+  ]
+
+FAIL a lost answer does not lock the guest out ("same key again"): the first claim sets a cookie
+FAIL each guest route and the socket check the pass on the server ("each route"): Sam's guest cookie from the first case
+FAIL every other route answers a guest cookie as it answers no cookie ("sweep"): a guest for the sweep
+FAIL revoking the pass closes all 8 ("sweep after revoke"): a guest to revoke
+FAIL a pass past its end closes all 8 ("sweep after end"): a guest on a short pass
+FAIL cookies cannot stand in for each other ("cookie kinds"): Sam's guest cookie
+FAIL a session and a guest cookie on one phone: the session wins ("session wins"): Sam's guest cookie
+FAIL a band member opening the code is told they are in the band, and a phone with no account can still open it ("in-band"): a phone with no account can open it ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL guest/open and guest/claim are rate limited per code ("busy"): call 1 of guest/open ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL a guest's chat message carries the pass name, or "Guest" when it has none ("chat name"): Sam's guest cookie
+FAIL /api/me and the backup refuse a guest cookie alone ("me and backup"): a guest
+FAIL claimKey and code variants are refused with nothing made ("input variants"): a claimKey that is empty
++ actual - expected
+
+  [
++   401,
++   'signed-out'
+-   400,
+-   'bad-request'
+  ]
+
+
+14 check(s) failed

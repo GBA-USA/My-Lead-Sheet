@@ -164,7 +164,7 @@ const REPLY: Record<Reply, (s: State) => void> = {
     s.background && (s.account || s.storedMark !== null)
       ? (s.asking = false)
       : Object.assign(s, { asking: false, account: true, mark: ACCOUNT, storedMark: ACCOUNT }),
-  "401": (s) => (s.background ? (s.asking = false) : Object.assign(s, { asking: false, account: false, mark: null, storedMark: null })),
+  "401": (s) => (s.background ? (s.asking = false) : Object.assign(s, { asking: false, account: false })),
   offline: (s) => (s.asking = false),
 };
 const REPLY_MOVE: Record<Reply, string> = { A: "me answers A", "401": "me answers 401", offline: "me offline" };
@@ -512,7 +512,7 @@ async function leaveAsAnswered(reply: Reply) {
   for (let i = 0; i < 20; i++) await Promise.resolve();
   const mark = store.get(MARK_KEY) ?? null;
   // A background ask's 401 changes nothing, so the mark it leaves is the one before it.
-  const want = reply === "A" ? ACCOUNT : background ? before : null;
+  const want = reply === "A" ? ACCOUNT : before;
   if (reply !== "offline" && mark !== want) throw new Error(`the ${reply} answer had not reached useAccount before the leave (mark ${mark})`);
   current = null;
   mounted!.render(real.h(real.Probe, { song: null }));

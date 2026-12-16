@@ -482,7 +482,7 @@ async function browserCases() {
     await tapDelete();
     await refused("lost answer", 1);
     await site.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
-    await page.until(`localStorage.getItem(${js(KEYS.backup)}) === null`, "the app's sync to be told signed-out and turn the backup off");
+    await page.until(`localStorage.getItem("leadSheetsSessionEnded") !== null && JSON.parse(localStorage.getItem(${js(KEYS.backup)}) ?? "{}").account === localStorage.getItem(${js(KEYS.signedIn)})`, "the app's sync to be told signed-out while Hal's backup key still names Hal");
     await settle(1000);
     const stepAfterSync = await step();
     await page.click("Delete");

@@ -237,7 +237,7 @@ try {
     await app.type("New password", "another tram 77 lantern sky");
     await app.click("Save password");
     await atStep("start", 10000);
-    assert.equal((await app.text(".account-error")).trim(), "You're signed out. Sign in again.", "the player reads why they are back at Sign in");
+    assert.equal((await app.text(".account-error")).trim(), "", "back at Sign in after the session ended, with no signed-out line");
     assert.equal(await me(), undefined, "the browser is signed out");
     await app.click("Sign in with a password");
     await atStep("password");

@@ -542,12 +542,14 @@ if (site) {
           signedIn = next !== null;
           named = next ?? ACCOUNT;
           release();
-          await until(says(A, COULD_NOT_KEEP), `the editor's word that it couldn't keep a copy once ${next ? "another account is signed in" : "the phone is signed out"}`);
+          await until(next ? says(A, COULD_NOT_KEEP) : `localStorage.getItem("leadSheetsSessionEnded") !== null`, next ? "the editor's word that it couldn't keep a copy once another account is signed in" : "the launch 401 to end the session");
           await fill(A, "Title", `${mine}, and more`);
-          assert.match(await editorText(A), COULD_NOT_KEEP, "it still says so after more typing");
-          assert.deepEqual(await keptKeys(id), [keptKey(id, ACCOUNT.userId)], `nothing is stored for ${next ? "the new account" : "the signed-out player"}`);
-          assert.equal(await keptRaw(id, ACCOUNT.userId), before, "and the first account's kept change is as it was");
-          assert.equal(await asksToStay(), true, "leaving asks first");
+          if (next) assert.match(await editorText(A), COULD_NOT_KEEP, "it still says so after more typing");
+          else assert.doesNotMatch(await editorText(A), COULD_NOT_KEEP, "after the session ends the editor still keeps the change, so it never says it couldn't keep a copy");
+          assert.deepEqual(await keptKeys(id), [keptKey(id, ACCOUNT.userId)], next ? "nothing is stored for the new account" : "after a launch 401 the change is kept under the remembered account's key only");
+          if (next) assert.equal(await keptRaw(id, ACCOUNT.userId), before, "and the first account's kept change is as it was");
+          else assert.equal(await keptTitle(id, ACCOUNT.userId), `${mine}, and more`, "and it holds the change typed after the 401");
+          assert.equal(await asksToStay(), next !== null, next ? "leaving asks first" : "the change is kept, so leaving asks nothing");
           assert.deepEqual(await app.errors(), [], "no page errors");
           await cancel(A);
         }

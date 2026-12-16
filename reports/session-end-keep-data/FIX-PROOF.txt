@@ -1,0 +1,75 @@
+CHECK=check:session-end
+CLASS=state-machine
+WHY=Case "offline relaunch", after the 401 with no signal: #/band/b-seeds shows The Seeds and Open Friday, #/bands shows the can't-reach words (not Sign in). Signal back on #/bands: the sign-in sheet opens, no X, no band request reaches the server. Signal drops, relaunch, band page offline again. Signal back on #/band/b-seeds: the page behind the sheet says "Sign in to see your bands" (no Open Friday) and no band request reaches the server.
+
+DEEP FIX ROUND for the PR #264 re-check at 7c1c492 (P2 state-machine: no check covers the band page giving up the kept account when the signal comes back)
+L4 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix-deep_20261216-044718\tool-logs
+  No product change: src at HEAD equals 7c1c492 (git diff 7c1c492 HEAD -- src is empty), which is already correct.
+  So every RED run is on a temporary mutant in src/App.tsx (restored with git checkout). An "exit 1 at the failed head" proof cannot hold here.
+  Check commits: 53943e5 (signal back moved onto the band page), then 49dd3aa (both passes; scripts/check-session-end.ts only).
+  GAP reproduced, 7c1c492's case on the mutant bandMe = ended ? (owner ?? null) : me:
+    L4\20261216-044949-8076-session-end-offline-MUTANT-oldcheck.log                  exit=0  "1 of 1 cases ok"
+  53943e5 DROPPED the Bands pass. Mutant <BandsTab me={bandMe}> (App.tsx:402):
+    L4\20261216-045436-8227-session-end-offline-MUTANT-bandstab-on-fb0e67b.log       exit=0  "1 of 1 cases ok" (53943e5 check: missed)
+    L4\20261216-045504-8262-session-end-offline-MUTANT-bandstab-on-7c1c492check.log  exit=1  "got 3, want 2" (7c1c492 check: caught)
+  RED on the 49dd3aa check, both mutants:
+    L4\20261216-045608-8332-session-end-offline-v2-MUTANT-bandme-ignores-signal.log  exit=1  "FAIL offline relaunch: signal back: the band page behind the sheet asks for sign-in, not the ended account's band"
+    L4\20261216-045623-8366-session-end-offline-v2-MUTANT-bandstab-gets-bandme.log   exit=1  "FAIL offline relaunch: signal back on Bands: no band request reached the server while the session was over: got 3, want 2"
+  GREEN on the 49dd3aa tree (src = 7c1c492):
+    L4\20261216-045550-8301-session-end-offline-v2-head.log    exit=0  "1 of 1 cases ok"
+    L4\20261216-050030-8474-session-end-offline-v2-head-2.log  exit=0  "1 of 1 cases ok"
+    L4\20261216-050051-8503-session-end-offline-v2-head-3.log  exit=0  "1 of 1 cases ok"
+    L4\20261216-045642-8400-session-end-v2-full-head.log       exit=0  "11 of 11 cases ok"
+
+FIX ROUND for the PR #264 laptop check at 6ccd6da (P2 state-machine: Bands and the band page said "Sign in to see your bands" offline after a 401)
+L3 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix_20261216-041028\tool-logs
+  RED, new case on the 6ccd6da src:
+    L3\20261216-041417-7175-session-end-offline-before.log  exit=1  "FAIL offline relaunch: timed out waiting for no signal: the band page showing The Seeds and Open Friday ... on screen: ... Sign in to see your bands."
+  RED, band page fixed but Bands still given the account (its "online" refresh fires before App re-renders):
+    L3\20261216-041529-7240-session-end-offline-after.log   exit=1  "FAIL offline relaunch: no band request reached the server while the session was over: got 5, want 4"
+  GREEN, the fix:
+    L3\20261216-041740-7389-session-end-offline-after3.log  exit=0  "1 of 1 cases ok"
+  App.tsx at the fix: 459 lines (= 6ccd6da), longest line 368 (<= 372).
+
+session-end-keep-data FIX-PROOF (laptop, Windows, headless Edge via CHROME; 2026-12-16)
+L  =C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs
+L0 = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261215-211229\tool-logs (first session)
+
+RED on the old code (src from 106e0cd, check from f0487b8, scratch worktree under %TEMP%):
+  L\20261216-010341-3980-session-end-RED-old-final.log  exit=1  "2 of 10 cases ok, 8 FAIL"
+    FAIL backup 401, same account, offline relaunch, every 401, gig waits, signal drops, online quiet, screens
+    ok   other account, sign out unchanged (guards: they pass on the old code by design)
+  First session, same result on the check as first committed (30594f4):
+  L0\20261215-214608-714-636-74608-session-end-RED-30594f4-clean.log  exit=1  8 FAIL (same names)
+
+GREEN x3 on the final head (src = efec4e8, check = f0487b8):
+  L\20261216-013021-5101-green-session-end-1.log  exit=0  "10 of 10 cases ok"  (SESSION_END_SHOTS -> reports/session-end-keep-data/shots)
+  L\20261216-013145-5131-green-session-end-2.log  exit=0  "10 of 10 cases ok"
+  L\20261216-013301-5161-green-session-end-3.log  exit=0  "10 of 10 cases ok"
+
+Guard mutants (scratch worktree at e70bb27, src/account.tsx only, restored after each):
+  M1 "other account": drop clearPhone() in remember's `kept !== null && kept !== next.userId` branch
+     L\20261216-005823-3725-mutant-other-account.log  exit=1  FAIL other account: Sam's band copies are cleared: got {"songs":1,"packs":1,"owner":"u-sam"}
+  M2 "sign out unchanged": drop `if (!next) clearPhone()` in remember
+     L\20261216-010008-3790-mutant-sign-out.log  exit=1  FAIL sign out unchanged: tapped Sign out: band data cleared (and FAIL screens: after Sign out: band data cleared)
+
+App.tsx (committed blob, LF): 459 lines = merge-base 459; longest line 368 (<= 372). check:metronome-start exit=0.
+
+Open: check:save-model exit=1 at :516 (want on :515, not a briefed site) -> REPIN-NEEDED in REPORT;
+      with :515 re-pinned (scratch, not committed): L\20261216-012751-5066-scratch-save-model-515.log exit=0.
+      check:song-import exit=1 on perf 2 only; red at base 106e0cd too: L\20261216-012612-5028-base-song-import.log.
+
+CORRECTIVE RETRY 2 (Deep verify run 49739973239 at c9b9bc9: check:teach, check:chordpro-phone, check:password)
+L2 = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-022513\tool-logs
+check:teach (real; fixed):
+  case first, check:session-end "bare host" (commit 58561ae), RED on c9b9bc9 src:
+    L2\20261216-022955-5491-session-end-bare-head2.log  exit=1  "FAIL bare host: the app shows nothing on #/songs"
+    L2\20261216-022616-5323-teach-head.log              exit=1  "9 teach check(s) failed" (same as CI)
+  fix edc171c (src/account.tsx useOnline: window.addEventListener; a missing navigator.onLine counts as online):
+    L2\20261216-023011-5520-session-end-bare-fix.log    exit=0  "ok   bare host"
+    L2\20261216-023013-5542-teach-fix.log               exit=0  "teach ok: ..."
+check:chordpro-phone P11 (race in the check's wait vs band-page.tsx:625 loading data-view="band"; neither file in this diff):
+    L2\20261216-022646-5367-chordpro-phone-head.log            exit=0  P11 ok on head
+    L2\20261216-023249-5722-chordpro-phone-DEMO-slow-band.log  exit=1  P11 "a Songs button to tap" with /api/bands/open +2.5 s (temporary, reverted)
+check:password (known flaky; no worker/ change in this diff), one rerun:
+    L2\20261216-023038-5577-password-head.log           exit=0

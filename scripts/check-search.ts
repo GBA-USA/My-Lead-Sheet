@@ -353,20 +353,20 @@ try {
 
   await check("no page errors", async () => assert.deepEqual(await app.errors(), [], "the page logged no errors"));
 
-  await check("a signed-out phone shows no band songs in search after the session ends", async () => {
+  await check("the same account keeps its band songs in search after the session ends", async () => {
     await site.evaluate(`location.hash = "#/songs"`);
     await typeIn("Search songs", "mustang");
     assert.deepEqual(await groups(), ["The Blue Notes: Mustang Sally"], "Sam, signed in, finds the band's song");
     await site.send("Network.clearBrowserCookies");
     await site.evaluate(`window.__beforeReload = true; location.reload()`);
     await app.until(`!window.__beforeReload && !!document.querySelector(".shell-header [aria-label=Settings]")`, "the library after the session ended", 15000);
-    await app.until(`localStorage.getItem("leadSheetsSignedIn") === null`, "the phone to learn it is signed out", 15000);
+    await app.until(`localStorage.getItem("leadSheetsSessionEnded") !== null && localStorage.getItem("leadSheetsSignedIn") !== null`, "the phone to learn its session ended, the mark kept", 15000);
     await typeIn("Search songs", "mustang");
     await settle(800);
-    assert.deepEqual(await groups(), [], "no band group shows once signed out");
+    assert.deepEqual(await groups(), ["The Blue Notes: Mustang Sally"], "the same account still finds its band's song after the session ends");
     assert.deepEqual(await app.errors(), [], "the page logged no errors");
   });
-  await check("a search typed before a slow launch answers drops the band songs once the phone learns it is signed out", async () => {
+  await check("a search typed before a slow launch answers keeps the same account's band songs once the phone learns its session ended", async () => {
     let gate = Promise.resolve();
     let release = () => {};
     const proxy = createServer((request, response) =>
@@ -412,10 +412,10 @@ try {
       await settle(800);
       assert.ok(await site.evaluate<boolean>(`localStorage.getItem("leadSheetsSignedIn") !== null`), "the search was typed while the launch check was still unanswered");
       release();
-      await app.until(`localStorage.getItem("leadSheetsSignedIn") === null`, "the launch 401", 15000);
+      await app.until(`localStorage.getItem("leadSheetsSessionEnded") !== null && localStorage.getItem("leadSheetsSignedIn") !== null`, "the launch 401", 15000);
       await settle(1200);
       assert.equal(await site.evaluate<string>(`document.querySelector('input[aria-label="Search songs"]').value`), "mustang", "the box still holds the search");
-      assert.deepEqual(await groups(), [], "no band group shows once the phone learns it is signed out, without retyping");
+      assert.deepEqual(await groups(), ["The Blue Notes: Mustang Sally"], "the band group stays once the phone learns its session ended, without retyping");
       assert.deepEqual(await app.errors(), [], "the page logged no errors");
     } finally {
       release();

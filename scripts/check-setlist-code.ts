@@ -502,6 +502,7 @@ try {
 
   await check("a signed-out visitor who opens a setlist link can sign in or close the sheet and keep using the app", async () => {
     const link = ok(await pMike.call("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pFriday }), "Mike's Friday set link").link as string;
+    await site.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
     await app.library();

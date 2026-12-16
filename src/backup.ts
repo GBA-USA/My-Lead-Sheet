@@ -1,4 +1,5 @@
 import { BACKUP_KINDS, MAX_VALUE_CHARS, PER_ACCOUNT, SONG_SETTING_KEYS, backupKindOf, songIdOf, validBackupKey, type BackupKind } from "./backup-keys";
+import { SESSION_ENDED_KEY } from "./data-kinds";
 import { ApiError, api } from "./sign-in-methods";
 import {
   BACKUP_KEY,
@@ -448,18 +449,21 @@ let running: { account: string; done: Promise<BackupResult> } | null = null;
  * another account started is never this account's answer: this one starts after it ends. With `keepalive`, used as the
  * page hides, each request under 64 KB is sent so that it still arrives if the page closes before the answer, and a
  * sync already on its way is followed by one more, since a change saved after its request left is not in it.
+ * A 401 means the session ended on the server: the backup state stays, so this account's changes still go out once it
+ * signs in again, and until then (it sets SESSION_ENDED_KEY) it returns at once, signed out, without calling the server.
  */
 export function syncBackup({ onlyIfChanged = false, keepalive = false } = {}): Promise<BackupResult> {
   ensureOpened();
   const state = readState();
   if (!state) return running?.done ?? Promise.resolve({ changed: [], at: null, ok: true, heldBack: 0 });
+  if (localStorage.getItem(SESSION_ENDED_KEY) !== null) return Promise.resolve({ changed: [], at: state.at, ok: false, heldBack: 0, signedOut: true });
   if (running) return running.account === state.account && !keepalive ? running.done : running.done.then(() => syncBackup({ onlyIfChanged, keepalive }));
   if (onlyIfChanged && pending(state, readLocal(state.account)).changes.size === 0) return Promise.resolve({ changed: [], at: state.at, ok: true, heldBack: 0 });
   const done = syncOnce(state, keepalive)
     .catch((error): BackupResult => {
       if (error instanceof ApiError && error.status === 401 && stillOn(state)) {
-        backupOff();
-        return { changed: [], at: null, ok: false, heldBack: 0, signedOut: true };
+        localStorage.setItem(SESSION_ENDED_KEY, "1");
+        return { changed: [], at: state.at, ok: false, heldBack: 0, signedOut: true };
       }
       const problem = !(error instanceof ApiError) ? "failed" : error.status === 0 ? "offline" : error.reason === "backup-full" ? "full" : "failed";
       return { changed: [], at: state.at, ok: false, heldBack: 0, problem };

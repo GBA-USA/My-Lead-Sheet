@@ -11,6 +11,8 @@ export const PRIVACY_HREF = "privacy.html";
 export const APP_NAME = "Groovist";
 /** Set once this phone has shown the Hold for more tip (src/hold-menu.tsx HoldTip). Here so scripts can seed it too. */
 export const HOLD_TIP_KEY = "leadSheetsSeenHoldTip";
+/** Set when the server ended this phone's sign-in on its own (src/account.tsx useAccount); backup waits while it is set (src/backup.ts). */
+export const SESSION_ENDED_KEY = "leadSheetsSessionEnded";
 
 export const DATA_KINDS: readonly DataKind[] = [
   { key: "leadSheetsLibraryV2", place: "phone", what: "Your songs and setlists, including any changes you make to them." },
@@ -63,7 +65,12 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsSignedIn",
     place: "phone",
-    what: "Which account this phone signed in to, so the app checks your account when it opens and, with no signal, keeps your settings and unsaved changes with that account. Signing out removes it.",
+    what: "Which account this phone signed in to, so the app checks your account when it opens and, with no signal, keeps your settings and unsaved changes with that account. Tapping Sign out or deleting your account removes it. When your sign-in ends on its own (it expired, or you signed out everywhere from another phone), it stays, so your songs and changes stay with that account until you sign in again.",
+  },
+  {
+    key: SESSION_ENDED_KEY,
+    place: "phone",
+    what: "Set when your sign-in ended on its own, so the app keeps your songs and changes on this phone, sends nothing to your backup and asks you to sign in once it has a signal. Removed when you sign in again or tap Sign out.",
   },
   {
     key: "leadSheetsPendingInvite",

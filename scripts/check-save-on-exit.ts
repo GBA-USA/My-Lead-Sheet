@@ -246,11 +246,11 @@ async function signedInPhone(player: Player, hash = "#/songs") {
   await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${js(player.userId)}`, "the account to answer", 12000);
   await settle(300);
 }
-/** On a list screen the inbox asks the server again when the page shows; with the cookie gone it answers 401 and the app signs the phone out. */
+/** On a list screen the inbox asks the server again when the page shows; with the cookie gone it answers 401 and the session ends: the mark stays and the session-ended key is set. */
 async function lose401() {
   await site.send("Network.clearBrowserCookies");
   await evaluate(`document.dispatchEvent(new Event("visibilitychange")); 0`);
-  await until(`localStorage.getItem(${js(SIGNED_IN)}) === null`, "the phone to sign out", 12000);
+  await until(`localStorage.getItem("leadSheetsSessionEnded") !== null && localStorage.getItem(${js(SIGNED_IN)}) !== null`, "the session to end with the mark kept", 12000);
   await settle(400);
 }
 /** Sign out from Settings, Account, then back to the screen under Settings. */
@@ -611,7 +611,7 @@ try {
     await answer("Don't save");
   });
 
-  await test("X13 sign-out while asked: a 401 closes the question and writes nothing; A's change stays under A's key", async () => {
+  await test("X13 sign-out while asked: a 401 keeps the question and A's change, and writes nothing; A's change stays under A's key", async () => {
     await signedInPhone(await sessionFor(sam));
     await openSong(TRAIN);
     await keyUp();
@@ -620,7 +620,7 @@ try {
     await asked("Back");
     const versions = await stored(VERSIONS(TRAIN));
     await lose401();
-    expect((await dialogs()) === 0, "the question stayed open after the phone signed out");
+    expect((await question())?.title === TRAIN_TITLE, "the question closed after the session ended");
     expect((await stored(VERSIONS(TRAIN))) === versions, `the versions key changed to ${await stored(VERSIONS(TRAIN))}`);
     expect(mine !== null && (await stored(DRAFT(TRAIN, sam.userId))) === mine, "account A's change is gone or rewritten");
     expect((await stored(DRAFT(TRAIN))) === null, `the signed-out draft key holds ${await stored(DRAFT(TRAIN))}`);
@@ -800,7 +800,7 @@ try {
     expect((await stored(SIGNED_IN)) === "1" && (await stored(DRAFT(TRAIN, sam.userId))) === null, `the account answered before the question: mark ${await stored(SIGNED_IN)}`);
     if (answers === "401") await site.send("Network.clearBrowserCookies");
     await evaluate(`window.__releaseMe(); 0`);
-    await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${answers === "401" ? "null" : js(sam.userId)}`, "the account to answer", 12000);
+    await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${answers === "401" ? `"1" && localStorage.getItem("leadSheetsSessionEnded") !== null` : js(sam.userId)}`, "the account to answer", 12000);
     await settle(400);
     const after = await question();
     expect(after?.title === TRAIN_TITLE, `once /api/me answered (${answers}) the open question ${after ? `names ${js(after.title)}` : "closed"}`);
@@ -830,7 +830,7 @@ try {
       await evaluate(`window.__releaseMe?.(); 0`).catch(() => undefined);
     }
   });
-  await test("X19b-401 asked before the account is named, then /api/me answers 401: the change is the signed-out player's, the question stays, and Don't save leaves nothing", async () => {
+  await test("X19b-401 asked before the account is named, then /api/me answers 401: the change stays on the phone under the kept mark, the question stays, and Don't save leaves nothing", async () => {
     try {
       const original = await askedBeforeNamed("401");
       await answer("Don't save");
@@ -838,7 +838,7 @@ try {
       await openSong(TRAIN);
       expect((await keyName()) === original, `the key reads ${await keyName()}, not ${original}`);
       await back();
-      expect((await dialogs()) === 0, "Back asked again after Don't save");
+      expect((await question()) === null, "Back asked again after Don't save");
     } finally {
       await evaluate(`window.__releaseMe?.(); 0`).catch(() => undefined);
     }

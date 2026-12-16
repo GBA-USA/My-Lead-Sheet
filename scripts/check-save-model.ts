@@ -512,7 +512,7 @@ async function leaveAsAnswered(reply: Reply) {
   for (let i = 0; i < 20; i++) await Promise.resolve();
   const mark = store.get(MARK_KEY) ?? null;
   // A background ask's 401 changes nothing, so the mark it leaves is the one before it.
-  const want = reply === "A" ? ACCOUNT : background ? before : null;
+  const want = reply === "A" ? ACCOUNT : before;
   if (reply !== "offline" && mark !== want) throw new Error(`the ${reply} answer had not reached useAccount before the leave (mark ${mark})`);
   current = null;
   mounted!.render(real.h(real.Probe, { song: null }));

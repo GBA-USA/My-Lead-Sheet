@@ -1,0 +1,51 @@
+
+> lead-sheets@0.1.0 check:codes
+> tsc -p worker && node --experimental-strip-types scripts/check-codes.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   a friend code is a signed /c/ link with its kind and end time and no names
+ok   a link opened in a plain browser lands on the screen for its kind
+ok   each kind this server makes lands on its screen
+ok   a tampered code is refused at the link and in the app
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   Stop this code is the owner's alone and holds
+ok   an expired code is refused
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+file:///home/user/My-Lead-Sheet/scripts/app-page.ts:27
+    throw new Error(`timed out waiting for ${what} at ${await site.evaluate        ("location.href")}`);
+          ^
+
+Error: timed out waiting for the end of Create account at http://localhost:35855/#/settings/songs
+    at until (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:27:11)
+    at async Object.signUp (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:90:5)
+    at async scannerChecks (file:///home/user/My-Lead-Sheet/scripts/check-codes.ts:237:5)
+    at async file:///home/user/My-Lead-Sheet/scripts/check-codes.ts:280:1
+
+Node.js v22.23.5

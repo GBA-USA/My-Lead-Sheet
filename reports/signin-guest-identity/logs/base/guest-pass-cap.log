@@ -1,0 +1,27 @@
+
+> lead-sheets@0.1.0 check:guest-pass-cap
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-pass-cap.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   picker max: the Last day picker stops at the gig date + 14 days
+ok   a refused over-max pick says Pick a day within two weeks of the gig, not Something went wrong
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   gig today: a pass ending gig + 13 days is made, one past gig day start + 15 days 18 hours is refused 400, and an unknown gig stays refused
+ok   New York: a picked Last day of gig + 14 is made, and gig + 15 is refused 400
+ok   Asia/Tokyo: a picked Last day of gig + 14 is made
+ok   a non-admin asking for an over-long pass is told not-admin, not pass-too-long
+ok   gig a month ago: a pass ending now + 1 day still works (8-day floor), and now + 9 days is refused 400
+ok   a 1-year pass is refused, and Tonight only and One week are made with their old lengths
+FAIL picker: Last day has max gig + 14 days, and a typed over-max day shows the two-week line, not Something went wrong: timed out waiting for tonight's gig card at http://localhost:38869/?as=terry#/band/band_HgBBWckVy1A9owvOyskaXw?s=gigs
+FAIL screens: the two-week line fits at 360, 390, 768, 1024 and 1280 px in light and dark: timed out waiting for tonight's gig card at http://localhost:38869/?as=terry#/band/band_HgBBWckVy1A9owvOyskaXw?s=gigs
+check:guest-pass-cap: 2 failed

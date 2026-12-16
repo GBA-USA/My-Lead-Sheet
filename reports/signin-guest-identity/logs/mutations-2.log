@@ -1,0 +1,6 @@
+M3 RED target='same key again' tsc_error=False fails=['same key again']
+M5 RED target='socket' tsc_error=False fails=['socket']
+M9 RED target='chat name' tsc_error=False fails=['chat name']
+M12 RED target='sweep after end' tsc_error=False fails=['sweep after end']
+M14 RED target='readGuest' tsc_error=False fails=['readGuest', 'cookie kinds']
+DONE

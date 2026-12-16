@@ -1,0 +1,7 @@
+base check:guest-pass-cap exit 1
+base check:guest-pass-revoke exit 1
+base check:chat exit 1
+base check:gig-plan exit 1
+base check:codes exit 1
+base check:join-links exit 1
+ALLDONE

@@ -1,0 +1,38 @@
+
+> lead-sheets@0.1.0 check:guest-identity
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-identity.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+(node:5938) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   readGuest: 500 seeded random and edited cookies read as no guest, and only the signed one reads back
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   claim with no account: accepting a live unclaimed pass makes a guest, sets mls_guest and makes no users row
+ok   same key again: a lost answer claims again with the same key and gets the same guest; another key hears pass-claimed
+ok   claim key and code variants: empty, too long, short or off-alphabet keys and a code with a slash or query are refused with nothing stored
+ok   each route: the 8 guest routes let the guest cookie in for the pass's gig only, and the switches hold
+ok   socket: the guest cookie opens the pass's band room for its gig only, and no other room or the backup path
+     answers to the guest cookie, as to no cookie: 200 x4, 302 x1, 401 signed-out x45, 400 bad-request x12, 503 not-configured x1, 400 bad-name x3, 400 not-a-band-code x2, 400 not-a-gig-code x1, 400 bad-gig-name x1, 400 not-a-setlist-code x2, 400 bad-kind x1, 400 not-a-friend-code x2, 400 bad-confirm x1, 404 not-found x1
+     sweep: 85 routes, allowed 8, 45 answered 401 signed-out, the rest answered exactly as they answer no cookie
+ok   sweep: every route in ROUTES with only a guest cookie answers as signed out, except the 8 allowed, which answer the guest
+ok   session wins: a phone with a session and a guest cookie is the account on every guest route and the socket
+ok   cookie kinds: an edited guest cookie, a session in mls_guest, a guest in mls_session, a wrong version, an unknown guest and an old cookie are all 401
+ok   in-band: a band member opening a pass hears in-band, with or without a guest cookie too, and the pass stays free
+ok   chat name: a guest's message is stored under the pass name, or Guest when the pass has none
+ok   me and backup: a guest cookie alone is 401 on GET /api/me and POST /api/backup
+ok   busy: call 31 of guest/open for one code inside a minute is 429 busy with Retry-After, and another code still answers
+     answers to the guest cookie, as to no cookie: 200 x4, 302 x1, 401 signed-out x45, 400 bad-request x12, 503 not-configured x1, 400 bad-name x3, 410 code-ended x5, 400 bad-gig-name x1, 400 not-a-setlist-code x2, 400 bad-kind x1, 400 bad-confirm x1, 404 not-found x1
+ok   sweep after end: once the pass is past its end the 8 allowed routes refuse (pass-ended) and the rest stay closed
+     answers to the guest cookie, as to no cookie: 200 x4, 302 x1, 401 signed-out x45, 400 bad-request x12, 503 not-configured x1, 400 bad-name x3, 410 code-stopped x5, 400 bad-gig-name x1, 400 not-a-setlist-code x2, 400 bad-kind x1, 400 bad-confirm x1, 404 not-found x1
+ok   sweep after revoke: once the admin revokes the pass the 8 allowed routes refuse (pass-revoked) and the rest stay closed
+check:guest-identity: all passed

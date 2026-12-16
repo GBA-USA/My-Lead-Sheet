@@ -1,0 +1,88 @@
+
+> lead-sheets@0.1.0 check:guest-identity
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-identity.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+(node:5862) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL readGuest: 500 seeded random and edited cookies read as no guest, and only the signed one reads back: worker/guest-session.ts exports readGuest and signGuest (Build failed with 1 error:)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+FAIL claim with no account: accepting a live unclaimed pass makes a guest, sets mls_guest and makes no users row: a phone with no account accepts Sam's pass ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL same key again: a lost answer claims again with the same key and gets the same guest; another key hears pass-claimed: the same claim key again ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL claim key and code variants: empty, too long, short or off-alphabet keys and a code with a slash or query are refused with nothing stored: no key and no session ({"error":"signed-out"})
++ actual - expected
+
+  [
++   401,
++   'signed-out'
+-   400,
+-   'bad-request'
+  ]
+
+FAIL each route: the 8 guest routes let the guest cookie in for the pass's gig only, and the switches hold: gig/open ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL socket: the guest cookie opens the pass's band room for its gig only, and no other room or the backup path: the guest's socket opens in the band room
+FAIL sweep: every route in ROUTES with only a guest cookie answers as signed out, except the 8 allowed, which answer the guest: worker/directory.ts exports ROUTES, so the sweep can list every route
+FAIL session wins: a phone with a session and a guest cookie is the account on every guest route and the socket: /api/guest/open answers as Oz
++ actual - expected
+
+  [
++   200,
++   undefined
+-   403,
+-   'pass-claimed'
+  ]
+
+FAIL cookie kinds: an edited guest cookie, a session in mls_guest, a guest in mls_session, a wrong version, an unknown guest and an old cookie are all 401: Cannot read properties of undefined (reading 'slice')
+FAIL in-band: a band member opening a pass hears in-band, with or without a guest cookie too, and the pass stays free: the guest cookie used below is a live guest's ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL chat name: a guest's message is stored under the pass name, or Guest when the pass has none: Sam posts ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL me and backup: a guest cookie alone is 401 on GET /api/me and POST /api/backup: the guest cookie used here is a live guest's ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL busy: call 31 of guest/open for one code inside a minute is 429 busy with Retry-After, and another code still answers: call 1 of guest/open ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL sweep after end: once the pass is past its end the 8 allowed routes refuse (pass-ended) and the rest stay closed: a guest accepts a pass that ends in seconds ({"error":"signed-out"})
+
+401 !== 200
+
+FAIL sweep after revoke: once the admin revokes the pass the 8 allowed routes refuse (pass-revoked) and the rest stay closed: allowed routes that still let the guest in:
+  POST /api/bands/gig/open: 401 signed-out
+  POST /api/bands/gig/pack: 401 signed-out
+  POST /api/bands/gig/live: 401 {"error":"signed-out"}
++ actual - expected
+
++ [
++   'POST /api/bands/gig/open: 401 signed-out',
++   'POST /api/bands/gig/pack: 401 signed-out',
++   'POST /api/bands/gig/live: 401 {"error":"signed-out"}'
++ ]
+- []
+
+check:guest-identity: 15 failed

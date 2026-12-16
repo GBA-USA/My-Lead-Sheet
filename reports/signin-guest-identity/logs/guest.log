@@ -1,0 +1,53 @@
+
+> lead-sheets@0.1.0 check:guest
+> tsc -p worker && node --experimental-strip-types scripts/check-guest.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   a band room made from the member tables alone still refuses a removed member and a stranger not-a-member
+(node:6163) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   passEnds: tonight is 6 AM the morning after the gig, one week is seven days but never before that, a date is 6 AM the morning after it
+ok   only the admin makes a guest pass and picks tonight, one week or a date
+ok   the pass binds to the first account that opens it and a second account with the same code is refused
+ok   a forwarded pass link opened on a second phone of the same account works
+ok   the guest sees tonight's setlist and charts and follows the mirror
+ok   the guest sees no chat, other setlists or members unless the admin switched them on
+ok   a guest can't lead, be backup, add band songs to My Songs or send them on
+ok   a guest's socket leaves the gig when the pass ends, and the leader's next move never reaches it
+ok   Revoke closes the guest's link mid-gig and replaces the gig secret
+ok   a band member or the admin can't use up a guest pass meant for someone else
+ok   revoking a pass held by someone who has since joined the band leaves their gig socket open
+FAIL opening a pass with no account leads to sign-up then the gig card, and there is no name-only path: timed out waiting for the end of Create account at http://localhost:43497/#/songs
+ok   a signed-out visitor who opens a pass link can close the sheet and keep using the app
+FAIL a pass ended while the visitor signs up says so kindly: timed out waiting for the end of Create account at http://localhost:43497/#/songs
+FAIL the pass screen says plainly that a screenshot can't be stopped: timed out waiting for tonight's gig card at http://localhost:43497/?b=2#/band/band_I4AdePGHkweKaMQioM7WLg?s=gigs
+FAIL after expires_at the charts are hidden and deleted on the next open with the network off: timed out waiting for tonight's songs on the phone at http://localhost:43497/?q=1#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest pass scanned in the app's Bands scanner opens the guest sheet, not a wrong-code refusal: timed out waiting for the scanner's answer to a guest pass at http://localhost:43497/?as=3#/bands
+FAIL a band member who opens a guest pass link is told they're in the band, with no Join button: timed out waiting for the in-band words on the pass sheet at http://localhost:43497/#/songs
+FAIL a guest whose pass opens chat and setlists finds both on the gig view, and a guest whose pass doesn't finds neither: timed out waiting for Gus's gig view at http://localhost:43497/?g=1#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL at 360 px a guest's band-song card in Band chat names the song and opens no band page: timed out waiting for Gus's gig view at http://localhost:43497/?gc=360#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL at 360 px a guest whose pass opens chat posts in Band chat from the gig view, and the band reads it with the guest's name: timed out waiting for Gus's gig view at http://localhost:43497/?gp=360#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL at 390 px a guest's band-song card in Band chat names the song and opens no band page: timed out waiting for Gus's gig view at http://localhost:43497/?gc=390#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL at 390 px a guest whose pass opens chat posts in Band chat from the gig view, and the band reads it with the guest's name: timed out waiting for Gus's gig view at http://localhost:43497/?gp=390#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a live pass's charts show with no signal at all, since the pack's own end decides: timed out waiting for tonight's songs on the phone at http://localhost:43497/?w=1#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a live pass's charts show while the server is slow to answer, and a revoke heard late still takes them off: timed out waiting for tonight's charts while the server hangs at http://localhost:43497/?w=3#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a revoked pass takes its charts off the phone at the next open, and none show while the phone asks: timed out waiting for tonight's songs on the phone at http://localhost:43497/?r=1#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a pass that ends while the gig view is open takes its charts off the screen at that moment: timed out waiting for tonight's songs on the phone at http://localhost:43497/?n=1#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest following the live gig sees the leader by first name, leaves the gig when the pass ends, and the sheet stops showing tonight's chart: timed out waiting for tonight's songs on the phone at http://localhost:43497/?i=1#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest's pass revoked while their Band chat is open closes the chat, says the band ended the pass, stops reconnecting and takes tonight's charts off the phone: timed out waiting for Band chat on Pia Moss's gig view at http://localhost:43497/?chat=piamoss#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest's pass that ends while their Band chat is open, with no pack downloaded, closes the chat then, says the pass has ended and stops reconnecting: timed out waiting for Band chat on Rue Fox's gig view at http://localhost:43497/?chat=ruefox#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest whose signal was down when the band revoked the pass has Band chat closed on the next try, not retried forever: timed out waiting for Band chat on Pip Dale's gig view at http://localhost:43497/?chat=pipdale#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest who posts in Band chat after the pass that opened it was revoked, while another pass still opens tonight's gig, sees the chat close with the reason: timed out waiting for Band chat on Val Reed's gig view at http://localhost:43497/?chat=valreed#/gig/band_I4AdePGHkweKaMQioM7WLg/gig_vJN1a2mbW6fEIIKEbvBIWA
+FAIL a guest who opened the band chat by its own link is taken to Messages with the band's words when the pass is revoked, and the phone stops reconnecting: timed out waiting for Mike's post in the band chat, opened by its link at http://localhost:43497/?chat=zoefinch#/messages/band_I4AdePGHkweKaMQioM7WLg
+check:guest: 21 failed

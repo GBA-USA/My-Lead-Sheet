@@ -227,12 +227,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "guests",
     place: "server",
-    what: "For a guest who accepted a pass with no account: a random guest id, a number that would end its cookie if it changed, when it was made, and when its last pass ends. No name, email or sign-in. Deleted 30 days after its last pass ends.",
-  },
-  {
-    key: "mls_guest",
-    place: "phone",
-    what: "A cookie on a guest phone with no account, set when it accepts a guest pass: the guest id, signed by the server so it can't be changed or made up, and when it was made. It opens only that pass's gig, and the chat and setlists the pass allows. It lasts 8 days; the pass's own end and the band's Revoke still close it sooner.",
+    what: "For a guest who accepted a pass with no account: a random guest id, a number that would end its cookie if it changed, when it was made, and when its last pass ends. No name, email or sign-in. Deleted 30 days after its last pass ends. The guest phone keeps the id in the mls_guest cookie, signed by the server so it cannot be changed or made up, with the time it was made. The cookie opens only the gig of that pass, and the chat and setlists the pass allows, and lasts 8 days; the end of the pass and a Revoke by the band close it sooner.",
   },
   { key: "pack_receipts", place: "server", what: "For each gig: who on the lineup downloaded the gig to their phone, which version of it, and when, so the gig card can show Downloaded." },
   { key: "gig_ops", place: "server", what: "For each live gig: the id of each change the leader makes and when, so a change sent twice counts once. Nothing is written here until live gigs are built." },

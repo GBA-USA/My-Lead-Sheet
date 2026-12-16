@@ -927,7 +927,7 @@ try {
         const rows = await evaluate<string>(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join()`).catch(() => "unreadable");
         throw new Error(`${error.message}: the panel still shows Ana signed in (Account buttons=${rows})`);
       });
-      await closeBy("Escape");
+      await until(`!!${SHEET} && !${SHEET}.querySelector(".account-close")`, "the session-ended sign-in screen, with no ✕, in front of the panel (session-end-keep-data)", 5000);
     } finally {
       await evaluate(`window.__releaseMe?.()`).catch(() => {});
       await closeAccountSheet();

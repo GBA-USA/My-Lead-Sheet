@@ -1,0 +1,27 @@
+session-end-keep-data FIX-PROOF (laptop, Windows, headless Edge via CHROME; 2026-12-16)
+L  = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs
+L0 = C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261215-211229\tool-logs (first session)
+
+RED on the old code (src from 106e0cd, check from f0487b8, scratch worktree under %TEMP%):
+  L\20261216-010341-3980-session-end-RED-old-final.log  exit=1  "2 of 10 cases ok, 8 FAIL"
+    FAIL backup 401, same account, offline relaunch, every 401, gig waits, signal drops, online quiet, screens
+    ok   other account, sign out unchanged (guards: they pass on the old code by design)
+  First session, same result on the check as first committed (30594f4):
+  L0\20261215-214608-714-636-74608-session-end-RED-30594f4-clean.log  exit=1  8 FAIL (same names)
+
+GREEN x3 on the final head (src = efec4e8, check = f0487b8):
+  L\20261216-013021-5101-green-session-end-1.log  exit=0  "10 of 10 cases ok"  (SESSION_END_SHOTS -> reports/session-end-keep-data/shots)
+  L\20261216-013145-5131-green-session-end-2.log  exit=0  "10 of 10 cases ok"
+  L\20261216-013301-5161-green-session-end-3.log  exit=0  "10 of 10 cases ok"
+
+Guard mutants (scratch worktree at e70bb27, src/account.tsx only, restored after each):
+  M1 "other account": drop clearPhone() in remember's `kept !== null && kept !== next.userId` branch
+     L\20261216-005823-3725-mutant-other-account.log  exit=1  FAIL other account: Sam's band copies are cleared: got {"songs":1,"packs":1,"owner":"u-sam"}
+  M2 "sign out unchanged": drop `if (!next) clearPhone()` in remember
+     L\20261216-010008-3790-mutant-sign-out.log  exit=1  FAIL sign out unchanged: tapped Sign out: band data cleared (and FAIL screens: after Sign out: band data cleared)
+
+App.tsx (committed blob, LF): 459 lines = merge-base 459; longest line 368 (<= 372). check:metronome-start exit=0.
+
+Open: check:save-model exit=1 at :516 (want on :515, not a briefed site) -> REPIN-NEEDED in REPORT;
+      with :515 re-pinned (scratch, not committed): L\20261216-012751-5066-scratch-save-model-515.log exit=0.
+      check:song-import exit=1 on perf 2 only; red at base 106e0cd too: L\20261216-012612-5028-base-song-import.log.

@@ -1,0 +1,159 @@
+## HANDOFF
+GOAL: A session that ends under the player (any 401) keeps every song, draft and band copy on the phone, never turns the app to Guest, and sends the player to sign-in once a signal is back; after sign-in everything syncs.
+DECIDED: Opus high. One "session ended" path in src/account.tsx replaces remember(null) for every 401 (backup 401 in src/backup.ts syncBackup and App.tsx runBackup, launch and retry /api/me, the onSignedOut props App.tsx passes down, and useInbox's sign-out callback). It keeps the mark, the backup state and the band data (no backupOff, no clearPhone), stores a persistent "session ended" key, and stops backup and other signed-in requests until sign-in. Offline, the app opens as that account from the phone and saves edits there. Online, the sign-in screen opens. Only the session-ended sign-in screen cannot be closed; a no-mark visitor still closes it as today (CLAUDE.md "Never trapped"). Its Sign out needs no signal or server call and does what a tapped Sign out does today. The sign-in sheet's own 401s take the session-ended path too: its opening GET /api/me refusal (AccountSheet first effect, `if (signedOut) onAccount(null)`) and `run`'s signed-out catch (`signedOutHere`). Only a tapped Sign out, Delete account, and a 200 /api/me that names no account (account: null, from the launch, a retry or the sheet's opening call; check:gig-plan-record 702-709) sign out as today (today that runs backupOff and remember(null), which clears the mark and band data). Evidence (106e0cd): GET /api/me calls signedIn (worker/directory-account.ts:402-403), which throws 401 signed-out when the cookie is missing, tampered with or past its 90 days (worker/session.ts:42-51) or revoked by a session_version bump from Sign out everywhere, a password change or Delete account (worker/directory-http.ts:35-37, 44-46; worker/directory-account.ts:190-193; worker/account-delete.ts:56). accountView always returns an account object (worker/directory-account.ts:180-182), and no Worker or Functions code returns account: null, so a 200 account: null is only the test shim in check-gig-plan-record (scripts/check-gig-plan-record.ts:565); that pin stays as today. clearPhone moves from the 401 to the moment a different account signs in over the kept mark. While a gig or live screen (#/gig, live routes) is open, the sign-in screen waits and opens when the player leaves it. The sheet's "You're signed out. Sign in again." line is not shown on this path. Same account signs in: pending changes back up. Another account signs in: today's rules (first account's songs hidden, band data cleared). The session-ended state needs both the key and a kept account mark; a key with no mark is removed and ignored (no-mark rules apply). Any account answer while the session-ended state holds (a sheet sign-in, or a launch or retry /api/me 200) ends it: the same account removes the key and backs up; a different account, or a kept mark of "1" (older builds, names no account), runs clearPhone first. With no session-ended state an account answer runs no clearPhone, as today (a launch 200 over a "1" mark and a no-mark sign-in wipe nothing). If the signal drops while the session-ended sheet is open, the sheet closes and the app runs from the phone as an offline launch does; it opens again when the signal is back (still after any gig or live screen). Sign out everywhere from another phone is a session end like any 401. A 401 that arrives while a Delete's answer is lost (deleteAccount, deleteUnansweredFor) leaves the sheet on Delete account; Delete again still wipes that account's data as today. Tapped Sign out and Delete account's own path (account.tsx deleteAccount) work as today.
+REJECTED: any "signed out" notice (Terry t1918u); clearing or hiding data on a 401; retries without a cap; changing the no-mark startup probe.
+Ruled out: required sign-in for new users and guest changes (later cooks of COS-248); per-screen 401 words in files this brief does not own (send-song, song-notes, shared-by-me, library-lists holds, band-library, gig-setlist-pick, sync-bandmate, share-sync): leave them as they are and list them in REPORT for a later cook. Any onSignedOut they call takes the new path through App.tsx.
+DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: VET3 V3-5 (/workspace/groovist-qa-2026-12-14/VET3.md; backup 401 catch at src/backup.ts:459-463, App.tsx:110); Terry decisions Dec 15 7:14-7:26 PM ET; re-read at your start head (106e0cd or later).
+NEEDS TERRY: none. Terry go Dec 15 2026 7:26 PM ET (pt1923u, "Run it"). Q1 confirmed by Terry (card t1923s8733, 8:10 PM ET): the sign-in screen waits until they leave the stage.
+Context budget: 300K, reason: 17 files, 15 checks, re-pins across 12 scripts.
+Changes: a 401 no longer signs out: no Guest switch, no hidden songs, no band-data wipe; the sign-in screen opens (after any gig or live screen) and stays until sign-in or Sign out.
+
+# session-end-keep-data: REPORT
+
+Branch `cook/session-end-keep-data`, base `origin/mls-int-20261113` (merge-base 106e0cd). Nothing pushed, deployed, or run against Live or Cloudflare.
+Ran in two sessions (the first ended at its context budget; HANDOFF-s0 in the first run folder). Laptop (Windows), headless Edge through `CHROME`.
+
+## What changed
+
+- **src/account.tsx**
+  - `useAccount` now returns `ended` and `endSession`. `endSession` handles every 401: the account leaves the screen; the mark, backup state and band data stay; the `leadSheetsSessionEnded` key is set. A phone with no mark keeps nothing more: no key, no wipe.
+  - `ended` holds only while both the key and a mark are present. A key with no mark is removed (`sessionEndedHere`).
+  - `remember` (any account answer):
+    - It always ends the session-ended state.
+    - If the session had ended and the answer names another account, or the kept mark is `"1"`, it runs `clearPhone` and moves the backup to the new account.
+    - `remember(null)` is unchanged: tapped Sign out, Delete account, or an answer naming no account clears the mark and the band data.
+  - The launch and retry `/api/me` 401 now call `endSession` instead of `remember(null)`.
+  - New `useOnline()` follows `navigator.onLine`.
+  - `AccountSheet` gets `locked` and `onEnded`:
+    - Its opening `/api/me` 401 calls `onEnded`.
+    - In `run`, a signed-out refusal goes to `endedHere`: `onEnded`, back to Sign in, empty name boxes, no "You're signed out" line.
+    - Sign out and Delete account pass `signedOutHere` and keep today's behaviour, including the error line.
+    - When `locked`: no ✕, plus a Sign out button (`account-secondary`, 44 px) that calls `signedOutHere` with no server call.
+- **src/backup.ts** `syncBackup`:
+  - While the key is set it returns at once, signed out, with no request.
+  - A 401 sets the key and keeps the backup state; `backupOff` is no longer called on a 401.
+- **src/App.tsx**:
+  - `me = ended ? null : owner` is used for signed-in requests: inbox, share follow, Bands tab, band page, plan gig, messages, room.
+  - `useGigStage` gets the owner only while on a gig screen.
+  - `forced = ended && online && !onStage && !liveRoute` opens the locked sheet; `onClose` is ignored while it is forced.
+  - `runBackup`'s signed-out result and every `onSignedOut` prop call `endSession`. These are edited in place, so the file stays at 459 lines (merge-base 459) and its longest line is 368 characters on LF (≤ 372).
+- **src/data-kinds.ts**: `SESSION_ENDED_KEY = "leadSheetsSessionEnded"` and its privacy row. The `leadSheetsSignedIn` row is reworded: tapped Sign out or Delete removes it, and a session that ends on its own keeps it.
+- **scripts/check-session-end.ts** (new) and **package.json** (one line, `check:session-end`).
+- Rule flips in 11 check scripts (below).
+
+## Decisions
+
+- **Shared key:** the session-ended key lives in src/data-kinds.ts, a pure module that backup.ts and account.tsx can both import. check-session-end writes the string out, so a renamed key fails the check by name rather than at import.
+- **A 401 while already ended:** `endSession` only sets `ended` again and does not mark the account as decided, so a launch retry that later gets the account can still bring it back while the sheet is open.
+- **Who closes the sheet after sign-in:** once the account is back, `forced` turns false and the sheet closes by itself. The same happens when a retry brings the account back while the sheet is open (the PR 262 stale-ui row).
+- **What "online quiet" counts:** it counts from the moment the sheet shows. A GET /api/chat already sent by the same visibilitychange before the 401 came back is in flight, not a storm, so it is not counted.
+- **A Delete answer lost, then a background 401:** the sheet stays on Delete account. Delete again goes through `deleteAccount` (today's path, `signedOutHere`) and still wipes.
+- **Sign out button text:** the new button reads "Sign out" in plain JSX, as the sheet's two existing Sign out buttons do (account.tsx). That file's `MESSAGES` map holds refusal reasons only.
+
+## Rule flips
+
+Each one is limited to the assert that this change forces. Each named site was red on the fix before its flip, and green after it.
+
+| Check | Lines | Was | Now |
+|---|---|---|---|
+| session-recover | :268 (app case "refused") | a launch 401: the mark leaves | the mark stays (SAM) |
+| session-recover | :273 (wait) | the retry's 401 removing the mark | the retry's 401 setting `leadSheetsSessionEnded` |
+| session-recover | :276 (forced by the flip) | GET /api/me count 2 | 3: launch, one retry, and the session-ended sheet's own GET /api/me |
+| session-recover | :731 (fake-dom) | state SIGNED_OUT | `{state: OFFLINE_SAM, log: []}`: owner and mark stay, no wipe. :738 needed no change. |
+| backup | :287 | BACKUP_KEY null after the 401 | BACKUP_KEY still names the account; every song and setting stays |
+| session-probe | :627 | an ended session: account/owner/mark null, `clearPhone` | owner and mark stay SAM, no `clearPhone` |
+| save-on-exit | helper lose401 249, 253 | waits for the mark to leave | waits for the session-ended key with the mark kept |
+| save-on-exit | X13 :614, :623 | title "a 401 closes the question…"; expects no dialog | title "a 401 keeps the question and A's change…"; the question stays |
+| save-on-exit | :803 | 401: mark null | 401: mark stays `"1"` and the session-ended key is set |
+| save-on-exit | X19b-401 :833, :841 | title "…the change is the signed-out player's…" | title "…the change stays on the phone under the kept mark…"; the question API reads null after Don't save |
+| save-model | :167 | the 401 reply clears mark and storedMark | the 401 reply keeps them |
+| account-signout-handles | :240 (in 239-245) | the error line "You're signed out. Sign in again." | no error line (the brief: that line is not shown on this path) |
+| setlist-code | :505 (one line added before it) | Sam's mark was still on the phone when only the cookie was cleared | `localStorage.removeItem("leadSheetsSignedIn")` first, so the visitor has no mark; case name and asserts unchanged |
+| search | 356-368: title, :363 wait, :366 | "a signed-out phone shows no band songs…"; waits for the mark to leave; `[]` | "the same account keeps its band songs in search after the session ends"; waits for the key with the mark kept; `["The Blue Notes: Mustang Sally"]` |
+| search | 400-419: title (369), :415 wait, :418 | "…drops the band songs…"; mark null; `[]` | "…keeps the same account's band songs…"; key set with the mark kept; `["The Blue Notes: Mustang Sally"]` |
+| delete-account-wipe | "lost sync" :485 wait | BACKUP_KEY null | the session-ended key is set and BACKUP_KEY still names Hal (the mark). :494 and :495 unchanged and green. |
+| unsaved-edit-guard | case "15.", the next = null pass: :545 wait, :548, :549 | waits for "couldn't keep a copy"; nothing stored; the old kept change unchanged | waits for the launch 401 to end the session; only Robin's key holds the change, and it holds the text typed after the 401. The other-account pass is unchanged. |
+| unsaved-edit-guard | case "15.", the null pass: **:547 and :550** | "it still says so"; leaving asks first | null pass only: the editor never says it couldn't keep a copy, and leaving asks nothing |
+
+**:547 and :550 go beyond the lines the brief names for case 15.** The brief lists only ":545 wait and :548-549". But the rule it orders ("after a launch 401 the change stays kept under the remembered account's key") makes :547 and :550 false in the same pass: a kept change does not say "couldn't keep", and leaving does not ask. Run flip-unsaved-2 shows :547 red after the named flips alone. Both are guarded by `next` so the other-account pass is unchanged. Case "16." was red only because case 15 threw before its own cleanup and left Robin's draft and the session-ended key on the phone (debug-unsaved-16). It is green with no change.
+
+### Run-and-flip-only-if-red sites
+
+- **No flip needed:** delete-account-wipe 459-462 and helper closeSheets 274-279, song-import 1760-1776, and chat 409-418 were all green.
+- **settings-panel P23, :930 (inside 918-933): red, then flipped.** The case ended with `closeBy("Escape")`. After the 401 the locked session-ended sign-in sheet stays open in front of the panel, so Escape cannot close the panel (final-settings-panel log, line 27). The line now waits for that sheet with no ✕ in front of the panel. The case's other asserts are unchanged, including :926 (the panel shows Sign in). After the flip: exit 0 (flip-settings-panel).
+
+### REPIN-NEEDED
+
+`REPIN-NEEDED check:save-model:515 leaveAsAnswered's want is null for a foreground 401 (the replay's copy of the :167 model rule); the session-end rule keeps the mark, so the replay stops at :516 "the 401 answer had not reached useAccount before the leave (mark 1)". The brief names only :167 in check:save-model.`
+
+- **Evidence that this is the only red in check:save-model:** with only :515 changed to `const want = reply === "A" ? ACCOUNT : before;`, in a scratch tree at cec0797 and never committed, the check exits 0: "12031 states, 57579 transitions … replayed in 140.3s" (scratch-save-model-515). The first session saw the same thing (save-model-scratch515 in its run folder).
+- **Left as is:** per the brief, :515 is not re-pinned, and check:save-model stays red on this branch (final-save-model, exit 1).
+- **Decision for Terry:** allow the :515 re-pin, which is the one-line change above.
+
+### Not caused by this change: song-import `perf 2`
+
+check:song-import fails only `perf 2` (100 picked text files within 5 s at 4× CPU slowdown): 11875 ms on the branch. The base 106e0cd fails the same case on this laptop, at 16870 ms (base-song-import). It is a timing case outside the 1760-1776 site, so nothing was changed. On Linux CI it should be judged by Deep verify.
+
+## For a later cook (not changed here)
+
+- **Per-screen 401 words in files this brief does not own:** src/send-song, song-notes, shared-by-me, library-lists holds, band-library, gig-setlist-pick, sync-bandmate, share-sync. These still show their own signed-out words. Any `onSignedOut` they call now reaches `endSession` through App.tsx.
+- **Stale test titles outside the flip lines:**
+  - check:session-recover `NAMES.refused` (line 78) still describes the old rule.
+  - check:unsaved-edit-guard case "15." title (line 51) still says the signed-out player's change is never stored.
+- **Guards that pass on the old code, and the mutant that turns each red:**
+  - "other account": drop `clearPhone()` in `remember`'s `kept !== null && kept !== next.userId` branch. It goes red with "Sam's band copies are cleared: got {songs:1,packs:1,owner:u-sam}".
+  - "sign out unchanged": drop `if (!next) clearPhone()` in `remember`. It goes red with "tapped Sign out: band data cleared", and "screens" goes red too.
+
+## Notes
+
+- The brief's first step, loading the `pstack:poteto-mode` skill, could not be done in either session. The Skill tool refused it as user-invoke-only (disable-model-invocation).
+- No lint script in package.json.
+- Windows: the working tree uses CRLF (autocrlf); the committed blobs are LF. App.tsx was measured on the committed blob.
+
+## Questions
+
+No product question. The one open item is the save-model :515 re-pin above. Following the brief's rule, the job stops there.
+
+## Briefed checks on the final source (src unchanged since efec4e8; final-* logs ran at e70bb27, plus the reruns named)
+
+| Check | Exit | Log |
+|---|---|---|
+| build | 0 | final-build |
+| check:session-end | 0 (10 of 10), 3 runs on the final check file | green-session-end-1, -2, -3 |
+| check:account | 0 | final-account |
+| check:backup | 0 | final-backup |
+| check:session-probe | 0 | final-session-probe |
+| check:session-recover | 0 | final-session-recover |
+| check:save-on-exit | 0 | final-save-on-exit |
+| check:account-signout-handles | 0 | final-account-signout-handles |
+| check:save-model | **1** (REPIN-NEEDED :515) | final-save-model; scratch-save-model-515 (0 with :515 re-pinned) |
+| check:privacy | 0 | final-privacy |
+| check:metronome-start | 0 | final-metronome-start |
+| check:delete-account-wipe | 0 | final-delete-account-wipe |
+| check:song-import | **1** (`perf 2` only; also red at base 106e0cd) | final-song-import; base-song-import |
+| check:settings-panel | 0 after the P23 :930 flip | flip-settings-panel |
+| check:chat | 0 | final-chat |
+| check:search | 0 | final-search |
+| check:setlist-code | 0 | final-setlist-code |
+| check:unsaved-edit-guard | 0 | final-unsaved-edit-guard |
+
+Logs: `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs\` (this session; each file name begins with a timestamp) and `…_20261215-211229\tool-logs\` (first session).
+
+## EVIDENCE
+
+Log folder L = `C:\Users\guard\cooks\runs\My-Lead-Sheet_session-end-keep-data_20261216-005123\tool-logs\`. Each check:session-end row passed in all 3 green runs on the final head: L\20261216-013021-5101-green-session-end-1.log, L\20261216-013145-5131-green-session-end-2.log, L\20261216-013301-5161-green-session-end-3.log. It was red by name on the old src: L\20261216-010341-3980-session-end-RED-old-final.log (8 FAIL; the guards pass, and each guard's mutant is under "For a later cook").
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| 401 keeps data, opens sign-in | check:session-end "backup 401" (360 px touch, 1280 px mouse: no ✕; Escape and a backdrop tap leave it open) | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| offline after 401 | check:session-end "offline relaunch" | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| sync after same-account sign-in | check:session-end "same account" | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| other account | check:session-end "other account" (also: a launch 200 over a "1" mark with no session-ended key keeps band data); guard, killed by mutant | PASS | L\20261216-013021-5101-green-session-end-1.log; L\20261216-005823-3725-mutant-other-account.log |
+| every 401 path the same (launch, retry, chat, band, the open sheet's own GET /api/me, Change password) | check:session-end "every 401" | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| gig screen waits | check:session-end "gig waits" | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| signal lost while the sheet is open; key with no mark | check:session-end "signal drops" | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| Sign out and Delete account unchanged | check:session-end "sign out unchanged" (incl. Delete again after a lost answer and a background 401); guard, killed by mutant | PASS | L\20261216-013021-5101-green-session-end-1.log; L\20261216-010008-3790-mutant-sign-out.log |
+| online after 401: no request storm | check:session-end "online quiet" | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| sign-in screen 360/390/768/1024/1280 px light and dark, Sign out reachable, 44 px | check:session-end "screens"; shots in reports/session-end-keep-data/shots | PASS | L\20261216-013021-5101-green-session-end-1.log |
+| briefed checks green | 16 of 18 exit 0. check:save-model exits 1 (REPIN-NEEDED :515, not briefed). check:song-import exits 1 (`perf 2`, red at base too). | FAIL | L\20261216-011016-4225-final-save-model.log; L\20261216-011642-4464-final-song-import.log; L\20261216-012612-5028-base-song-import.log |

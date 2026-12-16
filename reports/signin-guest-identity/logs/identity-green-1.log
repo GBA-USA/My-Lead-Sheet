@@ -1,0 +1,38 @@
+
+> lead-sheets@0.1.0 check:guest-identity
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-identity.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+(node:8857) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   readGuest: a seeded loop of 500 random cookie strings reads as no guest, and a signed cookie reads back ("random cookies")
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: Request was cancelled.
+    at new DOMException (node:internal/per_context/domexception:76:18)
+    at makeAppropriateNetworkError (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/response.js:488:38)
+    at httpNetworkFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1971:14)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async httpNetworkOrCacheFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1600:29)
+    at async httpFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:1142:33)
+    at async mainFetch (/home/user/My-Lead-Sheet/node_modules/undici/lib/web/fetch/index.js:596:20)
+ok   a phone with no account accepts a live pass and becomes a guest, never an account ("claim with no account")
+ok   a lost answer does not lock the guest out ("same key again")
+ok   each guest route and the socket check the pass on the server ("each route")
+     sweep: 85 routes, allowed 8: POST /api/bands/library, POST /api/bands/gig/live, POST /api/bands/gig/open, POST /api/bands/gig/pack, POST /api/chat/open, POST /api/chat/send, POST /api/guest/open, POST /api/guest/claim
+     sweep: routes outside the allow list answering other than 401/404 (same as no cookie): POST /api/auth/passkey/create/options 400 bad-name; POST /api/auth/passkey/create/finish 400 bad-request; POST /api/auth/passkey/sign-in/options 200 ok; POST /api/auth/passkey/sign-in/finish 400 bad-request; POST /api/me/delete 400 bad-confirm; GET /api/auth/config 200 ok; POST /api/auth/google/start 503 not-configured; GET /api/auth/google/callback 302 page; POST /api/auth/password/salt 200 ok; POST /api/auth/password/create 400 bad-name; POST /api/auth/password/sign-in 400 bad-request; POST /api/auth/sign-out 200 ok; POST /api/codes 400 bad-kind; POST /api/friends/code 400 not-a-friend-code; POST /api/friends/add-by-code 400 not-a-friend-code; POST /api/bands/create 400 bad-name; POST /api/bands/code 400 not-a-band-code; POST /api/bands/join 400 not-a-band-code; POST /api/bands/remove 400 bad-request; POST /api/bands/settings 400 bad-request; POST /api/bands/library/edit-song 400 bad-request; POST /api/bands/library/edit-setlist 400 bad-request; POST /api/bands/setlist-code 400 not-a-setlist-code; POST /api/bands/gig/plan 400 bad-request; POST /api/bands/gig/code 400 not-a-gig-code; POST /api/chat/setlist-code 400 not-a-setlist-code; POST /api/chat/setlist-copy 400 bad-request; POST /api/chat/read 400 bad-request; POST /api/chat/mute 400 bad-request; GET /api/bands/export 400 bad-request; POST /api/bands/notes/add 400 bad-request
+ok   every other route answers a guest cookie as it answers no cookie ("sweep")
+     sweep (pass-revoked): allowed 0
+ok   revoking the pass closes all 8 ("sweep after revoke")
+     sweep (pass-ended): allowed 0
+ok   a pass past its end closes all 8 ("sweep after end")
+ok   cookies cannot stand in for each other ("cookie kinds")
+ok   a session and a guest cookie on one phone: the session wins ("session wins")
+ok   a band member opening the code is told they are in the band, and a phone with no account can still open it ("in-band")
+ok   guest/open and guest/claim are rate limited per code ("busy")
+ok   a guest's chat message carries the pass name, or "Guest" when it has none ("chat name")
+ok   /api/me and the backup refuse a guest cookie alone ("me and backup")
+ok   claimKey and code variants are refused with nothing made ("input variants")
+
+all guest identity checks pass

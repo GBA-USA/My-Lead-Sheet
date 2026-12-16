@@ -3,7 +3,7 @@ import { DETAIL_LIMITS, FIRST_GIG_DATE, gigLine, KIND_WORDS, lastGigDate, type G
 import { CHOICE_WORDS, type RouteChoice } from "../src/routes";
 import { randomBytes, toBase64Url, utf8 } from "./bytes";
 import { liveCode } from "./codes";
-import { signedIn, wantsChordPro, who, type Context, type Person, type Route, type User } from "./directory-http";
+import { caller, signedIn, wantsChordPro, who, type Context, type Person, type Route, type User } from "./directory-http";
 import { deliver } from "./directory-inbox";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { addColumns, chatRoom, type Posted } from "./room-chat";
@@ -547,10 +547,12 @@ async function fromGigChange<T>(call: Promise<T>): Promise<T> {
   }
 }
 
-const inGig = (c: Context) => {
+/** `as` names the caller: an account by default, or `guestOrAccount` on the two gig routes a guest phone may reach. */
+const inGig = (c: Context, as: (c: Context) => string = (c) => signedIn(c).user_id) => {
   const bandId = bandIdIn(c.body);
-  return { room: roomOf(c, bandId), gigId: gigIdIn(c.body.gigId), me: signedIn(c).user_id };
+  return { room: roomOf(c, bandId), gigId: gigIdIn(c.body.gigId), me: as(c) };
 };
+const guestOrAccount = (c: Context) => caller(c).id;
 
 export const GIG_ROUTES: Record<string, Route> = {
   async "POST /api/bands/gig/plan"(c) {
@@ -573,7 +575,7 @@ export const GIG_ROUTES: Record<string, Route> = {
    * A band that no longer has the caller is skipped.
    */
   async "POST /api/bands/gig/live"(c) {
-    const me = signedIn(c).user_id;
+    const me = caller(c).id;
     const since = new Date(c.now - 24 * 3_600_000).toISOString().slice(0, 10);
     const lists = await Promise.all(bandIdsOf(c.sql, me).map((bandId) => fromRoom(roomOf(c, bandId).gigList(me)).catch(() => null)));
     const passes = await Promise.all(guestGigsOf(c.sql, me).map((held) => fromRoom(roomOf(c, held.band_id).gigOpen(me, held.gig_id)).then((view) => view.gig, () => null)));
@@ -586,7 +588,7 @@ export const GIG_ROUTES: Record<string, Route> = {
   },
 
   async "POST /api/bands/gig/open"(c) {
-    const { room, gigId, me } = inGig(c);
+    const { room, gigId, me } = inGig(c, guestOrAccount);
     return { body: await fromRoom(room.gigOpen(me, gigId)) };
   },
 
@@ -616,7 +618,7 @@ export const GIG_ROUTES: Record<string, Route> = {
   },
 
   async "POST /api/bands/gig/pack"(c) {
-    const { room, gigId, me } = inGig(c);
+    const { room, gigId, me } = inGig(c, guestOrAccount);
     const pack = await fromRoom(room.gigPack(me, gigId, c.now));
     const chordpro = wantsChordPro(c.request);
     return { body: { ...pack, songs: pack.songs.map((item) => ({ ...item, song: songForCaller(item.song, chordpro) })) } };

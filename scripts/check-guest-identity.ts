@@ -174,6 +174,7 @@ async function raw(path: string, body: Record<string, unknown> | undefined, cook
     method,
     headers: { ...(method === "GET" ? {} : { "content-type": "application/json", origin }), ...(cookie ? { cookie } : {}) },
     body: method === "GET" ? undefined : JSON.stringify(body ?? {}),
+    redirect: "manual",
   });
   const text = await response.text();
   let parsed: unknown = text;
@@ -426,12 +427,16 @@ try {
     const keys = routeKeys();
     const wrong: string[] = [];
     let signedOut = 0;
+    const tally = new Map<string, number>();
     for (const key of keys.filter((key) => !(GUEST_ALLOWED as readonly string[]).includes(key))) {
       const nobody = await call(key, "", code);
       const guest = await call(key, cookie, code);
       if (guest.status !== nobody.status || guest.body?.error !== nobody.body?.error) wrong.push(`${key}: guest ${guest.status} ${guest.body?.error} vs signed-out ${nobody.status} ${nobody.body?.error}`);
       else if (guest.status === 401) signedOut += 1;
+      const answer = `${guest.status} ${guest.body?.error ?? ""}`.trim();
+      tally.set(answer, (tally.get(answer) ?? 0) + 1);
     }
+    console.log(`     answers to the guest cookie, as to no cookie: ${[...tally].map(([answer, n]) => `${answer} x${n}`).join(", ")}`);
     for (const path of ["/api/me", "/api/backup"]) {
       const reply = await raw(path, path === "/api/backup" ? {} : undefined, cookie);
       if (reply.status !== 401) wrong.push(`${path}: ${reply.status}`);
@@ -450,7 +455,7 @@ try {
       allowed += 1;
     }
     const { routes, signedOut } = await sweepClosed(samCookie(), sam.code);
-    console.log(`     sweep: ${routes} routes, allowed ${allowed}, ${signedOut} answered 401 signed-out, the rest answered as they answer no cookie (400/404 before any identity)`);
+    console.log(`     sweep: ${routes} routes, allowed ${allowed}, ${signedOut} answered 401 signed-out, the rest answered exactly as they answer no cookie`);
     assert.equal(allowed, 8, "8 routes are allowed");
   });
 
@@ -557,7 +562,7 @@ try {
       if (key === "POST /api/bands/gig/live") {
         if (reply.status !== 200 || reply.body.gigs.some((gig: { gigId: string }) => gig.gigId === gigId)) seen.push(`${key}: ${reply.status} ${js(reply.body).slice(0, 120)}`);
       } else if (key === "POST /api/bands/gig/open" || key === "POST /api/bands/gig/pack") {
-        if (reply.status !== 403 || reply.body.error !== word) seen.push(`${key}: ${reply.status} ${reply.body?.error}`);
+        if (reply.status !== 410 || reply.body.error !== word) seen.push(`${key}: ${reply.status} ${reply.body?.error}`);
       } else if (reply.status < 400) seen.push(`${key}: ${reply.status}`);
     }
     assert.deepEqual(seen, [], `allowed routes that still let the guest in:\n  ${seen.join("\n  ")}`);

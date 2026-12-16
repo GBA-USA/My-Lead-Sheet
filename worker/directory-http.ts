@@ -1,3 +1,4 @@
+import { readGuest, type GuestSession } from "./guest-session";
 import type { Env } from "./index";
 import { readJsonObject, Refused } from "./refused";
 import { CLEARED_COOKIE, needsRenewal, readSession, sessionCookie, signSession, type Session } from "./session";
@@ -26,6 +27,8 @@ export interface Context {
   request: Request;
   body: Record<string, unknown>;
   session: Session | null;
+  /** The `mls_guest` cookie, verified but not yet matched to its `guests` row. Only `caller` reads it. */
+  guest: GuestSession | null;
 }
 
 /** A JSON `body`, or for a browser coming back from Google, `googleReturn`: the word the app shows once it is sent back there. */
@@ -47,6 +50,34 @@ export function signedIn(c: Context): User {
   return user;
 }
 
+/** Who is asking on a route a guest may reach: an account, or a guest phone holding a pass (docs/PLAN-signin-guest.md 3.2). */
+export type Caller = { id: string; name: string; kind: "account" | "guest" };
+
+/** The guest's `guests` row as it is now, or null when the cookie names no guest or an older `version`. */
+export function currentGuest(sql: SqlStorage, guest: GuestSession | null): { guest_id: string; version: number } | null {
+  const row = guest ? sql.exec<{ guest_id: string; version: number }>(`SELECT guest_id, version FROM guests WHERE guest_id = ?`, guest.guestId).toArray()[0] : undefined;
+  return row && row.version === guest?.version ? row : null;
+}
+
+/**
+ * The caller on one of the few routes a guest may reach. A current session always wins over a guest cookie on the same
+ * phone. A guest's name is left to the Room, which reads it from the pass. Every other route stays on `signedIn`, which
+ * never reads the guest cookie.
+ */
+export function caller(c: Context): Caller {
+  const who = callerOrNobody(c);
+  if (!who) throw new Refused("signed-out", 401);
+  return who;
+}
+
+/** `caller`, or null for a phone with neither a current session nor a current guest cookie. Only the guest pass routes take nobody. */
+export function callerOrNobody(c: Context): Caller | null {
+  const user = currentUser(c.sql, c.session);
+  if (user) return { id: user.user_id, name: user.display_name, kind: "account" };
+  const guest = currentGuest(c.sql, c.guest);
+  return guest ? { id: guest.guest_id, name: "", kind: "guest" } : null;
+}
+
 /** `maxBody` is for the one route whose body carries whole charts. Every other body is capped at 16 KB. */
 export type Route = ((c: Context) => Promise<Reply>) & { maxBody?: number };
 
@@ -66,14 +97,20 @@ export async function handleDirectoryRequest(request: Request, storage: DurableO
   try {
     const now = Date.now();
     const session = await readSession(env.SESSION_SECRET, request.headers.get("Cookie"), now);
-    const reply = await route({ storage, sql: storage.sql, env, now, request, body: request.method === "POST" ? await readJsonObject(request, route.maxBody ?? MAX_BODY_BYTES) : {}, session });
+    const guest = await readGuest(env.SESSION_SECRET, request.headers.get("Cookie"), now);
+    const reply = await route({ storage, sql: storage.sql, env, now, request, body: request.method === "POST" ? await readJsonObject(request, route.maxBody ?? MAX_BODY_BYTES) : {}, session, guest });
     const cookie = await replyCookie(env, storage.sql, reply, session, now);
     for (const value of [...(cookie ? [cookie] : []), ...(reply.cookies ?? [])]) headers.append("Set-Cookie", value);
     if (reply.googleReturn === undefined) return Response.json(reply.body, { headers });
     headers.set("Location", `${env.APP_ORIGIN ?? ""}/?google=${encodeURIComponent(reply.googleReturn)}`);
     return new Response(null, { status: 302, headers });
   } catch (error) {
-    if (error instanceof Refused) return Response.json({ error: error.reason, ...error.detail }, { status: error.status, headers });
+    if (error instanceof Refused) {
+      // A busy refusal carries its wait as the Retry-After header, as the room and backup busy replies do, not in the body.
+      const { retryAfter, ...detail } = error.detail;
+      if (error.status === 429 && typeof retryAfter === "number") headers.set("Retry-After", String(retryAfter));
+      return Response.json({ error: error.reason, ...(error.status === 429 ? detail : error.detail) }, { status: error.status, headers });
+    }
     throw error;
   }
 }

@@ -366,7 +366,8 @@ async function run(s: Site) {
     })()`);
   const onStep = (name: string, what: string, ms = 8000) =>
     app.until(`${ACCOUNT_SHEET}?.dataset.step === ${js(name)}`, what, ms).catch(async (error) => {
-      throw new Error(`${error.message}; ${js(await phone())}`);
+      const { library, ...now } = await phone();
+      throw new Error(`${error.message}; ${js({ ...now, samsSongs: library.includes("Samtune One") })}`);
     });
   /** Sam's phone, signed in and backed up once, with band data; `start` is the API the launch meets. */
   const samSignedIn = async (caseId: string, hash = "#/songs") => {
@@ -508,6 +509,11 @@ async function run(s: Site) {
   await check(NAMES.other, async () => {
     await samSignedIn("other");
     await backup401();
+    // A guard: today's rules for another account. Sign in from Settings when no sign-in screen opened by itself (the old rule).
+    if ((await phone()).step === null) {
+      await app.openMenu();
+      await app.pick("Sign in");
+    }
     await onStep("start", "the sign-in screen after the 401");
     await signInWithPassword(ANN.handle);
     await app.until(`localStorage.getItem(${js(KEYS.mark)}) === ${js(ANN.userId)}`, "Ann signed in", 15000);

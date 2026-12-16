@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { BackupResult } from "./backup";
-import { APP_NAME, PRIVACY_HREF } from "./data-kinds";
+import { APP_NAME, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
 import { handleFromName, reservedHandle } from "./handle";
 import { useEscape } from "./hooks";
 import { commonPasswords, MIN_PASSWORD_LENGTH, passwordProblem } from "./password";
@@ -55,6 +55,36 @@ const signedInMark = () => {
   }
 };
 
+const forgetEnded = () => {
+  try {
+    localStorage.removeItem(SESSION_ENDED_KEY);
+  } catch {}
+};
+
+/** Whether this phone's session ended on the server with its account kept: the session-ended key and a mark. A key with no mark is removed. */
+const sessionEndedHere = () => {
+  try {
+    if (localStorage.getItem(SESSION_ENDED_KEY) === null) return false;
+  } catch {
+    return false;
+  }
+  if (signedInMark() !== null) return true;
+  forgetEnded();
+  return false;
+};
+
+const watchSignal = (changed: () => void) => {
+  addEventListener("online", changed);
+  addEventListener("offline", changed);
+  return () => {
+    removeEventListener("online", changed);
+    removeEventListener("offline", changed);
+  };
+};
+
+/** Whether the phone has a signal (navigator.onLine), followed as it comes and goes. */
+export const useOnline = () => useSyncExternalStore(watchSignal, () => navigator.onLine, () => true);
+
 /**
  * The signed-in account. A phone that signed in before asks the server on load and the screen waits for that check.
  * A phone with no mark (never signed in, or its storage was cleared while its sign-in cookie lives, as iOS does after
@@ -63,40 +93,72 @@ const signedInMark = () => {
  * (no account, no mark), so it never replaces a sign-in, a Preview account or a sign-out made meanwhile; an account it
  * finds starts its backup, which brings the songs back. No signal, a slow or cut-off reply, a refusal or a server error
  * change nothing: no mark, no wipe, nothing shown.
- * Each time the phone learns it is signed out, band data leaves with the account (PLAN.md 10), even on a launch whose
- * session had already ended. A launch with no answer, such as one with no signal or a reply cut off mid-body (which `api`
+ * Signing out (`setAccount(null)`: a tapped Sign out, Delete account, or an answer naming no account) clears the mark
+ * and band data leaves with the account (PLAN.md 10). A 401 is not a sign-out: the session ended under the player, so
+ * `endSession` keeps the mark, the backup state and the band data, and sets SESSION_ENDED_KEY. While it is set
+ * (`ended`) `owner` still names the account, so its songs and changes stay on this phone as its own, backup waits, and
+ * App asks for a sign-in once there is a signal. Any account answer ends it; another account than the mark's (or a
+ * mark of "1", which names none) clears the band data first and moves the backup to it. A launch with no answer, such as one with no signal or a reply cut off mid-body (which `api`
  * reads as `{}`, with no `account` key), keeps it, and `owner` still names
  * the account from the mark, so its changes on this phone stay its own.
  * That launch asks again when the signal comes back: on the window's `online` event and each time the app comes back
  * to the screen, at most 3 times per launch, one at a time, each cut after 5 seconds, in the background (never
  * `checking`, nothing shown). Coming back to the screen while the phone has no signal sends nothing and spends no try. An account it finds is set as the launch's would have been, so Add a song, Import files and
- * the account button work with no reload; a 401 signs out as the launch's would. Any other outcome changes nothing. A
+ * the account button work with no reload; a 401 ends the session as the launch's would. Any other outcome changes nothing. A
  * reply is used only while nothing has decided the account meanwhile and the mark is the one this launch had.
  */
-export function useAccount(): { account: Account | null; setAccount: (account: Account | null) => void; checking: boolean; owner: Owner } {
+export function useAccount(): {
+  account: Account | null;
+  setAccount: (account: Account | null) => void;
+  checking: boolean;
+  owner: Owner;
+  ended: boolean;
+  endSession: () => void;
+} {
   const [account, setAccount] = useState<Account | null>(null);
   const [mark, setMark] = useState(signedInMark);
   const [checking, setChecking] = useState(mark !== null);
+  const [ended, setEnded] = useState(sessionEndedHere);
   // True once the launch check with a mark ended with no answer, which arms the retries.
   const [unanswered, setUnanswered] = useState(false);
   // Set once anything decides the account this launch, so the background probe's answer can no longer apply.
   const decided = useRef(false);
   const remember = useCallback((next: Account | null) => {
     decided.current = true;
+    const kept = sessionEndedHere() ? signedInMark() : null;
     setAccount(next);
     setMark(next?.userId ?? null);
+    setEnded(false);
+    forgetEnded();
     if (!next) clearPhone().catch(() => {});
+    else if (kept !== null && kept !== next.userId) {
+      // Another account signs in over the one whose session ended: that one's band data leaves and the backup moves, as after a sign-out.
+      clearPhone().catch(() => {});
+      import("./backup").then((backup) => backup.backupOn(next.userId)).catch(() => {});
+    }
     try {
       if (next) localStorage.setItem(SIGNED_IN_KEY, next.userId);
       else localStorage.removeItem(SIGNED_IN_KEY);
     } catch {}
+  }, []);
+  /** Any 401: the account leaves the screen but its mark, backup state and band data stay. A phone with no mark keeps nothing more. */
+  const endSession = useCallback(() => {
+    setAccount(null);
+    // Already ended: nothing more, so a launch retry can still bring the account back.
+    if (sessionEndedHere()) return setEnded(true);
+    decided.current = true;
+    if (signedInMark() === null) return;
+    try {
+      localStorage.setItem(SESSION_ENDED_KEY, "1");
+    } catch {}
+    setEnded(true);
   }, []);
   useEffect(() => {
     if (!checking) return;
     api<SignedIn>("/api/me")
       .then(
         (reply) => ("account" in reply ? remember(reply.account) : setUnanswered(true)),
-        (error) => (error instanceof ApiError && error.status === 401 ? remember(null) : setUnanswered(true)),
+        (error) => (error instanceof ApiError && error.status === 401 ? endSession() : setUnanswered(true)),
       )
       .finally(() => setChecking(false));
   }, []);
@@ -139,7 +201,7 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
           (error) => {
             if (!live() || !(error instanceof ApiError && error.status === 401)) return;
             stop();
-            remember(null);
+            endSession();
           },
         )
         .finally(() => {
@@ -150,7 +212,7 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
     addEventListener("online", retry);
     document.addEventListener("visibilitychange", retry);
     return stop;
-  }, [unanswered, remember]);
+  }, [unanswered, remember, endSession]);
   useEffect(() => {
     if (signedInMark() !== null) return;
     const cut = new AbortController();
@@ -170,7 +232,7 @@ export function useAccount(): { account: Account | null; setAccount: (account: A
       .finally(() => clearTimeout(timer));
   }, [remember]);
   const owner = account ? account.userId : mark === UNNAMED ? undefined : mark;
-  return { account, setAccount: remember, checking, owner };
+  return { account, setAccount: remember, checking, owner, ended: ended && mark !== null, endSession };
 }
 
 type Entry = "ask" | "asking" | "retry" | "done";
@@ -281,18 +343,27 @@ const CONFIG_WAIT_MS = 3000;
 
 const added = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-/** `invite` says what signing in will do for a link that is waiting. Once signed in, the sheet closes itself so the link can finish. */
+/**
+ * `invite` says what signing in will do for a link that is waiting. Once signed in, the sheet closes itself so the link can finish.
+ * A refusal that the session ended (401) calls `onEnded`, never `onAccount(null)`: only Sign out, Delete account and an
+ * answer naming no account sign out. `locked` is the sheet App opens after the session ended: it has no ✕ (App ignores
+ * Escape and the backdrop) and offers Sign out, which needs no signal and signs out as a tapped Sign out does.
+ */
 export function AccountSheet({
   account,
   backup,
   invite,
+  locked = false,
   onAccount,
+  onEnded,
   onClose,
 }: {
   account: Account | null;
   backup: BackupResult | null;
   invite?: string;
+  locked?: boolean;
   onAccount: (account: Account | null) => void;
+  onEnded: () => void;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -347,7 +418,7 @@ export function AccountSheet({
       async (caught) => {
         if (!live || accountSet.current) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
-        if (signedOut) onAccount(null);
+        if (signedOut) onEnded();
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
         if (!live || accountSet.current) return;
         setStep((current) =>
@@ -359,7 +430,7 @@ export function AccountSheet({
     return () => {
       live = false;
     };
-  }, [onAccount, returned]);
+  }, [onAccount, onEnded, returned]);
 
   useEscape(onClose);
 
@@ -382,13 +453,23 @@ export function AccountSheet({
     go({ name: "start" });
   };
 
-  const run = async (work: () => Promise<void>) => {
+  /** The session ended on the server: back to Sign in with nothing said, while the phone keeps the account's songs and band data. */
+  const endedHere = () => {
+    accountSet.current = true;
+    onEnded();
+    go({ name: "start" });
+  };
+
+  /** A signed-out refusal ends the session; Sign out and Delete pass `refused` (`signedOutHere`) to sign out and say so, as before. */
+  const run = async (work: () => Promise<void>, refused?: () => void) => {
     setBusy(true);
     setError("");
     try {
       await work();
     } catch (caught) {
-      if (caught instanceof ApiError && caught.reason === "signed-out") signedOutHere();
+      const out = caught instanceof ApiError && caught.reason === "signed-out";
+      if (out && !refused) return endedHere();
+      if (out) refused?.();
       setError(message(caught));
     } finally {
       setBusy(false);
@@ -407,7 +488,7 @@ export function AccountSheet({
     run(async () => {
       await api(path, {});
       signedOutHere();
-    });
+    }, signedOutHere);
 
   /** An account with no way to sign back in (a Preview account) is gone once signed out, so Sign out asks first. Any other account signs out at once. */
   const askSignOut = (path: string) => (account && account.ways.length === 0 ? go({ name: "sign-out", path }) : signOut(path));
@@ -433,7 +514,7 @@ export function AccountSheet({
       }
       if (gone !== null) forgetAccountHere(gone);
       signedOutHere();
-    });
+    }, signedOutHere);
 
   const act = <Args extends unknown[]>(action: Action<Args>, ...args: Args) =>
     typeof action === "string" ? go({ name: action }) : run(async () => signedIn(await action(...args)));
@@ -736,12 +817,19 @@ export function AccountSheet({
       <section className="account-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} data-step={step.name} onClick={(event) => event.stopPropagation()}>
         <header className="account-top">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="account-close" aria-label="Close" onClick={onClose}>
-            ✕
-          </button>
+          {locked ? null : (
+            <button type="button" className="account-close" aria-label="Close" onClick={onClose}>
+              ✕
+            </button>
+          )}
         </header>
         {invite && !account ? <p className="account-note">{invite}</p> : null}
         {body}
+        {locked && !account ? (
+          <button type="button" className="account-secondary" disabled={busy} onClick={signedOutHere}>
+            Sign out
+          </button>
+        ) : null}
         {error ? (
           <p className="account-error" role="alert">
             {error}

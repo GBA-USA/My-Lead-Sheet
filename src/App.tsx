@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { AccountSheet, googleReturn, useAccount, usePreviewEntry } from "./account";
+import { AccountSheet, googleReturn, useAccount, useOnline, usePreviewEntry } from "./account";
 import { backupOff, backupOn, syncBackup, type BackupResult } from "./backup";
 import { BandPlayMissing, useBandPlay } from "./band-setlist-view";
 import { BandPage, BandsSheet, BandsTab, PlanGigScreen, type BandLanding } from "./bands";
@@ -81,7 +81,8 @@ export function App() {
   const [hash, setHash] = useState(() => window.location.hash);
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
-  const { account, setAccount, checking, owner } = useAccount();
+  // After a 401 (`ended`) the account's data stays on the phone as `owner`'s, but `me`, which signed-in requests go out as, is null until sign-in.
+  const { account, setAccount, checking, owner, ended, endSession } = useAccount(), me = ended ? null : (owner ?? null), signal = useOnline();
   const [personal, setPersonal] = useStored(() => loadPersonal(owner ?? null), owner);
   const [accountOpen, setAccountOpen] = useState(() => googleReturn() !== null), offerSignIn = owner === null ? () => setAccountOpen(true) : undefined;
   const [friends, setFriends] = useState<{ code?: string } | null>(null);
@@ -107,7 +108,7 @@ export function App() {
 
   const runBackup = useCallback(async (onlyIfChanged = false, keepalive = false) => {
     const result = await syncBackup({ onlyIfChanged, keepalive });
-    if (result.signedOut) setAccount(null);
+    if (result.signedOut) endSession();
     setBackup(result);
     return result;
   }, []);
@@ -146,14 +147,15 @@ export function App() {
 
   const under = screenHash(hash);
   const route = parseHash(under);
-  const inbox = useInbox(owner ?? null, route.name, () => setAccount(null));
+  const inbox = useInbox(me, route.name, endSession);
   const bandRoute = route.name === "band-song" || route.name === "band-live";
   const gigRoute = route.name === "gig" ? route : null;
   const onStage = gigRoute !== null;
-  const liveRoute = route.name === "live" || route.name === "band-live";
+  // The session-ended sign-in opens by itself once there is a signal, after any gig or live screen; it closes when the signal drops.
+  const liveRoute = route.name === "live" || route.name === "band-live", forced = ended && signal && !onStage && !liveRoute;
   const showTabs = !["live", "band-live", "gig", "messages", "room", "missing"].includes(route.name);
   const tab: TabName = route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
-  useShareFollow(owner ?? null, stored, route.name === "setlists", runBackup);
+  useShareFollow(me, stored, route.name === "setlists", runBackup);
   const entering = usePreviewEntry(tab === "bands" || invite !== null, owner, checking, onAccount);
   const holding = entering && tab === "bands";
 
@@ -167,7 +169,7 @@ export function App() {
 
   const back = backHref(route) ?? (under === hash ? null : under);
   const play = useBandPlay(route, owner ?? null), held = useHeldBandSongs(owner ?? null);
-  const { live, pack, position, following, sink, unread } = useGigStage({ me: owner ?? null, route: gigRoute, personal, setPersonal });
+  const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? (owner ?? null) : me, route: gigRoute, personal, setPersonal });
   const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position, held) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const activeSong = route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song;
@@ -347,13 +349,14 @@ export function App() {
 
       <SongEditors editing={editing} song={activeSong} songs={stored.songs} userId={account?.userId ?? null} owner={owner} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
 
-      {accountOpen ? (
+      {accountOpen || forced ? (
         <AccountSheet
           account={account}
           backup={backup}
-          invite={invite?.line}
-          onAccount={onAccount}
+          invite={invite?.line} locked={forced}
+          onAccount={onAccount} onEnded={endSession}
           onClose={() => {
+            if (forced) return;
             setAccountOpen(false);
             if (!account) dropInvite();
           }}
@@ -365,22 +368,19 @@ export function App() {
           account={account}
           code={friends.code}
           onMessage={messageUser}
-          onSignedOut={() => {
-            setAccount(null);
-            setFriends(null);
-          }}
+          onSignedOut={() => { endSession(); setFriends(null); }}
           onClose={() => setFriends(null)}
         />
       ) : null}
 
       {bands && owner ? (
-        <BandsSheet code={bands.code} onBand={openBand} onSetlistCopy={(code) => { setBands(null); setSetlistCopy({ code }); }} onGuestPass={(code) => { setBands(null); setGuestPass(code); }} onSignedOut={() => setAccount(null)} onClose={() => setBands(null)} />
+        <BandsSheet code={bands.code} onBand={openBand} onSetlistCopy={(code) => { setBands(null); setSetlistCopy({ code }); }} onGuestPass={(code) => { setBands(null); setGuestPass(code); }} onSignedOut={endSession} onClose={() => setBands(null)} />
       ) : null}
-      {setlistCode && account ? <MySetlistCodeSheet key={account.userId} setlist={setlistCode} onSignedOut={() => setAccount(null)} onClose={() => setSetlistCode(null)} /> : null}
+      {setlistCode && account ? <MySetlistCodeSheet key={account.userId} setlist={setlistCode} onSignedOut={endSession} onClose={() => setSetlistCode(null)} /> : null}
       {setlistCopy && account ? (
-        <SetlistCopySheet code={setlistCopy.code} onChat={openRoom} onSignedOut={() => setAccount(null)} onClose={() => setSetlistCopy(null)} />
+        <SetlistCopySheet code={setlistCopy.code} onChat={openRoom} onSignedOut={endSession} onClose={() => setSetlistCopy(null)} />
       ) : null}
-      {guestPass && account ? <GuestPassSheet code={guestPass} onSignedOut={() => setAccount(null)} onClose={() => setGuestPass(null)} /> : null}
+      {guestPass && account ? <GuestPassSheet code={guestPass} onSignedOut={endSession} onClose={() => setGuestPass(null)} /> : null}
       {sendSong.sheet}<VersionExit state={songVersion} />
       <LiveGigStrip live={live} />
 
@@ -399,15 +399,15 @@ export function App() {
         {route.name === "missing" ? <MissingPage route={route} /> : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} onSignIn={() => setAccountOpen(true)} userId={owner ?? null} mark={route.mark} /> : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
-        {route.name === "bands" && !holding ? <BandsTab me={owner ?? null} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={() => setAccount(null)} /> : null}
+        {route.name === "bands" && !holding ? <BandsTab me={me} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} /> : null}
         {route.name === "band" && !holding ? (
-          <BandPage key={`${owner}/${route.bandId}`} me={owner ?? null} bandId={route.bandId} section={route.section} landing={landing?.bandId === route.bandId ? landing : undefined}
-            inbox={inbox} onMessage={messageUser} onSignIn={() => setAccountOpen(true)} onSignedOut={() => setAccount(null)} onGone={(words) => gone("#/bands", words)} />
+          <BandPage key={`${owner}/${route.bandId}`} me={me} bandId={route.bandId} section={route.section} landing={landing?.bandId === route.bandId ? landing : undefined}
+            inbox={inbox} onMessage={messageUser} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onGone={(words) => gone("#/bands", words)} />
         ) : null}
-        {route.name === "band-plan" && !holding ? <PlanGigScreen key={`${owner}/${route.bandId}/${route.gigId}`} me={owner ?? null} checking={checking} bandId={route.bandId} gigId={route.gigId} setlistId={route.setlistId} onSignIn={() => setAccountOpen(true)} onSignedOut={() => setAccount(null)} onDone={(next) => openBand(next, true)} /> : null}
-        {route.name === "messages" || (route.name === "room" && !owner) ? <MessagesScreen me={owner ?? null} inbox={inbox} notice={notice} onSignIn={() => setAccountOpen(true)} /> : null}
-        {route.name === "room" && owner ? (
-          <Room key={`${owner}/${route.roomId}`} me={owner} roomId={route.roomId} entry={inbox.chats?.find((c) => c.roomId === route.roomId)} onEntry={inbox.change} onGone={(error) => gone(messagesHref, goneWords(route.roomId, error))} onSignedOut={() => setAccount(null)} />
+        {route.name === "band-plan" && !holding ? <PlanGigScreen key={`${owner}/${route.bandId}/${route.gigId}`} me={me} checking={checking} bandId={route.bandId} gigId={route.gigId} setlistId={route.setlistId} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} onDone={(next) => openBand(next, true)} /> : null}
+        {route.name === "messages" || (route.name === "room" && !me) ? <MessagesScreen me={me} inbox={inbox} notice={notice} onSignIn={() => setAccountOpen(true)} /> : null}
+        {route.name === "room" && me ? (
+          <Room key={`${owner}/${route.roomId}`} me={me} roomId={route.roomId} entry={inbox.chats?.find((c) => c.roomId === route.roomId)} onEntry={inbox.change} onGone={(error) => gone(messagesHref, goneWords(route.roomId, error))} onSignedOut={endSession} />
         ) : null}
         {route.name === "song" ? (
           <SongBody
@@ -421,7 +421,7 @@ export function App() {
           />
         ) : null}
         {gigRoute && gigRoute.index === null && !holding ? (
-          <GigViewScreen key={`${owner}/${gigRoute.gigId}`} me={owner ?? null} bandId={gigRoute.bandId} gigId={gigRoute.gigId} pack={pack} position={position} onSignIn={() => setAccountOpen(true)} onSignedOut={() => setAccount(null)} />
+          <GigViewScreen key={`${owner}/${gigRoute.gigId}`} me={owner ?? null} bandId={gigRoute.bandId} gigId={gigRoute.gigId} pack={pack} position={position} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} />
         ) : null}
         {!holding && (route.name === "live" || bandRoute || (gigRoute && gigRoute.index !== null)) ? (
           shownSong ? (

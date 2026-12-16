@@ -145,7 +145,10 @@ const line = (ok, message) => {
   if (!ok) failed += 1;
   console.log(`${ok ? "ok  " : "FAIL"} ${message}`);
 };
-const broken = (rule) => Object.entries(INVARIANTS).filter(([, check]) => check(rule).length > 0).map(([name]) => name.slice(0, 2));
+const broken = (rule) =>
+  Object.entries(INVARIANTS)
+    .filter(([, check]) => check(rule).length > 0)
+    .map(([name]) => name.slice(0, 2));
 
 // The model itself: the rule the plan adopts holds every invariant, and each rejected rule breaks the one it is rejected for.
 line(broken("written").length === 0, `model: the written rule holds I1 to I8 (breaks: ${broken("written").join(", ") || "none"})`);
@@ -172,21 +175,27 @@ const week = read("docs/cooks/signin-guest-week.md");
 
 // P2: which rule do the docs state, and does it hold the invariants?
 const stated = plan.includes(table()) ? "written" : /No stored answer means required/.test(flat(wall)) ? "head" : "unknown";
-line(stated !== "unknown", `docs: the plan holds the launch table of the written rule, or the wall brief still states the head rule (found: ${stated})`);
+line(
+  stated !== "unknown",
+  `docs: the plan holds the launch table of the written rule, or the wall brief still states the head rule (found: ${stated})`,
+);
 if (stated !== "unknown") {
   for (const [name, check] of Object.entries(INVARIANTS)) {
     const bad = check(stated);
     line(bad.length === 0, `docs state the ${stated} rule: ${name}${bad.length ? ` -> ${bad.length} broken, first: ${bad[0]}` : ""}`);
   }
 }
-line(plan.includes(table()), `${PLAN} section 4.2 holds the launch table byte for byte (${PHONES.length * REPLIES.length} rows, made by the table mode)`);
+line(
+  plan.includes(table()),
+  `${PLAN} section 4.2 holds the launch table byte for byte (${PHONES.length * REPLIES.length} rows, made by the table mode)`,
+);
 for (const [file, text, gone] of [
   ["signin-wall.md", wall, "No stored answer means required"],
   ["signin-wall.md", wall, "written only from a reply that carries the field"],
   ["signin-wall.md", wall, "nothing changes for anyone"],
   ["signin-wall.md", wall, "with no stored answer and no reply"],
   ["signin-wall.md", wall, "No stored answer and a reply with no field (an older Worker): walled"],
-  ["signin-wall.md", wall, "treating a missing answer as \"not required\""],
+  ["signin-wall.md", wall, 'treating a missing answer as "not required"'],
   [PLAN, plan, "No stored answer means required"],
   [PLAN, plan, "A static site has no Worker and no stored answer, so it is walled"],
 ]) {
@@ -207,16 +216,34 @@ const evidence = section(wall, "## Evidence checklist");
 for (const name of ["in use, off", "no answer", "second launch"]) {
   line(evidence.includes(`check:signin-wall "${name}"`), `signin-wall.md Evidence checklist names check:signin-wall "${name}"`);
 }
-line(/reads the library key .*before.*`loadLibrary`/.test(flat(wall)), "signin-wall.md says the first-launch read comes before `loadLibrary` writes the library key");
-line(/"in use, off"/.test(cleanup) && /"second launch"/.test(cleanup), 'signin-wall-cleanup.md lists "in use, off" and "second launch" among the cases that pin the switch and go');
+line(
+  /reads the library key .*before.*`loadLibrary`/.test(flat(wall)),
+  "signin-wall.md says the first-launch read comes before `loadLibrary` writes the library key",
+);
+line(
+  /"in use, off"/.test(cleanup) && /"second launch"/.test(cleanup),
+  'signin-wall-cleanup.md lists "in use, off" and "second launch" among the cases that pin the switch and go',
+);
 const risks = section(plan, "### 8.2 Risks");
-line(/\| A brand-new phone that cannot reach the server while the setting is off/.test(risks), `${PLAN} 8.2 names what a brand-new phone sees with no reply while the setting is off`);
-line(/\| The phone build goes live before the Worker that carries the field/.test(risks), `${PLAN} 8.2 names the deploy order (the Worker before or with the phone build)`);
+line(
+  /\| A brand-new phone that cannot reach the server while the setting is off/.test(risks),
+  `${PLAN} 8.2 names what a brand-new phone sees with no reply while the setting is off`,
+);
+line(
+  /\| The phone build goes live before the Worker that carries the field/.test(risks),
+  `${PLAN} 8.2 names the deploy order (the Worker before or with the phone build)`,
+);
 
 // The split table and the questions.
-const cells = (row) => row.split("|").slice(1, -1).map((cell) => cell.trim());
+const cells = (row) =>
+  row
+    .split("|")
+    .slice(1, -1)
+    .map((cell) => cell.trim());
 const numbers = (words) =>
-  [...words.matchAll(/#(\d+)(?:-#(\d+))?/g)].flatMap(([, from, to]) => Array.from({ length: Number(to ?? from) - Number(from) + 1 }, (_, i) => Number(from) + i));
+  [...words.matchAll(/#(\d+)(?:-#(\d+))?/g)].flatMap(([, from, to]) =>
+    Array.from({ length: Number(to ?? from) - Number(from) + 1 }, (_, i) => Number(from) + i),
+  );
 const cooks = new Map(
   section(plan, "## 5. Split table")
     .split("\n")
@@ -230,9 +257,14 @@ const cooks = new Map(
 line(cooks.size === 17, `${PLAN} section 5 split table read: ${cooks.size} cooks`);
 // "Parallel with" may not name a cook that is held on a question and also waits on another cook in the same list.
 const loose = [...cooks].flatMap(([number, cook]) =>
-  cook.beside.filter((other) => cooks.get(other)?.held && cooks.get(other).after.some((first) => cook.beside.includes(first))).map((other) => `#${number} names #${other}`),
+  cook.beside
+    .filter((other) => cooks.get(other)?.held && cooks.get(other).after.some((first) => cook.beside.includes(first)))
+    .map((other) => `#${number} names #${other}`),
 );
-line(loose.length === 0, `split table: no "Parallel with" list names a held cook that waits on another cook in the list (${loose.join("; ") || "none"})`);
+line(
+  loose.length === 0,
+  `split table: no "Parallel with" list names a held cook that waits on another cook in the list (${loose.join("; ") || "none"})`,
+);
 
 const questions = section(plan, "## 9. NEEDS TERRY")
   .split("\n")
@@ -242,10 +274,19 @@ const holders = questions.filter((row) => !row[3].startsWith("nothing")).map((ro
 const WORDS = ["None", "One", "Two", "Three", "Four", "Five", "Six", "Seven"];
 const lists = [...plan.matchAll(/\((Q\d+(?:, Q\d+)+)\)/g)].map((found) => found[1]);
 line(questions.length === 11, `${PLAN} section 9 read: ${questions.length} questions, ${holders.length} hold a cook (${holders.join(", ")})`);
-line(lists.length >= 2 && lists.every((list) => list === holders.join(", ")), `every list of holding questions in the plan is (${holders.join(", ")}) (found: ${lists.join(" / ")})`);
-line(flat(plan).includes(`${WORDS[holders.length]} hold a cook`) && flat(plan).includes(`${WORDS[holders.length]} of them hold a cook`), `the plan counts them as "${WORDS[holders.length]}" in section 0 and section 9`);
+line(
+  lists.length >= 2 && lists.every((list) => list === holders.join(", ")),
+  `every list of holding questions in the plan is (${holders.join(", ")}) (found: ${lists.join(" / ")})`,
+);
+line(
+  flat(plan).includes(`${WORDS[holders.length]} hold a cook`) && flat(plan).includes(`${WORDS[holders.length]} of them hold a cook`),
+  `the plan counts them as "${WORDS[holders.length]}" in section 0 and section 9`,
+);
 const q10 = questions.find((row) => row[0] === "Q10") ?? [];
-line(/`signin-guest-week`/.test(q10[3] ?? "") && /Q1\b/.test(q10[3] ?? ""), `Q10 holds \`signin-guest-week\`, to be put to Terry together with Q1 (Holds: ${q10[3]})`);
+line(
+  /`signin-guest-week`/.test(q10[3] ?? "") && /Q1\b/.test(q10[3] ?? ""),
+  `Q10 holds \`signin-guest-week\`, to be put to Terry together with Q1 (Holds: ${q10[3]})`,
+);
 const needs = /^NEEDS TERRY: (.*)$/m.exec(week)?.[1] ?? "";
 line(/\bQ1\b/.test(needs) && /\bQ10\b/.test(needs), "signin-guest-week.md NEEDS TERRY names Q1 and Q10");
 const legacy = plan.split("\n").find((row) => row.startsWith("| Passes that exist on the day this ships")) ?? "";

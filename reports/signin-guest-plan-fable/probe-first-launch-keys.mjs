@@ -39,8 +39,14 @@ const empty = await keysAfterLooking("probe-keys-empty", { showHoldTip: true });
 const page = await keysAfterLooking("probe-keys-check", {});
 const lines = [
   [empty.shown && page.shown, `the app drew on both pages (${ROUTES.length} routes and a reload each, no tap)`],
-  [empty.keys.length === 1 && empty.keys[0] === '["leadSheetsLibraryV2"]', `empty phone: the first launch stores the library key and nothing else: ${empty.keys.join(" then ")}`],
-  [page.keys.length === 1 && page.keys[0] === '["leadSheetsLibraryV2","leadSheetsSeenHoldTip"]', `check page: the library key plus the harness tip seed: ${page.keys.join(" then ")}`],
+  [
+    empty.keys.length === 1 && empty.keys[0] === '["leadSheetsLibraryV2"]',
+    `empty phone: the first launch stores the library key and nothing else: ${empty.keys.join(" then ")}`,
+  ],
+  [
+    page.keys.length === 1 && page.keys[0] === '["leadSheetsLibraryV2","leadSheetsSeenHoldTip"]',
+    `check page: the library key plus the harness tip seed: ${page.keys.join(" then ")}`,
+  ],
 ];
 for (const [ok, message] of lines) console.log(`${ok ? "ok  " : "FAIL"} ${message}`);
 process.exit(lines.every(([ok]) => ok) ? 0 : 1);

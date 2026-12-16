@@ -30,6 +30,10 @@ Changes: none (docs only).
 | `reports/signin-guest-plan-fable/check-pins.txt` | Its `pins` output at 106e0cd: every pin line by check and kind |
 | `reports/signin-guest-plan-fable/audit-briefs.mjs` | Read-only script that audits the 17 briefs against the brief shape; exits 1 on any gap |
 | `reports/signin-guest-plan-fable/brief-audit.md` | Its output: 17 briefs, 0 gaps |
+| `reports/signin-guest-plan-fable/wall-launch.mjs` | Fix pass 1. A model of the no-account launch (three candidate rules, eight invariants), the launch table of plan section 4.2 (`table` mode), and checks that hold the plan and briefs to the model; exits 1 on any FAIL; `--root <tree>` runs it on another tree's docs |
+| `reports/signin-guest-plan-fable/probe-first-launch-keys.mjs` | Fix pass 1. Read-only browser probe: which localStorage keys today's app writes on a first launch with no tap, on an empty profile and on a check page |
+| `reports/signin-guest-plan-fable/FIX-PROOF.txt` | Fix pass 1: `CHECK=none`, the red and green runs |
+| `reports/signin-guest-plan-fable/EDGE-CASES-row.md` | Fix pass 1: the ready-to-paste row, EC-241 |
 
 Base and head: branch `cook/signin-guest-plan-fable` off `origin/mls-int-20261113` at `106e0cd`. Every file:line in the plan and briefs was read at that commit.
 
@@ -39,11 +43,11 @@ Base and head: branch `cook/signin-guest-plan-fable` off `origin/mls-int-2026111
 2. A guest is a second kind of caller, not an account: a signed `mls_guest` cookie minted only when a live, unclaimed pass is accepted. 8 routes and the room socket open to it; a sweep check proves the other 77 stay closed.
 3. A pass runs a flat 7 days from accepting and outlives its gig; the admin's length picker goes.
 4. The guest's phone accepts with no sign-in, shows only its gig, works offline, reminds at 1 day and 1 hour in the app, and ends at 7 days.
-5. The wall ships dark behind one Worker setting, `ACCOUNT_REQUIRED`, because 43 check files hold a signed-out case; four flip cooks convert them in groups; one config cook turns it on; two cleanup cooks remove the switch and the dead screens.
+5. The wall ships dark behind one Worker setting, `ACCOUNT_REQUIRED`, because 43 check files hold a signed-out case; four flip cooks convert them in groups; one config cook turns it on; two cleanup cooks remove the switch and the dead screens. While the setting is off a phone already in use never sees the hold or the wall, signal or not (fix pass 1; the launch table in plan 4.2).
 6. A first sign-in on a phone with no-account songs asks before they become the account's.
 7. Real push is costed in section 7 and is in no brief.
 8. 17 cooks, all Opus. The first four need no answer from Terry.
-9. Eleven questions for Terry in section 9; four hold a cook (Q1, Q2, Q7, Q9).
+9. Eleven questions for Terry in section 9; five hold a cook (Q1, Q2, Q7, Q9, Q10).
 10. Section 10 lists each place the plan used its latitude and why.
 
 ## NEEDS TERRY (full table in plan section 9)
@@ -56,8 +60,8 @@ Base and head: branch `cook/signin-guest-plan-fable` off `origin/mls-int-2026111
 - Q6 a cap on guest passes per gig.
 - Q7 what "Not now" offers in the asked move, and a second account on the same phone (holds `signin-move-songs`).
 - Q8 a signed-in person opening a guest invite.
-- Q9 the go for shipping the wall dark behind a server setting (holds `signin-wall` and everything after it).
-- Q10 guest passes that already exist when the 7-day rule ships.
+- Q9 the go for shipping the wall dark behind a server setting (holds `signin-wall` and everything after it). It now names the one thing that changes while the setting is off: a brand-new phone that cannot reach the server at its first launch sees the sign-in screen with Try again, not the app.
+- Q10 guest passes that already exist when the 7-day rule ships: does decision 7 reach a pass accepted before that day? (holds `signin-guest-week`; put it to Terry together with Q1).
 - Q11 whether no-account players on Live are told before the wall turns on.
 
 ## QUESTIONS (facts that differ from the brief or the context pack)
@@ -98,15 +102,19 @@ docs/cooks/signin-screens-cleanup.md
 docs/cooks/signin-wall-cleanup.md
 docs/cooks/signin-wall-on.md
 docs/cooks/signin-wall.md
+reports/signin-guest-plan-fable/EDGE-CASES-row.md
+reports/signin-guest-plan-fable/FIX-PROOF.txt
 reports/signin-guest-plan-fable/REPORT.md
 reports/signin-guest-plan-fable/audit-briefs.mjs
 reports/signin-guest-plan-fable/brief-audit.md
 reports/signin-guest-plan-fable/check-fallout.md
 reports/signin-guest-plan-fable/check-pins.txt
 reports/signin-guest-plan-fable/measure-checks.mjs
+reports/signin-guest-plan-fable/probe-first-launch-keys.mjs
+reports/signin-guest-plan-fable/wall-launch.mjs
 ```
 
-24 files: 1 plan, 17 briefs, 6 under `reports/signin-guest-plan-fable/`.
+28 files: 1 plan, 17 briefs, 10 under `reports/signin-guest-plan-fable/` (the list after fix pass 1). `reports/signin-guest-plan-fable/VERIFY.md` is the runner's own file; it is left untracked.
 
 ## Commands run (logs under C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261215-212017\tool-logs)
 
@@ -152,7 +160,47 @@ line names the question the plan says holds it (Q1, Q2, Q7, Q9, and Terry's go f
 | `node reports/signin-guest-plan-fable/audit-briefs.mjs`, with the two fixes | `17 briefs, 0 gaps`, exit 0 | `reports/signin-guest-plan-fable/brief-audit.md` |
 
 The Skill tool refused `pstack:poteto-mode` again in the resume session; it was not loaded and not imitated.
-The name-only diff is unchanged: the same 24 files. Nothing was pushed.
+The name-only diff was unchanged at that point: the same 24 files. Nothing was pushed.
+
+## Fix pass 1 (self-check FAIL at 7f866ce; Dec 15 to Dec 16 2026)
+
+The self-check found one P2 and two P3 nits, all in the docs. Each got a failing case first, then the fix.
+
+| Finding | The failing case | The fix |
+|---|---|---|
+| **P2, state machine.** `docs/cooks/signin-wall.md` said "No stored answer means required". `leadSheetsAccountRequired` is a new key, so every no-account phone on Live would start with no stored answer and hit the cannot-close sign-in screen on a launch with no signal, a slow probe or an older Worker, while `ACCOUNT_REQUIRED` was still off | `wall-launch.mjs` invariant I1 ("in use, nothing stored, setting off: the app at once, at the first launch and the next") and 21 doc lines that depend on it | The first launch that finds no key writes one, once, before the launch's first `loadLibrary` call: "0" on a phone that already holds a library, "1" on a brand-new one. After that only a reply that carries the field changes it. Plan 4.1, 4.2 (rule, the generated 16-row launch table, deploy order), 8.2 (three risk rows), Q9, section 10; `signin-wall.md` (GOAL, DECIDED, REJECTED, Changes, Rule flips, seven new Required test cases, timing, bite proof, three new Evidence rows, a deploy-order note for Terry); `signin-wall-cleanup.md` (what the removed cases become); one sentence in each `signin-flip-*.md` (a check that seeds a library starts at "0", so wait for the wall) |
+| **P3.** Split table rows 2 and 3 said "Parallel with #3, #4, #5", but #5 waits on #4 and is held | "no Parallel with list names a held cook that waits on another cook in the list" | Rows 2 and 3 now say "#3 and #4" and "#2 and #4" |
+| **P3.** The rule for passes that exist on ship day narrows decision 7 and was a question that held nothing | "Q10 holds `signin-guest-week`, to be put to Terry together with Q1", and two more | Q10 now holds `signin-guest-week` beside Q1 (no added wait: the cook was already held on Q1). Plan 3.5 cites it, the brief's NEEDS TERRY names both, and the plan counts five holding questions |
+
+Why not the verifier's literal fix ("a missing key on a phone that already holds songs reads as 0"): measured with
+`probe-first-launch-keys.mjs`, today's app writes the built-in library on every phone at its first launch, so after
+one launch a brand-new phone also "holds songs". A rule worked out at every launch would open the app on a walled
+new phone at its second launch once the wall is on. The model shows it: that rule ("derived") breaks invariant I5
+and the adopted rule ("written") breaks none.
+
+What is left, and named for Terry instead of guessed: while the setting is off, a brand-new phone that cannot reach
+the server at its first launch sees the sign-in screen with Try again, not the app. It holds nothing and the next
+answer opens the app. This is in Q9's text and plan 8.2, with the deploy order that keeps it rare (the Worker goes
+live before the phone build or with it).
+
+| Command | Result | Log (under `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs`) |
+|---|---|---|
+| `node reports/signin-guest-plan-fable/wall-launch.mjs` at `102b82d` (the case alone, docs untouched) | exit 1, 26 FAIL lines | `20261216-005750-783-wall-launch-red.log` |
+| `q -l wall-launch-red-7f866ce -- node reports/signin-guest-plan-fable/wall-launch.mjs --root <git archive 7f866ce docs>` | `q: [wall-launch-red-7f866ce] exit=1`, the same 26 FAIL lines | `20261216-010117-1278-wall-launch-red-7f866ce.log` |
+| `q -l wall-launch-green -- node reports/signin-guest-plan-fable/wall-launch.mjs` at `579ff4a` | `q: [wall-launch-green] exit=0`, 42 ok, 0 FAIL | `20261216-010111-1777-wall-launch-green.log` |
+| `q -l probe-keys -- node --experimental-strip-types reports/signin-guest-plan-fable/probe-first-launch-keys.mjs` (headless Edge) | `q: [probe-keys] exit=0`; empty phone stores `["leadSheetsLibraryV2"]` only | `20261216-010210-1910-probe-keys.log` |
+| `q -l build -- npm run build` at `579ff4a` | `q: [build] exit=0` | `20261216-010122-1889-build.log` |
+| `q -l plan-docs -- npm run check:plan-docs` at `579ff4a` | `q: [plan-docs] exit=0`, "all passed" | `20261216-010135-510-plan-docs.log` |
+| `q -l portable -- npm run check:portable` at `579ff4a` | `q: [portable] exit=0` | `20261216-010141-542-portable.log` |
+| `q -l lint-report -- npm run lint:report` at `579ff4a` | exit 0, but "format: 2 files differ": the two new `.mjs` files under `reports/` | `20261216-010145-571-lint-report.log` |
+| `q -l lint-report2 -- npm run lint:report`, after `prettier --write` on those two files | `q: [lint-report2] exit=0`, "lint: 0 errors, 0 warnings; format: 0 files differ" | `20261216-010256-1336-lint-report2.log` |
+| `node reports/signin-guest-plan-fable/audit-briefs.mjs` | `17 briefs, 0 gaps`, exit 0; `signin-wall` now has 15 evidence rows | `reports/signin-guest-plan-fable/brief-audit.md` |
+
+Paperwork: `FIX-PROOF.txt` (`CHECK=none`: a docs-only cook may not register a check) and `EDGE-CASES-row.md`
+(EC-241, ready to paste; `cooks/EDGE-CASES.md` is outside this cook's write jail, so the row was not appended).
+The fix pass ran in two sessions: the first stopped at its context budget after committing the probe (`1a2a1a0`)
+and the failing case (`102b82d`); the second fixed the docs (`579ff4a`) and wrote this section. The Skill tool
+refused `pstack:poteto-mode` in the second session; it was not loaded and not imitated.
 
 ## EVIDENCE
 
@@ -162,10 +210,13 @@ The name-only diff is unchanged: the same 24 files. Nothing was pushed.
 | each Terry decision 1-8 mapped | Plan section 0 "Decision map": 8 rows, each with its plan section and the cook that builds it | PASS | `docs/PLAN-signin-guest.md` section 0 |
 | check fallout measured | Plan section 2.2 (35 rows) and Appendix A (111 rows): check, signs in yes or no, the grep line; made by `measure-checks.mjs fallout` | PASS | `reports/signin-guest-plan-fable/check-fallout.md` |
 | briefs build-ready | Plan section 6 "Brief audit": one row per `docs/cooks/signin-*.md` with HANDOFF, Changes, Owned files, Rule flips with file:line, Evidence; `audit-briefs.mjs` exit 0, 17 briefs, 0 gaps | PASS | `reports/signin-guest-plan-fable/brief-audit.md` |
-| build green | `q: [build2] exit=0` | PASS | `tool-logs/20261215-220141-1873-build2.log` |
-| check:plan-docs green | `q: [plan-docs2] exit=0` | PASS | `tool-logs/20261215-220149-1901-plan-docs2.log` |
-| check:portable green | `q: [portable2] exit=0` | PASS | `tool-logs/20261215-220156-1930-portable2.log` |
-| lint clean | No `lint` script; `lint:report`: 0 errors, 0 warnings, 0 files differ | PASS | `tool-logs/20261215-220201-1958-lint-report2.log` |
+| build green (after fix pass 1) | `q: [build] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010122-1889-build.log` |
+| check:plan-docs green (after fix pass 1) | `q: [plan-docs] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010135-510-plan-docs.log` |
+| check:portable green (after fix pass 1) | `q: [portable] exit=0` | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010141-542-portable.log` |
+| lint clean | No `lint` script in package.json; `lint:report`: 0 errors, 0 warnings, 0 files differ | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010256-1336-lint-report2.log` |
+| self-check P2 fixed: a phone already in use is never walled while the setting is off | `wall-launch.mjs`: exit 1 with 26 FAIL lines on the docs of `7f866ce`, exit 0 with 42 ok lines at `579ff4a`; the model's rejected rules each break exactly the invariant they are rejected for | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010117-1278-wall-launch-red-7f866ce.log`, `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs\20261216-010111-1777-wall-launch-green.log` |
+| self-check P3 nits fixed (parallel lists; Q10 held with Q1) | the same two runs: 4 of the 26 FAIL lines, all ok after | PASS | the same two logs |
+| fix-round paperwork | `FIX-PROOF.txt` (`CHECK=none`, `CLASS=state-machine`, `WHY=`) and `EDGE-CASES-row.md` (EC-241, five columns) are committed | PASS | `reports/signin-guest-plan-fable/` |
 | push not in any brief | `grep -l "PushManager" docs/cooks/signin-*.md` names only `signin-guest-reminders.md`, in its REJECTED line and its "no push code added" proof row | PASS | `docs/cooks/signin-guest-reminders.md` |
 | no cook id has "fable" | `audit-briefs.mjs` checks every id | PASS | `reports/signin-guest-plan-fable/brief-audit.md` |
 | full check suite at this head | Not run: docs only, and the brief names only build and check:plan-docs. CI Deep verify is the gate | UNPROVEN | none |

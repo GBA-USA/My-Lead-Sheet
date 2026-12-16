@@ -1,0 +1,36 @@
+CHECK=none
+CLASS=state-machine
+WHY=Docs-only planning cook: the finding is in a brief and a plan, and this cook may not add a package.json line or edit scripts/check-plan-docs.ts, so no registered check can hold it. The failing case is reports/signin-guest-plan-fable/wall-launch.mjs (a model of the no-account launch plus checks that hold the docs to it). It was committed alone in 102b82d and is red there and on the failed head's docs, and green after the docs fix in 579ff4a.
+
+Finding (self-check at 7f866ce, P2): docs/cooks/signin-wall.md said "No stored answer means required", so a no-account phone already in use would hit the cannot-close wall on its first launch with no signal, a slow probe or an older Worker, while ACCOUNT_REQUIRED was still off.
+
+Fail before:
+  node reports/signin-guest-plan-fable/wall-launch.mjs --root <git archive 7f866ce docs>
+  q: [wall-launch-red-7f866ce] exit=1, 26 FAIL lines
+  first: FAIL docs state the head rule: I1 in use, nothing stored, setting off: the app at once, at the first launch and the next -> 3 broken, first: launch 1, reply false: hold, then app
+  log: tool-logs/20261216-010117-1278-wall-launch-red-7f866ce.log
+  The same 26 FAIL lines at 102b82d (the commit that added the case, docs untouched): tool-logs/20261216-005750-783-wall-launch-red.log
+
+Pass after (docs at 579ff4a):
+  node reports/signin-guest-plan-fable/wall-launch.mjs
+  q: [wall-launch-green] exit=0, 42 ok lines, 0 FAIL
+  log: tool-logs/20261216-010111-1777-wall-launch-green.log
+
+Why the model can be trusted (its first three lines, green at both heads):
+  ok   model: the written rule holds I1 to I8 (breaks: none)
+  ok   model: the head rule breaks I1 and nothing else (breaks: I1)
+  ok   model: the derived rule breaks I5 and nothing else (breaks: I5)
+  "head" is the rule the failed docs stated. "derived" is the verifier's literal fix (a missing key reads "0" when the phone
+  holds data, worked out at every launch); it breaks I5, because after one launch every phone holds the library key
+  (measured: probe-first-launch-keys.mjs, q: [probe-keys] exit=0, tool-logs/20261216-010210-1910-probe-keys.log).
+  "written" is the rule the docs now state: the first launch that finds no key writes "0" on a phone that already holds a
+  library and "1" on a brand-new one, before the launch's first loadLibrary call.
+
+The two P3 nits, same case file:
+  FAIL split table: no "Parallel with" list names a held cook that waits on another cook in the list (#2 names #5; #3 names #5)  -> ok (none)
+  FAIL Q10 holds `signin-guest-week`, to be put to Terry together with Q1  -> ok
+  FAIL signin-guest-week.md NEEDS TERRY names Q1 and Q10  -> ok
+  FAIL docs/PLAN-signin-guest.md 3.5, the row for passes that exist on ship day, cites Q10  -> ok
+
+Logs are under C:\Users\order\cooks\runs\My-Lead-Sheet_signin-guest-plan-fable_20261216-005514\tool-logs.
+EDGE-CASES row: reports/signin-guest-plan-fable/EDGE-CASES-row.md (EC-241, ready to paste; cooks/EDGE-CASES.md is outside this cook's write jail).

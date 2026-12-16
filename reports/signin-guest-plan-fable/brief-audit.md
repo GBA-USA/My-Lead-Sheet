@@ -16,6 +16,6 @@
 | `docs/cooks/signin-screens-cleanup.md` | 9 of 9 lines | stated | 9 | 14 line refs in 15 check files | 6 rows | ready |
 | `docs/cooks/signin-wall-cleanup.md` | 9 of 9 lines | stated | 10 | 4 line refs in 4 check files | 7 rows | ready |
 | `docs/cooks/signin-wall-on.md` | 9 of 9 lines | stated | 4 | 3 line refs in 3 check files | 6 rows | ready |
-| `docs/cooks/signin-wall.md` | 9 of 9 lines | stated | 11 | 14 line refs in 5 check files | 12 rows | ready |
+| `docs/cooks/signin-wall.md` | 9 of 9 lines | stated | 11 | 14 line refs in 5 check files | 15 rows | ready |
 
 17 briefs, 0 gaps

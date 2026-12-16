@@ -1,6 +1,17 @@
 CHECK=check:session-end
 CLASS=state-machine
-WHY=Case "offline relaunch" opens #/band/b-seeds and #/bands offline after the 401, wants The Seeds and Open Friday on the band page and the can't-reach words (not Sign in) on Bands, then brings the signal back on #/bands and wants no band request to reach the server.
+WHY=Case "offline relaunch" opens #/bands and #/band/b-seeds offline after the 401, wants the can't-reach words (not Sign in) on Bands and The Seeds and Open Friday on the band page, then brings the signal back on #/band/b-seeds and wants "Sign in to see your bands" (no Open Friday) behind the sign-in sheet and no band request to reach the server.
+
+DEEP FIX ROUND for the PR #264 re-check at 7c1c492 (P2 state-machine: no check covers the band page giving up the kept account when the signal comes back)
+L4 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix-deep_20261216-044718\tool-logs
+  Check commit 53943e5 (scripts/check-session-end.ts only; src unchanged from 7c1c492, which is already correct).
+  RED, new case on the mutant bandMe = ended ? (owner ?? null) : me (src/App.tsx, temporary, restored):
+    L4\20261216-044928-8040-session-end-offline-MUTANT-newcheck.log  exit=1  "FAIL offline relaunch: signal back: the band page behind the sheet asks for sign-in, not the ended account's band"
+  GAP reproduced, old case (7c1c492 check) on the same mutant:
+    L4\20261216-044949-8076-session-end-offline-MUTANT-oldcheck.log  exit=0  "1 of 1 cases ok"
+  GREEN, new case on the 7c1c492 src:
+    L4\20261216-044858-8008-session-end-offline-head.log             exit=0  "1 of 1 cases ok"
+    L4\20261216-045013-8116-session-end-full-head.log                exit=0  "11 of 11 cases ok"
 
 FIX ROUND for the PR #264 laptop check at 6ccd6da (P2 state-machine: Bands and the band page said "Sign in to see your bands" offline after a 401)
 L3 = C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-session-end-keep-data-fix_20261216-041028\tool-logs

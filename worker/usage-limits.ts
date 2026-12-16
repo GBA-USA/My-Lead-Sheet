@@ -90,7 +90,11 @@ export function bump(sql: SqlStorage, bucket: number, kind: string, scope: strin
   );
 }
 
-export function addDay(sql: SqlStorage, now: number, delta: { connects?: number; messages?: number; backups?: number; bytes?: number; busy?: number }) {
+export function addDay(
+  sql: SqlStorage,
+  now: number,
+  delta: { connects?: number; messages?: number; backups?: number; bytes?: number; busy?: number },
+) {
   const day = dayKey(now);
   sql.exec(`INSERT INTO usage_day (day, connects, messages, backups, bytes, busy) VALUES (?, 0, 0, 0, 0, 0) ON CONFLICT (day) DO NOTHING`, day);
   sql.exec(
@@ -112,7 +116,11 @@ export function addDay(sql: SqlStorage, now: number, delta: { connects?: number;
 export function admitGuestCall(sql: SqlStorage, codeId: string, now: number): Admit {
   const bucket = minuteBucket(now);
   sql.exec(`DELETE FROM usage_minute WHERE bucket < ?`, bucket - 1);
-  const decision = underCap(GUEST_CAP, { account: countOf(sql, bucket, GUEST_KIND, codeScope(codeId)), global: countOf(sql, bucket, GUEST_KIND, GLOBAL_SCOPE) }, now);
+  const decision = underCap(
+    GUEST_CAP,
+    { account: countOf(sql, bucket, GUEST_KIND, codeScope(codeId)), global: countOf(sql, bucket, GUEST_KIND, GLOBAL_SCOPE) },
+    now,
+  );
   if (!decision.admit) {
     addDay(sql, now, { busy: 1 });
     return decision;

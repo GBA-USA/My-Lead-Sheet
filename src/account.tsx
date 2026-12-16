@@ -73,17 +73,20 @@ const sessionEndedHere = () => {
   return false;
 };
 
+// Through `window`, and a missing navigator.onLine counts as a signal: App mounts this on every launch, also in hosts
+// where only `window` carries listeners and navigator has no onLine (the fake-dom checks, such as check:teach).
 const watchSignal = (changed: () => void) => {
-  addEventListener("online", changed);
-  addEventListener("offline", changed);
+  window.addEventListener("online", changed);
+  window.addEventListener("offline", changed);
   return () => {
-    removeEventListener("online", changed);
-    removeEventListener("offline", changed);
+    window.removeEventListener("online", changed);
+    window.removeEventListener("offline", changed);
   };
 };
+const hasSignal = () => typeof navigator === "undefined" || navigator.onLine !== false;
 
 /** Whether the phone has a signal (navigator.onLine), followed as it comes and goes. */
-export const useOnline = () => useSyncExternalStore(watchSignal, () => navigator.onLine, () => true);
+export const useOnline = () => useSyncExternalStore(watchSignal, hasSignal, () => true);
 
 /**
  * The signed-in account. A phone that signed in before asks the server on load and the screen waits for that check.

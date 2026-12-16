@@ -1,24 +1,22 @@
 /pstack:poteto-mode
 
 ## HANDOFF
-GOAL: When a player signs out or switches account in one tab, every other open tab of the app shows the new state at once, and Save never says "changed somewhere else" when the real cause is that the session ended.
-DECIDED: UI writer (Neon). Other tabs listen for the `storage` event on the signed-in mark key (today src/storage.ts:504-510 listens only to library keys) and, when the mark changes, reload the account state the way a fresh launch reads it: avatar, My Songs and setlists follow the new account, or the session-ended path from PR 264 runs when the mark is gone. The Save path that shows "changed somewhere else" checks first whether the request failed with 401; if so it takes the session-ended path (data kept, sign-in screen once online) and never shows the conflict words. No "signed out" notice (Terry dropped it, V3-5).
-REJECTED: a "you were signed out" banner (Terry, V3-5); polling the server from idle tabs; BroadcastChannel as the only path (storage event works in every target browser).
-Ruled out: server-side session revocation (cook session-security, merged before this); the sign-in wall (signin-wall); song move (signin-move-songs).
+GOAL: When a player signs out or switches account in one tab, every other open tab of the app shows the new state at once, without a reload and without deleting data.
+DECIDED: UI writer (Neon). Other tabs listen for the `storage` event on the signed-in mark key (today src/storage.ts:504-510 listens only to library keys) and, when the mark changes, reload the account state the way a fresh launch reads it: avatar, My Songs and setlists follow the new account, or the session-ended path from PR 264 runs when the mark is gone. No "signed out" notice (Terry dropped it, V3-5). Tabs half only: the old Save part is dropped. Song Save sends no request; src/song-editor.tsx:552 compares local copies (`printOf(storedNow(song.ref)) !== initial.over`) and shows "This song changed since you opened it here: it was saved in another tab or window." A Save-after-session-end change, if still wanted, is a separate later brief.
+REJECTED: a "you were signed out" banner (Terry, V3-5); polling the server from idle tabs; BroadcastChannel as the only path (storage event works in every target browser); changing the song editor's Save conflict words in this cook.
+Ruled out: server-side session revocation (cook session-security, merged before this); the sign-in wall (signin-wall); song move (signin-move-songs); src/song-editor.tsx.
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
-SOURCE: VET4 V4-6, V4-25 at 5107f3c; PR 264 session-end-keep-data; Terry go Dec 16 2026 (t1971u).
+SOURCE: VET4 V4-6 at 5107f3c; PR 264 session-end-keep-data; prebatch review 2026-12-16 1:48 PM ET (J2 FAIL: the Save half rested on a false premise); Terry go Dec 16 2026 (t1971u).
 NEEDS TERRY: none.
 Context budget: 200K.
-Changes: none to buttons or routes; a second tab updates without reload; the Save conflict message no longer shows on a 401.
+Changes: none to buttons or routes; a second tab updates without reload when the signed-in mark changes in another tab.
 
 ## Owned files
-src/storage.ts (the listener), src/account.tsx or src/App.tsx (only the handler that reloads account state; App.tsx stays net-zero lines or smaller), the Save conflict path where "changed somewhere else" is chosen, new scripts/check-tabs-session-end.ts, package.json (one line).
+src/storage.ts (the listener), src/account.tsx or src/App.tsx (only the handler that reloads account state; App.tsx stays net-zero lines or smaller), new scripts/check-tabs-session-end.ts, package.json (one line).
 
 ## Required test cases
 - Two tabs signed in as A; sign out in tab 1: tab 2 shows the signed-out state within 2 s, no reload, no data deleted.
 - Switch from A to B in tab 1: tab 2 shows B's avatar and songs, never A's.
-- A Save that gets 401: the session-ended path runs; the words "changed somewhere else" never appear.
-- A Save that gets a real 409 conflict: the conflict words still appear (no regression).
 - A storage event for an unrelated key changes nothing.
 - Both tabs at 360/390/768/1024/1280 px, light and dark.
 ### Tests the reviewer will expect
@@ -31,8 +29,7 @@ src/storage.ts (the listener), src/account.tsx or src/App.tsx (only the handler 
 |---|---|
 | other tabs follow sign-out | check:tabs-session-end "sign out in another tab" |
 | other tabs follow an account switch | check:tabs-session-end "switch in another tab" |
-| 401 on Save never says changed somewhere else | check:tabs-session-end "save 401" |
-| real conflicts still say so | check:tabs-session-end "save 409" |
+| unrelated storage events ignored | check:tabs-session-end "unrelated key" |
 End REPORT.md with: Objective | Proof | PASS/FAIL/UNPROVEN | Log path.
 
 ## Rules

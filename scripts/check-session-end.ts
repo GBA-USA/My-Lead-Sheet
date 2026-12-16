@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { appPage, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
@@ -52,6 +53,7 @@ const NAMES = {
   signOut: "sign out unchanged",
   quiet: "online quiet",
   screens: "screens",
+  bare: "bare host",
 } as const;
 const wanted = (name: string) => filter === "" || name.includes(filter);
 
@@ -803,10 +805,10 @@ async function run(s: Site) {
 
 let site: Site | null = null;
 try {
-  site = await openSite(root, "check-session-end");
+  if (Object.values(NAMES).some((name) => name !== NAMES.bare && wanted(name))) site = await openSite(root, "check-session-end");
 } catch (error) {
   for (const name of Object.values(NAMES)) {
-    if (!wanted(name)) continue;
+    if (!wanted(name) || name === NAMES.bare) continue;
     failed += 1;
     ran += 1;
     console.log(`FAIL ${name}: the app or Chrome did not start (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
@@ -822,6 +824,77 @@ if (site) {
     await site.close();
   }
 }
+
+// "bare host" (Deep verify c9b9bc9, check:teach): the App mounts in Node on fake-dom, as check:teach and other
+// fake-dom checks run it. There only `window` carries addEventListener (no global one) and Node's own navigator has no
+// onLine, so whatever follows the signal must read both through `window` and treat a missing onLine as online.
+// Run last: it sets the page globals on this process.
+await check(NAMES.bare, async () => {
+  const { fakeDom } = await import("./fake-dom.ts");
+  const bundled = await build({
+    stdin: {
+      contents: `export { App } from "./src/App.tsx"; export { createElement } from "react"; export { createRoot } from "react-dom/client";`,
+      resolveDir: root,
+      loader: "tsx",
+    },
+    bundle: true,
+    write: false,
+    format: "esm",
+    platform: "node",
+    jsx: "automatic",
+    loader: { ".css": "empty" },
+    define: { "process.env.NODE_ENV": '"production"' },
+    banner: { js: 'import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' },
+    logLevel: "silent",
+  });
+  const dom = fakeDom();
+  Object.assign(dom.document, { getElementById: () => null, querySelectorAll: () => [], createElementNS: (_space: string, name: string) => dom.document.createElement(name) });
+  Object.defineProperty(globalThis, "localStorage", { value: new FakeStorage(), configurable: true });
+  const listeners = new Map<string, Set<() => void>>();
+  let next = 1;
+  Object.assign(globalThis, {
+    window: {
+      document: dom.document,
+      location: { hash: "#/songs" },
+      HTMLIFrameElement: class {},
+      addEventListener: (type: string, run: () => void) => void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(run),
+      removeEventListener: (type: string, run: () => void) => void listeners.get(type)?.delete(run),
+      setTimeout: () => next++,
+      clearTimeout() {},
+      setInterval: () => next++,
+      clearInterval() {},
+    },
+    document: dom.document,
+    history: { replaceState() {} },
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    requestAnimationFrame: () => next++,
+    cancelAnimationFrame() {},
+    fetch: () => Promise.reject(new TypeError("no network in this host")),
+  });
+  const dir = mkdtempSync(join(tmpdir(), "check-session-end-"));
+  writeFileSync(join(dir, "app.mjs"), bundled.outputFiles[0].text);
+  const ui = (await import(pathToFileURL(join(dir, "app.mjs")).href)) as {
+    App: unknown;
+    createElement: (type: unknown) => unknown;
+    createRoot: (container: unknown) => { render: (element: unknown) => void; unmount: () => void };
+  };
+  const errors: string[] = [];
+  const logError = console.error;
+  console.error = (...args: unknown[]) => void errors.push(args.map(String).join(" ").split("\n")[0]);
+  try {
+    const app = ui.createRoot(dom.container);
+    app.render(ui.createElement(ui.App));
+    for (let i = 0; i < 20; i++) await new Promise((done) => setImmediate(done));
+    const shown = dom.container.textContent;
+    app.unmount();
+    expect(shown.length > 0, `the app shows nothing on #/songs${errors.length ? ` (${errors.join("; ").slice(0, 300)})` : ""}`);
+  } finally {
+    console.error = logError;
+  }
+});
 
 console.log(`\n${ran - failed} of ${ran} cases ok${failed ? `, ${failed} FAIL` : ""}`);
 process.exit(failed ? 1 : 0);

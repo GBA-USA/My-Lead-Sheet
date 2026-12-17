@@ -1,0 +1,111 @@
+== M1 Escape closes the walled sheet (src/App.tsx; cases: new phone)
+FAIL new phone: required, a new phone holds on Checking…, then the sign-in screen with no ✕; Escape and a backdrop tap leave it open (360 px touch, 1280 px mouse); nothing behind it can be reached by Tab or tap: 360 px, after Escape: the sign-in sheet is open
+ok   no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works
+ok   link kept: a band link and a friend link on a new phone show the wall with the invite line, and after sign-up each link's action runs once
+ok   guest invite: a guest invite on a new phone opens the pass sheet, never the wall
+ok   one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens
+4 of 5 cases ok, 1 FAIL
+exit 1
+== M2 in use, off: write 1 whatever the phone holds (src/account.tsx; cases: in use, off)
+FAIL in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays: no signal: what the launch showed: got ["hold","wall"], want ["app"]
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M3a second launch: the first-launch read after the first loadLibrary (src/account.tsx; cases: second launch)
+FAIL second launch: an empty profile with a band link and no reply is walled at launch 1 and still walled at launch 2, holding the library and the kept link: launch 1: what it showed: got ["app","app+sheet"], want ["hold","wall"]
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M3b second launch: work the answer out at every launch, never written (src/account.tsx; cases: second launch)
+FAIL second launch: an empty profile with a band link and no reply is walled at launch 1 and still walled at launch 2, holding the library and the kept link: launch 1: the stored answer: got null, want "1"
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M4 one request: the launch also asks GET /api/auth/config (src/account.tsx; cases: one request)
+FAIL one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens: off: the launch's /api/ requests: got ["GET /api/auth/config","GET /api/me"], want ["GET /api/me"]
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M5 off: the wall ignores the stored answer (src/App.tsx; cases: off:)
+FAIL off: a phone at 0, or a Worker that answers false, shows today's app: the page text of #/songs, #/bands and #/messages equals the base build's: a phone at 0, #/songs: the page text differs from the base build at line 0: got ["Sign in","Sign in with Face ID or fingerprint"], want ["Groovist","Guest"]
+FAIL in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays: no signal: what the launch showed: got ["wall"], want ["app"]
+0 of 2 cases ok, 2 FAIL
+exit 1
+== M6a guest pass: a live pass no longer keeps the wall away (src/App.tsx; cases: guest)
+FAIL guest invite: a guest invite on a new phone opens the pass sheet, never the wall: after Join, never the wall (["app","wall"])
+FAIL guest pass: a phone holding a live guest pass opens the guest home, never the wall: #/songs: never held or walled (["hold","wall"])
+0 of 2 cases ok, 2 FAIL
+exit 1
+== M6b guest invite: a guest invite no longer keeps the wall away (src/App.tsx; cases: guest)
+FAIL guest invite: a guest invite on a new phone opens the pass sheet, never the wall: timed out waiting for the pass sheet at http://localhost:37279/#/songs (seen ["hold","wall"]; sheet: "Sign inSign in with Face ID or fingerprintSign in with a passwordNew here? Create an accountForgot your login?Privacy: what we keep and why"; errors: [])
+FAIL guest pass: a phone holding a live guest pass opens the guest home, never the wall: needs the pass from the guest invite case
+0 of 2 cases ok, 2 FAIL
+exit 1
+== M7 no signal: no can't-reach words or Try again on the wall (src/account.tsx; cases: no signal)
+FAIL no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works: timed out waiting for the can't-reach words at http://localhost:40059/#/songs (seen ["hold","wall"]; sheet: "Sign inSign in with Face ID or fingerprintNew here? Create an accountForgot your login?Privacy: what we keep and why"; errors: [
+FAIL offline after sign-in: after creating an account the app opens, and a relaunch with no signal opens the app from the phone: needs the account from the no signal case
+ok   in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays
+1 of 3 cases ok, 2 FAIL
+exit 1
+== M8 link kept: the wall drops the invite line (src/App.tsx; cases: link kept)
+FAIL link kept: a band link and a friend link on a new phone show the wall with the invite line, and after sign-up each link's action runs once: timed out waiting for the band invite line on the wall at http://localhost:34099/#/songs (seen ["hold","wall"]; sheet: "Sign inSign in with Face ID or fingerprintSign in with a passwordNew here? Create an accountForgot your login?Privacy: what we keep and
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M9 sign out: the sheet's GET /api/auth/config no longer writes the answer (src/account.tsx; cases: sign out)
+FAIL sign out: required, Sign out returns to the sign-in screen and Sign in again opens the app; a phone signed in before this build reads 0 after its first launch, and its Sign out walls it and stores 1: a phone signed in before this build, after Sign out: the sheet has no ✕
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M10 storage cleared: no hold, so the wall shows before the probe finds the session (src/account.tsx; cases: storage cleared)
+FAIL storage cleared: a phone whose storage was cleared while its session lives opens signed in, never walled: never walled (["wall","app"])
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M11a new phone: the session-ended Sign out shows on the wall too (src/account.tsx; cases: new phone)
+FAIL new phone: required, a new phone holds on Checking…, then the sign-in screen with no ✕; Escape and a backdrop tap leave it open (360 px touch, 1280 px mouse); nothing behind it can be reached by Tab or tap: 360 px: no Sign out button on the wall
+FAIL no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works: no signal: no Sign out button on the wall
+FAIL link kept: a band link and a friend link on a new phone show the wall with the invite line, and after sign-up each link's action runs once: a band link: no Sign out button on the wall
+ok   guest invite: a guest invite on a new phone opens the pass sheet, never the wall
+ok   one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens
+2 of 5 cases ok, 3 FAIL
+exit 1
+== M11b session ended: the ended sheet takes the wall's mode (src/App.tsx; cases: session ended)
+FAIL session ended: a mark and the session-ended key open the locked sheet with its Sign out, exactly as session-end-keep-data left it: the session-ended sheet: the app behind it, no ✕, its Sign out: got {"app":true,"close":false,"signOut":false}, want {"app":true,"close":false,"signOut":true}
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M12 screens: the privacy link back to its 32 px box (src/account.tsx; cases: screens)
+FAIL screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px: sign-in screen layout problems: got ["360 day: under 44 px: [\"Privacy: what we keep and why\"]","360 stage: under 44 px: [\"Privacy: what we keep and why\"]","390 day: under 44 px: [\"Privacy: what we keep and why\"]","390 stage: under 44 px:
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M13 hold timing: the launch probe cut at 7 s (src/account.tsx; cases: hold timing)
+FAIL hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held: no answer: what the launch showed: got ["hold"], want ["hold","wall"]
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M14 in use, required and flip: the probe's 401 no longer writes the answer (src/account.tsx; cases: in use, required|flip:)
+FAIL in use, required: a phone in use shows the app, then the wall when the 401 arrives; it stores 1 and after sign-up every song is still on the phone: what the launch showed: got ["app"], want ["app","wall"]
+FAIL flip: the setting turns on while a no-account phone is in use: the wall at the next answer, and every song still on the phone after sign-up: setting on, the next launch: the app, then the wall: got ["app"], want ["app","wall"]
+0 of 2 cases ok, 2 FAIL
+exit 1
+== M15 input variants: the wall only on #/songs (src/App.tsx; cases: input variants)
+FAIL input variants: the wall on #/songs, #/bands, #/band/<id>, #/messages, a missing route, a ?google= return and a trailing slash: timed out waiting for #/bands: the sheet at http://localhost:42787/#/bands (seen ["app"]; sheet: "no sheet"; errors: [])
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M16 no answer: a reply with no field counts as false (src/account.tsx; cases: no answer)
+ok   in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays
+FAIL no answer: an empty phone with no reply or a reply with no field is held, then walled (the can't-reach words when no reply), stores 1 and never shows the app; a later false opens the app and stores 0: nofield: what the launch showed: got ["hold","app"], want ["hold","wall"]
+ok   hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held
+2 of 3 cases ok, 1 FAIL
+exit 1
+== M17 offline after sign-in: the wall ignores the account mark (src/App.tsx; cases: no signal|offline after sign-in)
+ok   no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works
+FAIL offline after sign-in: after creating an account the app opens, and a relaunch with no signal opens the app from the phone: a relaunch with no signal: got ["wall"], want ["app"]
+ok   in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays
+2 of 3 cases ok, 1 FAIL
+exit 1
+== M18 launch table: the stored answer is not written at first launch (src/account.tsx; cases: launch table)
+FAIL launch table: each of the 16 rows of wall-launch.mjs table, driven in the browser, shows and stores what the row says: launch-table rows that differ: got ["empty / no field: got {\"shows\":[\"hold\",\"wall\"],\"stored\":null}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","empty / no reply: got {\"shows\":[\"hold\",\"wall\"],\"stored\":null}, want {\"shows\":[\"hold\",\"wall\"],\"sto
+0 of 1 cases ok, 1 FAIL
+exit 1
+== M19 new phone: the app stays on the page behind the wall (src/App.tsx; cases: new phone)
+FAIL new phone: required, a new phone holds on Checking…, then the sign-in screen with no ✕; Escape and a backdrop tap leave it open (360 px touch, 1280 px mouse); nothing behind it can be reached by Tab or tap: 360 px: what the launch showed: got ["hold","app+locked"], want ["hold","wall"]
+FAIL no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works: what the launch showed: got ["hold","app+locked"], want ["hold","wall"]
+FAIL link kept: a band link and a friend link on a new phone show the wall with the invite line, and after sign-up each link's action runs once: a band link: nothing of the app is on the page behind the sheet
+ok   guest invite: a guest invite on a new phone opens the pass sheet, never the wall
+FAIL one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens: required: GET /api/auth/config before the sheet opened: got 1, want 0
+1 of 5 cases ok, 4 FAIL
+exit 1
+BITE DONE

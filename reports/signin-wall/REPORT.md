@@ -54,7 +54,10 @@ Guard mutations (named, not run, as the run stopped): "off" — the wall ignores
 
 ## Bite proof
 
-Not run: the cook stopped at REPIN-NEEDED. The mutations are written and ready: reports/signin-wall/bite-mutations.py (22 mutations, one or more per case, including the brief's named ones: Escape closes the walled sheet (M1); write "1" whatever the phone holds (M2); the first-launch read moved after the first `loadLibrary` (M3a); the answer worked out at every launch and never written (M3b)). Run with `python3 reports/signin-wall/bite-run.py` from the repo root; it applies each, runs the matching cases, reverts, and logs to logs/bite-proof.log.
+Run by CoS on Dec 17 2026 after the re-pins (0d793ca), with `python3 reports/signin-wall/bite-run.py` under the auth flock; the worktree was clean after every revert. Log: reports/signin-wall/logs/bite-proof.log.
+
+- 22 of 22 mutations turn their check:signin-wall cases red (exit 1), including the brief's named ones: M1 Escape closes the walled sheet, M2 write "1" whatever the phone holds ("in use, off"), M3a the first-launch read after the first `loadLibrary` and M3b the answer worked out at every launch ("second launch"), and the guard mutations M4 ("one request"), M5 ("off"), M6a/M6b ("guest pass", "guest invite").
+- M1 as first written only added an `escaped` state that nothing set, so it changed no behaviour and the case stayed green. CoS rewrote it so Escape (the sheet's onClose) really sets it and the wall goes away; with that, "new phone" fails at "360 px, after Escape: the sign-in sheet is open". The fixed M1 is in bite-mutations.py.
 
 ## Also run (exit codes; logs/summary.tsv)
 
@@ -85,18 +88,18 @@ Proxy variables unset for every run. Storage keys grepped in every check: `leadS
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| new phone, required: wall, cannot close | check:signin-wall "new phone" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| first open needs a signal, says so | check:signin-wall "no signal" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| after sign-in the app opens offline | check:signin-wall "offline after sign-in" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| links kept through sign-in | check:signin-wall "link kept" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| guests are never walled | check:signin-wall "guest invite" and "guest pass" | PASS (guards; bite not run) | reports/signin-wall/logs/green-1.log |
-| not required: nothing changes for a phone at "0" | check:signin-wall "off" (page text equal to the base build on three routes) | PASS (guard; bite not run) | reports/signin-wall/logs/green-1.log |
-| a phone already in use is never walled or held while the setting is off | check:signin-wall "in use, off" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| a brand-new phone with no answer is walled, and opens at the next `false` | check:signin-wall "no answer" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| the first-launch answer is written once, before the library | check:signin-wall "second launch" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| every phone and answer matches the launch table | check:signin-wall "launch table" (16 rows) | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
-| no added launch request | check:signin-wall "one request"; check:session-probe :76 | PASS (guard; bite not run) | reports/signin-wall/logs/green-1.log, check-session-probe.log |
-| session-ended path unchanged | check:session-end green, untouched | FAIL (REPIN-NEEDED :690; the session-ended cases themselves pass) | reports/signin-wall/logs/check-session-end.log |
-| screens fit, 44 px, light and dark | check:signin-wall "screens" | PASS (bite not run) | reports/signin-wall/logs/green-1.log |
+| new phone, required: wall, cannot close | check:signin-wall "new phone" | PASS | reports/signin-wall/logs/green-1.log |
+| first open needs a signal, says so | check:signin-wall "no signal" | PASS | reports/signin-wall/logs/green-1.log |
+| after sign-in the app opens offline | check:signin-wall "offline after sign-in" | PASS | reports/signin-wall/logs/green-1.log |
+| links kept through sign-in | check:signin-wall "link kept" | PASS | reports/signin-wall/logs/green-1.log |
+| guests are never walled | check:signin-wall "guest invite" and "guest pass" | PASS (guards) | reports/signin-wall/logs/green-1.log |
+| not required: nothing changes for a phone at "0" | check:signin-wall "off" (page text equal to the base build on three routes) | PASS (guard) | reports/signin-wall/logs/green-1.log |
+| a phone already in use is never walled or held while the setting is off | check:signin-wall "in use, off" | PASS | reports/signin-wall/logs/green-1.log |
+| a brand-new phone with no answer is walled, and opens at the next `false` | check:signin-wall "no answer" | PASS | reports/signin-wall/logs/green-1.log |
+| the first-launch answer is written once, before the library | check:signin-wall "second launch" | PASS | reports/signin-wall/logs/green-1.log |
+| every phone and answer matches the launch table | check:signin-wall "launch table" (16 rows) | PASS | reports/signin-wall/logs/green-1.log |
+| no added launch request | check:signin-wall "one request"; check:session-probe :76 | PASS (guard) | reports/signin-wall/logs/green-1.log, check-session-probe.log |
+| session-ended path unchanged | check:session-end green (one setup-only re-pin at :690, see Rule flips) | PASS | reports/signin-wall/logs/check-session-end.log |
+| screens fit, 44 px, light and dark | check:signin-wall "screens" | PASS | reports/signin-wall/logs/green-1.log |
 | new key on the privacy page | check:privacy | PASS | reports/signin-wall/logs/check-privacy.log |
-| App.tsx net-zero | check:metronome-start G1 | PASS (G1 ok; the check exits 1 for REPIN-NEEDED :833) | reports/signin-wall/logs/check-metronome-start.log |
+| App.tsx net-zero | check:metronome-start G1 | PASS (G1 ok; check:metronome-start passes after the launch 2 setup re-pin) | reports/signin-wall/logs/check-metronome-start.log |

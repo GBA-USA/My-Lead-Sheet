@@ -1,8 +1,8 @@
 # name | file | old | new | case filter
 M = [
  ("M1 Escape closes the walled sheet", "src/App.tsx",
-  'const walled = owner === null && required',
-  'const [escaped, setEscaped] = useState(false); const walled = !escaped && owner === null && required', "new phone"),
+  [('const walled = owner === null && required', 'const [escaped, setEscaped] = useState(false); const walled = !escaped && owner === null && required'),
+   ('onClose={() => { if (forced || walled) return;', 'onClose={() => { if (walled) { setEscaped(true); return; } if (forced) return;')], None, "new phone"),
  ("M2 in use, off: write 1 whatever the phone holds", "src/account.tsx",
   '  writeAnswer(inUse ? "0" : "1");\n  return !inUse;', '  writeAnswer("1");\n  return true;', "in use, off"),
  ("M3a second launch: the first-launch read after the first loadLibrary", "src/account.tsx",

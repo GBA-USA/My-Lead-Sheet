@@ -1,7 +1,7 @@
 import { readGuest, type GuestSession } from "./guest-session";
 import type { Env } from "./index";
 import { readJsonObject, Refused } from "./refused";
-import { CLEARED_COOKIE, needsRenewal, readSession, sessionCookie, signSession, type Session } from "./session";
+import { CLEARED_COOKIE, needsRenewal, newSid, readSession, renewed, sessionCookie, sessionKey, signSession, type Session } from "./session";
 
 const MAX_BODY_BYTES = 16 * 1024;
 
@@ -34,10 +34,14 @@ export interface Context {
 /** A JSON `body`, or for a browser coming back from Google, `googleReturn`: the word the app shows once it is sent back there. */
 export type Reply = ({ body: unknown; googleReturn?: undefined } | { googleReturn: string; body?: undefined }) & { signIn?: User; signOut?: true; cookies?: string[] };
 
-/** The caller's users row as it is now, or null once another request has moved its `session_version` on. */
+/** True once plain Sign out ended this one session (`revoked_sessions`), so a copy of its cookie is signed out too. */
+export const revokedSession = (sql: SqlStorage, session: Session) =>
+  sql.exec(`SELECT 1 FROM revoked_sessions WHERE user_id = ? AND sid = ?`, session.userId, sessionKey(session)).toArray().length > 0;
+
+/** The caller's users row as it is now, or null once another request has moved its `session_version` on or this session was signed out. */
 export function currentUser(sql: SqlStorage, session: Session | null): User | null {
   const user = session ? userById(sql, session.userId) : undefined;
-  return user && user.session_version === session?.version ? user : null;
+  return user && session && user.session_version === session.version && !revokedSession(sql, session) ? user : null;
 }
 
 /**
@@ -81,11 +85,14 @@ export function callerOrNobody(c: Context): Caller | null {
 /** `maxBody` is for the one route whose body carries whole charts. Every other body is capped at 16 KB. */
 export type Route = ((c: Context) => Promise<Reply>) & { maxBody?: number };
 
-/** The cookie a reply sets: a new session on sign-in, a cleared one on sign-out, or a renewed one for a session older than a day. */
+/** The cookie a reply sets: a new session (new `sid`) on sign-in, a cleared one on sign-out, or a renewed one (same `sid`) for a session older than a day. */
 async function replyCookie(env: Env, sql: SqlStorage, reply: Reply, session: Session | null, now: number): Promise<string | null> {
   if (reply.signOut) return CLEARED_COOKIE;
-  if (reply.signIn) return sessionCookie(await signSession(env.SESSION_SECRET, { userId: reply.signIn.user_id, version: reply.signIn.session_version, issuedAt: now }));
-  if (session && needsRenewal(session, now) && currentUser(sql, session)) return sessionCookie(await signSession(env.SESSION_SECRET, { ...session, issuedAt: now }));
+  if (reply.signIn) {
+    const fresh = { userId: reply.signIn.user_id, version: reply.signIn.session_version, issuedAt: now, sid: newSid(), signedInAt: now };
+    return sessionCookie(await signSession(env.SESSION_SECRET, fresh));
+  }
+  if (session && needsRenewal(session, now) && currentUser(sql, session)) return sessionCookie(await signSession(env.SESSION_SECRET, renewed(session, now)));
   return null;
 }
 

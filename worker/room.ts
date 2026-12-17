@@ -54,7 +54,7 @@ type Outbound =
  * lineup to update, so a phone that joins later on another version is asked too; `told` marks a socket already sent that
  * ask, so the same socket joining again is not asked twice. Neither is ever stored in a table.
  */
-type Attachment = { version: number; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; build?: string | null; asked?: boolean; told?: boolean };
+type Attachment = { version: number; sid?: string; gigId?: string; openedAt?: number; joinedAt?: number; rosterKey?: string; build?: string | null; asked?: boolean; told?: boolean };
 
 function parseInbound(message: string | ArrayBuffer): Inbound | null {
   if (typeof message !== "string") return null;
@@ -80,6 +80,8 @@ function send(ws: WebSocket, message: Outbound) {
 
 export const USER_HEADER = "X-MLS-User";
 export const SESSION_HEADER = "X-MLS-Session";
+/** The session id (`sessionKey`) a socket was opened under, so plain Sign out closes only that session's sockets. */
+export const SID_HEADER = "X-MLS-Sid";
 export const SIGNED_OUT_CLOSE = 4401;
 export const BACKUP_PATH = "/api/backup";
 
@@ -118,7 +120,7 @@ export class Room extends DurableObject<Env> {
     const you = crypto.randomUUID();
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [you, userTag(userId)]);
-    server.serializeAttachment({ version });
+    server.serializeAttachment({ version, sid: request.headers.get(SID_HEADER) ?? undefined });
     send(server, { kind: "hello", you, peers, lineups: [...this.lineups(userId).keys()] });
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -133,6 +135,18 @@ export class Room extends DurableObject<Env> {
     let closed = false;
     for (const ws of this.ctx.getWebSockets(userTag(userId))) {
       if (attachment(ws).version < version) {
+        ws.close(SIGNED_OUT_CLOSE, "signed-out");
+        closed = true;
+      }
+    }
+    if (closed) this.pushEveryRoster();
+  }
+
+  /** Plain Sign out: close only the sockets opened under that one session. */
+  closeSession(userId: string, sid: string) {
+    let closed = false;
+    for (const ws of this.ctx.getWebSockets(userTag(userId))) {
+      if (attachment(ws).sid === sid) {
         ws.close(SIGNED_OUT_CLOSE, "signed-out");
         closed = true;
       }

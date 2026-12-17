@@ -133,7 +133,11 @@ async function apiChecks() {
       assert.equal(partsOf(stale)[3], partsOf(phone)[3], "the renewed cookie keeps the session id");
       assert.equal((await phone.call("/api/auth/sign-out", {})).status, 200, "the original signs out");
       assert.equal((await holding(base, renewed).call("/api/me")).status, 401, "the renewed copy is refused too");
-      assert.equal((await holding(base, aged(holding(base, renewed), 3 * DAY_MS)).call("/api/me")).status, 401, "and renewing it again cannot revive it");
+      assert.equal(
+        (await holding(base, aged(holding(base, renewed), 3 * DAY_MS)).call("/api/me")).status,
+        401,
+        "and renewing it again cannot revive it",
+      );
     });
 
     await check("old cookie", async () => {
@@ -209,7 +213,11 @@ async function apiChecks() {
       const afterRenew = await renewedStale.call("/api/me/password", first);
       assert.deepEqual([afterRenew.status, afterRenew.body.error], [403, "reauth-needed"], "a renewed session is still not fresh");
       const deleteStale = await at(11 * 60_000).call("/api/me/delete", { confirm: "DELETE" });
-      assert.deepEqual([deleteStale.status, deleteStale.body.error], [403, "reauth-needed"], "delete from an 11-minute-old session: reauth-needed 403");
+      assert.deepEqual(
+        [deleteStale.status, deleteStale.body.error],
+        [403, "reauth-needed"],
+        "delete from an 11-minute-old session: reauth-needed 403",
+      );
       const fresh = await at(2 * 60_000).call("/api/me/password", first);
       assert.equal(fresh.status, 200, `a 2-minute-old session sets the first password (${JSON.stringify(fresh.body)})`);
     });
@@ -245,7 +253,11 @@ async function apiChecks() {
       const crowd = onAddress(base, "198.18.0.4");
       await Promise.all(Array.from({ length: 30 }, (_, n) => crowd.call("/api/auth/password/sign-in", { handle: `crowd${n}x`, key: randomKey() })));
       const blocked = await crowd.call("/api/auth/password/sign-in", { handle: "lockowner", key: rightKey });
-      assert.deepEqual([blocked.status, blocked.body.error], [429, "wait"], "the address counter still runs first: a waiting address is refused even with the right password");
+      assert.deepEqual(
+        [blocked.status, blocked.body.error],
+        [429, "wait"],
+        "the address counter still runs first: a waiting address is refused even with the right password",
+      );
     });
 
     await check("cookie loop", async () => {
@@ -304,21 +316,29 @@ async function screenChecks() {
     };
     const atStep = (name: string) => until(`document.querySelector(".account-sheet")?.dataset.step === ${js(name)}`, `the ${name} screen`);
     const click = (text: string) =>
-      site.evaluate<boolean>(`(() => { const el = [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled); el?.click(); return !!el; })()`);
+      site.evaluate<boolean>(
+        `(() => { const el = [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === ${js(text)} && !b.disabled); el?.click(); return !!el; })()`,
+      );
     const type = async (label: string, text: string) => {
-      await site.evaluate(`(() => { const input = [...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(label)}).control; input.focus(); input.select(); })()`);
+      await site.evaluate(
+        `(() => { const input = [...document.querySelectorAll(".account-sheet label")].find((l) => l.textContent.trim() === ${js(label)}).control; input.focus(); input.select(); })()`,
+      );
       await site.send("Input.insertText", { text });
     };
     const labels = () => site.evaluate<string[]>(`[...document.querySelectorAll(".account-sheet label")].map((l) => l.textContent.trim())`);
-    const alert = () => until(`!!document.querySelector(".account-sheet [role=alert]")`, "an error").then(() => site.evaluate<string>(`document.querySelector(".account-sheet [role=alert]").textContent`));
+    const alert = () =>
+      until(`!!document.querySelector(".account-sheet [role=alert]")`, "an error").then(() =>
+        site.evaluate<string>(`document.querySelector(".account-sheet [role=alert]").textContent`),
+      );
     const layout = () =>
       site.evaluate<{ small: string[]; wrapped: string[]; page: number; width: number; bg: string; fancy: string[] }>(`(() => {
-        const box = document.querySelector(".account-sheet");
+        // The password form itself; the sheet's privacy link below it is not this cook's.
+        const box = document.querySelector(".account-sheet .account-form");
         const controls = [...box.querySelectorAll("button, a, input")].filter((el) => el.getBoundingClientRect().width > 0);
         const small = controls.filter((el) => el.tagName !== "INPUT" && el.getBoundingClientRect().height < 44).map((el) => el.textContent.trim() + " " + Math.round(el.getBoundingClientRect().height));
         const wrapped = [...box.querySelectorAll("label, button")].filter((el) => { const r = el.getBoundingClientRect(); const line = parseFloat(getComputedStyle(el).lineHeight) || 20; return r.width > 0 && el.tagName === "LABEL" && r.height > line * 1.6; }).map((el) => el.textContent.trim());
         const fancy = [...box.querySelectorAll("*")].filter((el) => { const s = getComputedStyle(el); return s.backgroundImage.includes("gradient") || (s.backdropFilter && s.backdropFilter !== "none"); }).map((el) => el.className);
-        return { small, wrapped, page: document.documentElement.scrollWidth, width: innerWidth, bg: getComputedStyle(box).backgroundColor, fancy };
+        return { small, wrapped, page: document.documentElement.scrollWidth, width: innerWidth, bg: getComputedStyle(document.querySelector(".account-sheet")).backgroundColor, fancy };
       })()`);
     try {
       await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -341,8 +361,12 @@ async function screenChecks() {
       await atStep("set-password");
       assert.deepEqual(await labels(), ["Current password", "New password"], "Change password asks for the current password first");
       const backgrounds = new Set<string>();
-      for (const theme of ["light", "dark"]) {
-        await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+      // Light is the app's Day theme and dark its default Stage theme (src/storage.ts THEMES), chosen in Settings, as check:guest-no-account sets them.
+      for (const [theme, saved] of [
+        ["light", "day"],
+        ["dark", "stage"],
+      ]) {
+        await site.evaluate(`localStorage.setItem("leadSheetsTheme", ${js(saved)}); document.documentElement.dataset.theme = ${js(saved)}`);
         for (const width of [360, 390, 768, 1024, 1280]) {
           await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 768 });
           await sleep(150);
@@ -355,7 +379,6 @@ async function screenChecks() {
         }
       }
       assert.equal(new Set([...backgrounds].map((entry) => entry.split(":")[1])).size, 2, `light and dark differ (${[...backgrounds].join(", ")})`);
-      await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
       await type("Current password", "not the password 1");
       await type("New password", "changed in chrome 77");
       assert.ok(await click("Save password"));

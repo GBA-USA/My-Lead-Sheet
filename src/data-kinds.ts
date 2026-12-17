@@ -118,7 +118,12 @@ export const DATA_KINDS: readonly DataKind[] = [
   { key: "backup_codes", place: "server", what: "Backup codes made by an older version of the app, kept only as one-way hashes. No new ones are made and none are read." },
   { key: "challenges", place: "server", what: "A random value for a sign-in in progress, with the name you typed, deleted when you finish or after 5 minutes." },
   { key: "open_rooms", place: "server", what: "Which bands and chats you have opened since you last signed out everywhere, so signing out everywhere can close them." },
-  { key: "room_closes", place: "server", what: "Rooms still to be told you signed out everywhere, deleted once each one is told." },
+  { key: "room_closes", place: "server", what: "Rooms still to be told you signed out, deleted once each one is told." },
+  {
+    key: "revoked_sessions",
+    place: "server",
+    what: "After you sign out on one phone: a random id for that phone's sign-in (never the cookie itself), so a copy of it stops working. Kept 90 days, then deleted.",
+  },
   {
     key: "google_logins",
     place: "server",

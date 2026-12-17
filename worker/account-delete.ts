@@ -1,4 +1,4 @@
-import { closeRooms } from "./directory-account";
+import { closeRooms, proofProblem, queueVersionClose, readProof, refuseProof } from "./directory-account";
 import { signedIn, type Context, type Reply } from "./directory-http";
 import { selfRoomId } from "./room-backup";
 import { leaveEveryBand } from "./room-members";
@@ -42,26 +42,25 @@ function holdHandle(sql: SqlStorage, handle: string, userId: string, now: number
 }
 
 /**
- * Deletes the signed-in account. The body must be `{confirm:"DELETE"}`.
+ * Deletes the signed-in account. The body must be `{confirm:"DELETE"}`, plus `currentKey` when the account has a
+ * password; with none, the session must come from a sign-in in the last 10 minutes (else `reauth-needed`).
  * Bands are left first. The session is bumped and room sockets closed, then the users row and its sign-in rows go.
  * The @name is held for 30 days. The reply clears the cookie.
  */
 export async function deleteAccount(c: Context): Promise<Reply> {
   if (c.body.confirm !== CONFIRM) throw new Refused("bad-confirm");
   const user = signedIn(c);
+  const proof = await readProof(c);
+  // Checked before anything is touched; checked again with the write below, in case a password was set meanwhile.
+  const problem = proofProblem(c, user, proof);
+  if (problem) refuseProof(c, problem, proof);
   await leaveEveryBand(c, user.user_id);
   await c.env.ROOM.getByName(selfRoomId(user.user_id)).clearSelfBackup();
-  c.storage.transactionSync(() => {
+  const late = c.storage.transactionSync(() => {
     const current = signedIn(c);
-    const version = current.session_version + 1;
-    c.sql.exec(`UPDATE users SET session_version = ? WHERE user_id = ?`, version, current.user_id);
-    c.sql.exec(
-      `INSERT INTO room_closes (user_id, room_id, version) SELECT user_id, room_id, ? FROM open_rooms WHERE user_id = ?
-       ON CONFLICT (user_id, room_id) DO UPDATE SET version = excluded.version`,
-      version,
-      current.user_id,
-    );
-    c.sql.exec(`DELETE FROM open_rooms WHERE user_id = ?`, current.user_id);
+    const again = proofProblem(c, current, proof);
+    if (again) return again;
+    queueVersionClose(c, current);
     holdHandle(c.sql, current.handle, current.user_id, c.now);
     c.sql.exec(`DELETE FROM passkeys WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM backup_codes WHERE user_id = ?`, current.user_id);
@@ -69,7 +68,10 @@ export async function deleteAccount(c: Context): Promise<Reply> {
     c.sql.exec(`DELETE FROM passwords WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM challenges WHERE user_id = ?`, current.user_id);
     c.sql.exec(`DELETE FROM users WHERE user_id = ?`, current.user_id);
+    c.sql.exec(`DELETE FROM revoked_sessions WHERE user_id = ?`, current.user_id);
+    return null;
   });
+  if (late) refuseProof(c, late, proof);
   await closeRooms(c.storage, c.env);
   return { body: { ok: true }, signOut: true };
 }

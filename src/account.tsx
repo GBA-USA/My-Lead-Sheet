@@ -12,6 +12,7 @@ import {
   createWithPassword,
   enterPreview,
   setPassword,
+  currentKey,
   signInWithPassword,
   WrongAddress,
   type Account,
@@ -289,7 +290,12 @@ const MESSAGES: Record<string, string> = {
   "google-refused": "Google sign-in didn't finish. Try again.",
   "wrong-origin": `Sign-in only works at ${APP_NAME}'s main address. Open that address and try again.`,
   "bad-confirm": "Type DELETE in capitals to confirm.",
+  "wrong-current": "That current password isn't right. Try again.",
+  "reauth-needed": "For your safety, sign out, sign back in, then try again.",
 };
+
+/** On Change password and Delete account a `wrong-password` refusal is about the current password, so it gets its own words. */
+const aboutCurrent = (error: unknown) => (error instanceof ApiError && error.reason === "wrong-password" ? new ApiError("wrong-current", error.status, error.waitMs) : error);
 
 /** The @name the make-password box offers: from the name, past a reserved one the way Face ID and Google sign-up go ("Admin" offers admin2). */
 const suggestedHandle = (name: string) => {
@@ -372,6 +378,7 @@ export function AccountSheet({
   const titleId = useId();
   const nameId = useId();
   const handleId = useId();
+  const currentId = useId();
   const secretId = useId();
   const [chosen, setStep] = useState<Step>(account ? { name: "account" } : { name: "loading" });
   // The account can arrive from outside the sheet (the launch's retry), so a signed-out screen never shows beside one.
@@ -381,6 +388,7 @@ export function AccountSheet({
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
   const [secret, setSecret] = useState("");
+  const [current, setCurrent] = useState("");
   const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
   const [returned] = useState(googleReturn);
   // The sheet's opening /api/me reply is older than any account or step this sheet sets, so it must not undo one.
@@ -444,6 +452,7 @@ export function AccountSheet({
   const go = (next: Step) => {
     setError("");
     setSecret("");
+    setCurrent("");
     if (next.name === "make-password") setHandle((current) => current || suggestedHandle(name));
     setStep(next);
   };
@@ -509,8 +518,10 @@ export function AccountSheet({
   const deleteAccount = () =>
     run(async () => {
       let gone = account?.userId ?? null;
+      // Worked out before the delete goes out, so a salt request that gets no answer is never taken for an unanswered Delete.
+      const proof = hasPassword && account ? { currentKey: await currentKey(account.handle, current) } : {};
       try {
-        await api("/api/me/delete", { confirm: "DELETE" });
+        await api("/api/me/delete", { confirm: "DELETE", ...proof }).catch((refused) => Promise.reject(aboutCurrent(refused)));
       } catch (caught) {
         if (!(caught instanceof ApiError)) throw caught;
         if (caught.status === 0 && account) deleteUnansweredFor.current = account.userId;
@@ -545,6 +556,16 @@ export function AccountSheet({
         {label}
       </label>
       <input id={secretId} className="account-input" type="password" autoComplete={autoComplete} value={secret} onChange={(event) => setSecret(event.target.value)} />
+    </>
+  );
+
+  const hasPassword = !!account?.ways.some((way) => way.kind === "password");
+  const currentField = () => (
+    <>
+      <label className="account-field" htmlFor={currentId}>
+        Current password
+      </label>
+      <input id={currentId} className="account-input" type="password" autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} />
     </>
   );
 
@@ -685,11 +706,13 @@ export function AccountSheet({
     },
 
     "set-password": () => {
-      const changing = !!account?.ways.some((way) => way.kind === "password");
+      const changing = hasPassword;
       const submit = (event: FormEvent) => {
         event.preventDefault();
         run(async () => {
-          if (await newPasswordOk()) signedIn(await setPassword(secret));
+          if (!(await newPasswordOk())) return;
+          const proof = changing && account ? { handle: account.handle, typed: current } : undefined;
+          signedIn(await setPassword(secret, proof).catch((refused) => Promise.reject(aboutCurrent(refused))));
         });
       };
       return {
@@ -697,9 +720,10 @@ export function AccountSheet({
         body: (
           <form className="account-form" onSubmit={submit}>
             {account ? <p className="account-handle">@{account.handle}</p> : null}
+            {changing ? currentField() : null}
             {secretField("New password", "new-password")}
             <p className="account-note">At least {MIN_PASSWORD_LENGTH} characters. This signs you out on your other phones.</p>
-            <button type="submit" className="account-primary" disabled={busy || !secret}>
+            <button type="submit" className="account-primary" disabled={busy || !secret || (changing && !current)}>
               Save password
             </button>
             <button type="button" className="account-link" onClick={() => go({ name: "account" })}>
@@ -800,11 +824,12 @@ export function AccountSheet({
           <p className="account-note">This deletes your account and every way you sign in. You are signed out on every phone.</p>
           <p className="account-note">Songs and setlists you shared with a band stay with the band.</p>
           <p className="account-note">Your @name is held for 30 days. After that, someone else can take it.</p>
+          {hasPassword ? currentField() : null}
           <label className="account-field" htmlFor={secretId}>
             Type DELETE to confirm
           </label>
           <input id={secretId} className="account-input" autoComplete="off" value={secret} onChange={(event) => setSecret(event.target.value)} />
-          <button type="submit" className="account-primary" disabled={busy || secret !== "DELETE"}>
+          <button type="submit" className="account-primary" disabled={busy || secret !== "DELETE" || (hasPassword && !current)}>
             Delete
           </button>
           <button type="button" className="account-link" disabled={busy} onClick={() => go({ name: "account" })}>

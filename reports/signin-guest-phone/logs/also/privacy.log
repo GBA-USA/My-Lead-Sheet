@@ -1,0 +1,6 @@
+
+> lead-sheets@0.1.0 check:privacy
+> node --experimental-strip-types scripts/check-privacy.ts
+
+check:privacy passed: 67 stored keys described, /privacy.html built with the contact var and linked from My Songs
+exit 0

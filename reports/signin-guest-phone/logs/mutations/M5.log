@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:guest-no-account
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-no-account.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   join with no account
+ok   no signal
+ok   join retried
+ok   nothing else
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL pass over: timed out waiting for the pass record gone at http://localhost:42565/#/gig/band_rzgOIF7bGwaoQRL4nRoTbg/gig_J1UP-BwEKsstaRLlPLgo3w
+ok   shared phone
+ok   screens
+check:guest-no-account: 1 failed
+exit 1

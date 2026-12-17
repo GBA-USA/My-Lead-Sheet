@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:guest-no-account
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-no-account.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   join with no account
+FAIL no signal: timed out waiting for tonight's songs on the phone at http://localhost:41271/#/gig/band_cOqTUNWrUO4nM4Jr_MKv4w/gig_WtX4E0kc1J-5FS6kMQ3HJQ
+ok   join retried
+ok   nothing else
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL pass over: timed out waiting for tonight's songs on the phone at http://localhost:41271/#/gig/band_26_PNxk634W_J9SaAti1sQ/gig_1k2nKhepY8y1tPa0fH-sNg
+FAIL shared phone: timed out waiting for tonight's songs on the phone at http://localhost:41271/#/gig/band_26_PNxk634W_J9SaAti1sQ/gig_1k2nKhepY8y1tPa0fH-sNg
+ok   screens
+check:guest-no-account: 3 failed
+exit 1

@@ -175,6 +175,8 @@ const HARNESS = `
       localStorage.clear();
       localStorage.setItem("leadSheetsTextScale", String(cfg.text ?? 1));
       if (cfg.me) localStorage.setItem("leadSheetsSignedIn", cfg.me);
+      // signin-wall setup flip: the mock hub is a server that does not require accounts ("0").
+      localStorage.setItem("leadSheetsAccountRequired", "0");
     }
     let hash = cfg.hash;
     if (cfg.own) {
@@ -462,6 +464,8 @@ async function driver(site: Site, script: string, css: string) {
   await send("Page.navigate", { url: `${site.origin}/?p4-harness` });
   await loaded;
   await send("Emulation.setScriptExecutionDisabled", { value: false });
+  // signin-wall setup flip: src/account.tsx reads leadSheetsAccountRequired as the bundle loads; the mock hub is a server that does not require accounts ("0").
+  await evaluate(`localStorage.setItem("leadSheetsAccountRequired", "0")`);
   await evaluate(`(() => {
     document.open();
     document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div id="root"></div></body></html>');

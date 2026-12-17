@@ -55,6 +55,9 @@ function expect(ok: boolean, detail: string): asserts ok {
 }
 
 const site = await openSite(root, "check-original-key-button");
+// signin-wall setup flip: no Worker here says accounts are not required, so a fresh profile starts as a phone whose server said "0".
+await site.send("Page.enable");
+await site.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
 const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
 async function until(expression: string, what: string, ms = 8000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await evaluate<boolean>(expression)) return;

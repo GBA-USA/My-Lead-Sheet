@@ -83,7 +83,8 @@ const api = createServer((request, response) => {
   const isMe = path === "/api/me";
   const answer = () => {
     response.writeHead(isMe ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
-    response.end(js(isMe ? (signedIn ? { account: ACCOUNT } : { error: "signed-out" }) : { error: "not-found" }));
+    // signin-wall setup flip: the stub answers as a Worker with accounts not required ("accountRequired": false).
+    response.end(js(isMe ? (signedIn ? { account: ACCOUNT } : { error: "signed-out", accountRequired: false }) : { error: "not-found" }));
   };
   if (isMe && holdMe) holdMe.push(answer);
   else answer();

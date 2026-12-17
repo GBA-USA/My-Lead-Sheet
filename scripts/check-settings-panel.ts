@@ -549,7 +549,8 @@ try {
     assert.deepEqual(await stored("leadSheetsMetronome"), { indicator: false, sound: false, syncMode: "auto", syncOffsetMs: 30, speakerDelayMs: 45, startWithSong: false }, "after a reload");
     assert.equal(await switchState("Metronome sound"), "false", "Metronome sound after a reload");
     assert.equal(await switchState("Beat dot"), "false", "Beat dot after a reload");
-    const known = ["leadSheetsLibraryV2", "leadSheetsMetronome", "leadSheetsPersonal", "leadSheetsTextScale", "leadSheetsTheme"];
+    // signin-wall: the phone keeps the server's accounts answer in leadSheetsAccountRequired.
+    const known = ["leadSheetsAccountRequired", "leadSheetsLibraryV2", "leadSheetsMetronome", "leadSheetsPersonal", "leadSheetsTextScale", "leadSheetsTheme"];
     const strange = keys.filter((name) => !known.includes(name) && !/^leadSheets(Notation|ScrollVersions|SongData|Connection|BackupKeys|SignedIn|Seen|Inbox)/.test(name));
     assert.deepEqual(strange, [], `new stored keys: ${strange.join(", ")}`);
     await evaluate(`localStorage.setItem("leadSheetsTheme", "stage"); document.documentElement.dataset.theme = "stage"`);

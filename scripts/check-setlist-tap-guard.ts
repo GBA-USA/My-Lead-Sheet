@@ -89,6 +89,9 @@ try {
     () => apiBase,
     process.platform === "win32" ? ["--no-sandbox"] : [],
   );
+  // signin-wall setup flip: the stub /api/me answers with no accountRequired field, so a fresh profile starts as a phone whose server said "0".
+  await site.send("Page.enable");
+  await site.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
 } catch (error) {
   console.log(`FAIL setup: app did not start (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
   await site?.close();

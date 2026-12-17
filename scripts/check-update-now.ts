@@ -302,7 +302,7 @@ writeFileSync(join(blank, "index.html"), "<!doctype html><title>blank</title>");
 
 type Account = Awaited<ReturnType<typeof player>>;
 
-async function phonePage(name: string, served: string) {
+async function phonePage(name: string, served: string, zero = false) {
   const site: Site = await openSite(blank, name);
   const site_ = await front(served);
   await appPage(site);
@@ -310,6 +310,8 @@ async function phonePage(name: string, served: string) {
   // A desktop with animations off makes the browser report reduced motion; U12 asks for motion where it is allowed.
   await site.send("Emulation.setEmulatedMedia", { features: MOTION_ALLOWED });
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: WATCH });
+  // signin-wall setup flip: Lee's phone loads before the Worker starts, so it starts as a phone whose server said accounts are not required ("0").
+  if (zero) await site.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
   const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
   const until = (expression: string, what: string, ms = 10000) => waitFor(what, ms, () => evaluate<boolean>(expression));
   const has = (selector: string) => evaluate<boolean>(`!!document.querySelector(${js(selector)})`);
@@ -451,7 +453,7 @@ try {
   publish(boDir, oldBuild);
 
   // The leader's site comes up first: its origin is the one the Worker lets in.
-  const lee = await phonePage("lee", leeDir);
+  const lee = await phonePage("lee", leeDir, true);
   cleanups.push(() => lee.site.close(), () => lee.front.close());
   appOrigin = lee.front.origin;
   const { worker, base } = await startApi({ APP_ORIGIN: appOrigin, RP_ID: "localhost", PASSWORD_PEPPER });

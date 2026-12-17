@@ -1,0 +1,19 @@
+
+> lead-sheets@0.1.0 check:hold-tip
+> tsc -p worker && node --experimental-strip-types scripts/check-hold-tip.ts
+
+ok   the flag is not a backup key
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   privacy page describes the key
+ok   tip shows once, gone after reload
+ok   first hold menu hides the tip
+ok   a refused write does not loop
+ok   no tip on a list with no rows; one above search results
+ok   the tip fits every screen, light and dark, touch and mouse
+ok   second list and second account show no tip
+ok   Band Songs and Members show no tip; their hold menu puts it away too
+ok   the helper seed hides the tip from every other check
+check:hold-tip passed

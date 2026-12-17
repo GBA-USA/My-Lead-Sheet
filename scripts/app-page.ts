@@ -97,20 +97,49 @@ export async function appPage(site: Site) {
       return { page: document.documentElement.scrollWidth, left: sheet.left, right: sheet.right };
     })()`);
 
-  /** Create an account with Face ID or fingerprint from Settings, as a new player does, then go back to the list. */
+  /** The sign-in sheet only: src/account.tsx is the one sheet that sets `data-step`; ten other sheets share the `account-sheet` class. */
+  const SIGN_IN = ".account-sheet[data-step]";
+  const signInStep = () => site.evaluate<string | null>(`document.querySelector(${js(SIGN_IN)})?.dataset.step ?? null`);
+  /**
+   * Create an account with Face ID or fingerprint, as a new player does, then go back to the list. Starts on a sign-in sheet that is
+   * already open (the locked one the session-ended launch opens, or one a check opened), else from Settings. Ends whether the sheet
+   * stays open after Create (taps Not now and ✕ as needed) or closes itself (the locked sheet, an invite's sheet); a sheet that stays
+   * stuck fails. Returns the steps it took.
+   */
   const signUp = async (name: string) => {
-    await openMenu();
-    await pick("Sign in");
-    const atStep = (step: string) => until(`document.querySelector(".account-sheet")?.dataset.step === ${js(step)}`, `the ${step} screen`);
+    const steps: string[] = [];
+    const open = await signInStep();
+    if (open !== null) steps.push(`sign-in sheet already open (${open})`);
+    else {
+      await openMenu();
+      steps.push("Settings");
+      await pick("Sign in");
+      steps.push("Sign in");
+    }
+    const sheet = `document.querySelector(${js(SIGN_IN)})`;
+    const atStep = (step: string) => until(`${sheet}?.dataset.step === ${js(step)}`, `the ${step} screen`);
+    const atEnd = (what: string) => until(`(() => { const step = ${sheet}?.dataset.step; return step === undefined || ["nudge", "account"].includes(step); })()`, what);
     await atStep("start");
-    await click("New here? Create an account");
+    await click("New here? Create an account", sheet);
+    steps.push("New here? Create an account");
     await type("Your name (what bandmates see)", name);
-    await click("Sign in with Face ID or fingerprint");
-    await until(`["nudge", "account"].includes(document.querySelector(".account-sheet")?.dataset.step)`, "the end of Create account");
-    if ((await site.evaluate<string>(`document.querySelector(".account-sheet").dataset.step`)) === "nudge") await click("Not now");
-    await atStep("account");
-    await click("✕");
+    await click("Sign in with Face ID or fingerprint", sheet);
+    steps.push("Sign in with Face ID or fingerprint");
+    await atEnd("the end of Create account");
+    steps.push(`after Create: ${(await signInStep()) ?? "sheet gone"}`);
+    if ((await signInStep()) === "nudge") {
+      await click("Not now", sheet);
+      steps.push("Not now");
+      await atEnd("the account screen or the sheet gone after Not now");
+    }
+    if ((await signInStep()) === "account") {
+      await click("✕", `${sheet}?.querySelector(".account-top")`);
+      steps.push("✕");
+    }
+    await until(`!${sheet}`, "the sign-in sheet to close");
+    if (await site.evaluate<boolean>(`!!document.querySelector(".settings")`)) steps.push("Back from Settings");
     await closeMenu();
+    return steps;
   };
 
   return { until, click, type, text, texts, library, openMenu, closeMenu, pick, openBands, shot, fits, signUp, errors: () => site.evaluate<string[]>("window.__errors") };

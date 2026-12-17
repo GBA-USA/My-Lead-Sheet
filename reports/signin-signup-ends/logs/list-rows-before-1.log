@@ -1,0 +1,25 @@
+
+> lead-sheets@0.1.0 check:list-rows
+> tsc -p worker && node --experimental-strip-types scripts/check-list-rows.ts
+
+(node:4014) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   R1 My Songs row
+ok   R2 My Songs search
+ok   R3 setlist row
+ok   R4 no tempo
+ok   R5 band Songs list
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   R6 band setlist
+ok   R7 same title, two songs
+ok   R8 odd titles at 360 px
+ok   R9 the two buttons
+ok   R10 the tempo the player set
+check:list-rows passed

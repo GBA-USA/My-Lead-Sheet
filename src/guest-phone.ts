@@ -92,10 +92,10 @@ export const dropPass = (bandId: string, gigId: string) => dropPasses((pass) => 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   const fromOtherTab = (event: StorageEvent) => event.key === GUEST_KEY && changed();
-  addEventListener("storage", fromOtherTab);
+  window.addEventListener("storage", fromOtherTab);
   return () => {
     listeners.delete(listener);
-    removeEventListener("storage", fromOtherTab);
+    window.removeEventListener("storage", fromOtherTab);
   };
 };
 const roundNow = () => round;

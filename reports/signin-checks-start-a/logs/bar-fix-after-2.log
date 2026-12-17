@@ -1,0 +1,54 @@
+
+> lead-sheets@0.1.0 check:bar
+> node --experimental-strip-types scripts/check-bar.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   the header's version line is one row holding Original | My version | More version options (1 rows: Original | My version | More version options)
+ok   the version line is 60 px tall at 390 px wide and nothing spills out of it
+ok   every control in the version line is a touch target at least 44 px tall (48 px)
+ok   the version list shows ✓ V1 · learned, Sunday, Rename, Edit tempo, Delete (✓ V1 · learned, Sunday, Rename, Edit tempo, Delete)
+ok   V1 is the checked choice and More says it is expanded (✓ V1 · learned, More version options)
+ok   list items are at least 44 px tall and the list stays on screen (48 px)
+ok   a divider separates the choices from Rename, Edit tempo and Delete (Sunday | Rename)
+ok   Escape closes the list
+ok   a tap on the sheet closes the list
+ok   the keyboard opens More with Enter and Tab reaches the first item (menuitemradio ✓ V1 · learned)
+ok   picking Sunday chooses it, saves it and closes the list (ticked in More: ✓ Sunday)
+ok   tapping Original goes back to the even pace
+ok   with Original chosen there is nothing to rename or delete (V1 · learned, Sunday)
+ok   Rename opens the name field on V1
+ok   Enter saves the new name and More lists it in use (✓ Gig · learned, Sunday, Rename, Edit tempo, Delete)
+ok   Delete asks once (Delete Gig? Delete Cancel)
+ok   Cancel keeps it
+ok   confirming deletes Gig and goes back to Original ({"versions":[{"name":"Sunday","bpm":78,"marks":[{"at":0,"progress":0},{"at":40,"progress":0.2},{"at":205,"progress":1}]}],"selected":null})
+ok   Learn this song offers Learn by listen, Learn by user and Find BPM (Learn by listen, Learn by user, Find BPM)
+ok   its rows are at least 44 px tall and on screen (56 px)
+ok   Learn by user starts teaching: Teaching with Discard, Done, Hold and the BPM field in one row (1 rows: Discard, Done, Hold, BPM)
+ok   the teaching bar is 46 px tall, nothing spills out, and every control is at least 44 px tall (44 px)
+ok   the take scrolls the sheet
+ok   Hold still pauses the take and Continue keeps the bar on one row (1 rows: Discard, Done, Continue, BPM)
+ok   Discard ends the take and the row comes back with V1 still in use (ticked in More: ✓ V1 · learned)
+ok   opening More closes the song menu (1 open)
+ok   opening the Scroll sheet from the keyboard closes the version list, which covers the caret
+ok   the mic is not asked for before Learn by listen
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel (Pick the song's file, Listen with the mic, Cancel)
+ok   neither the mic nor its audio starts until the player picks the mic
+ok   Learn by listen opens the Learn sheet and starts listening
+ok   its audio starts inside the tap itself, where browsers allow it
+ok   Cancel closes it
+ok   opening and closing the Learn sheet throws nothing (no page errors)
+ok   a live setlist offers Learn by user but not Learn by listen
+ok   a Delete left unconfirmed does not follow to the next song (Original | My version | More version options, ticked in More: ✓ V1 · learned)
+ok   with no versions there is no version pill and no Timing control (0)
+ok   with no tempo Learn by user is disabled with its reason, Learn by listen is not (Learn by user / Needs the song's length and BPM, Learn by listen,Learn by user,Find BPM)
+ok   at text size 1.7 and 390 px wide, a long version name fits on one row without spilling (1 rows, Original)
+ok   at text size 1.7 and 390 px wide, More lists the long name in use inside the screen (✓ Sunday morning gig take with the whole band, inside true)
+ok   at text size 1.7 and 320 px wide, a long version name fits on one row without spilling (1 rows, Original)
+ok   at text size 1.7 and 320 px wide, More lists the long name in use inside the screen (✓ Sunday morning gig take with the whole band, inside true)
+ok   while the metronome runs a 12 px red dot sits at the sheet's top right at scroll 0, 900 and 1800 (34,12 6,12 6,12 px from the top and right)
+ok   once the sheet scrolls the dot stays put
+ok   stopping the metronome removes the dot
+bar ok: one version line, a chip and a Learn chooser that open, list, pick, rename, delete, teach and listen
+exit 0

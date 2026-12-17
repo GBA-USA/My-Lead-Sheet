@@ -9,20 +9,18 @@ NEEDS TERRY: none.
 Context budget: 200K, reason: 10 files, 10 checks, three runs each.
 Changes: none in the product. Checks only.
 
-## RESULT: STOPPED, REPIN-NEEDED (2 of 10)
+## RESULT: GREEN, 10 of 10 seeded
 
-Run inside the Claude Duet routine session, Dec 17 2026 02:36-02:52 UTC. Branch built off mls-int-20261113 at 7d0148b; brief read at bee6540. Runs used `npm run check:<name>` (no `q`). Chrome: /usr/bin/google-chrome, headless.
-
-REPIN-NEEDED check-bar:299 "opening More closes the song menu" reads 0 menus open with the seed (45 cases green before; red after-1 and on its one rerun). Same run: check-bar:173 (openChooser, called from the "Learn by listen" scenario at :306-308) finds no `[role=dialog] button "Learn this song"`, so that scenario's 6 cases never run. Neither is one of the three known differences; the song "More" menu / song sheet is not the sign-in sheet.
-REPIN-NEEDED check-delete-tap-through:204 and :275 "a My Songs row under the finger" does not come within 5000 ms after Delete confirm, at all 4 sizes/themes (8 FAIL, 40 green before; red after-1 and on its one rerun). After deleting a song a seeded phone does not land back on a My Songs row under the finger.
-
-Per the brief I stopped there: no after-2/after-3, no bite runs. The two red checks are left unchanged on the branch; the attempted edit is in reports/signin-checks-start-a/red-attempt.diff and its logs are kept. Not diagnosed further; a likely place to look is src/account.tsx launch check (the static site these checks serve has no Worker, so `GET /api/me` gets no real answer).
+Fix-up run inside the Claude Duet routine session, Dec 17 2026 ~05:00 UTC, on top of 2735937 (first run: Dec 17 02:36-02:52 UTC off 7d0148b, brief read at bee6540). CoS reproduced both REPIN-NEEDED stops, found both are signed-in layout shifts (not app bugs) and approved the two rule flips below. Runs used `npm run check:<name>`. Chrome: /usr/bin/google-chrome, headless. No browser run timed out, so nothing is UNPROVEN.
 
 ## Done and left
-Seeded, green before-1 and after-1, same case count: heard, learn-file, learned, offline, privacy, scroll-sync, settle, sheet-double-tap.
-Left: after-2 and after-3 for those 8; bar and delete-tap-through need a re-pin decision; bite proof not run.
+Seeded, green before-1 and after-1, same case count (first run): heard, learn-file, learned, offline, privacy, scroll-sync, settle, sheet-double-tap. These 8 files are untouched in the fix-up.
+Seeded with an approved rule flip, green before-1 and after-1/2/3, same case count, bite red: bar, delete-tap-through.
+Left: after-2 and after-3 for the 8 files above were not run (the fix-up was scoped to the 2 files; CI runs them).
 
-Per moved check, first screen and changes (no wait or assert changed in any file; each gets one import and one `await returningPhone(site)` call, `chrome` in check-offline):
+Per moved check, first screen and changes (each gets one import and one `await returningPhone(site)` call, `chrome` in check-offline):
+- bar: song sheet version line. Rule flip 1 below.
+- delete-tap-through: My Songs then a song's Delete question. Rule flip 2 below.
 - heard: My Songs (`#/songs`) then a song sheet. No change.
 - learn-file: My Songs then a song sheet. No change.
 - learned: My Songs then a song sheet. No change.
@@ -33,34 +31,43 @@ Per moved check, first screen and changes (no wait or assert changed in any file
 - sheet-double-tap: My Songs then song 9001. No change.
 
 ## Rule flips
-None. No assertion, wait or selector changed.
+Both approved by CoS in thread duet-cook-signin-checks-start-a. No assertion deleted, skipped or loosened; what pass/fail means is unchanged.
+1. scripts/check-bar.ts:297, scenario "one menu at a time": the real tap on "More version options" is now a DOM click (`evaluate(find(BUTTONS, MORE).click())` + `pause(60)`). Reason: signed in, the Settings button is 48 px wide instead of 92.5 px ("☰ Guest"), which shifts the open song More menu ~45 px right so it covers the version More button (2 px left uncovered). The real tap hit "Song timing", opened its sheet, and that sheet also blocked openChooser (:173, "Learn this song"). The assertion at :299 (exactly 1 menu open, the version list) is unchanged. Fixes :299 and :173.
+2. scripts/check-delete-tap-through.ts, `openDelete`: records the My Songs row boxes while My Songs is on screen; after measuring the Delete confirm button, if its centre is not over a row, the tap point moves up or down (inside the button, 2 px margin) to the nearest point over a row (4 lines). Reason: signed in, the 44 px "Sign in to add songs" line (52 px with gap) is gone, so rows start at y 176 with an 80 px pitch and 8 px gaps; at 360x780 and 768x1024 the button centre fell in a gap, so no row was ever under the finger (:204/:275). Every wait and assert is unchanged.
 
 ## Counts (ok / FAIL lines; heard's 5 FAIL are "pending until l3" cases, exit 0 both runs; offline and privacy print one summary line)
-| Check | before-1 | after-1 | rerun |
-|---|---|---|---|
-| bar | 45 ok, exit 0 | 38 ok 2 FAIL, exit 1 | same, exit 1 |
-| delete-tap-through | 40 ok, exit 0 | 32 ok 8 FAIL, exit 1 | same, exit 1 |
-| heard | 31 ok 5 pending, exit 0 | 31 ok 5 pending, exit 0 | |
-| learn-file | 18, exit 0 | 18, exit 0 | |
-| learned | 56, exit 0 | 56, exit 0 | |
-| offline | summary, exit 0 | summary, exit 0 | |
-| privacy | summary, exit 0 | summary, exit 0 | |
-| scroll-sync | 30, exit 0 | 30, exit 0 | |
-| settle | 58, exit 0 | 58, exit 0 | |
-| sheet-double-tap | 28, exit 0 | 28, exit 0 | |
+| Check | before-1 | after-1 | after-2 | after-3 | bite |
+|---|---|---|---|---|---|
+| bar | 45 ok, exit 0 | 45 ok, exit 0 | 45 ok, exit 0 | 45 ok, exit 0 | 38 ok 2 FAIL, exit 1 |
+| delete-tap-through | 40 ok, exit 0 | 40 ok, exit 0 | 40 ok, exit 0 | 40 ok, exit 0 | 32 ok 8 FAIL, exit 1 |
+| heard | 31 ok 5 pending, exit 0 | 31 ok 5 pending, exit 0 | | | |
+| learn-file | 18, exit 0 | 18, exit 0 | | | |
+| learned | 56, exit 0 | 56, exit 0 | | | |
+| offline | summary, exit 0 | summary, exit 0 | | | |
+| privacy | summary, exit 0 | summary, exit 0 | | | |
+| scroll-sync | 30, exit 0 | 30, exit 0 | | | |
+| settle | 58, exit 0 | 58, exit 0 | | | |
+| sheet-double-tap | 28, exit 0 | 28, exit 0 | | | |
 
-Case titles (node -e over the ok/FAIL lines of before-1 vs after-1): no title missing after the edit in the 8 seeded checks. In bar, 6 Learn-by-listen titles did not run after the edit.
+bar and delete-tap-through after-N logs are `logs/<check>-fix-after-N.log`; the earlier red `logs/<check>-after-1*.log` are kept as the record of the stop.
+
+Bites (each one `// BITE-THROWAWAY` line, one run, reverted right after):
+- bar: put the real tap back at :297 → red exactly as the stop (":299 0 open", ":173 no Learn this song"). Proves the flip is what makes it green.
+- delete-tap-through: turned the nudge off (`if (false && ys.length)`) → 8 FAIL "a My Songs row under the finger did not come within 5000 ms" at 360x780 and 768x1024. Proves the nudge is what makes it green and the wait still bites.
+
+Case titles (node -e over ok/FAIL lines, numbers masked, before-1 vs after-3): bar 0 of 43 unique titles missing; delete-tap-through 0 of 40 missing. The 8 other checks: no title missing (first run).
 
 ## Files
-Edited: scripts/check-heard.ts, check-learn-file.ts, check-learned.ts, check-offline.ts, check-privacy.ts, check-scroll-sync.ts, check-settle.ts, check-sheet-double-tap.ts. Created: reports/signin-checks-start-a/ (REPORT.md, red-attempt.diff, logs/).
+Edited: scripts/check-bar.ts, check-delete-tap-through.ts, check-heard.ts, check-learn-file.ts, check-learned.ts, check-offline.ts, check-privacy.ts, check-scroll-sync.ts, check-settle.ts, check-sheet-double-tap.ts. Created: reports/signin-checks-start-a/ (REPORT.md, logs/). red-attempt.diff removed now both are green.
 
 ## EVIDENCE
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| 10 checks seeded | grep -c `returningPhone(`: 1 in 8 files, 0 in bar and delete-tap-through | FAIL (8/10) | REPORT |
-| each green before and after, same case count | table above; after-2/3 not run | FAIL (bar, delete-tap-through REPIN-NEEDED); UNPROVEN for after-2/3 | reports/signin-checks-start-a/logs/ |
-| no case skipped, renamed or deleted | node -e title diff, 8 seeded checks identical | PASS | logs/*-before-1.log, *-after-1.log |
-| product untouched | git diff --name-only origin/mls-int-20261113...HEAD: 8 Owned scripts + reports/signin-checks-start-a/ | PASS | REPORT |
+| 10 checks seeded | grep -c `returningPhone(`: 1 in each of the 10 files | PASS | REPORT |
+| each green before and after, same case count | table above; bar and delete-tap-through after-1/2/3; the 8 others after-1 | PASS (after-2/3 for the 8 others not run in this fix-up) | reports/signin-checks-start-a/logs/ |
+| rule flips bite | bite run red per file, reverted | PASS | logs/bar-bite.log, logs/delete-tap-through-bite.log |
+| no case skipped, renamed or deleted | node -e title diff, all 10 identical | PASS | logs/*-before-1.log, *-after-*.log |
+| product untouched | git diff --name-only origin/mls-int-20261113...HEAD: 10 Owned scripts + reports/signin-checks-start-a/ | PASS | REPORT |
 
-BITE-THROWAWAY search: no bite run.
+BITE-THROWAWAY search: `node -e` over every file in scripts/ counting lines with BITE-THROWAWAY.
 BITE-THROWAWAY lines in scripts/: 0

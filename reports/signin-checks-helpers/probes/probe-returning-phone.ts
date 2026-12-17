@@ -14,24 +14,27 @@ const report = (ok: boolean, name: string, detail: string) => {
 const site = await openSite(root, "probe-returning-phone", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
 try {
   const mark = () => site.evaluate<string | null>(`localStorage.getItem("leadSheetsSignedIn")`);
-  const load = async (url: string) => {
-    await site.send("Page.navigate", { url });
+  const ready = async (what: string) => {
     for (const end = Date.now() + 8000; Date.now() < end; await new Promise((done) => setTimeout(done, 100))) {
-      if (await site.evaluate<boolean>(`document.readyState === "complete" && location.href.startsWith(${JSON.stringify(site.origin)})`)) return;
+      if (await site.evaluate<boolean>(`!window.__old && document.readyState === "complete" && location.href.startsWith(${JSON.stringify(site.origin)})`)) return;
     }
-    throw new Error(`no load of ${url}`);
+    throw new Error(`no new document after ${what}`);
+  };
+  const reload = async () => {
+    await site.evaluate(`window.__old = true`);
+    await site.send("Page.reload");
+    await ready("reload");
   };
 
   await returningPhone(site);
-  await load(`${site.origin}/#/songs`);
+  await site.send("Page.navigate", { url: `${site.origin}/#/songs` });
+  await ready("the first load");
   report((await mark()) === SEEDED_ID, "seeded on first load", `mark ${JSON.stringify(await mark())}`);
   await site.evaluate(`localStorage.clear()`);
-  await site.send("Page.reload");
-  await load(`${site.origin}/#/songs`);
+  await reload();
   report((await mark()) === SEEDED_ID, "re-seeded after clear and reload", `mark ${JSON.stringify(await mark())}`);
   await site.evaluate(`localStorage.setItem("leadSheetsSignedIn", "other")`);
-  await site.send("Page.reload");
-  await load(`${site.origin}/#/songs`);
+  await reload();
   report((await mark()) === "other", "a mark the page set stays after reload", `mark ${JSON.stringify(await mark())}`);
 
   const late = await returningPhone(site).then(

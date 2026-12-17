@@ -9,7 +9,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { appPage, settle } from "./app-page.ts";
+import { appPage, returningPhone, settle } from "./app-page.ts";
+import { songDraftKey } from "./seeded-keys.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { stylesText } from "./styles-text.ts";
 
@@ -352,7 +353,7 @@ async function drive(site: Site) {
   const readKeys = () =>
     evaluate<{ versions: string | null; draft: string | null; chord: string }>(`({
       versions: localStorage.getItem("leadSheetsScrollVersions.${OWN}"),
-      draft: localStorage.getItem("leadSheetsSongDraft.${OWN}"),
+      draft: localStorage.getItem(${JSON.stringify(songDraftKey(OWN))}),
       chord: (document.querySelector(".sheet .chords")?.textContent || "").replace(/\\s+/g, " ").trim()
     })`);
   const clickLabel = async (label: string) => {
@@ -446,6 +447,7 @@ if (!CAPTURE && !existsSync(join(root, "scripts/check-edit-cleanup.ts"))) {
   let site: Site | null = null;
   try {
     site = await openSite(root, "check-edit-cleanup");
+    await returningPhone(site);
     screen = await drive(site);
   } catch (error) {
     report(false, "setup", error instanceof Error ? error.message : String(error));

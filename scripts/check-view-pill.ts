@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Song } from "../src/types.ts";
-import { appPage } from "./app-page.ts";
+import { appPage, returningPhone } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
+import { personalJs, songDraftKey } from "./seeded-keys.ts";
 import { contrastRatio, parseColor } from "./contrast.ts";
 
 /**
@@ -131,6 +132,7 @@ const CASE_NAMES = [
 let site: Site | null = null;
 try {
   site = await openSite(root, "check-view-pill");
+  await returningPhone(site);
 } catch (error) {
   for (const name of CASE_NAMES) {
     failed += 1;
@@ -402,16 +404,16 @@ if (site) {
     await check("V5 stored values unchanged", async () => {
       await phone(360);
       await s.evaluate(`(() => {
-        localStorage.removeItem("leadSheetsSongDraft.701");
+        localStorage.removeItem(${js(songDraftKey(701))});
         localStorage.removeItem("leadSheetsScrollVersions.701");
         localStorage.removeItem("leadSheetsNotation.701");
-        localStorage.removeItem("leadSheetsSongDraft.702");
+        localStorage.removeItem(${js(songDraftKey(702))});
         localStorage.removeItem("leadSheetsNotation.702");
       })()`);
       await openSong(701);
 
       const readDraftNotation = () =>
-        s.evaluate<string | null>(`JSON.parse(localStorage.getItem("leadSheetsSongDraft.701") || "null")?.notation ?? null`);
+        s.evaluate<string | null>(`JSON.parse(localStorage.getItem(${js(songDraftKey(701))}) || "null")?.notation ?? null`);
 
       await tapRadio("Nashville");
       assert.equal(await readDraftNotation(), "nashville", "tapping Nashville stores notation 'nashville'");
@@ -430,7 +432,7 @@ if (site) {
 
       // A saved version stored with notation "notes" opens with Chords chosen.
       await s.evaluate(`(() => {
-        localStorage.removeItem("leadSheetsSongDraft.701");
+        localStorage.removeItem(${js(songDraftKey(701))});
         localStorage.setItem("leadSheetsScrollVersions.701", ${js(js({ versions: [{ name: "Acoustic", semitones: 0, scrollPercent: 100, notation: "notes" }], selected: 0 }))});
       })()`);
       await openSong(701);
@@ -453,7 +455,7 @@ if (site) {
 
       // Restore song 701 to Acoustic (notes) for clean state in subsequent cases.
       await s.evaluate(`(() => {
-        localStorage.removeItem("leadSheetsSongDraft.701");
+        localStorage.removeItem(${js(songDraftKey(701))});
         localStorage.setItem("leadSheetsScrollVersions.701", ${js(js({ versions: [{ name: "Acoustic", semitones: 0, scrollPercent: 100, notation: "notes" }], selected: 0 }))});
       })()`);
     });
@@ -563,11 +565,11 @@ if (site) {
       assert.deepEqual(labels, ["Chords", "Nashville"], `Settings Chords reads ${js(labels)}`);
 
       await app.click("Nashville", `document.querySelector(".settings [role=group][aria-label=Chords]")`);
-      const afterNash = await s.evaluate<string | null>(`JSON.parse(localStorage.getItem("leadSheetsPersonal") || "{}")[""]?.chordStyle ?? null`);
+      const afterNash = await s.evaluate<string | null>(`${personalJs()}?.chordStyle ?? null`);
       assert.equal(afterNash, "nashville", `Nashville default stores 'nashville' (got ${js(afterNash)})`);
 
       await app.click("Chords", `document.querySelector(".settings [role=group][aria-label=Chords]")`);
-      const afterChords = await s.evaluate<string | null>(`JSON.parse(localStorage.getItem("leadSheetsPersonal") || "{}")[""]?.chordStyle ?? null`);
+      const afterChords = await s.evaluate<string | null>(`${personalJs()}?.chordStyle ?? null`);
       assert.equal(afterChords, "notes", `Chords default stores 'notes' (got ${js(afterChords)})`);
     });
 

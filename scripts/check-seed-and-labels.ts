@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
-import { appPage, settle } from "./app-page.ts";
+import { appPage, returningPhone, settle } from "./app-page.ts";
 import { builtSite } from "./build-cache.ts";
 import { openSite, type Site } from "./chrome.ts";
 
@@ -147,6 +147,7 @@ try {
 
   // ------------------------------------------------------------------------- Headless browser setup
   site = await openSite(root, "check-seed-and-labels", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
+  await returningPhone(site);
   const s = site;
   const app = await appPage(s);
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
-import { settle } from "./app-page.ts";
+import { returningPhone, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { setMetronome } from "./metronome-page.ts";
 
@@ -13,6 +13,7 @@ function isRed(css: string): boolean {
 }
 
 const site = await openSite(root, "check-beat-red", undefined, ["--autoplay-policy=no-user-gesture-required"]);
+await returningPhone(site);
 try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await site.send("Page.enable");

@@ -19,7 +19,7 @@ Built as `cook/signin-guest-phone` off `origin/mls-int-20261113` at base 4c2e2f3
 
 ## Delivery
 
-This session may push only to its own branch, `claude/sharp-carson-589df4`, so the work is there: 3 commits on 4c2e2f3, ending at the report commit. The local branch was `cook/signin-guest-phone`. As with signin-guest-identity, CoS can push it on as `cook/signin-guest-phone` (`git push origin origin/claude/sharp-carson-589df4:refs/heads/cook/signin-guest-phone`) and open the draft PR into `mls-int-20261113`. I opened no PR.
+This session may push only to its own branch, `claude/sharp-carson-589df4`, so the work is there: 4 commits on 4c2e2f3 (the check, the product code with the flips, the one-copy and privacy fixes, then this report). The local branch was `cook/signin-guest-phone`. As with signin-guest-identity, CoS can push it on as `cook/signin-guest-phone` (`git push origin origin/claude/sharp-carson-589df4:refs/heads/cook/signin-guest-phone`) and open the draft PR into `mls-int-20261113`. I opened no PR.
 
 ## What changed
 

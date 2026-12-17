@@ -1,0 +1,27 @@
+
+> lead-sheets@0.1.0 check:chords
+> node --experimental-strip-types scripts/check-chords.ts
+
+ok   N10: built-in song sheet has no table and no Your bass notes heading at 360 px and 390 px
+node:fs:1193
+  binding.rmdir(path);
+          ^
+
+Error: ENOTEMPTY: directory not empty, rmdir '/tmp/check-chords-chrome-hu07uI/Default'
+    at Object.rmdirSync (node:fs:1193:11)
+    at _rmdirSync (node:internal/fs/rimraf:261:21)
+    at rimrafSync (node:internal/fs/rimraf:194:7)
+    at node:internal/fs/rimraf:254:9
+    at Array.forEach (<anonymous>)
+    at _rmdirSync (node:internal/fs/rimraf:251:7)
+    at rimrafSync (node:internal/fs/rimraf:194:7)
+    at rmSync (node:fs:1239:10)
+    at file:///home/user/My-Lead-Sheet/scripts/check-chords.ts:225:3
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5) {
+  errno: -39,
+  code: 'ENOTEMPTY',
+  syscall: 'rmdir',
+  path: '/tmp/check-chords-chrome-hu07uI/Default'
+}
+
+Node.js v22.23.5

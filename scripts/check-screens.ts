@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
+import { SEEDED_ID } from "./seeded-keys.ts";
 
 const seed = JSON.parse(readFileSync(new URL("../data/library.json", import.meta.url), "utf8")) as LibraryFile;
 
@@ -42,7 +43,7 @@ const bundle = join(mkdtempSync(join(tmpdir(), "check-screens-")), "ui.mjs");
 writeFileSync(bundle, result.outputFiles[0].text);
 const ui: { renderApp: () => string; renderOpenMenu: () => string; renderLockedMenu: () => string } = await import(pathToFileURL(bundle).href);
 
-const store = new Map<string, string>();
+const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID]]);
 const page = { hash: "" };
 Object.assign(globalThis, {
   localStorage: {
@@ -115,7 +116,10 @@ for (const hash of routes) {
 }
 
 for (const hash of ["#/messages", "#/messages/dm_x"]) {
+  // The signed-out line is cook signin-flip-links's: this one case renders signed out.
+  store.delete("leadSheetsSignedIn");
   const html = render(hash);
+  store.set("leadSheetsSignedIn", SEEDED_ID);
   check(/<h1[^>]*>Messages<\/h1>/.test(html), `${hash} is titled Messages`);
   check(visibleText(html).includes("Sign in to see your messages."), `${hash} signed out asks the player to sign in`);
 }

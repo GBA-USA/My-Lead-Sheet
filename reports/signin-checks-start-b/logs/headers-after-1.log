@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 check:headers
+> node --experimental-strip-types scripts/check-headers.ts
+
+headers ok: no table and no sheet sideways overflow across 15 songs x 3 widths x 6 text scales (270 views)

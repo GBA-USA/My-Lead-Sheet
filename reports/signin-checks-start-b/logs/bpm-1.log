@@ -1,0 +1,59 @@
+
+> lead-sheets@0.1.0 check:bpm
+> node --experimental-strip-types scripts/check-bpm.ts
+
+ok   68 BPM clicks at 44100 Hz, 4 beats dropped: heard 68.00, Suggested 68
+ok   78 BPM clicks at 44100 Hz, 4 beats dropped: heard 78.00, Suggested 78
+ok   101 BPM clicks at 44100 Hz, 4 beats dropped: heard 101.05, Suggested 101
+ok   120 BPM clicks at 44100 Hz, 4 beats dropped: heard 120.05, Suggested 120
+ok   149 BPM clicks at 44100 Hz, 4 beats dropped: heard 149.05, Suggested 149
+ok   162 BPM clicks at 44100 Hz, 4 beats dropped: heard 161.80, Suggested 162
+ok   68 BPM clicks at 48000 Hz, 4 beats dropped: heard 68.00, Suggested 68
+ok   78 BPM clicks at 48000 Hz, 4 beats dropped: heard 77.95, Suggested 78
+ok   101 BPM clicks at 48000 Hz, 4 beats dropped: heard 101.05, Suggested 101
+ok   120 BPM clicks at 48000 Hz, 4 beats dropped: heard 120.00, Suggested 120
+ok   149 BPM clicks at 48000 Hz, 4 beats dropped: heard 149.05, Suggested 149
+ok   162 BPM clicks at 48000 Hz, 4 beats dropped: heard 162.15, Suggested 162
+ok   hiss and hum with no beat suggest nothing
+ok   three seconds is too short to suggest anything
+ok   one tap shows no BPM
+ok   taps 500 ms apart read 120 BPM
+ok   uneven taps averaging 600 ms read 100 BPM
+ok   a pause longer than the reset starts over
+ok   a tap right at the reset still counts (30 BPM)
+ok   only recent taps count when the tempo changes
+ok   120.4 offers 60, 120 and 241
+ok   double time past 300 BPM is not offered
+ok   44 BPM clicks are a song tempo candidate, its half or its double, among at most three between 40 and 220 (44.0, 88.0, 175.8)
+ok   70 BPM clicks are a song tempo candidate, its half or its double, among at most three between 40 and 220 (70.0, 139.9, 46.6)
+ok   130 BPM clicks are a song tempo candidate, its half or its double, among at most three between 40 and 220 (130.0, 65.0, 43.4)
+ok   210 BPM clicks are a song tempo candidate, its half or its double, among at most three between 40 and 220 (210.5, 105.0, 70.0)
+ok   Find BPM opens the finder beside the BPM field
+ok   opening the finder does not ask for the mic
+ok   tapping Listen asks for the mic
+ok   the mic opens without voice noise suppression or echo cancelling
+ok   listening tells the player to play the song
+ok   progress shows half way after half the audio (0.5)
+ok   the mic stays open while listening
+ok   the mic track stops as soon as listening finishes
+ok   the audio context closes when listening finishes
+ok   120 BPM clicks suggest 120 with 60 and 240
+ok   a suggestion changes nothing until it is picked
+ok   picking half time fills the BPM field with 60
+ok   picking a choice does not save or close the editor
+ok   picking a choice closes the finder
+ok   Save stores the picked BPM through the editor ({"tempo":60})
+ok   Cancel while listening stops the mic track
+ok   Cancel closes the finder and leaves the field alone
+ok   closing the finder with Find BPM while listening stops the mic track
+ok   closing the editor before the mic answers stops the track once it arrives
+ok   silence ends with a short note (No steady beat heard. Try again or tap along.)
+ok   a denied mic shows a short note (The mic isn't available. You can tap along instead.)
+ok   tap tempo stays usable after the mic is denied
+ok   tap tempo waits for taps
+ok   taps 400 ms apart show 150 BPM (150 BPM)
+ok   tapped tempo offers 75, 150 and 300
+ok   a pause in tapping starts over
+ok   picking a tapped tempo fills the field without saving
+ok   the mic was only asked for on each Listen (6)
+BPM finder checks passed

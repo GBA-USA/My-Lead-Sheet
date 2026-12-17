@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import type { ScrollVersions, StoredVersion } from "../src/storage.ts";
 import { chordAnchors, type Row } from "./chord-anchors.ts";
+import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /** The last build before Chords only. Its version check drops a version whose notation it does not know. */
@@ -117,6 +118,7 @@ interface Chord {
 type Rgb = [number, number, number];
 
 const site = await openSite(root, "check-ux-chords-only");
+await returningPhone(site);
 const { send, evaluate } = site;
 const pause = (ms: number) => evaluate(`new Promise((resolve) => setTimeout(resolve, ${ms}))`);
 const until = async (expression: string, what: string) => {

@@ -1,5 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 import { openMetronomeSheet } from "./metronome-page.ts";
 
@@ -13,6 +14,7 @@ const check = (ok: boolean, message: string) => {
 };
 
 const site = await openSite(root, "check-teach-screen");
+await returningPhone(site);
 try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await site.send("Page.enable");

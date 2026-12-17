@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 check:screens
+> node --experimental-strip-types scripts/check-screens.ts
+
+screens ok: 16 routes, one h1 each, tabs point at their panel, empty setlist, Edit/Delete only on own songs

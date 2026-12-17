@@ -1,0 +1,16 @@
+
+> lead-sheets@0.1.0 check:sheet-keyboard-resize
+> node --experimental-strip-types scripts/check-sheet-keyboard-resize.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   360x780 edit stayed open and focused when the window lost height
+ok   360x780 a width change still ended the edit
+ok   412x915 edit stayed open and focused when the window lost height
+ok   412x915 a width change still ended the edit
+ok   884x1000 edit stayed open and focused when the window lost height
+ok   884x1000 a width change still ended the edit
+ok   832x740 edit stayed open and focused when the window lost height
+ok   832x740 a width change still ended the edit
+check:sheet-keyboard-resize passed

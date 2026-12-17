@@ -17,3 +17,13 @@ check:guest "after expires_at the charts are hidden and deleted on the next open
 3. Have the landing page ask the band's room about the pass. More work, in `worker/codes.ts` (not owned by this cook).
 
 Recommendation: option 2. It is a one-line change in `worker/room-guest.ts` (the code's end), and the guest never sees "ended" for a pass that still works.
+
+## Resolution (Dec 17, 2026, 8:23 AM ET)
+
+Terry picked **option 2** (card t2019s9138): "Make the link last invite close + 7 days so it never says ended while a pass is live, let the app say when it has ended, and update the two checks."
+
+Applied by CoS on branch cook/signin-guest-week (off 04066fe):
+- worker/room-guest.ts, POST /api/bands/guests/create: the code (link) now ends at the invite's close + 7 days of GUEST_DAY_MS. An accepted pass still runs a flat 7 days from accepting, and the app says "This pass has ended" once it has.
+- scripts/check-guest.ts:666 re-pinned as option 2 says: after the pass ends, the link still hands over to the app (302), and the app then says "This pass has ended".
+- scripts/check-guest-identity.ts:734-739 "sweep after end": setup only, now on a second Worker with a short GUEST_DAY_MS. Every assert is unchanged.
+- Two more asserts pinned the old rule "the code ends with the invite" and went red from option 2 itself, so they were updated to the new link end (invite close + 7 days): scripts/check-guest.ts:237 and scripts/check-guest-week.ts:262.

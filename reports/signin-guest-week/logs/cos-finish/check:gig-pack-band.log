@@ -1,0 +1,11 @@
+
+> lead-sheets@0.1.0 check:gig-pack-band
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-pack-band.ts
+
+ok   same gigId two bands: band B's pack under the gig id never shows or stays as band A's pack
+ok   packsOnPhone for band A ignores a stored band B pack, and band A's settle leaves it alone
+ok   offline happy: a single-band lineup pack shows from the phone with no signal and no server call
+ok   guest pack: a live pass shows its pack, and a pass the server calls revoked still takes it off the phone
+ok   corrupt stored pack with no gig.bandId is treated as absent
+ok   same gigId two bands, gig page: band A's gig view never shows band B's songs, and Get ready brings band A's
+all gig-pack band cases pass

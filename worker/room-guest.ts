@@ -337,13 +337,18 @@ function claimKeyIn(value: unknown): string | null {
 }
 
 export const GUEST_ROUTES: Record<string, Route> = {
-  /** The pass and its code are made in one step, the code ending when the pass does, so a pass never goes out without its code. */
+  /**
+   * The pass and its code are made in one step, so a pass never goes out without its code. The link lasts until the
+   * invite closes + 7 days, the longest an accepted pass can run (Terry, Dec 17 2026, Q1 option 2), so the link never
+   * says "ended" while a pass is live; after that the app itself says the pass has ended.
+   */
   async "POST /api/bands/guests/create"(c) {
     const bandId = bandIdIn(c.body);
     const user = signedIn(c);
     const fields = fieldsIn(c);
     const made = await fromRoom(roomOf(c, bandId).guestCreate(user.user_id, fields, toBase64Url(randomBytes(12)), c.now));
-    const code = storeCode(c, { code_id: made.codeId, kind: "guest", target_id: `${bandId}/${made.pass.passId}`, created_by: made.createdBy, expires_at: made.pass.expiresAt });
+    const linkEnds = made.pass.expiresAt + (made.pass.claimedAt === null ? PASS_DAYS * guestDayMs(c.env.GUEST_DAY_MS) : 0);
+    const code = storeCode(c, { code_id: made.codeId, kind: "guest", target_id: `${bandId}/${made.pass.passId}`, created_by: made.createdBy, expires_at: linkEnds });
     return { body: { pass: named(c, made.pass), ...(await codeView(c.env, code)) } };
   },
 

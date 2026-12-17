@@ -259,7 +259,7 @@ try {
     const late = Date.parse(`${hawaiiToday}T23:00:00-10:00`);
     assert.equal(made.pass.expiresAt, inviteDeadline(hawaiiToday), "the invite stays open to the end of its date in UTC-12");
     assert.ok(made.pass.expiresAt > late, `still open at 23:00 in UTC-10 (${new Date(made.pass.expiresAt).toISOString()} > ${new Date(late).toISOString()})`);
-    assert.equal(made.expiresAt, made.pass.expiresAt, "its code lasts as long");
+    assert.equal(made.expiresAt, made.pass.expiresAt + 7 * TEST_DAY_MS, "its link lasts until the invite closes + 7 days of GUEST_DAY_MS (Terry, Dec 17 2026, Q1 option 2)");
     assert.equal(typeof workerGuest.stateOf, "function", "worker/room-guest.ts exports stateOf");
     assert.equal(workerGuest.stateOf!({ revoked: 0, expires_at: made.pass.expiresAt, claimed_at: null }, "planned", late), "live", "the rule says live at 23:00 UTC-10");
     ok(await post(kit, "/api/guest/open", { code: made.code }), "the invite opens now");

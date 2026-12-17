@@ -234,7 +234,7 @@ try {
     samPassId = newPassId();
     const made = ok(await makePass(terry, { name: "Sam on sax", passId: samPassId }), "Terry makes a pass");
     assert.equal(made.pass.expiresAt, expiresAt, "until it is accepted the pass ends when its invite closes, the end of the gig's date in UTC-12 (guest_passes.expires_at)");
-    assert.equal(made.expiresAt, expiresAt, "and its code ends with it");
+    assert.equal(made.expiresAt, expiresAt + 7 * DAY_MS, "and its link lasts until the invite closes + 7 days, the longest an accepted pass can run (Terry, Dec 17 2026, Q1 option 2)");
     assert.equal(made.code.split(".")[0], "guest", "the code is a guest code");
     assert.equal(made.link, `${origin}/c/${made.code}`, "with a normal /c/ link");
     assert.ok(!made.link.includes("Sam") && !made.link.includes(bandId) && !made.link.includes(gigId), "the link names no band, gig or person");
@@ -663,7 +663,11 @@ try {
       assert.equal(held?.expiresAt, quinnEnds, "the pack on the phone carries the pass's end time");
       for (; Date.now() < quinnEnds + 500; ) await settle(250);
       assert.deepEqual(refusal(await quinn.call("/api/bands/gig/open", { bandId, gigId })), [410, "pass-ended"], "the room refuses the pass once it ended");
-      assert.ok((await land(quinnPass.code)).text.includes(PASS_ENDED), "and the link says the pass has ended");
+      // Re-pin (Terry, Dec 17 2026, Q1 option 2): the link lasts invite close + 7 days, so it hands over to the app, and the app says the pass has ended.
+      const quinnLink = await land(quinnPass.code);
+      assert.equal(quinnLink.status, 302, "after the pass ends its link still hands over to the app");
+      await site.send("Page.navigate", { url: `${origin}/c/${quinnPass.code}` });
+      await waitFor(`document.body.textContent.includes(${js(PASS_ENDED)})`, "the app says the pass has ended");
 
       await openWithNoSignal(`${origin}/?q=2#/gig/${bandId}/${gigId}`);
       await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the gig view, opened with the server unreachable");

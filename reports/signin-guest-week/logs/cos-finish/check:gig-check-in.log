@@ -1,0 +1,37 @@
+
+> lead-sheets@0.1.0 check:gig-check-in
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-check-in.ts
+
+ok   K17 the rule, 500 histories: rosterRows matches the oracle on 500 seeded histories (0.0 s)
+ok   K8 the server decides who gets the roster and who may change the lineup (6.3 s)
+ok   K6 drops out and comes back: Not connected within 5 s of a close, Connected again by itself, one row (0.8 s)
+ok   K11 one player, two phones: one row, Connected while either is open (0.6 s)
+ok   K14 a silent phone: Not connected within 15 s of its last beat, Connected again when it beats, one row (18.4 s)
+     count: 0 roster messages on Lee's socket in 30 quiet seconds
+     count: 1 roster message on Lee's socket after one join
+ok   K15 a quiet roster: no roster on Lee's socket in 30 quiet seconds, then one join brings exactly one (33.7 s)
+ok   K16 a phone from before: a socket that never beats is Connected for 20 s, Not connected within 5 s of closing (20.5 s)
+ok   K1 Tonight's players: every member listed, the lineup ticked, the leader fixed; an untick saves and keeps them out (0.6 s)
+ok   K2 no change, nothing sent: Save with no tick touched sends nothing and nobody turns Not synced (0.5 s)
+ok   K10 start is not blocked: with Mo Not connected, Lee holds Start and the gig goes live (1.0 s)
+ok   K9 off the lineup: Ray is not on the roster, not counted and not offered Join gig (1.9 s)
+ok   K5 Not synced: no receipt reads Has not downloaded; after a lineup change an old pack reads Has an older set; the count follows (2.8 s)
+ok   K7 the warning: up while anyone is not ready, gone when all are; a dismiss holds for this gig and the roster still shows the drop (2.9 s)
+ok   K13 the leader loses signal: Band status says it can't reach the band and keeps the last rows, marked old (5.7 s)
+ok   K18 Band status opens on a live gig for the leader with each check-in word, for an admin, not for a member; no check-in draws as C23 (2.1 s)
+ok   K4 Join gig otherwise: a player who never answered sees Join gig and the question; once answered Lee reads Connected (3.5 s)
+ok   K3 joins without a tap: Bo, on the gig's screen and asked before, is Connected within 5 s of the start and stays where he was (3.5 s)
+ok   K12 on the phone: 44 px rows with names, a roster of names and words only, nothing sideways; a signed-out gig link can sign in or close (3.0 s)
+ok   K19 downloaded after the screen loaded: a Connected player who fetches tonight's set later reads Downloaded, not Not yet (2.7 s)
+ok   K20 joins without a tap, on the phone: Bo's phone on the gig's screen follows the gig within 5 s of the start, not only watches it (2.5 s)
+ok   K21 joins without a tap from the band page: today's planned gig once it starts, and a gig already live when the page opens; the page stays (6.1 s)
+ok   K22 three unanswered beats: a phone whose line goes silent says it can't reach the band, drops the socket itself and comes back fresh (17.5 s)
+ok   K23 a Save that fails: the words, the stored lineup read again and ticked, nothing changed on the server; an ended gig says it is over (0.5 s)
+ok   K24 sign-out and a shared phone: the phone's own Sign out and Sign out everywhere turn the row Not connected; one account's dismissed gig is not the next one's (2.8 s)
+ok   K25 a dismissed warning is one account's: Lee dismisses it on the shared phone, Ada leads and signs in there, and sees it (5.2 s)
+ok   K26 a Save keeps a change made meanwhile: Ada adds Ray while Lee's sheet is open, Lee unticks Mo and saves, and Ray stays on (0.4 s)
+ok   K27 See who after a failed read: the leader's read of the names fails, and See who comes once the line is back (5.1 s)
+ok   K30 the warning waits for the names: while the leader's first read of the names is out, no warning; it answers, the warning comes with See who; it never answers, the warning comes without See who (11.5 s)
+ok   K28 a take-over on the phone: Ada, the admin, already following, holds to take the lead, and her strip warns and her faces name her the leader (11.5 s)
+ok   K29 at 360 and 390 px: Tonight's players and the leader's warning keep 44 px targets on screen and nothing scrolls sideways (5.4 s)
+all gig check-in cases passed

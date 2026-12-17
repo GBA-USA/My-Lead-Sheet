@@ -131,3 +131,40 @@ Logs are in `reports/signin-guest-week/logs/`. Every check ran with the sandbox 
 | older apps still make a pass | check:guest-week "old request" | PASS | reports/signin-guest-week/logs/guest-week-run1.log |
 | the short test day cannot reach Live | check:guest-week "config" | PASS | reports/signin-guest-week/logs/guest-week-run1.log |
 | guest checks green with only the listed flips | check:guest, check:guest-pass-revoke | FAIL: check:guest has 1 red assert (REPIN-NEEDED check:guest:666, product question Q1); check:guest-pass-revoke PASS | reports/signin-guest-week/logs/guest-run2.log, reports/signin-guest-week/logs/guest-pass-revoke.log |
+
+
+## CoS finish after Terry's Q1 answer (Dec 17, 2026, ~8:45 AM ET)
+
+Terry picked option 2 on Q1 (card t2019s9138, 8:23 AM ET): the link lasts invite close + 7 days, the app says when the pass has ended, and the two checks are updated. Branch cook/signin-guest-week, from 04066fe. mls-int-20261113 is still at aa92c0e.
+
+| File | Change |
+|---|---|
+| worker/room-guest.ts | guests/create stores the code with end = invite close + PASS_DAYS x guestDayMs(GUEST_DAY_MS). On a retry of a pass already accepted, the code row already exists and storeCode keeps it as it was. |
+| scripts/check-guest.ts :666 | Re-pin for option 2: the link answers 302 after the pass ends, then the app opened from the link says "This pass has ended". The offline chart asserts after it are unchanged. |
+| scripts/check-guest.ts :237 | Pinned "its code ends with it"; now "its link lasts until the invite closes + 7 days". Forced by option 2. |
+| scripts/check-guest-week.ts :262 | Pinned "its code lasts as long"; now "its link lasts until the invite closes + 7 days of GUEST_DAY_MS". Forced by option 2. |
+| scripts/check-guest-identity.ts :734-739 | Setup only: "sweep after end" runs on a second Worker with a short GUEST_DAY_MS, same band, tonight's gig live. Every assert unchanged. |
+
+Local runs on the box (npm run check:<name>):
+
+| Check | Result |
+|---|---|
+| build | exit 0 |
+| check:guest-week | exit 0, 11 ok |
+| check:guest | exit 0, 33 ok |
+| check:guest-identity | exit 0, 15 ok (sweep after end now finishes and passes) |
+| check:guest-pass-revoke | exit 0, 8 ok |
+| check:join-links | exit 0, 14 ok |
+| check:gig-pack-band | exit 0, 6 ok |
+| check:gig-end-first-open | exit 0, 14 ok |
+| check:sql-audit | exit 0, 20 ok |
+| check:privacy | exit 0 |
+| check:gig-check-in | exit 0, 30 ok |
+| check:update-now | exit 0, 21 ok |
+| check:chordpro-phone | exit 0, 18 ok |
+| check:codes | exit 0, 9 ok |
+| check:mirror | exit 1, 3 failed (4, 1, 9: tabs fall back to "Through the server" instead of the Wi-Fi link). The same 3 fail the same way on the base aa92c0e on this box, so this is the box environment, not this cook. Deep verify decides. |
+
+BITE-THROWAWAY lines in scripts/: 0.
+
+Both REPIN-NEEDED items above are now resolved. Evidence row "guest checks green with only the listed flips": PASS.

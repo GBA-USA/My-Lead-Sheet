@@ -1,0 +1,19 @@
+
+> lead-sheets@0.1.0 check:gig-end-first-open
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-end-first-open.ts
+
+ok   raw end by backup 403: the backup, the leader and a plain member are refused not-allowed on a planned gig, with and without headers, and the gig stays planned
+ok   admin ends a planned gig: Terry the admin ends Planned A for everyone
+ok   ending twice changes nothing and answers the same
+ok   long gig id: an end or an open with a gig id far past the shape is bad-request, and nothing ends
+ok   End on a planned gig: the backup and the leader see no End, the admin does
+ok   pre-read End: with the pack on the phone and gig/open held back, the leader sees no End on a planned gig before or after the read
+ok   stale ask: an End ask made before the read is gone once the read says planned, the words say who may end it, and the gig stays planned
+ok   ask goes with End: an admin's End ask goes, with End, once the phone reads on reconnect that they are an admin no more, and the gig stays planned
+ok   leader ends live: on a live gig the leader's phone shows End, and the leader's end is taken; the backup's end after it answers the same
+ok   backup at go-live: on the backup's open view of a planned gig, End comes when the leader starts it, before the next gig/open poll, and the backup's End ends it
+ok   missing gig: a gone gig and a gig id that is no gig id say This gig isn't there any more, with no Get ready, at every screen
+ok   first open: a guest with no pack on the phone reads Getting this gig ready with Get ready at every screen, and Get ready brings the set
+ok   revoked guest: the pass words and no Back to the band at every screen; a member on an ended gig still has Back to the band
+ok   no page errors
+check:gig-end-first-open passed

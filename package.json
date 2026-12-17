@@ -128,6 +128,7 @@
                     "check:setlist-band-refs":  "tsc -p worker && node --experimental-strip-types scripts/check-setlist-band-refs.ts",
                     "check:setlist-builder":  "tsc -p worker && node --experimental-strip-types scripts/check-setlist-builder.ts",
                     "check:share-follow":  "tsc -p worker && node --experimental-strip-types scripts/check-share-follow.ts",
+                    "check:signin-wall":  "tsc -p worker && node --experimental-strip-types scripts/check-signin-wall.ts",
                     "check:setlist-code":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-setlist-code.ts",
                     "check:setlist-song-length":  "node --experimental-strip-types scripts/check-setlist-song-length.ts",
                     "check:setlist-tap-guard":  "node --experimental-strip-types scripts/check-setlist-tap-guard.ts",

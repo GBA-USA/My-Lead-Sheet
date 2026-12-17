@@ -204,8 +204,18 @@ export async function createWithPassword(name: string, handle: string, typed: st
   return api<SignedIn>("/api/auth/password/create", { name, handle: normalizeHandle(handle), salt, key: await passwordKey(typed, salt) });
 }
 
-/** Sets or changes the password. Every other phone is signed out. */
-export async function setPassword(typed: string): Promise<SignedIn> {
+/**
+ * The phone's key for the account's current password, made with the salt the stored password uses (the same
+ * `POST /api/auth/password/salt` answer sign-in reads). The server checks it before a password change or account delete.
+ */
+export async function currentKey(handle: string, typed: string): Promise<string> {
+  const { salt } = await api<{ salt: string }>("/api/auth/password/salt", { handle: normalizeHandle(handle) });
+  return passwordKey(typed, salt);
+}
+
+/** Sets or changes the password. Changing one needs the current password (`current`); every other phone is signed out. */
+export async function setPassword(typed: string, current?: { handle: string; typed: string }): Promise<SignedIn> {
   const salt = newSalt();
-  return api<SignedIn>("/api/me/password", { salt, key: await passwordKey(typed, salt) });
+  const proof = current ? { currentKey: await currentKey(current.handle, current.typed) } : {};
+  return api<SignedIn>("/api/me/password", { salt, key: await passwordKey(typed, salt), ...proof });
 }

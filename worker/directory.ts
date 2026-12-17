@@ -39,8 +39,8 @@ export class Directory extends DurableObject<Env> {
     return handleDirectoryRequest(request, this.ctx.storage, this.env, ROUTES);
   }
 
-  authorizeRoom(userId: string, version: number, roomId: string): boolean {
-    return authorizeRoom(this.ctx.storage.sql, userId, version, roomId);
+  authorizeRoom(userId: string, version: number, roomId: string, sid = ""): boolean {
+    return authorizeRoom(this.ctx.storage.sql, userId, version, roomId, sid);
   }
 
   /** A guest phone may open a band room's socket only while its `guests` row is current and it holds a pass for a gig of that band. The Room then checks the pass itself. */

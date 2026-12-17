@@ -1,5 +1,7 @@
-import { toBase64Url, utf8 } from "./bytes";
+import { fromBase64Url, toBase64Url, utf8 } from "./bytes";
+import { signedIn, type Context, type User } from "./directory-http";
 import { Refused } from "./refused";
+import { freshSession } from "./session";
 
 export const SALT_BYTES = 16;
 export const KEY_BYTES = 32;
@@ -57,4 +59,68 @@ export function sameText(a: string, b: string): boolean {
   let diff = a.length ^ b.length;
   for (let index = 0; index < Math.max(a.length, b.length); index += 1) diff |= (a.charCodeAt(index) || 0) ^ (b.charCodeAt(index) || 0);
   return diff === 0;
+}
+
+/** A base64url field of the request body, refused `bad-request` when missing or not `length` bytes. */
+export function bytesField(source: unknown, name: string, length?: number): Uint8Array {
+  const value = typeof source === "object" && source !== null ? (source as Record<string, unknown>)[name] : undefined;
+  const bytes = typeof value === "string" ? fromBase64Url(value) : null;
+  if (!bytes || (length !== undefined && bytes.length !== length)) throw new Refused("bad-request");
+  return bytes;
+}
+
+export type Counter = { key: string; rule: WaitRule };
+
+/** How long a counter must still wait, from its latest wrong try and how many came in the rule's window before it. */
+function waitLeft(sql: SqlStorage, counter: string, rule: WaitRule, now: number): number {
+  const { latest, misses } = sql
+    .exec<{ latest: number | null; misses: number }>(
+      `SELECT latest, (SELECT count(*) FROM password_misses WHERE counter = ?1 AND at > latest - ?2) AS misses
+       FROM (SELECT max(at) AS latest FROM password_misses WHERE counter = ?1)`,
+      counter,
+      rule.windowMs,
+    )
+    .one();
+  return latest === null ? 0 : Math.max(0, latest + rule.waitMs(misses) - now);
+}
+
+export const longestWait = (c: Context, counters: Counter[]) => Math.max(0, ...counters.map(({ key, rule }) => waitLeft(c.sql, key, rule, c.now)));
+
+/** Records a wrong password try on each counter and drops tries older than the longest window. Returns the wait it starts. */
+export function recordMiss(c: Context, secrets: PasswordSecrets, counters: Counter[]): number {
+  c.sql.exec(`DELETE FROM password_misses WHERE at <= ?`, c.now - secrets.forName.windowMs);
+  for (const { key } of counters) c.sql.exec(`INSERT INTO password_misses (counter, at) VALUES (?, ?)`, key, c.now);
+  return longestWait(c, counters);
+}
+
+/** What a password change or account delete is proven with: the MAC of the phone's `currentKey` (null when none was sent), and the @name's wait counter. */
+export type Proof = { mac: string | null; secrets: PasswordSecrets | null; name: Counter | null };
+
+/** Reads the proof before the write's transaction (the MACs are async). */
+export async function readProof(c: Context): Promise<Proof> {
+  const user = signedIn(c);
+  const secrets = hasPepper(c.env) ? await passwordSecrets(c.env) : null;
+  const mac = secrets && c.body.currentKey !== undefined ? await keyMac(secrets, bytesField(c.body, "currentKey", KEY_BYTES)) : null;
+  return { mac, secrets, name: secrets ? { key: await counterKey(secrets, "name", user.handle), rule: secrets.forName } : null };
+}
+
+/**
+ * Inside the write's transaction: with a password row, the `currentKey` must match it; with none (Google or passkey
+ * only), the session must come from a sign-in in the last 10 minutes. Returns the refusal rather than throwing, so the
+ * miss is recorded outside the transaction that would roll it back.
+ */
+export function proofProblem(c: Context, user: User, proof: Proof): "wrong-password" | "reauth-needed" | null {
+  const stored = c.sql.exec<{ key_mac: string }>(`SELECT key_mac FROM passwords WHERE user_id = ?`, user.user_id).toArray()[0];
+  if (stored) return proof.mac && sameText(stored.key_mac, proof.mac) ? null : "wrong-password";
+  return freshSession(c.session, c.now) ? null : "reauth-needed";
+}
+
+/** Refuses a failed proof. A wrong current password counts as a miss on the @name's counter; a miss during its wait is `wait` (429). */
+export function refuseProof(c: Context, problem: "wrong-password" | "reauth-needed", proof: Proof): never {
+  if (problem === "reauth-needed") throw new Refused("reauth-needed", 403);
+  if (!proof.secrets || !proof.name) throw new Refused("wrong-password", 401);
+  const waiting = longestWait(c, [proof.name]);
+  const started = recordMiss(c, proof.secrets, [proof.name]);
+  if (waiting > 0) throw new Refused("wait", 429, { waitMs: started });
+  throw new Refused("wrong-password", 401, started > 0 ? { waitMs: started } : {});
 }

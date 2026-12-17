@@ -1,0 +1,31 @@
+
+> lead-sheets@0.1.0 check:account-signout-handles
+> tsc -p worker && node --experimental-strip-types scripts/check-account-signout-handles.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   one tap: a password account signs out, and signs out everywhere, with one tap, no ask
+ok   prefill: after sign-out the @name box and the name box are empty for the next person
+FAIL prefill: after Delete account the name and @name boxes are empty for the next person: a Delete button to tap
+FAIL prefill: a signed-out refusal (a second phone ended the session) empties the @name box for the next person: a Save password button to tap
+ok   reserved: in the app the name Admin suggests admin2, and a typed @admin is refused in plain words
+ok   no way back asks: a Preview account with no way to sign back in asks before Sign out and Sign out everywhere; Keep keeps it
+ok   no way back asks: answered with the server unreachable, the ask stays and keeps the account; one tap after reconnect signs out
+ok   no way back asks: a tap before the sheet's slow opening /api/me reply keeps the ask up when the reply lands
+ok   no way back asks: a slow opening /api/me that comes back signed out moves the ask to Sign in, not a stuck Account
+ok   no way back asks: the ask fits at 360, 390, 768, 1024 and 1280 px, light and dark
+ok   reserved: raw register requests for admin and its case and @ variants are refused, with and without headers
+ok   reserved: an ordinary name still registers, and the route checks the @name's type and length
+ok   reserved: Face ID sign-up named Admin or Root gets the next free @name, never the reserved one
+ok   reserved: a seeded 500-name loop over handleFromName and the reserved check
+check:account-signout-handles: 2 failed

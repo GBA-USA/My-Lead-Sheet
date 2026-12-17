@@ -1,0 +1,24 @@
+
+> lead-sheets@0.1.0 check:session-security
+> tsc -p worker && node --experimental-strip-types scripts/check-session-security.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   copy refused
+ok   renewed copy
+ok   old cookie
+ok   socket closes
+ok   password needs current
+ok   reauth
+ok   delete needs current
+ok   lockout
+     cookie loop seed 89066203: 500 payloads, all answered right
+ok   cookie loop
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   password form
+check:session-security passed

@@ -1,12 +1,12 @@
 import { handleFromName, normalizeHandle, reservedHandle } from "../src/handle";
 import { authorizeUrl, googleClient, identityFromCode, type GoogleClient } from "./auth-google";
-import { counterKey, hasPepper, KEY_BYTES, keyMac, madeUpSalt, passwordSecrets, SALT_BYTES, sameText, type PasswordSecrets, type WaitRule } from "./auth-password";
+import { bytesField, counterKey, hasPepper, KEY_BYTES, keyMac, longestWait, madeUpSalt, passwordSecrets, proofProblem, readProof, recordMiss, refuseProof, SALT_BYTES, sameText, type Counter, type PasswordSecrets } from "./auth-password";
 import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyAssertion, verifyRegistration, type Ceremony } from "./auth-passkey";
 import { fromBase64Url, randomBytes, toBase64Url } from "./bytes";
 import type { Env } from "./index";
 import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
 import { Refused } from "./refused";
-import { cookieValue } from "./session";
+import { cookieValue, sessionKey } from "./session";
 import { deleteAccount, heldHandle, handlesInUse } from "./account-delete";
 
 const SCHEMA = [
@@ -75,7 +75,17 @@ const SCHEMA = [
     user_id TEXT NOT NULL,
     held_until INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS revoked_sessions (
+    user_id TEXT NOT NULL,
+    sid TEXT NOT NULL,
+    until INTEGER NOT NULL,
+    PRIMARY KEY (user_id, sid)
+  )`,
+  `CREATE INDEX IF NOT EXISTS revoked_sessions_by_until ON revoked_sessions (until)`,
 ];
+
+/** How long a revoked session id is kept: past that, every copy of its cookie has run out on its own. */
+const REVOKED_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 
 type PasskeyRow = { credential_id: string; user_id: string; public_key: ArrayBuffer; sign_count: number; created_at: number; last_used_at: number | null };
 type ChallengeRow = { purpose: Purpose; user_id: string; display_name: string; expires_at: number };
@@ -100,6 +110,9 @@ function ulid(now: number): string {
 
 export function createAccountTables(sql: SqlStorage) {
   for (const statement of SCHEMA) sql.exec(statement);
+  // A queued close names one session (`sid`) for plain Sign out, or none ('') for a `session_version` close. Added only when missing; no row is rewritten.
+  const closeColumns = sql.exec<{ name: string }>(`PRAGMA table_info("room_closes")`).toArray().map((row) => row.name);
+  if (!closeColumns.includes("sid")) sql.exec(`ALTER TABLE room_closes ADD COLUMN sid TEXT NOT NULL DEFAULT ''`);
 }
 
 /** Bidi controls and zero-width characters, which can hide a name or flip the text around it. */
@@ -190,19 +203,25 @@ function insertUser(c: Context, userId: string, name: string, handle = freeHandl
 async function bumpSession(c: Context): Promise<User> {
   const user = c.storage.transactionSync(() => {
     const user = signedIn(c);
-    const version = user.session_version + 1;
-    c.sql.exec(`UPDATE users SET session_version = ? WHERE user_id = ?`, version, user.user_id);
-    c.sql.exec(
-      `INSERT INTO room_closes (user_id, room_id, version) SELECT user_id, room_id, ? FROM open_rooms WHERE user_id = ?
-       ON CONFLICT (user_id, room_id) DO UPDATE SET version = excluded.version`,
-      version,
-      user.user_id,
-    );
-    c.sql.exec(`DELETE FROM open_rooms WHERE user_id = ?`, user.user_id);
+    queueVersionClose(c, user);
     return user;
   });
   await closeRooms(c.storage, c.env);
   return userById(c.sql, user.user_id);
+}
+
+/** Moves `session_version` on and queues the close of every open room socket under older versions. Call inside a transaction, then `closeRooms`. */
+export function queueVersionClose(c: Context, user: User): number {
+  const version = user.session_version + 1;
+  c.sql.exec(`UPDATE users SET session_version = ? WHERE user_id = ?`, version, user.user_id);
+  c.sql.exec(
+    `INSERT INTO room_closes (user_id, room_id, version) SELECT user_id, room_id, ? FROM open_rooms WHERE user_id = ?
+     ON CONFLICT (user_id, room_id) DO UPDATE SET version = excluded.version, sid = ''`,
+    version,
+    user.user_id,
+  );
+  c.sql.exec(`DELETE FROM open_rooms WHERE user_id = ?`, user.user_id);
+  return version;
 }
 
 function newChallenge(sql: SqlStorage, env: Env, now: number, purpose: Purpose, userId: string, name: string) {
@@ -222,13 +241,6 @@ function takeChallenge(sql: SqlStorage, clientDataJSON: Uint8Array, ceremony: Ce
   return row;
 }
 
-function bytesField(source: unknown, name: string, length?: number): Uint8Array {
-  const value = typeof source === "object" && source !== null ? (source as Record<string, unknown>)[name] : undefined;
-  const bytes = typeof value === "string" ? fromBase64Url(value) : null;
-  if (!bytes || (length !== undefined && bytes.length !== length)) throw new Refused("bad-request");
-  return bytes;
-}
-
 /** The phone's password result as sent: `salt` (16 bytes it picked) and `key` (its 32-byte PBKDF2 output). */
 async function passwordFields(c: Context, secrets: PasswordSecrets) {
   const salt = toBase64Url(bytesField(c.body, "salt", SALT_BYTES));
@@ -244,19 +256,6 @@ function storePassword(c: Context, userId: string, password: { salt: string; mac
     password.mac,
     c.now,
   );
-}
-
-/** How long a counter must still wait, from its latest wrong try and how many came in the rule's window before it. */
-function waitLeft(sql: SqlStorage, counter: string, rule: WaitRule, now: number): number {
-  const { latest, misses } = sql
-    .exec<{ latest: number | null; misses: number }>(
-      `SELECT latest, (SELECT count(*) FROM password_misses WHERE counter = ?1 AND at > latest - ?2) AS misses
-       FROM (SELECT max(at) AS latest FROM password_misses WHERE counter = ?1)`,
-      counter,
-      rule.windowMs,
-    )
-    .one();
-  return latest === null ? 0 : Math.max(0, latest + rule.waitMs(misses) - now);
 }
 
 const googleCookie = (state: string, ttlMs: number) => `${GOOGLE_COOKIE}=${state}; ${GOOGLE_COOKIE_ATTRIBUTES}; Max-Age=${Math.ceil(ttlMs / 1000)}`;
@@ -302,8 +301,6 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
   return { googleReturn: "new", signIn: user };
 }
 
-type Counter = { key: string; rule: WaitRule };
-
 /**
  * The wait counters for one try: the typed @name, and the network address when Cloudflare gives one.
  * Without an address there is no address counter, so one caller can never hold up everyone.
@@ -312,15 +309,6 @@ async function passwordCounters(c: Context, secrets: PasswordSecrets, handle: st
   const name = { key: await counterKey(secrets, "name", handle), rule: secrets.forName };
   const address = c.request.headers.get("CF-Connecting-IP");
   return { name, all: address ? [name, { key: await counterKey(secrets, "address", address), rule: secrets.forAddress }] : [name] };
-}
-
-const longestWait = (c: Context, counters: Counter[]) => Math.max(0, ...counters.map(({ key, rule }) => waitLeft(c.sql, key, rule, c.now)));
-
-/** Records a wrong password try on each counter and drops tries older than the longest window. Returns the wait it starts. */
-function recordMiss(c: Context, secrets: PasswordSecrets, counters: Counter[]): number {
-  c.sql.exec(`DELETE FROM password_misses WHERE at <= ?`, c.now - secrets.forName.windowMs);
-  for (const { key } of counters) c.sql.exec(`INSERT INTO password_misses (counter, at) VALUES (?, ?)`, key, c.now);
-  return longestWait(c, counters);
 }
 
 function credentialId(body: Record<string, unknown>): string {
@@ -485,11 +473,15 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
     const handle = normalizeHandle(c.body.handle);
     const mac = await keyMac(secrets, bytesField(c.body, "key", KEY_BYTES));
     const counters = await passwordCounters(c, secrets, handle);
-    const wait = longestWait(c, counters.all);
-    if (wait > 0) throw new Refused("wait", 429, { waitMs: wait });
+    // The address counter runs first. The @name's wait never blocks the right password, so wrong tries by someone
+    // else cannot lock the owner out; a wrong try during that wait is refused `wait` and still counts.
+    const addressWait = longestWait(c, counters.all.filter((counter) => counter !== counters.name));
+    if (addressWait > 0) throw new Refused("wait", 429, { waitMs: addressWait });
     const found = c.sql.exec<User & { key_mac: string }>(`SELECT u.*, p.key_mac FROM users u JOIN passwords p ON p.user_id = u.user_id WHERE u.handle = ?`, handle).toArray()[0];
     if (!found || !sameText(found.key_mac, mac)) {
+      const waiting = longestWait(c, [counters.name]);
       const started = recordMiss(c, secrets, counters.all);
+      if (waiting > 0) throw new Refused("wait", 429, { waitMs: started });
       throw new Refused("wrong-password", 401, started > 0 ? { waitMs: started } : {});
     }
     c.sql.exec(`DELETE FROM password_misses WHERE counter = ?`, counters.name.key);
@@ -499,13 +491,42 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
 
   async "POST /api/me/password"(c) {
     signedIn(c);
-    const password = await passwordFields(c, await passwordSecrets(c.env));
-    storePassword(c, signedIn(c).user_id, password);
-    const fresh = await bumpSession(c);
+    const secrets = await passwordSecrets(c.env);
+    const password = await passwordFields(c, secrets);
+    const proof = await readProof(c);
+    // One transaction checks the proof, stores the password and bumps `session_version`, so no request runs between them.
+    const outcome = c.storage.transactionSync(() => {
+      const user = signedIn(c);
+      const problem = proofProblem(c, user, proof);
+      if (problem) return problem;
+      storePassword(c, user.user_id, password);
+      queueVersionClose(c, user);
+      return user.user_id;
+    });
+    if (outcome === "wrong-password" || outcome === "reauth-needed") refuseProof(c, outcome, proof);
+    await closeRooms(c.storage, c.env);
+    const fresh = userById(c.sql, outcome);
     return { body: { account: accountView(c.sql, fresh) }, signIn: fresh };
   },
 
-  async "POST /api/auth/sign-out"() {
+  async "POST /api/auth/sign-out"(c) {
+    const user = currentUser(c.sql, c.session);
+    if (user && c.session) {
+      // Ends this one session on the server: every copy of its cookie, renewed or not, is signed out, and its room
+      // sockets close. The account's other phones stay signed in (Sign out everywhere is the route below).
+      c.storage.transactionSync(() => {
+        c.sql.exec(`DELETE FROM revoked_sessions WHERE until <= ?`, c.now);
+        c.sql.exec(`INSERT OR IGNORE INTO revoked_sessions (user_id, sid, until) VALUES (?, ?, ?)`, user.user_id, sessionKey(c.session!), c.now + REVOKED_KEEP_MS);
+        c.sql.exec(
+          `INSERT INTO room_closes (user_id, room_id, version, sid) SELECT user_id, room_id, ?, ? FROM open_rooms WHERE user_id = ?
+           ON CONFLICT (user_id, room_id) DO NOTHING`,
+          user.session_version,
+          sessionKey(c.session!),
+          user.user_id,
+        );
+      });
+      await closeRooms(c.storage, c.env);
+    }
     return { body: { ok: true }, signOut: true };
   },
 
@@ -515,19 +536,25 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
   },
 };
 
-/** Lets a socket into a room only under the user's current session, and remembers the room so Sign out everywhere can close it. */
-export function authorizeRoom(sql: SqlStorage, userId: string, version: number, roomId: string): boolean {
+/**
+ * Lets a socket into a room only under the user's current, unrevoked session, and remembers the room so Sign out and
+ * Sign out everywhere can close it. `sid` is the session's `sessionKey`; "" (a caller from before session ids) skips the revoked check.
+ */
+export function authorizeRoom(sql: SqlStorage, userId: string, version: number, roomId: string, sid = ""): boolean {
   if (userById(sql, userId)?.session_version !== version) return false;
+  if (sid && sql.exec(`SELECT 1 FROM revoked_sessions WHERE user_id = ? AND sid = ?`, userId, sid).toArray().length > 0) return false;
   sql.exec(`INSERT OR IGNORE INTO open_rooms (user_id, room_id) VALUES (?, ?)`, userId, roomId);
   return true;
 }
 
-/** Tells each room to close sockets from older sessions. Rooms that fail stay queued, and the alarm retries them. */
+/** Tells each room to close sockets from older sessions, or from the one signed-out session (`sid`). Rooms that fail stay queued, and the alarm retries them. */
 export async function closeRooms(storage: DurableObjectStorage, env: Env) {
-  const pending = storage.sql.exec<{ user_id: string; room_id: string; version: number }>(`SELECT * FROM room_closes`).toArray();
+  const pending = storage.sql.exec<{ user_id: string; room_id: string; version: number; sid: string }>(`SELECT * FROM room_closes`).toArray();
   if (pending.length === 0) return;
   await storage.setAlarm(Date.now() + ROOM_CLOSE_RETRY_MS);
-  const results = await Promise.allSettled(pending.map((row) => env.ROOM.getByName(row.room_id).closeUser(row.user_id, row.version)));
+  const results = await Promise.allSettled(
+    pending.map((row) => (row.sid ? env.ROOM.getByName(row.room_id).closeSession(row.user_id, row.sid) : env.ROOM.getByName(row.room_id).closeUser(row.user_id, row.version))),
+  );
   pending.forEach((row, index) => {
     if (results[index].status === "fulfilled") storage.sql.exec(`DELETE FROM room_closes WHERE user_id = ? AND room_id = ? AND version = ?`, row.user_id, row.room_id, row.version);
   });

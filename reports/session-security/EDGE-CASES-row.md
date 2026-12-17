@@ -1,0 +1,7 @@
+# EDGE-CASES row: session-security
+
+Ready to paste into cooks/EDGE-CASES.md. EC-245 is the next free number per CoS (Dec 17 2026: EC-244, signin-guest-phone, is the highest on origin/mls-int-20261113 and on every remote branch checked). Re-check before pasting.
+
+| EC | Edge case | Found by | Covered by | Applies to |
+|---|---|---|---|---|
+| EC-245 | A signed cookie proves only who and which `session_version`, so plain Sign out that just clears this phone's cookie leaves every copy working, and a daily renewal can hand a copy a new issue time. A first-password or delete rule of "signed in the last 10 minutes" read off `issuedAt` is met by any renewed copy. A per-name wrong-try lock that runs before the key check lets anyone lock the owner out. | session-security (Dec 17 2026; VET4 V4-1, V4-2, V4-10) | check:session-security, 10 cases: "copy refused", "renewed copy", "old cookie", "socket closes", "password needs current", "reauth" (a renewed two-day-old session is still not fresh), "delete needs current", "lockout" (the address counter still runs first), "cookie loop" (500 seeded old- and new-shape payloads, tampered bytes and revoked ones, failing seed printed), "password form" (5 widths, Day and Stage). Red by name on d100e79; each case has its own mutation that turns it red. | Any session or cookie change: revoke by a per-sign-in id kept across renewal, and keep the sign-in time apart from the issue time. Any wrong-try limit: never let a counter that others can drive block the right secret. |

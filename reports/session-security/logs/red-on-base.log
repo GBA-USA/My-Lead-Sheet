@@ -1,0 +1,81 @@
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL copy refused: the copied cookie gets 401 at once after Sign out
+
+200 !== 401
+
+FAIL renewed copy: the renewed cookie keeps the session id
++ actual - expected
+
++ 'rCg78JSXGULfZcKOfReL05x6M7LoTFvmhc9dmsbnN8A'
+- 'cVZYbFO5IEaTsfZgOMD7NKGzpwAcGeJtv3Y-f4tzDww'
+
+FAIL old cookie: a copy of the old cookie is refused after Sign out
+
+200 !== 401
+
+FAIL socket closes: the signed-out session's socket closes
+
+false !== true
+
+FAIL password needs current: no currentKey: 401
++ actual - expected
+
+  [
++   200,
++   undefined
+-   401,
+-   'wrong-password'
+  ]
+
+FAIL reauth: an 11-minute-old session: reauth-needed 403
++ actual - expected
+
+  [
++   401,
++   'signed-out'
+-   403,
+-   'reauth-needed'
+  ]
+
+FAIL delete needs current: a wrong currentKey: refused
++ actual - expected
+
+  [
++   200,
++   undefined
+-   401,
+-   'wrong-password'
+  ]
+
+FAIL lockout: the right password from address B signs in during the wait ({"error":"wait","waitMs":984})
+
+429 !== 200
+
+FAIL cookie loop: seed 88215868: 150 of 500 payloads answered wrong (replay with SEED=88215868)
++ actual - expected
+
++ [
++   '#6 new: 401, want 200',
++   '#8 new: 401, want 200',
++   '#10 old revoked: 200, want 401',
++   '#12 old revoked: 200, want 401',
++   '#13 new: 401, want 200'
++ ]
+- []
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL password form: Change password asks for the current password first
++ actual - expected
+
+  [
+-   'Current password',
+    'New password'
+  ]
+
+check:session-security: 10 failed

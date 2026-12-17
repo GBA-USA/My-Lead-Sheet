@@ -1,10 +1,10 @@
 import { LANDING_PATH } from "./codes";
 import type { Directory } from "./directory";
 import { readJsonObject, Refused } from "./refused";
-import { BACKUP_PATH, SESSION_HEADER, USER_HEADER, type Room } from "./room";
+import { BACKUP_PATH, SESSION_HEADER, SID_HEADER, USER_HEADER, type Room } from "./room";
 import { selfRoomId } from "./room-backup";
 import { readGuest } from "./guest-session";
-import { readSession } from "./session";
+import { readSession, sessionKey } from "./session";
 import { BUSY_RETRY_SECONDS } from "./usage-limits";
 
 export { Directory } from "./directory";
@@ -82,11 +82,11 @@ async function roomCaller(request: Request, env: Env, roomOf: (userId: string) =
   const directory = env.DIRECTORY.getByName("directory");
   const now = Date.now();
   const session = await readSession(env.SESSION_SECRET, request.headers.get("Cookie"), now);
-  if (session && (await directory.authorizeRoom(session.userId, session.version, roomOf(session.userId)))) return { session, roomId: roomOf(session.userId) };
+  if (session && (await directory.authorizeRoom(session.userId, session.version, roomOf(session.userId), sessionKey(session)))) return { session, sid: sessionKey(session), roomId: roomOf(session.userId) };
   if (traffic !== "room") return null;
   const guest = await readGuest(env.SESSION_SECRET, request.headers.get("Cookie"), now);
   if (!guest || !(await directory.authorizeGuestRoom(guest.guestId, guest.version, roomOf(guest.guestId)))) return null;
-  return { session: { userId: guest.guestId, version: guest.version }, roomId: roomOf(guest.guestId) };
+  return { session: { userId: guest.guestId, version: guest.version }, sid: "", roomId: roomOf(guest.guestId) };
 }
 
 async function enterRoom(request: Request, env: Env, roomOf: (userId: string) => string, traffic: "room" | "backup"): Promise<Response> {
@@ -95,7 +95,7 @@ async function enterRoom(request: Request, env: Env, roomOf: (userId: string) =>
   if (writes && !fromApp(request, env)) return refuse("wrong-origin", 403);
   const entering = await roomCaller(request, env, roomOf, traffic);
   if (!entering) return refuse("signed-out", 401);
-  const { session, roomId } = entering;
+  const { session, sid, roomId } = entering;
   const directory = env.DIRECTORY.getByName("directory");
   if (traffic === "backup" && request.method === "POST") {
     const bytes = Number(request.headers.get("Content-Length") ?? 0);
@@ -111,6 +111,8 @@ async function enterRoom(request: Request, env: Env, roomOf: (userId: string) =>
   const forwarded = new Request(request);
   forwarded.headers.set(USER_HEADER, session.userId);
   forwarded.headers.set(SESSION_HEADER, String(session.version));
+  if (sid) forwarded.headers.set(SID_HEADER, sid);
+  else forwarded.headers.delete(SID_HEADER);
   return env.ROOM.getByName(roomId).fetch(forwarded);
 }
 

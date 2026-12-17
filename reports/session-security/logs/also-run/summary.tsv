@@ -1,0 +1,15 @@
+build	0	10s
+check:auth	0	31s
+check:password	1	11s
+check:account	0	5s
+check:account-signout-handles	1	31s
+check:session-end	1	62s
+check:session-probe	0	50s
+check:delete-account-wipe	0	149s
+check:google	0	6s
+check:chat	0	43s
+check:sql-audit	0	5s
+check:privacy	1	6s
+check:setlist-builder	0	124s
+scripts/check-account-delete.ts	0	18s
+DONE

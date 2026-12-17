@@ -1,4 +1,5 @@
-import { closeRooms, proofProblem, queueVersionClose, readProof, refuseProof } from "./directory-account";
+import { proofProblem, readProof, refuseProof } from "./auth-password";
+import { closeRooms, queueVersionClose } from "./directory-account";
 import { signedIn, type Context, type Reply } from "./directory-http";
 import { selfRoomId } from "./room-backup";
 import { leaveEveryBand } from "./room-members";

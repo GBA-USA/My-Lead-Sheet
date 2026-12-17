@@ -58,8 +58,15 @@ Decisions inside the brief's scope, for review:
 | scripts/check-password.ts:175 | `keeper` reads its salt and sends `currentKey` for "a brand new passphrase" |
 | scripts/check-password.ts:366 (screen flow) | types Current password before New password |
 | scripts/check-session-end.ts:638, :728, :742 | type Current password (the mock account has a password way) before New password / Type DELETE |
+| scripts/check-save-on-exit.ts:1174 (at 20c42be; outside Owned files, approved by CoS in the fix round) | before the `late` block, Sam signs in again by password through the API (`sam.cookie = (await sessionFor(sam)).cookie`): X21c's `signOutHere()` now revokes Sam's session on the server, so `/api/bands/join` with the old cookie answered 401. The join assert is unchanged |
 
 No flip needed: check-account-delete.ts :92, :101, :114, :235, :273 (signed out, a passkey account's first password with a fresh session, bad-confirm, and passkey-only Terry with a fresh session); check-password.ts :140 and :192-193 (passkey accounts with fresh sessions; the race still yields only the serial outcomes); check-setlist-builder.ts:1716 (fresh session, green as written); check-delete-account-wipe.ts (green as written).
+
+## Fix round (Deep verify run 50131164345, on 20c42be)
+
+- `check:one-copy` (and `check:edit-cleanup` R5, `check:song-start` S11): worker/directory-account.ts was 625 lines, over the 600 cap. Moved the proof helpers (`Proof`, `readProof`, `proofProblem`, `refuseProof`) and what they need (`bytesField`, `Counter`, `waitLeft`, `longestWait`, `recordMiss`) into worker/auth-password.ts, unchanged in behaviour; worker/account-delete.ts now imports the proof helpers from there. worker/directory-account.ts is now 561 lines. scripts/check-one-copy.ts untouched.
+- `check:save-on-exit:1177`: setup flip above (Rule flips).
+- Local exit codes after the fix (sandbox proxy vars unset): build 0, check:one-copy 0, check:edit-cleanup 0, check:song-start 0, check:save-on-exit 0, check:session-security 0, check:password 0, check:account-signout-handles 0, check:auth 0, check:session-end 0.
 
 ## Red first, then green
 

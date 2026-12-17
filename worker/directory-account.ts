@@ -1,12 +1,12 @@
 import { handleFromName, normalizeHandle, reservedHandle } from "../src/handle";
 import { authorizeUrl, googleClient, identityFromCode, type GoogleClient } from "./auth-google";
-import { counterKey, hasPepper, KEY_BYTES, keyMac, madeUpSalt, passwordSecrets, SALT_BYTES, sameText, type PasswordSecrets, type WaitRule } from "./auth-password";
+import { bytesField, counterKey, hasPepper, KEY_BYTES, keyMac, longestWait, madeUpSalt, passwordSecrets, proofProblem, readProof, recordMiss, refuseProof, SALT_BYTES, sameText, type Counter, type PasswordSecrets } from "./auth-password";
 import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyAssertion, verifyRegistration, type Ceremony } from "./auth-passkey";
 import { fromBase64Url, randomBytes, toBase64Url } from "./bytes";
 import type { Env } from "./index";
 import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
 import { Refused } from "./refused";
-import { cookieValue, freshSession, sessionKey } from "./session";
+import { cookieValue, sessionKey } from "./session";
 import { deleteAccount, heldHandle, handlesInUse } from "./account-delete";
 
 const SCHEMA = [
@@ -224,38 +224,6 @@ export function queueVersionClose(c: Context, user: User): number {
   return version;
 }
 
-/** What a password change or account delete is proven with: the MAC of the phone's `currentKey` (null when none was sent), and the @name's wait counter. */
-export type Proof = { mac: string | null; secrets: PasswordSecrets | null; name: Counter | null };
-
-/** Reads the proof before the write's transaction (the MACs are async). */
-export async function readProof(c: Context): Promise<Proof> {
-  const user = signedIn(c);
-  const secrets = hasPepper(c.env) ? await passwordSecrets(c.env) : null;
-  const mac = secrets && c.body.currentKey !== undefined ? await keyMac(secrets, bytesField(c.body, "currentKey", KEY_BYTES)) : null;
-  return { mac, secrets, name: secrets ? { key: await counterKey(secrets, "name", user.handle), rule: secrets.forName } : null };
-}
-
-/**
- * Inside the write's transaction: with a password row, the `currentKey` must match it; with none (Google or passkey
- * only), the session must come from a sign-in in the last 10 minutes. Returns the refusal rather than throwing, so the
- * miss is recorded outside the transaction that would roll it back.
- */
-export function proofProblem(c: Context, user: User, proof: Proof): "wrong-password" | "reauth-needed" | null {
-  const stored = c.sql.exec<{ key_mac: string }>(`SELECT key_mac FROM passwords WHERE user_id = ?`, user.user_id).toArray()[0];
-  if (stored) return proof.mac && sameText(stored.key_mac, proof.mac) ? null : "wrong-password";
-  return freshSession(c.session, c.now) ? null : "reauth-needed";
-}
-
-/** Refuses a failed proof. A wrong current password counts as a miss on the @name's counter; a miss during its wait is `wait` (429). */
-export function refuseProof(c: Context, problem: "wrong-password" | "reauth-needed", proof: Proof): never {
-  if (problem === "reauth-needed") throw new Refused("reauth-needed", 403);
-  if (!proof.secrets || !proof.name) throw new Refused("wrong-password", 401);
-  const waiting = longestWait(c, [proof.name]);
-  const started = recordMiss(c, proof.secrets, [proof.name]);
-  if (waiting > 0) throw new Refused("wait", 429, { waitMs: started });
-  throw new Refused("wrong-password", 401, started > 0 ? { waitMs: started } : {});
-}
-
 function newChallenge(sql: SqlStorage, env: Env, now: number, purpose: Purpose, userId: string, name: string) {
   const ttlMs = (Number(env.CHALLENGE_TTL_SECONDS) || 300) * 1000;
   const challenge = toBase64Url(randomBytes(32));
@@ -273,13 +241,6 @@ function takeChallenge(sql: SqlStorage, clientDataJSON: Uint8Array, ceremony: Ce
   return row;
 }
 
-function bytesField(source: unknown, name: string, length?: number): Uint8Array {
-  const value = typeof source === "object" && source !== null ? (source as Record<string, unknown>)[name] : undefined;
-  const bytes = typeof value === "string" ? fromBase64Url(value) : null;
-  if (!bytes || (length !== undefined && bytes.length !== length)) throw new Refused("bad-request");
-  return bytes;
-}
-
 /** The phone's password result as sent: `salt` (16 bytes it picked) and `key` (its 32-byte PBKDF2 output). */
 async function passwordFields(c: Context, secrets: PasswordSecrets) {
   const salt = toBase64Url(bytesField(c.body, "salt", SALT_BYTES));
@@ -295,19 +256,6 @@ function storePassword(c: Context, userId: string, password: { salt: string; mac
     password.mac,
     c.now,
   );
-}
-
-/** How long a counter must still wait, from its latest wrong try and how many came in the rule's window before it. */
-function waitLeft(sql: SqlStorage, counter: string, rule: WaitRule, now: number): number {
-  const { latest, misses } = sql
-    .exec<{ latest: number | null; misses: number }>(
-      `SELECT latest, (SELECT count(*) FROM password_misses WHERE counter = ?1 AND at > latest - ?2) AS misses
-       FROM (SELECT max(at) AS latest FROM password_misses WHERE counter = ?1)`,
-      counter,
-      rule.windowMs,
-    )
-    .one();
-  return latest === null ? 0 : Math.max(0, latest + rule.waitMs(misses) - now);
 }
 
 const googleCookie = (state: string, ttlMs: number) => `${GOOGLE_COOKIE}=${state}; ${GOOGLE_COOKIE_ATTRIBUTES}; Max-Age=${Math.ceil(ttlMs / 1000)}`;
@@ -353,8 +301,6 @@ async function finishGoogle(c: Context, flow: ChallengeRow, state: string, code:
   return { googleReturn: "new", signIn: user };
 }
 
-export type Counter = { key: string; rule: WaitRule };
-
 /**
  * The wait counters for one try: the typed @name, and the network address when Cloudflare gives one.
  * Without an address there is no address counter, so one caller can never hold up everyone.
@@ -363,15 +309,6 @@ async function passwordCounters(c: Context, secrets: PasswordSecrets, handle: st
   const name = { key: await counterKey(secrets, "name", handle), rule: secrets.forName };
   const address = c.request.headers.get("CF-Connecting-IP");
   return { name, all: address ? [name, { key: await counterKey(secrets, "address", address), rule: secrets.forAddress }] : [name] };
-}
-
-const longestWait = (c: Context, counters: Counter[]) => Math.max(0, ...counters.map(({ key, rule }) => waitLeft(c.sql, key, rule, c.now)));
-
-/** Records a wrong password try on each counter and drops tries older than the longest window. Returns the wait it starts. */
-function recordMiss(c: Context, secrets: PasswordSecrets, counters: Counter[]): number {
-  c.sql.exec(`DELETE FROM password_misses WHERE at <= ?`, c.now - secrets.forName.windowMs);
-  for (const { key } of counters) c.sql.exec(`INSERT INTO password_misses (counter, at) VALUES (?, ?)`, key, c.now);
-  return longestWait(c, counters);
 }
 
 function credentialId(body: Record<string, unknown>): string {

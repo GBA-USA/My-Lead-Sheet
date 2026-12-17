@@ -1171,6 +1171,7 @@ try {
   });
 
   const late = await (async () => {
+    sam.cookie = (await sessionFor(sam)).cookie; // setup: X21c signed Sam out on the server, so Sam signs in again by password
     const tess = await passwordPlayer(base, origin, "Tess Late", "tesslate");
     const bandId = (await tess.call("/api/bands/create", { name: "The Late Trains" })).body.bandId as string;
     const code = (await tess.call("/api/codes", { kind: "band", bandId })).body.code as string;

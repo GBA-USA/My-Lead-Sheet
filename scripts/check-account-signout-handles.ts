@@ -209,6 +209,7 @@ try {
     assert.equal((await me())?.handle, "tessvane", "the browser is @tessvane");
     await app.click("Delete account");
     await atStep("delete");
+    await app.type("Current password", PASSWORD);
     await app.type("Type DELETE to confirm", "DELETE");
     await app.click("Delete");
     await atStep("start", 8000);
@@ -234,6 +235,7 @@ try {
     assert.equal(ended, 200, "the session ended behind the sheet's back, as Sign out everywhere on a second phone does");
     await app.click("Change password");
     await atStep("set-password");
+    await app.type("Current password", PASSWORD);
     await app.type("New password", "another tram 77 lantern sky");
     await app.click("Save password");
     await atStep("start", 10000);

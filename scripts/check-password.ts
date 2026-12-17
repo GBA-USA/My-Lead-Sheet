@@ -117,8 +117,11 @@ async function apiChecks() {
     assertWait(fifth.body.waitMs, 1, "the fifth wrong try in a row");
     let lastWait: number = fifth.body.waitMs;
     const waiting = await tries.call("/api/auth/password/sign-in", { handle: "patbass", key: patKey });
-    assert.deepEqual([waiting.status, waiting.body.error], [429, "wait"], "during the wait even the right password is turned away");
-    assert.ok(waiting.body.waitMs <= MINUTE_MS, "the wait answer says how long is left");
+    assert.equal(waiting.status, 200, "during the wait the right password still signs in (session-security: the @name wait never blocks the owner)");
+    for (let n = 1; n <= 4; n += 1) assert.deepEqual((await miss()).body, { error: "wrong-password" }, `after it, wrong try ${n} starts no wait: the right password cleared the count`);
+    const refill = await miss();
+    assertWait(refill.body.waitMs, 1, "the fifth wrong try in a row again");
+    lastWait = refill.body.waitMs;
     for (const minutes of [5, 15, 60, 60]) {
       await sleep(Math.max(lastWait, MINUTE_MS) + 20);
       const next = await miss();

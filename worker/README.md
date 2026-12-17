@@ -54,6 +54,7 @@ A removed member's open socket closes with code 4403 and their chat calls answer
 | `CF_ACCOUNT_ID` | Cloudflare account id |
 | `TURN_KEY_ID` | Cloudflare Realtime TURN key id |
 | `MY_SONGS_PER_ACCOUNT` | `1` keeps My Songs per account; the test and production configs set it to `1` (Terry, Dec 13 2026). Empty keeps My Songs per phone. |
+| `ACCOUNT_REQUIRED` | `1` walls a phone with no account, no live guest pass and no guest invite behind the sign-in screen, which has no close. Empty (both configs, until cook signin-wall-on and Terry's go) keeps today's signed-out app. `GET /api/auth/config` and the `401` of `GET /api/me` carry it as `accountRequired`; the phone keeps the last answer in `leadSheetsAccountRequired`. Deploy the Worker before the phone build, or with it: a brand-new phone that meets an older Worker gets no answer and is walled. |
 
 Secrets go in with `wrangler secret put NAME --env production`, never in a file: `SESSION_SECRET`, `PASSWORD_PEPPER`, `CODE_SIGNING_KEY`, `GOOGLE_CLIENT_SECRET`, `TURN_API_TOKEN`, `CF_ANALYTICS_TOKEN`.
 
@@ -65,7 +66,7 @@ The Directory answers every `/api/auth/*` and `/api/me*` route. Besides the pass
 
 | Route | Answer |
 |---|---|
-| `GET /api/auth/config` | `{"google":bool,"password":bool}`: whether this server has a Google client, and a `PASSWORD_PEPPER`. The app hides a way the server can't do. |
+| `GET /api/auth/config` | `{"google":bool,"password":bool,"accountRequired":bool}`: whether this server has a Google client, a `PASSWORD_PEPPER`, and `ACCOUNT_REQUIRED` "1". The app hides a way the server can't do. |
 | `POST /api/auth/google/start` `{intent:"sign-in"\|"link", name?}` | `{url}` to send the phone to Google, and a 10-minute `mls_google` cookie that ties the flow to this browser |
 | `GET /api/auth/google/callback` | Trades the code (with the PKCE verifier) for an ID token, checks signature, issuer, audience, expiry and nonce, then redirects to `<APP_ORIGIN>/?google=new\|in\|linked` or `?google=<refusal>` |
 | `POST /api/auth/password/salt` `{handle}` | `{salt}`. An @name with no password gets a made-up salt of the same shape. |

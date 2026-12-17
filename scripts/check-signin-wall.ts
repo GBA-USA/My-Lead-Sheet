@@ -205,6 +205,12 @@ async function launch({ worker = "off", net = "pass", fresh = false, set = {}, r
   await site.send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: width < 1024 });
   await site.send("Page.navigate", { url: "about:blank" });
   if (fresh) {
+    // A brand-new phone has its own Face ID authenticator, as in check:join-links.
+    await site.send("WebAuthn.disable");
+    await site.send("WebAuthn.enable");
+    await site.send("WebAuthn.addVirtualAuthenticator", {
+      options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
   }
@@ -230,7 +236,8 @@ const songCount = () => site.evaluate<number>(`(JSON.parse(localStorage.getItem(
 const sheetQ = `document.querySelector(${js(SIGN_IN)})`;
 const waitFor = async (expression: string, what: string, ms = 15000) => {
   for (const end = Date.now() + ms; Date.now() < end; await settle(100)) if (await site.evaluate<boolean>(expression).catch(() => false)) return;
-  throw new Error(`timed out waiting for ${what} at ${await site.evaluate<string>("location.href").catch(() => "?")} (seen ${js(await shown().catch(() => []))})`);
+  const sheetText = await site.evaluate<string>(`${sheetQ}?.textContent ?? "no sheet"`).catch(() => "?");
+  throw new Error(`timed out waiting for ${what} at ${await site.evaluate<string>("location.href").catch(() => "?")} (seen ${js(await shown().catch(() => []))}; sheet: ${js(sheetText.slice(0, 200))}; errors: ${js(await app.errors().catch(() => []))})`);
 };
 /** The wall: the sign-in sheet with no ✕, no app behind it, no Sign out button and no signed-out words. */
 async function walled(what: string) {
@@ -374,7 +381,9 @@ try {
     same(await stored(), "1", "after Sign out: the stored answer");
     same(await stored(MARK), null, "after Sign out: the mark");
     await tap("Sign in with Face ID or fingerprint");
-    await waitFor(`!!document.querySelector(".shell-header") && !${sheetQ}`, "the app after Sign in again");
+    // The sheet opened from Settings stays open on the account screen, as after any sign-in from it.
+    await waitFor(`!!document.querySelector(".shell-header") && (!${sheetQ} || ${sheetQ}.dataset.step === "account")`, "the app after Sign in again");
+    if (await site.evaluate<boolean>(`!!${sheetQ}`)) await tap("✕", `${sheetQ}?.querySelector(".account-top")`);
     // The same phone as one signed in before this build: its mark, its library, no stored answer.
     await site.evaluate(`localStorage.removeItem(${js(KEY)})`);
     await launch({ worker: "required" });
@@ -467,6 +476,8 @@ try {
     let today: Record<string, string>;
     try {
       const baseOrigin = baseSite.origin.replace("127.0.0.1", "localhost");
+      // New-document scripts (openSite's Hold tip seed) run only while the Page domain is on, as appPage turns it on.
+      await baseSite.send("Page.enable");
       await baseSite.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
       await baseSite.send("Page.navigate", { url: `${baseOrigin}/#/songs` });
       await settle(3000);
@@ -485,7 +496,13 @@ try {
       ["a new phone the Worker answers false", { worker: "off", fresh: true }],
     ] as const) {
       await launch(opts as Launch);
-      same(await pages(), today, `${what}: the page text against the base build`);
+      const now = await pages();
+      for (const route of Object.keys(today)) {
+        const want = today[route].split("\n");
+        const got = now[route].split("\n");
+        const at = want.findIndex((line, i) => line !== got[i]);
+        assert.ok(at === -1 && want.length === got.length, `${what}, ${route}: the page text differs from the base build at line ${at}: got ${js(got.slice(Math.max(0, at - 1), at + 2))}, want ${js(want.slice(Math.max(0, at - 1), at + 2))}`);
+      }
       same(await stored(), "0", `${what}: the stored answer`);
     }
   });
@@ -649,7 +666,7 @@ try {
   });
 
   await check(NAMES.variants, async () => {
-    const routes = ["#/songs", "#/bands", `#/band/${world.bandId}`, "#/messages", "#/no-such-page", "?google=cancelled#/songs", "#/songs/"];
+    const routes = ["#/songs", "#/bands", `#/band/${world.bandId}`, "#/messages", "#/no-such-page", "?google=google-cancelled#/songs", "#/songs/"];
     for (const route of routes) {
       await launch({ worker: "required", fresh: true, route });
       await waitFor(`!!${sheetQ}`, `${route}: the sheet`);
@@ -674,7 +691,8 @@ try {
           const sheet = ${sheetQ};
           const controls = [...sheet.querySelectorAll("button, a, input")];
           const small = controls.filter((el) => { const r = el.getBoundingClientRect(); return r.height < 44 || r.width < 44; }).map((el) => el.textContent.trim() || el.tagName);
-          const wrapped = [...sheet.querySelectorAll("button")].filter((el) => { const line = parseFloat(getComputedStyle(el).lineHeight) || 20; const r = el.getBoundingClientRect(); const pad = parseFloat(getComputedStyle(el).paddingTop) + parseFloat(getComputedStyle(el).paddingBottom); return r.height - pad > line * 1.6; }).map((el) => el.textContent.trim());
+          const lines = (el) => { const range = document.createRange(); range.selectNodeContents(el); return new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size; };
+          const wrapped = [...sheet.querySelectorAll("button")].filter((el) => lines(el) > 1).map((el) => el.textContent.trim());
           const style = getComputedStyle(sheet);
           return { page: document.documentElement.scrollWidth, small, wrapped, gradient: /gradient/.test(style.backgroundImage) || style.backdropFilter !== "none" && style.backdropFilter !== "", bg: style.backgroundColor, fg: style.color };
         })()`);

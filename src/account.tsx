@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import type { BackupResult } from "./backup";
-import { APP_NAME, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
+import { ACCOUNT_REQUIRED_KEY, APP_NAME, PRIVACY_HREF, SESSION_ENDED_KEY } from "./data-kinds";
 import { handleFromName, reservedHandle } from "./handle";
 import { useEscape } from "./hooks";
 import { commonPasswords, MIN_PASSWORD_LENGTH, passwordProblem } from "./password";
@@ -20,7 +20,7 @@ import {
   type AuthConfig,
   type SignedIn,
 } from "./sign-in-methods";
-import { forgetAccountHere } from "./storage";
+import { forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY } from "./storage";
 import "./account.css";
 
 type Step =
@@ -74,6 +74,45 @@ const sessionEndedHere = () => {
   return false;
 };
 
+const writeAnswer = (value: "1" | "0") => {
+  try {
+    localStorage.setItem(ACCOUNT_REQUIRED_KEY, value);
+  } catch {}
+};
+
+/**
+ * Whether this server requires an account, as this phone last heard it (docs/PLAN-signin-guest.md 4.2). A launch that finds
+ * no answer writes one first, once, as this file loads: before App's first `loadLibrary`, which writes the built-in songs on
+ * every phone. "0" when the phone already holds a library (it was in use before this build), "1" when it holds none (brand
+ * new, or no storage at all). Written, never worked out again at a later launch.
+ */
+let required = (() => {
+  let held: string | null = null;
+  let inUse = false;
+  try {
+    held = localStorage.getItem(ACCOUNT_REQUIRED_KEY);
+    inUse = localStorage.getItem(LIBRARY_KEY) !== null || localStorage.getItem(OLD_LIBRARY_KEY) !== null;
+  } catch {}
+  if (held === "1" || held === "0") return held === "1";
+  writeAnswer(inUse ? "0" : "1");
+  return !inUse;
+})();
+const answerWatchers = new Set<() => void>();
+const watchAnswer = (changed: () => void) => {
+  answerWatchers.add(changed);
+  return () => void answerWatchers.delete(changed);
+};
+const answerNow = () => required;
+
+/** A reply that carries `accountRequired` writes it. A reply with no field (an older Worker) and no reply leave the answer as it is. */
+const keepAnswer = (field: unknown) => {
+  if (typeof field !== "boolean") return;
+  writeAnswer(field ? "1" : "0");
+  if (field === required) return;
+  required = field;
+  for (const changed of answerWatchers) changed();
+};
+
 // Through `window`, and a missing navigator.onLine counts as a signal: App mounts this on every launch, also in hosts
 // where only `window` carries listeners and navigator has no onLine (the fake-dom checks, such as check:teach).
 const watchSignal = (changed: () => void) => {
@@ -110,6 +149,9 @@ export const useOnline = () => useSyncExternalStore(watchSignal, hasSignal, () =
  * `checking`, nothing shown). Coming back to the screen while the phone has no signal sends nothing and spends no try. An account it finds is set as the launch's would have been, so Add a song, Import files and
  * the account button work with no reload; a 401 ends the session as the launch's would. Any other outcome changes nothing. A
  * reply is used only while nothing has decided the account meanwhile and the mark is the one this launch had.
+ * `required` is the server's rule as this phone last heard it (a 401's `accountRequired` writes it); `waiting` is true while a
+ * phone with no mark and "1" stored waits for its probe's answer or its 5 seconds, so App holds on Checking… instead of
+ * showing the app before the wall.
  */
 export function useAccount(): {
   account: Account | null;
@@ -118,11 +160,15 @@ export function useAccount(): {
   owner: Owner;
   ended: boolean;
   endSession: () => void;
+  required: boolean;
+  waiting: boolean;
 } {
   const [account, setAccount] = useState<Account | null>(null);
   const [mark, setMark] = useState(signedInMark);
   const [checking, setChecking] = useState(mark !== null);
   const [ended, setEnded] = useState(sessionEndedHere);
+  const isRequired = useSyncExternalStore(watchAnswer, answerNow, answerNow);
+  const [waiting, setWaiting] = useState(() => mark === null && required);
   // True once the launch check with a mark ended with no answer, which arms the retries.
   const [unanswered, setUnanswered] = useState(false);
   // Set once anything decides the account this launch, so the background probe's answer can no longer apply.
@@ -162,7 +208,7 @@ export function useAccount(): {
     api<SignedIn>("/api/me")
       .then(
         (reply) => ("account" in reply ? remember(reply.account) : setUnanswered(true)),
-        (error) => (error instanceof ApiError && error.status === 401 ? endSession() : setUnanswered(true)),
+        (error) => (error instanceof ApiError && error.status === 401 ? (keepAnswer(error.accountRequired), endSession()) : setUnanswered(true)),
       )
       .finally(() => setChecking(false));
   }, []);
@@ -232,11 +278,14 @@ export function useAccount(): {
         backup.backupOn(reply.account.userId);
         backup.syncBackup().catch(() => {});
       })
-      .catch(() => {})
-      .finally(() => clearTimeout(timer));
+      .catch((error) => error instanceof ApiError && error.status === 401 && keepAnswer(error.accountRequired))
+      .finally(() => {
+        clearTimeout(timer);
+        setWaiting(false);
+      });
   }, [remember]);
   const owner = account ? account.userId : mark === UNNAMED ? undefined : mark;
-  return { account, setAccount: remember, checking, owner, ended: ended && mark !== null, endSession };
+  return { account, setAccount: remember, checking, owner, ended: ended && mark !== null, endSession, required: isRequired, waiting };
 }
 
 type Entry = "ask" | "asking" | "retry" | "done";
@@ -357,6 +406,8 @@ const added = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month
  * A refusal that the session ended (401) calls `onEnded`, never `onAccount(null)`: only Sign out, Delete account and an
  * answer naming no account sign out. `locked` is the sheet App opens after the session ended: it has no ✕ (App ignores
  * Escape and the backdrop) and offers Sign out, which needs no signal and signs out as a tapped Sign out does.
+ * `locked="wall"` is the same mode for a phone the server walls (docs/PLAN-signin-guest.md 4.1): no ✕, no Sign out and no
+ * signed-out words; when the server can't be reached it says so and offers Try again, which asks for the rule again.
  */
 export function AccountSheet({
   account,
@@ -370,7 +421,7 @@ export function AccountSheet({
   account: Account | null;
   backup: BackupResult | null;
   invite?: string;
-  locked?: boolean;
+  locked?: boolean | "wall";
   onAccount: (account: Account | null) => void;
   onEnded: () => void;
   onClose: () => void;
@@ -390,6 +441,20 @@ export function AccountSheet({
   const [secret, setSecret] = useState("");
   const [current, setCurrent] = useState("");
   const [config, setConfig] = useState<AuthConfig>({ google: false, password: false });
+  // Whether the last GET /api/auth/config got no answer: the wall's can't-reach words and Try again.
+  const [unreached, setUnreached] = useState(false);
+  const askConfig = () =>
+    api<AuthConfig>("/api/auth/config").then(
+      (reply) => {
+        keepAnswer(reply.accountRequired);
+        setUnreached(false);
+        return reply;
+      },
+      (caught) => {
+        setUnreached(!(caught instanceof ApiError) || caught.status === 0 || caught.status >= 500);
+        return null;
+      },
+    );
   const [returned] = useState(googleReturn);
   // The sheet's opening /api/me reply is older than any account or step this sheet sets, so it must not undo one.
   const accountSet = useRef(false);
@@ -407,13 +472,10 @@ export function AccountSheet({
 
   useEffect(() => {
     let live = true;
-    const configured = api<AuthConfig>("/api/auth/config").then(
-      (reply) => {
-        if (live) setConfig(reply);
-        return reply;
-      },
-      () => null,
-    );
+    const configured = askConfig().then((reply) => {
+      if (live && reply) setConfig(reply);
+      return reply;
+    });
     api<SignedIn>("/api/me").then(
       async (reply) => {
         if (!live || accountSet.current) return;
@@ -429,6 +491,7 @@ export function AccountSheet({
       async (caught) => {
         if (!live || accountSet.current) return;
         const signedOut = caught instanceof ApiError && caught.status === 401;
+        if (signedOut) keepAnswer(caught.accountRequired);
         if (signedOut) onEnded();
         await Promise.race([configured, new Promise((done) => setTimeout(done, CONFIG_WAIT_MS))]);
         if (!live || accountSet.current) return;
@@ -854,8 +917,18 @@ export function AccountSheet({
           )}
         </header>
         {invite && !account ? <p className="account-note">{invite}</p> : null}
+        {locked === "wall" && unreached ? (
+          <>
+            <p className="account-error" role="alert">
+              {MESSAGES.offline}
+            </p>
+            <button type="button" className="account-secondary" onClick={() => askConfig().then((reply) => reply && setConfig(reply))}>
+              Try again
+            </button>
+          </>
+        ) : null}
         {body}
-        {locked && !account ? (
+        {locked === true && !account ? (
           <button type="button" className="account-secondary" disabled={busy} onClick={signedOutHere}>
             Sign out
           </button>
@@ -865,7 +938,8 @@ export function AccountSheet({
             {error}
           </p>
         ) : null}
-        <a className="account-privacy" href={PRIVACY_HREF}>
+        {/* A 44 px hit box: the wall's screen keeps every control at 44 px (docs/cooks/signin-wall.md). */}
+        <a className="account-privacy" href={PRIVACY_HREF} style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
           Privacy: what we keep and why
         </a>
       </section>

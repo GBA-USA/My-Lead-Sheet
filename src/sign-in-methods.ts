@@ -23,12 +23,16 @@ export interface SignedIn {
   account: Account;
 }
 
-/** A refusal from the API (`{error}` with its status), or `offline` when the request never got an answer. `waitMs` comes with password waits. */
+/**
+ * A refusal from the API (`{error}` with its status), or `offline` when the request never got an answer. `waitMs` comes with password waits.
+ * `accountRequired` comes with the `401` of `GET /api/me` from a Worker that has the setting; undefined from an older one.
+ */
 export class ApiError extends Error {
   constructor(
     readonly reason: string,
     readonly status = 0,
     readonly waitMs = 0,
+    readonly accountRequired?: boolean,
   ) {
     super(reason);
   }
@@ -46,18 +50,20 @@ export async function api<T>(path: string, body?: object, send: (input: string, 
   } catch (caught) {
     throw caught instanceof ApiError ? caught : new ApiError("offline");
   }
-  const reply = (await response.json().catch(() => ({}))) as { error?: string; waitMs?: number };
-  if (!response.ok) throw new ApiError(reply.error ?? "offline", response.status, reply.waitMs);
+  const reply = (await response.json().catch(() => ({}))) as { error?: string; waitMs?: number; accountRequired?: unknown };
+  if (!response.ok) throw new ApiError(reply.error ?? "offline", response.status, reply.waitMs, typeof reply.accountRequired === "boolean" ? reply.accountRequired : undefined);
   return reply as T;
 }
 
 /**
  * What this server offers, from `GET /api/auth/config`. Google stays hidden until the Worker has a Google client, and passwords until it has a pepper.
  * `previewOpen` is only there on a Preview server that gives each signed-out phone its own account with no sign-in.
+ * `accountRequired` says whether the server walls a phone with no account; an older Worker leaves it out.
  */
 export interface AuthConfig {
   google: boolean;
   password: boolean;
+  accountRequired?: boolean;
   previewOpen?: true;
 }
 

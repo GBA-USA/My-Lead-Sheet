@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -113,6 +114,7 @@ check(
 const bgOf = (theme: Theme) => byTheme.get(theme)?.get("--bg") ?? "";
 
 const site = await openSite(root, "check-ux-theme-tokens");
+await returningPhone(site);
 try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await site.send("Page.enable");

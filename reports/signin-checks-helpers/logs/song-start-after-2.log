@@ -1,0 +1,16 @@
+
+> lead-sheets@0.1.0 check:song-start
+> node --experimental-strip-types scripts/check-song-start.ts
+
+ok   S1. sheetSearchUrl (plus chordsSearchUrl and lyricsSearchUrl) build general web search URLs from data/song-search.json, leaving out blank fields
+ok   S2. own empty song shows start panel with No words yet and three controls (also signed out); built-in and band copy show none; blank title/artist hides web link
+ok   S3. Find chord / lead sheet links to S1 URL in a new tab and sends no network request; old labels are gone
+ok   S4. Paste what you copied opens short layout with status line and headings; Cancel keeps song unchanged; storage error stays open; Save shows chart and hides panel
+ok   S5. clipboard refused opens full editor with Paste your sheet into the box.; empty-after-cleaning paste opens full editor with raw text
+ok   S6. Edit text in short layout shows full editor with cleaned chart in box
+ok   S7. song at 152 BPM shows chip for 76; one tap sets 76 on sheet and on metronome
+ok   S8. song with bar rows and no words shows short line with Find chord / lead sheet and Paste what you copied; paste of words alone offers Add below the chart and bar rows stay
+ok   S9. plan section 4 cases 1 to 4: Learn this song opens one LearnChooser, tempo row updates sheet BPM, one-copy guards helpers, listen review lists pasted headings
+ok   S10. at 360 px and 390 px every control in panel and short layout is at least 44 px tall and not clipped
+ok   S11. check:one-copy passes with src/App.tsx <= 500 lines and src/song-start.tsx has no outside URLs or internal labels
+all passed

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -158,6 +159,7 @@ const firstPaint: Record<string, string> = mapText ? JSON.parse(mapText.replace(
 // ---------------------------------------------------------------- the page
 
 const site = await openSite(root, "check-theme-river");
+await returningPhone(site);
 try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await site.send("Page.enable");

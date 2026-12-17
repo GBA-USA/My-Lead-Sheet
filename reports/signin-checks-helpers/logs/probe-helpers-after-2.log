@@ -1,0 +1,33 @@
+ok   SEEDED_ID: "check-player"
+ok   songDraftKey(911) is the key saveSongDraft writes for the seeded owner: ["leadSheetsSongDraft.911.check-player"]
+ok   songDraftKey(701, owner) follows the owner: ["leadSheetsSongDraft.701.u_other"]
+ok   songDraftKey(701, null) is the signed-out key: ["leadSheetsSongDraft.701"]
+ok   personalJs() reads the seeded owner's entry: {"chordStyle":"nashville","transpose":0,"clickAsked":false}
+ok   personalJs("") reads the signed-out entry, not the seeded one: undefined
+ok   MLS_ACCOUNT_REQUIRED=1 sets ACCOUNT_REQUIRED: 1
+ok   no MLS_ACCOUNT_REQUIRED leaves it absent: undefined
+ok   MLS_ACCOUNT_REQUIRED=0 leaves it absent: undefined
+ok   extra wins over the environment: 0
+ok   startApi builds its vars with apiVars(extra): 
+ok   check-beat-red starts as a returning phone: 1 returningPhone call(s)
+ok   check-beat-red spells no per-account key by hand: none
+ok   check-beat-red has no BITE-THROWAWAY line: 0
+ok   check-edit-cleanup starts as a returning phone: 1 returningPhone call(s)
+ok   check-edit-cleanup spells no per-account key by hand: none
+ok   check-edit-cleanup has no BITE-THROWAWAY line: 0
+ok   check-seed-and-labels starts as a returning phone: 1 returningPhone call(s)
+ok   check-seed-and-labels spells no per-account key by hand: none
+ok   check-seed-and-labels has no BITE-THROWAWAY line: 0
+ok   check-song-start starts as a returning phone: 1 returningPhone call(s)
+ok   check-song-start spells no per-account key by hand: none
+ok   check-song-start has no BITE-THROWAWAY line: 0
+ok   check-text-default starts as a returning phone: 1 returningPhone call(s)
+ok   check-text-default spells no per-account key by hand: none
+ok   check-text-default has no BITE-THROWAWAY line: 0
+ok   check-version-pill starts as a returning phone: 1 returningPhone call(s)
+ok   check-version-pill spells no per-account key by hand: none
+ok   check-version-pill has no BITE-THROWAWAY line: 0
+ok   check-view-pill starts as a returning phone: 1 returningPhone call(s)
+ok   check-view-pill spells no per-account key by hand: none
+ok   check-view-pill has no BITE-THROWAWAY line: 0
+probe-helpers: all passed

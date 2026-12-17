@@ -1,0 +1,7 @@
+route #/songs, without key: 6214 chars; Guest: true ; 'Sign in to add songs': true
+route #/songs, with key   : 6201 chars; Guest: false ; 'Sign in to add songs': false
+markups identical: false
+--- without key (first 600 chars of text):
+Groovist Guest My Songs Setlists Bands Sign in to add songs Sign in Fire Away Chris Stapleton A · 116 Neon Moon Brooks &amp; Dunn A · 102 Say It Ain&#x27;t So Weezer Eb · 76 The Middle Jimmy Eat World D · 162 Take Me Out Franz Ferdinand Em Jumper Third Eye Blind C · 90 Possum Kingdom Toadies E · 101 Truth Luke Bower Bb · 104 To The Table Zach Williams A · 68 Chain Breaker Zach Williams C · 78 East to West Casting Crowns F#m · 73 No Half Steppin&#x27; Sean Costello A Give Me One Reason Tracy Chapman F# · 100 Born on the Bayou Creedence Clearwater Revival E · 121 Brown Eyed Girl Van Morrison G ·
+--- with key (first 600 chars of text):
+Groovist My Songs Setlists Bands Fire Away Chris Stapleton A · 116 Neon Moon Brooks &amp; Dunn A · 102 Say It Ain&#x27;t So Weezer Eb · 76 The Middle Jimmy Eat World D · 162 Take Me Out Franz Ferdinand Em Jumper Third Eye Blind C · 90 Possum Kingdom Toadies E · 101 Truth Luke Bower Bb · 104 To The Table Zach Williams A · 68 Chain Breaker Zach Williams C · 78 East to West Casting Crowns F#m · 73 No Half Steppin&#x27; Sean Costello A Give Me One Reason Tracy Chapman F# · 100 Born on the Bayou Creedence Clearwater Revival E · 121 Brown Eyed Girl Van Morrison G · 149 Privacy

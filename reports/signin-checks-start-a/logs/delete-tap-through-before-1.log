@@ -1,0 +1,46 @@
+
+> lead-sheets@0.1.0 check:delete-tap-through
+> node --experimental-strip-types scripts/check-delete-tap-through.ts
+
+ok   triple tap on Delete confirm at 360x780 day: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 360x780 day opens the song under it
+ok   triple tap on Delete confirm at 360x780 stage: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 360x780 stage opens the song under it
+ok   triple tap on Delete confirm at 390x844 day: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 390x844 day opens the song under it
+ok   triple tap on Delete confirm at 390x844 stage: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 390x844 stage opens the song under it
+ok   triple tap on Delete confirm at 768x1024 day: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 768x1024 day opens the song under it
+ok   triple tap on Delete confirm at 768x1024 stage: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 768x1024 stage opens the song under it
+ok   triple tap on Delete confirm at 1024x768 day: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 1024x768 day opens the song under it
+ok   triple tap on Delete confirm at 1024x768 stage: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 1024x768 stage opens the song under it
+ok   triple tap on Delete confirm at 1280x800 day: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 1280x800 day opens the song under it
+ok   triple tap on Delete confirm at 1280x800 stage: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 1280x800 stage opens the song under it
+ok   triple tap on Delete confirm at 390x844 day reduced motion: song deleted, My Songs on screen, no song opened
+ok   a tap 600 ms after Delete at 390x844 day reduced motion opens the song under it
+ok   listener removed: at 390x844 day Delete adds the shield's three listeners and they are gone from 500 ms on
+ok   listener removed: at 1280x800 stage Delete adds the shield's three listeners and they are gone from 500 ms on
+ok   triple tap held at 390x844 day: a third tap that stays down past 500 ms opens no row's hold menu
+ok   triple tap held at 1280x800 stage: a third tap that stays down past 500 ms opens no row's hold menu
+ok   listener removed: the shield's listeners stay for the whole 500 ms
+ok   Cancel in the Delete sheet at 360x780 stage: no shield, the next tap works at once, and a Delete after it shields
+ok   Cancel in the Delete sheet at 1280x800 day: no shield, the next tap works at once, and a Delete after it shields
+ok   Delete the phone can't write: no shield, and the next Delete tap retries at once and deletes
+ok   Delete question at 360x780 day: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 360x780 stage: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 390x844 day: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 390x844 stage: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 768x1024 day: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 768x1024 stage: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 1024x768 day: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 1024x768 stage: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 1280x800 day: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+ok   Delete question at 1280x800 stage: Cancel and Delete are 44 px or more, one line, inside the sheet, theme colors
+all ok
+exit 0

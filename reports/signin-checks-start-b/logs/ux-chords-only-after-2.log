@@ -1,0 +1,13 @@
+
+> lead-sheets@0.1.0 check:ux-chords-only
+> node --experimental-strip-types scripts/check-ux-chords-only.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   the notation switch includes Chords only next to Notes and Nashville
+ok   Chords only hides lyrics and shows only the chords
+ok   as a chord plays, color fills its letter from left to right, and the next chord starts when the first is full
+ok   the fill follows the song's learned version, take, or tempo and bars, and stays in sync with auto-scroll and the metronome
+ok   check:chords anchors stay over their syllables in Notes and Nashville, and Chords only does not shift those modes
+chords only ok

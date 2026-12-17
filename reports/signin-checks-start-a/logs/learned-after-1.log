@@ -1,0 +1,70 @@
+
+> lead-sheets@0.1.0 check:learned
+> node --experimental-strip-types scripts/check-learned.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   No Half Steppin' shows its 6 song sections from VERSE 1, no THE FORM heading (VERSE 1 (2 bar rows), HOOK (the refrain — verified lyric) (2 bar rows), VERSE 2 (2 bar rows), BRIDGE / HOOK (2 bar rows), VERSE 3 (2 bar rows), CLOSING HOOK (2 bar rows))
+ok   every No Half Steppin' section shows chord bars on screen (VERSE 1 (2 bar rows), HOOK (the refrain — verified lyric) (2 bar rows), VERSE 2 (2 bar rows), BRIDGE / HOOK (2 bar rows), VERSE 3 (2 bar rows), CLOSING HOOK (2 bar rows))
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel (Pick the song's file, Listen with the mic, Cancel)
+ok   the mic is not asked for until the player picks it
+ok   the Review's first line says the song came from the mic (From the mic · heard 1:40 of 3:53 · clear)
+ok   Learn asks for No Half Steppin's 6 song sections, from VERSE 1 (VERSE 1, HOOK, VERSE 2, BRIDGE / HOOK, VERSE 3, CLOSING HOOK)
+ok   every point of the Review panel (510 points, y 12 to 832) is the panel itself
+ok   the header, tabs and controls sit under the backdrop
+ok   Learn's Save closes the sheet and puts the result in the draft, storing nothing
+ok   nothing is stored before Save in the question
+ok   leaving and Save in the question stores one learned version (["My version"])
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel (Pick the song's file, Listen with the mic, Cancel)
+ok   the mic is not asked for until the player picks it
+ok   the Review's first line says the song came from the mic (From the mic · heard 1:40 of 3:53 · clear)
+ok   leaving and Don't save close the question and store nothing, not the version and not the song's length and BPM (1 version, song data null)
+ok   No Half Steppin' learned at x1, played at x1: the reading line, where the first heading sits as the song starts, is near the top of the sheet (39.9 px, a line is 16.0 px)
+ok   No Half Steppin' learned at x1, played at x1: heading 2 lands within a line of the reading line as its section starts (40.0 px, reading line 39.9 px)
+ok   No Half Steppin' learned at x1, played at x1: heading 3 lands within a line of the reading line as its section starts (40.2 px, reading line 39.9 px)
+ok   No Half Steppin' learned at x1, played at x1: heading 4 lands within a line of the reading line as its section starts (39.8 px, reading line 39.9 px)
+ok   No Half Steppin' learned at x1, played at x1: heading 5 lands within a line of the reading line as its section starts (40.2 px, reading line 39.9 px)
+ok   No Half Steppin' learned at x1, played at x1: the final heading still reaches the reading line as its section starts (40.5 px, reading line 39.9 px)
+     No Half Steppin' learned at x1, played at x1: heading y at each section start: VERSE 1 40, HOOK 40, VERSE 2 40, BRIDGE / HOOK 40, VERSE 3 40, CLOSING HOOK 40
+ok   No Half Steppin' learned at x1, played at x1: after the last section starts the sheet keeps moving until the song ends (1316 px to 1438 px)
+ok   No Half Steppin' learned at x1, played at x1: the scroll stops at the song's end
+ok   No Half Steppin' learned at x1, played at x1.5: the reading line, where the first heading sits as the song starts, is near the top of the sheet (40.2 px, a line is 24.0 px)
+ok   No Half Steppin' learned at x1, played at x1.5: heading 2 lands within a line of the reading line as its section starts (39.7 px, reading line 40.2 px)
+ok   No Half Steppin' learned at x1, played at x1.5: heading 3 lands within a line of the reading line as its section starts (40.0 px, reading line 40.2 px)
+ok   No Half Steppin' learned at x1, played at x1.5: heading 4 lands within a line of the reading line as its section starts (40.2 px, reading line 40.2 px)
+ok   No Half Steppin' learned at x1, played at x1.5: heading 5 lands within a line of the reading line as its section starts (40.5 px, reading line 40.2 px)
+ok   No Half Steppin' learned at x1, played at x1.5: the final heading still reaches the reading line as its section starts (39.8 px, reading line 40.2 px)
+     No Half Steppin' learned at x1, played at x1.5: heading y at each section start: VERSE 1 40, HOOK 40, VERSE 2 40, BRIDGE / HOOK 40, VERSE 3 40, CLOSING HOOK 40
+ok   No Half Steppin' learned at x1, played at x1.5: after the last section starts the sheet keeps moving until the song ends (2194 px to 2410 px)
+ok   No Half Steppin' learned at x1, played at x1.5: the scroll stops at the song's end
+ok   Truth learned at x1, played at x1: the reading line, where the first heading sits as the song starts, is near the top of the sheet (40.3 px, a line is 16.0 px)
+ok   Truth learned at x1, played at x1: heading 2 lands within a line of the reading line as its section starts (39.6 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: heading 3 lands within a line of the reading line as its section starts (39.8 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: heading 4 lands within a line of the reading line as its section starts (40.0 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: heading 5 lands within a line of the reading line as its section starts (40.2 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: heading 6 lands within a line of the reading line as its section starts (40.4 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: heading 7 lands within a line of the reading line as its section starts (40.4 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: heading 8 lands within a line of the reading line as its section starts (39.6 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1: the final heading still reaches the reading line as its section starts (39.8 px, reading line 40.3 px)
+     Truth learned at x1, played at x1: heading y at each section start: INTRO 40, VERSE 1 40, VERSE 2 40, CHORUS 40, VERSE 3 40, VERSE 4 40, CHORUS 40, INSTRUMENTAL 40, VERSE 5 40
+ok   Truth learned at x1, played at x1: after the last section starts the sheet keeps moving until the song ends (2467 px to 2815 px)
+ok   Truth learned at x1, played at x1: the scroll stops at the song's end
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: the reading line, where the first heading sits as the song starts, is near the top of the sheet (40.3 px, a line is 16.0 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 2 lands within a line of the reading line as its section starts (39.6 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 3 lands within a line of the reading line as its section starts (39.8 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 4 lands within a line of the reading line as its section starts (39.9 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 5 lands within a line of the reading line as its section starts (39.7 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 6 lands within a line of the reading line as its section starts (39.5 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 7 lands within a line of the reading line as its section starts (39.8 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 8 lands within a line of the reading line as its section starts (39.6 px, reading line 40.3 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: the final heading still reaches the reading line as its section starts (40.0 px, reading line 40.3 px)
+     Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading y at each section start: INTRO 40, VERSE 1 40, VERSE 2 40, CHORUS 40, VERSE 3 40, VERSE 4 40, CHORUS 40, INSTRUMENTAL 40, VERSE 5 40
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: after the last section starts the sheet keeps moving until the song ends (2530 px to 2900 px)
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: the scroll stops at the song's end
+ok   a V1 learned on the old chart has more sections (7) than No Half Steppin' now has headings (6)
+     old 7-section V1 on the 6-heading chart: 1 s old THE FORM -> VERSE 1 on the reading line; 12 s old VERSE 1 -> HOOK on the reading line; 45 s old HOOK -> VERSE 2 on the reading line; 75 s old VERSE 2 -> BRIDGE / HOOK on the reading line; 110 s old BRIDGE / HOOK -> VERSE 3 on the reading line; 150 s old VERSE 3 -> CLOSING HOOK on the reading line; 190 s old CLOSING HOOK -> CLOSING HOOK on the reading line
+ok   the old V1 plays: the sheet moves forward through every section and keeps going until the song's end, then stops (1376 px at the last old section, 1438 px near the end, stopped true)
+ok   the old V1 throws nothing and the sheet stays up (no page errors)
+learned ok: the Learn panel is on top at phone size, Learn names its version like Teach, and learned headings land on the reading line at any text size
+exit 0

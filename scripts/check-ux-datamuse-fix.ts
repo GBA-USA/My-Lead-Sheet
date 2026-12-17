@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile } from "../src/types.ts";
+import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -39,6 +40,7 @@ function texts(value: unknown, at: string): [string, string][] {
 const songTexts = seed.songs.flatMap((song) => texts(song, `${song.title}`));
 
 const site = await openSite(root, "check-ux-datamuse-fix");
+await returningPhone(site);
 const { send, evaluate } = site;
 const pause = (ms: number) => evaluate(`new Promise((resolve) => setTimeout(resolve, ${ms}))`);
 async function until(expression: string, what: string) {

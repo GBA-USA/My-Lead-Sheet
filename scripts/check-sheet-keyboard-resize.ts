@@ -4,6 +4,7 @@
  * Viewports: 360x780, 412x915, 884x1000, 832x740.
  */
 import { fileURLToPath } from "node:url";
+import { returningPhone } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -32,6 +33,7 @@ const POINT = `(() => {
 })()`;
 
 const site: Site = await openSite(root, "sheet-keyboard-resize");
+await returningPhone(site);
 try {
   await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await site.send("Page.enable");

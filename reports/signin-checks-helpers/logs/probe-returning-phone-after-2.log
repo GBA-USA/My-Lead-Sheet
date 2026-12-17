@@ -1,0 +1,5 @@
+ok   seeded on first load: mark "check-player"
+ok   re-seeded after clear and reload: mark "check-player"
+ok   a mark the page set stays after reload: mark "other"
+ok   call after the first load throws: returningPhone must run before the first load
+probe-returning-phone: all passed

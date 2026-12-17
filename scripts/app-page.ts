@@ -4,11 +4,30 @@ import jsQR from "jsqr";
 import { newSalt, passwordKey } from "../src/password.ts";
 import { Phone } from "./api-session.ts";
 import type { Site } from "./chrome.ts";
+import { SEEDED_ID } from "./seeded-keys.ts";
 
 export const WIDTH = 390;
 export const PASSWORD_PEPPER = "check-only-password-pepper-0123456789abcdef";
 const js = (value: unknown) => JSON.stringify(value);
 export const settle = (ms = 250) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Starts this tab as a phone that signed in to `userId` before: every new document writes the `leadSheetsSignedIn` mark when it is absent,
+ * so a check that clears localStorage and reloads is still a returning phone. Call it after openSite and before the first load.
+ * Only for checks that never sign in or out: a sign-out would be undone by the next load. Only on a page whose `/api/me` gets no answer
+ * (no apiBase, a 404, or a stub): a mark plus a 401 from a real Worker is a session that ended and shows the locked sign-in sheet (src/account.tsx:148-158).
+ * Read the keys this phone writes per account through scripts/seeded-keys.ts.
+ */
+export async function returningPhone(site: Site, userId = SEEDED_ID) {
+  if ((await site.evaluate<string>("location.href")) !== "about:blank") throw new Error("returningPhone must run before the first load");
+  const key = js("leadSheetsSignedIn");
+  // New-document scripts run only while the Page domain is on; a second enable from appPage is harmless.
+  await site.send("Page.enable");
+  // about:blank and 404 pages have no localStorage; their SecurityError must not reach a check's page-error list (as openSite's hold-tip script).
+  await site.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, ${js(userId)}); } catch {}`,
+  });
+}
 
 /** Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator. */
 export async function appPage(site: Site) {
@@ -78,20 +97,49 @@ export async function appPage(site: Site) {
       return { page: document.documentElement.scrollWidth, left: sheet.left, right: sheet.right };
     })()`);
 
-  /** Create an account with Face ID or fingerprint from Settings, as a new player does, then go back to the list. */
+  /** The sign-in sheet only: src/account.tsx is the one sheet that sets `data-step`; ten other sheets share the `account-sheet` class. */
+  const SIGN_IN = ".account-sheet[data-step]";
+  const signInStep = () => site.evaluate<string | null>(`document.querySelector(${js(SIGN_IN)})?.dataset.step ?? null`);
+  /**
+   * Create an account with Face ID or fingerprint, as a new player does, then go back to the list. Starts on a sign-in sheet that is
+   * already open (the locked one the session-ended launch opens, or one a check opened), else from Settings. Ends whether the sheet
+   * stays open after Create (taps Not now and ✕ as needed) or closes itself (the locked sheet, an invite's sheet); a sheet that stays
+   * stuck fails. Returns the steps it took.
+   */
   const signUp = async (name: string) => {
-    await openMenu();
-    await pick("Sign in");
-    const atStep = (step: string) => until(`document.querySelector(".account-sheet")?.dataset.step === ${js(step)}`, `the ${step} screen`);
+    const steps: string[] = [];
+    const open = await signInStep();
+    if (open !== null) steps.push(`sign-in sheet already open (${open})`);
+    else {
+      await openMenu();
+      steps.push("Settings");
+      await pick("Sign in");
+      steps.push("Sign in");
+    }
+    const sheet = `document.querySelector(${js(SIGN_IN)})`;
+    const atStep = (step: string) => until(`${sheet}?.dataset.step === ${js(step)}`, `the ${step} screen`);
+    const atEnd = (what: string) => until(`(() => { const step = ${sheet}?.dataset.step; return step === undefined || ["nudge", "account"].includes(step); })()`, what);
     await atStep("start");
-    await click("New here? Create an account");
+    await click("New here? Create an account", sheet);
+    steps.push("New here? Create an account");
     await type("Your name (what bandmates see)", name);
-    await click("Sign in with Face ID or fingerprint");
-    await until(`["nudge", "account"].includes(document.querySelector(".account-sheet")?.dataset.step)`, "the end of Create account");
-    if ((await site.evaluate<string>(`document.querySelector(".account-sheet").dataset.step`)) === "nudge") await click("Not now");
-    await atStep("account");
-    await click("✕");
+    await click("Sign in with Face ID or fingerprint", sheet);
+    steps.push("Sign in with Face ID or fingerprint");
+    await atEnd("the end of Create account");
+    steps.push(`after Create: ${(await signInStep()) ?? "sheet gone"}`);
+    if ((await signInStep()) === "nudge") {
+      await click("Not now", sheet);
+      steps.push("Not now");
+      await atEnd("the account screen or the sheet gone after Not now");
+    }
+    if ((await signInStep()) === "account") {
+      await click("✕", `${sheet}?.querySelector(".account-top")`);
+      steps.push("✕");
+    }
+    await until(`!${sheet}`, "the sign-in sheet to close");
+    if (await site.evaluate<boolean>(`!!document.querySelector(".settings")`)) steps.push("Back from Settings");
     await closeMenu();
+    return steps;
   };
 
   return { until, click, type, text, texts, library, openMenu, closeMenu, pick, openBands, shot, fits, signUp, errors: () => site.evaluate<string[]>("window.__errors") };

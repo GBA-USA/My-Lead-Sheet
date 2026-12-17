@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { appPage } from "./app-page.ts";
+import { appPage, returningPhone } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { openMetronomeSheet } from "./metronome-page.ts";
 
@@ -175,6 +175,7 @@ const SCREEN_NAMES = [
 let site: Site | null = null;
 try {
   site = await openSite(root, "check-song-start", () => apiBase);
+  await returningPhone(site, ACCOUNT.userId);
 } catch (error) {
   for (const name of SCREEN_NAMES) {
     failed += 1;

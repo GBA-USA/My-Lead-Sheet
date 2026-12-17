@@ -1,0 +1,8 @@
+
+> lead-sheets@0.1.0 check:seed-and-labels
+> node --experimental-strip-types scripts/check-seed-and-labels.ts
+
+ok   seed names
+ok   old seed phone
+ok   screens light and dark
+check:seed-and-labels: all checks passed

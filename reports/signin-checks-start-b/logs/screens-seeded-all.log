@@ -1,0 +1,7 @@
+
+> lead-sheets@0.1.0 check:screens
+> node --experimental-strip-types scripts/check-screens.ts
+
+FAIL #/messages signed out asks the player to sign in
+FAIL #/messages/dm_x signed out asks the player to sign in
+2 screen check(s) failed

@@ -1,0 +1,84 @@
+
+> lead-sheets@0.1.0 check:heard
+> node --experimental-strip-types scripts/check-heard.ts
+
+     clean: Learn's grid starts 0 beat(s) after the song's first downbeat, 288 of 288 beats
+ok   clean: every bar names a chord from the chart, or none
+     clean: chorus 1 heard A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7
+     clean: 17.2 ms of listening per second of song
+ok   clean: chorus 1 has 12 of 12 bars right
+ok   clean: chorus 2 has 12 of 12 bars right
+ok   clean: chorus 3 has 12 of 12 bars right
+ok   clean: chorus 4 has 12 of 12 bars right
+ok   clean: chorus 5 has 12 of 12 bars right
+ok   clean: chorus 6 has 12 of 12 bars right
+     clean: where a chart chord sounds, confidence min 0.74, 10th 0.75, median 0.80, max 0.81 (72 bars); where none does, min -, 10th -, median -, max - (0 bars); wrong chords at min -, 10th -, median -, max - (0 bars)
+     light noise + room reverb: Learn's grid starts 0 beat(s) after the song's first downbeat, 288 of 288 beats
+ok   light noise + room reverb: every bar names a chord from the chart, or none
+     light noise + room reverb: chorus 1 heard A7 A7 A7 A7 ? ? A7 A7 ? D7 A7 ?
+     light noise + room reverb: 17.0 ms of listening per second of song
+     light noise + room reverb: where a chart chord sounds, confidence min 0.62, 10th 0.66, median 0.79, max 0.85 (72 bars); where none does, min -, 10th -, median -, max - (0 bars); wrong chords at min -, 10th -, median -, max - (0 bars)
+     noise + room reverb: Learn's grid starts 48 beat(s) after the song's first downbeat, 239 of 288 beats
+ok   noise + room reverb: every bar names a chord from the chart, or none
+     noise + room reverb: chorus 1 heard A7 A7 A7 A7 D7 D7 A7 A7 ? ? A7 ?
+     noise + room reverb: 16.5 ms of listening per second of song
+     noise + room reverb, on Learn's grid, 48 beats late: where a chart chord sounds, confidence min 0.55, 10th 0.64, median 0.73, max 0.85 (60 bars); where none does, min -, 10th -, median -, max - (0 bars); wrong chords at min -, 10th -, median -, max - (0 bars)
+     loud noise + room reverb: Learn hears no steady beat, so there are no bars to hear
+     silent bar, drums-only bar, G7 bar: Learn's grid starts 0 beat(s) after the song's first downbeat, 288 of 288 beats
+ok   silent bar, drums-only bar, G7 bar: every bar names a chord from the chart, or none
+     silent bar, drums-only bar, G7 bar: chorus 1 heard A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7
+     silent bar, drums-only bar, G7 bar: 17.0 ms of listening per second of song
+ok   silent bar, drums-only bar, G7 bar: bar 17 (silence) is not sure (null, 0.37)
+ok   silent bar, drums-only bar, G7 bar: bar 33 (drums) is not sure (null, 0.21)
+ok   silent bar, drums-only bar, G7 bar: bar 50 (G7) is not sure (null, 0.42)
+ok   silent bar, drums-only bar, G7 bar: chorus 1 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 2 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 3 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 4 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 5 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 6 has 12 of 12 bars right
+     silent bar, drums-only bar, G7 bar: where a chart chord sounds, confidence min 0.74, 10th 0.74, median 0.80, max 0.81 (69 bars); where none does, min 0.21, 10th 0.21, median 0.37, max 0.42 (3 bars); wrong chords at min -, 10th -, median -, max - (0 bars)
+     2-beat drum pickup: Learn's grid starts -2 beat(s) after the song's first downbeat, 290 of 290 beats
+ok   2-beat drum pickup: every bar names a chord from the chart, or none
+     2-beat drum pickup: chorus 1 heard A7 A7 A7 A7 ? D7 ? A7 ? ? ? ?
+     2-beat drum pickup: 17.6 ms of listening per second of song
+     2-beat drum pickup, on Learn's grid, 2 beats early: where a chart chord sounds, confidence min 0.59, 10th 0.61, median 0.69, max 0.81 (72 bars); where none does, min -, 10th -, median -, max - (0 bars); wrong chords at min -, 10th -, median -, max - (0 bars)
+     2-beat drum pickup, on the song's own bars: where a chart chord sounds, confidence min 0.74, 10th 0.75, median 0.80, max 0.81 (72 bars); where none does, min -, 10th -, median -, max - (0 bars); wrong chords at min -, 10th -, median -, max - (0 bars)
+
+SURE = 0.72
+
+| take at 100 BPM, 6 choruses of 12 bars | right | wrong | not sure | right per chorus |
+| --- | --- | --- | --- | --- |
+| clean | 72 | 0 | 0 | 12/12, 12/12, 12/12, 12/12, 12/12, 12/12 |
+| light noise + room reverb | 54 | 0 | 18 | 8/12, 10/12, 8/12, 10/12, 7/12, 11/12 |
+| noise + room reverb, on Learn's grid, 48 beats late | 34 | 0 | 26 | 0/12, 9/12, 3/12, 8/12, 6/12, 8/12 |
+| loud noise + room reverb | no steady beat heard | | | |
+| silent bar, drums-only bar, G7 bar | 72 | 0 | 0 | 12/12, 12/12, 12/12, 12/12, 12/12, 12/12 |
+| 2-beat drum pickup, on Learn's grid, 2 beats early | 32 | 0 | 40 | 5/12, 6/12, 5/12, 6/12, 5/12, 5/12 |
+| 2-beat drum pickup, on the song's own bars | 72 | 0 | 0 | 12/12, 12/12, 12/12, 12/12, 12/12, 12/12 |
+FAIL L3.1 every change names a chord from the fixed vocabulary or none, never only from the chart: the blues' G7 bar reads G7 or G (G7 bar: ? at 119.60 s, 0; outside the vocabulary: none) (pending until l3)
+FAIL L3.7 a silent bar and a drums-only bar are unsure, not guessed, while the bars around them are named (silent ? at 40.40 s, 0, drums only ? at 78.80 s, 0; neighbours named 0 of 4) (pending until l3)
+FAIL L3.8 the bass root is read from the low view and a stable bass that disagrees lowers confidence: C E G over a steady A reads Am or C with both offered and is not green (? at 14.00 s, 0 []; ? at 16.40 s, 0 []; ? at 18.80 s, 0 []; ? at 21.20 s, 0 []; ? at 23.60 s, 0 []; ? at 26.00 s, 0 []) (pending until l3)
+FAIL L3.9 a slash chord is named when the bass is a stable chord tone that is not the root: D over a steady F# reads D/F# (? at 14.00 s, 0; ? at 16.40 s, 0; ? at 18.80 s, 0; ? at 21.20 s, 0; ? at 23.60 s, 0; ? at 26.00 s, 0) (pending until l3)
+FAIL L3.10 a one-beat blip inside a two-bar chord does not split it: one beat of C inside two bars of G reads G throughout (changes inside: ? at 14.00 s, 0; ? at 16.40 s, 0; through it: ? at 11.60 s, 0; ? at 11.60 s, 0; ? at 14.00 s, 0) (pending until l3)
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel (Pick the song's file, Listen with the mic, Cancel)
+ok   the mic is not asked for until the player picks it
+ok   the Review's first line says the song came from the mic (From the mic · heard 2:56 of 3:53 · clear)
+     Learn placed the headings at beats 0, 48, 128, 144, 224, 272; the check nudges them onto each chorus
+     Review VERSE 1 (0:00 · bar 1): chart A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7 / heard A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7
+     Review HOOK (0:28 · bar 13): chart A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7 / heard A7 A7 A7 A7 | D7 D7 A7 A7 | E7 ? A7 E7
+     Review VERSE 2 (0:57 · bar 25): chart A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7 / heard A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7
+     Review BRIDGE / HOOK (1:26 · bar 37): chart A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7 / heard A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7
+     Review VERSE 3 (1:55 · bar 49): chart A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7 / heard A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7
+     Review CLOSING HOOK (2:24 · bar 61): chart A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7 / heard A7 A7 A7 A7 | D7 D7 A7 A7 | E7 D7 A7 E7
+ok   Review shows every section's chart form over its heard bars, each with a box to keep them
+ok   the heard bars match the chart, with ? on HOOK's G7 bar, a chord the chart does not have
+ok   no heard bars are kept until the player ticks them
+ok   only HOOK's heard bars are saved, its G7 bar as not sure (["-",["A7","A7","A7","A7","D7","D7","A7","A7","E7",null,"A7","E7"],"-","-","-","-"])
+ok   the sheet shows no heard row until the learned version plays
+     playing: ["","Heard | A7 | A7 | A7 | A7 | D7 | D7 | A7 | A7 | E7 | | A7 | E7 |","","","",""]
+ok   while it plays, HOOK alone shows its kept heard row, blank on the not-sure bar
+ok   transposed up a whole step, the heard row moves with the chart (Heard | B7 | B7 | B7 | B7 | E7 | E7 | B7 | B7 | F#7 | | B7 | F#7 |)
+ok   stopping the scroll takes the heard row away again
+all heard-chord checks passed
+exit 0

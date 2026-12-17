@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:view-pill
+> node --experimental-strip-types scripts/check-view-pill.ts
+
+ok   G1 guard
+ok   V1 labels
+ok   V2 a real radio group
+ok   V3 keys
+ok   V4 each view draws what it should
+ok   V5 stored values unchanged
+ok   V6 one line, equal parts
+ok   V7 finger-sized parts
+FAIL V8 one label map: Nashville default stores 'nashville' (got null)
+ok   V9 menu rows
+ok   V10 Live link
+ok   V11 themes
+ok   V13 instant theme switch
+ok   V12 folded bar
+ok   V14 long key label
+ok   V15 beside Key from 430 px
+1 failed

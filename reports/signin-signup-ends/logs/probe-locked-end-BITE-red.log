@@ -1,0 +1,9 @@
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+probe locked with ./zz-app-page-bite.ts
+locked sheet open at launch: { step: 'loading', closeButton: false, settingsOpen: false }
+signUp FAILED after 8764 ms: Error: timed out waiting for the end of Create account at http://localhost:40839/#/songs
+after: {"signInSheets":0,"extraSections":0,"accountSheetClass":0,"settingsOpen":false,"signedInMark":"01MA1BJ5GR2N9J4JWR6JDNMKEV","sessionEnded":null,"me":{"status":200,"name":null},"pageErrors":[]}
+PROBE RED

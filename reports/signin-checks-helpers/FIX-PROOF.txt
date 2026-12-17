@@ -1,0 +1,33 @@
+FIX-PROOF signin-checks-helpers, fix pass 1 of 1 (self-check VERDICT FAIL at 279471b)
+
+Each finding: red case at 279471b, then green after the fix. All logs are under reports/signin-checks-helpers/logs/.
+
+P1 returningPhone missing
+  red:   probe-helpers-head-279471b.log           7 x "FAIL check-<name> starts as a returning phone: 0 returningPhone call(s)"
+         probe-returning-phone-head-279471b.log   ERR_MODULE_NOT_FOUND
+  green: probe-helpers-after-1.log                7 x "1 returningPhone call(s)"
+         probe-returning-phone-after-1.log        4 ok: seeded on first load, re-seeded after clear and reload,
+                                                  a page-set mark stays, a call after the first load throws
+
+P1 scripts/seeded-keys.ts missing
+  red:   probe-helpers-head-279471b.log           "FAIL seeded keys mirror src/storage.ts: Cannot find module"
+  green: probe-helpers-after-1.log                6 ok lines against the bundled src/storage.ts
+
+P1 hand-spelled per-account keys (9 sites)
+  red:   probe-helpers-head-279471b.log           edit-cleanup 355, version-pill 97, view-pill 405 408 414 433 456 566 570
+  green: probe-helpers-after-1.log                "none" in all seven checks
+  bite:  bite-*.log (bite.mjs): unsuffixed keys or personalJs("") turn the named asserts red, see REPORT.md
+
+P1 apiVars / MLS_ACCOUNT_REQUIRED knob
+  red:   probe-helpers-head-279471b.log           "FAIL knob: apiVars is not a function"
+  green: probe-helpers-after-1.log                5 knob ok lines
+         knob-probe.log                           MLS_ACCOUNT_REQUIRED=1 -> 1 ; unset -> undefined
+
+P2 untested --no-sandbox flag
+  19d3c49 removes it. <name>-before-1.log: all seven checks pass at 19d3c49 without it.
+
+P2 counts and after runs
+  <name>-before-1.log and <name>-after-{1,2,3}.log, ok/FAIL counts in REPORT.md "Case counts".
+
+Commit order: code, REPORT.md, FIX-PROOF.txt and EDGE-CASES-row.md are committed before the after runs.
+The after logs and the filled tables land in the next commit.

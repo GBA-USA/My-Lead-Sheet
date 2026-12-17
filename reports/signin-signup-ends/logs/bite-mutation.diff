@@ -1,0 +1,4 @@
+121c121
+<     const atEnd = (what: string) => until(`(() => { const step = ${sheet}?.dataset.step; return step === undefined || ["nudge", "account"].includes(step); })()`, what);
+---
+>     const atEnd = (what: string) => until(`(() => { const step = ${sheet}?.dataset.step; return ["nudge", "account"].includes(step); })()`, what);

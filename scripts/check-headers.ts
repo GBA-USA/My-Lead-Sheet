@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { build } from "vite";
 import type { LibraryFile } from "../src/types.ts";
+import { SEEDED_ID } from "./seeded-keys.ts";
 
 const CHROME = process.env.CHROME ?? "/usr/bin/google-chrome";
 const WIDTHS = [320, 390, 768];
@@ -115,6 +116,7 @@ try {
     await send("Page.navigate", { url: `${origin}/` });
     await evaluate(`new Promise((resolve) => { const wait = () => (document.readyState === "complete" ? resolve() : setTimeout(wait, 10)); wait(); })`);
     await evaluate(`localStorage.setItem(${JSON.stringify(TEXT_SCALE_KEY)}, "${index}")`);
+    await evaluate(`localStorage.setItem("leadSheetsSignedIn", ${JSON.stringify(SEEDED_ID)})`);
     await send("Page.navigate", { url: `${origin}/?scale=${index}#/song/${seed.songs[0].id}` });
     for (const width of WIDTHS) {
       await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 2, mobile: false });

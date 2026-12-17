@@ -1,0 +1,65 @@
+
+> lead-sheets@0.1.0 check:teach
+> node --experimental-strip-types scripts/check-teach.ts
+
+ok   Teach starts a take and the scroll
+ok   while teaching the bar offers Discard and Done (TeachingDiscardDoneHoldBPM)
+ok   Discard asks once before throwing the take away (Discard this take?DiscardCancel)
+ok   asking does not stop the take yet
+ok   Cancel goes back to the take, still held
+ok   confirming stops the take and the scroll
+FAIL a discarded take opens no sheet and leaves no draft
+ok   Discard leaves the saved versions untouched (["V1"], selected 0)
+ok   Delete names the version and asks once (Delete Slow intro?DeleteCancel)
+ok   Cancel keeps it
+ok   only the learned "Slow intro" is deleted (["V1"])
+ok   the selection falls back to the default even scroll (selected null, Original)
+ok   with Original chosen and one version there is no More button and nothing to delete
+ok   deleting V1 keeps the other version and resets the selection
+ok   at the end of the song the take lands in the draft
+ok   leaving asks, with Save and Don't save
+ok   nothing is saved before Save
+ok   Save stores the take as My version and selects it (["V1","My version"], selected 1)
+ok   the saved take ends where the song did (197.00 s)
+ok   the question closes, the draft goes and the pill shows My version (My version)
+ok   More ticks the saved take, the second version (ticked ["✓ My version"] of ["V1","✓ My version"])
+ok   a take with no BPM entered saves one BPM, as before ({"name":"My version","bpm":78,"marks":[{"at":0,"progress":0},{"at":197.00000000002834,"progress":1}],"semitones":0,"metronomeBpm":78,"scrollPercent":100,"notation":"notes"})
+ok   Done stops the scroll and puts the take in the draft
+ok   Don't save stores nothing
+ok   Save keeps the default name and the Hold and Continue marks ([{"at":0,"progress":0},{"at":29.999999999972427,"progress":0.15228426395925088},{"at":34.99999999996817,"progress":0.15228426395925088},{"at":201.99999999999577,"progress":1}])
+ok   the 5 s hold is kept
+ok   the rest of the song plays at the take's pace, not in a rush (ends at 202.00 s, want 202 s)
+ok   grabbing the sheet mid-take puts the take in the draft
+ok   and saves nothing yet
+ok   Save from a stopped take stores it in V1, the version in use
+ok   a wheel scroll mid-take puts the take in the draft too
+ok   Don't save from it stores nothing
+ok   a take with no marks yet just stops, with nothing in the draft
+ok   and stores nothing
+ok   the teach bar shows the take's BPM (78)
+ok   Discard, Done and Hold stay in the bar
+ok   entering 117 moves the metronome at once, which the take bar's BPM shows (117)
+ok   entering 78 brings the metronome back (78)
+ok   the take is still going a second before the faster section's end time
+ok   the 117 section scrolled faster, so the take ends early
+ok   the saved version keeps each change's clock and BPM ([{"at":0,"bpm":78},{"at":29.9999999999724,"bpm":117},{"at":74.9999999999331,"bpm":78}])
+ok   the other version is untouched
+ok   the map survives a reload
+ok   three quick BPM entries in the take bar are one change, to 81 ([{"at":0,"bpm":78},{"at":19.999999999981576,"bpm":81}])
+ok   the metronome opens at 78 (78)
+ok   the chart is on the clock with no 2 s opening hold, so a change lands on its taught spot (1323.9px, want 1323.9px)
+ok   at 0:30 it moves to 117 (117)
+ok   and back to 78 at the end of that section (78)
+ok   the scroll is still going a second before the end
+ok   the scroll ends on the taught length, faster through the 117 section
+ok   Edit tempo lists the changes (Tempo for V2StartsBPM0:00RemoveRemoveAdd changeCancelSave)
+ok   each start shows as heard: 0:30, and 1:00 after 30 s at 117
+ok   a faster change 1 brings change 2's start earlier, on the same spot in the chart (0:56)
+ok   Save keeps the map with the new BPM and the added change ([{"at":0,"bpm":78},{"at":30,"bpm":135},{"at":75,"bpm":78},{"at":139,"bpm":90}])
+ok   the other version is untouched
+ok   playback follows the edit: 135 from 0:30 (135)
+ok   and 78 from 0:56 heard (78)
+ok   and 90 from 2:00 heard (90)
+ok   removing the 135 change merges the two 78 stretches ([{"at":0,"bpm":78},{"at":139,"bpm":90}])
+ok   removing every change leaves one BPM, with no map
+1 teach check(s) failed

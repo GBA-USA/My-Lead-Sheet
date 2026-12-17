@@ -1,0 +1,9 @@
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+probe locked with ./zz-app-page-today.ts
+locked sheet open at launch: { step: 'loading', closeButton: false, settingsOpen: false }
+signUp returned after 1602 ms; steps: "(today's signUp returns no steps)"
+after: {"signInSheets":0,"extraSections":0,"accountSheetClass":0,"settingsOpen":false,"signedInMark":"01MA1BJFPC4RTRSR3QVFJN822D","sessionEnded":null,"me":{"status":200,"name":null},"pageErrors":[]}
+PROBE GREEN

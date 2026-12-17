@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LibraryFile } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(root, "data", "library.json"), "utf8")) as LibraryFile;
@@ -81,6 +82,7 @@ writeFileSync(file, wav(WAV_SECONDS, WAV_RATE));
 const title = seed.songs.find((song) => song.id === SONG)?.title ?? "";
 
 const site = await openSite(root, "check-learn-file");
+await returningPhone(site);
 const { send, evaluate } = site;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(expression: string, what: string, ms = 15_000) {

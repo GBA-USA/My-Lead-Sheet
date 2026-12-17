@@ -40,10 +40,10 @@ report(mark() === "other", "a mark the page set stays after reload");
 const late = await returningPhone(site).then(() => "no error", (e) => e.message);
 report(late === "returningPhone must run before the first load", "call after the first load throws");
 ```
-Result: PENDING
+Result: 4 ok, 0 FAIL (logs/probe-returning-phone-after-1.log): `seeded on first load: mark "check-player"`, `re-seeded after clear and reload`, `a mark the page set stays after reload: mark "other"`, `call after the first load throws: returningPhone must run before the first load`. probe-helpers-after-1.log: 32 ok, 0 FAIL.
 
 ## Knob probe
-PENDING
+logs/knob-probe.log at d05b937, printing only `apiVars({}).ACCOUNT_REQUIRED`: `MLS_ACCOUNT_REQUIRED=1` prints `1` (exit 0). With the variable unset it prints `undefined` (exit 0). startApi uses it at scripts/api-session.ts:17: `const vars = apiVars(extra);`.
 
 ## Rule flips
 | check:line | old | new | reason |

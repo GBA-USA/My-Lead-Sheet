@@ -339,7 +339,7 @@ function claimKeyIn(value: unknown): string | null {
 export const GUEST_ROUTES: Record<string, Route> = {
   /**
    * The pass and its code are made in one step, so a pass never goes out without its code. The link lasts until the
-   * invite closes + 7 days, the longest an accepted pass can run (Terry, Dec 17 2026, Q1 option 2), so the link never
+   * invite closes + 7 days, the longest an accepted pass can run (Dec 17 2026, Q1 option 2), so the link never
    * says "ended" while a pass is live; after that the app itself says the pass has ended.
    */
   async "POST /api/bands/guests/create"(c) {

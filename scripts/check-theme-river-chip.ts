@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { Song } from "../src/types.ts";
+import { returningPhone } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -211,6 +212,7 @@ const readRows = (scope: string) => `(() => {
 })()`;
 
 const site = await openSite(root, "check-theme-river-chip");
+await returningPhone(site);
 try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 1, mobile: true });
   await site.send("Page.enable");

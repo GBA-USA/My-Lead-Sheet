@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { fakeDom, type FakeElement } from "./fake-dom.ts";
 import type { ScrollVersions } from "../src/storage.ts";
+import { SEEDED_ID, songDraftKey } from "./seeded-keys.ts";
 
 let failures = 0;
 function check(ok: boolean, message: string) {
@@ -39,7 +40,7 @@ const RUNTIME = 197;
 let now = 0;
 let nextId = 1;
 const frames = new Map<number, (time: number) => void>();
-const store = new Map<string, string>();
+const store = new Map<string, string>([["leadSheetsSignedIn", SEEDED_ID]]);
 const dom = fakeDom();
 
 /** #sheet-scroll: 800px tall over a 5000px page whose chord section runs from 1000px to 4000px. */
@@ -77,6 +78,9 @@ Object.assign(globalThis, {
     clearInterval() {},
   },
   document: dom.document,
+  // Host stubs, signed-in start: App's signed-in hooks call the bare global (src/account.tsx:215, src/share-sync.ts:500).
+  addEventListener: (type: string, run: () => void) => void (windowListeners.get(type) ?? windowListeners.set(type, new Set()).get(type)!).add(run),
+  removeEventListener: (type: string, run: () => void) => void windowListeners.get(type)?.delete(run),
   history: { replaceState() {} },
   ResizeObserver: class {
     observe() {}
@@ -127,7 +131,7 @@ const moreButton = () => elements().find((el) => el.getAttribute("class") === "v
 const chip = () => line()?.elements.find((el) => el.getAttribute("role") === "radio" && el.getAttribute("aria-checked") === "true")?.textContent;
 const line = () => elements().find((el) => el.getAttribute("class") === "song-line");
 const lineText = () => line()?.textContent ?? "";
-const drafted = () => store.has(`leadSheetsSongDraft.${CHAIN_BREAKER}`);
+const drafted = () => store.has(songDraftKey(CHAIN_BREAKER));
 const scrollOn = () => sheet.listeners.has("pointerdown");
 
 async function tap(target: FakeElement | undefined, name: string) {
@@ -370,7 +374,7 @@ await scenario("BPM changes while teaching", async () => {
   await enter(field("BPM"), "78");
   check(field("BPM")?.value === "78", `entering 78 brings the metronome back (${field("BPM")?.value})`);
   await play(WALL_END - 60 - 1);
-  check(scrollOn() && !JSON.parse(store.get(`leadSheetsSongDraft.${CHAIN_BREAKER}`) ?? "null")?.plan, "the take is still going a second before the faster section's end time");
+  check(scrollOn() && !JSON.parse(store.get(songDraftKey(CHAIN_BREAKER)) ?? "null")?.plan, "the take is still going a second before the faster section's end time");
   await play(2);
   check(!scrollOn() && drafted(), "the 117 section scrolled faster, so the take ends early");
   await leaveAndAnswer("Save");

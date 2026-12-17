@@ -1,0 +1,14 @@
+
+> lead-sheets@0.1.0 check:teach
+> node --experimental-strip-types scripts/check-teach.ts
+
+FAIL Discard while teaching: no "Scroll settings" button in: 
+FAIL Delete a saved version: no "More" button in: 
+FAIL The take reaches the end: no "Scroll settings" button in: 
+FAIL Done, then Don't save: no "Scroll settings" button in: 
+FAIL Done mid-song, then Save: no "Scroll settings" button in: 
+FAIL Stopping the scroll mid-take: no "Scroll settings" button in: 
+FAIL BPM changes while teaching: no "Scroll settings" button in: 
+FAIL A saved tempo map plays back: no "Scroll: Off" button in: 
+FAIL Editing the tempo map later: no "More" button in: 
+9 teach check(s) failed

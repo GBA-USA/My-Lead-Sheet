@@ -1,0 +1,8 @@
+
+> lead-sheets@0.1.0 check:ux-datamuse-fix
+> node --experimental-strip-types scripts/check-ux-datamuse-fix.ts
+
+ok   bass string numbers are G 1st, D 2nd, A 3rd, E 4th in every song
+ok   while transposed, a note line that names chords or a key shows the original key hint
+ok   slash-chord bass hints use one wording
+ok   a band setlist code that never ends does not show an Ends date

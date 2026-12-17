@@ -1,0 +1,32 @@
+
+> lead-sheets@0.1.0 check:metronome
+> node --experimental-strip-types scripts/check-metronome.ts
+
+rejected resume: onFail ran once, 0 clicks scheduled, dot off for 2 s
+sync, 90 then 180 bpm, no latency: 13 heard clicks, 13 flashes, each 0..16.67 ms after the heard click
+stop: dot off for every frame of the next 2 s
+return to page, resume refused: onFail ran once, clicks stopped, dot off
+one tap on: sheet dot: 5 heard clicks, 5 flashes, each 0..3.33 ms after the heard click
+hard flash: only on and off in 179 frames, each flash lit 6-6 frames, off in between
+on/off: one tap starts, the next single tap stops; no double tap involved
+sheet: a refused resume, on tap or on return to the page, leaves the pad Off and no dot; a working start shows On and lights the dot
+beat dot off: no dot for 2 s while 3 clicks still sounded; saved
+sound off: no click scheduled, dot still on the beat: 4 heard clicks, 4 flashes, each 0..3.33 ms after the heard click
+outputLatency 200 ms, read live: 5 heard clicks, 5 flashes, each 0..13.33 ms after the heard click
+auto: dot sync hidden at 10 ms, shown at 200 ms (threshold 100 ms)
+outputLatency 200 ms + manual +50 ms: 4 heard clicks, 4 flashes, each 0..13.33 ms after the heard click
+no outputLatency, baseLatency 30 ms + manual +50 ms: 4 heard clicks, 4 flashes, each 0..16.67 ms after the heard click
+auto: shown for a Bluetooth label on the current output, hidden for speakers or hidden labels, never asked for a permission
+on and off: On shows dot sync without detection, Off hides it at 200 ms
+persist: +50 ms and the switches reload; bad fields fall back alone; offset -50..+400 ms in 10 ms steps
+band click, 50 ppm audio drift, 30 ppm band skew, 40 ms speaker delay: 1200 clicks over 10 min, each heard within 1.71 µs of its grid beat
+band click: dot on each heard click: 20 heard clicks, 20 flashes, each 0..1.32 ms after the heard click
+band Stop arriving 60 ms before it lands: the queued beat at Stop is silenced, the last click is the beat before, no dot after
+joining a grid 10 s in: 4 clicks in 2 s, none for beats already past, each on the grid
+band grid at -120, 0 or 10,000,000 bpm: no clicks
+solo after a gig: clicks 0.667 s apart on the audio clock
+band: 11 timelines delivered while running, then 39 scheduler ticks in the next second
+solo start at 78 bpm while 70 plays: 3 beats 0.857 s apart, then 3 gaps of 0.769 s
+Stop then a count-in whose first beat is 15 µs after a queued beat: one click, on the new grid
+dot style: 12 px, no dim, fade or animation
+metronome checks passed

@@ -1,0 +1,145 @@
+
+> lead-sheets@0.1.0 check:theme-river-chip
+> node --experimental-strip-types scripts/check-theme-river-chip.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   C1 song 1 chip ["A · 116"] equals the 4.4 table "A · 116"
+ok   C1 song 2 chip ["A · 102"] equals the 4.4 table "A · 102"
+ok   C1 song 3 chip ["Eb · 76"] equals the 4.4 table "Eb · 76"
+ok   C1 song 4 chip ["D · 162"] equals the 4.4 table "D · 162"
+ok   C1 song 5 chip ["Em"] equals the 4.4 table "Em"
+ok   C1 song 6 chip ["C · 90"] equals the 4.4 table "C · 90"
+ok   C1 song 7 chip ["E · 101"] equals the 4.4 table "E · 101"
+ok   C1 song 8 chip ["Bb · 104"] equals the 4.4 table "Bb · 104"
+ok   C1 song 9 chip ["A · 68"] equals the 4.4 table "A · 68"
+ok   C1 song 10 chip ["C · 78"] equals the 4.4 table "C · 78"
+ok   C1 song 11 chip ["F#m · 73"] equals the 4.4 table "F#m · 73"
+ok   C1 song 13 chip ["A"] equals the 4.4 table "A"
+ok   C1 song 14 chip ["F# · 100"] equals the 4.4 table "F# · 100"
+ok   C1 song 15 chip ["E · 121"] equals the 4.4 table "E · 121"
+ok   C1 song 16 chip ["G · 149"] equals the 4.4 table "G · 149"
+ok   C1 the built-in library is the table's 15 songs (15)
+ok   C2 noTempo: chip ["Gm"], want "Gm"
+ok   C2 noKey: chip ["96"], want "96"
+ok   C2 noKeyMinor: chip ["88"], want "88"
+ok   C2 blankKey: chip ["120"], want "120"
+ok   C2 neither: chip [], want no chip element
+ok   C2 widest: chip ["F#m · 240"], want "F#m · 240"
+ok   C2 tempoZeroish: chip ["Ab · 40"], want "Ab · 40"
+ok   C2 neither: the row's markup is the plain row's, no empty wrapper
+ok   C2 no chip here is longer than PLAN 4.4's longest possible, 9 characters
+ok   C2b paddedKey: chip ["A · 116"], want "A · 116"
+ok   C2b paddedMinor: chip ["F#m"], want "F#m"
+ok   C2b tempoZero: chip ["A"], want "A"
+ok   C2b tempoZeroNoKey: chip [], want the plain row
+ok   C4 88 no-chip renderings hash to the base's: 7a31abcf02ac3794ee69495dddb58e64692ac3fb091d7f3c6cd50b3820fc27b8
+ok   C4 song 1 with facts renders the base's markup in full
+ok   C4 no no-chip rendering carries a chip
+ok   C4 only My Songs rows pass chip: [{"file":"src/library-lists.tsx","call":"<SongRowText song={song} chip />"},{"file":"src/library-lists.tsx","call":"<SongRowText song={song} chip />"}]
+ok   C4 the 5 facts callers are the base's lines: 5
+ok   C1 My Songs at 360 px: 15 rows, chip text equals the 4.4 table
+ok   C1 every built-in song has its row
+ok   C3 stage 360 px: song 13 (47-char label) row fits, chip "A"
+ok   C3 stage 360 px: all 19 rows (15 built-in, 4 probes) fit
+ok   C3 stage 360 px: a 60-char title beside the widest chip "F#m · 240" fits
+ok   C2 stage page: the neither row shows no chip
+ok   C3 day 360 px: song 13 (47-char label) row fits, chip "A"
+ok   C3 day 360 px: all 19 rows (15 built-in, 4 probes) fit
+ok   C3 day 360 px: a 60-char title beside the widest chip "F#m · 240" fits
+ok   C2 day page: the neither row shows no chip
+ok   C3 cb-rg 360 px: song 13 (47-char label) row fits, chip "A"
+ok   C3 cb-rg 360 px: all 19 rows (15 built-in, 4 probes) fit
+ok   C3 cb-rg 360 px: a 60-char title beside the widest chip "F#m · 240" fits
+ok   C2 cb-rg page: the neither row shows no chip
+ok   C3 cb-by 360 px: song 13 (47-char label) row fits, chip "A"
+ok   C3 cb-by 360 px: all 19 rows (15 built-in, 4 probes) fit
+ok   C3 cb-by 360 px: a 60-char title beside the widest chip "F#m · 240" fits
+ok   C2 cb-by page: the neither row shows no chip
+ok   C3 contrast 360 px: song 13 (47-char label) row fits, chip "A"
+ok   C3 contrast 360 px: all 19 rows (15 built-in, 4 probes) fit
+ok   C3 contrast 360 px: a 60-char title beside the widest chip "F#m · 240" fits
+ok   C2 contrast page: the neither row shows no chip
+ok   C5 stage: chip fill rgba(255, 255, 255, 0.09) is --chip rgba(255, 255, 255, 0.09), text rgb(111, 211, 231) is --chip-text rgb(111, 211, 231)
+ok   C5 stage: chip is a full pill (radius 999 for height 24.3)
+ok   C5 stage: chip text on its fill over the tile reads 6.76:1 (need 4.5)
+ok   C5 day: chip fill rgb(227, 242, 241) is --chip rgb(227, 242, 241), text rgb(11, 122, 110) is --chip-text rgb(11, 122, 110)
+ok   C5 day: chip is a full pill (radius 999 for height 24.3)
+ok   C5 day: chip text on its fill over the tile reads 4.53:1 (need 4.5)
+ok   C5 cb-rg: chip fill rgb(43, 50, 58) is --chip rgb(43, 50, 58), text rgb(243, 244, 246) is --chip-text rgb(243, 244, 246)
+ok   C5 cb-rg: chip is a full pill (radius 999 for height 24.3)
+ok   C5 cb-rg: chip text on its fill over the tile reads 11.78:1 (need 4.5)
+ok   C5 cb-by: chip fill rgb(51, 44, 40) is --chip rgb(51, 44, 40), text rgb(247, 242, 232) is --chip-text rgb(247, 242, 232)
+ok   C5 cb-by: chip is a full pill (radius 999 for height 24.3)
+ok   C5 cb-by: chip text on its fill over the tile reads 12.29:1 (need 4.5)
+ok   C5 contrast: chip fill rgb(0, 0, 0) is --chip rgb(0, 0, 0), text rgb(255, 255, 255) is --chip-text rgb(255, 255, 255)
+ok   C5 contrast: chip is a full pill (radius 999 for height 24.3)
+ok   C5 contrast: chip text on its fill over the tile reads 21.00:1 (need 4.5)
+ok   C6 search typed: My Songs group rows: 12 rows, chip text equals the 4.4 table
+ok   C6 search cleared: 15 rows, chip text equals the 4.4 table
+ok   C6 Setlists' facts rows show no chip (8 facts lines, 0 chips)
+ok   C6 Setlists and back: 15 rows, chip text equals the 4.4 table
+ok   C6 theme flipped to day: 15 rows, chip text equals the 4.4 table
+ok   C6 theme flipped to stage: 15 rows, chip text equals the 4.4 table
+ok   C7 stage 360 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 stage 360 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 day 360 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 day 360 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-rg 360 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-rg 360 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-by 360 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-by 360 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 contrast 360 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 contrast 360 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 stage 390 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 stage 390 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 day 390 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 day 390 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-rg 390 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-rg 390 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-by 390 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-by 390 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 contrast 390 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 contrast 390 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 stage 768 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 stage 768 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 day 768 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 day 768 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-rg 768 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-rg 768 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-by 768 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-by 768 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 contrast 768 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 contrast 768 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 stage 1024 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 stage 1024 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 day 1024 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 day 1024 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-rg 1024 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-rg 1024 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-by 1024 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-by 1024 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 contrast 1024 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 contrast 1024 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 stage 1280 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 stage 1280 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 day 1280 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 day 1280 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-rg 1280 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-rg 1280 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-by 1280 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-by 1280 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 contrast 1280 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 contrast 1280 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 stage 1440 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 stage 1440 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 day 1440 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 day 1440 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-rg 1440 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-rg 1440 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 cb-by 1440 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 cb-by 1440 px: the button.song-row (band song) shows "F#m · 240"
+ok   C7 contrast 1440 px: all 20 rows (15 built-in, 4 probes, 1 button row) fit, chip on the right as a pill
+ok   C7 contrast 1440 px: the button.song-row (band song) shows "F#m · 240"
+theme-river-chip: all ok

@@ -1,0 +1,15 @@
+
+> lead-sheets@0.1.0 check:chords
+> node --experimental-strip-types scripts/check-chords.ts
+
+ok   N10: built-in song sheet has no table and no Your bass notes heading at 360 px and 390 px
+longest charts: East to West (76 columns), Fire Away (74 columns)
+rows below 13px/16.9px/19.5px/22.1px: 7
+  Brown Eyed Girl @320px x1 12.25px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @320px x1.3 12.15px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @390px x1.3 15.4px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @320px x1.5 12.25px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @390px x1.5 15.5px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @320px x1.7 12.35px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+  Brown Eyed Girl @390px x1.7 15.6px "G         C        G        D" / "Sha-la-la-la-la-la-la-la-la-la"
+chords ok: 15584 chords over their notated syllables, no lyric word cut, chart at 13px x scale except lone units wider than the chart, across 15 songs x 4 widths x 4 text scales (240 views)

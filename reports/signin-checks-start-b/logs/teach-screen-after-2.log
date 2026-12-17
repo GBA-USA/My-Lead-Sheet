@@ -1,0 +1,28 @@
+
+> lead-sheets@0.1.0 check:teach-screen
+> node --experimental-strip-types scripts/check-teach-screen.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   the Scroll caret opens the Scroll sheet
+ok   Learn this song opens the chooser
+ok   the chooser's three rows fit a 390px phone and are 48px touch targets ([{"x":16,"w":358,"h":72},{"x":16,"w":358,"h":56},{"x":16,"w":358,"h":56}])
+ok   Learn by user starts a take
+ok   Discard, Done, Hold and BPM all fit across a 390px phone
+ok   each is a 44px touch target
+ok   Discard, Done and Hold keep their row and order
+ok   typing 117 and Enter in a real browser sets the metronome (117)
+ok   Enter leaves the field, so the phone keyboard closes
+ok   Escape throws a typed 90 away in a real browser (117)
+ok   Done
+ok   the Metronome pill is back after Done
+ok   the Metronome sheet holds the 117 typed in the take bar (117)
+ok   leaving the song asks, and Save in the question
+ok   the version pill and More in the header are 48px touch targets on the phone ({"versionPill":{"x":12,"y":64,"w":256,"h":52},"versionMore":{"x":276,"y":66,"w":48,"h":48}})
+ok   More opens
+ok   Edit tempo opens
+ok   the sheet shows the take's opening BPM (117)
+ok   the tempo sheet fits the phone screen
+ok   no page errors ()
+teach screen ok: chooser rows, BPM field beside Hold, Done and Discard at phone size, Enter and Escape with real keys, header Save and chip, tempo sheet fits

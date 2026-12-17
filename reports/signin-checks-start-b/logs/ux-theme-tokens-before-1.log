@@ -1,0 +1,14 @@
+
+> lead-sheets@0.1.0 check:ux-theme-tokens
+> node --experimental-strip-types scripts/check-ux-theme-tokens.ts
+
+ok   planted literals: the three outside the token blocks are caught on their lines and the token blocks, white-space and .gig-stage are not (got [{"file":"planted.css","line":3,"rule":"hex","text":".x { #abc"},{"file":"planted.css","line":3,"rule":"named-color","text":".x { white"},{"file":"planted.css","line":5,"rule":"rgb-or-hsl","text":".y { rgb("}])
+ok   no color literal outside the token blocks (0 found in 36 stylesheets)
+ok   every token has a value in all five themes (59 tokens; stage: 59; day: 59; cb-rg: 59; cb-by: 59; contrast: 59)
+ok   `--battery-low-mark` is empty in stage and day and a glyph in cb-rg, cb-by and contrast (stage="", day="", cb-rg="!", cb-by="!", contrast="!")
+ok   the saved theme is applied before first paint (bundle blocked: true; day → data-theme=day, theme-color=#F4F9FE, css --bg=#F4F9FE; stage theme-color=#081A38)
+ok   stage is the default with nothing stored, and an unknown stored name falls back to stage (nothing → stage, purple → stage)
+ok   each of the four themes changes the shell background, and the chart panel is each theme's own (stage app=rgb(8, 26, 56) sheet=rgba(255, 255, 255, 0.05); day app=rgb(244, 249, 254) sheet=rgb(255, 255, 255); cb-rg app=rgb(16, 20, 24) sheet=rgb(248, 244, 233); cb-by app=rgb(21, 17, 15) sheet=rgb(248, 244, 233); contrast app=rgb(0, 0, 0) sheet=rgb(248, 244, 233); want {"stage":"rgba(255, 255, 255, 0.05)","day":"rgb(255, 255, 255)","cb-rg":"rgb(248, 244, 233)","cb-by":"rgb(248, 244, 233)","contrast":"rgb(248, 244, 233)"})
+ok   gig screens follow the device theme under every theme (59 tokens compared with the app shell; stage: --bg #081A38; day: --bg #F4F9FE; cb-rg: --bg #101418; cb-by: --bg #15110f; contrast: --bg #000)
+ok   the four chord bands differ without color (stage: four distinct cells; day: four distinct cells; cb-rg: four distinct cells; cb-by: four distinct cells; contrast: four distinct cells)
+check:ux-theme-tokens passed: 59 tokens in five themes, no literals outside the token blocks, theme applied before the bundle, shell changes while paper stays, gig screens follow the device theme, chord bands differ in grayscale

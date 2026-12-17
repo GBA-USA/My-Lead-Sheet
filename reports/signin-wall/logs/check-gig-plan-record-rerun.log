@@ -1,0 +1,21 @@
+
+> lead-sheets@0.1.0 check:gig-plan-record
+> tsc -p worker && node --experimental-strip-types scripts/check-gig-plan-record.ts
+
+ok   a rehearsal shows as Rehearsal on the card, the chat line and the live screen title (pure)
+ok   draft survives a reload and is offered back; a reload or tab close with a non-blank draft warns (pure)
+ok   Plan again pre-fills everything but the date (pure)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+file:///home/user/My-Lead-Sheet/scripts/app-page.ts:46
+    throw new Error(`timed out waiting for ${what} at ${await site.evaluate        ("location.href")}`);
+          ^
+
+Error: timed out waiting for the end of Create account at http://localhost:33035/#/settings/songs
+    at Object.until (file:///home/user/My-Lead-Sheet/scripts/app-page.ts:46:11)
+    at async boxCases (file:///home/user/My-Lead-Sheet/scripts/check-gig-plan-record.ts:258:5)
+    at async file:///home/user/My-Lead-Sheet/scripts/check-gig-plan-record.ts:851:3
+
+Node.js v22.23.5

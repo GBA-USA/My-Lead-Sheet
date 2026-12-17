@@ -1,0 +1,7 @@
+# EDGE-CASES row: signin-wall
+
+Ready to paste into cooks/EDGE-CASES.md. EC-246 is the next free number per CoS (Dec 17 2026: EC-245, session-security, is the highest on origin/mls-int-20261113 and on every remote branch checked). Re-check before pasting.
+
+| EC | Edge case | Found by | Covered by | Applies to |
+|---|---|---|---|---|
+| EC-246 | A rule that walls phones with no account cannot be read from the phone at every launch: the first launch writes the built-in songs, so a brand-new phone looks "in use" from its second launch on. The answer is written once, as src/account.tsx loads and before App's first `loadLibrary`, then only by a reply that carries `accountRequired`; a reply with no field (an older Worker, a static site's 404) and no reply leave it. So a check page on a fresh profile is a brand-new phone: with no Worker answer it is walled, and its first paint waits up to 5 s. | signin-wall (Dec 17 2026; plan 4.2) | check:signin-wall, 20 cases, including "second launch" (empty profile, band link, no reply: walled at launch 1 and 2), "launch table" (16 rows of `wall-launch.mjs table` in the browser), "in use, off" (no signal, a 6 s reply, no field), "one request". REPIN-NEEDED at stop: check:session-end:690 and check:metronome-start:833 open fresh pages with no answer. | Any check that clears storage or opens a fresh profile with no Worker: seed `leadSheetsAccountRequired` "0" or a library before the first load. Any launch rule: write it once, before the code that writes the state it reads. |

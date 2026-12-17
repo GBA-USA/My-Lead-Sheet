@@ -1,0 +1,17 @@
+
+> lead-sheets@0.1.0 check:check-names
+> node --experimental-strip-types scripts/check-check-names.ts
+
+ok   K1 a marker in another sentence does not hide the name
+ok   K2 a marker in the name's sentence marks it old
+ok   K3 replaces marks every name in its sentence
+ok   K4 a clause after a semicolon stays in the sentence
+ok   K5 a name inside a longer word is not a name
+ok   K6 a plain mention counts
+check-names: watching 13 removed or renamed names: bulk-import-plan, chord-grab-plan, chordpro-plan, guest-pass-cap, scroll, share-guard, share-rule, spend-guard, spike-links, sync-check, update-now-rule, update-now-wait, ux-scroll-sync
+stale docs/PLAN-signin-guest.md:571 check:guest-pass-cap
+stale docs/PLAN-signin-guest.md:788 check:guest-pass-cap
+stale docs/PLAN-signin-guest.md:836 check:guest-pass-cap
+stale docs/cooks/signin-guest-identity.md:35 check:guest-pass-cap
+stale docs/cooks/signin-guest-week.md:12 check:guest-pass-cap
+check-names: 5 stale names

@@ -23,7 +23,7 @@ import { openSite, type Site } from "./chrome.ts";
  * of a launch, and samples what the screen shows from the first frame: "hold" (Checking… with no app), "wall" (the
  * sign-in sheet with no ✕ and no app), "app" (the app's header), "app+sheet" (the app with a closable sign-in sheet).
  *
- * SIGNIN_WALL_CASE=<part of a name> runs only matching cases. SIGNIN_WALL_SHOTS=<dir> saves the sign-in screens.
+ * SIGNIN_WALL_CASE=<part of a name>[|<part>…] runs only matching cases. SIGNIN_WALL_SHOTS=<dir> saves the sign-in screens.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -68,7 +68,7 @@ export const NAMES = {
 let failed = 0;
 let ran = 0;
 async function check(name: string, run: () => Promise<void>) {
-  if (ONLY && !name.includes(ONLY)) return;
+  if (ONLY && !ONLY.split("|").some((part) => name.includes(part))) return;
   ran += 1;
   try {
     await run();

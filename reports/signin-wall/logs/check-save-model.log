@@ -1,0 +1,5 @@
+
+> lead-sheets@0.1.0 check:save-model
+> node --experimental-strip-types scripts/check-save-model.ts
+
+ok   the Save model: 12031 states, 57579 transitions within 6 moves of 36 phones, 57579 replayed in 102.4s

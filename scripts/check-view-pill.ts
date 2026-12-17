@@ -130,7 +130,7 @@ const CASE_NAMES = [
 
 let site: Site | null = null;
 try {
-  site = await openSite(root, "check-view-pill", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
+  site = await openSite(root, "check-view-pill");
 } catch (error) {
   for (const name of CASE_NAMES) {
     failed += 1;

@@ -445,7 +445,7 @@ if (!CAPTURE && !existsSync(join(root, "scripts/check-edit-cleanup.ts"))) {
 } else {
   let site: Site | null = null;
   try {
-    site = await openSite(root, "check-edit-cleanup", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
+    site = await openSite(root, "check-edit-cleanup");
     screen = await drive(site);
   } catch (error) {
     report(false, "setup", error instanceof Error ? error.message : String(error));

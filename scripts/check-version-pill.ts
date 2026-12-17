@@ -274,7 +274,7 @@ await test("P16 My version is found again after the backup merge renames it", ()
 
 let site: Site | null = null;
 try {
-  site = await openSite(root, "check-version-pill", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
+  site = await openSite(root, "check-version-pill");
 } catch (error) {
   console.log(`FAIL setup: Chrome or build failed (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
   process.exit(1);

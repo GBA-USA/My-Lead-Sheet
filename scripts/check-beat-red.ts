@@ -12,7 +12,7 @@ function isRed(css: string): boolean {
   return r >= 180 && g <= 80 && b <= 100;
 }
 
-const site = await openSite(root, "check-beat-red", undefined, ["--autoplay-policy=no-user-gesture-required", ...(process.platform === "win32" ? ["--no-sandbox"] : [])]);
+const site = await openSite(root, "check-beat-red", undefined, ["--autoplay-policy=no-user-gesture-required"]);
 try {
   await site.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await site.send("Page.enable");

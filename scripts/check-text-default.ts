@@ -86,7 +86,7 @@ const TITLES = new Map<number, string>([...SONGS.map((song) => [song.id, song.ti
 const [A, B] = [901, 902];
 
 // ---------------------------------------------------------------------------------------------- the page
-const site = await openSite(root, "check-text-default", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
+const site = await openSite(root, "check-text-default");
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const app = await appPage(site);
 const atSize = async ({ width, height }: { width: number; height: number }) => {

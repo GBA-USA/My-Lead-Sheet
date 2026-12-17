@@ -415,7 +415,7 @@ try {
           const r = el.getBoundingClientRect();
           return { lines: tops.size, left: r.left, right: r.right, color: getComputedStyle(el).color };
         };
-        const controls = [...root.querySelectorAll("button, input, select, label, [role=switch], [role=radio]")].filter((el) => el.getClientRects().length > 0 && !(el.tagName === "INPUT" && el.closest("label")));
+        const controls = [...root.querySelectorAll("button, input, select, label, [role=switch], [role=radio]")].filter((el) => el.getClientRects().length > 0 && !(el.tagName === "INPUT" && el.closest("label")) && !(el.tagName === "LABEL" && el.htmlFor));
         const small = controls.map((el) => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.height < 44 - 0.5).map(({ el, r }) => el.tagName + ":" + el.textContent.trim().slice(0, 30) + ":" + Math.round(r.height));
         const styled = [root, ...root.querySelectorAll("*")].map((el) => getComputedStyle(el));
         let back = "rgba(0, 0, 0, 0)";

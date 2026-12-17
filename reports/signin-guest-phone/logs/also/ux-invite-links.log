@@ -1,0 +1,26 @@
+
+> lead-sheets@0.1.0 check:ux-invite-links
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-invite-links.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   a signed-in phone that opens a friend link is friends with the sender at once and sees the line
+ok   a scanned in-person friend code still asks before sending a request
+ok   a signed-in phone that opens a band link is in the band at once and sees You joined
+ok   a signed-out phone that opens either link sees the sign-in sheet with Create account and the invite line, and closing it keeps the app usable with nothing pending
+ok   creating an account from that sheet connects the friend or joins the band
+ok   a password sign-in and a Google return both complete the pending invite
+ok   a pending invite older than 24 hours is dropped
+ok   an expired or stopped link shows the refusal once and leaves nothing pending
+ok   gig, band-setlist and my-setlist codes keep their current landing
+ok   a Paste a link field exists on Bands and Friends
+ok   a second account on the same phone never inherits the first's pending invite
+ok   no page errors
+check:ux-invite-links passed
+exit 0

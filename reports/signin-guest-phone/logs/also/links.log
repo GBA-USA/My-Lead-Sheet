@@ -1,0 +1,34 @@
+
+> lead-sheets@0.1.0 check:links
+> tsc -p worker && node --experimental-strip-types scripts/check-links.ts
+
+ok   4. recorded getStats samples from C1 and C2 map to the right route word
+ok   5a. no route, word or ping rate for a relay is left in the tables
+ok   1b. a one-machine pair whose local side Chrome names srflx, at this machine's own address, still starts at this machine (CI runs 45281740592, 46071174653)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   empty state: a follower who joins before the leader waits for the leader
+ok   1. two tabs on one machine open a data channel labeled Wi-Fi link within 5 s
+ok   6a. a ping over the Wi-Fi link returns band time and the clock filter accepts it
+ok   9a. closing a link stops its pings and timers (Wi-Fi link)
+ok   3. a redirecting health check gives 'This Wi-Fi wants you to sign in first' and the Wi-Fi link is still tried
+ok   2. with local candidates blocked the tabs connect another way within 5 s and the reason is 'This Wi-Fi keeps phones apart'
+ok   6b. a ping over the internet link returns band time and the clock filter accepts it
+ok   5. when no direct link opens, the link falls to the server and no relay is ever tried
+ok   6c. a ping over the server link returns band time and the clock filter accepts it
+ok   9b. closing a link stops its pings and timers (server link)
+ok   7. a link lost for 30 s reconnects through the room without a new introduction being needed from the person
+ok   8. a stranger's socket is refused and a non-lineup member gets no introduction
+ok   8b. a phone the room refuses before its socket opens says why and stops asking (a stranger, then signed out)
+ok   empty state: with no room reachable and no link the strip word is 'No signal'
+ok   9c. closing a link stops its pings and timers (three join and close rounds leak nothing)
+ok   10. the leader's second phone follows the first, a room blip on either leaves the band's links alone, and the second leads once the first leaves
+ok   11a. a follower that asks before the leader's next phone leads still ends on a direct link to it
+ok   11b. a follower that fell to the server while the leader's next phone was slow moves to a direct link once it leads
+ok   12. a player taken off the lineup and put back links again with no reload
+ok   12a. a player put back on the lineup while their phone is still hearing it was taken off links again with no reload
+ok   12b. a phone off the lineup whose room drops asks nothing, and a put-back the drop hid still links it
+check:links ok
+exit 0

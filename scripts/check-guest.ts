@@ -562,33 +562,29 @@ try {
     const hasButton = (start: string, scope = "document") =>
       site.evaluate<boolean>(`[...(${scope}?.querySelectorAll("button") ?? [])].some((b) => b.textContent.trim().startsWith(${js(start)}))`);
 
-    await check("opening a pass with no account leads to sign-up then the gig card, and there is no name-only path", async () => {
+    // Rule flip (signin-guest-phone): a guest pass no longer opens the sign-in sheet. The pass sheet shows with no account and Join makes this phone the guest.
+    await check("opening a pass with no account shows the pass sheet and Join, with no sign-in screen and no name field", async () => {
       const code = ok(await makePass(terry, { name: "Robin" }), "a pass for a new player").code as string;
       await fresh();
       await site.send("Page.navigate", { url: `${origin}/c/${code}` });
-      await waitFor(`location.search.includes("open=gig") || !!${signInSheet}`, "the landing");
-      await atStep("start");
-      assert.match(await site.evaluate<string>(`${signInSheet}.textContent`), /as a guest/, "the sign-in sheet says it is for joining as a guest");
+      await waitFor(`document.querySelector(".guest-pass-sheet")?.textContent.includes("Join Friday at the Elks as a guest") || !!${signInSheet}`, "the landing");
+      assert.ok(!(await site.evaluate<boolean>(`!!${signInSheet}`)), "no sign-in sheet opens for a guest pass");
       const fields = await site.evaluate<string[]>(`[...document.querySelectorAll(".guest-pass input, .guest-pass-sheet input")].map((el) => el.outerHTML)`);
       assert.deepEqual(fields, [], "nothing offers to join with a name and no account");
-      await app.click("New here? Create an account", signInSheet);
-      await app.type("Your name (what bandmates see)", "Robin Reed");
-      await app.click("Sign in with Face ID or fingerprint", signInSheet);
-      await waitFor(`["nudge", "account"].includes(${signInSheet}?.dataset.step) || !${signInSheet}`, "the end of Create account");
-      if ((await site.evaluate<string>(`${signInSheet}?.dataset.step ?? ""`)) === "nudge") await app.click("Not now", signInSheet);
-      await waitFor(`document.body.textContent.includes("Join Friday at the Elks as a guest")`, "Join Friday at the Elks as a guest");
       await tap("Join as a guest");
       await waitFor(`location.hash === ${js(`#/gig/${bandId}/${gigId}`)} && !!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the gig card");
       await waitFor(`document.querySelector(".gig-view h2")?.textContent === "Friday at the Elks"`, "the gig's name on the card");
-      assert.equal((await passesOf()).find((pass) => pass.name === "Robin").claimedName, "Robin Reed", "the pass is bound to the new account");
+      assert.ok(!(await site.evaluate<boolean>(`!!${signInSheet}`)), "and still no sign-in sheet");
+      assert.match((await passesOf()).find((pass) => pass.name === "Robin").claimedBy ?? "", /^guest_/, "the pass is bound to this phone's guest, not an account");
     });
 
     await check("a signed-out visitor who opens a pass link can close the sheet and keep using the app", async () => {
       const code = ok(await makePass(terry, { name: "Visitor" }), "a pass").code as string;
       await fresh();
       await site.send("Page.navigate", { url: `${origin}/c/${code}` });
-      await atStep("start");
-      await app.click("✕", signInSheet);
+      // Rule flip (signin-guest-phone): the sheet the link opens is the pass sheet, not the sign-in sheet.
+      await waitFor(`!!document.querySelector(".guest-pass-sheet .account-close")`, "the pass sheet");
+      await app.click("✕", `document.querySelector(".guest-pass-sheet")`);
       await waitFor(`!${signInSheet} && !document.querySelector(".guest-pass-sheet")`, "every sheet closed");
       await app.library();
       assert.equal(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsPendingInvite")`), null, "the pass is not kept to reopen the sheet");
@@ -597,21 +593,18 @@ try {
       await site.send("Page.reload");
       await app.library();
       await settle(800);
-      assert.ok(!(await site.evaluate<boolean>(`!!${signInSheet}`)), "a reload does not trap the visitor in the sheet again");
+      assert.ok(!(await site.evaluate<boolean>(`!!${signInSheet} || !!document.querySelector(".guest-pass-sheet")`)), "a reload does not trap the visitor in the sheet again");
       assert.equal((await passesOf()).find((pass) => pass.name === "Visitor").claimedBy, null, "and nobody holds the pass");
     });
 
-    await check("a pass ended while the visitor signs up says so kindly", async () => {
+    // Rule flip (signin-guest-phone): there is no sign-up step any more, so the pass ends between the sheet and Join.
+    await check("a pass that ended before Join says so kindly", async () => {
       const made = ok(await makePass(terry, { name: "Late" }), "a pass");
       await fresh();
       await site.send("Page.navigate", { url: made.link });
-      await atStep("start");
+      await waitFor(`document.querySelector(".guest-pass-sheet")?.textContent.includes("Join Friday at the Elks as a guest")`, "the pass sheet");
       ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: made.pass.passId }), "Terry revokes it meanwhile");
-      await app.click("New here? Create an account", signInSheet);
-      await app.type("Your name (what bandmates see)", "Lee Late");
-      await app.click("Sign in with Face ID or fingerprint", signInSheet);
-      await waitFor(`["nudge", "account"].includes(${signInSheet}?.dataset.step) || !${signInSheet}`, "the end of Create account");
-      if ((await site.evaluate<string>(`${signInSheet}?.dataset.step ?? ""`)) === "nudge") await app.click("Not now", signInSheet);
+      await tap("Join as a guest");
       await waitFor(`document.body.textContent.includes(${js(ENDED_BY_BAND)})`, ENDED_BY_BAND);
       assert.ok(!(await bodyText()).includes("Friday at the Elks"), "the refusal shows no gig");
     });

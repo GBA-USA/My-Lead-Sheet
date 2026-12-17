@@ -75,7 +75,12 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsPendingInvite",
     place: "phone",
-    what: "A link you opened while signed out, such as a friend or band invite, with the time it arrived, kept so it can finish once you sign in or create an account. Removed when it is used or refused, when you close the sign-in screen, or after a day.",
+    what: "A link you opened while signed out, such as a friend or band invite or a guest pass, with the time it arrived, kept so it can finish once you sign in or create an account, or, for a guest pass, so its sheet can open with no account. Removed when it is used or refused, when you close the sign-in screen, or after a day.",
+  },
+  {
+    key: "leadSheetsGuest",
+    place: "phone",
+    what: "On a phone with no account that accepted a guest pass: a random guest id that labels the band data on this phone, the random claim key sent when you tap Join (the same key again if the answer was lost), and for each pass the band and gig, their names, when you accepted it, when it ends and which reminders you closed. It is not proof of who you are; a cookie the server set is. Each pass leaves when it ends or the band ends it, with its charts.",
   },
   {
     key: "leadSheetsBackupV2",
@@ -208,7 +213,7 @@ export const DATA_KINDS: readonly DataKind[] = [
     place: "phone",
     what: "For each route (Wi-Fi link, Over the internet, Server) and each of the last 30 days: how steady the clock was, how long the slowest message took, how many timing changes came late, whether the tries to connect worked, and whether a gig, Test now or a test with a bandmate measured it. Kept for the sync rating under Settings, then Connection. It is about this phone and the route, never a Wi-Fi network name or a venue, and it stays when another account signs in.",
   },
-  { key: "leadSheetsPhoneOwner", place: "phone", what: "Which account the band data on this phone belongs to, so another account signing in here never sees it." },
+  { key: "leadSheetsPhoneOwner", place: "phone", what: "Which account, or which guest on a phone with no account, the band data on this phone belongs to, so another account signing in here never sees it." },
   {
     key: "gigs",
     place: "server",

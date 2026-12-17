@@ -1,0 +1,25 @@
+
+> lead-sheets@0.1.0 check:guest-no-account
+> tsc -p worker && node --experimental-strip-types scripts/check-guest-no-account.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   join with no account
+FAIL no signal: timed out waiting for the guest home with no signal at http://localhost:33235/?n=1#/songs
+ok   join retried
+FAIL nothing else: timed out waiting for the guest home at #/songs at http://localhost:33235/#/songs
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL pass over: timed out waiting for the band-ended words on the next open at http://localhost:33235/?away=1#/songs
+FAIL shared phone: timed out waiting for the guest home at http://localhost:33235/#/songs
+FAIL screens: timed out waiting for the guest home at 360 px light at http://localhost:33235/#/songs
+check:guest-no-account: 5 failed
+exit 1

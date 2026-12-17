@@ -5,12 +5,14 @@ import { PENDING_INVITE_KEY, readRaw, removeRaw, writeRaw } from "./storage";
 
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
-/** A code that came in on a link while nobody was signed in. `line` is what the sign-in sheet says signing in will do. */
+/**
+ * A code that came in on a link while nobody was signed in. `line` is what the sign-in sheet says signing in will do. A
+ * guest pass has none: it opens its own sheet with no sign-in (docs/PLAN-signin-guest.md 4.4).
+ */
 export type Invite = { code: string; screen: CodeScreen; line?: string };
 
 const LINES: Partial<Record<CodeKind, string>> = {
   band: "Sign in to join the band.",
-  guest: "Sign in or create an account to join the gig as a guest.",
   "friend-link": "Sign in to add your friend.",
   "friend-now": "Sign in to add your friend.",
   "sync-check": "Sign in to test your connection with your bandmate.",

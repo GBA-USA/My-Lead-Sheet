@@ -5,6 +5,7 @@ import type { GigPlan } from "./gig-plan-model";
 import { useEscape } from "./hooks";
 import { toBase64Url } from "./password";
 import { qrSvg } from "./qr-svg";
+import { guestPhone, keepPass } from "./guest-phone";
 import { gigHref } from "./route";
 import { ApiError, api } from "./sign-in-methods";
 import { within } from "./within";
@@ -16,6 +17,8 @@ import { within } from "./within";
 
 /** How long Yes, revoke waits with no answer before it lets go and shows the offline line. `api()` itself never gives up. */
 const SEND_TIMEOUT_MS = 15_000;
+/** How long Join waits with no answer before it shows the offline line and lets the guest try again with the same claim key. */
+const JOIN_TIMEOUT_MS = 8_000;
 
 /** The pass screen says plainly what a pass can't do. */
 export const SCREENSHOT_LINE = "A pass ends on the band's terms, but a phone that never opens the app again keeps its copy, and nothing can stop a screenshot.";
@@ -72,10 +75,12 @@ export const unreachable = (error: unknown) => error instanceof ApiError && (err
 export const words = (error: unknown) => (unreachable(error) ? OFFLINE : (error instanceof ApiError && MESSAGES[error.reason]) || "Something went wrong. Try again.");
 
 /**
- * The sheet a pass link opens on, once signed in: "Join Friday at the Elks as a guest", then the gig card. Joining binds
- * the pass to this account for good, so it asks once. A pass that ended or was ended says so, with nothing of the gig.
+ * The sheet a pass link opens on, with or without an account: "Join Friday at the Elks as a guest", then the gig card.
+ * Joining binds the pass to this account, or with no account to this phone, for good, so it asks once. A phone with no
+ * account sends its claim key, kept on the phone before the request, so a retry after a lost answer is the same guest.
+ * A pass that ended or was ended says so, with nothing of the gig.
  */
-export function GuestPassSheet({ code, onSignedOut, onClose }: { code: string; onSignedOut: () => void; onClose: () => void }) {
+export function GuestPassSheet({ code, guest = false, onSignedOut, onClose }: { code: string; guest?: boolean; onSignedOut: () => void; onClose: () => void }) {
   useEscape(onClose);
   const titleId = useId();
   const [opening, setOpening] = useState<PassOpening | null>(null);
@@ -83,7 +88,7 @@ export function GuestPassSheet({ code, onSignedOut, onClose }: { code: string; o
   const [busy, setBusy] = useState(false);
   const [round, setRound] = useState(0);
 
-  const failed = (error: unknown) => (error instanceof ApiError && error.status === 401 ? onSignedOut() : setProblem(error));
+  const failed = (error: unknown) => (error instanceof ApiError && error.status === 401 && !guest ? onSignedOut() : setProblem(error));
 
   useEffect(() => {
     let live = true;
@@ -99,8 +104,9 @@ export function GuestPassSheet({ code, onSignedOut, onClose }: { code: string; o
 
   const join = () => {
     setBusy(true);
-    api<PassOpening>("/api/guest/claim", { code })
+    within(api<PassOpening>("/api/guest/claim", guest ? { code, claimKey: guestPhone().claimKey } : { code }), JOIN_TIMEOUT_MS)
       .then((joined) => {
+        if (guest) keepPass(joined);
         onClose();
         window.location.hash = gigHref(joined.bandId, joined.gigId);
       }, failed)

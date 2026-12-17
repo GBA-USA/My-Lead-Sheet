@@ -56,7 +56,7 @@ Decisions inside the brief's scope, for review:
 | scripts/check-account-delete.ts:155 | the password account `heldname` reads its salt and sends `currentKey` |
 | scripts/check-password.ts:164 | `recover` sends `currentKey: patKey` (key of the password it just signed in with) |
 | scripts/check-password.ts:175 | `keeper` reads its salt and sends `currentKey` for "a brand new passphrase" |
-| scripts/check-password.ts:351 (screen flow) | types Current password before New password |
+| scripts/check-password.ts:366 (screen flow) | types Current password before New password |
 | scripts/check-session-end.ts:638, :728, :742 | type Current password (the mock account has a password way) before New password / Type DELETE |
 
 No flip needed: check-account-delete.ts :92, :101, :114, :235, :273 (signed out, a passkey account's first password with a fresh session, bad-confirm, and passkey-only Terry with a fresh session); check-password.ts :140 and :192-193 (passkey accounts with fresh sessions; the race still yields only the serial outcomes); check-setlist-builder.ts:1716 (fresh session, green as written); check-delete-account-wipe.ts (green as written).

@@ -81,19 +81,31 @@ check:song-start S2 says "(also signed out)", but the stub answers `/api/me` wit
 All runs go through `q -l` (it runs in this shell), copied to logs/<name>-<before|after>-<n>.log. before-1 ran at 19d3c49: no flag, and the seven files equal the base text.
 | check | before-1 | after-1 | after-2 | after-3 (closing) |
 |---|---|---|---|---|
-| beat-red | 2 / 0 | PENDING | PENDING | PENDING |
-| edit-cleanup | 9 / 0 | PENDING | PENDING | PENDING |
-| seed-and-labels | 3 / 0 | PENDING | PENDING | PENDING |
-| song-start | 11 / 0 | PENDING | PENDING | PENDING |
-| text-default | 5 / 0 | PENDING | PENDING | PENDING |
-| version-pill | 21 / 0 | PENDING | PENDING | PENDING |
-| view-pill | 16 / 0 | PENDING | PENDING | PENDING |
+| beat-red | 2 / 0 | 2 / 0 | 2 / 0 | 2 / 0 |
+| edit-cleanup | 9 / 0 | 9 / 0 | 9 / 0 | 9 / 0 |
+| seed-and-labels | 3 / 0 | 3 / 0 | 3 / 0 | 3 / 0 |
+| song-start | 11 / 0 | 11 / 0 | 11 / 0 | 11 / 0 |
+| text-default | 5 / 0 | 5 / 0 | 5 / 0 | 5 / 0 |
+| version-pill | 21 / 0 | 21 / 0 | 21 / 0 | 21 / 0 |
+| view-pill | 16 / 0 | 16 / 0 | 16 / 0 | 16 / 0 |
 
 ## Bite table (reports/signin-checks-helpers/probes/bite.mjs, one throwaway run per site)
-PENDING
+Each bite edits one line (marked `BITE-THROWAWAY`), runs the check through `q`, and restores the file. Afterward bite.mjs printed `BITE-THROWAWAY lines left: beat-red=0 edit-cleanup=0 seed-and-labels=0 song-start=0 text-default=0 version-pill=0 view-pill=0`, and `git status --short scripts` is empty. The green run for every site is after-2.
+| site | throwaway edit | bite run | red line | green (after-2) |
+|---|---|---|---|---|
+| version-pill:968 | plant `songDraftKey(PORCH)` before the P11 Save assert | exit=1, logs/bite-version-pill-968.log | `FAIL P11 a switch asks first: after Save: stored=... checked="Original"` | version-pill-after-2.log |
+| version-pill:980 | same, before the P11 Don't save assert | exit=1, logs/bite-version-pill-980.log | `FAIL P11 a switch asks first: after Don't save: stored=... checked="Original"` | version-pill-after-2.log |
+| version-pill:1026 | same, before the P14 Save assert | exit=1, logs/bite-version-pill-1026.log | `FAIL P14 ...: after Save the draft or the question is still there` | version-pill-after-2.log |
+| version-pill:1036 | same, before the P14 Don't save assert | exit=1, logs/bite-version-pill-1036.log | `FAIL P14 ...: after Don't save the draft is still stored` | version-pill-after-2.log |
+| edit-cleanup:355 (now :356), read | `songDraftKey(OWN)` -> `songDraftKey(OWN, null)` in `readKeys` (the signed-out spelling) | exit=1, logs/bite-edit-cleanup-355-read.log | `FAIL N4 song page pinned: key-plus at 43: got ..."draft":null... want ..."draft":"{\"semitones\":1,...` (N1-N3, R1-R5 ok) | edit-cleanup-after-2.log |
+| edit-cleanup:355, plant | plant `songDraftKey(OWN)` before every `mark()` | exit=1, logs/bite-edit-cleanup-355.log | `FAIL setup: timed out waiting for question after leave`, so N1, N2 and N4 report `screen did not render` | edit-cleanup-after-2.log |
+| view-pill:566 | `personalJs()` -> `personalJs("")` | exit=1, logs/bite-view-pill-566.log | `FAIL V8 one label map: Nashville default stores 'nashville' (got null)` | view-pill-after-2.log |
+| view-pill:570 | `personalJs()` -> `personalJs("")` | exit=1, logs/bite-view-pill-570.log | `FAIL V8 one label map: Chords default stores 'notes' (got null)` | view-pill-after-2.log |
+
+The first edit-cleanup bite (plant) went red, but upstream of the assert. The planted draft changed what the app did, and setup stalled before N4 compared anything. It shows the app reads that exact key, but it does not bite N4 itself. So this pass added the read-only bite `edit-cleanup-355-read`, the same shape as the view-pill bites, and that one goes red at N4 and nowhere else. Both logs are kept.
 
 ## Seed-removal bite
-PENDING
+`seed-removal-version-pill` comments out `await returningPhone(site);` in check-version-pill. Exit=1 (logs/bite-seed-removal-version-pill.log): `FAIL P11 a switch asks first: after tap outside: dialogs=0, selected=0, ...` and `FAIL P14 Save from Original lands on the saved version: after tap outside: ...`. Inferred, not traced: without the seed the phone is signed out, the draft lives under the signed-out key, and the seeded-key reads and the P11/P14 flow no longer line up. Measured: the check goes red without the seed and green with it (after-2). So the checks depend on the seed, and the seed is not decoration.
 
 ## EDGE-CASES rows
 See EDGE-CASES-row.md.
@@ -101,8 +113,8 @@ See EDGE-CASES-row.md.
 ## EVIDENCE
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| seven checks start as a returning phone | probe-helpers: 7 x `1 returningPhone call(s)` | PENDING | logs/probe-helpers-after-1.log |
-| each still green, same case count | counts table | PENDING | logs/<name>-before-1.log, -after-1/2/3.log |
-| per-account reads follow the seed | probe-helpers `none` x7 + bite table | PENDING | logs/probe-helpers-after-1.log, logs/bite-*.log |
-| knob passes the var only when set | knob probe | PENDING | logs/knob-probe.log |
-| product untouched | file list above; signUp/library quote | PENDING | `git diff --name-only origin/mls-int-20261113...cook/signin-checks-helpers` |
+| seven checks start as a returning phone | probe-helpers: 7 x `1 returningPhone call(s)`, 32 ok / 0 FAIL; probe-returning-phone 4 ok / 0 FAIL; seed-removal bite red | PASS | logs/probe-helpers-after-1.log, -after-2.log, logs/probe-returning-phone-after-2.log, logs/bite-seed-removal-version-pill.log |
+| each still green, same case count | counts table: 21 runs exit=0, ok/FAIL equal to before-1 in every run | PASS | logs/<name>-before-1.log, -after-1/2/3.log |
+| per-account reads follow the seed | probe-helpers `none` x7; 9 bites exit=1: 8 at the named asserts, plus the edit-cleanup plant bite red upstream at setup (its read-only bite is red at N4); 0 BITE-THROWAWAY left | PASS | logs/probe-helpers-after-1.log, logs/bite-*.log |
+| knob passes the var only when set | knob probe: `1` when set, `undefined` when unset | PASS | logs/knob-probe.log |
+| product untouched | 0 files under src/, worker/, functions/, package.json; only the 10 scripts/ files above; signUp/library quote | PASS | `git diff --name-only origin/mls-int-20261113...cook/signin-checks-helpers` |

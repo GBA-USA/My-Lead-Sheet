@@ -11,6 +11,7 @@ const BITES = [
   { id: "version-pill-1026", check: "version-pill", before: '      expect((await storedRaw(DRAFT_KEY(PORCH))) === null && (await dialogsCount()) === 0, "after Save the draft', line: draftStays("      ", "PORCH") },
   { id: "version-pill-1036", check: "version-pill", before: '      expect((await storedRaw(DRAFT_KEY(PORCH))) === null, "after Don\'t save the draft is still stored");', line: draftStays("      ", "PORCH") },
   { id: "edit-cleanup-355", check: "edit-cleanup", before: "    const got = await readKeys();", line: `    await evaluate(\`localStorage.setItem(\${JSON.stringify(songDraftKey(OWN))}, "{}")\`);${MARK}` },
+  { id: "edit-cleanup-355-read", check: "edit-cleanup", swap: ["      draft: localStorage.getItem(${JSON.stringify(songDraftKey(OWN))}),", `      draft: localStorage.getItem(\${JSON.stringify(songDraftKey(OWN, null))}),${MARK}`] },
   { id: "view-pill-566", check: "view-pill", swap: ["const afterNash = await s.evaluate<string | null>(`${personalJs()}?.chordStyle ?? null`);", `const afterNash = await s.evaluate<string | null>(\`\${personalJs("")}?.chordStyle ?? null\`);${MARK}`] },
   { id: "view-pill-570", check: "view-pill", swap: ["const afterChords = await s.evaluate<string | null>(`${personalJs()}?.chordStyle ?? null`);", `const afterChords = await s.evaluate<string | null>(\`\${personalJs("")}?.chordStyle ?? null\`);${MARK}`] },
   { id: "seed-removal-version-pill", check: "version-pill", swap: ["  await returningPhone(site);", `  // await returningPhone(site);${MARK}`] },

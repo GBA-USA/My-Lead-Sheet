@@ -1,0 +1,18 @@
+
+> lead-sheets@0.1.0 check:a11y-basics
+> tsc -p worker && node --experimental-strip-types scripts/check-a11y-basics.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   band tabs DOM: every [role=tab] is a button the tablist holds directly, nothing interactive inside a tab, exactly one aria-selected=true, in every section
+ok   tab styles: at 360, 390, 768, 1024 and 1280 px, light and dark, each [role=tab] button is weight 700, 15 px, no fill; dim with a 3 px transparent marker, or full text with a 3 px --accent-text marker when selected, on the bottom under 768 px and the left from 768 px, the other side 0; equal widths on phones
+ok   tab styles (high contrast): at 360, 390, 768, 1024 and 1280 px in High contrast, each [role=tab] button has the theme's 2 px --control-border box on all four sides, and the selected tab a 3 px --accent-text marker outside it (bottom under 768 px, left from 768 px), as the old inner button and its wrapper drew them
+ok   band tabs DOM (unread badge): the Chat badge sits inside the Chat tab button after its label, and nothing interactive is inside any tab
+ok   one main: exactly one main landmark on every route, signed out and signed in
+ok   maxLength: Title and Artist keep 200 of 201 typed characters, and the chart box takes at most 12000
+ok   maxLength: a 13000-character paste into the empty chart box leaves at most 12000, and after Use it as pasted still at most 12000
+ok   maxLength: Paste a sheet with 13000 characters on the clipboard leaves at most 12000, and after Use it as pasted still at most 12000
+ok   maxLength: Paste what you copied on a song's page with 13000 characters leaves at most 12000, and after Use it as pasted still at most 12000
+check:a11y-basics: all passed

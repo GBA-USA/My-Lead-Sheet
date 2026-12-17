@@ -1,0 +1,6 @@
+song-info pre-existing red, diagnosed on the start head 6472581 (no edit), from throwaway instrumented copies of check-song-info.ts (deleted afterwards):
+1) sign-in sheet at the timeout shows: "Can't reach the server. Check your connection and try again." (step create)
+2) page fetch log (earlier instrumented run): ["/api/me 401","/api/auth/config 200","/api/me 401","/api/auth/passkey/create/options 502"]
+NODEFETCHERR http://localhost:46433/api/auth/passkey/create/options TypeError: fetch failed InvalidArgumentError: invalid content-length header
+FAIL the check could not run: timed out waiting for the end of Create account at http://localhost:39701/#/settings/songs
+=> scripts/chrome.ts forward() passes the browser's content-length to Node's fetch; this sandbox's Node v22.23.5 undici rejects it, so the local forwarder answers 502 for POST /api/auth/passkey/create/options in this check only. scripts/chrome.ts is ruled out for this cook; no edit.

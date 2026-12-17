@@ -1,0 +1,9 @@
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+probe locked with scripts/app-page.ts
+locked sheet open at launch: { step: 'loading', closeButton: false, settingsOpen: false }
+signUp returned after 975 ms; steps: ["sign-in sheet already open (loading)","New here? Create an account","Sign in with Face ID or fingerprint","after Create: sheet gone"]
+after: {"signInSheets":0,"extraSections":0,"accountSheetClass":0,"settingsOpen":false,"signedInMark":"01MA1BHW9PR0XC9ME48K3CFSQG","sessionEnded":null,"me":{"status":200,"name":null},"pageErrors":[]}
+PROBE GREEN

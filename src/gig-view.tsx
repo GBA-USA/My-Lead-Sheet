@@ -7,7 +7,8 @@ import type { BandView } from "./bands-model";
 import { feedOf, opensTonight, staleNote, TonightsPlayers, useRosterCopy, withCheckIn } from "./gig-check-in";
 import { atPassEnd, downloadPack, packToShow, passGone, type GigPack } from "./gig-pack";
 import { gigLine, type GigView } from "./gig-plan-model";
-import type { GuestOpens } from "./guest-pass";
+import { words, type GuestOpens } from "./guest-pass";
+import { dropPass, isGuestId, passOver } from "./guest-phone";
 import { GuestRooms } from "./guest-rooms";
 import type { GigPosition } from "./gig-position";
 import { useGigRefresh } from "./hooks";
@@ -138,10 +139,19 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
   // The Room's roster for this gig, once this phone has joined it as its leader or an admin.
   const roster = useRosterCopy(me, gigId);
 
+  // A phone with no account is a guest: a 401 is its pass cookie ending with the pass, and a pass that is over leaves the phone, record and pack.
+  const guest = isGuestId(me);
   const refused = (caught: unknown) => {
-    if (caught instanceof ApiError && caught.status === 401) return onSignedOut();
-    passGone(gigId, caught).catch(() => {});
-    if (!unreachable(caught) && caught instanceof ApiError && MESSAGES[caught.reason]) setProblem(MESSAGES[caught.reason]);
+    const ended = guest && caught instanceof ApiError && caught.status === 401 ? new ApiError("pass-ended", 410) : caught;
+    if (ended instanceof ApiError && ended.status === 401) return onSignedOut();
+    passGone(gigId, ended)
+      .then((gone) => {
+        if (!gone || !guest) return;
+        passOver(words(ended));
+        return dropPass(bandId, gigId);
+      })
+      .catch(() => {});
+    if (!unreachable(ended) && ended instanceof ApiError && MESSAGES[ended.reason]) setProblem(MESSAGES[ended.reason]);
   };
 
   // Asked again when the pack changes or the room shuts a guest's Band chat, so a guest whose pass just ended hears why, and a
@@ -220,6 +230,11 @@ export function GigViewScreen({ me, bandId, gigId, pack, position, onSignIn, onS
             Back to the band
           </a>
         )}
+        {guest && PASS_OVER.has(problem) ? (
+          <button type="button" className="account-secondary" onClick={onSignIn}>
+            Create account
+          </button>
+        ) : null}
       </section>
     );
   }

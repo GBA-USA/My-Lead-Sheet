@@ -188,3 +188,62 @@
     background: none;
   }
 }
+
+/* The guest home (src/guest-home.tsx): a phone with no account that holds a guest pass. One line per row at 360 px. */
+.guest-home {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 560px;
+  margin: 16px auto;
+  padding: 0 16px;
+  color: var(--text);
+}
+
+.guest-home h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.guest-home-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guest-home-pass {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--row-rule);
+}
+
+.guest-home-name,
+.guest-home-line {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.guest-home-name {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.guest-home-line {
+  color: var(--text-dim);
+  font-size: 15px;
+}
+
+.guest-home-open {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  margin-top: 8px;
+  text-decoration: none;
+}

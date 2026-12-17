@@ -11,7 +11,7 @@ import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
-import { GuestPassSheet } from "./guest-pass";
+import { GuestPassSheet } from "./guest-pass"; import { GuestHome } from "./guest-home"; import { useGuestPhone } from "./guest-phone";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet";
 import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";
@@ -92,7 +92,7 @@ export function App() {
   const [setlistCode, setSetlistCode] = useState<Setlist | null>(null);
   const [setlistCopy, setSetlistCopy] = useState<{ code: string } | null>(null);
   const [guestPass, setGuestPass] = useState<string | null>(null);
-  const { invite, dropInvite } = useInvite();
+  const { invite, dropInvite } = useInvite(), guest = useGuestPhone(owner === null), gigMe = owner ?? guest.me;
 
   useEffect(() => queueOwner(account?.userId ?? null), [account?.userId]);
 
@@ -146,7 +146,7 @@ export function App() {
   }, []);
 
   const under = screenHash(hash);
-  const route = parseHash(under);
+  const parsed = parseHash(under), guestHome = guest.me !== null && parsed.name !== "gig", route: Route = guestHome ? { name: "missing", from: "songs", link: false } : parsed;
   const inbox = useInbox(me, route.name, endSession);
   const bandRoute = route.name === "band-song" || route.name === "band-live";
   const gigRoute = route.name === "gig" ? route : null;
@@ -161,7 +161,7 @@ export function App() {
 
   useEffect(() => {
     if (!invite || checking || entering) return;
-    if (!account) return setAccountOpen(true);
+    if (!account && readPayload(invite.code)?.kind !== "guest") return setAccountOpen(true);
     if (accountOpen) return;
     dropInvite();
     landings[invite.screen](invite.code);
@@ -169,7 +169,7 @@ export function App() {
 
   const back = backHref(route) ?? (under === hash ? null : under);
   const play = useBandPlay(route, owner ?? null), held = useHeldBandSongs(owner ?? null);
-  const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? (owner ?? null) : me, route: gigRoute, personal, setPersonal });
+  const { live, pack, position, following, sink, unread } = useGigStage({ me: onStage ? gigMe : me, route: gigRoute, personal, setPersonal });
   const stage = onStage || liveRoute ? stageSetOf(route, library, play, pack, position, held) : null;
   const stageCanMove = !gigRoute || position.canMove;
   const activeSong = route.name === "song" ? songByRef(library.songs, localRef(route.id)) : route.name === "band-song" ? play.song : stage?.song;
@@ -380,7 +380,7 @@ export function App() {
       {setlistCopy && account ? (
         <SetlistCopySheet code={setlistCopy.code} onChat={openRoom} onSignedOut={endSession} onClose={() => setSetlistCopy(null)} />
       ) : null}
-      {guestPass && account ? <GuestPassSheet code={guestPass} onSignedOut={endSession} onClose={() => setGuestPass(null)} /> : null}
+      {guestPass ? <GuestPassSheet code={guestPass} guest={!account} onSignedOut={endSession} onClose={() => setGuestPass(null)} /> : null}
       {sendSong.sheet}<VersionExit state={songVersion} />
       <LiveGigStrip live={live} />
 
@@ -396,7 +396,7 @@ export function App() {
           <LearnedCues learned={learned} clock={clock} rate={motion.rate} metronomeOn={metronome.playing} />
         ) : null}
         {route.name === "songs" ? <SongScales scaleOf={text.scaleOf}><SongList songs={library.songs} userId={account?.userId ?? null} onEdit={setEditing} onSend={sendSong.onSend} onImport={account ? (f) => { if (editing && editing !== "import") return; setDropped(f); setEditing("import"); } : undefined} onSignIn={offerSignIn} /></SongScales> : null}
-        {route.name === "missing" ? <MissingPage route={route} /> : null}
+        {route.name === "missing" ? (guestHome ? <GuestHome passes={guest.passes} over={guest.over} onCreate={() => setAccountOpen(true)} /> : <MissingPage route={route} />) : null}
         {route.name === "setlists" ? <SetlistList setlists={library.setlists} songs={library.songs} onShowCode={account ? setSetlistCode : undefined} onSignIn={() => setAccountOpen(true)} userId={owner ?? null} mark={route.mark} /> : null}
         {holding ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : null}
         {route.name === "bands" && !holding ? <BandsTab me={me} kept={kept} notice={notice} onNew={() => setBands({})} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} /> : null}
@@ -421,7 +421,7 @@ export function App() {
           />
         ) : null}
         {gigRoute && gigRoute.index === null && !holding ? (
-          <GigViewScreen key={`${owner}/${gigRoute.gigId}`} me={owner ?? null} bandId={gigRoute.bandId} gigId={gigRoute.gigId} pack={pack} position={position} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} />
+          <GigViewScreen key={`${gigMe}/${gigRoute.gigId}`} me={gigMe} bandId={gigRoute.bandId} gigId={gigRoute.gigId} pack={pack} position={position} onSignIn={() => setAccountOpen(true)} onSignedOut={endSession} />
         ) : null}
         {!holding && (route.name === "live" || bandRoute || (gigRoute && gigRoute.index !== null)) ? (
           shownSong ? (

@@ -186,9 +186,11 @@ try {
     await noSignIn("the ?query link");
     assert.ok((await bodyText()).trim().length > 0, "the ?query link is no blank page");
     await site.send("Page.navigate", { url: `${queried.link}/` });
-    await waitFor(`(${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest") || /isn't working|isn't there|Something went wrong|isn't a guest pass/.test(document.body.textContent)`, "the trailing-slash link's answer");
+    // A trailing slash is not a code link to the Worker (worker/codes.ts LANDING_PATH), so it never reaches the app: the Worker answers it, not this screen.
+    await waitFor(`document.readyState === "complete" && document.body.textContent.trim().length > 0`, "the trailing-slash link's answer");
     await noSignIn("the trailing-slash link");
     assert.ok((await bodyText()).trim().length > 0, "the trailing-slash link is no blank page");
+    assert.ok(!(await bodyText()).includes("Friday at the Elks"), "and shows nothing of the gig");
     await joinFresh(queried.link, "opened once");
     await site.send("Page.navigate", { url: queried.link });
     await waitFor(`(${passSheet}?.textContent ?? "").includes("Join Friday at the Elks as a guest")`, "the pass sheet, opened twice");
@@ -367,8 +369,9 @@ try {
         return { small, wrapped, page: document.documentElement.scrollWidth, width: innerWidth, bg: getComputedStyle(document.body).backgroundColor, fancy };
       })()`);
     const backgrounds: Record<string, string> = {};
-    for (const theme of ["light", "dark"]) {
-      await site.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
+    // Light is the app's Day theme and dark its default Stage theme (src/storage.ts THEMES), chosen in Settings and kept on the phone.
+    for (const [theme, saved] of [["light", "day"], ["dark", "stage"]]) {
+      await site.evaluate(`localStorage.setItem("leadSheetsTheme", ${js(saved)}); document.documentElement.dataset.theme = ${js(saved)}`);
       for (const width of [360, 390, 768, 1024, 1280]) {
         await site.send("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: width < 768 });
         await site.evaluate(`location.hash = "#/songs"`);
@@ -394,7 +397,6 @@ try {
       }
     }
     assert.notEqual(backgrounds.light, backgrounds.dark, "the theme tokens change between light and dark");
-    await site.send("Emulation.setEmulatedMedia", { features: [] });
   });
 } catch (error) {
   failed += 1;

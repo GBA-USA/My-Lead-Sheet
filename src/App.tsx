@@ -196,7 +196,7 @@ export function App() {
   later.metronome = metronome;
   const take = teaching && "take" in teaching ? teaching.take : null;
   const fold = FOLDS[route.name] ?? (activeSong ? "song" : undefined);
-  const chrome = useSongChrome(fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
+  const chrome = useSongChrome(walled ? null : fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
   const bandTiming = gigRoute && pack?.scrollWithLeader ? (pack.songs[position.index]?.bandTiming ?? null) : null;
   const playing: ScrollVersion | null = bandTiming ?? (draft?.plan ? { name: "", ...draft.plan, ...(draft.learned ? { learned: draft.learned } : {}) } : null);
   const learned = take ? undefined : playing?.learned;

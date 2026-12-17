@@ -62,6 +62,7 @@ export const NAMES = {
   oneRequest: "one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens",
   timing: "hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held",
   variants: "input variants: the wall on #/songs, #/bands, #/band/<id>, #/messages, a missing route, a ?google= return and a trailing slash",
+  songChrome: "song chrome: signing in from the wall on #/song/10 mounts the song chrome with room under its slot, and the sheet's title is not covered by the header",
   screens: "screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px",
 } as const;
 
@@ -675,6 +676,28 @@ try {
       await walled(route);
       if (route.startsWith("?google=")) await waitFor(`(${sheetQ}?.textContent ?? "").includes("Google sign-in was cancelled.")`, "the Google return's words on the wall");
     }
+  });
+
+  await check(NAMES.songChrome, async () => {
+    await launch({ worker: "required", fresh: true, route: "#/song/10" });
+    await walled("#/song/10");
+    await signUpFromWall("Sol Chrome");
+    await waitFor(`!!document.querySelector(".sheet .sheet-name") && !!document.querySelector(".song-chrome")`, "the song sheet after sign-up");
+    // The room settles after the first layout of the open chrome; without it, it stays 0 for good (fix round 1).
+    for (const end = Date.now() + 5000; Date.now() < end; await settle(100)) if ((await site.evaluate<number>(`parseFloat(getComputedStyle(document.querySelector(".song-chrome")).marginBottom) || 0`)) > 0) break;
+    await settle(300);
+    const look = await site.evaluate<{ off: boolean; folded: string | null; room: number; spacer: number; hit: string; covered: boolean }>(`(() => {
+      const slot = document.querySelector(".song-chrome");
+      const name = document.querySelector(".sheet .sheet-name");
+      const box = name.getBoundingClientRect();
+      const at = document.elementFromPoint(box.left + Math.min(8, box.width / 2), box.top + box.height / 2);
+      return { off: slot.classList.contains("is-off"), folded: slot.querySelector(".song-chrome-bar")?.dataset.folded ?? null,
+        room: parseFloat(getComputedStyle(slot).marginBottom) || 0, spacer: document.querySelector(".song-chrome-room")?.getBoundingClientRect().height ?? 0,
+        hit: at ? at.className + "" : "nothing", covered: !at || !!at.closest(".song-chrome-bar, .key-readout, .shell-header") || !at.closest(".sheet") };
+    })()`);
+    assert.ok(!look.off, "the song chrome is on for the song page");
+    assert.ok(look.room > 0, `room under the song chrome's slot (${js(look)})`);
+    assert.ok(!look.covered, `the sheet's title is not covered (hit ${js(look.hit)})`);
   });
 
   await check(NAMES.screens, async () => {

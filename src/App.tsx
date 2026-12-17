@@ -11,7 +11,7 @@ import { LearnedCues } from "./cues";
 import { APP_NAME } from "./data-kinds";
 import { LiveGigStrip, useBandFollow, useGigStage } from "./gig-live";
 import { GigSongMissing, GigViewScreen } from "./gig-view";
-import { GuestPassSheet } from "./guest-pass"; import { GuestHome } from "./guest-home"; import { useGuestPhone } from "./guest-phone";
+import { GuestHome } from "./guest-home"; import { GuestPassSheet } from "./guest-pass"; import { useGuestPhone } from "./guest-phone";
 import { useAutoScroll, useScrolling, useStored, useWakeLock } from "./hooks";
 import { LearnSong } from "./learn-sheet";
 import { SetlistList, SongBody, SongList, Tabs } from "./library-lists";

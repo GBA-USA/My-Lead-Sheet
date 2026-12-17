@@ -80,7 +80,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "leadSheetsGuest",
     place: "phone",
-    what: "On a phone with no account that accepted a guest pass: a random guest id that labels this phone's band data, the random claim key sent when you tap Join (the same key again if the answer was lost), and for each pass the band and gig, their names, when you accepted it, when it ends and which reminders you closed. It is not proof of who you are; a cookie the server set is. Each pass leaves when it ends or the band ends it, with its charts.",
+    what: "On a phone with no account that accepted a guest pass: a random guest id that labels the band data on this phone, the random claim key sent when you tap Join (the same key again if the answer was lost), and for each pass the band and gig, their names, when you accepted it, when it ends and which reminders you closed. It is not proof of who you are; a cookie the server set is. Each pass leaves when it ends or the band ends it, with its charts.",
   },
   {
     key: "leadSheetsBackupV2",

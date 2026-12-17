@@ -1,0 +1,27 @@
+
+> lead-sheets@0.1.0 check:version-pill
+> node --experimental-strip-types scripts/check-version-pill.ts
+
+     P16 seeded loop: 5000 merges, 1082 renamed B's version, 6 found B's own same-bytes twin, 0 misses
+ok   P16 My version is found again after the backup merge renames it
+ok   G3 contrast helper lives in one file (guard)
+ok   G1 no shape change (guard)
+ok   P1 no version, no pill
+ok   P2 a real radio group
+ok   P3 the switch
+ok   P4 several versions
+ok   P5 which one comes back
+ok   P6 More holds the tools
+ok   P7 an older name
+ok   P8 locked copy
+ok   P9 keys and names
+ok   P10 fits
+ok   P11 a switch asks first
+FAIL P14 Save from Original lands on the saved version: after Save the draft or the question is still there
+ok   P15 My version after a Save that waited for Original
+ok   P12 two phones merged
+ok   P13 old words gone
+ok   P17 icon-only More (rule 1)
+ok   P18 standalone Delete for one untimed version (rule 10)
+ok   P19 version More anchor does not shrink
+1 version-pill check(s) failed

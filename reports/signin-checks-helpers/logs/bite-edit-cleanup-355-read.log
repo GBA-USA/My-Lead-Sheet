@@ -1,0 +1,13 @@
+
+> lead-sheets@0.1.0 check:edit-cleanup
+> node --experimental-strip-types scripts/check-edit-cleanup.ts
+
+ok   N3 pure functions pinned
+ok   N1 header pinned
+ok   N2 colors pinned
+FAIL N4 song page pinned: key-plus at 43: got tep":"key-plus","versions":null,"draft":null,"chord":"Ab Db Eb"} want tep":"key-plus","versions":null,"draft":"{\"semitones\":1,\"bpm\":96,\"scrollPercent\":100,\"notation\":\"notes\",\"plan
+ok   R1 own file
+ok   R2 dead styles gone
+ok   R3 App.tsx room
+ok   R4 no unused export
+ok   R5 one home

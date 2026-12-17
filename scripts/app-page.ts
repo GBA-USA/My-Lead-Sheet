@@ -4,11 +4,30 @@ import jsQR from "jsqr";
 import { newSalt, passwordKey } from "../src/password.ts";
 import { Phone } from "./api-session.ts";
 import type { Site } from "./chrome.ts";
+import { SEEDED_ID } from "./seeded-keys.ts";
 
 export const WIDTH = 390;
 export const PASSWORD_PEPPER = "check-only-password-pepper-0123456789abcdef";
 const js = (value: unknown) => JSON.stringify(value);
 export const settle = (ms = 250) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Starts this tab as a phone that signed in to `userId` before: every new document writes the `leadSheetsSignedIn` mark when it is absent,
+ * so a check that clears localStorage and reloads is still a returning phone. Call it after openSite and before the first load.
+ * Only for checks that never sign in or out: a sign-out would be undone by the next load. Only on a page whose `/api/me` gets no answer
+ * (no apiBase, a 404, or a stub): a mark plus a 401 from a real Worker is a session that ended and shows the locked sign-in sheet (src/account.tsx:148-158).
+ * Read the keys this phone writes per account through scripts/seeded-keys.ts.
+ */
+export async function returningPhone(site: Site, userId = SEEDED_ID) {
+  if ((await site.evaluate<string>("location.href")) !== "about:blank") throw new Error("returningPhone must run before the first load");
+  const key = js("leadSheetsSignedIn");
+  // New-document scripts run only while the Page domain is on; a second enable from appPage is harmless.
+  await site.send("Page.enable");
+  // about:blank and 404 pages have no localStorage; their SecurityError must not reach a check's page-error list (as openSite's hold-tip script).
+  await site.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `try { if (localStorage.getItem(${key}) === null) localStorage.setItem(${key}, ${js(userId)}); } catch {}`,
+  });
+}
 
 /** Drives the app in one Chrome tab the way a player taps it, at phone size, with a phone's Face ID authenticator. */
 export async function appPage(site: Site) {

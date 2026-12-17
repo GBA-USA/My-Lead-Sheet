@@ -7,9 +7,10 @@ import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
-import { appPage, settle } from "./app-page.ts";
+import { appPage, returningPhone, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
 import { contrastRatio, parseColor } from "./contrast.ts";
+import { songDraftKey } from "./seeded-keys.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const shots = process.env.VERSION_PILL_SHOTS;
@@ -94,7 +95,7 @@ const titleOf = (id: number) => storageMod.songFromStored(SONGS.find((each) => e
 const PORCH_TITLE = titleOf(PORCH);
 
 const VERSIONS_KEY = (id: number) => `leadSheetsScrollVersions.${id}`;
-const DRAFT_KEY = (id: number) => `leadSheetsSongDraft.${id}`;
+const DRAFT_KEY = (id: number) => songDraftKey(id);
 const ASK = "Save this as your version?";
 
 const marks = (...at: [number, number][]) => at.map(([time, progress]) => ({ at: time, progress }));
@@ -275,6 +276,7 @@ await test("P16 My version is found again after the backup merge renames it", ()
 let site: Site | null = null;
 try {
   site = await openSite(root, "check-version-pill");
+  await returningPhone(site);
 } catch (error) {
   console.log(`FAIL setup: Chrome or build failed (${error instanceof Error ? error.message.split("\n")[0] : String(error)})`);
   process.exit(1);

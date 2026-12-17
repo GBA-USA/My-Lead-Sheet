@@ -6,9 +6,15 @@ export const TEST_SECRET = "check-only-session-secret-0123456789abcdef";
 
 type Json = Record<string, any>;
 
+/** The Worker's test vars. `ACCOUNT_REQUIRED` is "1" only when the environment has `MLS_ACCOUNT_REQUIRED=1`; `extra` wins over both. */
+export function apiVars(extra: Record<string, string> = {}, env: Record<string, string | undefined> = process.env): Record<string, string> {
+  const required = env.MLS_ACCOUNT_REQUIRED === "1" ? { ACCOUNT_REQUIRED: "1" } : {};
+  return { APP_ORIGIN: TEST_ORIGIN, RP_ID: TEST_RP_ID, RP_NAME: "Check", SESSION_SECRET: TEST_SECRET, ...required, ...extra };
+}
+
 /** Starts the mls-rooms Worker under Miniflare with test vars, and no saved state unless `persist` names a folder for it. */
 export async function startApi(extra: Record<string, string> = {}, persist: string | false = false) {
-  const vars = { APP_ORIGIN: TEST_ORIGIN, RP_ID: TEST_RP_ID, RP_NAME: "Check", SESSION_SECRET: TEST_SECRET, ...extra };
+  const vars = apiVars(extra);
   const worker = await unstable_startWorker({
     config: "worker/wrangler.jsonc",
     bindings: Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, { type: "plain_text", value }])),

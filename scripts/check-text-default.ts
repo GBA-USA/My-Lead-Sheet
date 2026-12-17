@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import type { ChordProStoredSong } from "../src/storage.ts";
 import type { Song } from "../src/types.ts";
-import { appPage, settle } from "./app-page.ts";
+import { appPage, returningPhone, settle } from "./app-page.ts";
 import { openSite } from "./chrome.ts";
 
 /**
@@ -87,6 +87,7 @@ const [A, B] = [901, 902];
 
 // ---------------------------------------------------------------------------------------------- the page
 const site = await openSite(root, "check-text-default");
+await returningPhone(site);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const app = await appPage(site);
 const atSize = async ({ width, height }: { width: number; height: number }) => {

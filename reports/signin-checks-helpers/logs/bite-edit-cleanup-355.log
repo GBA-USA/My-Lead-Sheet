@@ -1,0 +1,14 @@
+
+> lead-sheets@0.1.0 check:edit-cleanup
+> node --experimental-strip-types scripts/check-edit-cleanup.ts
+
+FAIL setup: timed out waiting for question after leave at http://127.0.0.1:51167/#/songs
+ok   N3 pure functions pinned
+FAIL N1 header pinned: screen did not render
+FAIL N2 colors pinned: screen did not render
+FAIL N4 song page pinned: screen did not render
+ok   R1 own file
+ok   R2 dead styles gone
+ok   R3 App.tsx room
+ok   R4 no unused export
+ok   R5 one home

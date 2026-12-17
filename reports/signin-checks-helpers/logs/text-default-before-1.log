@@ -1,0 +1,11 @@
+
+> lead-sheets@0.1.0 check:text-default
+> node --experimental-strip-types scripts/check-text-default.ts
+
+ok   F1 a fresh phone
+ok   F2 a stored size stays (guard)
+ok   F3 an unreadable stored size
+ok   F4 song sizes still win
+     shrink counts across 15 built-in songs: nothing stored (sheet 18.4px) at 360 px: 4 of 656 chart rows shrunk; nothing stored (sheet 18.4px) at 390 px: 0 of 608 chart rows shrunk; stored 1 (sheet 16px) at 360 px: 0 of 581 chart rows shrunk; stored 1 (sheet 16px) at 390 px: 0 of 551 chart rows shrunk
+ok   F5 the built-in songs fit
+check:text-default passed

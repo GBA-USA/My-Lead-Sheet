@@ -1,0 +1,7 @@
+
+> lead-sheets@0.1.0 check:beat-red
+> node --experimental-strip-types scripts/check-beat-red.ts
+
+ok   the blinking lamp on the metronome is red (rgb(215, 38, 61))
+ok   the beat dot on the sheet is red when it lights (rgb(215, 38, 61))
+check:beat-red passed

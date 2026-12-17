@@ -114,7 +114,7 @@ async function deleteProof() {
     const bad = await phone.call("/api/me/delete", { confirm: "delete" });
     assert.deepEqual([bad.status, bad.body.error], [400, "bad-confirm"], `lowercase confirm (${JSON.stringify(bad.body)})`);
     const session = phone.cookie;
-    const gone = await phone.call("/api/me/delete", { confirm: "DELETE" });
+    const gone = await phone.call("/api/me/delete", { confirm: "DELETE", currentKey: await passwordKey("violet tram 42 lantern", salt) });
     assert.equal(gone.status, 200, `delete (${JSON.stringify(gone.body)})`);
     assert.equal(phone.cookie, "", "the reply clears the cookie");
     phone.cookie = session;
@@ -152,7 +152,8 @@ async function holdProof() {
     const phone = new Phone(started.base);
     const made = await createPassword(phone, "Held Name", "heldname");
     assert.equal(made.status, 200, `password account (${JSON.stringify(made.body)})`);
-    assert.equal((await phone.call("/api/me/delete", { confirm: "DELETE" })).status, 200, "deleted");
+    const heldSalt = (await phone.call("/api/auth/password/salt", { handle: "heldname" })).body.salt;
+    assert.equal((await phone.call("/api/me/delete", { confirm: "DELETE", currentKey: await passwordKey("violet tram 42 lantern", heldSalt) })).status, 200, "deleted");
     await worker.dispose();
     worker = null;
 

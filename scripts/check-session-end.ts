@@ -635,6 +635,7 @@ async function run(s: Site) {
       await app.click("Change password", ACCOUNT_SHEET);
       await onStep("set-password", "Change password");
       await set({ dead: ["/api/me"] });
+      await app.type("Current password", "violet tram 42 lantern");
       await app.type("New password", "violet tram 42 lantern");
       await app.click("Save password", ACCOUNT_SHEET);
       await app.until(`window.__api.log.some((r) => r.p === "/api/me/password" && r.s === 401)`, "Change password's 401", 15000);
@@ -725,6 +726,7 @@ async function run(s: Site) {
     await app.pick("Account");
     await onStep("account", "the account screen");
     await app.click("Delete account", ACCOUNT_SHEET);
+    await app.type("Current password", "violet tram 42 lantern");
     await app.type("Type DELETE to confirm", "DELETE");
     await app.click("Delete", ACCOUNT_SHEET);
     await onStep("start", "Delete account");
@@ -739,6 +741,7 @@ async function run(s: Site) {
     await onStep("account", "the account screen");
     await app.click("Delete account", ACCOUNT_SHEET);
     await set({ loseDelete: true });
+    await app.type("Current password", "violet tram 42 lantern");
     await app.type("Type DELETE to confirm", "DELETE");
     await app.click("Delete", ACCOUNT_SHEET);
     await app.until(`!!document.querySelector(".account-error")`, "the lost answer's words");

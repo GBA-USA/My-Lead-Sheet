@@ -1,0 +1,9 @@
+
+> lead-sheets@0.1.0 check:auth
+> tsc -p worker && node --experimental-strip-types scripts/check-auth.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+check:auth passed: create, sign in, add and remove a phone, last way kept, backup code once, bad signature, wrong origin and RP, replayed and expired challenges, cookie tamper and expiry, renewal, sign out everywhere closes sockets, rooms need a session

@@ -161,7 +161,7 @@ async function apiChecks() {
     const recover = phoneOnNewAddress(base);
     assert.equal((await signInWithPassword(recover, "patbass", "violet tram 42 lantern")).status, 200, "Pat signs in on another phone");
     const resetSalt = newSalt();
-    const reset = await recover.call("/api/me/password", { salt: resetSalt, key: await phoneKey("a brand new passphrase", resetSalt) });
+    const reset = await recover.call("/api/me/password", { salt: resetSalt, key: await phoneKey("a brand new passphrase", resetSalt), currentKey: patKey });
     assert.equal(reset.status, 200, "then sets a new password");
     assert.equal((await signInWithPassword(phoneOnNewAddress(base), "patbass", "violet tram 42 lantern")).status, 401, "the old password no longer works");
     assert.equal((await signInWithPassword(phoneOnNewAddress(base), "patbass", "a brand new passphrase")).status, 200, "the new one does");
@@ -172,7 +172,8 @@ async function apiChecks() {
     await signInWithPassword(other, "patbass", "a brand new passphrase");
     const before = Number(keeper.cookie.split(".")[1]);
     const changeSalt = newSalt();
-    const changed = await keeper.call("/api/me/password", { salt: changeSalt, key: await phoneKey("changed on the keeper", changeSalt) });
+    const currentSalt = (await keeper.call("/api/auth/password/salt", { handle: "patbass" })).body.salt;
+    const changed = await keeper.call("/api/me/password", { salt: changeSalt, key: await phoneKey("changed on the keeper", changeSalt), currentKey: await phoneKey("a brand new passphrase", currentSalt) });
     assert.equal(changed.status, 200, "Change password works");
     assert.equal(Number(keeper.cookie.split(".")[1]), before + 1, "Change password bumps session_version");
     assert.equal((await keeper.call("/api/me")).status, 200, "the phone that changed it stays signed in");
@@ -363,6 +364,7 @@ async function screenChecks() {
 
     assert.ok(await click("Change password"));
     await atStep("set-password");
+    await type("Current password", "violet tram 42 lantern");
     await type("New password", "changed in chrome 77");
     assert.ok(await click("Save password"));
     await atStep("account");

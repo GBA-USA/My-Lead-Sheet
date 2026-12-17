@@ -1,0 +1,17 @@
+
+> lead-sheets@0.1.0 check:session-probe
+> node --experimental-strip-types scripts/check-session-probe.ts
+
+ok   valid session no mark, in the app
+ok   offline and airplane mode, in the app
+ok   slow network, in the app
+ok   server error, in the app
+ok   valid session no mark: a phone with no signed-in mark and a live session loads the account, writes the mark and starts its backup, and the first screen was never held
+ok   offline and airplane mode: the one request fails at once; the app stays signed out and usable, writes nothing, shows no error, and never asks again (no retry, no online listener)
+ok   slow network: the first screen shows at once; a reply at 4 seconds signs in, the request is cut at 5 seconds, and a reply at 6 seconds is dropped and changes nothing
+ok   server error: 500, 503, a cut-off body and an empty reply leave the phone signed out as today, with nothing written and nothing shown
+ok   401 no mark: a refused probe leaves the phone signed out, writes nothing and has no sign-out side effects (no clearPhone, no backup off)
+ok   late reply dropped: a reply that lands after a sign-in, a Preview auto-account, a sign-out or another tab's sign-in is dropped and never replaces that account
+ok   one request per launch: a visitor with no session sends exactly one anonymous GET /api/me per launch, and a phone with a mark behaves exactly as today
+
+11 of 11 cases ok

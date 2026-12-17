@@ -122,7 +122,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "revoked_sessions",
     place: "server",
-    what: "After you sign out on one phone: a random id for that phone's sign-in (never the cookie itself), so a copy of it stops working. Kept 90 days, then deleted.",
+    what: "After you sign out on one phone: a random id for the sign-in on that phone (never the cookie itself), so a copy of it stops working. Kept 90 days, then deleted.",
   },
   {
     key: "google_logins",

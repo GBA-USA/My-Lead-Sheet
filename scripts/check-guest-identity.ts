@@ -154,7 +154,7 @@ await check("readGuest: 500 seeded random and edited cookies read as no guest, a
 });
 
 const state = mkdtempSync(join(tmpdir(), "check-guest-identity-state-"));
-const { worker, base } = await startApi({ PASSWORD_PEPPER }, state);
+let { worker, base } = await startApi({ PASSWORD_PEPPER }, state);
 
 /** Counts rows across the Worker's saved Durable Object databases. */
 function countRows(table: string, where = "1", ...args: string[]): number {
@@ -235,8 +235,8 @@ try {
     delete song.id;
     return { ...song, title };
   };
-  const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
-  const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
+  let terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
+  let mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
   const oz = await passwordPlayer(base, origin, "Oz Field", "ozfield");
 
   const bandMade = async (admin: typeof terry, name: string, members: (typeof terry)[]) => {
@@ -267,12 +267,12 @@ try {
       ).gig.gigId as string;
     return { bandId, songId, setlistId, plan };
   };
-  const bandA = await bandMade(terry, "The Blue Notes", [mike]);
-  const gigId = await bandA.plan("Friday at the Elks", [terry.userId, mike.userId]);
+  let bandA = await bandMade(terry, "The Blue Notes", [mike]);
+  let gigId = await bandA.plan("Friday at the Elks", [terry.userId, mike.userId]);
   const otherGig = await bandA.plan("Sunday brunch", [terry.userId, mike.userId]);
   const bandB = await bandMade(oz, "Oz Trio", []);
   const gigB = await bandB.plan("Oz night", [oz.userId]);
-  const bandId = bandA.bandId;
+  let bandId = bandA.bandId;
 
   type PassFields = { name?: string; expiresAt?: number; canSeeChat?: boolean; canSeeSetlists?: boolean; gig?: string };
   const makePass = async (fields: PassFields = {}) => {
@@ -730,8 +730,48 @@ try {
     assert.ok(!(await socket(cookie, bandId)).opened, "the band room's socket refuses too");
   };
 
-  await check("sweep after end: once the pass is past its end the 8 allowed routes refuse (pass-ended) and the rest stay closed", async () => {
-    const short = await makePass({ name: "Short", canSeeChat: true, canSeeSetlists: true, expiresAt: Date.now() + 4000 });
+  /**
+   * Setup flip (signin-guest-week): the Worker now ignores an expiresAt an older app sends, and an accepted pass runs
+   * 7 days of GUEST_DAY_MS, so "sweep after end" runs on a second Worker with a short GUEST_DAY_MS (a pass accepted
+   * there lasts about 4 s), set up with the same band and tonight's gig live. Every assert is unchanged.
+   */
+  const withShortDay = async (lasts: number, run: () => Promise<void>) => {
+    const was = { worker, base, terry, mike, bandA, gigId, bandId };
+    const shortState = mkdtempSync(join(tmpdir(), "check-guest-identity-short-"));
+    const short = await startApi({ PASSWORD_PEPPER, GUEST_DAY_MS: String(Math.ceil(lasts / 7)) }, shortState);
+    try {
+      ({ worker, base } = short);
+      terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
+      mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
+      bandA = await bandMade(terry, "The Blue Notes", [mike]);
+      gigId = await bandA.plan("Friday at the Elks", [terry.userId, mike.userId]);
+      bandId = bandA.bandId;
+      const room = await socket(terry.cookie, bandId);
+      room.ws.send(js({ kind: "join-gig", gigId }));
+      await settle(200);
+      const started = phoneCode.startGig({
+        gigId,
+        order: [bandA.songId],
+        leader: terry.userId,
+        admin: terry.userId,
+        backup: null,
+        lineup: [terry.userId, mike.userId],
+        route: "auto",
+        scrollAlong: false,
+        now: Date.now(),
+      });
+      room.ws.send(js({ kind: "gig-start", state: started, at: Date.now() }));
+      await settle(500);
+      await run();
+    } finally {
+      ({ worker, base, terry, mike, bandA, gigId, bandId } = was);
+      await short.worker.dispose().catch(() => {});
+      rmSync(shortState, { recursive: true, force: true });
+    }
+  };
+
+  await check("sweep after end: once the pass is past its end the 8 allowed routes refuse (pass-ended) and the rest stay closed", () => withShortDay(4000, async () => {
+    const short = await makePass({ name: "Short", canSeeChat: true, canSeeSetlists: true });
     const held = await guestClaims(short.code);
     ok(held.reply, "a guest accepts a pass that ends in seconds");
     const cookie = `mls_guest=${held.value}`;
@@ -739,7 +779,7 @@ try {
     await settle(Math.max(0, (await passOf(short.passId)).expiresAt - Date.now()) + 300);
     await allowedRefuse(cookie, short.code, "pass-ended");
     await sweepClosed(cookie, short.code);
-  });
+  }));
 
   await check("sweep after revoke: once the admin revokes the pass the 8 allowed routes refuse (pass-revoked) and the rest stay closed", async () => {
     ok(await terry.call("/api/bands/guests/revoke", { bandId, passId: sam.passId }), "Terry revokes Sam's pass");

@@ -1,0 +1,23 @@
+(node:3516) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week passed
+exit 0

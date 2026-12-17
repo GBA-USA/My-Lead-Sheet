@@ -1,0 +1,162 @@
+=== M1 (the gig's status back in stateOf for every pass) target "gig ends first": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+FAIL seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule: seed 78727 (GUEST_WEEK_SEED=78721, case 6): {"row":{"revoked":0,"expires_at":1799176519482,"claimed_at":1798571719482},"gigSt
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+FAIL gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7: the ended gig on day 1 ({"error":"pass-ended"})
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week: 2 failed
+
+=== M2 (the claim keeps the invite's end) target "seven days from accepting": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+FAIL seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent: the end is 7 days after the claim
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+TIMEOUT
+
+=== M3 (six days instead of seven) target "seven days from accepting": RED
+FAIL config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours: a pass lasts 7 days
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+FAIL seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent: the end is 7 days after the claim
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+FAIL gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7: still inside the 7 days
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+FAIL old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's: 7 days from accepting ({"passId":"pass_xf4ez-JTGo9YXsvvp7cnxw","gigId":"gig_u7v9uu45krEKkpQgwyrrRg
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week: 4 failed
+
+=== M4 (an invite ends 7 days from making (the old default)) target "not accepted": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+FAIL seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent: until accepted, the pass ends with the invite deadline, not the sent end
+FAIL invite today: an invite for a gig dated today is still open at 23:00 in UTC-10: the invite stays open to the end of its date in UTC-12
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+FAIL not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended: open until the end of the gig's date in UTC-12, not 7 days from 
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+FAIL old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's: the invite ends at the Worker's deadline
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark: the Guests panel:
+check:guest-week: 5 failed
+
+=== M5 (the invite closes at the end of the gig's date in UTC, not UTC-12) target "invite today": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+FAIL seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent: a pass sent with a one-second end ({"error":"gig-ended"})
+FAIL invite today: an invite for a gig dated today is still open at 23:00 in UTC-10: an invite for tonight's gig in Hawaii ({"error":"gig-ended"})
+FAIL gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7: a pass with both switches on ({"error":"gig-ended"})
+FAIL not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended: open until the end of the gig's date in UTC-12, not 7 days from 
+FAIL revoke on day 2: the pass is refused pass-revoked at once, as today: a pass for Rae ({"error":"gig-ended"})
+FAIL old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's: an older app sends an end 400 days out ({"error":"gig-ended"})
+FAIL claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig: a pass to find the band's saved room by ({"error":"gig-ended"})
+FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark: timed out waiting for the Guests list at http://loc
+check:guest-week: 8 failed
+
+=== M6 (an old pass no longer ends with its gig) target "claimed before": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+FAIL seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule: seed 59008 (GUEST_WEEK_SEED=58821, case 187): {"row":{"revoked":0,"expires_at":1798753187146,"claimed_at":null},"gigStatus":"
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+FAIL not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended: closed at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+FAIL claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig: the old pass still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week: 3 failed
+
+=== M7 (revoke ignored once a pass is accepted) target "revoke on day 2": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+FAIL seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule: seed 85582 (GUEST_WEEK_SEED=85580, case 2): {"row":{"revoked":1,"expires_at":1796937612696,"claimed_at":1796332812696},"gigSt
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+FAIL revoke on day 2: the pass is refused pass-revoked at once, as today: refused at once
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week: 2 failed
+
+=== M8 (an expiresAt more than a year out is refused again) target "old request": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+FAIL old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's: an older app sends an end 400 days out ({"error":"bad-request"})
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark: the Guests panel:
+check:guest-week: 2 failed
+
+=== M9 (a short GUEST_DAY_MS in worker/wrangler.jsonc) target "config": RED
+FAIL config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours: worker/wrangler.jsonc names GUEST_DAY_MS, so a short day could reach Live
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week: 1 failed
+
+=== M10 (the switches lose their 44 px row) target "panel": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark: the Guests panel:
+check:guest-week: 1 failed
+
+=== M11 (a repeated claim restarts the 7 days) target "seven days from accepting": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+FAIL seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent: a repeated claim does not restart the 7 days
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+ok   panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark
+check:guest-week: 1 failed
+
+=== M12 (the rows lose Accepted / Not accepted yet) target "panel": RED
+ok   config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours
+ok   no picker: the phone has no pass length to pick and says a guest gets 7 days
+ok   seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule
+ok   seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent
+ok   invite today: an invite for a gig dated today is still open at 23:00 in UTC-10
+ok   gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7
+ok   not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended
+ok   revoke on day 2: the pass is refused pass-revoked at once, as today
+ok   old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's
+ok   claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig
+FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark: the Guests panel:
+check:guest-week: 1 failed
+

@@ -14,7 +14,6 @@ import { within } from "./within";
  * pass link. Every limit on a guest is the Worker's (worker/room-guest.ts); these screens only say what it answered.
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /** How long Yes, revoke waits with no answer before it lets go and shows the offline line. `api()` itself never gives up. */
 const SEND_TIMEOUT_MS = 15_000;
 
@@ -30,6 +29,7 @@ type GuestPass = {
   revoked: boolean;
   claimedBy: string | null;
   claimedName: string | null;
+  claimedAt?: number | null;
   canSeeChat: boolean;
   canSeeSetlists: boolean;
 };
@@ -38,28 +38,17 @@ type PassOpening = { bandId: string; gigId: string; gigName: string; bandName: s
 /** What a guest's passes open beyond their gig and when the pass for the gig ends, the shape `GuestOpens` in worker/room-guest.ts. `gig/open` sends it to a guest only. */
 export type GuestOpens = { canSeeChat: boolean; canSeeSetlists: boolean; expiresAt: number };
 
-/** The last day the admin may pick for a pass: the gig date + 14 days. The Worker's `latestPassEnd` (worker/room-guest.ts) accepts the end of that day in any time zone. */
-export const lastPickDay = (gigDate: string) => new Date(Date.parse(`${gigDate}T00:00:00Z`) + 14 * DAY_MS).toISOString().slice(0, 10);
-const TOO_LONG = "Pick a day within two weeks of the gig.";
-
-export type PassLength = { length: "tonight" } | { length: "week" } | { length: "date"; date: string };
-
-/** 6 AM on the morning after a `YYYY-MM-DD` day, on this phone's clock. */
-function morningAfter(day: string): number {
-  const [year, month, date] = day.split("-").map(Number);
-  return new Date(year, month - 1, date + 1, 6, 0).getTime();
-}
-
-/** When a pass of this length ends: Tonight only at 6 AM after the gig, One week seven days on but never before that, a picked date at 6 AM after it. */
-export function passEnds(choice: PassLength, gigDate: string, now: number): number {
-  const tonight = morningAfter(gigDate);
-  if (choice.length === "tonight") return tonight;
-  if (choice.length === "week") return Math.max(now + 7 * DAY_MS, tonight);
-  return morningAfter(choice.date);
-}
+/** How long a pass lasts and how long an invite waits. The Worker sets both ends (worker/room-guest.ts); the admin picks neither. */
+export const WEEK_LINE = "A guest gets 7 days from when they accept.";
+export const INVITE_LINE = "An invite stays open until the gig.";
+/** Where each pass on the Guests panel stands. */
+export const ACCEPTED = "Accepted";
+export const NOT_ACCEPTED = "Not accepted yet";
 
 export const endLine = (ms: number) =>
   `Ends ${new Date(ms).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+/** A switch with its words, tall enough to tap (44 px). */
+const SWITCH_ROW = { display: "flex", alignItems: "center", gap: 8, minHeight: 44 } as const;
 const newPassId = () => `pass_${toBase64Url(crypto.getRandomValues(new Uint8Array(16)))}`;
 
 const OFFLINE = "Can't reach the server. Check your connection and try again.";
@@ -76,7 +65,6 @@ const MESSAGES: Record<string, string> = {
   "not-found": "This pass isn't there any more. Ask the band for a new one.",
   "not-admin": "Only the band's admin makes guest passes.",
   "gig-ended": "That gig is over.",
-  "pass-too-long": TOO_LONG,
   guest: "Your guest pass doesn't open that any more.",
 };
 export const unreachable = (error: unknown) => error instanceof ApiError && (error.reason === "offline" || error.status === 0 || error.status >= 500);
@@ -184,64 +172,39 @@ function PassCode({ made, gig, onDone }: { made: MadePass; gig: GigPlan; onDone:
 }
 
 /**
- * + Guest pass: an optional name, how long (Tonight only, One week, Pick a date), the two switches, both off, then Show
- * my code. The pass id is made here once, so a retry after a lost reply hands back the same pass and code.
+ * + Guest pass: an optional name, the two switches, both off, then Show my code. There is no length to pick: a guest
+ * gets 7 days from accepting. The pass id is made here once, so a retry after a lost reply hands back the same pass and code.
  */
 function PassForm({ bandId, gig, onMade, onCancel }: { bandId: string; gig: GigPlan; onMade: (made: MadePass) => void; onCancel: () => void }) {
   const formId = useId();
   const [passId] = useState(newPassId);
   const [name, setName] = useState("");
-  const [length, setLength] = useState<PassLength["length"]>("tonight");
-  const [date, setDate] = useState(gig.date);
   const [canSeeChat, setCanSeeChat] = useState(false);
   const [canSeeSetlists, setCanSeeSetlists] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const choice: PassLength = length === "date" ? { length, date } : { length };
-  const ends = passEnds(choice, gig.date, Date.now());
-  const lastDay = lastPickDay(gig.date);
-  const tooLong = length === "date" && date > lastDay;
 
   const make = () => {
     setBusy(true);
     setError("");
-    api<MadePass>("/api/bands/guests/create", { bandId, gigId: gig.gigId, passId, name: name.trim(), expiresAt: ends, canSeeChat, canSeeSetlists })
+    api<MadePass>("/api/bands/guests/create", { bandId, gigId: gig.gigId, passId, name: name.trim(), canSeeChat, canSeeSetlists })
       .then(onMade, (caught) => setError(words(caught)))
       .finally(() => setBusy(false));
   };
 
-  const lengths: [PassLength["length"], string][] = [
-    ["tonight", "Tonight only"],
-    ["week", "One week"],
-    ["date", "Pick a date"],
-  ];
   return (
     <div className="account-form guest-pass-form">
       <label className="account-field" htmlFor={`${formId}-name`}>
         Name (optional)
       </label>
       <input id={`${formId}-name`} className="account-input" maxLength={40} placeholder="Jo on keys" value={name} onChange={(event) => setName(event.target.value)} />
-      <div role="radiogroup" aria-label="How long">
-        {lengths.map(([value, label]) => (
-          <label key={value}>
-            <input type="radio" name={`${formId}-length`} checked={length === value} onChange={() => setLength(value)} />
-            {label}
-          </label>
-        ))}
-      </div>
-      {length === "date" ? <input type="date" className="account-input" aria-label="Last day" value={date} min={new Date().toLocaleDateString("en-CA")} max={lastDay} onChange={(event) => setDate(event.target.value)} /> : null}
-      {tooLong ? (
-        <p className="account-error" role="alert">
-          {TOO_LONG}
-        </p>
-      ) : (
-        <p className="account-note">{ends > Date.now() ? endLine(ends) : "Pick a day from today on."}</p>
-      )}
-      <label>
+      <p className="account-note">{WEEK_LINE}</p>
+      <p className="account-note">{INVITE_LINE}</p>
+      <label style={SWITCH_ROW}>
         <input type="checkbox" role="switch" checked={canSeeChat} onChange={() => setCanSeeChat((on) => !on)} />
         Can see band chat
       </label>
-      <label>
+      <label style={SWITCH_ROW}>
         <input type="checkbox" role="switch" checked={canSeeSetlists} onChange={() => setCanSeeSetlists((on) => !on)} />
         Can see other setlists
       </label>
@@ -251,7 +214,7 @@ function PassForm({ bandId, gig, onMade, onCancel }: { bandId: string; gig: GigP
           {error}
         </p>
       ) : null}
-      <button type="button" className="account-primary" disabled={busy || tooLong || ends <= Date.now()} onClick={make}>
+      <button type="button" className="account-primary" disabled={busy} onClick={make}>
         Show my code
       </button>
       <button type="button" className="account-link" onClick={onCancel}>
@@ -304,6 +267,8 @@ export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
     <div className="guest-passes">
       {typeof view === "object" ? <PassCode made={view} gig={gig} onDone={() => setView("list")} /> : null}
       <h4 className="account-field">Guests</h4>
+      <p className="account-note">{WEEK_LINE}</p>
+      <p className="account-note">{INVITE_LINE}</p>
       {error ? (
         <p className="account-error" role="alert">
           {error}
@@ -317,7 +282,7 @@ export function GuestPasses({ bandId, gig }: { bandId: string; gig: GigPlan }) {
               <span>
                 {pass.name || "Guest pass"} <small>{pass.revoked ? "Ended by the band" : endLine(pass.expiresAt)}</small>
               </span>
-              <small>{pass.claimedName ? `Held by ${pass.claimedName}` : "Not opened yet"}</small>
+              <small>{pass.claimedBy ? (pass.claimedName ? `${ACCEPTED} · Held by ${pass.claimedName}` : ACCEPTED) : NOT_ACCEPTED}</small>
               {pass.revoked ? null : confirming === pass.passId ? (
                 <div className="gig-ask" role="alertdialog" aria-label="Revoke this pass?">
                   <p>Revoke this pass?</p>

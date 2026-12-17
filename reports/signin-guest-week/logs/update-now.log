@@ -1,0 +1,28 @@
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   U1 the build id (4.5 s)
+ok   U4 the leader is behind (4.4 s)
+ok   U2 reported on join (1.0 s)
+ok   U3 who needs it (0.0 s)
+ok   U6 the server decides (4.6 s)
+ok   U7 once, and late joiners (5.3 s)
+ok   U9 Not now (4.2 s)
+ok   U12 on the phone (0.1 s)
+ok   U10 no internet (6.1 s)
+ok   U5 one tap (1.4 s)
+ok   U8 a phone from before (3.2 s)
+     count: build.json requests from the leader's page in 30 s on the live roster = 0
+ok   U13 no polling (37.6 s)
+ok   U15 a refusal goes with the lead (6.1 s)
+ok   U16 the leader's page says the Room's refusal (3.1 s)
+ok   U17 every version box inside 360 and 390 px (8.1 s)
+ok   U18 one tap on a slow network (14.7 s)
+ok   U19 Not now while Update now waits (10.9 s)
+ok   U20 an update that fails to install (8.1 s)
+ok   U21 the leader's Reload waits, then gives up (12.1 s)
+ok   U23 Not now before the published version answers (10.3 s)
+ok   U22 the gig ends while Update now waits (15.8 s)
+check:update-now took 173 s
+exit 0

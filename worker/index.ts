@@ -25,6 +25,8 @@ export interface Env {
   PASSWORD_PEPPER?: string;
   PASSWORD_MINUTE_MS?: string;
   CODE_MINUTE_MS?: string;
+  /** One day of a guest pass, in ms, for checks only. Unset means 24 hours; never set in worker/wrangler.jsonc. */
+  GUEST_DAY_MS?: string;
   PREVIEW_OPEN_ACCESS?: string;
   MY_SONGS_PER_ACCOUNT?: string;
   /** "1" pauses new room sockets and backup syncs. Empty leaves the relay open. */

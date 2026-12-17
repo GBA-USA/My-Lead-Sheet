@@ -34,7 +34,6 @@ const ROOM_REFUSALS = {
   "in-band": 403,
   "pass-revoked": 410,
   "pass-ended": 410,
-  "pass-too-long": 400,
 } as const;
 
 export const roomRefused = (reason: keyof typeof ROOM_REFUSALS) => new Refused(reason, ROOM_REFUSALS[reason]);

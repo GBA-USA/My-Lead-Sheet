@@ -217,7 +217,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "guest_passes",
     place: "server",
-    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account or guest phone that first opened it, a scrambled copy (a SHA-256 hash) of the one-time key a phone with no account accepted it with, so a retry after a lost answer finds the same guest, and whether the guest may see the band chat and the other setlists.",
+    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account or guest phone that first opened it, when it was accepted (the guest gets 7 days from then), a scrambled copy (a SHA-256 hash) of the one-time key a phone with no account accepted it with, so a retry after a lost answer finds the same guest, and whether the guest may see the band chat and the other setlists.",
   },
   {
     key: "guest_gigs",

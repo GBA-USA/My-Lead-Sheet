@@ -10,7 +10,7 @@ import { chatRoom, createChatTables, type Card, type Posted } from "./room-chat"
 import { exportBand, importBandFile } from "./room-export";
 import { bandLibrary, createLibraryTables, selfCopies, type SentSetlist, type SetlistFields, type SetlistSend, type SetlistShare, type SongChange, type SongShare } from "./room-library";
 import { createGigTables, gigRoom, type GigFields } from "./room-gig";
-import { createGuestTables, guestAuthor, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
+import { createGuestTables, guestAuthor, guestDayMs, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
 import { gigRelay } from "./room-relay";
 import { bandRoom, createMemberTables, readsChat, shutOut } from "./room-members";
 import { createNoteTables, noteRoom, type NoteFields } from "./room-notes";
@@ -348,9 +348,9 @@ export class Room extends DurableObject<Env> {
     return guestRoom.open(this.band, userId, passId, now);
   }
 
-  /** `keyHash` is the SHA-256 of a phone's claim key, or null for an account or a guest phone claiming with its cookie. */
+  /** `keyHash` is the SHA-256 of a phone's claim key, or null for an account or a guest phone claiming with its cookie. The pass's 7 days start now. */
   guestClaim(userId: string, passId: string, now: number, keyHash: string | null) {
-    return this.ctx.storage.transactionSync(() => guestRoom.claim(this.band, userId, passId, now, keyHash));
+    return this.ctx.storage.transactionSync(() => guestRoom.claim(this.band, userId, passId, now, keyHash, guestDayMs(this.env.GUEST_DAY_MS)));
   }
 
   songNotes(userId: string, songId: string) {

@@ -1,0 +1,149 @@
+(node:992) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL config: no block of worker/wrangler.jsonc sets GUEST_DAY_MS, and unset means 24 hours: worker/index.ts Env declares GUEST_DAY_MS
+FAIL no picker: the phone has no pass length to pick and says a guest gets 7 days: src/guest-pass.tsx no longer exports passEnds
+FAIL seeded loop: 500 passes with random claim and gig end times follow the real stateOf rule: worker/room-guest.ts exports stateOf(row, gigStatus, now)
++ actual - expected
+
++ 'undefined'
+- 'function'
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL seven days from accepting: the end is exactly 7 days of GUEST_DAY_MS after the claim, whatever expiresAt the admin's phone sent: until accepted, the pass ends with the invite deadline, not the sent end
++ actual - expected
+
++ 1797495952028
+- 1797508800000
+      ^
+
+FAIL invite today: an invite for a gig dated today is still open at 23:00 in UTC-10: an invite for tonight's gig in Hawaii ({"error":"bad-request"})
+
+400 !== 200
+
+FAIL gig ends first: the gig ends on day 1, the guest still opens the gig, its pack, the chat and setlists on day 6, and all refuse after day 7: a pass with both switches on ({"error":"bad-request"})
+
+400 !== 200
+
+FAIL not accepted: an invite made 10 days before its gig is still open on day 9, closes once the gig's date has passed, and at once when its gig has ended: an invite 10 days before the gig ({"error":"bad-request"})
+
+400 !== 200
+
+FAIL revoke on day 2: the pass is refused pass-revoked at once, as today: a pass for Rae ({"error":"bad-request"})
+
+400 !== 200
+
+FAIL old request: an older app's request with expiresAt far in the future is accepted, and the end is still the Worker's: an older app sends an end 400 days out ({"error":"bad-request"})
+
+400 !== 200
+
+FAIL claimed before: an old pass (claimed_by set, no claimed_at, written straight into the table) keeps its stored end and still ends with its gig: a pass to find the band's saved room by ({"error":"bad-request"})
+
+400 !== 200
+
+FAIL panel: no picker, the 7-day line on one line at 360 px, each row Not accepted yet or Accepted with a dated end, every control 44 px, at 5 widths in light and dark: the Guests panel:
+  360px day: no "A guest gets 7 days from when they accept." line
+  360px day: no "An invite stays open until the gig." line
+  360px day: no "Not accepted yet" row
+  360px day: no "Accepted" row
+  360px stage: no "A guest gets 7 days from when they accept." line
+  360px stage: no "An invite stays open until the gig." line
+  360px stage: no "Not accepted yet" row
+  360px stage: no "Accepted" row
+  390px day: no "A guest gets 7 days from when they accept." line
+  390px day: no "An invite stays open until the gig." line
+  390px day: no "Not accepted yet" row
+  390px day: no "Accepted" row
+  390px stage: no "A guest gets 7 days from when they accept." line
+  390px stage: no "An invite stays open until the gig." line
+  390px stage: no "Not accepted yet" row
+  390px stage: no "Accepted" row
+  768px day: no "A guest gets 7 days from when they accept." line
+  768px day: no "An invite stays open until the gig." line
+  768px day: no "Not accepted yet" row
+  768px day: no "Accepted" row
+  768px stage: no "A guest gets 7 days from when they accept." line
+  768px stage: no "An invite stays open until the gig." line
+  768px stage: no "Not accepted yet" row
+  768px stage: no "Accepted" row
+  1024px day: no "A guest gets 7 days from when they accept." line
+  1024px day: no "An invite stays open until the gig." line
+  1024px day: no "Not accepted yet" row
+  1024px day: no "Accepted" row
+  1024px stage: no "A guest gets 7 days from when they accept." line
+  1024px stage: no "An invite stays open until the gig." line
+  1024px stage: no "Not accepted yet" row
+  1024px stage: no "Accepted" row
+  1280px day: no "A guest gets 7 days from when they accept." line
+  1280px day: no "An invite stays open until the gig." line
+  1280px day: no "Not accepted yet" row
+  1280px day: no "Accepted" row
+  1280px stage: no "A guest gets 7 days from when they accept." line
+  1280px stage: no "An invite stays open until the gig." line
+  1280px stage: no "Not accepted yet" row
+  1280px stage: no "Accepted" row
+  form: 4 length pickers
+  form: the 7-day line (null)
+  form: control under 44 px: LABEL:Name (optional):19
+  form: control under 44 px: LABEL:Tonight only:20
+  form: control under 44 px: LABEL:One week:20
+  form: control under 44 px: LABEL:Pick a date:20
+  form: control under 44 px: LABEL:Can see band chat:20
+  form: control under 44 px: LABEL:Can see other setlists:20
++ actual - expected
+
++ [
++   '360px day: no "A guest gets 7 days from when they accept." line',
++   '360px day: no "An invite stays open until the gig." line',
++   '360px day: no "Not accepted yet" row',
++   '360px day: no "Accepted" row',
++   '360px stage: no "A guest gets 7 days from when they accept." line',
++   '360px stage: no "An invite stays open until the gig." line',
++   '360px stage: no "Not accepted yet" row',
++   '360px stage: no "Accepted" row',
++   '390px day: no "A guest gets 7 days from when they accept." line',
++   '390px day: no "An invite stays open until the gig." line',
++   '390px day: no "Not accepted yet" row',
++   '390px day: no "Accepted" row',
++   '390px stage: no "A guest gets 7 days from when they accept." line',
++   '390px stage: no "An invite stays open until the gig." line',
++   '390px stage: no "Not accepted yet" row',
++   '390px stage: no "Accepted" row',
++   '768px day: no "A guest gets 7 days from when they accept." line',
++   '768px day: no "An invite stays open until the gig." line',
++   '768px day: no "Not accepted yet" row',
++   '768px day: no "Accepted" row',
++   '768px stage: no "A guest gets 7 days from when they accept." line',
++   '768px stage: no "An invite stays open until the gig." line',
++   '768px stage: no "Not accepted yet" row',
++   '768px stage: no "Accepted" row',
++   '1024px day: no "A guest gets 7 days from when they accept." line',
++   '1024px day: no "An invite stays open until the gig." line',
++   '1024px day: no "Not accepted yet" row',
++   '1024px day: no "Accepted" row',
++   '1024px stage: no "A guest gets 7 days from when they accept." line',
++   '1024px stage: no "An invite stays open until the gig." line',
++   '1024px stage: no "Not accepted yet" row',
++   '1024px stage: no "Accepted" row',
++   '1280px day: no "A guest gets 7 days from when they accept." line',
++   '1280px day: no "An invite stays open until the gig." line',
++   '1280px day: no "Not accepted yet" row',
++   '1280px day: no "Accepted" row',
++   '1280px stage: no "A guest gets 7 days from when they accept." line',
++   '1280px stage: no "An invite stays open until the gig." line',
++   '1280px stage: no "Not accepted yet" row',
++   '1280px stage: no "Accepted" row',
++   'form: 4 length pickers',
++   'form: the 7-day line (null)',
++   'form: control under 44 px: LABEL:Name (optional):19',
++   'form: control under 44 px: LABEL:Tonight only:20',
++   'form: control under 44 px: LABEL:One week:20',
++   'form: control under 44 px: LABEL:Pick a date:20',
++   'form: control under 44 px: LABEL:Can see band chat:20',
++   'form: control under 44 px: LABEL:Can see other setlists:20'
++ ]
+- []
+
+check:guest-week: 11 failed

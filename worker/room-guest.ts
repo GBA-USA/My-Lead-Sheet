@@ -9,22 +9,20 @@ import { randomBytes, sha256, toBase64Url, utf8 } from "./bytes";
 import { admitGuestCall } from "./usage-limits";
 
 /**
- * Guest passes (PLAN.md 7.14): a fill-in player who isn't in the band follows one gig for as long as the admin chose.
+ * Guest passes (PLAN.md 7.14): a fill-in player who isn't in the band follows one gig for 7 days from accepting the pass.
  * A guest is never a `members` row, so everything that reasons over membership stays closed to them. `inRoom` lets a
  * guest in only where its caller asks for it, by the pass's gig or by one of the two switches.
  */
 
 const PASS_ID = /^pass_[A-Za-z0-9_-]{22}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** The longest pass the admin can pick, so a typo in the year can't make one that never ends. */
-const MAX_PASS_MS = 366 * DAY_MS;
+/** An accepted pass lasts this many days from the moment it was accepted, whatever happens to its gig. */
+export const PASS_DAYS = 7;
 /**
- * A pass follows its gig. The admin may pick a last day up to the gig date + 14, and a picked day runs to 6 AM the next
- * morning on the admin's phone, so the Worker allows up to the gig's UTC day start + 15 days + 18 hours: the end of
- * that day in any time zone down to UTC-12. Any pass may still run eight days from now.
+ * An invite nobody has accepted stays open to the end of its gig's date on the latest clock any phone can be on
+ * (UTC-12): the gig's UTC day start + 36 hours. The mirror of the UTC+14 rule in worker/room-gig.ts `dateIn`.
  */
-const PAST_GIG_MS = 15 * DAY_MS + 18 * 60 * 60 * 1000;
-const FLOOR_MS = 8 * DAY_MS;
+const INVITE_PAST_GIG_START_MS = 36 * 60 * 60 * 1000;
 const MAX_NAME = 40;
 /** The key a phone with no account makes for one claim and sends again on a retry: 16 random bytes as base64url. */
 const CLAIM_KEY = /^[A-Za-z0-9_-]{22}$/;
@@ -44,6 +42,8 @@ export type PassRow = {
   can_see_setlists: 0 | 1;
   /** The SHA-256 (base64url) of the claim key a phone with no account accepted the pass with, else null. */
   claim_key: string | null;
+  /** When the pass was accepted, so it runs 7 days from then. Null for an invite, and for a pass accepted before this column. */
+  claimed_at: number | null;
 };
 
 /** A pass as the admin's Guests screen lists it. `claimedName` comes from the Directory, which knows the account. */
@@ -55,6 +55,8 @@ export type GuestPassView = {
   revoked: boolean;
   claimedBy: string | null;
   claimedName: string | null;
+  /** When the pass was accepted, or null for an invite (and for a pass accepted before this was kept). */
+  claimedAt: number | null;
   canSeeChat: boolean;
   canSeeSetlists: boolean;
 };
@@ -62,9 +64,13 @@ export type GuestPassView = {
 /** What opening a pass shows before it is claimed: the gig and band by name, and when the pass ends. */
 export type PassOpening = { bandId: string; gigId: string; gigName: string; bandName: string; expiresAt: number };
 
-export type PassFields = { passId: string; gigId: string; name: string; expiresAt: number; canSeeChat: boolean; canSeeSetlists: boolean };
+/** What the admin's phone sends to make a pass. The end is the Worker's: an `expiresAt` an older app sends is ignored. */
+export type PassFields = { passId: string; gigId: string; name: string; canSeeChat: boolean; canSeeSetlists: boolean };
 
-/** Where a pass stands for the account holding it. A gig that ended ends its passes with it. */
+/**
+ * Where a pass stands for the account holding it. An accepted pass ends only by its time or Revoke. A pass accepted
+ * before `claimed_at` was kept still ends with its gig, as it did then.
+ */
 export type PassState = "live" | "revoked" | "ended";
 
 /** Where the caller asks `inRoom` to let a guest in: one gig, any of their gigs, the band chat, or the band's setlists. */
@@ -87,7 +93,7 @@ export function createGuestTables(sql: SqlStorage) {
     pass_id TEXT PRIMARY KEY, gig_id TEXT NOT NULL, name TEXT NOT NULL, created_by TEXT NOT NULL, expires_at INTEGER NOT NULL,
     revoked INTEGER NOT NULL DEFAULT 0, code_id TEXT NOT NULL, claimed_by TEXT, can_see_chat INTEGER NOT NULL, can_see_setlists INTEGER NOT NULL
   )`);
-  addColumns(sql, "guest_passes", { claim_key: "TEXT" });
+  addColumns(sql, "guest_passes", { claim_key: "TEXT", claimed_at: "INTEGER" });
 }
 
 /**
@@ -108,15 +114,19 @@ export const guestBandIdsOf = (sql: SqlStorage, userId: string) => [...new Set(g
 
 const gigStatus = (sql: SqlStorage, gigId: string) => sql.exec<{ status: string }>(`SELECT status FROM gigs WHERE gig_id = ?`, gigId).toArray()[0]?.status;
 
-const stateOf = (row: PassRow, gigStatus: string | undefined, now: number): PassState =>
-  row.revoked ? "revoked" : row.expires_at <= now || gigStatus === undefined || gigStatus === "ended" ? "ended" : "live";
+/** Whether a pass's gig still decides its end: every pass until it is accepted, and one accepted before `claimed_at` was kept. */
+const followsGig = (row: Pick<PassRow, "claimed_at">) => row.claimed_at === null;
+
+/** Where a pass stands at `now`. `gigStatus` is read only for a pass that `followsGig`; undefined is a gig that is gone. */
+export const stateOf = (row: Pick<PassRow, "revoked" | "expires_at" | "claimed_at">, gigStatus: string | undefined, now: number): PassState =>
+  row.revoked ? "revoked" : row.expires_at <= now || (followsGig(row) && (gigStatus === undefined || gigStatus === "ended")) ? "ended" : "live";
 
 /** Every pass `userId` holds in this room, each with where it stands. The gigs are read only for passes held, so a room's member tables alone answer someone with none. */
 export function passesHeld(sql: SqlStorage, userId: string, now: number): { row: PassRow; state: PassState }[] {
   return sql
     .exec<PassRow>(`SELECT * FROM guest_passes WHERE claimed_by = ?`, userId)
     .toArray()
-    .map((row) => ({ row, state: stateOf(row, gigStatus(sql, row.gig_id), now) }));
+    .map((row) => ({ row, state: stateOf(row, followsGig(row) ? gigStatus(sql, row.gig_id) : "live", now) }));
 }
 
 const grants = (row: PassRow, access: GuestAccess) =>
@@ -177,6 +187,7 @@ const viewOf = (row: PassRow): GuestPassView => ({
   revoked: row.revoked === 1,
   claimedBy: row.claimed_by,
   claimedName: null,
+  claimedAt: row.claimed_at,
   canSeeChat: row.can_see_chat === 1,
   canSeeSetlists: row.can_see_setlists === 1,
 });
@@ -196,20 +207,23 @@ function usable(sql: SqlStorage, userId: string | null, passId: string, now: num
   if (!row) throw refused("not-found");
   if (userId !== null && !shutOut(sql, userId)) throw refused("in-band");
   if (row.claimed_by !== null && row.claimed_by !== userId) throw refused("pass-claimed");
-  if (row.revoked) throw refused("pass-revoked");
-  const gig = gigOf(sql, row.gig_id);
-  if (row.expires_at <= now || !gig || gig.status === "ended") throw refused("pass-ended");
+  const state = stateOf(row, followsGig(row) ? gigOf(sql, row.gig_id)?.status : "live", now);
+  if (state !== "live") throw refused(state === "revoked" ? "pass-revoked" : "pass-ended");
   return row;
 }
 
-/** The latest end a pass for the gig dated `gigDate` (`YYYY-MM-DD`) may have: `PAST_GIG_MS` after the gig's UTC day start, but never sooner than eight days from now. */
-export const latestPassEnd = (gigDate: string, now: number) => Math.max(Date.parse(`${gigDate}T00:00:00Z`) + PAST_GIG_MS, now + FLOOR_MS);
+/** When an invite for the gig dated `gigDate` (`YYYY-MM-DD`) closes if nobody accepts it: the end of that date in UTC-12. */
+export const inviteEnd = (gigDate: string) => Date.parse(`${gigDate}T00:00:00Z`) + INVITE_PAST_GIG_START_MS;
+
+/** How long one day of a pass is: 24 hours, unless a check's Worker sets `GUEST_DAY_MS` (never set in worker/wrangler.jsonc). */
+export const guestDayMs = (value: string | undefined) => Number(value) || DAY_MS;
 
 /** Every user id here is trusted: only the Directory calls these, after it has checked the session. */
 export const guestRoom = {
   /**
-   * Only the admin makes a pass, for a gig not yet played, ending within `latestPassEnd` of the gig. Membership and admin
-   * are checked first, so a non-admin always hears not-admin. The same pass id again hands back the pass already made,
+   * Only the admin makes a pass, for a gig not yet played. The Worker sets its end: the invite stays open until
+   * `inviteEnd` of the gig's date, and accepting it starts its 7 days. Membership and admin are checked first, so a
+   * non-admin always hears not-admin. The same pass id again hands back the pass already made,
    * so a retry makes no second pass.
    */
   create(band: RoomStore, adminId: string, fields: PassFields, codeId: string, now: number): { pass: GuestPassView; codeId: string; createdBy: string } {
@@ -220,14 +234,15 @@ export const guestRoom = {
       const gig = gigOf(band.sql, fields.gigId);
       if (!gig) throw refused("not-found");
       if (gig.status === "ended") throw refused("gig-ended");
-      if (fields.expiresAt > latestPassEnd(gig.date, now)) throw refused("pass-too-long");
+      const ends = inviteEnd(gig.date);
+      if (ends <= now) throw refused("gig-ended");
       band.sql.exec(
         `INSERT INTO guest_passes (pass_id, gig_id, name, created_by, expires_at, revoked, code_id, claimed_by, can_see_chat, can_see_setlists) VALUES (?, ?, ?, ?, ?, 0, ?, NULL, ?, ?)`,
         fields.passId,
         fields.gigId,
         fields.name,
         adminId,
-        fields.expiresAt,
+        ends,
         codeId,
         fields.canSeeChat ? 1 : 0,
         fields.canSeeSetlists ? 1 : 0,
@@ -264,18 +279,25 @@ export const guestRoom = {
   },
 
   /**
-   * Binds the pass to the first account or guest phone that opens it. The read and the write are one step, so two phones
-   * opening one code at once can't both hold it. A phone with no account sends `keyHash`, the SHA-256 of its claim key,
+   * Binds the pass to the first account or guest phone that opens it, and starts its `PASS_DAYS` days of `dayMs` from
+   * `now`. The read and the write are one step, so two phones opening one code at once can't both hold it. A phone with no account sends `keyHash`, the SHA-256 of its claim key,
    * which is kept with the pass: the same key again finds the guest it already made, so a claim whose answer was lost
    * is not then refused as `pass-claimed`.
    */
-  claim(band: RoomStore, userId: string, passId: string, now: number, keyHash: string | null): PassClaim {
+  claim(band: RoomStore, userId: string, passId: string, now: number, keyHash: string | null, dayMs: number): PassClaim {
     const row = passRow(band.sql, passId);
     const retried = row && keyHash !== null && row.claim_key === keyHash && row.claimed_by !== null && isGuestId(row.claimed_by) ? row.claimed_by : null;
     const holder = retried ?? userId;
     const opening = guestRoom.open(band, holder, passId, now);
-    band.sql.exec(`UPDATE guest_passes SET claimed_by = ?, claim_key = ? WHERE pass_id = ? AND claimed_by IS NULL`, holder, keyHash, passId);
-    return { ...opening, holder };
+    band.sql.exec(
+      `UPDATE guest_passes SET claimed_by = ?, claim_key = ?, claimed_at = ?, expires_at = ? WHERE pass_id = ? AND claimed_by IS NULL`,
+      holder,
+      keyHash,
+      now,
+      now + PASS_DAYS * dayMs,
+      passId,
+    );
+    return { ...opening, expiresAt: passRow(band.sql, passId).expires_at, holder };
   },
 };
 
@@ -285,12 +307,11 @@ function passIdIn(value: unknown): string {
 }
 
 function fieldsIn(c: Context): PassFields {
-  const { name, expiresAt, canSeeChat, canSeeSetlists } = c.body;
+  const { name, canSeeChat, canSeeSetlists } = c.body;
   const shown = name === undefined ? "" : typeof name === "string" ? name.trim().replace(/\s+/g, " ") : null;
   if (shown === null || shown.length > MAX_NAME) throw new Refused("bad-request");
-  if (typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) || expiresAt <= c.now || expiresAt > c.now + MAX_PASS_MS) throw new Refused("bad-request");
   if (typeof canSeeChat !== "boolean" || typeof canSeeSetlists !== "boolean") throw new Refused("bad-request");
-  return { passId: passIdIn(c.body.passId), gigId: gigIdIn(c.body.gigId), name: shown, expiresAt, canSeeChat, canSeeSetlists };
+  return { passId: passIdIn(c.body.passId), gigId: gigIdIn(c.body.gigId), name: shown, canSeeChat, canSeeSetlists };
 }
 
 /** The admin sees who holds each pass by the name bandmates see. */
@@ -316,13 +337,18 @@ function claimKeyIn(value: unknown): string | null {
 }
 
 export const GUEST_ROUTES: Record<string, Route> = {
-  /** The pass and its code are made in one step, the code ending when the pass does, so a pass never goes out without its code. */
+  /**
+   * The pass and its code are made in one step, so a pass never goes out without its code. The link lasts until the
+   * invite closes + 7 days, the longest an accepted pass can run (Dec 17 2026, Q1 option 2), so the link never
+   * says "ended" while a pass is live; after that the app itself says the pass has ended.
+   */
   async "POST /api/bands/guests/create"(c) {
     const bandId = bandIdIn(c.body);
     const user = signedIn(c);
     const fields = fieldsIn(c);
     const made = await fromRoom(roomOf(c, bandId).guestCreate(user.user_id, fields, toBase64Url(randomBytes(12)), c.now));
-    const code = storeCode(c, { code_id: made.codeId, kind: "guest", target_id: `${bandId}/${made.pass.passId}`, created_by: made.createdBy, expires_at: made.pass.expiresAt });
+    const linkEnds = made.pass.expiresAt + (made.pass.claimedAt === null ? PASS_DAYS * guestDayMs(c.env.GUEST_DAY_MS) : 0);
+    const code = storeCode(c, { code_id: made.codeId, kind: "guest", target_id: `${bandId}/${made.pass.passId}`, created_by: made.createdBy, expires_at: linkEnds });
     return { body: { pass: named(c, made.pass), ...(await codeView(c.env, code)) } };
   },
 

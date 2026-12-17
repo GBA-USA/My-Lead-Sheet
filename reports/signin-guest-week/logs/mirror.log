@@ -1,0 +1,50 @@
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   lineup: the room marks the gig live once the leader starts it, and lists it for the lineup only
+ok   4. an off-lineup member gets 'This gig is for tonight's lineup' and no state (socket 4404)
+     measured clock error at the flip: 0.00, -0.02, -0.83 ms; flip minus at: 3.1, 2.8, 2.2 ms
+ok   1. Next lands at one at within 1 ms in the log on three tabs
+ok   9. the strip says who is leading, the route word and the bars, and no tab's text says 'follower'
+ok   3. an old leader's op is refused and its phone shows 'Mike is leading' with Ask to lead
+ok   t739u. a phone that reads the gig from /gig/live after the take-over, as one joining or reloading does, shows blue while the backup leads
+ok   3b. Ask to lead reaches the leader, who hears who asked
+ok   2. a tab off for 30 s rejoins on the right bar with no backward jump and no double flip
+ok   10. 'isn't answering' at 10 s and 'dropped · still on N' at 30 s with the beat continuing (leader tab closed)
+ok   t951u. a refused End (Ben off the lineup, Sam on it but not leading) answers 403 not-allowed and leaves the gig live: no ended copy stored or sent
+ok   ended: /gig/live lists a gig ended today for its lineup, so a joined phone hears it is over
+ok   t951u. after End the room's copy names no live leader, and every tab still in the gig hears it ended within 5 s, with no poll
+ok   timer: one owner for the 10 s and 30 s detectors, so 200 pings and 50 states leave the pending timers flat
+ok   10. (fake clock) 'isn't answering' at 10 s and 'dropped · still on 7' at 30 s, the beat continuing
+ok   5. a non-backup member has no take-over button and the backup and admin do (PLAN 6 and 7.13)
+ok   drill: the leader changes the backup mid-gig, so the new backup gets the button and the old one loses it
+ok   drill: handoff mid-song with the click running, the new leader adopts band time and steps under the click max
+ok   drill: two people take the lead offline at once, the admin wins and the backup steps down when it hears the admin
+ok   3. (fake clock) a leader taken over after 15 s or 40 s of leading shows 'Mike is leading' at once, and 'isn't answering' only 10 s after it starts following
+ok   8. nothing moves in 5 idle minutes (fake clock)
+ok   drill: spread above 8 ms for 10 s says 'Out of sync · fixing' with click and dot quiet
+ok   drill: a change arriving 200 ms late shows on the next frame, and the click stays on the grid
+ok   2. (fake clock) a phone locked 30 s rejoins on the next bar, never backward, flipping once
+ok   11. with Scroll with the leader off the charts don't scroll but clicks and page turns still mirror
+ok   12. band chat is muted on stage during a live gig
+ok   14. the strip is gold while the primary leads, blue once the backup takes over, flashing on the beat for 2 bars, then settling
+ok   9. the strip words table: who leads, the route word, the bars, every state, and no 'follower'
+ok   7. the click question stores into MetronomePrefs sound and indicator, and asks once per account
+ok   drill: a 'Take it' offer and Ask to lead show only to the right phone
+ok   flow: a lineup member on any screen sees 'Friday at the Elks is live · Join gig'
+ok   flow: no pack yet means Join gig downloads first with 'Getting the setlist…'
+ok   7. the first join asks once 'Click out loud on this phone, or dot only?' and never again
+ok   shared phone: a second account on the same phone is asked for itself
+ok   6. each tab's text size and click choice are unchanged after joining
+ok   13. Screen on is switched on for everyone and a refused wake lock says 'Your screen may sleep'
+ok   flow: a gig that ended shows 'That's the gig. Nice playing.' and Screen on goes back to the player's own choice
+ok   t951u. (screen) leaving the gig's screen for the band page, as End does, asks again at once: an ended listing ends the gig in 2 s, not at the 30 s poll
+ok   5. (screen) the take-over button only for the backup after a drop and for the admin
+ok   3c. (screen) the leader who was asked sees 'Sam asks to lead' with Hold to hand off, and not once Sam is offered the lead
+ok   App: on the gig sheet Next goes through the live session, and the song shown comes from band time
+ok   App: the leader's metronome Start counts the band in
+ok   App: the metronome clicks the band's grid, scheduled the speaker delay early
+ok   App: with Scroll with the leader on, the leader's Start scroll scrolls the chart, and the metronome's Stop stops the band
+check:mirror passed
+exit 0

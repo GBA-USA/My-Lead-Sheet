@@ -1,0 +1,10 @@
+ok   "end line date" pure: endLine carries a date for a pass ending today, tomorrow and in 7 days
+ok   "end line date" in app: passes ending today, tomorrow and in 7 days each show a calendar date
+ok   "qr closes": make a pass, confirm Yes, revoke: list shows Ended by the band and QR/link panel vanishes at once
+ok   revoking a different pass from the list keeps the on-screen QR panel open, then revoking the shown pass closes it
+ok   "cancel keeps": tapping Revoke then Cancel sends no revoke request, keeps the pass live and keeps its QR
+ok   offline revoke failure keeps the pass live, keeps its QR panel, and shows the offline line
+ok   stalled revoke: no answer gives up within 25 s, shows the offline line and gives Revoke back
+ok   no page errors
+check:guest-pass-revoke passed
+exit 0

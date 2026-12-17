@@ -687,7 +687,8 @@ async function run(s: Site) {
     }
 
     // A session-ended key with no mark is dropped: the sheet is any visitor's, and ✕ closes it.
-    await launch("signal-no-mark", { [KEYS.ended]: "1" }, { dead: "all" });
+    // signin-wall setup flip: a phone whose server said accounts are not required ("0"), so this case stays about the dropped key.
+    await launch("signal-no-mark", { [KEYS.ended]: "1", leadSheetsAccountRequired: "0" }, { dead: "all" });
     await settle(600);
     const now = await phone();
     same([now.step, now.ended, now.guest], [null, null, true], "key with no mark: no sign-in screen, key removed, Guest");

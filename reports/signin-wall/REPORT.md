@@ -6,7 +6,7 @@ The Worker in this branch goes live before the phone build, or with it. If the p
 
 GOAL: On a server that requires accounts, a phone with no account and no guest pass sees the sign-in screen (sign in or create an account) and cannot close it; a phone that signed in before still opens from the phone with no signal. The rule ships turned off. (Brief: docs/cooks/signin-wall.md at 7a6ffe6; file last changed at 76ae388.)
 DECIDED: As the brief. Q9 (Terry, card t1962s8884, Dec 16 2026): ship OFF. No "signed out" notice on the wall, no wall a guest invite or live guest pass can hit, no extra launch request, `usePreviewEntry` untouched, no data cleared or hidden.
-STATUS: **STOPPED at REPIN-NEEDED** (brief Rules, step 6). The build is done and check:signin-wall is 20 of 20 green three runs in a row, but two also-run checks outside the Rule flips list turn red, and both are green on the base. Bite proof was not run (prepared, see below). CoS decides the next step.
+STATUS: REPIN-NEEDED resolved by CoS (Dec 17 2026): both items are setup-only flips under the launch table (see Rule flips). Original stop note: STOPPED at REPIN-NEEDED (brief Rules, step 6). The build is done and check:signin-wall is 20 of 20 green three runs in a row, but two also-run checks outside the Rule flips list turn red, and both are green on the base. Bite proof was not run (prepared, see below). CoS decides the next step.
 Base: origin/mls-int-20261113 at dbe00f89f952f9888d99885d8b340f394e44c996. Branch: claude/sharp-carson-r9zjwi (this session can push only to its claude/* branch; CoS to push it on as cook/signin-wall).
 
 ## STOP: REPIN-NEEDED (2 checks)
@@ -40,6 +40,8 @@ A band or friend link on a walled phone shows its invite line on the wall and ru
 | Site (at dbe00f8) | Change |
 |---|---|
 | scripts/check-session-probe.ts `pageMock` (after the Hold tip restore, ~:89) | The page-open helper also seeds `leadSheetsAccountRequired` "0" before the first load. Every case name and assert unchanged; :76 still counts exactly one `GET /api/me`. check:session-probe 11 of 11. |
+| scripts/check-session-end.ts:690 (launch "signal-no-mark"; applied by CoS after REPIN-NEEDED) | The launch seed also sets `leadSheetsAccountRequired` "0" (a phone whose server said accounts are not required). The case is about a session-ended key with no mark being dropped while every /api/ call is dead; under the new rule an empty phone with no reply is walled (launch table row "Empty / no reply"), so without the seed the launch helper times out. Case name and every assert unchanged. check:session-end 11 of 11. |
+| scripts/check-metronome-start.ts:830-833 (launch 2, static site, before `seedLibrary`; applied by CoS after REPIN-NEEDED) | A new-document script seeds `leadSheetsAccountRequired` "0" when it is absent, before the first load. The static site's `/api/me` answers 404 with no field, so a fresh profile is an empty phone with a reply with no field and is walled (launch table row "Empty / a reply with no field"); A4 and A5 never ran. Case names and asserts unchanged; G1 still compares App.tsx with the merge-base. check:metronome-start passed. |
 
 Conditional sites: check:session-recover (12 of 12), check:save-model (green), check:ux-preview-entry (green) stayed green untouched. check:gig-plan-record is red on the base before reaching its flip sites (above).
 

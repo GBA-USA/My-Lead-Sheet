@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 import { setMetronome } from "./metronome-page.ts";
 
 /** Set SHOTS to a folder to save the version line closed, the version list and the chooser open, teaching, and the metronome with its beat dot. */
@@ -60,6 +61,7 @@ const LEARNED = {
 const TAUGHT = { name: "Sunday", bpm: 78, marks: marks([0, 0], [40, 0.2], [205, 1]) };
 
 const site = await openSite(root, "check-bar");
+await returningPhone(site);
 const { send, evaluate } = site;
 const pause = (ms: number) => evaluate(`new Promise((resolve) => setTimeout(resolve, ${ms}))`);
 const until = async (expression: string, what: string) => {
@@ -292,7 +294,8 @@ try {
 
   await scenario("one menu at a time", async () => {
     await tap("[aria-label='More']", "");
-    await tap(BUTTONS, MORE);
+    await evaluate(`${find(BUTTONS, MORE)}.click()`);
+    await pause(60);
     const open = await menus();
     check(open.length === 1 && open[0].items[0] === "✓ V1 · learned", `opening More closes the song menu (${open.length} open)`);
     await evaluate(`document.querySelector(${JSON.stringify(CARET)}).click()`);

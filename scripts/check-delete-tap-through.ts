@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { openSite, type Site } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 import { settle } from "./settle.ts";
 
 /**
@@ -69,6 +70,7 @@ type Point = { x: number; y: number };
 
 const site: Site = await openSite(root, "check-delete-tap-through", undefined, process.platform === "win32" ? ["--no-sandbox"] : []);
 try {
+  await returningPhone(site);
   await site.send("Page.enable");
   await site.send("DOMDebugger.enable").catch(() => {});
   await site.send("Page.addScriptToEvaluateOnNewDocument", { source: RECORDER });
@@ -157,6 +159,7 @@ try {
     if (lastDeleteAt > 0) await untilPageTime(lastDeleteAt + SHIELD_MS + 100, "the last Delete's shield is over");
     await site.evaluate(`location.hash = "#/songs"`);
     await until(`location.hash === "#/songs" && !!document.querySelector(".song-list .song-row")`, "My Songs");
+    const rows = await site.evaluate<{ top: number; bottom: number }[]>(`[...document.querySelectorAll(".song-list .song-row")].map((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })`);
     await site.evaluate(`location.hash = ${js(`#/song/${id}`)}`);
     await until(`location.hash === ${js(`#/song/${id}`)} && !!document.querySelector(".sheet .sheet-name")`, `song ${id}`);
     await steady(`.shell-header [aria-label="More"]`);
@@ -173,6 +176,10 @@ try {
     const del = await center("[role=alertdialog] button", "Delete");
     const cancel = await center("[role=alertdialog] button", "Cancel");
     assert.ok(del && cancel, "Delete and Cancel are on screen and tappable");
+    // Signed in, the rows sit 52 px higher and Delete's centre can fall in the 8 px gap between two rows: tap the nearest point of Delete that is over a row.
+    const box = await site.evaluate<{ top: number; bottom: number }>(`(() => { const r = [...document.querySelectorAll("[role=alertdialog] button")].find((each) => each.textContent.trim() === "Delete").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`);
+    const ys = rows.map((row) => Math.min(Math.max(del.y, row.top + 2), row.bottom - 2)).filter((y) => y > box.top + 2 && y < box.bottom - 2);
+    if (ys.length) del.y = ys.reduce((best, y) => (Math.abs(y - del.y) < Math.abs(best - del.y) ? y : best));
     await taps();
     return { del, cancel, more };
   };

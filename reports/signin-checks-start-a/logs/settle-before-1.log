@@ -1,0 +1,68 @@
+
+> lead-sheets@0.1.0 check:settle
+> node --experimental-strip-types scripts/check-settle.ts
+
+ok   at 390 px: the panel really slid in: an animationend for settings-slide came (["settings-fade","settings-slide"])
+ok   at 390 px: settle() resolved at or after the slide ended (resolved 452.7 ms, slide ended 436.0 ms)
+ok   at 390 px: read right after settle(), the panel has no running animation (0 running)
+ok   at 390 px: the box settle() gave is the box read right after (48.0,0.0 342.0x844.0 against 48.0,0.0 342.0x844.0)
+ok   at 390 px: the box read right after matches the box two frames later (48.0,0.0 342.0x844.0 against 48.0,0.0 342.0x844.0)
+ok   at 390 px: the panel's right edge is at the screen's edge, slid all the way in (right 390.0 of 390)
+       at 390 px: settle() took 254 ms over 17 frames
+ok   settle: waits for a slide-in to finish
+ok   settle() on an element with an infinite animation rejects (not settled: #settle-pulse (1 animation(s) still running: settle-pulse after 613 ms, cap 600 ms))
+ok   the error says "not settled", names #settle-pulse and the animation ("not settled: #settle-pulse (1 animation(s) still running: settle-pulse after 613 ms, cap 600 ms)")
+ok   it waits out its 600 ms cap and rejects within cap + 500 ms (614 ms)
+ok   a still element inside a parent that fades forever is "not settled" for the parent's animation ("not settled: #settle-kid (1 animation(s) still running: settle-pulse after 315 ms, cap 300 ms)")
+ok   an element a script moves on every frame, with no animation, is "not settled" because its box moved ("not settled: #settle-drift (its box moved between frames after 315 ms, cap 300 ms)")
+ok   settle: a never-ending animation is not settled
+ok   settle() on a selector that matches nothing rejects (not found: #settle-nobody (not found after 313 ms, cap 300 ms))
+ok   the error says "not found" and names #settle-nobody ("not found: #settle-nobody (not found after 313 ms, cap 300 ms)")
+ok   it rejects within cap + 500 ms (315 ms)
+ok   settle: missing element
+ok   an element with display:none is "not settled", named #settle-gone, and says why ("not settled: #settle-gone (hidden: not in the layout (display: none) after 314 ms, cap 300 ms)")
+ok   an element with a zero-size box is "not settled", named #settle-flat, and says why ("not settled: #settle-flat (zero-size box 40x0 after 315 ms, cap 300 ms)")
+ok   beside them a still, shown element settles within two frames at its box (2 frames, 104.0,8.0 40.0x40.0)
+ok   settle: hidden element
+ok   a still element whose first frame comes after the cap still gets its second look and settles at its box (2 frames, 466 ms, 104.0,8.0 40.0x40.0)
+ok   the page really held its frames past the 300 ms cap (466 ms)
+ok   behind the same long task #settle-pulse is still "not settled" on its own frame, not the backstop, within cap + 500 ms (464 ms, "not settled: #settle-pulse (1 animation(s) still running: settle-pulse after 462 ms, cap 300 ms)")
+ok   behind the same long task #settle-drift is still "not settled" on its own frame, not the backstop, within cap + 500 ms (466 ms, "not settled: #settle-drift (its box moved between frames after 465 ms, cap 300 ms)")
+ok   settle: a long task holds the first frame past the cap
+ok   with reduced motion a tap on the door opens Settings
+ok   with reduced motion the panel shows no running animation as it appears (0 running)
+ok   settle() resolves within two animation frames (2 frames, 31 ms)
+ok   and the panel is in place with no slide (right 390.0 of 390, ends [])
+ok   settle: reduced motion
+ok   at 360 px: the panel really slid in: an animationend for settings-slide came (["settings-fade","settings-slide"])
+ok   at 360 px: settle() resolved at or after the slide ended (resolved 4502.4 ms, slide ended 4486.0 ms)
+ok   at 360 px: read right after settle(), the panel has no running animation (0 running)
+ok   at 360 px: the box settle() gave is the box read right after (48.0,0.0 312.0x780.0 against 48.0,0.0 312.0x780.0)
+ok   at 360 px: the box read right after matches the box two frames later (48.0,0.0 312.0x780.0 against 48.0,0.0 312.0x780.0)
+ok   at 360 px: the panel's right edge is at the screen's edge, slid all the way in (right 360.0 of 360)
+       at 360 px: settle() took 276 ms over 17 frames
+ok   at 768 px: the panel really slid in: an animationend for settings-slide came (["settings-fade","settings-slide"])
+ok   at 768 px: settle() resolved at or after the slide ended (resolved 4835.7 ms, slide ended 4819.2 ms)
+ok   at 768 px: read right after settle(), the panel has no running animation (0 running)
+ok   at 768 px: the box settle() gave is the box read right after (288.0,0.0 480.0x1024.0 against 288.0,0.0 480.0x1024.0)
+ok   at 768 px: the box read right after matches the box two frames later (288.0,0.0 480.0x1024.0 against 288.0,0.0 480.0x1024.0)
+ok   at 768 px: the panel's right edge is at the screen's edge, slid all the way in (right 768.0 of 768)
+       at 768 px: settle() took 277 ms over 17 frames
+ok   at 1280 px: the panel really slid in: an animationend for settings-slide came (["settings-fade","settings-slide"])
+ok   at 1280 px: settle() resolved at or after the slide ended (resolved 5169.1 ms, slide ended 5152.7 ms)
+ok   at 1280 px: read right after settle(), the panel has no running animation (0 running)
+ok   at 1280 px: the box settle() gave is the box read right after (800.0,0.0 480.0x800.0 against 800.0,0.0 480.0x800.0)
+ok   at 1280 px: the box read right after matches the box two frames later (800.0,0.0 480.0x800.0 against 800.0,0.0 480.0x800.0)
+ok   at 1280 px: the panel's right edge is at the screen's edge, slid all the way in (right 1280.0 of 1280)
+       at 1280 px: settle() took 276 ms over 17 frames
+ok   settle: widths
+ok   read right after loaded(), the page is ?settle-load and complete ({"search":"?settle-load","state":"complete","app":0}, waited 41 ms)
+ok   the app's script was held back: #root is empty (0 children)
+ok   loaded() for a page that never comes rejects "not loaded" naming it ("not loaded: ?settle-never (last read \"?settle-load complete\" after 301 ms, cap 300 ms)")
+ok   it waits out its 300 ms cap and rejects within cap + 500 ms (301 ms)
+ok   settle: loaded waits for a page whose script is held back
+ok   the checks that wait through settle() are found (["check-delete-tap-through.ts","check-gig-corners.ts","check-leader-drawer.ts","check-metronome-start.ts","check-setlist-builder.ts","check-setlist-tap-guard.ts","check-song-import.ts","check-song-paste.ts","check-song-search.ts","check-stage.ts"])
+ok   the "sends nothing", "adds nothing", "does not unlock", "has not opened by itself", "keeps the stored name", "writes 0 times", "no jump", "nothing asks for sign-in", "no sign-in asked", "asked the network for nothing", "stays after the paste", "does not ask for a title", "stays open", "leaves the builder open" and "put the held song back" asserts in those checks are found (43)
+ok   settle: no "sends nothing" assert reads right after a settle
+check:settle passed
+exit 0

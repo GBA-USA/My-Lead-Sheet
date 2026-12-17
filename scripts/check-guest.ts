@@ -52,7 +52,10 @@ const newPassId = () => `pass_${randomBytes(16).toString("base64url")}`;
 const newMsgId = () => randomBytes(9).toString("base64url");
 const today = () => new Date().toLocaleDateString("en-CA");
 
-type PassEnds = (choice: { length: "tonight" } | { length: "week" } | { length: "date"; date: string }, gigDate: string, now: number) => number;
+/** The Worker's end for a pass nobody has accepted yet: the end of the gig's date in UTC-12 (worker/room-guest.ts `inviteEnd`). */
+const inviteEnd = (gigDate: string) => Date.parse(`${gigDate}T00:00:00Z`) + 36 * 60 * 60 * 1000;
+/** Rule flip (signin-guest-week): an accepted pass runs 7 days of GUEST_DAY_MS from the claim, so a case that waits for the end runs on a Worker with this short day. */
+const shortDay = (lasts: number) => String(Math.ceil(lasts / 7));
 
 /** One export of the phone's code, bundled the way the phone gets it. */
 async function loadPhone<T>(contents: string): Promise<T> {
@@ -73,12 +76,6 @@ async function loadPhone<T>(contents: string): Promise<T> {
 
 const phone = {
   ...(await loadPhone<{ startGig: typeof import("../src/gig-state.ts").startGig }>(`export { startGig } from "./src/gig-state.ts";`)),
-  passEnds: await loadPhone<{ passEnds: PassEnds }>(`export { passEnds } from "./src/guest-pass.tsx";`).then(
-    (found) => found.passEnds,
-    (): PassEnds => () => {
-      throw new Error("src/guest-pass.tsx exports passEnds(choice, gigDate, now)");
-    },
-  ),
 };
 
 await check("a band room made from the member tables alone still refuses a removed member and a stranger not-a-member", async () => {
@@ -169,7 +166,8 @@ const site: Site | null = await openSite(root, "check-guest", () => apiBase).cat
   return null;
 });
 const origin = site ? site.origin.replace("127.0.0.1", "localhost") : TEST_ORIGIN;
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: site ? "localhost" : "app.test", PASSWORD_PEPPER });
+const apiVars = { APP_ORIGIN: origin, RP_ID: site ? "localhost" : "app.test", PASSWORD_PEPPER };
+let { worker, base } = await startApi(apiVars);
 apiBase = base;
 const sockets: Socket[] = [];
 const socket = async (who: Phone, room: string) => {
@@ -179,31 +177,30 @@ const socket = async (who: Phone, room: string) => {
 };
 
 try {
-  const terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
-  const mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
-  const dana = await passwordPlayer(base, origin, "Dana Drums", "danadrums");
+  let terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
+  let mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
+  let dana = await passwordPlayer(base, origin, "Dana Drums", "danadrums");
   const sam = await passwordPlayer(base, origin, "Sam Rivera", "samrivera");
   const alex = await passwordPlayer(base, origin, "Alex Stone", "alexstone");
   const gus = await passwordPlayer(base, origin, "Gus Horn", "gushorn");
-  const quinn = await passwordPlayer(base, origin, "Quinn Lake", "quinnlake");
 
-  const bandId = ok(await terry.call("/api/bands/create", { name: "The Blue Notes" }), "Terry makes The Blue Notes").bandId as string;
-  const invite = ok(await terry.call("/api/codes", { kind: "band", bandId }), "a band invite").code as string;
+  let bandId = ok(await terry.call("/api/bands/create", { name: "The Blue Notes" }), "Terry makes The Blue Notes").bandId as string;
+  let invite = ok(await terry.call("/api/codes", { kind: "band", bandId }), "a band invite").code as string;
   for (const member of [mike, dana]) ok(await member.call("/api/bands/join", { code: invite }), `${member.name} joins`);
   const share = async (title: string, index: number) =>
     ok(await terry.call("/api/bands/library/share-song", { bandId, song: chart(index, title), choice: "public", localId: null }), `Terry shares ${title}`).songId as string;
-  const opener = await share("Elks Opener", 0);
-  const closer = await share("Elks Closer", 1);
-  const brunch = await share("Brunch Tune", 2);
+  let opener = await share("Elks Opener", 0);
+  let closer = await share("Elks Closer", 1);
+  let brunch = await share("Brunch Tune", 2);
   const setlist = async (name: string, songIds: string[]) =>
     ok(await terry.call("/api/bands/library/share-setlist", { bandId, name, songIds, tags: [], choice: "public", localId: null }), `Terry shares ${name}`).setlistId as string;
-  const fridaySet = await setlist("Friday set", [opener, closer]);
-  const otherSet = await setlist("Other set", [brunch]);
-  const lineup = [terry.userId, mike.userId, dana.userId];
+  let fridaySet = await setlist("Friday set", [opener, closer]);
+  let otherSet = await setlist("Other set", [brunch]);
+  let lineup = [terry.userId, mike.userId, dana.userId];
   const plan = async (name: string, setlistId: string) =>
     ok(await terry.call("/api/bands/gig/plan", { bandId, setlistId, name, date: today(), lineup, leader: terry.userId }), `Terry plans ${name}`).gig.gigId as string;
-  const gigId = await plan("Friday at the Elks", fridaySet);
-  const brunchGig = await plan("Sunday brunch", otherSet);
+  let gigId = await plan("Friday at the Elks", fridaySet);
+  let brunchGig = await plan("Sunday brunch", otherSet);
 
   type PassFields = { name?: string; expiresAt?: number; canSeeChat?: boolean; canSeeSetlists?: boolean; passId?: string; gig?: string };
   const makePass = (who: Phone, fields: PassFields = {}) =>
@@ -212,7 +209,7 @@ try {
       gigId: fields.gig ?? gigId,
       passId: fields.passId ?? newPassId(),
       name: fields.name ?? "",
-      expiresAt: fields.expiresAt ?? Date.now() + DAY_MS,
+      ...(fields.expiresAt === undefined ? {} : { expiresAt: fields.expiresAt }),
       canSeeChat: fields.canSeeChat ?? false,
       canSeeSetlists: fields.canSeeSetlists ?? false,
     });
@@ -226,33 +223,24 @@ try {
   let samCode = "";
   let samPassId = "";
 
-  await check("passEnds: tonight is 6 AM the morning after the gig, one week is seven days but never before that, a date is 6 AM the morning after it", async () => {
-    const now = new Date(2026, 10, 20, 14, 30).getTime();
-    const tonight = new Date(2026, 10, 28, 6, 0).getTime();
-    assert.equal(phone.passEnds({ length: "tonight" }, "2026-11-27", now), tonight, "Tonight only ends 6 AM after the gig's day");
-    assert.equal(phone.passEnds({ length: "week" }, "2026-11-27", now), tonight, "One week made a week before the gig still lasts through gig night");
-    assert.equal(phone.passEnds({ length: "week" }, "2026-11-21", now), now + 7 * DAY_MS, "One week is seven days from now");
-    assert.equal(phone.passEnds({ length: "date", date: "2026-12-01" }, "2026-11-27", now), new Date(2026, 11, 2, 6, 0).getTime(), "a picked date ends 6 AM the morning after it");
-  });
-
-  await check("only the admin makes a guest pass and picks tonight, one week or a date", async () => {
+  await check("only the admin makes a guest pass, and the Worker sets its end", async () => {
     assert.deepEqual(refusal(await makePass(mike)), [403, "not-admin"], "a member can't make a guest pass");
     assert.deepEqual(refusal(await mike.call("/api/bands/guests/list", { bandId, gigId })), [403, "not-admin"], "or list them");
-    assert.equal((await makePass(terry, { expiresAt: Date.now() - 1000 })).status, 400, "a pass that already ended is refused");
-    assert.equal((await makePass(terry, { expiresAt: Date.now() + 400 * DAY_MS })).status, 400, "a pass longer than a year is refused");
+    assert.equal((await makePass(terry, { expiresAt: Date.now() - 1000 })).body.pass.expiresAt, inviteEnd(today()), "an end already past, sent by an older app, is ignored: the Worker sets the end");
+    assert.equal((await makePass(terry, { expiresAt: Date.now() + 400 * DAY_MS })).body.pass.expiresAt, inviteEnd(today()), "and so is one more than a year out");
     assert.equal((await new Phone(base).call("/api/bands/guests/create", { bandId, gigId }, { origin })).status, 401, "a signed-out phone makes no pass");
 
-    const expiresAt = Date.now() + 3 * DAY_MS;
+    const expiresAt = inviteEnd(today());
     samPassId = newPassId();
-    const made = ok(await makePass(terry, { name: "Sam on sax", expiresAt, passId: samPassId }), "Terry makes a pass");
-    assert.equal(made.pass.expiresAt, expiresAt, "the pass keeps the end the admin picked (guest_passes.expires_at)");
+    const made = ok(await makePass(terry, { name: "Sam on sax", passId: samPassId }), "Terry makes a pass");
+    assert.equal(made.pass.expiresAt, expiresAt, "until it is accepted the pass ends when its invite closes, the end of the gig's date in UTC-12 (guest_passes.expires_at)");
     assert.equal(made.expiresAt, expiresAt, "and its code ends with it");
     assert.equal(made.code.split(".")[0], "guest", "the code is a guest code");
     assert.equal(made.link, `${origin}/c/${made.code}`, "with a normal /c/ link");
     assert.ok(!made.link.includes("Sam") && !made.link.includes(bandId) && !made.link.includes(gigId), "the link names no band, gig or person");
     assert.deepEqual([made.pass.canSeeChat, made.pass.canSeeSetlists, made.pass.claimedBy, made.pass.revoked], [false, false, null, false], "both switches start off and nobody holds it yet");
     samCode = made.code;
-    const again = ok(await makePass(terry, { name: "Sam on sax", expiresAt, passId: samPassId }), "the same pass sent again");
+    const again = ok(await makePass(terry, { name: "Sam on sax", passId: samPassId }), "the same pass sent again");
     assert.equal(again.code, made.code, "a retry with the same pass id hands back the same code, not a second pass");
     const listed = await passesOf();
     assert.equal(listed.filter((pass) => pass.passId === samPassId).length, 1, "the pass is listed once");
@@ -311,8 +299,52 @@ try {
   });
 
   const samRoom = await socket(sam, bandId);
-  const terryRoom = await socket(terry, bandId);
-  const mikeRoom = await socket(mike, bandId);
+    let terryRoom = await socket(terry, bandId);
+    let mikeRoom = await socket(mike, bandId);
+
+  /** Hooks a later block adds, to recompute what it built from the band's ids when the world swaps. */
+  const onSwap: (() => void)[] = [];
+  /**
+   * Rule flip (signin-guest-week): runs `run` in the same band, set up the same way and with tonight's gig live, on a
+   * second Worker whose GUEST_DAY_MS makes a pass accepted there last about `lasts` ms. Everything the case reads (the
+   * players, the band, the gig, the sockets and the app's server) points there for the case, and back after it.
+   */
+  const withShortDay = async (lasts: number, run: () => Promise<void>) => {
+    const was = { worker, base, terry, mike, dana, bandId, invite, opener, closer, brunch, fridaySet, otherSet, lineup, gigId, brunchGig, terryRoom, mikeRoom };
+    const short = await startApi({ ...apiVars, GUEST_DAY_MS: shortDay(lasts) });
+    try {
+      ({ worker, base } = short);
+      apiBase = base;
+      terry = await passwordPlayer(base, origin, "Terry Bass", "terrybass");
+      mike = await passwordPlayer(base, origin, "Mike Keys", "mikekeys");
+      dana = await passwordPlayer(base, origin, "Dana Drums", "danadrums");
+      bandId = ok(await terry.call("/api/bands/create", { name: "The Blue Notes" }), "Terry makes The Blue Notes").bandId as string;
+      invite = ok(await terry.call("/api/codes", { kind: "band", bandId }), "a band invite").code as string;
+      for (const member of [mike, dana]) ok(await member.call("/api/bands/join", { code: invite }), `${member.name} joins`);
+      opener = await share("Elks Opener", 0);
+      closer = await share("Elks Closer", 1);
+      brunch = await share("Brunch Tune", 2);
+      fridaySet = await setlist("Friday set", [opener, closer]);
+      otherSet = await setlist("Other set", [brunch]);
+      lineup = [terry.userId, mike.userId, dana.userId];
+      gigId = await plan("Friday at the Elks", fridaySet);
+      brunchGig = await plan("Sunday brunch", otherSet);
+      terryRoom = await socket(terry, bandId);
+      mikeRoom = await socket(mike, bandId);
+      await joinGig(terryRoom, gigId);
+      await joinGig(mikeRoom, gigId);
+      const state = phone.startGig({ gigId, order: [opener, closer], leader: terry.userId, admin: terry.userId, backup: null, lineup, route: "auto", scrollAlong: false, now: Date.now() });
+      terryRoom.ws.send(js({ kind: "gig-start", state, at: Date.now() }));
+      await heard(mikeRoom, (m) => m.kind === "gig-state" && m.state?.gigId === gigId, "tonight's gig live on the short-day Worker");
+      for (const hook of onSwap) hook();
+      await run();
+    } finally {
+      ({ worker, base, terry, mike, dana, bandId, invite, opener, closer, brunch, fridaySet, otherSet, lineup, gigId, brunchGig, terryRoom, mikeRoom } = was);
+      apiBase = base;
+      for (const hook of onSwap) hook();
+      await short.worker.dispose().catch(() => {});
+    }
+  };
 
   await check("the guest sees tonight's setlist and charts and follows the mirror", async () => {
     const view = ok(await sam.call("/api/bands/gig/open", { bandId, gigId }), "Sam opens tonight's gig");
@@ -399,10 +431,9 @@ try {
     ok(await sam.call("/api/bands/library/share-song", { bandId: trio, song: chart(5, "Sam's Own Tune"), choice: "public", localId: null }), "a chart of Sam's own still shares");
   });
 
-  await check("a guest's socket leaves the gig when the pass ends, and the leader's next move never reaches it", async () => {
+  await check("a guest's socket leaves the gig when the pass ends, and the leader's next move never reaches it", () => withShortDay(3000, async () => {
     const kit = await passwordPlayer(base, origin, "Kit Moss", "kitmoss");
-    const kitEnds = Date.now() + 3000;
-    ok(await kit.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Kit", expiresAt: kitEnds }), "a short pass for Kit").code }), "Kit joins as a guest");
+    const kitEnds = ok(await kit.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Kit" }), "a short pass for Kit").code }), "Kit joins as a guest").expiresAt as number;
     const kitRoom = await socket(kit, bandId);
     await joinGig(kitRoom, gigId);
     const asked = terryRoom.messages.length;
@@ -420,7 +451,7 @@ try {
     await heard(mikeRoom, (m) => m.kind === "gig-state" && m.state?.rev === after, "the leader's move on Mike's socket");
     assert.equal(await serverClose(kitRoom, "Kit's socket"), NOT_ON_LINEUP_CLOSE, "the ended guest's socket is closed with 4404 at the next move");
     assert.ok(!kitRoom.messages.some((m) => m.kind === "gig-state" && m.state?.rev === after), "and the move after the end never reached it");
-  });
+  }));
 
   await check("Revoke closes the guest's link mid-gig and replaces the gig secret", async () => {
     const before = ok(await mike.call("/api/bands/gig/pack", { bandId, gigId }), "Mike's pack before");
@@ -602,8 +633,7 @@ try {
       await tap("Guests", card);
       await tap("+ Guest pass", card);
       await app.type("Name (optional)", "Jo on keys");
-      await site.evaluate(`[...${card}.querySelectorAll("label")].find((l) => l.textContent.trim().startsWith("Tonight only")).querySelector("input").click()`);
-      for (const label of ["One week", "Pick a date", "Can see band chat", "Can see other setlists"]) {
+      for (const label of ["Can see band chat", "Can see other setlists"]) {
         assert.ok(await site.evaluate<boolean>(`[...${card}.querySelectorAll("label")].some((l) => l.textContent.trim().startsWith(${js(label)}))`), `the pass form offers ${label}`);
       }
       await tap("Show my code", card);
@@ -616,14 +646,14 @@ try {
       assert.match(words, /(can't|cannot|nothing can) (be )?stop/i, "and says plainly one can't be stopped");
       const jo = (await passesOf()).find((pass) => pass.name === "Jo on keys");
       assert.ok(jo, "the pass is made on the server");
-      assert.equal(jo.expiresAt, phone.passEnds({ length: "tonight" }, today(), Date.now()), "Tonight only ends 6 AM the morning after the gig");
+      assert.equal(jo.expiresAt, inviteEnd(today()), "until it is accepted the pass ends when its invite closes, at the end of the gig's date in UTC-12");
       assert.ok(await hasButton("Revoke", card), "each pass offers Revoke");
     });
 
-    await check("after expires_at the charts are hidden and deleted on the next open with the network off", async () => {
-      const quinnEnds = Date.now() + 25_000;
-      const quinnPass = ok(await makePass(terry, { name: "Quinn", expiresAt: quinnEnds }), "a short pass for Quinn");
-      ok(await quinn.call("/api/guest/claim", { code: quinnPass.code }), "Quinn joins as a guest");
+    await check("after expires_at the charts are hidden and deleted on the next open with the network off", () => withShortDay(25_000, async () => {
+      const quinn = await passwordPlayer(base, origin, "Quinn Lake", "quinnlake");
+      const quinnPass = ok(await makePass(terry, { name: "Quinn" }), "a short pass for Quinn");
+      const quinnEnds = ok(await quinn.call("/api/guest/claim", { code: quinnPass.code }), "Quinn joins as a guest").expiresAt as number;
       await signedInAs(quinn);
       await site.send("Page.navigate", { url: `${origin}/?q=1#/gig/${bandId}/${gigId}` });
       await waitFor(`!!document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`, "the guest's gig view");
@@ -644,7 +674,7 @@ try {
       await site.send("Page.navigate", { url: `${origin}/?q=3#/gig/${bandId}/${gigId}` });
       await waitFor(`document.body.textContent.includes(${js(PASS_ENDED)})`, PASS_ENDED);
       assert.deepEqual(await site.evaluate<string[]>("window.__shown"), [], "online again, the charts stay gone");
-    });
+    }));
 
     await check("a guest pass scanned in the app's Bands scanner opens the guest sheet, not a wrong-code refusal", async () => {
       const uma = await passwordPlayer(base, origin, "Uma Vance", "umavance");
@@ -825,22 +855,20 @@ try {
       await site.send("Network.setBlockedURLs", { urls: [] });
     });
 
-    await check("a pass that ends while the gig view is open takes its charts off the screen at that moment", async () => {
+    await check("a pass that ends while the gig view is open takes its charts off the screen at that moment", () => withShortDay(20_000, async () => {
       const noa = await passwordPlayer(base, origin, "Noa Wells", "noawells");
-      const noaEnds = Date.now() + 20_000;
-      ok(await noa.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Noa", expiresAt: noaEnds }), "a short pass for Noa").code }), "Noa joins as a guest");
+      const noaEnds = ok(await noa.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Noa" }), "a short pass for Noa").code }), "Noa joins as a guest").expiresAt as number;
       await readyAs(noa, "n");
       for (; Date.now() < noaEnds + 1500; ) await settle(250);
       const text = await bodyText();
       assert.ok(!text.includes("Elks Opener") && !text.includes("Elks Closer"), "no chart of the ended pass is still on screen");
       await waitFor(`document.body.textContent.includes(${js(PASS_ENDED)})`, `${PASS_ENDED}, with no reload`);
       assert.equal(await packsFor(), 0, "and the gigPacks row is gone");
-    });
+    }));
 
-    await check("a guest following the live gig sees the leader by first name, leaves the gig when the pass ends, and the sheet stops showing tonight's chart", async () => {
+    await check("a guest following the live gig sees the leader by first name, leaves the gig when the pass ends, and the sheet stops showing tonight's chart", () => withShortDay(50_000, async () => {
       const ivy = await passwordPlayer(base, origin, "Ivy Bell", "ivybell");
-      const ivyEnds = Date.now() + 50_000;
-      ok(await ivy.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Ivy", expiresAt: ivyEnds }), "a short pass for Ivy").code }), "Ivy joins as a guest");
+      const ivyEnds = ok(await ivy.call("/api/guest/claim", { code: ok(await makePass(terry, { name: "Ivy" }), "a short pass for Ivy").code }), "Ivy joins as a guest").expiresAt as number;
       await readyAs(ivy, "i");
       await waitFor(`[...document.querySelectorAll(".gig-strip button")].some((b) => b.textContent.trim() === "Join gig")`, "Join gig on the live strip");
       await tap("Join gig", `document.querySelector(".gig-strip")`);
@@ -855,15 +883,19 @@ try {
       for (; Date.now() < ivyEnds + 1500; ) await settle(250);
       assert.ok(!/Elks (Opener|Closer)/.test(await bodyText()), "no chart of the ended pass is still on the sheet");
       assert.equal(await packsFor(), 0, "and the gigPacks row is gone");
-    });
+    }));
 
     // __rooms holds every band-room socket the page opened. __dropRooms loses them the way a dead signal does: the app hears close 1006 and nothing more from the room.
     await site.send("Page.addScriptToEvaluateOnNewDocument", {
       source: `window.__rooms = []; { const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); if (String(a[0]).includes("/api/rooms/")) window.__rooms.push(this); } }; } window.__dropRooms = () => { for (const ws of window.__rooms) { const closed = ws.onclose; if (ws.readyState > 1 || !closed) continue; ws.onclose = null; ws.onmessage = null; ws.close(); closed.call(ws, new CloseEvent("close", { code: 1006 })); } };`,
     });
     const roomSockets = () => site.evaluate<number>("window.__rooms.length");
-    const guestView = `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
-    const bandChat = `document.querySelector(${js(`.room[data-room="${bandId}"]`)})`;
+    let guestView = `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
+    let bandChat = `document.querySelector(${js(`.room[data-room="${bandId}"]`)})`;
+    onSwap.push(() => {
+      guestView = `document.querySelector(${js(`.gig-view[data-gig="${gigId}"]`)})`;
+      bandChat = `document.querySelector(${js(`.room[data-room="${bandId}"]`)})`;
+    });
     /**
      * A new guest signed in on this phone, and a post of Mike's in the band chat. Their pass for tonight has Band chat on
      * unless `chatFrom` names another gig, whose pass then carries the switch. Tonight's pass is made once the phone is
@@ -874,12 +906,13 @@ try {
       const post = `Load in at 5 ${newMsgId()}`;
       ok(await mike.call("/api/chat/send", { roomId: bandId, msgId: newMsgId(), text: post }), "Mike posts in the band chat");
       await signedInAs(guest);
-      const expiresAt = Date.now() + lasts;
+      let expiresAt = Date.now() + lasts;
       let chatPassId = "";
       for (const gig of new Set([gigId, chatFrom])) {
-        const made = ok(await makePass(terry, { name, gig, canSeeChat: gig === chatFrom, expiresAt: gig === gigId ? expiresAt : undefined }), `a pass for ${name}`);
+        const made = ok(await makePass(terry, { name, gig, canSeeChat: gig === chatFrom }), `a pass for ${name}`);
         if (made.pass.canSeeChat) chatPassId = made.pass.passId;
-        ok(await guest.call("/api/guest/claim", { code: made.code }), `${name} joins as a guest`);
+        const claimed = ok(await guest.call("/api/guest/claim", { code: made.code }), `${name} joins as a guest`);
+        if (gig === gigId) expiresAt = claimed.expiresAt;
       }
       return { guest, chatPassId, expiresAt, post };
     };
@@ -923,7 +956,7 @@ try {
       assert.ok(!(await site.evaluate<boolean>(charts)), "and the sheet for tonight's first song shows no chart");
     });
 
-    await check("a guest's pass that ends while their Band chat is open, with no pack downloaded, closes the chat then, says the pass has ended and stops reconnecting", async () => {
+    await check("a guest's pass that ends while their Band chat is open, with no pack downloaded, closes the chat then, says the pass has ended and stops reconnecting", () => withShortDay(20_000, async () => {
       const { guest, expiresAt, post } = await guestInBandChat("Rue Fox", "ruefox", 20_000);
       assert.ok(Date.now() < expiresAt, "Band chat is open before the pass ends");
       assert.ok(await hasButton("Get ready", guestView), "the guest downloaded no pack: Get ready is still offered");
@@ -932,7 +965,7 @@ try {
       for (; Date.now() < expiresAt + 1500; ) await settle(250);
       await bandChatClosed(PASS_ENDED, post);
       assert.equal(opened.guest.expiresAt, expiresAt, "gig/open told the guest's phone when the pass ends, with no pack to carry it");
-    });
+    }));
 
     await check("a guest whose signal was down when the band revoked the pass has Band chat closed on the next try, not retried forever", async () => {
       const { chatPassId, post } = await guestInBandChat("Pip Dale", "pipdale", DAY_MS);

@@ -1,0 +1,56 @@
+ok   No Half Steppin' shows its 6 song sections from VERSE 1, no THE FORM heading
+ok   every No Half Steppin' section shows chord bars on screen
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel
+ok   the mic is not asked for until the player picks it
+ok   the Review's first line says the song came from the mic
+ok   Learn asks for No Half Steppin's 6 song sections, from VERSE 1
+ok   every point of the Review panel (510 points, y 12 to 832) is the panel itself
+ok   the header, tabs and controls sit under the backdrop
+ok   Learn's Save closes the sheet and puts the result in the draft, storing nothing
+ok   nothing is stored before Save in the question
+ok   leaving and Save in the question stores one learned version
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel
+ok   the mic is not asked for until the player picks it
+ok   the Review's first line says the song came from the mic
+ok   leaving and Don't save close the question and store nothing, not the version and not the song's length and BPM
+ok   No Half Steppin' learned at x1, played at x1: the reading line, where the first heading sits as the song starts, is near the top of the sheet
+ok   No Half Steppin' learned at x1, played at x1: heading 2 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1: heading 3 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1: heading 4 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1: heading 5 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1: the final heading still reaches the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1: after the last section starts the sheet keeps moving until the song ends
+ok   No Half Steppin' learned at x1, played at x1: the scroll stops at the song's end
+ok   No Half Steppin' learned at x1, played at x1.5: the reading line, where the first heading sits as the song starts, is near the top of the sheet
+ok   No Half Steppin' learned at x1, played at x1.5: heading 2 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1.5: heading 3 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1.5: heading 4 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1.5: heading 5 lands within a line of the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1.5: the final heading still reaches the reading line as its section starts
+ok   No Half Steppin' learned at x1, played at x1.5: after the last section starts the sheet keeps moving until the song ends
+ok   No Half Steppin' learned at x1, played at x1.5: the scroll stops at the song's end
+ok   Truth learned at x1, played at x1: the reading line, where the first heading sits as the song starts, is near the top of the sheet
+ok   Truth learned at x1, played at x1: heading 2 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: heading 3 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: heading 4 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: heading 5 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: heading 6 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: heading 7 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: heading 8 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1: the final heading still reaches the reading line as its section starts
+ok   Truth learned at x1, played at x1: after the last section starts the sheet keeps moving until the song ends
+ok   Truth learned at x1, played at x1: the scroll stops at the song's end
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: the reading line, where the first heading sits as the song starts, is near the top of the sheet
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 2 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 3 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 4 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 5 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 6 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 7 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: heading 8 lands within a line of the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: the final heading still reaches the reading line as its section starts
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: after the last section starts the sheet keeps moving until the song ends
+ok   Truth learned at x1, played at x1, A+ before section 4, rotated to 844x390 before section 7: the scroll stops at the song's end
+ok   a V1 learned on the old chart has more sections
+ok   the old V1 plays: the sheet moves forward through every section and keeps going until the song's end, then stops
+ok   the old V1 throws nothing and the sheet stays up

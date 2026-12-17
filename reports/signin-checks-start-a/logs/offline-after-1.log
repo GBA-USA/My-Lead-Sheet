@@ -1,0 +1,9 @@
+
+> lead-sheets@0.1.0 check:offline
+> node --experimental-strip-types scripts/check-offline.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+check:offline passed: at / and /sub/, the app opens offline with songs and a sheet, a deep path online still reaches the app through 404.html, a code link is never answered by the service worker, and a new deploy replaces the old cache
+exit 0

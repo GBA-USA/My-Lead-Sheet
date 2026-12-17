@@ -1,0 +1,18 @@
+ok   L1 at 360 px the two ways in and Cancel fit the screen, each at least 44 px tall
+ok   L1.15 at 360 px the Review says the whole 47.5 s WAV was heard, within 1 s
+ok   L1 at 360 px every Learn sheet action button is at least 44 px tall
+ok   L1.15 at 360 px one module worker did the listening
+ok   L1.15 at 360 px the mic was never asked for
+ok   L1.15 at 360 px the page threw nothing
+ok   L1 at 390 px the two ways in and Cancel fit the screen, each at least 44 px tall
+ok   L1.15 at 390 px the Review says the whole 47.5 s WAV was heard, within 1 s
+ok   L1 at 390 px every Learn sheet action button is at least 44 px tall
+ok   L1.15 at 390 px one module worker did the listening
+ok   L1.15 at 390 px the mic was never asked for
+ok   L1.15 at 390 px the page threw nothing
+ok   L1 at 1280 px the two ways in and Cancel fit the screen, each at least 44 px tall
+ok   L1.15 at 1280 px the Review says the whole 47.5 s WAV was heard, within 1 s
+ok   L1 at 1280 px every Learn sheet action button is at least 44 px tall
+ok   L1.15 at 1280 px one module worker did the listening
+ok   L1.15 at 1280 px the mic was never asked for
+ok   L1.15 at 1280 px the page threw nothing

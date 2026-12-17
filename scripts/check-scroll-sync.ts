@@ -18,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 import { stylesText } from "./styles-text.ts";
 
 // ==== Part 1, was check:ux-scroll-sync ==============================================================================
@@ -91,6 +92,7 @@ const found = (part: Seen["bar"][number]): part is Part => !("missing" in part);
 
 const site = await openSite(root, "check-ux-scroll-sync");
 try {
+  await returningPhone(site);
   const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
   const until = async (expression: string, what: string, ms = 8000) => {
     for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await site.evaluate<boolean>(expression)) return true;

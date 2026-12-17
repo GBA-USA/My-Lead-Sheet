@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { BPM, FORM, HEAD, blues, truthOf, type Take } from "./blues.ts";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 import { HEAD as SCORE_HEAD, SAMPLE_RATE as SCORE_RATE, render, type Score } from "./learn-render.ts";
 import type { Heard, HeardChange } from "../src/learn-result.ts";
 
@@ -265,6 +266,7 @@ const STAND_INS = `${page.outputFiles[0].text}
 const NO_HALF_STEPPIN = 13;
 const OUTSIDE = 21;
 const site = await openSite(root, "check-heard");
+await returningPhone(site);
 const { send, evaluate } = site;
 const pause = (ms: number) => evaluate(`new Promise((resolve) => setTimeout(resolve, ${ms}))`);
 const until = async (expression: string, what: string) => {

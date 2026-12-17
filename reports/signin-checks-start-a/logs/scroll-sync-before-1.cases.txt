@@ -1,0 +1,30 @@
+ok   Live 360×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 360×800, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 390×844: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 390×844, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 412×915: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 412×915, 34 px bottom inset: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   Live 1280×800: with Scroll on, the − / + group clears Prev, the Scroll pill, the set line and Next, every tap target is at least 44 px, and a tap on Next goes to the next song
+ok   song page 390×844, 34 px bottom inset: with Scroll on, the − / + group keeps its bottom-right corner
+ok   D2 grabbing the sheet without moving it keeps Scroll on: the place holds under the finger and goes on from there on release
+ok   D3 a manual scroll keeps Scroll on and goes on from the new top, above the chart and inside it
+ok   D7 a teach take still stops when the sheet is grabbed or scrolled by hand
+ok   D8 page speed
+ok   D9 a taught version and even pace at 110% keep Scroll on through a hand scroll, a still press and a drag, and go on from the new top at their own pace
+ok   D10 a solo still tap in a taught hold keeps the hold, then goes on at the version's pace
+ok   D11 a solo still tap in even pace's 2 s opening hold keeps the rest of the hold
+ok   P1 seeded loop, seed 20261128, 500 inputs
+ok   a known song layout reaches screen center at the expected beat times within one beat
+ok   the pace comes from the song alone; there is no album or radio-edit choice
+ok   the current lyric+chord line is at the vertical midpoint, with lines ahead below and lines just played above
+ok   chart above middle: sung line reaches and holds the middle
+ok   chart moved mid-scroll: sung line stays where an untouched scroll has it
+ok   plus and minus change the pace in small steps during playback without a jump
+ok   the speed buttons are at least 48 px and reachable while scrolling
+ok   a learned song (Learn timings) keeps following its learned marks
+ok   a hand scroll, a still press and a drag keep a sung or learned scroll on, and it goes on from the new top at the song's pace
+ok   the live speed stays out of a Learn take: at 110%, a take's clock still runs on the song's time
+ok   a bar has the beats of a time signature that stands for the whole song
+ok   every built-in song's own pace ends by its recording's end
+ok   Jumper's CHORUS — repeat holds its one bar line for a full chorus, not three bars
+ok   every built-in repeat or direction lasts as long as the music it stands for

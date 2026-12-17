@@ -14,6 +14,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openSite, type Site } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 import { loaded, settle, type Box } from "./settle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,6 +52,7 @@ const TEST_CSS = `
 async function main() {
   const site = await openSite(root, "check-settle");
   try {
+    await returningPhone(site);
     await run(site);
   } finally {
     await site.close();

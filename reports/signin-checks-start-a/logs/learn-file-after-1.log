@@ -1,0 +1,27 @@
+
+> lead-sheets@0.1.0 check:learn-file
+> node --experimental-strip-types scripts/check-learn-file.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   L1 at 360 px the two ways in and Cancel fit the screen, each at least 44 px tall (nothing past the edge)
+ok   L1.15 at 360 px the Review says the whole 47.5 s WAV was heard, within 1 s ("From a file · 0:47 · clear")
+ok   L1 at 360 px every Learn sheet action button is at least 44 px tall (all 44 px or more)
+ok   L1.15 at 360 px one module worker did the listening ([{"url":"http://127.0.0.1:46787/assets/learn-worker-D7t3Nd3O.js","type":"module"}])
+ok   L1.15 at 360 px the mic was never asked for
+ok   L1.15 at 360 px the page threw nothing (no errors)
+ok   L1 at 390 px the two ways in and Cancel fit the screen, each at least 44 px tall (nothing past the edge)
+ok   L1.15 at 390 px the Review says the whole 47.5 s WAV was heard, within 1 s ("From a file · 0:47 · clear")
+ok   L1 at 390 px every Learn sheet action button is at least 44 px tall (all 44 px or more)
+ok   L1.15 at 390 px one module worker did the listening ([{"url":"http://127.0.0.1:46787/assets/learn-worker-D7t3Nd3O.js","type":"module"}])
+ok   L1.15 at 390 px the mic was never asked for
+ok   L1.15 at 390 px the page threw nothing (no errors)
+ok   L1 at 1280 px the two ways in and Cancel fit the screen, each at least 44 px tall (nothing past the edge)
+ok   L1.15 at 1280 px the Review says the whole 47.5 s WAV was heard, within 1 s ("From a file · 0:47 · clear")
+ok   L1 at 1280 px every Learn sheet action button is at least 44 px tall (all 44 px or more)
+ok   L1.15 at 1280 px one module worker did the listening ([{"url":"http://127.0.0.1:46787/assets/learn-worker-D7t3Nd3O.js","type":"module"}])
+ok   L1.15 at 1280 px the mic was never asked for
+ok   L1.15 at 1280 px the page threw nothing (no errors)
+check:learn-file passed
+exit 0

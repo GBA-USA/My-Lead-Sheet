@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build as bundle } from "esbuild";
 import type { LibraryFile, Song } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 
 /** Set SHOTS to a folder to save the Review panel, the name sheet, and headings on the reading line. */
 const shots = process.env.SHOTS;
@@ -87,6 +88,7 @@ const STAND_INS = `(() => {
 })()`;
 
 const site = await openSite(root, "check-learned");
+await returningPhone(site);
 const { send, evaluate } = site;
 
 const pause = (ms: number) => evaluate(`new Promise((resolve) => setTimeout(resolve, ${ms}))`);

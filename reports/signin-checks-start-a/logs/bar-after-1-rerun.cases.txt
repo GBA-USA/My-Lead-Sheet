@@ -1,0 +1,40 @@
+ok   the header's version line is one row holding Original | My version | More version options
+ok   the version line is 60 px tall at 390 px wide and nothing spills out of it
+ok   every control in the version line is a touch target at least 44 px tall
+ok   the version list shows ✓ V1 · learned, Sunday, Rename, Edit tempo, Delete
+ok   V1 is the checked choice and More says it is expanded
+ok   list items are at least 44 px tall and the list stays on screen
+ok   a divider separates the choices from Rename, Edit tempo and Delete
+ok   Escape closes the list
+ok   a tap on the sheet closes the list
+ok   the keyboard opens More with Enter and Tab reaches the first item
+ok   picking Sunday chooses it, saves it and closes the list
+ok   tapping Original goes back to the even pace
+ok   with Original chosen there is nothing to rename or delete
+ok   Rename opens the name field on V1
+ok   Enter saves the new name and More lists it in use
+ok   Delete asks once
+ok   Cancel keeps it
+ok   confirming deletes Gig and goes back to Original
+ok   Learn this song offers Learn by listen, Learn by user and Find BPM
+ok   its rows are at least 44 px tall and on screen
+ok   Learn by user starts teaching: Teaching with Discard, Done, Hold and the BPM field in one row
+ok   the teaching bar is 46 px tall, nothing spills out, and every control is at least 44 px tall
+ok   the take scrolls the sheet
+ok   Hold still pauses the take and Continue keeps the bar on one row
+ok   Discard ends the take and the row comes back with V1 still in use
+FAIL opening More closes the song menu
+ok   opening the Scroll sheet from the keyboard closes the version list, which covers the caret
+ok   the mic is not asked for before Learn by listen
+FAIL Learn by listen: no [role=dialog] button "Learn this song" to tap
+ok   a live setlist offers Learn by user but not Learn by listen
+ok   a Delete left unconfirmed does not follow to the next song
+ok   with no versions there is no version pill and no Timing control
+ok   with no tempo Learn by user is disabled with its reason, Learn by listen is not
+ok   at text size 1.7 and 390 px wide, a long version name fits on one row without spilling
+ok   at text size 1.7 and 390 px wide, More lists the long name in use inside the screen
+ok   at text size 1.7 and 320 px wide, a long version name fits on one row without spilling
+ok   at text size 1.7 and 320 px wide, More lists the long name in use inside the screen
+ok   while the metronome runs a 12 px red dot sits at the sheet's top right at scroll 0, 900 and 1800
+ok   once the sheet scrolls the dot stays put
+ok   stopping the metronome removes the dot

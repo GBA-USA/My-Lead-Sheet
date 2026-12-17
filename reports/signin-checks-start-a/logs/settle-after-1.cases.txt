@@ -1,0 +1,58 @@
+ok   at 390 px: the panel really slid in: an animationend for settings-slide came
+ok   at 390 px: settle() resolved at or after the slide ended
+ok   at 390 px: read right after settle(), the panel has no running animation
+ok   at 390 px: the box settle() gave is the box read right after
+ok   at 390 px: the box read right after matches the box two frames later
+ok   at 390 px: the panel's right edge is at the screen's edge, slid all the way in
+ok   settle: waits for a slide-in to finish
+ok   settle() on an element with an infinite animation rejects
+ok   the error says "not settled", names #settle-pulse and the animation
+ok   it waits out its 600 ms cap and rejects within cap + 500 ms
+ok   a still element inside a parent that fades forever is "not settled" for the parent's animation
+ok   an element a script moves on every frame, with no animation, is "not settled" because its box moved
+ok   settle: a never-ending animation is not settled
+ok   settle() on a selector that matches nothing rejects
+ok   the error says "not found" and names #settle-nobody
+ok   it rejects within cap + 500 ms
+ok   settle: missing element
+ok   an element with display:none is "not settled", named #settle-gone, and says why
+ok   an element with a zero-size box is "not settled", named #settle-flat, and says why
+ok   beside them a still, shown element settles within two frames at its box
+ok   settle: hidden element
+ok   a still element whose first frame comes after the cap still gets its second look and settles at its box
+ok   the page really held its frames past the 300 ms cap
+ok   behind the same long task #settle-pulse is still "not settled" on its own frame, not the backstop, within cap + 500 ms
+ok   behind the same long task #settle-drift is still "not settled" on its own frame, not the backstop, within cap + 500 ms
+ok   settle: a long task holds the first frame past the cap
+ok   with reduced motion a tap on the door opens Settings
+ok   with reduced motion the panel shows no running animation as it appears
+ok   settle() resolves within two animation frames
+ok   and the panel is in place with no slide
+ok   settle: reduced motion
+ok   at 360 px: the panel really slid in: an animationend for settings-slide came
+ok   at 360 px: settle() resolved at or after the slide ended
+ok   at 360 px: read right after settle(), the panel has no running animation
+ok   at 360 px: the box settle() gave is the box read right after
+ok   at 360 px: the box read right after matches the box two frames later
+ok   at 360 px: the panel's right edge is at the screen's edge, slid all the way in
+ok   at 768 px: the panel really slid in: an animationend for settings-slide came
+ok   at 768 px: settle() resolved at or after the slide ended
+ok   at 768 px: read right after settle(), the panel has no running animation
+ok   at 768 px: the box settle() gave is the box read right after
+ok   at 768 px: the box read right after matches the box two frames later
+ok   at 768 px: the panel's right edge is at the screen's edge, slid all the way in
+ok   at 1280 px: the panel really slid in: an animationend for settings-slide came
+ok   at 1280 px: settle() resolved at or after the slide ended
+ok   at 1280 px: read right after settle(), the panel has no running animation
+ok   at 1280 px: the box settle() gave is the box read right after
+ok   at 1280 px: the box read right after matches the box two frames later
+ok   at 1280 px: the panel's right edge is at the screen's edge, slid all the way in
+ok   settle: widths
+ok   read right after loaded(), the page is ?settle-load and complete
+ok   the app's script was held back: #root is empty
+ok   loaded() for a page that never comes rejects "not loaded" naming it
+ok   it waits out its 300 ms cap and rejects within cap + 500 ms
+ok   settle: loaded waits for a page whose script is held back
+ok   the checks that wait through settle() are found
+ok   the "sends nothing", "adds nothing", "does not unlock", "has not opened by itself", "keeps the stored name", "writes 0 times", "no jump", "nothing asks for sign-in", "no sign-in asked", "asked the network for nothing", "stays after the paste", "does not ask for a title", "stays open", "leaves the builder open" and "put the held song back" asserts in those checks are found
+ok   settle: no "sends nothing" assert reads right after a settle

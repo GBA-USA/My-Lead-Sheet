@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { build, preview, type Plugin, type PreviewServer } from "vite";
 import type { LibraryFile } from "../src/types.ts";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const seed = JSON.parse(readFileSync(join(root, "data/library.json"), "utf8")) as LibraryFile;
@@ -83,6 +84,7 @@ const serve = (outDir: string, base: string, port: number): Promise<PreviewServe
 const releases = [await buildRelease("first"), await buildRelease("second")];
 // openSite's own server cannot be stopped mid-test, so this check serves its builds with vite preview and borrows only the Chrome tab.
 const chrome = await openSite(root, "offline-chrome");
+await returningPhone(chrome);
 
 async function until<T>(expression: string, done: (value: T) => boolean, label: string): Promise<T | undefined> {
   let value: T | undefined;

@@ -1,0 +1,31 @@
+ok   clean: every bar names a chord from the chart, or none
+ok   clean: chorus 1 has 12 of 12 bars right
+ok   clean: chorus 2 has 12 of 12 bars right
+ok   clean: chorus 3 has 12 of 12 bars right
+ok   clean: chorus 4 has 12 of 12 bars right
+ok   clean: chorus 5 has 12 of 12 bars right
+ok   clean: chorus 6 has 12 of 12 bars right
+ok   light noise + room reverb: every bar names a chord from the chart, or none
+ok   noise + room reverb: every bar names a chord from the chart, or none
+ok   silent bar, drums-only bar, G7 bar: every bar names a chord from the chart, or none
+ok   silent bar, drums-only bar, G7 bar: bar 17
+ok   silent bar, drums-only bar, G7 bar: bar 33
+ok   silent bar, drums-only bar, G7 bar: bar 50
+ok   silent bar, drums-only bar, G7 bar: chorus 1 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 2 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 3 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 4 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 5 has 12 of 12 bars right
+ok   silent bar, drums-only bar, G7 bar: chorus 6 has 12 of 12 bars right
+ok   2-beat drum pickup: every bar names a chord from the chart, or none
+ok   Learn by listen opens the Learn sheet on its two ways in, the file first, with Cancel
+ok   the mic is not asked for until the player picks it
+ok   the Review's first line says the song came from the mic
+ok   Review shows every section's chart form over its heard bars, each with a box to keep them
+ok   the heard bars match the chart, with ? on HOOK's G7 bar, a chord the chart does not have
+ok   no heard bars are kept until the player ticks them
+ok   only HOOK's heard bars are saved, its G7 bar as not sure
+ok   the sheet shows no heard row until the learned version plays
+ok   while it plays, HOOK alone shows its kept heard row, blank on the not-sure bar
+ok   transposed up a whole step, the heard row moves with the chart
+ok   stopping the scroll takes the heard row away again

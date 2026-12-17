@@ -4,6 +4,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { openSite, type Site } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const body = ["[G]Paper boats on a [D/F#]silver [Em]tide", ...Array.from({ length: 120 }, () => "Lanterns drift across the quay")];
@@ -48,6 +49,7 @@ const POINT = `(() => {
 
 const site: Site = await openSite(root, "sheet-double-tap");
 try {
+  await returningPhone(site);
   await site.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await site.send("Page.enable");
   await site.send("Page.navigate", { url: `${site.origin}/#/songs` });

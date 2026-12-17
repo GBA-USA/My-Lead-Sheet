@@ -7,6 +7,7 @@ import { build } from "vite";
 import { DATA_KINDS, PRIVACY_HREF } from "../src/data-kinds.ts";
 import { CONTACT_PLACEHOLDER } from "./build-privacy.ts";
 import { openSite } from "./chrome.ts";
+import { returningPhone } from "./app-page.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -152,6 +153,7 @@ const contact = `privacy check contact ${process.pid}`;
 process.env.VITE_PRIVACY_CONTACT = contact;
 const site = await openSite(root, "privacy");
 try {
+  await returningPhone(site);
   const page = await fetch(`${site.origin}/${PRIVACY_HREF}`);
   const html = await page.text();
   check(page.ok && /text\/html/.test(page.headers.get("content-type") ?? ""), `the built site serves /${PRIVACY_HREF} as HTML (${page.status})`);

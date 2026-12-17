@@ -1,0 +1,34 @@
+
+> lead-sheets@0.1.0 check:sheet-double-tap
+> node --experimental-strip-types scripts/check-sheet-double-tap.ts
+
+ok   360x780 lyric touch-callout none
+ok   360x780 long-press selected nothing
+ok   360x780 30px move scrolled 2088 -> 2103
+ok   360x780 folded header stayed song|false|true|false
+ok   360x780 lyric edit opened
+ok   360x780 no sheet selection
+ok   360x780 input touch-callout default
+ok   884x1000 lyric touch-callout none
+ok   884x1000 long-press selected nothing
+ok   884x1000 30px move scrolled 2049 -> 2064
+ok   884x1000 folded header stayed song|false|true|false
+ok   884x1000 lyric edit opened
+ok   884x1000 no sheet selection
+ok   884x1000 input touch-callout default
+ok   768x1024 lyric touch-callout none
+ok   768x1024 long-press selected nothing
+ok   768x1024 30px move scrolled 2049 -> 2064
+ok   768x1024 folded header stayed song|false|true|false
+ok   768x1024 lyric edit opened
+ok   768x1024 no sheet selection
+ok   768x1024 input touch-callout default
+ok   1280x800 lyric touch-callout none
+ok   1280x800 long-press selected nothing
+ok   1280x800 30px move scrolled 2049 -> 2064
+ok   1280x800 folded header stayed song|false|true|false
+ok   1280x800 lyric edit opened
+ok   1280x800 no sheet selection
+ok   1280x800 input touch-callout default
+check:sheet-double-tap passed
+exit 0

@@ -1,0 +1,18 @@
+red-on-base exit 1
+guest-identity run1 exit 0
+guest-identity run2 exit 0
+guest-identity run3 exit 0
+build exit 0
+check:guest exit 1
+check:guest-pass-cap exit 1
+check:guest-pass-revoke exit 1
+check:chat exit 1
+check:gig-plan exit 1
+check:api exit 0
+check:codes exit 1
+check:join-links exit 1
+check:sql-audit exit 0
+check:privacy exit 1
+check:one-copy exit 0
+check:portable exit 0
+ALLDONE

@@ -1,0 +1,16 @@
+
+> lead-sheets@0.1.0 check:guest-pass-revoke
+> node --experimental-strip-types scripts/check-guest-pass-revoke.ts
+
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mProxy environment variables detected. We'll use your proxy for fetch requests.[0m
+
+
+ok   "end line date" pure: endLine carries a date for a pass ending today, tomorrow and in 7 days
+FAIL "end line date" in app: passes ending today, tomorrow and in 7 days each show a calendar date: timed out waiting for tonight's gig card at http://localhost:43237/?r=1#/band/band_blue_notes?s=gigs
+FAIL "qr closes": make a pass, confirm Yes, revoke: list shows Ended by the band and QR/link panel vanishes at once: timed out waiting for tonight's gig card at http://localhost:43237/?r=2#/band/band_blue_notes?s=gigs
+FAIL revoking a different pass from the list keeps the on-screen QR panel open, then revoking the shown pass closes it: timed out waiting for tonight's gig card at http://localhost:43237/?r=3#/band/band_blue_notes?s=gigs
+FAIL "cancel keeps": tapping Revoke then Cancel sends no revoke request, keeps the pass live and keeps its QR: timed out waiting for tonight's gig card at http://localhost:43237/?r=4#/band/band_blue_notes?s=gigs
+FAIL offline revoke failure keeps the pass live, keeps its QR panel, and shows the offline line: timed out waiting for tonight's gig card at http://localhost:43237/?r=5#/band/band_blue_notes?s=gigs
+FAIL stalled revoke: no answer gives up within 25 s, shows the offline line and gives Revoke back: timed out waiting for tonight's gig card at http://localhost:43237/?r=6#/band/band_blue_notes?s=gigs
+ok   no page errors
+check:guest-pass-revoke: 6 failed

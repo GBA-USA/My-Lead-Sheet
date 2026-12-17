@@ -5,7 +5,7 @@ import { chordProToSong, normalizeChordPro, songToChordPro, type SentSong, type 
 import type { ChartLine, ChartSection } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
 import { liveCode } from "./codes";
-import { signedIn, wantsChordPro, type Context, type Route, type User } from "./directory-http";
+import { caller, signedIn, wantsChordPro, type Context, type Route, type User } from "./directory-http";
 import { fromRoom, Refused, roomRefused as refused } from "./refused";
 import { selfRoomId } from "./room-backup";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
@@ -790,7 +790,7 @@ export const LIBRARY_ROUTES: Record<string, Route> = {
   async "POST /api/bands/library"(c) {
     const bandId = bandIdIn(c.body);
     const chordpro = wantsChordPro(c.request);
-    const lib = await fromRoom(roomOf(c, bandId).bandLibrary(signedIn(c).user_id));
+    const lib = await fromRoom(roomOf(c, bandId).bandLibrary(caller(c).id));
     return { body: { ...lib, songs: lib.songs.map((item) => shapeBandSong(item, chordpro)) } };
   },
 

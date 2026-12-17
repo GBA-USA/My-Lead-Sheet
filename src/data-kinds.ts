@@ -217,12 +217,17 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "guest_passes",
     place: "server",
-    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account that first opened it, and whether the guest may see the band chat and the other setlists.",
+    what: "For each band: every guest pass the admin made for a gig, with the name the admin gave it, who made it, when it ends, whether it was revoked, which code opens it, the account or guest phone that first opened it, a scrambled copy (a SHA-256 hash) of the one-time key a phone with no account accepted it with, so a retry after a lost answer finds the same guest, and whether the guest may see the band chat and the other setlists.",
   },
   {
     key: "guest_gigs",
     place: "server",
-    what: "Which gigs you hold a guest pass for, so your phone can offer Join gig for them, and so the songs of that band are never passed on from your account.",
+    what: "Which gigs the account or guest phone holds a guest pass for, so the phone can offer Join gig for them, and so the songs of that band are never passed on from your account.",
+  },
+  {
+    key: "guests",
+    place: "server",
+    what: "For each phone that accepted a guest pass without an account: a random guest id, never an account, a number the guest cookie must match, when the first pass was accepted, and when the last pass it accepted ends. The phone keeps the id in the mls_guest cookie, signed by the server so it cannot be changed or made up, for 8 days. It holds no name, email or password. Chat messages from a guest phone carry the name the admin gave the pass, or Guest.",
   },
   { key: "pack_receipts", place: "server", what: "For each gig: who on the lineup downloaded the gig to their phone, which version of it, and when, so the gig card can show Downloaded." },
   { key: "gig_ops", place: "server", what: "For each live gig: the id of each change the leader makes and when, so a change sent twice counts once. Nothing is written here until live gigs are built." },
@@ -235,7 +240,7 @@ export const DATA_KINDS: readonly DataKind[] = [
   {
     key: "usage_minute",
     place: "server",
-    what: "Per-minute counts of room connections and backup syncs, for each account by its account id and for everyone together, used to cap how much the server relays. Counts from before the previous minute are deleted.",
+    what: "Per-minute counts of room connections and backup syncs, for each account by its account id and for everyone together, and of how often each guest pass code is opened, by the id of the code, used to cap how much the server relays. Counts from before the previous minute are deleted.",
   },
   {
     key: "usage_day",

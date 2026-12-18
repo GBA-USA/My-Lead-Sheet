@@ -1,34 +1,28 @@
-CHECK=check:friends
-CLASS=paperwork
-WHY=Paperwork only. check:friends throws at its first failed assert, so a flag-off run proves only its first wall point. At the current head that is the new-phone wall wait at :154, and the old bite log ran an earlier draft. reports/signin-flip-links/bite-friends-link.mjs bites the sign-out and friend-link wall cases one at a time: flag off, earlier wall-only lines cut, the target case wrapped to print FAIL by name. A flag-on control of the same copy shows the cuts are harmless. No check or product file changes, so holds=False at the failed head is expected. The proof is the red/green pairs below.
+CHECK=none
+CLASS=other
+WHY=Paperwork: the bite copy edits are now code in reports/signin-flip-links/bite-wall.mjs, anchored to match once, so a report row can no longer describe an edit other than the one that ran; there is no npm script for it because that needs a package.json edit, which this round does not own.
 
-FIX-PROOF: signin-flip-links, self-check fix pass 1 (2026-12-18), branch cook/signin-flip-links
-Failed head 10f431d. Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-links-self-fix1_20261218-090700\tool-logs\
+FIX-PROOF: signin-flip-links, deep verify fix pass 2 (2026-12-18), branch cook/signin-flip-links
+Failed head 4f8fb85. scripts/ src/ worker/ unchanged (git diff 4f8fb85 -- scripts/ src/ worker/ is empty).
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-links-fix_20261218-100011\tool-logs\
+Fix pass 1 (check:friends, bite-friends-link.mjs): see REPORT.md "Fix pass 1" and bite rows 111-113.
 
-P2 paperwork (reports/signin-flip-links/REPORT.md:110), one row per wall point in check:friends
-  1. New phone (:154). Flag off, file as it stands (b5f7282 lever, link target, first run):
-     red  20261218-090928-47043-bite-friends-link-off.log  exit=1
-          "Error: timed out waiting for the sign-in wall at http://localhost:49951/#/songs"
-  2. Sign-out: node reports/signin-flip-links/bite-friends-link.mjs off|on signout
-     expected red "FAIL signing out returns to the sign-in wall and takes Friends away again: timed out waiting for
-     the sign-in wall after Sign out"; expected green control.
-  3. Friend link: node reports/signin-flip-links/bite-friends-link.mjs off|on link
-     expected red "FAIL a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds the
-     friend once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened";
-     expected green control.
-  Briefed check: npm run check:friends, flag on, at this head.
-
-Measured (lever at 75e59c7; scripts/ unchanged since 10f431d):
-  2. red  20261218-091235-47181-bite-friends-signout-off.log  exit=1
-          "FAIL signing out returns to the sign-in wall and takes Friends away again: timed out waiting for the
-          sign-in wall after Sign out at http://localhost:64798/#/settings/songs"
-     green 20261218-091304-47205-bite-friends-signout-on.log  exit=0  (control, all 15 ok)
-  3. red  20261218-091216-47155-bite-friends-link-off3.log  exit=1
-          "FAIL a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds the friend
-          once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened"
-          (the 14 cases before it ok; the "stays" line "Sign in to add your friend." passed first)
-     green 20261218-091156-47133-bite-friends-link-on2.log  exit=0  (control, the friend-link case ok)
-  Briefed: 20261218-091321-47226-check-friends.log  exit=0, 15 ok, "check:friends passed"
-  Discarded: 20261218-091108-47105-bite-friends-link-on.log exit=1 "timed out waiting for the gear". That lever cut
-  the :154 wait outright, so signUp ran before the wall was up. Fixed in 75e59c7 by swapping it for a
-  launch-settled wait. 20261218-091049-47081-bite-friends-link-off2.log is the same red as off3, from that lever.
+P2 paperwork: node reports/signin-flip-links/bite-wall.mjs <check> off|on [upto]
+  Flag-only copy (upto 0), red at a wall wait outside any case, so no wall case runs:
+    ux-chat-rooms    20261218-103011-54207-bite-chatrooms-off0b.log    exit=1  setup :162, no case runs
+    ux-invite-links  20261218-103027-54254-bite-invitelinks-off0b.log  exit=1  11 FAIL at fresh() :102
+    tab-retire       20261218-103013-54218-bite-tabretire-off0b.log    exit=1  setup :152, 12 cases did not run
+    tab-retire (1)   20261218-103036-54280-bite-tabretire-off1b.log    exit=1  account-switch case at signOut() :493
+    guest            20261218-103143-54329-bite-guest-off0b.log        exit=1  21 of 22 at fresh() :536
+  All waits swapped, flag off: each wall case RED-BY-NAME, no OTHER fail:
+    ux-chat-rooms    20261218-100324-53272-bite-chatrooms-off.log      exit=1  1 red, 13 ok
+    ux-invite-links  20261218-101305-53544-bite-invitelinks-off.log    exit=1  3 red, 9 ok
+    tab-retire       20261218-100326-53283-bite-tabretire-off.log      exit=1  1 red, 11 ok
+    guest            20261218-101306-53555-bite-guest-off.log          exit=1  1 red, 32 ok
+  Same copies, flag on (control):
+    ux-chat-rooms    20261218-101732-53700-bite-chatrooms-on.log       exit=0  14 ok
+    ux-invite-links  20261218-101755-53742-bite-invitelinks-on.log     exit=0  12 ok
+    tab-retire       20261218-101733-53711-bite-tabretire-on.log       exit=0  12 ok
+    guest            20261218-101822-53775-bite-guest-on.log           exit=0  33 ok
+  Briefed: build 20261218-100146-53236 exit=0; check:ux-chat-rooms 103754-54525 exit=0; check:tab-retire 103755-54544
+  exit=0; check:ux-invite-links 103820-54573 passed (12 ok); check:guest 103846-54605 passed (33 ok).

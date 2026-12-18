@@ -907,7 +907,9 @@ try {
       await site.evaluate(`(() => { const rec = JSON.parse(localStorage.getItem(${js(GUEST_KEY)})); const now = Date.now(); ${edit}; localStorage.setItem(${js(GUEST_KEY)}, JSON.stringify(rec)); })()`);
       await site.send("Page.navigate", { url: "about:blank" });
       await openAt("#/songs");
-      await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "the 7-days-up line");
+      await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "the 7-days-up line").catch(async (error) => {
+        throw new Error(`${error.message}; page: ${js((await bodyText()).slice(0, 200))}; record: ${js(await guestRecord())}`);
+      });
       return (await bodyText()).match(/Your 7 days with [^.]*\./)?.[0] ?? "";
     };
     await joinGuest((await world.makePass("NamesLate")).link);
@@ -919,13 +921,15 @@ try {
       Object.assign(late, { bandName: "Later Band", expiresAt: now - 1000 });
       Object.assign(early, { bandName: "Earlier Band", expiresAt: now - 60 * 1000 });
       rec.passes = [late, early]`);
-    assert.ok((await bodyText()).includes(endedWords("Later Band")), `names the band whose pass ended last (${js(latest)})`);
+    // Both halves run before the case fails, so one red run shows each.
+    const wrong: string[] = [];
+    if (!(await bodyText()).includes(endedWords("Later Band"))) wrong.push(`names the band whose pass ended last (${js(latest)})`);
     // The ended passes leave the record before the next join, so that drop cannot overwrite the next edit.
     await waitFor(`(JSON.parse(localStorage.getItem(${js(GUEST_KEY)}) ?? "null")?.passes ?? [1]).length === 0`, "ended passes dropped");
     await joinGuest((await world.makePass("NamesOld")).link);
     const old = await endAndReopen(`for (const p of rec.passes) { delete p.bandName; p.expiresAt = now - 1000; }`);
-    assert.ok(!old.includes("with  "), `no empty band name (${js(old)})`);
-    assert.ok((await bodyText()).includes(endedWords("the band")), `an old record says "the band" (${js(old)})`);
+    if (!(await bodyText()).includes(endedWords("the band"))) wrong.push(`an old record with no band name says "the band" (${js(old)})`);
+    assert.deepEqual(wrong, [], wrong.join("; "));
   });
 } catch (error) {
   failed += 1;

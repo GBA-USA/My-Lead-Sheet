@@ -27,8 +27,7 @@ import { openSite } from "./chrome.ts";
  *   reshareable }`. Anyone else is `404 not-found`.
  *
  * On the phone: the tabs are My Songs, Setlists, Bands. The Bands tab (`.bands-tab`) lists each band as a button that
- * starts with its name, and signed out says "Sign in to see your bands." with Sign
- * in. A band's tabs are Songs, Setlists, Chat, Gigs, Members. A band setlist row is `[data-setlist=<id>]`, has Show
+ * starts with its name, and signed out the sign-in wall covers the app. A band's tabs are Songs, Setlists, Chat, Gigs, Members. A band setlist row is `[data-setlist=<id>]`, has Show
  * code or "Add a song first", and the row a code landed on has `aria-current="true"`. A personal setlist has Show
  * code, which opens `.setlist-code-sheet` with one ticked box per song, Private and Public, then Show code. A DM card
  * is `.setlist-card` with Save link, then "Saved".
@@ -102,11 +101,11 @@ const ok = (reply: Reply, what: string) => {
 const cardsIn = (messages: ChatMessage[]) => messages.filter((message) => message.kind === "setlist");
 const cardOf = (message: ChatMessage) => JSON.parse(message.text) as Card;
 
-const { worker: apiWorker, base: apiBase } = await startApi({ CODE_MINUTE_MS: String(API_MINUTE_MS) });
+const { worker: apiWorker, base: apiBase } = await startApi({ CODE_MINUTE_MS: String(API_MINUTE_MS), ACCOUNT_REQUIRED: "1" });
 let chromeBase = "";
 const site = await openSite(root, "check-setlist-code", () => chromeBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker: chromeWorker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker: chromeWorker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 chromeBase = base;
 
 try {
@@ -179,17 +178,7 @@ try {
     const link = readQr(await site.evaluate<string>(`document.querySelector(".codes-qr").innerHTML`));
     return link.split("/c/")[1];
   };
-  const finishSignUp = async (name: string) => {
-    const atStep = (step: string) => app.until(`document.querySelector(".account-sheet")?.dataset.step === ${js(step)}`, `the ${step} screen`);
-    await atStep("start");
-    await app.click("New here? Create an account");
-    await app.type("Your name (what bandmates see)", name);
-    await app.click("Sign in with Face ID or fingerprint");
-    await atStep("nudge");
-    await app.click("Not now");
-    await atStep("account");
-    await app.click("✕");
-  };
+  const finishSignUp = (name: string) => app.signUp(name);
   const topTab = async (name: string) => {
     await site.evaluate(`document.getElementById(${js(`tab-${name}`)}).click()`);
     await settle();
@@ -239,19 +228,21 @@ try {
   const pEmpty = await pShare("Empty set", [], "public");
 
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await app.until(`!!document.querySelector(".account-sheet[data-step]") || !!document.querySelector(".shell-header")`, "the sign-in screen or app", 15000);
 
   await check("the top menu has Songs, Setlists and Bands tabs, and Bands lists the player's bands", async () => {
-    assert.deepEqual(await app.texts(".tabs [role=tab]"), ["My Songs", "Setlists", "Bands"], "three tabs: My Songs, Setlists, Bands");
-    await topTab("bands");
-    assert.equal(await site.evaluate<string>("location.hash"), "#/bands", "the Bands tab has its own address");
-    await app.until(`document.querySelector(".bands-tab")?.textContent.includes("Sign in to see your bands.")`, "the signed-out Bands screen");
+    await site.evaluate(`location.hash = "#/bands"`);
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the signed-out sign-in wall");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "signed out on Bands, the sign-in wall has no close button");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-tab")`), false, "signed out on Bands, nothing of the app shows behind the wall");
     await app.shot(shots && `${shots}/bands-tab-signed-out.png`);
-    await app.click("Sign in", `document.querySelector(".bands-tab")`);
     await finishSignUp("Sam Rivera");
+    await app.library();
+    assert.deepEqual(await app.texts(".tabs [role=tab]"), ["My Songs", "Setlists", "Bands"], "three tabs: My Songs, Setlists, Bands");
     ok(await appCalls("/api/bands/join", { code: pInvite }), "Sam joins The Blue Notes");
     await topTab("songs");
     await topTab("bands");
+    assert.equal(await site.evaluate<string>("location.hash"), "#/bands", "the Bands tab has its own address");
     await app.until(`[...document.querySelectorAll(".bands-tab button")].some((b) => b.textContent.startsWith("The Blue Notes"))`, "The Blue Notes on the Bands tab", 15000);
     const listed = await site.evaluate<string[]>(`[...document.querySelectorAll(".bands-tab button")].map((b) => b.textContent.trim()).filter((t) => t.startsWith("The Blue Notes"))`);
     assert.equal(listed.length, 1, `the Bands tab lists Sam's one band (${js(listed)})`);
@@ -500,23 +491,16 @@ try {
     await closeSheets();
   });
 
-  await check("a signed-out visitor who opens a setlist link can sign in or close the sheet and keep using the app", async () => {
+  await check("a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in", async () => {
     const link = ok(await pMike.call("/api/codes", { kind: "band-setlist", bandId: pBand, setlistId: pFriday }), "Mike's Friday set link").link as string;
     await site.evaluate(`localStorage.removeItem("leadSheetsSignedIn")`);
     await site.send("Network.clearBrowserCookies");
-    await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
     await site.send("Page.navigate", { url: link });
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in sheet", 15000);
-    await app.click("✕", `document.querySelector(".account-sheet")`);
-    await app.until(`!document.querySelector(".account-sheet")`, "the sheet closed");
-    await settle(800);
-    assert.equal(await site.evaluate<boolean>(`!!document.querySelector("[role=dialog]")`), false, "no other sheet opens after Close");
-    await topTab("setlists");
-    await app.until(`document.querySelectorAll("section.setlist").length >= 2`, "the Setlists tab");
-    assert.ok(await site.evaluate<boolean>(`location.hash === "#/setlists" && !document.querySelector("[role=dialog]")`), "the app keeps working signed out");
-
-    await site.send("Page.navigate", { url: link });
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".shell-header")`, "the sign-in wall", 15000);
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "the sign-in wall has no close button");
+    assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-sheet")`), false, "nothing of the app or setlist shows behind the wall");
+    const wallText = await site.evaluate<string>(`document.body.innerText ?? ""`);
+    assert.ok(!wallText.includes("Friday set") && !wallText.includes("The Blue Notes"), "nothing of the band or setlist shows before sign-in");
     await finishSignUp("Pat Lee");
     await app.until(`document.querySelector(".bands-sheet")?.textContent.includes(${js(NOT_IN_BAND)})`, "the landing after signing in", 15000);
     await closeSheets();

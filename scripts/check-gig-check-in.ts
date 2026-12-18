@@ -200,7 +200,7 @@ async function k17() {
 let apiBase = "";
 const site = await openSite(root, "check-gig-check-in", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 const bundled = await build({
@@ -476,7 +476,11 @@ async function pageAs(who: Player | null) {
   pageAccount = who;
   await evaluate(`location.hash = "#/songs"`);
   await site.send("Page.reload", { ignoreCache: false });
-  await waitFor("the app to load again", 15000, () => evaluate<boolean>(`!!document.querySelector(".shell-header")`));
+  await waitFor(
+    who ? "the app to load again" : "the sign-in screen or app to load",
+    15000,
+    () => evaluate<boolean>(who ? `!!document.querySelector(".shell-header")` : `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" || !!document.querySelector(".shell-header")`),
+  );
   if (who) await waitFor(`the phone to be ${who.name}'s`, 10000, async () => (await evaluate<Json>(`fetch("/api/me").then((r) => r.json())`)).account?.userId === who.userId);
 }
 
@@ -619,19 +623,19 @@ async function switchInApp(who: Player | null) {
     await app.type("Your @name", who.handle);
     await app.type("Password", PASSWORD);
     await app.click("Sign in");
-    await until(`(document.querySelector(".account-sheet")?.dataset.step ?? "account") === "account"`, `${who.name} signed in from the account sheet`, 30000);
+    await until(`(document.querySelector(".account-sheet[data-step]")?.dataset.step ?? "account") === "account"`, `${who.name} signed in from the account sheet`, 30000);
     pageAccount = who;
+    await evaluate(`document.querySelector(".account-sheet[data-step] .account-close")?.click()`);
+    await until(`!document.querySelector(".account-sheet[data-step]")`, "the account sheet to close");
+    await app.closeMenu();
   }
-  await evaluate(`document.querySelector(".account-sheet .account-close")?.click()`);
-  await until(`!document.querySelector(".account-sheet")`, "the account sheet to close");
-  await app.closeMenu();
 }
 
 const roomLineDown = `[...document.querySelectorAll(${js(`${SHEET} .band-status-line`)})].some((el) => el.textContent.includes("Can't reach the band"))`;
 
 try {
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
-  await app.library();
+  await until(`!!document.querySelector(".account-sheet[data-step]") || !!document.querySelector(".shell-header")`, "the app or sign-in screen", 15000);
   await pageAs(lee);
 
   await check("K17 the rule, 500 histories: rosterRows matches the oracle on 500 seeded histories", async () => {
@@ -1065,7 +1069,7 @@ try {
     await closeAll();
   });
 
-  await check("K12 on the phone: 44 px rows with names, a roster of names and words only, nothing sideways; a signed-out gig link can sign in or close", async () => {
+  await check("K12 on the phone: 44 px rows with names, a roster of names and words only, nothing sideways; a signed-out gig link shows the sign-in wall with no close button and runs after sign-in", async () => {
     await pageAs(lee);
     const band = await newBand("Phone Night");
     const gigId = await planGig(band, "Phone night");
@@ -1098,9 +1102,20 @@ try {
     await endPageGig(band, gigId);
     await pageAs(null);
     await site.send("Page.navigate", { url: link.replace(/^https?:\/\/[^/]+/, origin) });
-    await waitFor("the sign-in path for a signed-out visitor", 15000, () => evaluate<boolean>(`!!document.querySelector(".account-sheet")`));
-    await evaluate(`[...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕" || b.getAttribute("aria-label") === "Close")?.click()`);
-    await waitFor("the visitor back in the app", 8000, () => evaluate<boolean>(`!document.querySelector(".account-sheet") && !!document.querySelector(".shell-header")`));
+    await waitFor("the sign-in path for a signed-out visitor", 15000, () => evaluate<boolean>(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`));
+    assert.ok(!(await evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "the sign-in screen has no close button");
+    assert.ok(!(await evaluate<boolean>(`!!document.querySelector(".shell-header, .gig-view, .band-page")`)), "nothing of the app or gig shows behind the sign-in screen");
+    const wallText = await evaluate<string>(`document.body.innerText ?? ""`);
+    assert.ok(!wallText.includes("Phone Night") && !wallText.includes("Phone night"), "nothing of the band or gig shows before sign-in");
+    await app.click("Sign in with a password");
+    await accountStep("password");
+    await app.type("Your @name", lee.handle);
+    await app.type("Password", PASSWORD);
+    await app.click("Sign in");
+    await until(`(document.querySelector(".account-sheet[data-step]")?.dataset.step ?? "account") === "account"`, "Lee signed in from the wall", 15000);
+    await evaluate(`document.querySelector(".account-sheet[data-step] .account-close")?.click()`);
+    await waitFor("the kept gig link to run after sign-in", 15000, () => evaluate<boolean>(`!document.querySelector(".account-sheet[data-step]") && !!document.querySelector(".shell-header") && (!!document.querySelector(${js(`.band-page[data-band="${band.bandId}"]`)}) || !!${gigView(gigId)})`));
+    pageAccount = lee;
     await closeAll();
   });
 

@@ -9,9 +9,9 @@ import { openHeadless, type Headless } from "./headless.ts";
  * sizes, mobile touch, on the real app against the real Worker. Every step presses the real control by its accessible
  * name through the test driver (`VITE_GROOVIST_TEST=1`) and settles through `idle()`; nothing sleeps.
  *
- *   1. Start: a guest opens the app with no login wall, then a player signs in with a password (the route
- *      `check:password` uses) and the song list shows. Twins: a wrong password is refused; an offline start still
- *      opens the list and the sign-in shows the offline note.
+ *   1. Start: a new phone sees the sign-in wall with no close button, then a player signs in with a password (the route
+ *      `check:password` uses) and the song list shows. Twins: a wrong password is refused; an offline start shows the
+ *      sign-in wall with the offline note and Try again.
  *   2. Song: a made-up song opens with its title, chords and lyrics, and a reload keeps it. Twin: an unknown song link
  *      fails kindly.
  *   3. Setlist: a setlist of three songs is built, one is reordered, it is saved and the page reloaded, and storage holds
@@ -22,8 +22,8 @@ import { openHeadless, type Headless } from "./headless.ts";
  *      and Members each show their own section (Walk Set shared in, a chat line sent, no gigs yet, both members); a gig
  *      is planned from Gigs through the setlist and sent; a second plan is cancelled; Back leaves to the Bands list,
  *      the band is opened again and, after a reload, Gigs and the server hold the one gig as sent. Twin: a signed-out
- *      visitor opening the band's invite link can close the sign-in sheet and keep using the app, and the band page
- *      itself only offers Sign in.
+ *      visitor opening the band's invite link sees the sign-in wall with no close button, nothing of the band, and
+ *      joins once after sign-in.
  */
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -40,7 +40,6 @@ const WRONG_PASSWORD = "violet tram 42 lanterns";
 const OFFLINE_NOTE = "Can't reach the server. Check your connection and try again.";
 const WRONG_NOTE = "That @name and password don't match. Check both and try again.";
 const SET_NAME = "Walk Set";
-const SIGN_IN_TO_BANDS = "Sign in to see your bands.";
 const NO_BANDS = "No bands yet. Make one, or scan a bandmate's code.";
 const BAND_TABS = ["Songs", "Chat", "Gigs", "Members"];
 const GIG = { name: "Walk Night at the Mill", date: "2026-12-19" };
@@ -85,7 +84,7 @@ try {
   const p = page;
   // The Worker's sign-in cookie and Origin check want the app on localhost, as every other sign-in check runs it.
   const origin = p.origin.replace("127.0.0.1", "localhost");
-  const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const api = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   worker = api.worker;
   apiBase = api.base;
 
@@ -105,23 +104,25 @@ try {
     await p.goto(`${origin}/?walk=${(loads += 1)}#/songs`);
   };
 
-  /** Settings, Sign in, Sign in with a password, the @name and password, Sign in: the route `check:password` uses. */
+  /** Sign in with a password from the sign-in wall (or from Settings if already in the app): the route `check:password` uses. */
   const signIn = async (handle: string, password: string) => {
-    await p.ui.press("Settings", { within: ".shell-header" });
-    await p.ui.press("Sign in", { within: ".settings [role=group][aria-label=Account]" });
-    await p.ui.until(".account-sheet[data-step=start]");
+    if ((await count(".account-sheet[data-step=start]")) === 0) {
+      await p.ui.press("Settings", { within: ".shell-header" });
+      await p.ui.press("Sign in", { within: ".settings [role=group][aria-label=Account]" });
+      await p.ui.until(".account-sheet[data-step=start]");
+    }
     await p.ui.press("Sign in with a password", { within: ".account-sheet" });
     await p.ui.until(".account-sheet[data-step=password]");
     await p.ui.fill("Your @name", handle, { within: ".account-sheet" });
     await p.ui.fill("Password", password, { within: ".account-sheet" });
     await p.ui.press("Sign in", { within: ".account-sheet" });
-    await p.ui.until(".account-sheet[data-step=account], .account-sheet [role=alert]");
+    await p.ui.until(".shell-header, .account-sheet[data-step=account], .account-sheet [role=alert]");
   };
 
-  /** Closes the account sheet and Settings, back to the song list. */
+  /** Closes the account sheet and Settings if open, back to the song list. */
   const backToSongs = async () => {
-    await p.ui.press("Close", { within: ".account-sheet" });
-    await p.ui.press("Back", { within: ".shell-header" });
+    if ((await count(".account-sheet[data-step]")) > 0) await p.ui.press("Close", { within: ".account-sheet" });
+    if ((await count(".settings")) > 0) await p.ui.press("Back", { within: ".shell-header" });
     assert.equal(await hash(), "#/songs", "Back from Settings lands on the song list");
   };
 
@@ -160,25 +161,23 @@ try {
     let setlistId = -1;
 
     // -------------------------------------------------------------------------------------------- walk 1: Start
-    await check("walk 1 start twin: offline start shows the offline note", size, async () => {
+    await check("walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again", size, async () => {
       await fresh(size);
       await p.site.send("Network.enable");
       await p.site.send("Network.setBlockedURLs", { urls: ["*/api/*"] });
       try {
         await p.reload({ hash: "#/songs" });
-        assert.equal(await p.evaluate<number>(`document.querySelectorAll("[role=dialog], .account-sheet").length`), 0, "offline, no sheet over the list");
-        assert.ok((await songRows()) > 0, "offline, a guest still gets the song list");
-        await p.ui.press("Settings", { within: ".shell-header" });
-        await p.ui.press("Sign in", { within: ".settings [role=group][aria-label=Account]" });
         await p.ui.until(".account-sheet[data-step=start]");
-        // Offline the server's sign-in ways cannot load, so the phone's own way, Face ID, is the one on offer.
-        await p.ui.press("Sign in with Face ID or fingerprint", { within: ".account-sheet" });
-        await p.ui.until(".account-sheet [role=alert]");
-        assert.deepEqual(await p.ui.alerts(), [OFFLINE_NOTE], "the sign-in sheet shows the offline note");
-        assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "start", "and stays on Sign in, to try again");
+        await p.ui.until(".account-sheet", OFFLINE_NOTE);
+        assert.equal(await count(".account-sheet[data-step] .account-close"), 0, "offline, the sign-in wall has no close button");
+        assert.equal(await count(".shell-header"), 0, "offline, nothing of the app shows behind the wall");
+        assert.equal(await songRows(), 0, "offline, no song list shows behind the wall");
+        assert.ok((await p.ui.text(".account-sheet")).includes(OFFLINE_NOTE), "the sign-in wall shows the offline note");
+        assert.ok(
+          await p.evaluate<boolean>(`[...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === "Try again")`),
+          "the sign-in wall offers Try again",
+        );
         assert.equal(await signedInMark(), null, "nothing signs in while offline");
-        await p.ui.press("Close", { within: ".account-sheet" });
-        assert.equal(await p.evaluate<number>(`document.querySelectorAll(".account-sheet").length`), 0, "the sheet closes: not trapped");
       } finally {
         await p.site.send("Network.setBlockedURLs", { urls: [] });
         await p.site.send("Network.disable");
@@ -196,13 +195,12 @@ try {
 
     await check("walk 1 start", size, async () => {
       await fresh(size);
-      assert.equal(await hash(), "#/songs", "a guest opens on the song list");
-      assert.equal(await p.evaluate<number>(`document.querySelectorAll("[role=dialog], .account-sheet").length`), 0, "no login wall: no sheet over the list");
-      assert.ok((await songRows()) > 0, "a guest sees songs");
+      await p.ui.until(".account-sheet[data-step=start]");
+      assert.equal(await count(".account-sheet[data-step] .account-close"), 0, "login wall: no close button on the sign-in screen");
+      assert.equal(await count(".shell-header"), 0, "login wall: nothing of the app behind the sign-in screen");
+      assert.equal(await songRows(), 0, "login wall: no songs show before sign-in");
       await signIn(handle, PASSWORD);
       assert.deepEqual(await p.ui.alerts(), [], "the right password is not refused");
-      assert.equal(await p.evaluate<string>(`document.querySelector(".account-sheet")?.dataset.step ?? ""`), "account", "the sheet ends on the account");
-      assert.ok((await p.ui.text(".account-sheet")).includes(`@${handle}`), "the account shows the player's @name");
       await backToSongs();
       assert.equal(await signedInMark(), player.userId, "the phone is signed in as the player");
       assert.ok((await songRows()) > 0, "the song list shows");
@@ -486,34 +484,36 @@ try {
       await noErrors("band");
     });
 
-    await check("walk 5 band twin: a signed-out visitor opens the band link, closes the sheet and continues", size, async () => {
+    await check("walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in", size, async () => {
       assert.ok(bandId && bandLink, "walk 5 made the band and its link");
       await fresh(size);
       await p.goto(bandLink);
       await p.ui.until(".account-sheet[data-step=start]");
-      await p.ui.press("Close", { within: ".account-sheet" });
-      assert.equal(await count(".account-sheet, .bands-sheet, [role=dialog]"), 0, "the sheet closes: not trapped");
+      assert.equal(await count(".account-sheet[data-step] .account-close"), 0, "the sign-in wall has no close button");
+      assert.equal(await count(".shell-header"), 0, "nothing of the app shows behind the wall");
       assert.equal(await signedInMark(), null, "the visitor is still signed out");
-      await p.ui.press("My Songs", { role: "link" });
-      assert.equal(await hash(), "#/songs", "and goes on to the song list");
-      assert.ok((await songRows()) > 0, "which shows songs");
-
-      // The band page itself, opened signed out, offers only Sign in, and that sheet closes too.
-      await p.route.go(`#/band/${bandId}?s=gigs`);
-      assert.equal(await p.ui.text(".bands-tab .bands-tab-note"), SIGN_IN_TO_BANDS, "a signed-out band page asks to sign in");
       assert.equal(await count(".band-page"), 0, "and shows no band page");
       const words = await p.evaluate<string>("document.body.innerText");
       assert.ok(!words.includes(bandName) && !words.includes(GIG.name) && !words.includes(CHAT_LINE), "nothing of the band shows to a signed-out visitor");
-      await p.ui.press("Sign in", { within: ".bands-tab" });
-      await p.ui.until(".account-sheet[data-step=start]");
-      await p.ui.press("Close", { within: ".account-sheet" });
-      assert.equal(await count(".account-sheet, [role=dialog]"), 0, "the sign-in sheet closes again");
-      assert.equal(await hash(), `#/band/${bandId}?s=gigs`, "on the same address");
-      await p.ui.press("Bands", { role: "link" });
-      assert.equal(await hash(), "#/bands", "the Bands tab opens");
-      assert.equal(await p.ui.text(".bands-tab .bands-tab-note"), SIGN_IN_TO_BANDS, "and asks to sign in");
       const band = await player.call("/api/bands/open", { bandId });
       assert.equal((band.body.members as unknown[]).length, 2, "the link joined no one while signed out");
+
+      // The band page and Bands tab themselves, opened signed out, stay on the sign-in wall.
+      for (const route of [`#/band/${bandId}?s=gigs`, "#/bands"]) {
+        await p.route.go(route);
+        await p.ui.until(".account-sheet[data-step=start]");
+        assert.equal(await count(".account-sheet[data-step] .account-close"), 0, `${route}: the wall has no close button`);
+        assert.equal(await count(".shell-header, .band-page, .bands-tab"), 0, `${route}: nothing of the app or band shows`);
+      }
+
+      const visitorHandle = `walkvis${tag}${size.width}`;
+      const visitor = await passwordPlayer(apiBase, origin, `Walk Vis ${tag}`, visitorHandle);
+      await signIn(visitorHandle, PASSWORD);
+      await p.ui.until(".band-page");
+      assert.equal(await p.ui.text(".band-page h2"), bandName, "after sign-in the kept band link opens the band");
+      const after = await player.call("/api/bands/open", { bandId });
+      assert.equal((after.body.members as unknown[]).length, 3, "the kept band link joined the visitor once");
+      assert.equal(await signedInMark(), visitor.userId, "the visitor is signed in");
       await noErrors("signed-out band link");
     });
   }

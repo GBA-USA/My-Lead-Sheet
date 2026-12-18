@@ -30,6 +30,10 @@ The takeover kept it and changed four things before committing (e5f788e):
 - `src/account.css`: the notice, the bar, the 44 px Create account and ✕. Theme tokens only (`--surface`, `--surface-2`, `--border`, `--text`, `--text-dim`, `--control-border`); no gradient, shadow or backdrop.
 - `scripts/check-guest-reminders.ts` and the `check:guest-reminders` line in package.json.
 
+## REPIN-NEEDED
+
+REPIN-NEEDED check:guest:990 "a guest who opened the band chat by its own link is taken to Messages with the band's words when the pass is revoked, and the phone stops reconnecting" is red on HEAD and red the same way on the base product code (1f062f4; logs 20261218-025517-13039-check-guest-BASE.log and 20261218-030005-13078-check-guest-rerun.log): the page shows "This pass has ended." where the case waits for "This pass was ended by the band". This cook did not cause it, so it is not re-pinned or patched here. Stopped at this line as the brief says. Every other pass condition holds; see EVIDENCE.
+
 ## For the merge call
 
 - **Create account on a stage opened cold.** App.tsx gives the stage no `onSignIn`, and App.tsx is out of bounds. The gig view and the guest home hand theirs to `registerSignInOpener`, so the usual path (gig view, then a song) opens the sign-in screen directly. On a stage opened cold, as after a reload, nothing has handed one over. There the button opens Settings over the stage with `location.replace`, taps Settings' own Account › Sign in, and puts the stage hash back. The look for that button ends after 20 frames. "on stage" covers this path (the check reloads onto the stage). The clean fix is one prop: App passes `onSignIn` into `useGigStage` → `useGigPack`. That needs a cook that owns App.tsx.

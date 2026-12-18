@@ -30,6 +30,30 @@ const ROWS = [
     also: "B46 a held finger drags the song at 360 and 390 px and keeps it",
     want: "FAIL",
   },
+  // ---- Self-check fix pass P0: a drop that calls /api/backup before it saves. 14d45aa's filter dropped every backup
+  // with no saving drop before it, so B45/B46 passed; the fixed filter needs a recorded saving drop 800 ms before.
+  {
+    name: "p0-fetch-before-save-14d45aa-misses",
+    file: "src/setlist-builder.tsx",
+    find: '      if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {\n        setError(MESSAGES.saveFailed);\n        return;\n      }\n      setError("");\n    },',
+    replace: '      void fetch("/api/backup").finally(() => {\n        setError(saveOwnSetlist(setlist.id, setlist.name, nextRefs) ? "" : MESSAGES.saveFailed);\n      });\n    },',
+    headCopy: "scripts/check-setlist-builder.head.ts",
+    headRev: "14d45aa",
+    command: "node --experimental-strip-types scripts/check-setlist-builder.head.ts",
+    case: "B45 a mouse drag moves the song and keeps it",
+    also: "B46 a held finger drags the song at 360 and 390 px and keeps it",
+    want: "ok",
+  },
+  {
+    name: "p0-fetch-before-save-fixed-catches",
+    file: "src/setlist-builder.tsx",
+    find: '      if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {\n        setError(MESSAGES.saveFailed);\n        return;\n      }\n      setError("");\n    },',
+    replace: '      void fetch("/api/backup").finally(() => {\n        setError(saveOwnSetlist(setlist.id, setlist.name, nextRefs) ? "" : MESSAGES.saveFailed);\n      });\n    },',
+    command: "npm run check:setlist-builder",
+    case: "B45 a mouse drag moves the song and keeps it",
+    also: "B46 a held finger drags the song at 360 and 390 px and keeps it",
+    want: "FAIL",
+  },
   // ---- "signed in" conversions: one product mutation per converted case, the same one that bit it signed out.
   {
     name: "builder-reorder-not-saved",
@@ -172,7 +196,7 @@ for (const row of rows) {
   let result;
   try {
     writeFileSync(row.file, before.replace(find, row.replace.replace(/\n/g, eol)));
-    if (row.headCopy) writeFileSync(row.headCopy, execFileSync("git", ["show", `${HEAD}:scripts/check-setlist-builder.ts`], { encoding: "utf8" }));
+    if (row.headCopy) writeFileSync(row.headCopy, execFileSync("git", ["show", `${row.headRev ?? HEAD}:scripts/check-setlist-builder.ts`], { encoding: "utf8" }));
     result = spawnSync(row.command, { shell: true, env, encoding: "utf8", timeout: 1_500_000, maxBuffer: 256 * 1024 * 1024 });
   } finally {
     writeFileSync(row.file, before);

@@ -35,7 +35,38 @@ P2 REPORT missing / evidence unproven
   fixed:   fate-new all ok. Bites: every row met (bite.log rows plus 20261218-091407-16165-bite-tapguard2.log:
            tap-guard-delete-under-add, tap-guard-double-save). Ten checks x3 and the baseline: see REPORT EVIDENCE.
 
+================================================================================================================
+Self-check fix pass 1 (judge head 90c642e, code 14d45aa). Logs: q logs in
+C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1_20261218-124756\tool-logs.
+Judge logs: C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-verify_20261218-123934\tool-logs.
+
+P0 reorderFetches let every backup with no saving drop before it go as the follow
+  mutant:  commitReorder saves inside `void fetch("/api/backup").finally(...)` (the judge's repro)
+  repro:   bite row p0-fetch-before-save-14d45aa-misses (14d45aa's check)  want ok   -> PENDING
+  fixed:   bite row p0-fetch-before-save-fixed-catches  (this check)      want FAIL -> PENDING
+  green:   check:setlist-builder x3 unmutated                                      -> PENDING
+
+P2 REPORT P0-1 text, Rule flips row, EDGE-CASES row described the pointerup rule
+  fixed:   rewritten for `window.__savesAt`, the backup-then-bands chain and settleFollow; P0-1 evidence now cites
+           bite-rerun.log:61 (fixed) and bite.log only for the old-head row
+
+P2 x3 and baseline UNPROVEN
+  fixed:   REPORT EVIDENCE cites fix1's nine x3 logs (0 FAIL each) and the baseline log (50 ok, about 152 s);
+           setlist-builder x3 at this code: PENDING (row above)
+
+P2 REPIN-NEEDED: none
+  fixed:   REPORT HANDOFF lists the moved sites as REPIN-NEEDED lines for CoS
+
 P3 nits
+  tap-guard Case 1 bite: REPORT cites judge/20261218-124539-18032-judge-bite-tapguard-case1.log (met)
+  B45 "this case runs signed in": deleted (firstBackup already waits for that key)
+  library-consistency checkWall: the until waits for the start step only; the two asserts carry the wall
+           -> check:library-consistency PENDING, bite wall-off-library-consistency PENDING
+  my-songs-per-account waitForWall: kept (its asserts at :511-512 follow settle(300); REPORT says why)
+  timing limit: written in REPORT What changed and EDGE-CASES-row.md
+
+================================================================================================================
+P3 nits (fix pass 1)
   hold-setlists :229 duplicate: deleted, fate row "retired", covered by the existing signed-in case; fate-new count row 23 -> 22 ok.
   library-consistency one more case: fate row for the kept storage-level case and the new screen wall case; count row 21 -> 22 ok.
   tap-guard Case 2 vs Case 4: kept and logged; Case 2 bites on its own mutation (tap-guard-delete-under-add).

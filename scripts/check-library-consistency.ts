@@ -419,11 +419,7 @@ async function onScreen() {
     await page.until(`!localStorage.getItem("leadSheetsBackupV2")`, "signing out");
     await check("switch on: signed out, the shared browser shows the sign-in screen and neither account's songs", async () => {
       const checkWall = async (when: string) => {
-        await page.until(
-          `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`,
-          `the sign-in wall ${when}`,
-          15000,
-        );
+        await page.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, `the sign-in sheet ${when}`, 15000);
         assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `${when}: the sign-in wall has no close button`);
         assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header")`), false, `${when}: nothing of the app shows behind the wall`);
         const shown = await site.evaluate<string>(`document.body.innerText`);

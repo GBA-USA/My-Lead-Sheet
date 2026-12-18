@@ -2341,22 +2341,73 @@ try {
   /**
    * Every fetch since `watchFetches` that the reorder made. Signed in, a save starts the account's follow
    * (`useShareFollow` in src/share-sync.ts): FOLLOW_AFTER_SAVE_MS = 800 ms after the last save, `/api/backup`, then,
-   * once it answers, `/api/bands`. Only that chain is not the reorder: a backup started 800 ms or more after the last
-   * saving drop before it, and a bands call started after such a backup answered with no saving drop in between.
+   * once it answers, `/api/bands`. Only that chain is not the reorder: a backup started 800 ms or more after a recorded
+   * saving drop, and a bands call started after such a backup answered with no saving drop in between. A backup with no
+   * saving drop before it is the reorder's own; `settleFollow` first waits out the follow a reload or Setlists started.
    */
   const reorderFetches = () =>
     s.evaluate<string[]>(`(() => {
       const saves = window.__savesAt ?? [];
-      const lastSave = (at) => Math.max(-Infinity, ...saves.filter((save) => save <= at));
+      const lastSave = (at) => {
+        const before = saves.filter((save) => save <= at);
+        return before.length ? Math.max(...before) : null;
+      };
       const entries = performance.getEntriesByType("resource");
       const path = (entry) => new URL(entry.name).pathname;
-      const follows = entries.filter((entry) => path(entry) === "/api/backup" && entry.startTime - lastSave(entry.startTime) >= 800);
+      const follows = entries.filter((entry) => {
+        const save = path(entry) === "/api/backup" ? lastSave(entry.startTime) : null;
+        return save !== null && entry.startTime - save >= 800;
+      });
       const followed = (entry) =>
         follows.some((backup) => backup.responseEnd > 0 && backup.responseEnd <= entry.startTime && lastSave(entry.startTime) < backup.responseEnd);
       return entries
         .filter((entry) => !follows.includes(entry) && !(path(entry) === "/api/bands" && followed(entry)))
         .map((entry) => entry.name);
     })()`);
+  /** From the first script of every load, counts the follow's calls in flight and when the last one started or answered. */
+  await s.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      const real = window.fetch;
+      const follow = (window.__follow = { open: 0, lastAt: 0 });
+      window.fetch = function (input, init) {
+        const call = real.apply(this, arguments);
+        const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+        if (url.pathname !== "/api/backup" && url.pathname !== "/api/bands") return call;
+        follow.open += 1;
+        follow.lastAt = performance.now();
+        const done = () => {
+          follow.open -= 1;
+          follow.lastAt = performance.now();
+        };
+        call.then(done, done);
+        return call;
+      };
+    })()`,
+  });
+  const FOLLOW_QUIET_MS = 1500;
+  /** Waits until no follow call is in flight and neither a follow call nor the stored library has moved for FOLLOW_QUIET_MS. */
+  const settleFollow = async () => {
+    const quiet = await s.evaluate<boolean>(`new Promise((done) => {
+      const follow = window.__follow;
+      if (!follow) return done(false);
+      let text = localStorage.getItem("leadSheetsLibraryV2");
+      let since = performance.now();
+      const ends = since + 20000;
+      const tick = () => {
+        const now = performance.now();
+        const next = localStorage.getItem("leadSheetsLibraryV2");
+        if (next !== text) {
+          text = next;
+          since = now;
+        }
+        if (follow.open === 0 && now - Math.max(since, follow.lastAt) >= ${FOLLOW_QUIET_MS}) return done(true);
+        if (now > ends) return done(false);
+        setTimeout(tick, 100);
+      };
+      tick();
+    })`);
+    assert.ok(quiet, `the account's follow was quiet for ${FOLLOW_QUIET_MS} ms before the reorder`);
+  };
   const watchPointers = () =>
     s.evaluate(`(() => {
       window.__pointerKinds = [];
@@ -2486,7 +2537,6 @@ try {
 
   await check("B45 a mouse drag moves the song and keeps it", async () => {
     await firstBackup();
-    assert.equal(await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`), true, "this case runs signed in");
     const before = await readStoredLibrary();
     const taken = before.setlists.filter((set) => REORDER_SETS.some((made) => made.id === set.id)).map((set) => set.id);
     assert.deepEqual(taken, [], "the ids these cases seed are free");
@@ -2498,6 +2548,7 @@ try {
       await openBuilderFor("Mouse Set");
       assert.deepEqual(await builderTitles(), titlesOf(order), "Mouse Set opens in its stored order");
       await watchPointers();
+      await settleFollow();
       await watchFetches();
 
       // 1. Grab the handle of the first song with the mouse and drop it below the third.
@@ -2554,6 +2605,7 @@ try {
       await openBuilderFor("Thumb Set");
       assert.deepEqual(await builderTitles(), titlesOf(order), `${width} px: Thumb Set opens in its stored order`);
       await watchPointers();
+      await settleFollow();
       await watchFetches();
       const moved = await touchHoldDrag(2, await dropYFor(0, 2));
       await sleep(150);

@@ -175,20 +175,30 @@ try {
   assert.deepEqual([last.status, last.body.error], [409, "last-way"], "removing the last way to sign in is refused");
   assert.equal((await new Phone(base, secondPhone).signIn()).body.error, "unknown-passkey", "a removed phone's passkey no longer signs in");
 
+  // A room with no band or DM meta is no-room (abuse-hardening), so the sockets below open in two bands Sam makes, twin a member of the first.
+  const bandOf = async (name: string) => {
+    const made = await phone.call("/api/bands/create", { name });
+    assert.equal(made.status, 200, `Sam makes ${name} (${JSON.stringify(made.body)})`);
+    return made.body.bandId as string;
+  };
+  const bandA = await bandOf("Band A");
+  const bandB = await bandOf("Band B");
+  const invite = (await phone.call("/api/codes", { kind: "band", bandId: bandA })).body.code;
+  assert.equal((await twin.call("/api/bands/join", { code: invite })).status, 200, "twin joins band A");
   assert.equal((await join(phone, "band-a", "https://evil.test")).opened, false, "a room socket from another site is refused even with a session");
-  const inA = await join(phone, "band-a");
-  const inB = await join(laptop, "band-b");
+  const inA = await join(phone, bandA);
+  const inB = await join(laptop, bandB);
   assert.ok(inA.opened && inB.opened, "signed-in phones join room sockets");
-  assert.equal((await phone.call("/api/rooms/band-a")).body.peers, 1, "a signed-in GET reads the room");
-  const otherUser = await join(twin, "band-a");
+  assert.equal((await phone.call(`/api/rooms/${bandA}`)).body.peers, 1, "a signed-in GET reads the room");
+  const otherUser = await join(twin, bandA);
   assert.ok(otherUser.opened, "another account joins the same room");
 
   const oldPhoneCookie = phone.cookie;
   const everywhere = await samePhone.call("/api/auth/sign-out-everywhere", {});
   assert.equal(everywhere.status, 200, "Sign out everywhere succeeds");
   assert.equal(samePhone.cookie, "", "Sign out everywhere clears this phone's cookie");
-  assert.equal(await serverClose(inA, "band-a"), 4401, "Sign out everywhere closes the account's socket in band-a");
-  assert.equal(await serverClose(inB, "band-b"), 4401, "Sign out everywhere closes the account's socket in band-b");
+  assert.equal(await serverClose(inA, bandA), 4401, "Sign out everywhere closes the account's socket in band-a");
+  assert.equal(await serverClose(inB, bandB), 4401, "Sign out everywhere closes the account's socket in band-b");
   assert.equal(otherUser.ws.readyState, WebSocket.OPEN, "another account's socket in the same room stays open");
   for (const [label, who] of [["the first phone", phone], ["the laptop", laptop], ["the second phone", onSecond]] as const) {
     assert.equal((await who.call("/api/me")).status, 401, `${label}'s old cookie gets 401`);
@@ -199,7 +209,7 @@ try {
 
   const back = new Phone(base, phone.authenticator);
   assert.equal((await back.signIn()).status, 200, "signing in again after Sign out everywhere works");
-  assert.ok((await join(back, "band-a")).opened, "the new session opens a room socket");
+  assert.ok((await join(back, bandA)).opened, "the new session opens a room socket");
 
   const out = await back.call("/api/auth/sign-out", {});
   assert.deepEqual([out.status, back.cookie, /Max-Age=0/.test(back.lastSetCookie ?? "")], [200, "", true], "Sign out clears this phone's cookie");

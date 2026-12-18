@@ -5,7 +5,7 @@ import { clientChallenge, creationOptions, relyingParty, requestOptions, verifyA
 import { fromBase64Url, randomBytes, toBase64Url } from "./bytes";
 import type { Env } from "./index";
 import { currentUser, signedIn, userById, type Context, type Reply, type Route, type User } from "./directory-http";
-import { Refused } from "./refused";
+import { dropHidden, Refused } from "./refused";
 import { cookieValue, sessionKey } from "./session";
 import { deleteAccount, heldHandle, handlesInUse } from "./account-delete";
 
@@ -115,13 +115,8 @@ export function createAccountTables(sql: SqlStorage) {
   if (!closeColumns.includes("sid")) sql.exec(`ALTER TABLE room_closes ADD COLUMN sid TEXT NOT NULL DEFAULT ''`);
 }
 
-/** Bidi controls and zero-width characters, which can hide a name or flip the text around it. */
-const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C\u200B\u200C\u2060\uFEFF]/g;
-/** A zero-width joiner, except one inside an emoji sequence (woman + joiner + laptop, or a family of three), which it holds together. */
-const LOOSE_JOINER = /(?<!\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}])?)\u200D|\u200D(?!\p{Extended_Pictographic})/gu;
-
-/** A name with nothing hidden in it, its spaces trimmed and collapsed. */
-const cleanName = (value: string) => value.replace(HIDDEN, "").replace(LOOSE_JOINER, "").trim().replace(/\s+/g, " ");
+/** A name with nothing hidden in it (`HIDDEN` in worker/refused.ts), its spaces trimmed and collapsed. */
+const cleanName = (value: string) => dropHidden(value).trim().replace(/\s+/g, " ");
 
 export function displayName(value: unknown): string {
   const name = typeof value === "string" ? cleanName(value) : "";

@@ -471,7 +471,7 @@ try {
     const base = execFileSync("git", ["merge-base", "HEAD", "origin/mls-int-20261113"], { cwd: root, encoding: "utf8" }).trim();
     const baseRoot = mkdtempSync(join(tmpdir(), "signin-wall-base-"));
     execFileSync("sh", ["-c", `git archive ${base} | tar -x -C ${js(baseRoot)}`], { cwd: root });
-    symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"));
+    symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"), "junction");
     let baseApi = workers.off;
     const baseSite: Site = await openSite(baseRoot, "check-signin-wall-base", () => baseApi);
     let today: Record<string, string>;

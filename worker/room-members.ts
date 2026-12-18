@@ -38,8 +38,12 @@ const metaOf = (sql: SqlStorage) => sql.exec<Meta>(`SELECT * FROM meta WHERE id 
 const memberOf = (sql: SqlStorage, userId: string) => sql.exec<MemberRow>(`SELECT * FROM members WHERE user_id = ?`, userId).toArray()[0];
 const activeAdmins = (sql: SqlStorage) => sql.exec<{ n: number }>(`SELECT count(*) AS n FROM members WHERE state = 'active' AND role = 'admin'`).one().n;
 
+/** Whether this room is a band or a DM: one that `createBand` or `createDm` made. Any other room has no meta. */
+export const hasMeta = (sql: SqlStorage) => metaOf(sql) !== undefined;
+
 /**
- * Whether this room is a band that `userId` may not enter. Rooms that are not bands stay open to any signed-in player.
+ * Whether this room is a band or DM that `userId` may not enter. A room with no meta is not opened here at all: the
+ * Room's `fetch` refuses it `no-room`, except the caller's own room and a live Test with a bandmate room.
  * With `guests`, for the room's socket only, a live guest pass lets its holder in; what they hear there is gated by gig.
  */
 export const shutOut = (sql: SqlStorage, userId: string, guests = false) =>

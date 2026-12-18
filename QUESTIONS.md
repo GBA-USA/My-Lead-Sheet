@@ -25,6 +25,18 @@ Only the gig name gives way (ellipsis), so "ends in 1 day." or "ends in 1 hour."
 unchanged. `check:guest-reminders` "time shown" proves it at 360 px with a long gig name.
 
 **Ask:** keep the two-line strip, or pick shorter words that fit one line.
+# abuse-hardening: 2026-12-18 (Claude Duet): fix (1) "made-up room" collides with a live feature and needs an unowned file (ANSWERED by CoS on Switchboard Dec 18; CLOSED, cook done)
+
+Base 008c17c1fff1d787eea8bb6c6e8c6ea1d75ada3e. Brief docs/cooks/abuse-hardening.md at 3dd1d8a (read from cos/briefs-signin-batch-20261216; the file is not on mls-int-20261113 at 008c17c).
+Stopped before any code or check commit, per the brief's Rules. Nothing deployed. Fixes (2)-(5) are not started.
+
+1. **Product: "Test with a bandmate" rooms.** `POST /api/codes/sync-check` (worker/codes.ts:144-148) sends both phones to a bare room `sync-<codeId>`, which has no band meta, no DM pair and is not either phone's own room. src/sync-bandmate.tsx:178, :280, :323 open sockets there. Fix (1) as locked would refuse them `no-room`, which breaks the feature.
+   Proposed answer: also allow `sync-<codeId>` when `<codeId>` is a live, unstopped `sync-check` code (the Directory holds the `codes` table, so `authorizeRoom` can check it). Allow? yes / no
+
+2. **Scope: the socket refusal word.** The socket path is worker/index.ts `roomCaller` -> Directory `authorizeRoom` (RPC, returns boolean) -> Room `fetch` (worker/room.ts:113, `shutOut` -> `not-a-member` 403). An RPC error is not a `Refused` instance (see worker/refused.ts `fromRoom`), so in the owned files `authorizeRoom` can only return false, which the phone gets as `signed-out` 401, not `no-room` 404. Sending `no-room` 404 needs a small edit in worker/index.ts (`roomCaller`/`enterRoom`) or worker/directory.ts, and neither is owned. Chat (`allowCaller` in worker/directory-inbox.ts) is owned and can send `no-room` 404 directly.
+   Proposed answer: let this cook change worker/index.ts `roomCaller` so a "no-room" result from `authorizeRoom` becomes `no-room` 404 (about 3 lines). Allow? yes / no. If no: is `signed-out` 401 acceptable for sockets?
+
+3. **Checks the change forces (info, for the re-pin budget).** These open sockets or GETs to made-up rooms and would go red under fix (1): check:api (scripts/check-api.ts:48, :100-156, room `band-a`), check:auth (scripts/check-auth.ts:60, :182, :198), check:session-security (scripts/check-session-security.ts:120, `copy-room`), and possibly check:security-headers (:245, `r1`) and the shared `Phone` socket helper in scripts/api-session.ts:153. None is in the brief's also-run list. Plan if (1) and (2) are yes: re-aim each to the caller's own room `self:<userId>` or a band the check makes, logged under Rule flips. Confirm that is in scope? yes / no
 
 # p3-edit-cleanup: 2026-12-04 (Grok 4.7)
 

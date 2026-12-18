@@ -1,0 +1,27 @@
+
+> lead-sheets@0.1.0 check:ux-gig-view
+> tsc -p worker && node --experimental-strip-types scripts/check-ux-gig-view.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   Start gig opens the gig view with the first song as Now and the pack count
+ok   Next and Prev move Now, Next and the progress, and are disabled at the ends
+ok   a Later row jumps for the leader and does nothing for a member
+ok   Open sheet shows the lead sheet with lyrics and chords over syllables at the current song and back returns to the gig view at the same index
+ok   the stage bar has Prev, Scroll, Next at 64 px and no Key, Notes, Metronome or Send controls
+ok   the cue bar shows while a learned version plays on stage
+ok   Scroll on stage uses band timing when Scroll with the leader is on and a band version exists, else the player's selected version, else even pace
+ok   a member sees no End and no Prev/Next and reads the following line
+ok   End asks once, ends the gig for everyone (a second phone's open returns ended), and lands on the band page
+ok   a non-leader's direct end is refused with not-allowed
+ok   the gig screens follow day mode when this phone picked it
+ok   a song missing from the pack shows the Get ready line
+ok   the whole flow works offline after the pack is on the phone, except End which says Needs a connection
+ok   `#/live` shows the same bar without the status slot and without End
+ok   band Live with a song not on this phone keeps an enabled Next that reaches the next song
+ok   t951u failure: with no live gig the strip never says You're leading, before or after a reload, on Bands and My Songs at 360, 768 and 1280 px
+ok   t951u happy: the leader ends a live gig and within a few seconds the strip no longer says You're leading on Bands and My Songs, the card says No gig planned, and a reload keeps it gone, at 360, 768 and 1280 px
+ok   no page errors
+check:ux-gig-view passed

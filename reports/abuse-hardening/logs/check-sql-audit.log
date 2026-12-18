@@ -1,0 +1,32 @@
+
+> lead-sheets@0.1.0 check:sql-audit
+> tsc -p worker && node --experimental-strip-types scripts/check-sql-audit.ts
+
+ok   a request value templated into SQL text is refused, and the same value bound with ? passes
+ok   a request value joined into SQL text with + is refused
+ok   SQL text built from a value in a local variable first is refused, and fixed text in one passes
+ok   a dynamic ORDER BY only passes when checked against a listed constant first; a pattern that lets anything through does not count
+ok   a guard pattern counts as an allow-list only when every string it matches is one bare word of letters, digits and _
+ok   SQL run on a handle under another name is still audited: a local alias of .sql, or a parameter typed SqlStorage
+ok   a LIMIT or OFFSET from the request must be bound, not templated
+ok   a LIKE search needs an ESCAPE clause so % and _ in the text match literally
+ok   SQL text passed through a helper passes only when the helper is not exported and every caller passes fixed text
+ok   an exported helper that templates its own parameters is refused until each name is checked by an allow-list
+ok   a RegExp .exec is not SQL, and a tagged sql template is always flagged
+ok   the pass finds the Worker's SQL: more than 150 calls across more than 14 files
+ok   no SQL text in worker/ is built from a value that is not a listed constant
+ok   addColumns adds a listed column, and refuses a table, column or type that is not on its allow-list with nothing changed
+(node:8756) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   addColumns, 600 seeded inputs (seed 20261127): plain names and the callers' types are all added, and one bad table, name or type anywhere is refused with nothing changed
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   band file import (POST /api/rooms/<band>, heldAs): injection ids import as new items like plain no-match ids, and import again as skipped
+ok   friend request by @name (POST /api/friends/request): injection handles get the same answer as a handle that matches nothing
+ok   song notes list (POST /api/bands/notes/list): injection song ids get the same answer as an id that matches nothing
+ok   a new @name from a display name (GLOB ?1 || '[0-9]*'): *, ?, [, % and _ in a name are not wildcards
+ok   admin-only routes refuse a member, a guest and an outsider at the Worker, with nothing changed
+
+all sql-audit checks passed

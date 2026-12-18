@@ -1,0 +1,21 @@
+check:abuse-hardening#1	0	10s
+check:abuse-hardening#2	0	8s
+check:abuse-hardening#3	0	7s
+build	0	9s
+check:chat	0	41s
+check:friends	0	17s
+check:gig-pack-band	1	8s
+check:band-chart-room	0	10s
+check:display-name-clean	0	6s
+check:guest	0	222s
+check:sql-audit	0	4s
+check:privacy	0	7s
+check:one-copy	0	0s
+check:sync-rating	0	64s
+check:api	0	4s
+check:auth	0	30s
+check:session-security	0	17s
+direct:check-usage-limits	1	13s
+direct:check-account-delete	1	17s
+check:portable	0	2s
+DONE

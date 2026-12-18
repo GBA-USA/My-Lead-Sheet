@@ -1,0 +1,25 @@
+signin-guest-reminders: fix proof (Claude Code Opus takeover, Dec 18 2026)
+
+Logs: C:/Users/guard/cooks/runs/My-Lead-Sheet_signin-guest-reminders_20261218-023354/tool-logs/
+
+Red first (check committed 05f0b9d, product files at the base 1f062f4):
+  q: [reminders-red-old] exit=1   20261218-024026-12576-reminders-red-old.log
+  FAIL one day / one hour / while open / on stage / dismissed / seven days up / no signal / broken end / screens (9 failed)
+
+Green on the fix (e5f788e + strengthened "broken end"):
+  q: [reminders-green1] exit=0   20261218-023927-12545-reminders-green1.log
+  q: [reminders-green2] exit=0   20261218-025331-12952-reminders-green2.log
+  q: [reminders-green3] exit=0   20261218-025418-12996-reminders-green3.log
+  q: [reminders-green4] exit=0   20261218-031523-13253-reminders-green4.log  (after "broken end" also opens the broken pass's gig view)
+
+Briefed checks on the fix:
+  q: [build] exit=0                    20261218-023902-12510-build.log
+  q: [check-chords] exit=0             20261218-024324-12616-check-chords.log
+  q: [check-guest-no-account] exit=0   20261218-024348-12647-check-guest-no-account.log
+  q: [check-ux-gig-view] exit=0        20261218-024604-12730-check-ux-gig-view.log
+  q: [check-stage] exit=0              20261218-024750-12801-check-stage.log
+
+Bite: 9 mutations, each turns its case red (bite/bite-*.log; table in REPORT.md).
+
+check:guest (neighbour cases): the three named cases pass on HEAD. One other case fails identically on the
+base product code (20261218-025517-13039-check-guest-BASE.log): pre-existing, not this cook's.

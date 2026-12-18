@@ -1,0 +1,7 @@
+# EDGE-CASES row: signin-guest-reminders
+
+Ready to paste into cooks/EDGE-CASES.md. EC-249 is the next number after EC-248 (signin-guest-keep, Dec 18 2026). Re-check before pasting.
+
+| EC | Edge case | Found by | Covered by | Applies to |
+|---|---|---|---|---|
+| EC-249 | A guest's reminders come from the phone's clock and `leadSheetsGuest` alone, with no request and no signal: none at 24 h + 1 s left, the 1-day line by 24 h - 1 s, the 1-hour line by 1 h - 1 s, the 7-days-up line once the last pass ends. A phone closed through a mark shows the reminder due now at its next open (30 h to 30 min left: the 1-hour line, not the 1-day one). A mark crossed while the app is open shows the line with no reload or tap, from the one timer `useGuestPhone` owns, and the app coming back to the screen reads it again. A dismissed reminder is stored per pass and stage (`dismissed: ["1d"]`), so the 1-hour line still comes. Two passes each name their own gig. A pass record whose end is missing, null or not a number shows no reminder and breaks nothing. On the gig view and the stage the line sits between the header and `#sheet-scroll`, never over the chart, and chord anchors stay put. | signin-guest-reminders (Dec 18 2026; plan 4.5, Terry decisions 4 and 8) | check:guest-reminders, 9 cases: "one day", "one hour", "while open", "on stage", "dismissed", "seven days up", "no signal", "broken end", "screens". Bite: 9 mutations, each turns its case red. | Any screen that shows a guest pass or its end. |

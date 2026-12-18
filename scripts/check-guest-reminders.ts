@@ -637,6 +637,13 @@ try {
     await waitFor(`document.querySelectorAll(${js(reminderSel)}).length === 1`, "valid pass reminder beside broken record");
     assert.deepEqual(await site.evaluate<string[]>("window.__errors ?? []"), [], "no errors with mixed broken+valid records");
     assert.deepEqual(await reminderTexts(), [oneDayWords("Friday at the Elks")], "only valid pass shows reminder");
+
+    // The broken pass's own gig view reads its record directly, with no live filter in between: still no line, no error.
+    await openAt(`#/gig/${world.bandId}/gig_str`);
+    await waitFor(`!!${gigView("gig_str")}`, "the broken pass's gig view");
+    await settle(500);
+    assert.deepEqual(await reminderTexts(), [], "no reminder on the gig view of a pass whose end is not a number");
+    assert.deepEqual(await site.evaluate<string[]>("window.__errors ?? []"), [], "no errors on the broken pass's gig view");
   });
 
   // ---------------------------------------------------------------------------

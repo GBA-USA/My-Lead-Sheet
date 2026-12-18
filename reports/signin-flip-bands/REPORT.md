@@ -149,6 +149,35 @@ package.json has no `lint` script (`npm run lint` prints "Missing script"). The 
 
 See `reports/signin-flip-bands/EDGE-CASES-row.md`, row **EC-250**. A copy is in `C:\Users\order\cooks\reports\signin-flip-bands\EDGE-CASES-row.md`. EC-249 was first claimed here, but abuse-hardening (`0666cf5`, now on origin/mls-int-20261113) already holds it. The PATH JAIL lets this cook write only its worktree, temp and `cooks\reports`, so the paste into `cooks/EDGE-CASES.md` is left for the CoS.
 
+## REPIN-NEEDED (outside this cook's files)
+
+`REPIN-NEEDED check:signin-wall:474 symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules")) has no type, so on Windows without Developer Mode or admin case "off" dies EPERM (stock: 20 of 21 on this branch and on untouched base 0c4af10); environment, not a sign-in flip; a "junction" type on win32 would make it run on laptops; owner: the signin-wall cook.` The brief forbids editing that file here. The only way this cook got it to exit 0 is the run-time preload described above.
+
+## Brief pass conditions, item by item
+
+| Brief text | Holds? | Proof in this report |
+|---|---|---|
+| "Each owned check starts its Worker with `ACCOUNT_REQUIRED: "1"` in its own `startApi` call" | yes | "What changed": all ten files; the only Worker left as it was is band-dead-ends `open` (Preview, :85), which the brief puts out of bounds |
+| "Every signed-out case listed under Rule flips gets one of three fates, written in REPORT per case" | yes | fate table, rows 1-22, every listed site |
+| retired: "REPORT names the `check:signin-wall` case that covers the replacement" | yes | rows 1, 10, 13: `new phone`, `screens`, `variants` |
+| wall: "no close button, nothing of the app behind it, the link kept and run once after sign-in" | yes | each wall case asserts no `.account-close`, no `.shell-header`/band page, no band words, and the address kept (ux routes) or the code run once after sign-in (bands, gig-plan, K12, e2e walk 5, setlist-code) |
+| stays: "kept word for word" | yes | "Still-true asserts untouched": `grep -cxF` = 1 for all 8 |
+| "Sign-ups go through `signUp` in `scripts/app-page.ts`" | yes, except where the old code deliberately avoided it | bands, gig-plan, phone-layout, setlist-code, band-dead-ends, ux-* use `app.signUp`. gig-plan-record keeps its own no-keystroke sign-up (its comment: "so the page never gets a real keystroke"). gig-check-in and e2e-walks sign in by password, as they did before |
+| REJECTED "weakening an assert that is still true" | not done | the three asserts dropped are proven false in required mode by probes (`probe-nudge-bands.log`; `probe-walk1-account-asserts.log`, which covers both walk 1 asserts) |
+| REJECTED "a skip flag or a 'run only when not required' branch" | none | no env switch or mode branch added in the diff |
+| REJECTED "any product change" | none | name-only diff: scripts/ and reports/ only |
+| "Each of the ten is green 3 runs with `ACCOUNT_REQUIRED` '1'" | yes | "Runs": 30 of 30 `exit=0` |
+| "A table in REPORT … Case counts before and after per file" | yes | fate table + "Case counts" |
+| "Each converted case is red … with its Worker's var removed … by name" | yes | "Converted cases bite", plus the walk 5 targeted run |
+| "Every assert marked 'stays' is byte-identical" | yes | as above |
+| "Settle before taps and reads; no fixed sleeps added" | yes | 0 added sleep/settle/setTimeout lines |
+| "`check:gig-plan` and `check:bands` … one rerun before a red run is called real" | n/a | neither was ever red (3 of 3 green each) |
+| "converted cases keep the widths the old cases ran at" | yes | each case runs at its check's own size setup, unchanged; e2e-walks at both Fold 7 sizes (344x882, 884x1104), 22 of 22 ok; no screen code changed |
+| "grep each of the ten for its storage keys and cookie clears" | yes | fate row 22 |
+| "Anything red outside these files: `REPIN-NEEDED <check>:<line> <reason>`" | yes | the section above (check:signin-wall:474, environment) |
+| "Never push, deploy, run wrangler …; no edit under src/, worker/ or functions/" | yes | no push, deploy or wrangler; diff as above |
+| "REPORT.md starts with this HANDOFF and ends with the EVIDENCE table" | yes | first line `## HANDOFF`; last section `## EVIDENCE` |
+
 ## EVIDENCE
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |

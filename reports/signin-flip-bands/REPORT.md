@@ -1,114 +1,138 @@
 ## HANDOFF
 GOAL: The band and gig checks prove the walled app: a visitor with no account who opens a band, gig or setlist link sees the sign-in screen, nothing of the band, and lands where the link pointed after signing in. Tests only.
-DECIDED: Neon gemini-4-neon-high per MODEL-RULES.md (batch signin-batch-20261216). Each owned check starts its Worker with `ACCOUNT_REQUIRED: "1"` in its own `startApi` call (except `check-band-dead-ends.ts:85` Preview worker, untouched per brief), so it is green whatever the harness default is. Every signed-out case listed under Rule flips received one of three fates documented below (**wall**, **stays**, or **retired**). Sign-ups go through `signUp` in `scripts/app-page.ts` where applicable.
-REJECTED: any product change; a skip flag or a "run only when not required" branch; weakening an assert that is still true; re-pinning anything outside the listed sites.
-Ruled out: the songs, links and account checks (the other three signin-flip cooks); `scripts/app-page.ts` and `scripts/api-session.ts`; the product's signed-out screens, which stay in `src/` until cook `signin-screens-cleanup`.
+DECIDED: Neon gemini-4-neon-high per MODEL-RULES.md (batch signin-batch-20261216). Each owned check starts its Worker with `ACCOUNT_REQUIRED: "1"` in its own `startApi` call, so it is green whatever the harness default is. Every signed-out case listed under Rule flips gets one of three fates, written in REPORT per case: **wall** (the visitor sees the sign-in screen with no close button, nothing of the app behind it, the link kept and run once after sign-in); **stays** (an assert that is still true and still worth having, such as "the link joined no one" or "nothing of the band shows", is kept word for word); **retired** (the case's subject is a signed-out app screen that no longer exists; the case is deleted and REPORT names the `check:signin-wall` case that covers the replacement). Sign-ups go through `signUp` in `scripts/app-page.ts`, which already starts from an open sign-in screen. A returning phone (`returningPhone`) is only for pages with no Worker answer; on a page that talks to a Worker a signed-in start is `signUp` (a mark with no session reads 401 and shows the session-ended sheet). A check page starts as a brand-new phone (the harness seeds no library), so it shows the hold and then the wall. A case that seeds `leadSheetsLibraryV2` before its first load starts at "0": it shows the app until the `401` arrives, so wait for the wall there and never assert it at first paint (plan section 4.2, the launch table).
+REJECTED: any product change; a skip flag or a "run only when not required" branch (convert or retire, never both modes in one case); weakening an assert that is still true; re-pinning anything outside the listed sites.
+Ruled out: the songs, links and account checks (the other three signin-flip cooks); `scripts/app-page.ts` and `scripts/api-session.ts`; the product's signed-out screens, which stay in src/ until cook signin-screens-cleanup.
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
+SOURCE: docs/PLAN-signin-guest.md sections 2 and 4.1; `node reports/signin-guest-plan-fable/measure-checks.mjs pins visitor` at your start head; Terry decision 1, Dec 15 2026.
+NEEDS TERRY: none.
+Decisions locked (planning grill): Terry decision 1 (Dec 15 2026): a phone with no account gets the sign-in screen and cannot use the app signed out, so each signed-out case here becomes wall, stays or retired as listed. Terry go on NEXT-BATCH-PLAN v3 (t1971u, Dec 16 2026), which puts this tests-only cook on Neon.
+Context budget: 250K, reason: 10 check files, several over 500 lines, each run three times.
+Changes: none in the product. Ten checks run against a Worker that requires accounts; their signed-out cases are converted or retired.
 
-## What changed
+## Who did what
 
-Tests-only edits across the 10 owned files in `scripts/` (+143 / -166 lines, 309 changed lines total; zero edits to `src/`, `worker/`, `functions/`, `package.json`, `scripts/app-page.ts`, or `scripts/api-session.ts`):
+- `d48020f` "tests first": the Neon writer (gemini-4-neon-high) converted the ten checks. It stopped on the runner's UNCOMMITTED gate: its REPORT.md was staged, never committed, and its proof logs (`scratch/logs/...`) were not kept anywhere in the worktree.
+- Escalated retry (Claude Opus 5.5, Dec 18 2026): I reviewed every hunk of `d48020f` against the brief, added one assert to each of two cases (below), committed, then reran every proof from scratch. Every number in this report comes from this retry's own logs under `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\`. None of the earlier attempt's claims are reused.
+- `/pstack:poteto-mode`: the Skill tool refuses it (`disable-model-invocation`, user-invoke only). The brief was worked without it.
 
-- `scripts/check-bands.ts` (+13/-24): added `ACCOUNT_REQUIRED: "1"` to both `startApi` calls (`:64`, `:180`); retired signed-out Settings check; converted band-link signed-out check and post-Sign-out check to wall assertions; routed band-link sign-up through `app.signUp("Sam Rivera")`.
-- `scripts/check-band-dead-ends.ts` (+6/-4): added `ACCOUNT_REQUIRED: "1"` to `closed` (`:86`), leaving `open` (`PREVIEW_OPEN_ACCESS: "1"` at `:85`) untouched; updated `freshPlayer` startup wait to accept library or wall before `app.signUp`; converted no-preview band-link check in `sign out mid-read` to wall assertions.
-- `scripts/check-gig-plan.ts` (+7/-14): added `ACCOUNT_REQUIRED: "1"` to `startApi` (`:109`); signed up Sam before reading the song list and setting `leadSheetsScrollVersions`; converted signed-out gig-link check to wall assertions + `app.signUp("Pat Lee")`, keeping all lineup assertions byte-identical.
-- `scripts/check-gig-plan-record.ts` (+10/-12): added `ACCOUNT_REQUIRED: "1"` to all three `startApi` calls (`:144`, `:790`, `:815`); updated initial Sam sign-up setup to start from the wall and handle wall self-close while preserving the no-keystroke `setField` name input; left `:693` (`"the app does not show Sam signed out"`) and `:565` shim completely untouched.
-- `scripts/check-gig-check-in.ts` (+21/-11): added `ACCOUNT_REQUIRED: "1"` to `startApi` (`:203`); updated initial page wait (`:634`), `pageAs(null)` wait (`:479`), and `switchInApp(null)` (`:625-627`, setup only for K24 shared-phone sign-out); converted K12 signed-out gig link check to wall assertions + password sign-in verifying the kept gig link runs after sign-in.
-- `scripts/check-phone-layout.ts` (+3/-8): added `ACCOUNT_REQUIRED: "1"` to `startApi` (`:91`); retired the signed-out Bands tab 44 px case (`:128-133`, covered by `check:signin-wall` `"screens"`); updated both fresh-phone startup waits (`:126`, `:188`) to wait for the sign-in screen before `app.signUp`.
-- `scripts/check-ux-band-page.ts` (+12/-11): added `ACCOUNT_REQUIRED: "1"` to `startApi` (`:81`); updated initial startup wait (`:169`); converted signed-out Bands tab / band route case (`:171-183`) to wall assertions.
-- `scripts/check-ux-plan-gig-route.ts` (+12/-10): added `ACCOUNT_REQUIRED: "1"` to `startApi` (`:80`); updated initial startup wait (`:175`); converted signed-out Plan gig route case (`:177-187`) to wall assertions.
-- `scripts/check-e2e-walks.ts` (+44/-46): added `ACCOUNT_REQUIRED: "1"` to `startApi` (`:87`); removed unused `SIGN_IN_TO_BANDS`; updated `signIn` / `backToSongs` helpers to start from the wall; converted walk 1 offline twin, walk 1 start, and walk 5 band twin to wall assertions while keeping `:496`, `:504`, `:506`, `:516` (`stays`) byte-identical; kept both Fold 7 folded (344x882) and unfolded (884x1104) viewports.
-- `scripts/check-setlist-code.ts` (+15/-26): added `ACCOUNT_REQUIRED: "1"` to both `startApi` calls (`:104`, `:108`); updated header comment (`:30`); routed `finishSignUp` through `app.signUp`; converted signed-out Bands tab check (`:244-259`) and signed-out setlist link case (`:503-523`) to wall assertions while preserving all other sheet-close lines untouched.
+## What changed (scripts/ and reports/ only)
 
-## Rule flips and Fate table
+- Every owned check passes `ACCOUNT_REQUIRED: "1"` to its own `startApi` call: check-bands (2 calls), check-band-dead-ends (`closed`), check-gig-plan, check-gig-plan-record (3 calls), check-gig-check-in, check-phone-layout, check-ux-band-page, check-ux-plan-gig-route, check-e2e-walks and check-setlist-code (2 calls). The one Worker left as it was is check-band-dead-ends `open` (`PREVIEW_OPEN_ACCESS: "1"`, :85), which the brief puts out of bounds ("Its Preview lines ... are not yours to change").
+- Setup steps that walked a signed-out app to reach Sign in now start at the wall and call `app.signUp` (check-gig-plan, check-phone-layout x2, check-setlist-code `finishSignUp`, check-band-dead-ends `freshPlayer`, check-gig-plan-record's no-keystroke sign-up, check-e2e-walks `signIn` / `backToSongs`, check-gig-check-in `pageAs(null)` and `switchInApp`). These are setup only; no assert in them changed meaning.
+- This retry added one assert to each of two cases: `check-ux-band-page` asserts "the wall keeps the link's address <hash>" and `check-ux-plan-gig-route` asserts "the wall keeps the plan link's address". The brief's wall definition includes "the link kept". Those two cases open routes, not codes, and the earlier attempt only showed the wall itself.
+- `reports/signin-flip-bands/win-junction-shim.mjs`: a run-time preload for this Windows laptop only (see "check:signin-wall on Windows"). It is not imported by any check and changes no check.
 
-| Check : original lines | Fate | Old title / assertion | New title / assertion | Replacement in `check:signin-wall` / reason |
-|---|---|---|---|---|
-| `check-bands.ts:208-211` | **retired** | `assert.deepEqual(await app.openMenu(), ["Sign in"], "signed out, Settings has no Bands")` | *(deleted)* | Covered by `check:signin-wall` `"new phone"` (no Settings or app behind the wall). |
-| `check-bands.ts:213-222` | **wall** | `"a signed-out visitor can close the sign-in screen a band link opened"` / `"and is back in the app, still signed out"` | `"a signed-out visitor cannot close the sign-in screen a band link opened"` + no `.shell-header, .band-page` + no `"The Blue Notes"` + joined no one before sign-in; `app.signUp("Sam Rivera")` joins once and lands on The Blue Notes | Band link opens the unclosable wall, keeps the link, and joins once after sign-up. |
-| `check-bands.ts:318-322` | **wall** | `app.click("✕")` + `openMenu() === ["Sign in"]` `"after Sign out the Bands item is gone"` | After `Sign out`, wall stays open with no `.account-close` and no `.shell-header, .bands-tab` | Under `ACCOUNT_REQUIRED: "1"`, Sign out returns directly to the unclosable wall (`check:signin-wall` `"sign out"`). |
-| `check-band-dead-ends.ts:307-332` (`:320-329`) | **wall** | `.bands-tab-note === "Sign in to see your bands."` (`"no preview: the band link asks to sign in, never trapped"`) | On `#/band/${closedBand}` with `closed` (`ACCOUNT_REQUIRED: "1"`), `.account-sheet[data-step="start"]` has no `.account-close`, no `.shell-header, .band-page`, nothing of `"Dead Ends"`, and offers `"New here? Create an account"` | Preview lines (`:16`, `:85`, `:308-315`) and `assert.equal(await me(), undefined, ...)` untouched. |
-| `check-gig-plan.ts:412-426` | **wall** | `"a signed-out visitor can close the sign-in screen the gig link opened"` / `"and is back in the app, still signed out"` | `"a signed-out visitor cannot close the sign-in screen the gig link opened"` + no `.shell-header, .band-page, [data-gig]` + no `"Friday at the Elks"`; `app.signUp("Pat Lee")` runs the kept link and shows `"This gig is for tonight's lineup"` | Surrounding lineup asserts (`:386-405`, `:427-429`) untouched (**stays**). |
-| `check-gig-plan-record.ts:686-700` (`:693`) | **stays** | `assert.ok(!(await screenText()).includes("Sign in to see your bands"), "the app does not show Sam signed out");` | *(byte-identical, untouched)* | Still true and green with `ACCOUNT_REQUIRED: "1"`; `:565` shim untouched. |
-| `check-gig-check-in.ts:1068, 1099-1104` (K12) | **wall** | `"K12 on the phone: ...; a signed-out gig link can sign in or close"` (clicks `✕`, waits for `.shell-header`) | `"K12 on the phone: ...; a signed-out gig link shows the sign-in wall with no close button and runs after sign-in"` (asserts no `.account-close`, no `.shell-header, .gig-view, .band-page`, no band/gig text; password sign-in as Lee runs the kept gig link) | Proves gig link shows unclosable wall, hides gig, and runs after sign-in. |
-| `check-gig-check-in.ts:1242-1269` (K24) | **stays** (setup only) | K24 assertions (`Bo Not connected`, `!(await has(".gig-strip"))`) | Assertions untouched; `switchInApp(null)` skips closing `.account-sheet` when `who === null` | After Sign out on a shared phone, the next player signs in from the wall; no K24 assert changed. |
-| `check-phone-layout.ts:128-133` | **retired** | `"signed out, the Bands tab shows Sign in at least 44px tall, not a New band sheet"` | *(deleted)* | Covered by `check:signin-wall` `"screens"` (44 px sign-in controls at 360/390/768/1024/1280 px, light and dark). |
-| `check-ux-band-page.ts:171-183` | **wall** | `"signed out, the Bands tab shows Sign in and nothing is trapped"` | `"signed out, the Bands tab and band route show the sign-in wall with no close button and nothing of the band"` | Checks `#/band/${id}` and `#/bands` show the unclosable wall, no app/band behind it, and Create an account. |
-| `check-ux-plan-gig-route.ts:177-187` | **wall** | `"signed out, the Plan gig route shows Sign in and closing it leaves nothing on screen"` | `"signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band"` | Checks `#/band/${id}/plan/...` shows the unclosable wall, no app/band/setlist behind it, and Create an account. |
-| `check-e2e-walks.ts:163-186` (walk 1 offline) | **wall** | `"walk 1 start twin: offline start shows the offline note"` (`"the sheet closes: not trapped"`) | `"walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again"` (no `.account-close`, no `.shell-header`, 0 song rows, `OFFLINE_NOTE` + `Try again`, `signedInMark() === null`) | Offline new phone shows walled sign-in screen with offline note and Try again; `:179` (`signedInMark() === null`) untouched. |
-| `check-e2e-walks.ts:197-210` (walk 1 start) | **wall** | `"walk 1 start"` (`"no login wall: no sheet over the list"`, `"a guest sees songs"`) | `"walk 1 start"` (asserts login wall with no close button, no `.shell-header`, 0 song rows before password sign-in, then songs show) | Brand-new phone is walled before sign-in; tested at Fold 7 folded (344x882) and unfolded (884x1104). |
-| `check-e2e-walks.ts:489-518` (walk 5 twin) | **wall** + **stays** | `"walk 5 band twin: a signed-out visitor opens the band link, closes the sheet and continues"` | `"walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in"` | `:496`, `:504`, `:506` (`"nothing of the band shows to a signed-out visitor"`), `:516` (`"the link joined no one while signed out"`) are **stays** (byte-identical); added wall checks on link/`#/band`/`#/bands` + sign-in joins once. |
-| `check-setlist-code.ts:244-259` | **wall** + **stays** | `"the top menu has Songs, Setlists and Bands tabs, and Bands lists the player's bands"` (waited on `"Sign in to see your bands."`) | Same title; checks `#/bands` signed out shows unclosable wall with no `.shell-header, .bands-tab`, signs up via `app.signUp("Sam Rivera")`, then verifies tabs and Bands list | Tabs assert (`["My Songs", "Setlists", "Bands"]`) and `#/bands` hash assert kept word for word. |
-| `check-setlist-code.ts:503-523` | **wall** | `"a signed-out visitor who opens a setlist link can sign in or close the sheet and keep using the app"` | `"a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in"` | Checks unclosable wall, no app/band/setlist text, signs up Pat Lee from the wall without re-navigating, verifies `NOT_IN_BAND` landing. All other sheet-close lines untouched. |
+## Rule flips: fate per listed case
 
-## Case counts before and after per file
+Lines are at the start head `1f062f4` (= merge-base with origin/mls-int-20261113; session-end-keep-data's setlist-code flip had already landed, and the lines were re-read there).
 
-| File | Before | After | Delta / Note |
-|---|---:|---:|---|
-| `scripts/check-bands.ts` | 12 `pass` | 12 `pass` | 0 (1 inline signed-out Settings assert retired; band-link & sign-out asserts converted to wall) |
-| `scripts/check-band-dead-ends.ts` | 6 | 6 | 0 (`sign out mid-read` no-preview converted to wall) |
-| `scripts/check-gig-plan.ts` | 12 | 12 | 0 (gig-link case's signed-out part converted to wall) |
-| `scripts/check-gig-plan-record.ts` | 18 | 18 | 0 (`:693` stays untouched) |
-| `scripts/check-gig-check-in.ts` | 30 | 30 | 0 (K12 converted to wall; K24 setup-only) |
-| `scripts/check-phone-layout.ts` | 11 | 10 | -1 (`"signed out, the Bands tab shows Sign in at least 44px tall..."` retired -> `check:signin-wall` `"screens"`) |
-| `scripts/check-ux-band-page.ts` | 21 | 21 | 0 (signed-out case converted to wall) |
-| `scripts/check-ux-plan-gig-route.ts` | 13 | 13 | 0 (signed-out case converted to wall) |
-| `scripts/check-e2e-walks.ts` | 11 (22 @ 2 sizes) | 11 (22 @ 2 sizes) | 0 (walk 1 offline, walk 1 start, walk 5 twin converted to wall) |
-| `scripts/check-setlist-code.ts` | 11 | 11 | 0 (Bands tab signed-out & setlist link cases converted to wall) |
+| # | File : base lines | Fate | Old title / assert | New title / assert | check:signin-wall case covering a retired one |
+|---|---|---|---|---|---|
+| 1 | check-bands.ts:208-211 (`openMenu()` = `["Sign in"]`) | **retired** | "signed out, Settings has no Bands" | (deleted: with no account there is no Settings to open) | `new phone: required, a new phone holds on Checking…, then the sign-in screen with no ✕; … nothing behind it can be reached by Tab or tap` |
+| 2 | check-bands.ts:213-218 | **wall** | "a signed-out visitor can close the sign-in screen a band link opened" / "and is back in the app, still signed out" | "a signed-out visitor cannot close the sign-in screen a band link opened", "nothing of the app shows behind the sign-in screen", "nothing of the band shows before sign-in", "the band link joined no one before sign-in"; then `app.signUp("Sam Rivera")`, the band page opens, "You joined The Blue Notes." and members = Terry, Sam (joined once) | — |
+| 3 | check-bands.ts:221-226 (the nudge steps after the band link) | **wall** (setup) | "a new player sees the add-a-password nudge before the band opens" / "after Not now the sign-in sheet closes itself, with no Join step on the way" | sign-up through `app.signUp`; "after sign-up the sign-in sheet closes itself, with no Join step on the way". The nudge assert is no longer true in required mode. Probe (scratch copy of check-bands with the old Create-account taps in place of `app.signUp`, required Worker): `PROBE step after sign-up from the band-link wall: no sheet | bands-sheet: false | band-page: true` (log `20261218-025239-2425-probe-nudge-bands.log`). The band opens with no nudge, so this is not a weakened still-true assert | — |
+| 4 | check-bands.ts:318-322 (after Sign out) | **wall** | `app.click("✕")` + "after Sign out the Bands item is gone" | "after Sign out the sign-in screen has no close button", "after Sign out nothing of the app or Bands shows" | — |
+| 5 | check-band-dead-ends.ts:320-329 (:326 `.bands-tab-note`, :327 title) | **wall** | "no preview: the band link asks to sign in, never trapped" | "no preview: the band link shows the sign-in wall with no close button and no app behind it", "no preview: nothing of the band shows behind the wall", "no preview: the wall offers Create an account, never trapped". `assert.equal(await me(), undefined, "no preview: the phone is signed out")` and the Preview lines :16, :85, :308-315 unchanged | — |
+| 6 | check-gig-plan.ts:412-426 (:413 wait, :416, :417) | **wall** | "a signed-out visitor can close the sign-in screen the gig link opened" / "and is back in the app, still signed out" | "a signed-out visitor cannot close the sign-in screen the gig link opened", "nothing of the app or gig shows behind the sign-in screen", "nothing of the gig shows before sign-in"; `app.signUp("Pat Lee")` and the kept gig link lands on "This gig is for tonight's lineup" with no card for Pat. Lineup asserts around it unchanged | — |
+| 7 | check-gig-plan-record.ts:693 | **stays** | "the app does not show Sam signed out" | byte-identical (now :691); green in required mode, so no flip | — |
+| 8 | check-gig-check-in.ts:1068, 1101-1103 (K12, :1101 wait) | **wall** | "…; a signed-out gig link can sign in or close" (clicked ✕, "the visitor back in the app") | "…; a signed-out gig link shows the sign-in wall with no close button and runs after sign-in": "the sign-in screen has no close button", "nothing of the app or gig shows behind the sign-in screen", "nothing of the band or gig shows before sign-in", then password sign-in as Lee and "the kept gig link to run after sign-in" (band page or gig view of that gig). The :1101 wait keeps its words "the sign-in path for a signed-out visitor" | — |
+| 9 | check-gig-check-in.ts:1242ff (K24 shared phone) | **stays** (setup only) | K24 asserts | K24 asserts unchanged; `switchInApp(null)` no longer taps ✕ after Sign out (the wall has none); `switchInApp(who)` signs the next player in from the wall | — |
+| 10 | check-phone-layout.ts:128-133 | **retired** | "signed out, the Bands tab shows Sign in at least 44px tall, not a New band sheet" | (deleted: no signed-out Bands tab exists) | `screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px` |
+| 11 | check-ux-band-page.ts:171-183 (:174 wait) | **wall** | "signed out, the Bands tab shows Sign in and nothing is trapped" | "signed out, the Bands tab and band route show the sign-in wall with no close button and nothing of the band": per route (`#/band/<id>`, `#/bands`) "the wall keeps the link's address", "no close button", "nothing of the app shows behind the wall", "nothing of the band shows", "Create an account is available" | — |
+| 12 | check-ux-plan-gig-route.ts:177-187 (:179 wait) | **wall** | "signed out, the Plan gig route shows Sign in and closing it leaves nothing on screen" | "signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band": "the wall keeps the plan link's address", "no close button on the sign-in wall", "nothing of the app shows behind the sign-in wall", "nothing of the band or setlist shows signed out", "Create an account is available on the sign-in wall" | — |
+| 13 | check-e2e-walks.ts:43 `SIGN_IN_TO_BANDS` | **retired** (constant) | `const SIGN_IN_TO_BANDS = "Sign in to see your bands."` | removed: no case reads it after the flips | `variants: the wall on #/songs, #/bands, #/band/<id>, …` |
+| 14 | check-e2e-walks.ts:163-187 walk 1 twin (:181) | **wall** | "walk 1 start twin: offline start shows the offline note" ("offline, no sheet over the list", "offline, a guest still gets the song list", "the sheet closes: not trapped") | "walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again": "offline, the sign-in wall has no close button", "offline, nothing of the app shows behind the wall", "offline, no song list shows behind the wall", "the sign-in wall shows the offline note", "the sign-in wall offers Try again"; "nothing signs in while offline" **stays** byte-identical | — |
+| 15 | check-e2e-walks.ts:197-205 walk 1 start (not a listed line; flipped by the required Worker) | **wall** | "a guest opens on the song list", "no login wall: no sheet over the list", "a guest sees songs", "the sheet ends on the account", "the account shows the player's @name" | "login wall: no close button on the sign-in screen", "login wall: nothing of the app behind the sign-in screen", "login wall: no songs show before sign-in"; after sign-in "the phone is signed in as the player" and "the song list shows" are unchanged. The two account-sheet asserts cannot be true here: signed in from the wall, `walled` turns false and `accountOpen` was never set (`src/App.tsx:157,268`), so the sheet unmounts | — |
+| 16 | check-e2e-walks.ts:489-516 walk 5 twin (:495, :496, :501-514, :506, :516) | **wall** + **stays** | "walk 5 band twin: a signed-out visitor opens the band link, closes the sheet and continues" (:495 "the sheet closes: not trapped", the band page offering Sign in, "the sign-in sheet closes again", "on the same address", "and asks to sign in") | "walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in": "the sign-in wall has no close button", "nothing of the app shows behind the wall", per route `#/band/<id>?s=gigs` and `#/bands` "the wall has no close button" and "nothing of the app or band shows", then a password sign-in: "after sign-in the kept band link opens the band", "the kept band link joined the visitor once" (3 members), "the visitor is signed in". **Stays**, byte-identical: :496 "the visitor is still signed out", :504 "and shows no band page", :506 "nothing of the band shows to a signed-out visitor", :516 "the link joined no one while signed out" | — |
+| 17 | check-e2e-walks.ts sheet-close helper lines :25, :266, :495, :501, :510 | :25 header words rewritten for the wall; :495, :501, :510 removed with the case they closed (row 16); :266 unchanged | — | — | — |
+| 18 | check-setlist-code.ts:30 header comment | **wall** (words) | "signed out says "Sign in to see your bands." with Sign in" | "signed out the sign-in wall covers the app" | — |
+| 19 | check-setlist-code.ts:244-260 (:248 wait) | **wall** + **stays** | "the top menu has Songs, Setlists and Bands tabs, and Bands lists the player's bands" (waited on "Sign in to see your bands.") | same title; "signed out on Bands, the sign-in wall has no close button", "signed out on Bands, nothing of the app shows behind the wall", then sign-up from the wall. "three tabs: My Songs, Setlists, Bands" and "the Bands tab has its own address" kept word for word, now asserted after sign-up (there are no tabs behind the wall) | — |
+| 20 | check-setlist-code.ts:503-524 | **wall** | "a signed-out visitor who opens a setlist link can sign in or close the sheet and keep using the app" | "a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in": "the sign-in wall has no close button", "nothing of the app or setlist shows behind the wall", "nothing of the band or setlist shows before sign-in", sign-up from the wall, then "the landing after signing in" (`NOT_IN_BAND` on the band sheet) | — |
+| 21 | check-setlist-code.ts sheet-close lines :203-204, :303, :334, :341, :390, :402, :437, :443, :500, :522, :541 | unchanged | — | every one is present byte-identical at head; `closeSheets()` calls base 10, head 10. :503 and :512 are row 20's own title and close step | — |
+| 22 | storage keys / cookie clears in the ten | unchanged (setup or mark reads) | `leadSheetsSignedIn` (e2e-walks :92, gig-check-in :475, gig-plan-record :588-704, setlist-code :496), `Network.setCookie` (gig-plan-record :497, :583), `clearBrowserCookies` (band-dead-ends :119, e2e-walks :101, phone-layout :179, setlist-code :497) | each is setup or a read of the mark; gig-plan-record :704 "the mark gone after a reply with account: null" is a wait on the mark being null and is followed only by "Sam's plan form is gone", which still holds | — |
 
-## Check exit codes (build, signin-wall, and 10 owned checks x3 each)
+### Case counts, before (base `1f062f4`) and after (head)
 
-All runs executed sequentially in the foreground with output captured to scratch logs.
+`check(` cases, plus `assert.` lines as a second measure (check-bands has no named cases: two blocks, `apiChecks` and `appChecks`).
 
-| Command | Run 1 | Run 2 | Run 3 | Notes |
-|---|---:|---:|---:|---|
-| `npm run build` | `EXIT=0` | — | — | Sandboxed (`tsc --noEmit && vite build`, 2.81 s) |
-| `npm run check:signin-wall` | `EXIT=1` (20/21 ok) | `EXIT=1` (`SIGNIN_WALL_CASE=off` rerun) | — | Unowned check; 20 of 21 cases pass. Only `off` fails deterministically on Windows with `EPERM: operation not permitted, symlink '...\node_modules' -> '...\Temp\signin-wall-base-...\node_modules'` at `scripts/check-signin-wall.ts:474` (POSIX symlink without Windows Developer Mode; Linux Deep verify runs it cleanly). |
-| `npm run check:bands` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:band-dead-ends` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` on `closed` (`open` Preview untouched) |
-| `npm run check:gig-plan` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:gig-plan-record` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:gig-check-in` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green (all 30 cases K1–K30) with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:phone-layout` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:ux-band-page` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:ux-plan-gig-route` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:e2e-walks` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green (22/22 walks at Fold 7 folded + unfolded) with `ACCOUNT_REQUIRED: "1"` |
-| `npm run check:setlist-code` | `EXIT=0` | `EXIT=0` | `EXIT=0` | 3/3 green with `ACCOUNT_REQUIRED: "1"` |
+| File | cases before | cases after | asserts before | asserts after | Note |
+|---|---:|---:|---:|---:|---|
+| check-bands.ts | 0 (2 blocks) | 0 (2 blocks) | 91 | 92 | rows 1-4 |
+| check-band-dead-ends.ts | 6 | 6 | 41 | 43 | row 5 |
+| check-gig-plan.ts | 12 | 12 | 77 | 78 | row 6 |
+| check-gig-plan-record.ts | 18 | 18 | 134 | 134 | row 7 stays |
+| check-gig-check-in.ts | 30 | 30 | 97 | 100 | rows 8-9 |
+| check-phone-layout.ts | 11 | 10 | 19 | 17 | row 10 retired |
+| check-ux-band-page.ts | 21 | 21 | 75 | 79 | row 11 |
+| check-ux-plan-gig-route.ts | 13 | 13 | 45 | 49 | row 12 |
+| check-e2e-walks.ts | 11 (x2 sizes) | 11 (x2 sizes) | 112 | 109 | rows 13-17 |
+| check-setlist-code.ts | 11 | 11 | 85 | 88 | rows 18-21 |
 
-## Off-switch bite proofs (throwaway removal of `ACCOUNT_REQUIRED: "1"`, reverted before final runs)
+### Visitor pins (`measure-checks.mjs pins visitor`)
 
-Every check with converted (`wall`) cases was run once with `ACCOUNT_REQUIRED: "1"` removed from its Worker `startApi` call, confirmed red by case/assertion name, and immediately restored:
+At the start head (base archive): band-dead-ends 326; e2e-walks 43, 503, 514; gig-plan-record 693; setlist-code 30, 248; ux-band-page 174; ux-plan-gig-route 179. At head, only `check:gig-plan-record visitor 1: 691` is left: row 7's "stays" assert, moved up two lines. No pin was added or removed in any other check.
 
-| Check | Exit | Red case / assertion name with wall switched off | Reverted? |
-|---|---:|---|---|
-| `check:bands` | `1` | `AssertionError [ERR_ASSERTION]: a signed-out visitor cannot close the sign-in screen a band link opened` (`scripts/check-bands.ts:210`) | Yes |
-| `check:band-dead-ends` | `1` | `FAIL sign out mid-read: Sign out on a band page with slow band reads shows no "not in this band" words, with PREVIEW_OPEN_ACCESS=1 and without it: timed out waiting for no preview: the band link shows the sign-in wall with no close button and no app behind it` | Yes |
-| `check:gig-plan` | `1` | `FAIL a gig link lands lineup members on the card and others on 'This gig is for tonight's lineup': a signed-out visitor cannot close the sign-in screen the gig link opened` | Yes |
-| `check:gig-check-in` (`GIG_CHECK_IN_CASES=K12`) | `1` | `FAIL K12 on the phone: 44 px rows with names, a roster of names and words only, nothing sideways; a signed-out gig link shows the sign-in wall with no close button and runs after sign-in: the sign-in screen has no close button` | Yes |
-| `check:ux-band-page` | `1` | `FAIL signed out, the Bands tab and band route show the sign-in wall with no close button and nothing of the band: timed out waiting for the sign-in wall on #/band/...` | Yes |
-| `check:ux-plan-gig-route` | `1` | `FAIL signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band: timed out waiting for the sign-in wall on the plan route` | Yes |
-| `check:e2e-walks` | `1` | `FAIL walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again` (folded & unfolded); `FAIL walk 1 start` (folded & unfolded); `FAIL walk 5 band twin: a signed-out visitor opening the band link sees the sign-in wall, nothing of the band, and joins once after sign-in` (folded & unfolded) | Yes |
-| `check:setlist-code` | `1` | `FAIL the top menu has Songs, Setlists and Bands tabs, and Bands lists the player's bands: timed out waiting for the signed-out sign-in wall`; `FAIL a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in: timed out waiting for the sign-in wall` | Yes |
+## check:signin-wall on Windows
 
-(`check:gig-plan-record` had only a `stays` assert and `check:phone-layout` had only a `retired` case, so neither has a converted `wall` case.)
+`check:signin-wall` case `off` runs `symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"))` with no type (`scripts/check-signin-wall.ts:474`). On Windows, Node makes that a directory symlink, which needs Developer Mode or admin, so the earlier attempt saw `EPERM` and 20 of 21. On Linux (CI Deep verify) it runs as written. For this laptop I run it with a preload, `reports/signin-flip-bands/win-junction-shim.mjs`. On win32 only, it turns a typeless directory `symlinkSync` into a junction, which resolves the same way and needs no privilege. The check's own code and asserts are untouched. The flag is added on top of the launcher's own `NODE_OPTIONS`:
+`NODE_OPTIONS="$NODE_OPTIONS --import file:///C:/Users/order/cooks/wt-mls-signin-flip-bands/reports/signin-flip-bands/win-junction-shim.mjs" q -l check-signin-wall -- npm run check:signin-wall`
 
-## Still-true asserts untouched & product untouched
+## Runs (this retry, head e96f5de; every exit code is the `q:` line's own)
 
-- Automated byte-for-byte line check against original copies confirmed all 11 `stays` assertions and Preview lines are **BYTE-IDENTICAL** (0 diff lines on any `stays` assertion).
-- `node reports/signin-guest-plan-fable/measure-checks.mjs pins visitor` after edits shows zero visitor pins remaining in our 10 owned checks except `check:gig-plan-record` line 691 (formerly 693, the untouched `stays` assert).
-- Files modified in the worktree: only the 10 owned `scripts/check-*.ts` files plus this report (`.cook-report.md` and `reports/signin-flip-bands/REPORT.md`). Zero files modified under `src/`, `worker/`, `functions/`, or `package.json`.
+All logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\`. Two lanes ran at a time on the laptop (Edge as `CHROME`). No run was red, so no rerun was needed to tell a flake from a real failure.
 
-## EDGE-CASES rows
-
-- `signin-flip-bands`: Under `ACCOUNT_REQUIRED: "1"`, signing up from the wall with a band invite (`LINES[kind]` set in `src/pending-invite.ts`) closes `AccountSheet` directly and runs the invite without pausing on the add-a-password nudge; checks must use `app.signUp(...)` rather than asserting `dataset.step === "nudge"` on a walled band link.
-- `signin-flip-bands`: Under `ACCOUNT_REQUIRED: "1"`, a gig code (`kind: "gig"`) has no `LINES` entry in `src/pending-invite.ts`, so signing in via password from the wall lands on `data-step="account"` and tapping `.account-close` closes the sheet and fires the kept gig landing (`App.tsx:164-170`).
-
-## EVIDENCE
-
-| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+| Command | Run 1 | Run 2 | Run 3 |
 |---|---|---|---|
-| ten checks green in required mode | `npm run check:<name>` x3 each, all 30/30 exit 0 (`bands`, `band-dead-ends`, `gig-plan`, `gig-plan-record`, `gig-check-in`, `phone-layout`, `ux-band-page`, `ux-plan-gig-route`, `e2e-walks`, `setlist-code`) | PASS | `scratch/logs/{bands,band-dead-ends,gig-plan,gig-plan-record,gig-check-in,phone-layout,ux-band-page,ux-plan-gig-route,e2e-walks,setlist-code}-{1,2,3}.log` |
-| every signed-out case has a written fate | Rule flips and Fate table above (16 rows covering every listed case, plus case counts before/after) | PASS | `.cook-report.md` & `reports/signin-flip-bands/REPORT.md` |
-| converted cases bite | Off-switch runs with `ACCOUNT_REQUIRED: "1"` removed: all 8 checks with converted cases exited 1 naming their converted cases red, then reverted | PASS | `scratch/logs/bite-{bands,band-dead-ends,gig-plan,gig-check-in,ux-band-page,ux-plan-gig-route,e2e-walks,setlist-code}.log` |
-| still-true asserts untouched | Byte-identical diff audit against original copies: 11/11 `stays` lines matched byte-for-byte; `measure-checks.mjs pins visitor` retains only `check:gig-plan-record:691` | PASS | `scratch/audit.mjs` |
-| product untouched | Worktree modification audit lists only the 10 owned `scripts/check-*.ts` files + report; `npm run build` exit 0 | PASS | `scratch/logs/build.log` |
+| `npm run build` | `exit=0` `20261218-022831-2043-build.log` | — | — |
+| `npm run check:signin-wall` (junction shim) | `exit=0`, 21 of 21 cases ok, `20261218-025022-2284-check-signin-wall-1.log` | (an earlier run, `20261218-022852-600-check-signin-wall-1.log`: 21 of 21 cases ok) | — |
+| `npm run check:band-dead-ends` | `exit=0` `20261218-024717-2124-check-band-dead-ends-1.log` | `exit=0` `20261218-024819-2187-check-band-dead-ends-2.log` | `exit=0` `20261218-024920-2250-check-band-dead-ends-3.log` |
+| `npm run check:bands` | `exit=0` `20261218-024419-1875-check-bands-1.log` | `exit=0` `20261218-024519-1938-check-bands-2.log` | `exit=0` `20261218-024618-2061-check-bands-3.log` |
+| `npm run check:e2e-walks` | `exit=0` `20261218-024244-1677-check-e2e-walks-1.log` | `exit=0` `20261218-024316-1776-check-e2e-walks-2.log` | `exit=0` `20261218-024350-1842-check-e2e-walks-3.log` |
+| `npm run check:gig-check-in` | `exit=0` `20261218-023139-867-check-gig-check-in-1.log` | `exit=0` `20261218-023517-1244-check-gig-check-in-2.log` | `exit=0` `20261218-023903-1444-check-gig-check-in-3.log` |
+| `npm run check:gig-plan-record` | `exit=0` `20261218-023248-1151-check-gig-plan-record-1.log` | `exit=0` `20261218-023407-1209-check-gig-plan-record-2.log` | `exit=0` `20261218-023531-1277-check-gig-plan-record-3.log` |
+| `npm run check:gig-plan` | `exit=0` `20261218-023141-888-check-gig-plan-1.log` | `exit=0` `20261218-023205-1034-check-gig-plan-2.log` | `exit=0` `20261218-023227-1118-check-gig-plan-3.log` |
+| `npm run check:phone-layout` | `exit=0` `20261218-023856-1409-check-phone-layout-1.log` | `exit=0` `20261218-023920-1477-check-phone-layout-2.log` | `exit=0` `20261218-023941-1510-check-phone-layout-3.log` |
+| `npm run check:setlist-code` | `exit=0` `20261218-023650-1310-check-setlist-code-1.log` | `exit=0` `20261218-023731-1343-check-setlist-code-2.log` | `exit=0` `20261218-023812-1376-check-setlist-code-3.log` |
+| `npm run check:ux-band-page` | `exit=0` `20261218-024002-1543-check-ux-band-page-1.log` | `exit=0` `20261218-024047-1576-check-ux-band-page-2.log` | `exit=0` `20261218-024131-1609-check-ux-band-page-3.log` |
+| `npm run check:ux-plan-gig-route` | `exit=0` `20261218-024217-1642-check-ux-plan-gig-route-1.log` | `exit=0` `20261218-024246-1710-check-ux-plan-gig-route-2.log` | `exit=0` `20261218-024313-1743-check-ux-plan-gig-route-3.log` |
+
+In each run the converted case itself printed `ok`, counted across the three logs per check. "sign out mid-read" 3/3. "a gig link lands lineup members…" 3/3. "K12 on the phone…" 3/3. "K24" 3/3. "signed out, the Bands tab and band route…" 3/3. "signed out, the Plan gig route…" 3/3. "a signed-out visitor who opens a setlist link…" 3/3. "the top menu has Songs…" 3/3. The gig-plan-record "stays" case "Reload with the launch check cut off…" 3/3. e2e-walks "walk 1 start twin: offline…", "walk 1 start" and "walk 5 band twin" each 6/6, at both Fold 7 sizes (344x882 and 884x1104, the sizes the old cases ran at): 22 ok and 0 FAIL in every run. check-bands prints "check:bands passed" in all three.
+
+FINAL_PLACEHOLDER
+
+## Converted cases bite (off-switch runs)
+
+`/tmp/sfb/bite.sh` writes a temp copy `scripts/_bite-check-<name>.ts` with `ACCOUNT_REQUIRED: "1"` removed (`vars-left=0` for every copy), runs it once with `node --experimental-strip-types`, then deletes it. check-gig-check-in ran with `GIG_CHECK_IN_CASES=K12`. No copy is left in `scripts/`.
+
+| Check | Exit | Converted case red by name (first FAIL line of that case) | Log |
+|---|---|---|---|
+| bands | `exit=1` | `AssertionError [ERR_ASSERTION]: a signed-out visitor cannot close the sign-in screen a band link opened` | `20261218-024347-1817-bite-bands.log` |
+| band-dead-ends | `exit=1` | `FAIL sign out mid-read: … timed out waiting for no preview: the band link shows the sign-in wall with no close button and no app behind it` | `20261218-024426-1913-bite-band-dead-ends.log` |
+| gig-plan | `exit=1` | `FAIL a gig link lands lineup members on the card and others on 'This gig is for tonight's lineup': a signed-out visitor cannot close the sign-in screen the gig link opened` | `20261218-024537-1976-bite-gig-plan.log` |
+| gig-check-in (K12) | `exit=1` | `FAIL K12 on the phone: … a signed-out gig link shows the sign-in wall with no close button and runs after sign-in: the sign-in screen has no close button` | `20261218-024558-2006-bite-gig-check-in.log` |
+| ux-band-page | `exit=1` | `FAIL signed out, the Bands tab and band route show the sign-in wall with no close button and nothing of the band: timed out waiting for the sign-in wall on #/band/…` | `20261218-024611-2036-bite-ux-band-page.log` |
+| ux-plan-gig-route | `exit=1` | `FAIL signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band: timed out waiting for the sign-in wall on the plan route` | `20261218-024713-2099-bite-ux-plan-gig-route.log` |
+| e2e-walks | `exit=1` | `FAIL walk 1 start twin: offline start shows the sign-in wall with the offline note and Try again @ …: not idle: no .account-sheet[data-step=start]`, `FAIL walk 1 start @ …` (both sizes). Walk 5 twin is red too, but on "walk 5 made the band and its link": a knock-on from walk 1, so see the targeted run below | `20261218-024745-2162-bite-e2e-walks.log` |
+| e2e-walks walk 5 twin, targeted | `exit=1` | Walks 1-5 on the required Worker, then the twin on an off Worker over the same persisted state (`/tmp/sfb/make-walk5-bite.mjs`): `ok walk 5 band`, then `FAIL walk 5 band twin: … @ Fold 7 folded 344x882: the sign-in wall has no close button`, and the same at 884x1104 | `20261218-025347-2493-bite5b-e2e-walks.log` |
+| setlist-code | `exit=1` | `FAIL the top menu has Songs, Setlists and Bands tabs, and Bands lists the player's bands: timed out waiting for the signed-out sign-in wall`; `FAIL a signed-out visitor who opens a setlist link sees the sign-in wall with no close button, and lands on the link after signing in: timed out waiting for the sign-in wall` | `20261218-024837-2225-bite-setlist-code.log` |
+
+check:gig-plan-record has only a **stays** case and check:phone-layout only a **retired** one, so neither has a converted case to bite.
+
+## Still-true asserts untouched
+
+Each "stays" line was taken from the base file and searched for as a whole line (`grep -cxF`) in the head file: 1 match each. Lines: gig-plan-record "the app does not show Sam signed out". e2e-walks "nothing of the band shows to a signed-out visitor", "the link joined no one while signed out", "the visitor is still signed out", "and shows no band page", `const words = await p.evaluate<string>("document.body.innerText");`, `const band = await player.call("/api/bands/open", { bandId });` and "nothing signs in while offline". `git diff origin/mls-int-20261113...HEAD -U0 -- scripts/check-gig-plan-record.ts | grep -c "the app does not show Sam signed out"` = 0, and no gig-plan lineup line is in the diff. The setlist-code sheet-close lines are unchanged (row 21).
+
+Settle: the branch adds no fixed sleep (`git diff … scripts/ | grep '^+' | grep -cE 'sleep\(|settle\(|setTimeout'` = 0). It removes two `settle()` waits that served the old close-the-sheet steps.
+
+## Lint
+
+package.json has no `lint` script (`npm run lint` prints "Missing script"). The watch-only `npm run lint:report` (always exit 0) reported 25 errors on the changed files at e96f5de. 24 of them sit on lines the branch never touched: intersected with the diff's added lines, 0 match. The 25th was the shim's empty `catch`, now fixed. `prettier --check` already fails on 9 of the 10 base files (pre-existing). The tenth, check-band-dead-ends, differed only on the branch's own lines, so it was formatted. ESLint and prettier are both clean on the shim and check-band-dead-ends.
+
+## Product untouched
+
+`git diff --name-only origin/mls-int-20261113...HEAD` lists only the ten `scripts/check-*.ts` files and `reports/signin-flip-bands/` (see the evidence table). Nothing under `src/`, `worker/`, `functions/`, nor `package.json`, `scripts/app-page.ts` or `scripts/api-session.ts`.
+
+## EDGE-CASES row (ready to paste; this jailed cook cannot write cooks/EDGE-CASES.md)
+
+See `reports/signin-flip-bands/EDGE-CASES-row.md`.

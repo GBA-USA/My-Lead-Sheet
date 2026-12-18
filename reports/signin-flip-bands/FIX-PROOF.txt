@@ -1,0 +1,14 @@
+FIX-PROOF, signin-flip-bands (escalated retry), 2026-12-18
+
+CHECK=none
+
+Tests only: no product code changed (no edit under src/, worker/ or functions/), so there is no product fix
+to show red before and green after. A base-vs-head run of a named check would read "holds=False" by design,
+because the base checks pass against today's app too. The proof that the converted cases bite is the
+off-switch runs in REPORT.md ("Converted cases bite"): each converted case goes red by name with its Worker's
+ACCOUNT_REQUIRED removed, and green with it on (ten checks, three runs each, all exit 0).
+
+Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs
+- bite-*.log (8 checks, exit 1 each, converted case named)
+- bite5b-e2e-walks.log (walk 5 band twin red at its own first wall assert, both Fold 7 sizes)
+- probe-nudge-bands.log (the dropped nudge assert is false in required mode: "no sheet | band-page: true")

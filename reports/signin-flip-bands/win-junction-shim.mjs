@@ -8,10 +8,8 @@ import { syncBuiltinESMExports } from "node:module";
 if (process.platform === "win32") {
   const original = fs.symlinkSync;
   fs.symlinkSync = function symlinkSync(target, path, type) {
-    let isDir = false;
-    try {
-      isDir = fs.statSync(target).isDirectory();
-    } catch {}
+    // A missing target keeps Node's own behaviour.
+    const isDir = fs.statSync(target, { throwIfNoEntry: false })?.isDirectory() === true;
     return original.call(fs, target, path, isDir && (type === undefined || type === "dir") ? "junction" : type);
   };
   syncBuiltinESMExports();

@@ -118,7 +118,11 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.until(`!!document.querySelector(".shell-header [aria-label=Settings]") || document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the library or sign-in screen", 15000);
+    await app.until(
+      `!!document.querySelector(".shell-header [aria-label=Settings]") || document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`,
+      "the library or sign-in screen",
+      15000,
+    );
     await app.signUp(name);
     const made = await inPage("/api/bands/create", { name: bandName });
     assert.equal(made.status, 200, `${name} makes ${bandName} (${js(made.body)})`);
@@ -323,8 +327,16 @@ try {
         "no preview: the band link shows the sign-in wall with no close button and no app behind it",
         10000,
       );
-      assert.ok(!(await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("Dead Ends"), "no preview: nothing of the band shows behind the wall");
-      assert.ok(await site.evaluate<boolean>(`[...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "New here? Create an account")`), "no preview: the wall offers Create an account, never trapped");
+      assert.ok(
+        !(await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("Dead Ends"),
+        "no preview: nothing of the band shows behind the wall",
+      );
+      assert.ok(
+        await site.evaluate<boolean>(
+          `[...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "New here? Create an account")`,
+        ),
+        "no preview: the wall offers Create an account, never trapped",
+      );
       apiBase = open.base;
     },
   );

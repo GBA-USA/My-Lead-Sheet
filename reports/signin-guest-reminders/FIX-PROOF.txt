@@ -1,0 +1,72 @@
+CHECK=none
+CLASS=layout-width
+WHY=The DECIDED words need 222 px but the bar's text box at 360 px is 164 px wide (measured), so a one-line rule can only land after Terry picks shorter words (QUESTIONS.md Q2); its red assert waits in reports/signin-guest-reminders/one-line-360.patch.
+
+------------------------------------------------------------------------------------------------------------------
+signin-guest-reminders: fix proof (Claude Code Opus takeover, Dec 18 2026)
+
+Logs: C:/Users/guard/cooks/runs/My-Lead-Sheet_signin-guest-reminders_20261218-023354/tool-logs/
+
+Red first (check committed 05f0b9d, product files at the base 1f062f4):
+  q: [reminders-red-old] exit=1   20261218-024026-12576-reminders-red-old.log
+  FAIL one day / one hour / while open / on stage / dismissed / seven days up / no signal / broken end / screens (9 failed)
+
+Green on the fix (e5f788e + strengthened "broken end"):
+  q: [reminders-green1] exit=0   20261218-023927-12545-reminders-green1.log
+  q: [reminders-green2] exit=0   20261218-025331-12952-reminders-green2.log
+  q: [reminders-green3] exit=0   20261218-025418-12996-reminders-green3.log
+  q: [reminders-green4] exit=0   20261218-031523-13253-reminders-green4.log  (after "broken end" also opens the broken pass's gig view)
+
+Briefed checks on the fix:
+  q: [build] exit=0                    20261218-023902-12510-build.log
+  q: [check-chords] exit=0             20261218-024324-12616-check-chords.log
+  q: [check-guest-no-account] exit=0   20261218-024348-12647-check-guest-no-account.log
+  q: [check-ux-gig-view] exit=0        20261218-024604-12730-check-ux-gig-view.log
+  q: [check-stage] exit=0              20261218-024750-12801-check-stage.log
+
+Bite: 9 mutations, each turns its case red. Clean rerun on the committed tree: q: [bite-full-clean] exit=0, "all bit", "tree clean" (20261218-031812-13326-bite-full-clean.log; table in REPORT.md).
+
+check:guest (neighbour cases): the three named cases pass on HEAD. One other case fails identically on the
+base product code (20261218-025517-13039-check-guest-BASE.log): pre-existing, not this cook's.
+
+------------------------------------------------------------------------------------------------------------------
+Self-check fix pass 1 (Dec 18 2026). Old head db4e918. Logs:
+C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-signin-guest-reminders-self-fix1_20261218-034716/tool-logs/
+
+Finding -> case:
+  P2 layout-width (time left cut at 360/390 px)      -> "time shown"
+  P2 other (Settings scrape, 20-frame give-up)       -> "cold stage"
+  P2 state-machine (one of two passes ends, no words) -> "one of two ends"
+  P3 7-days line: array order / empty band name      -> "seven days names"
+  P3 bar not directly under the header               -> "under header"
+  P3 stale registerSignInOpener                      -> registry deleted; "cold stage" and "on stage"
+  P3 PRE-EXISTING check:guest:990                    -> not touched (REPIN-NEEDED, REPORT.md)
+
+Red on the old head's product files (src at db4e918: guest-phone.ts, guest-home.tsx, gig-view.tsx, account.css; built):
+  q: [red-old] exit=1  20261218-040439-14403-red-old.log
+    FAIL time shown        "ends in 1 hour." cut off at 360 px
+    FAIL cold stage        stuck at #/settings/gig/... with Settings' Sign in renamed
+    FAIL under header      order header,strip,bar,scroll
+    FAIL one of two ends   no "This pass has ended."
+    FAIL seven days names  timeout (the case's race, see below)
+  q: [red-old-7days-offapp] exit=1  20261218-042059-15002-red-old-7days-offapp.log
+    FAIL seven days names: names the band whose pass ended last ("Your 7 days with Earlier Band are up.");
+    an old record with no band name says "the band" ("Your 7 days with  are up.")
+
+Green on the fix (HEAD src, built):
+  q: [reminders-full-green] exit=1  20261218-041006-14697-reminders-full-green.log
+    13 of 14 ok: time shown, cold stage, under header, one of two ends, on stage and the rest.
+    FAIL seven days names: a test race, not the product. The case edited the record inside the live app, which
+    could see the edited pass end and drop it before the reopen. It raced on old and new code alike.
+    Fixed in the case only (e4d3736): the edit runs on /favicon.svg, a same-origin page that is not the app.
+  q: [green-7days-offapp1] exit=0  20261218-041949-14904-green-7days-offapp1.log
+  q: [green-7days-offapp2] exit=0  20261218-042015-14939-green-7days-offapp2.log
+  q: [reminders-full-green2] exit=0  20261218-042231-15090-reminders-full-green2.log  (all 14 ok, after e4d3736)
+
+Briefed checks on the fix (src unchanged since):
+  q: [check-chords] exit=0            20261218-041146-14725-check-chords.log
+  q: [check-ux-gig-view] exit=0       20261218-041214-14753-check-ux-gig-view.log
+  q: [check-stage] exit=0             20261218-041358-14781-check-stage.log
+  q: [check-guest-no-account] exit=0  20261218-041558-14809-check-guest-no-account.log
+
+The Stop hook flagged red-head/red-old runs (exit 1). Those are the deliberate red proofs on old code.

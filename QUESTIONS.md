@@ -1,3 +1,34 @@
+# signin-guest-reminders: 2026-12-18 (self-fix pass 1) (RESOLVED by CoS 2026-12-18)
+
+Two questions for Terry. Branch `cook/signin-guest-reminders`, not pushed. Both are App.tsx or product-word calls this
+cook may not make.
+
+## 1. The missing prop: App gives the stage no `onSignIn`
+
+The brief says "if a prop is missing, stop and say which". It is `onSignIn` on the stage. App.tsx passes it to
+`GigViewScreen` but not into `useGigStage` → `useGigPack`, so the stage's reminder bar has nothing to call.
+
+What ships until then: Create account on the stage records `{gig, back}` and calls `location.replace` to that gig's
+view. `GigViewScreen` mounts, calls App's `onSignIn`, and puts the stage hash back with `location.replace`. No history
+entry, no Settings, no search for a button by its text. `check:guest-reminders` "cold stage" proves it on a reloaded
+stage with Settings' Sign in renamed. The earlier Settings scrape and its 20-frame give-up are deleted.
+
+**Ask:** may a cook that owns App.tsx pass `onSignIn` into `useGigStage` → `useGigPack`? Then the hand-off goes.
+
+**RESOLVED (CoS ruling, 2026-12-18):** Defer wiring `onSignIn` in `src/App.tsx` (`useGigStage` -> `useGigPack`) to a follow-up cook; the tested hand-off (`check:guest-reminders` "cold stage") ships in PR #278.
+
+## 2. "One line under the header" at 360 px
+
+The brief's words are about 110 characters. On one line beside a 44 px Create account and a 44 px ✕, a 360 px phone
+showed "Your guest pass for Frida…" and cut off "ends in 1 hour".
+
+What ships now: one strip under the header, no taller than its 44 px buttons, with two text lines at most at 13 px.
+Only the gig name gives way (ellipsis), so "ends in 1 day." or "ends in 1 hour." always shows. The words are
+unchanged. `check:guest-reminders` "time shown" proves it at 360 px with a long gig name.
+
+**Ask:** keep the two-line strip, or pick shorter words that fit one line.
+
+**RESOLVED (CoS ruling, 2026-12-18):** Keep the two-line-max compact strip at 360 px (at most two text lines at 13 px, ~52 px strip height bounded by the mandatory 44 px Create account and dismiss buttons, ellipsizing only the gig name so "ends in 1 day." / "ends in 1 hour." always shows). Cutting the planned copy to 1 text line at 360 px saves zero vertical pixels because the 44 px hit targets already set the strip height, while losing the full planned wording. `BRIEF-signin-guest-reminders.md` updated on GBA and CA to match.
 # abuse-hardening: 2026-12-18 (Claude Duet): fix (1) "made-up room" collides with a live feature and needs an unowned file (ANSWERED by CoS on Switchboard Dec 18; CLOSED, cook done)
 
 Base 008c17c1fff1d787eea8bb6c6e8c6ea1d75ada3e. Brief docs/cooks/abuse-hardening.md at 3dd1d8a (read from cos/briefs-signin-batch-20261216; the file is not on mls-int-20261113 at 008c17c).

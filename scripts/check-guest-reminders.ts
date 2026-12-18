@@ -900,10 +900,10 @@ try {
   await check("seven days names", async () => {
     await fresh();
     // Real joins, then the stored passes are edited to have ended while the app was closed, and the app opens again.
+    // The edit runs on a same-origin page that is not the app, so no live app sees a pass end and drops it first.
     const endAndReopen = async (edit: string) => {
-      await site.send("Page.navigate", { url: "about:blank" });
-      await openAt("#/songs");
-      await waitFor(`!!${guestHome}`, "the guest home before the edit");
+      await site.send("Page.navigate", { url: `${origin}/favicon.svg?r=${(navN += 1)}` });
+      await waitFor(`document.contentType === "image/svg+xml"`, "a same-origin page that is not the app");
       await site.evaluate(`(() => { const rec = JSON.parse(localStorage.getItem(${js(GUEST_KEY)})); const now = Date.now(); ${edit}; localStorage.setItem(${js(GUEST_KEY)}, JSON.stringify(rec)); })()`);
       await site.send("Page.navigate", { url: "about:blank" });
       await openAt("#/songs");

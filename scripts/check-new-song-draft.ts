@@ -283,7 +283,8 @@ const api = createServer((request, response) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(js(body));
   };
-  if (path === "/api/me") return signedIn ? reply(200, { account: named }) : reply(401, { error: "signed-out" });
+  // signin-wall setup flip: the stub answers as a Worker with accounts not required ("accountRequired": false).
+  if (path === "/api/me") return signedIn ? reply(200, { account: named }) : reply(401, { error: "signed-out", accountRequired: false });
   if (path === "/api/auth/sign-out") {
     signedIn = false;
     return reply(200, { ok: true });

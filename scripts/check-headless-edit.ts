@@ -58,7 +58,8 @@ const api = createServer((request, response) => {
   const path = new URL(request.url ?? "/", "http://localhost").pathname;
   const isMe = path === "/api/me";
   response.writeHead(isMe ? (signedIn ? 200 : 401) : 404, { "content-type": "application/json" });
-  response.end(js(isMe ? (signedIn ? { account: ACCOUNT } : { error: "signed-out" }) : { error: "not-found" }));
+  // signin-wall setup flip: the stub answers as a Worker with accounts not required ("accountRequired": false).
+  response.end(js(isMe ? (signedIn ? { account: ACCOUNT } : { error: "signed-out", accountRequired: false }) : { error: "not-found" }));
 });
 await new Promise<void>((done) => api.listen(0, "127.0.0.1", done));
 const apiAddr = api.address();

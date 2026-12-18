@@ -1,0 +1,17 @@
+
+> lead-sheets@0.1.0 check:session-end
+> node --experimental-strip-types scripts/check-session-end.ts
+
+ok   backup 401
+ok   same account
+ok   offline relaunch
+ok   other account
+ok   every 401
+ok   gig waits
+FAIL signal drops: timed out waiting for the library at http://127.0.0.1:45987/?launch=15#/songs
+ok   sign out unchanged
+ok   online quiet
+ok   screens
+ok   bare host
+
+10 of 11 cases ok, 1 FAIL

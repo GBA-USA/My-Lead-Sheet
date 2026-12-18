@@ -828,6 +828,8 @@ if (wanted("A1", "A2", "A3", "A7", "A8", "A9")) {
 if (wanted("A4", "A5")) {
   try {
     const site = await phoneSite("check-metronome-start-locked", []);
+    // signin-wall setup flip: this static site has no Worker to answer, so a fresh profile starts as a phone whose server said accounts are not required ("0").
+    await site.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
     const phone = phoneOn(site, site.origin);
     await phone.width(360);
     await phone.seedLibrary();

@@ -82,7 +82,7 @@ export function App() {
   const [menu, setMenu] = useState<MenuId>(null);
   const [scrollSheet, setScrollSheet] = useState<false | "speed" | "learn">(false);
   // After a 401 (`ended`) the account's data stays on the phone as `owner`'s, but `me`, which signed-in requests go out as, is null until sign-in. With no signal too (`kept`) the band page reads this phone as `owner`, as with no 401.
-  const { account, setAccount, checking, owner, ended, endSession } = useAccount(), me = ended ? null : (owner ?? null), signal = useOnline(), kept = ended && !signal, bandMe = kept ? (owner ?? null) : me;
+  const { account, setAccount, checking, owner, ended, endSession, required, waiting } = useAccount(), me = ended ? null : (owner ?? null), signal = useOnline(), kept = ended && !signal, bandMe = kept ? (owner ?? null) : me;
   const [personal, setPersonal] = useStored(() => loadPersonal(owner ?? null), owner);
   const [accountOpen, setAccountOpen] = useState(() => googleReturn() !== null), offerSignIn = owner === null ? () => setAccountOpen(true) : undefined;
   const [friends, setFriends] = useState<{ code?: string } | null>(null);
@@ -153,6 +153,8 @@ export function App() {
   const onStage = gigRoute !== null;
   // The session-ended sign-in opens by itself once there is a signal, after any gig or live screen; it closes when the signal drops.
   const liveRoute = route.name === "live" || route.name === "band-live", forced = ended && signal && !onStage && !liveRoute;
+  // The wall (docs/PLAN-signin-guest.md 4.1): no account mark, no live guest pass, no guest invite waiting, and the server requires an account. Held on Checking… while the launch's answer is out.
+  const walled = owner === null && required && guest.me === null && guestPass === null && readPayload(invite?.code ?? "")?.kind !== "guest";
   const showTabs = !["live", "band-live", "gig", "messages", "room", "missing"].includes(route.name);
   const tab: TabName = route.name === "bands" || route.name === "band" || route.name === "band-song" || route.name === "band-plan" || route.name === "gig" ? "bands" : route.name === "setlists" || (route.name === "song" && route.from === "setlists") ? "setlists" : "songs";
   useShareFollow(me, stored, route.name === "setlists", runBackup);
@@ -194,7 +196,7 @@ export function App() {
   later.metronome = metronome;
   const take = teaching && "take" in teaching ? teaching.take : null;
   const fold = FOLDS[route.name] ?? (activeSong ? "song" : undefined);
-  const chrome = useSongChrome(fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
+  const chrome = useSongChrome(walled ? null : fold === "song" ? (activeSong?.ref ?? null) : fold ? under : null, performance.scrolling, take != null, () => setMenu(null));
   const bandTiming = gigRoute && pack?.scrollWithLeader ? (pack.songs[position.index]?.bandTiming ?? null) : null;
   const playing: ScrollVersion | null = bandTiming ?? (draft?.plan ? { name: "", ...draft.plan, ...(draft.learned ? { learned: draft.learned } : {}) } : null);
   const learned = take ? undefined : playing?.learned;
@@ -263,6 +265,12 @@ export function App() {
     return savePersonal(owner ?? null, next);
   };
 
+  const sheet = accountOpen || forced || walled ? (
+    <AccountSheet account={account} backup={backup} invite={invite?.line} locked={forced || (walled && "wall")} onAccount={onAccount} onEnded={endSession}
+      onClose={() => { if (forced || walled) return; setAccountOpen(false); if (!account) dropInvite(); }} />
+  ) : null;
+  // Walled, nothing of the app is on the page behind the sheet: no tab key or tap reaches it, and no data leaves the phone.
+  if (walled) return <div className="app" role="main">{waiting ? <div className="bands-tab"><p className="bands-tab-note">Checking…</p></div> : sheet}</div>;
   return (
     <div className={onStage ? "app gig-stage" : "app"} role="main">
       <SongChromeSlot chrome={chrome} list={fold === "list"}>
@@ -349,19 +357,7 @@ export function App() {
 
       <SongEditors editing={editing} song={activeSong} songs={stored.songs} userId={account?.userId ?? null} owner={owner} files={dropped} onSongData={saveData} onTempo={retempo} onClose={() => setEditing(null)} />
 
-      {accountOpen || forced ? (
-        <AccountSheet
-          account={account}
-          backup={backup}
-          invite={invite?.line} locked={forced}
-          onAccount={onAccount} onEnded={endSession}
-          onClose={() => {
-            if (forced) return;
-            setAccountOpen(false);
-            if (!account) dropInvite();
-          }}
-        />
-      ) : null}
+      {sheet}
 
       {friends && account ? (
         <FriendsSheet

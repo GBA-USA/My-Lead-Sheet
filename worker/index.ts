@@ -35,6 +35,8 @@ export interface Env {
   ACCOUNT_BACKUPS_PER_MINUTE?: string;
   /** Bearer token for GET and POST /api/admin/usage. Unset hides the route. */
   ADMIN_TOKEN?: string;
+  /** "1" walls a phone with no account behind the sign-in screen (docs/PLAN-signin-guest.md 4.2). Empty keeps today's signed-out app. */
+  ACCOUNT_REQUIRED?: string;
 }
 
 const ROOM_PATH = /^\/api\/rooms\/([A-Za-z0-9_-]{1,64})$/;

@@ -1,0 +1,34 @@
+
+> lead-sheets@0.1.0 check:signin-wall
+> tsc -p worker && node --experimental-strip-types scripts/check-signin-wall.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+FAIL new phone: required, a new phone holds on Checking…, then the sign-in screen with no ✕; Escape and a backdrop tap leave it open (360 px touch, 1280 px mouse); nothing behind it can be reached by Tab or tap: 360 px: what the launch showed: got ["app"], want ["hold","wall"]
+FAIL no signal: required, a new phone with no signal gets the same screen with the can't-reach words and Try again; signal back and Try again, then sign-up works: what the launch showed: got ["app"], want ["hold","wall"]
+FAIL offline after sign-in: after creating an account the app opens, and a relaunch with no signal opens the app from the phone: needs the account from the no signal case
+FAIL sign out: required, Sign out returns to the sign-in screen and Sign in again opens the app; a phone signed in before this build reads 0 after its first launch, and its Sign out walls it and stores 1: timed out waiting for the start screen at http://localhost:35077/#/songs (seen ["app"])
+FAIL link kept: a band link and a friend link on a new phone show the wall with the invite line, and after sign-up each link's action runs once: a band link: the sheet has no ✕
+ok   guest invite: a guest invite on a new phone opens the pass sheet, never the wall
+ok   guest pass: a phone holding a live guest pass opens the guest home, never the wall
+FAIL storage cleared: a phone whose storage was cleared while its session lives opens signed in, never walled: timed out waiting for the start screen at http://localhost:35077/#/songs (seen ["app"])
+FAIL off: a phone at 0, or a Worker that answers false, shows today's app: the page text of #/songs, #/bands and #/messages equals the base build's: [vite:worker-import-meta-url] Could not resolve "../scripts/learn-bands.json" from "../../../tmp/signin-wall-base-Z8bx24/src/learn-worker.ts"
+FAIL in use, off: a phone in use with no answer stored opens the app at once with no signal, with a reply slower than 5 seconds and with a reply with no field; it stores 0 and every song stays: no signal: the stored answer: got null, want "0"
+FAIL in use, required: a phone in use shows the app, then the wall when the 401 arrives; it stores 1 and after sign-up every song is still on the phone: what the launch showed: got ["app"], want ["app","wall"]
+FAIL no answer: an empty phone with no reply or a reply with no field is held, then walled (the can't-reach words when no reply), stores 1 and never shows the app; a later false opens the app and stores 0: none: what the launch showed: got ["app"], want ["hold","wall"]
+FAIL second launch: an empty profile with a band link and no reply is walled at launch 1 and still walled at launch 2, holding the library and the kept link: launch 1: what it showed: got ["app","app+sheet"], want ["hold","wall"]
+FAIL launch table: each of the 16 rows of wall-launch.mjs table, driven in the browser, shows and stores what the row says: launch-table rows that differ: got ["empty / true: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","empty / false: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"hold\",\"app\"],\"stored\":\"0\"}","empty / no field: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","empty / no reply: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","in use / true: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"app\",\"wall\"],\"stored\":\"1\"}","in use / false: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"app\"],\"stored\":\"0\"}","in use / no field: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"app\"],\"stored\":\"0\"}","in use / no reply: got {\"shows\":[\"app\"],\"stored\":null}, want {\"shows\":[\"app\"],\"stored\":\"0\"}","1 / true: got {\"shows\":[\"app\"],\"stored\":\"1\"}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","1 / false: got {\"shows\":[\"app\"],\"stored\":\"1\"}, want {\"shows\":[\"hold\",\"app\"],\"stored\":\"0\"}","1 / no field: got {\"shows\":[\"app\"],\"stored\":\"1\"}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","1 / no reply: got {\"shows\":[\"app\"],\"stored\":\"1\"}, want {\"shows\":[\"hold\",\"wall\"],\"stored\":\"1\"}","0 / true: got {\"shows\":[\"app\"],\"stored\":\"0\"}, want {\"shows\":[\"app\",\"wall\"],\"stored\":\"1\"}"], want []
+FAIL flip: the setting turns on while a no-account phone is in use: the wall at the next answer, and every song still on the phone after sign-up: setting on, the next launch: the app, then the wall: got ["app"], want ["app","wall"]
+FAIL session ended: a mark and the session-ended key open the locked sheet with its Sign out, exactly as session-end-keep-data left it: session ended, no signal: the app from the phone: got ["app+locked"], want ["app"]
+ok   one request: a new phone's launch sends exactly one GET /api/me and no GET /api/auth/config until the sheet opens
+FAIL hold timing: with no answer the hold ends by 5 s + 250 ms, and a phone at 0 or one that held a library is never held: no answer: what the launch showed: got ["app"], want ["hold","wall"]
+FAIL input variants: the wall on #/songs, #/bands, #/band/<id>, #/messages, a missing route, a ?google= return and a trailing slash: timed out waiting for #/songs: the sheet at http://localhost:35077/#/songs (seen ["app"])
+FAIL screens: the sign-in screen at 360, 390, 768, 1024 and 1280 px, light and dark: no sideways scroll, every control 44 px, one line per button at 360 px: timed out waiting for the start screen at http://localhost:35077/#/songs (seen ["app"])
+
+3 of 20 cases ok, 17 FAIL

@@ -3088,6 +3088,9 @@ try {
       await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
       const address = server.address();
       const here = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
+      // signin-wall setup flip: no Worker here says accounts are not required, so a fresh profile starts as a phone whose server said "0".
+      await s.send("Page.enable");
+      await s.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.origin === ${js(here)}) { try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {} }` });
       await s.send("Page.navigate", { url: `${here}/#/setlists` });
       await app.library();
       await phone360();

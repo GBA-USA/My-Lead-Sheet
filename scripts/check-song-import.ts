@@ -856,9 +856,10 @@ const api = createServer(async (request, response) => {
     response.writeHead(status, { "content-type": "application/json" });
     response.end(js(body));
   };
-  if (path === "/api/me") return server.me ? reply(200, { account: server.me }) : reply(401, { error: "signed-out" });
+  // signin-wall setup flip: the stub answers as a Worker with accounts not required ("accountRequired": false).
+  if (path === "/api/me") return server.me ? reply(200, { account: server.me }) : reply(401, { error: "signed-out", accountRequired: false });
   if (path === "/api/backup") return reply(server.backup, { error: server.backup === 401 ? "signed-out" : "not-found" });
-  if (path === "/api/auth/config") return reply(200, { google: false, password: true });
+  if (path === "/api/auth/config") return reply(200, { google: false, password: true, accountRequired: false });
   if (path === "/api/auth/password/salt") return reply(200, { salt: SALT });
   if (path === "/api/auth/password/sign-in") {
     server.me = SECOND;

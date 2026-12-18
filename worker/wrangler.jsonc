@@ -31,7 +31,8 @@
         "TURN_KEY_ID": "",
         "PREVIEW_OPEN_ACCESS": "",
         "MY_SONGS_PER_ACCOUNT": "1",
-        "RELAY_PAUSED": ""
+        "RELAY_PAUSED": "",
+        "ACCOUNT_REQUIRED": ""
       }
     },
     "production": {
@@ -54,7 +55,8 @@
         "TURN_KEY_ID": "",
         "PREVIEW_OPEN_ACCESS": "",
         "MY_SONGS_PER_ACCOUNT": "1",
-        "RELAY_PAUSED": ""
+        "RELAY_PAUSED": "",
+        "ACCOUNT_REQUIRED": ""
       }
     }
   }

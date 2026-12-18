@@ -1,0 +1,22 @@
+green-1	0	137s
+green-2	0	135s
+green-3	0	136s
+build	0	8s
+check-session-probe	0	49s
+check-session-end	1	80s
+check-session-recover	0	39s
+check-ux-preview-entry	0	10s
+check-guest-no-account	0	102s
+check-privacy	0	6s
+check-portable	0	1s
+check-metronome-start	1	142s
+check-one-copy	0	1s
+check-session-security	0	17s
+check-save-model	0	103s
+check-gig-plan-record	1	13s
+check-teach	0	1s
+check-check-names	0	0s
+check-account	0	4s
+check-password	0	38s
+check-google	0	7s
+ALLDONE

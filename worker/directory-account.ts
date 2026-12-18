@@ -143,6 +143,8 @@ function freeHandle(sql: SqlStorage, name: string, now: number): string {
 }
 
 const previewOpen = (env: Env) => env.PREVIEW_OPEN_ACCESS === "1";
+/** Whether this server walls a phone with no account (`ACCOUNT_REQUIRED` "1"). Empty or unset: today's signed-out app. */
+const accountRequired = (env: Env) => env.ACCOUNT_REQUIRED === "1";
 
 function previewHandle(sql: SqlStorage, now: number): string {
   for (;;) {
@@ -388,7 +390,12 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
   },
 
   async "GET /api/me"(c) {
-    return { body: { account: accountView(c.sql, signedIn(c)) } };
+    try {
+      return { body: { account: accountView(c.sql, signedIn(c)) } };
+    } catch (error) {
+      // A phone with no account learns the rule in its one launch request (docs/PLAN-signin-guest.md 4.2).
+      throw error instanceof Refused && error.reason === "signed-out" ? new Refused(error.reason, error.status, { accountRequired: accountRequired(c.env) }) : error;
+    }
   },
 
   async "POST /api/me/delete"(c) {
@@ -408,7 +415,7 @@ export const ACCOUNT_ROUTES: Record<string, Route> = {
   },
 
   async "GET /api/auth/config"(c) {
-    return { body: { google: googleClient(c.env) !== null, password: hasPepper(c.env), ...(previewOpen(c.env) ? { previewOpen: true } : {}) } };
+    return { body: { google: googleClient(c.env) !== null, password: hasPepper(c.env), accountRequired: accountRequired(c.env), ...(previewOpen(c.env) ? { previewOpen: true } : {}) } };
   },
 
   async "POST /api/preview-enter"(c) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { startApi } from "./api-session.ts";
@@ -476,6 +477,9 @@ await check("the helper seed hides the tip from every other check", async () => 
   const plain = await openSite(root, "check-hold-tip-seeded");
   try {
     const app = await appPage(plain);
+    // signin-wall setup flip: no Worker here says accounts are not required, so a fresh profile starts as a phone whose server said "0".
+    await plain.send("Page.enable");
+    await plain.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
     await plain.send("Page.navigate", { url: `${plain.origin}/#/songs` });
     await app.library();
     await app.until(`document.querySelectorAll(".song-list .song-row").length > 0`, "My Songs", 15000);
@@ -495,20 +499,34 @@ await check("the helper seed hides the tip from every other check", async () => 
   } finally {
     await plain.close();
   }
-  for (const showHoldTip of [false, true]) {
-    const page = await openHeadless(root, { name: `check-hold-tip-headless-${showHoldTip}`, ...({ showHoldTip } as Loose) });
-    try {
-      await page.ui.until(".song-list .song-row");
-      await settle(300);
-      const count = await page.site.evaluate<number>(`document.querySelectorAll(".hold-tip").length`);
-      assert.equal(
-        count,
-        showHoldTip ? 1 : 0,
-        `openHeadless${showHoldTip ? " with showHoldTip" : ""}: ${showHoldTip ? "the tip shows" : "no tip"} (${count})`,
-      );
-    } finally {
-      await page.close();
+  // signin-wall setup flip: a stub that answers as a server with accounts not required (401 with "accountRequired": false), and 404
+  // for everything else as the static site did, so the headless phone opens the app instead of the wall.
+  const stub = createServer((request, response) => {
+    const me = new URL(request.url ?? "/", "http://localhost").pathname === "/api/me";
+    response.writeHead(me ? 401 : 404, { "content-type": "application/json" });
+    response.end(JSON.stringify(me ? { error: "signed-out", accountRequired: false } : { error: "not-found" }));
+  });
+  await new Promise<void>((done) => stub.listen(0, "127.0.0.1", done));
+  const stubAddress = stub.address();
+  const stubBase = `http://127.0.0.1:${typeof stubAddress === "object" && stubAddress ? stubAddress.port : 0}`;
+  try {
+    for (const showHoldTip of [false, true]) {
+      const page = await openHeadless(root, { name: `check-hold-tip-headless-${showHoldTip}`, apiBase: () => stubBase, ...({ showHoldTip } as Loose) });
+      try {
+        await page.ui.until(".song-list .song-row");
+        await settle(300);
+        const count = await page.site.evaluate<number>(`document.querySelectorAll(".hold-tip").length`);
+        assert.equal(
+          count,
+          showHoldTip ? 1 : 0,
+          `openHeadless${showHoldTip ? " with showHoldTip" : ""}: ${showHoldTip ? "the tip shows" : "no tip"} (${count})`,
+        );
+      } finally {
+        await page.close();
+      }
     }
+  } finally {
+    stub.close();
   }
 });
 

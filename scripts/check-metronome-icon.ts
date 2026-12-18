@@ -365,6 +365,9 @@ type Phone = ReturnType<typeof phoneOn>;
 const MOTION = { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] };
 
 const site = await openSite(root, "check-metronome-icon", undefined, flags);
+// signin-wall setup flip: no Worker here says accounts are not required, so a fresh profile starts as a phone whose server said "0".
+await site.send("Page.enable");
+await site.send("Page.addScriptToEvaluateOnNewDocument", { source: 'try { if (localStorage.getItem("leadSheetsAccountRequired") === null) localStorage.setItem("leadSheetsAccountRequired", "0"); } catch {}' });
 sites.push(site);
 try {
   await site.send("Page.enable");

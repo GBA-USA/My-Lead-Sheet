@@ -13,6 +13,8 @@ export const APP_NAME = "Groovist";
 export const HOLD_TIP_KEY = "leadSheetsSeenHoldTip";
 /** Set when the server ended this phone's sign-in on its own (src/account.tsx useAccount); backup waits while it is set (src/backup.ts). */
 export const SESSION_ENDED_KEY = "leadSheetsSessionEnded";
+/** Whether this server requires an account, as this phone last heard: "1" or "0" (src/account.tsx, docs/PLAN-signin-guest.md 4.2). */
+export const ACCOUNT_REQUIRED_KEY = "leadSheetsAccountRequired";
 
 export const DATA_KINDS: readonly DataKind[] = [
   { key: "leadSheetsLibraryV2", place: "phone", what: "Your songs and setlists, including any changes you make to them." },
@@ -71,6 +73,11 @@ export const DATA_KINDS: readonly DataKind[] = [
     key: SESSION_ENDED_KEY,
     place: "phone",
     what: "Set when your sign-in ended on its own, so the app keeps your songs and changes on this phone, sends nothing to your backup and asks you to sign in once it has a signal. Removed when you sign in again or tap Sign out.",
+  },
+  {
+    key: ACCOUNT_REQUIRED_KEY,
+    place: "phone",
+    what: "Whether this server asks everyone to sign in or create an account before using the app, as this phone last heard it: 1 or 0. Written once when the app first opens on this build, then each time the server answers. It holds no account and nothing about you.",
   },
   {
     key: "leadSheetsPendingInvite",

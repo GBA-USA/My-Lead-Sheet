@@ -88,6 +88,8 @@ const pageMock = (mode: string) => `(() => {
     const tip = localStorage.getItem(${js(HOLD_TIP_KEY)});
     localStorage.clear();
     if (tip !== null) localStorage.setItem(${js(HOLD_TIP_KEY)}, tip);
+    // signin-wall flip: a phone whose server said accounts are not required ("0"), so these cases stay about today's open app.
+    localStorage.setItem("leadSheetsAccountRequired", "0");
   } catch {}
   const real = window.fetch.bind(window);
   const log = (window.__probe = { calls: [], ends: [] });

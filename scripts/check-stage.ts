@@ -149,6 +149,8 @@ const HARNESS = `
     // A fresh phone each boot: the click question is asked once per account, and its answer lives in localStorage.
     localStorage.clear();
     if (cfg.me) localStorage.setItem("leadSheetsSignedIn", cfg.me);
+    // signin-wall setup flip: the mock hub is a server that does not require accounts ("0").
+    localStorage.setItem("leadSheetsAccountRequired", "0");
     const songs = cfg.songs;
     w.__pack = { gig: null, songs, scrollWithLeader: false, secret: null, packRev: 1, expiresAt: null };
     w.__gig = { gigId: GIG, bandId: BAND, setlistId: "set_stage", name: "Friday at the Elks", date: "2026-11-23", lineup: ["terry", "mike", "sam", "ann"], leader: "terry", backup: "mike", route: "auto", status: "live" };
@@ -221,6 +223,8 @@ async function run(site: Site, script: string, css: string) {
   await send("Page.navigate", { url: `${site.origin}/?stage-harness` });
   await loaded(evaluate, "?stage-harness");
   await send("Emulation.setScriptExecutionDisabled", { value: false });
+  // signin-wall setup flip: src/account.tsx reads leadSheetsAccountRequired as the bundle loads; the mock hub is a server that does not require accounts ("0").
+  await evaluate(`localStorage.setItem("leadSheetsAccountRequired", "0")`);
   await evaluate(`(() => {
     document.open();
     document.write('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0"><div id="root"></div></body></html>');

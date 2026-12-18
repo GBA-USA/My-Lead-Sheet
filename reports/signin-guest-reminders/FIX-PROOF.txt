@@ -23,3 +23,20 @@ Bite: 9 mutations, each turns its case red. Clean rerun on the committed tree: q
 
 check:guest (neighbour cases): the three named cases pass on HEAD. One other case fails identically on the
 base product code (20261218-025517-13039-check-guest-BASE.log): pre-existing, not this cook's.
+
+------------------------------------------------------------------------------------------------------------------
+Self-check fix pass 1 (Dec 18 2026). Old head db4e918. Logs:
+C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-signin-guest-reminders-self-fix1_20261218-034716/tool-logs/
+
+Finding -> case:
+  P2 layout-width (time left cut at 360/390 px)      -> "time shown"
+  P2 other (Settings scrape, 20-frame give-up)       -> "cold stage"
+  P2 state-machine (one of two passes ends, no words) -> "one of two ends"
+  P3 7-days line: array order / empty band name      -> "seven days names"
+  P3 bar not directly under the header               -> "under header"
+  P3 stale registerSignInOpener                      -> registry deleted; "cold stage" and "on stage"
+  P3 PRE-EXISTING check:guest:990                    -> not touched (REPIN-NEEDED, REPORT.md)
+
+Red on the old head's product files (src at db4e918, built): PENDING
+Green on the fix: PENDING
+Briefed checks on the fix: PENDING

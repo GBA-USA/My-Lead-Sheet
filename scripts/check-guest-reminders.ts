@@ -899,23 +899,33 @@ try {
   // ---------------------------------------------------------------------------
   await check("seven days names", async () => {
     await fresh();
-    const nowReal = Date.now();
-    const record = (passes: object[]) => `localStorage.setItem(${js(GUEST_KEY)}, ${js(JSON.stringify({ guestId: "guest_sevendays", claimKey: "k", passes }))})`;
-    const ended = (gigId: string, bandName: string | undefined, ago: number) => ({ bandId: "band_x", gigId, ...(bandName === undefined ? {} : { bandName }), gigName: gigId, acceptedAt: 1, expiresAt: nowReal - ago, dismissed: [] });
-    await site.evaluate(record([ended("gig_late", "Later Band", 1000), ended("gig_early", "Earlier Band", 60 * 1000)]));
-    await openAt("#/songs");
-    await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "7-days-up line").catch(async (error) => {
-      throw new Error(`${error.message}; page: ${js((await bodyText()).slice(0, 300))}; record: ${js(await guestRecord())}`);
-    });
-    assert.ok((await bodyText()).includes(endedWords("Later Band")), `names the band whose pass ended last (${(await bodyText()).match(/Your 7 days with [^.]*\./)?.[0]})`);
-    // The ended passes leave the record first, so the next write is not overwritten by that drop.
+    // Real joins, then the stored passes are edited to have ended while the app was closed, and the app opens again.
+    const endAndReopen = async (edit: string) => {
+      await site.send("Page.navigate", { url: "about:blank" });
+      await openAt("#/songs");
+      await waitFor(`!!${guestHome}`, "the guest home before the edit");
+      await site.evaluate(`(() => { const rec = JSON.parse(localStorage.getItem(${js(GUEST_KEY)})); const now = Date.now(); ${edit}; localStorage.setItem(${js(GUEST_KEY)}, JSON.stringify(rec)); })()`);
+      await site.send("Page.navigate", { url: "about:blank" });
+      await openAt("#/songs");
+      await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "the 7-days-up line");
+      return (await bodyText()).match(/Your 7 days with [^.]*\./)?.[0] ?? "";
+    };
+    await joinGuest((await world.makePass("NamesLate")).link);
+    await joinGuest((await world.makePass("NamesEarly", world.gigId2)).link, world.gigId2);
+    // The first-listed pass ended last, so record order and end order disagree.
+    const latest = await endAndReopen(`
+      const late = rec.passes.find((p) => p.gigId === ${js(world.gigId)});
+      const early = rec.passes.find((p) => p.gigId === ${js(world.gigId2)});
+      Object.assign(late, { bandName: "Later Band", expiresAt: now - 1000 });
+      Object.assign(early, { bandName: "Earlier Band", expiresAt: now - 60 * 1000 });
+      rec.passes = [late, early]`);
+    assert.ok((await bodyText()).includes(endedWords("Later Band")), `names the band whose pass ended last (${js(latest)})`);
+    // The ended passes leave the record before the next join, so that drop cannot overwrite the next edit.
     await waitFor(`(JSON.parse(localStorage.getItem(${js(GUEST_KEY)}) ?? "null")?.passes ?? [1]).length === 0`, "ended passes dropped");
-    await site.evaluate(record([ended("gig_old", undefined, 1000)]));
-    await openAt("#/songs");
-    await waitFor(`(${guestHome}?.textContent ?? "").includes("Your 7 days with")`, "7-days-up line for an old record");
-    const line = (await bodyText()).match(/Your 7 days with [^.]*\./)?.[0] ?? "";
-    assert.ok(!line.includes("with  "), `no empty band name (${js(line)})`);
-    assert.ok((await bodyText()).includes(endedWords("the band")), `an old record says "the band" (${js(line)})`);
+    await joinGuest((await world.makePass("NamesOld")).link);
+    const old = await endAndReopen(`for (const p of rec.passes) { delete p.bandName; p.expiresAt = now - 1000; }`);
+    assert.ok(!old.includes("with  "), `no empty band name (${js(old)})`);
+    assert.ok((await bodyText()).includes(endedWords("the band")), `an old record says "the band" (${js(old)})`);
   });
 } catch (error) {
   failed += 1;

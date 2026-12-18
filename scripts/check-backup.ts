@@ -159,6 +159,8 @@ try {
   const userId: string = created.body.account.userId;
   a.use();
   app.backupOn(userId);
+  // Rule flip (signin-move-songs): the songs on phone A were made before the account, so it taps Move them before its first sync.
+  check(app.movePhoneSongs(), "phone A taps Move them for the songs made before the account");
   const before = new Map(a.store.map);
   const up = await a.sync();
   check(a.calls > 0 && up.ok && up.at !== null, `the first sync uploads and marks Backed up (calls ${a.calls}, at ${up.at})`);
@@ -298,6 +300,8 @@ try {
   const samId: string = (await c.phone.createAccount("Sam Drums")).body.account.userId;
   c.use();
   app.backupOn(samId);
+  // Rule flip (signin-move-songs): the songs on the iPhone were made before the account, so it taps Move them before its first sync.
+  check(app.movePhoneSongs(), "the iPhone taps Move them for the songs made before the account");
   await c.sync();
   const d = new Device(new Phone(base, c.phone.authenticator), android);
   d.boot();
@@ -308,6 +312,8 @@ try {
   await d.phone.signIn();
   d.use();
   app.backupOn(samId);
+  // Rule flip (signin-move-songs): the songs on the Android were made before the account, so it taps Move them before its first sync.
+  check(app.movePhoneSongs(), "the Android taps Move them for the songs made before the account");
   await d.sync();
   await c.sync();
   await d.sync();
@@ -348,6 +354,8 @@ try {
   await ipad.phone.signIn();
   ipad.use();
   app.backupOn(samId);
+  // Rule flip (signin-move-songs): the songs on the iPad were made before the account, so it taps Move them before its first sync.
+  check(app.movePhoneSongs(), "the iPad taps Move them for the songs made before the account");
   await ipad.sync();
   await c.sync();
   c.use();
@@ -365,6 +373,8 @@ try {
   const patId: string = (await e.phone.createAccount("Pat Keys")).body.account.userId;
   e.use();
   app.backupOn(patId);
+  // Rule flip (signin-move-songs): the songs on phone E were made before the account, so it taps Move them before its first sync.
+  check(app.movePhoneSongs(), "phone E taps Move them for the songs made before the account");
   await e.sync();
   const f = new Device(new Phone(base, e.phone.authenticator), android);
   f.boot();
@@ -374,6 +384,8 @@ try {
   await f.phone.signIn();
   f.use();
   app.backupOn(patId);
+  // Rule flip (signin-move-songs): the songs on phone F were made before the account, so it taps Move them before its first sync.
+  check(app.movePhoneSongs(), "phone F taps Move them for the songs made before the account");
   f.requestsLeft = 1;
   const dropped = await f.sync();
   f.requestsLeft = Infinity;

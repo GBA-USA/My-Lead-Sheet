@@ -1565,6 +1565,15 @@ try {
     const signedIn = await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`);
     if (!signedIn) {
       await app.signUp("Sam Builder");
+      // Rule flip (signin-move-songs): this check's songs were made before the account, so Phone A taps Move them on the account screen.
+      const sheet = `document.querySelector(".account-sheet[data-step]")`;
+      await app.openMenu();
+      await app.pick("Account");
+      await app.until(`${sheet}?.dataset.step === "account"`, "the account screen");
+      await app.click("Move them", sheet);
+      await app.until(`![...${sheet}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+      await app.click("✕", `${sheet}?.querySelector(".account-top")`);
+      await app.closeMenu();
       await phone360();
     }
     await app.until(

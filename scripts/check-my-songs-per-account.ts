@@ -278,6 +278,8 @@ async function phoneCases() {
       stored.songs.push(ownSong(30, "Dee's Waltz"));
       deeOwn.store.setItem(KEYS.library, js(stored));
       await deeOwn.signIn(dee);
+      // Rule flip (signin-move-songs): song 30 was made before Dee's account, so Dee taps Move them before it backs up.
+      assert.ok(deeOwn.use().movePhoneSongs() && (await deeOwn.use().syncBackup()).ok, "Dee taps Move them for the song made before the account");
       assert.deepEqual(Object.values((await backupRows(deeOwn.phone!)).songs), ["Dee's Waltz"], "Dee's backup holds Dee's song 30");
 
       const old = new Device(iphone);
@@ -291,7 +293,10 @@ async function phoneCases() {
       const bytes = { 30: old.items().get("leadSheetsSong.30")!, 31: old.items().get("leadSheetsSong.31")! };
 
       await old.signIn(cy);
-      assert.deepEqual(old.titles(), [...SAMPLES, "Porch Swing", "Old Mill Road"], "the first account to sign in keeps both old songs");
+      // Rule flip (signin-move-songs): the first account is asked, and the old songs are kept for it after Move them.
+      assert.deepEqual(old.use().waitingOnPhone(), { songs: 2, setlists: 0 }, "the first account to sign in is asked about both old songs");
+      assert.ok(old.use().movePhoneSongs() && (await old.use().syncBackup()).ok, "it taps Move them");
+      assert.deepEqual(old.titles(), [...SAMPLES, "Porch Swing", "Old Mill Road"], "the first account to sign in keeps both old songs after Move them");
       assert.deepEqual(Object.values((await backupRows(old.phone!)).songs).sort(), ["Old Mill Road", "Porch Swing"], "and its backup holds them");
 
       await old.signOut();

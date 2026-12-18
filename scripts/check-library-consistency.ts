@@ -192,6 +192,8 @@ async function accountSwitch(perAccount: boolean) {
     storeSongs(app, beaPhone.store, [ownSong(30, "Bee Song")]);
     const bea: string = (await beaPhone.phone.createAccount("Bea Drums")).body.account.userId;
     await beaPhone.signIn(beaPhone.phone, bea);
+    // Rule flip (signin-move-songs): Bee Song was made before B's account, so B taps Move them before it backs up.
+    assert.ok(beaPhone.use().movePhoneSongs() && (await beaPhone.use().syncBackup()).ok, "B taps Move them for the song made before the account");
 
     const shared = new Device(new Phone(base), iphone);
     storeSongs(app, shared.store, [ownSong(30, "Night Owl"), ownSong(31, "Owl Two")]);
@@ -199,6 +201,8 @@ async function accountSwitch(perAccount: boolean) {
     const alPhone = shared.phone;
     const al: string = (await alPhone.createAccount("Al Bass")).body.account.userId;
     await shared.signIn(alPhone, al);
+    // Rule flip (signin-move-songs): A's two songs were made on this browser before A's account, so A taps Move them first.
+    assert.ok(shared.use().movePhoneSongs() && (await shared.use().syncBackup()).ok, "A taps Move them for the songs made before the account");
     const alRows = await songRows(alPhone);
 
     await check(`${mode}: account A's first backup holds the two songs A made on this browser`, () => {

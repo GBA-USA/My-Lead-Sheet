@@ -559,7 +559,11 @@ function seededPhone(seed: number): string | null {
   const switchTo = (next: string | null) => {
     if (next === current) return;
     signOut();
-    if (next !== null) app.backupOn(next);
+    // Rule flip (signin-move-songs): what was made signed out waits under `phone` until Move them; this model's accounts tap it at once.
+    if (next !== null) {
+      app.backupOn(next);
+      app.movePhoneSongs();
+    }
     current = next;
     observe();
   };

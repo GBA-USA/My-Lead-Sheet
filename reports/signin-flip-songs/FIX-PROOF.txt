@@ -1,0 +1,31 @@
+signin-flip-songs, in-cook self-check fix pass 1. Branch cook/signin-flip-songs. Judged head: 384e396.
+Each finding: the case that reproduces it, its result at 384e396, its result now. Logs are q logs in
+C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1_20261218-083736\tool-logs.
+
+P0-1 setlist-builder B45/B46 path filter
+  repro:   bite row p0-1-old-head-misses (mutant: a drop calls api("/api/backup"); 384e396's check)  want ok   -> PENDING
+  fixed:   bite row p0-1-fixed-catches   (same mutant; this check)                                 want FAIL -> PENDING
+  gate:    fate-check "B45/B46: no filter drops /api/backup or /api/bands", "the network asserts keep the base's words"
+
+P0-2 setlist-builder dead Move them branch, unlogged boot sign-up
+  repro:   fate-check at 384e396: "setlist-builder: no Move them branch that can no longer run" FAIL,
+           "every case moved behind a sign-up is in REPORT" FAIL                                    -> PENDING
+  fixed:   fate-check on this commit, both ok; bite row builder-reorder-not-saved                  -> PENDING
+
+P0-3 library-consistency 3b moved, unlogged
+  repro:   fate-check at 384e396: "every case moved behind a sign-up is in REPORT" FAIL (no REPORT) -> PENDING
+  fixed:   REPORT rule-flip and fate rows; bite row library-3b-no-query-words                      -> PENDING
+
+P0-4 list-rows R1 signed in, unlogged
+  repro/fixed: as P0-3; bite row list-rows-no-artist                                                -> PENDING
+
+P0-5 hold-tip account-switch steps changed, unlogged
+  repro/fixed: as P0-3; bite row hold-tip-never-shows                                               -> PENDING
+
+P0-6 my-songs-per-account signed-out assert deleted
+  repro:   fate-check at 384e396: "my-songs-per-account: the signed-out-after-a-sign-in assert is kept" FAIL -> PENDING
+  fixed:   fate-check ok; bite row wall-off-my-songs-per-account turns "hold tip across an account switch" red -> PENDING
+
+P2 REPORT missing / evidence unproven
+  repro:   fate-check at 384e396: "REPORT.md exists" FAIL                                           -> PENDING
+  fixed:   fate-check on this commit all ok; ten checks x3; bite.mjs all rows met                   -> PENDING

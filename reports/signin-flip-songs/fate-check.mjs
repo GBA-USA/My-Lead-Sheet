@@ -31,7 +31,18 @@ function read(path, at) {
     return "";
   }
 }
-const cases = (text) => [...text.matchAll(/\bcheck\(\s*(["`])((?:(?!\1)[^\n])+)\1/g)].map((m) => m[2]);
+// A quoted string, escapes kept whole so `\"` does not end it; returned unescaped.
+const STRING = String.raw`(["\x60])((?:\\.|(?!\1)[^\n\\])+)\1`;
+const unescape = (s) => s.replace(/\\(["'\x60\\])/g, "$1");
+const strings = (text) => [...text.matchAll(new RegExp(STRING, "g"))].map((m) => unescape(m[2]));
+// A case is `check("title", ...)`, or, where titles sit in constants (check-new-song-draft.ts), `check(LOOP_CASE` /
+// `check(CASES[i]` with the titles read from `const LOOP_CASE =` and `const CASES = [ ... ];`.
+function cases(text) {
+  const inline = [...text.matchAll(new RegExp(String.raw`\bcheck\(\s*` + STRING, "g"))].map((m) => unescape(m[2]));
+  const loop = /\bcheck\(LOOP_CASE\b/.test(text) ? strings(text.match(/const LOOP_CASE =\s*([^;]+);/)?.[1] ?? "") : [];
+  const list = /\bcheck\(CASES\[/.test(text) ? strings(text.match(/const CASES = \[([\s\S]*?)\n\];/)?.[1] ?? "") : [];
+  return [...inline, ...loop, ...list];
+}
 
 if (list) {
   for (const file of FILES) {
@@ -93,10 +104,15 @@ const BY_POSITION = [
   ...["B21 closing the picker adds nothing", "B22 a song missing from the library", "B26 a long drag scrolls the list"],
   ...["B27 a press inside let go on the backdrop keeps the builder open", "B31 every refused write shows the words and what is stored"],
   ...["B45 a mouse drag moves the song and keeps it", "B46 a held finger drags the song at 360 and 390 px and keeps it"],
-  'condition 3b: My Songs search shows Nothing matches \\"After\\" with the query, and the line fits at every width'.replace(/\\"/g, '"'),
+  'condition 3b: My Songs search shows Nothing matches "After" with the query, and the line fits at every width',
   "R1 My Songs row",
+  "R9 the two buttons",
   "second list and second account show no tip",
-  "hold tip across an account switch",
+  "the helper seed hides the tip from every other check",
+  "hold tip across an account switch: after A signs out and B signs in, B's My Songs shows the samples",
+  "happy: Save makes one setlist and Add adds picked songs once",
+  "double and triple tap: synchronous double Save creates one setlist",
+  "6. account switch: account A's draft never shows for account B",
   "saved link has Add to setlist and Remove link",
   "a saved-link setlist under Mine shows Live only",
 ];

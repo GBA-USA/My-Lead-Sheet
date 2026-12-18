@@ -1,15 +1,20 @@
 CHECK=check:friends
 CLASS=paperwork
-WHY=Paperwork only. check:friends' second wall case (friend link, scripts/check-friends.ts:252-264) was never shown red because the flag-off run stopped at the first wall case. reports/signin-flip-links/bite-friends-link.mjs now runs that case on its own: flag off, the sign-out wall block cut, and the case wrapped to print FAIL by name. A flag-on control of the same copy proves the cut is harmless. No check or product file changes, so holds=False at the failed head is expected. The proof is the red/green pair below.
+WHY=Paperwork only. check:friends throws at its first failed assert, so a flag-off run proves only its first wall point. At the current head that is the new-phone wall wait at :154, and the old bite log ran an earlier draft. reports/signin-flip-links/bite-friends-link.mjs bites the sign-out and friend-link wall cases one at a time: flag off, earlier wall-only lines cut, the target case wrapped to print FAIL by name. A flag-on control of the same copy shows the cuts are harmless. No check or product file changes, so holds=False at the failed head is expected. The proof is the red/green pairs below.
 
 FIX-PROOF: signin-flip-links, self-check fix pass 1 (2026-12-18), branch cook/signin-flip-links
 Failed head 10f431d. Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-links-self-fix1_20261218-090700\tool-logs\
 
-P2 paperwork (reports/signin-flip-links/REPORT.md:110)
-  Case: node reports/signin-flip-links/bite-friends-link.mjs off
-    Expected red: "FAIL a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds
-    the friend once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened".
-  Control: node reports/signin-flip-links/bite-friends-link.mjs on
-    Expected green: "ok   a signed-out visitor on a friend link ..." then "check:friends passed".
-  Briefed check: npm run check:friends, green at this head (flag on).
-  Measured results: appended below after the runs.
+P2 paperwork (reports/signin-flip-links/REPORT.md:110), one row per wall point in check:friends
+  1. New phone (:154). Flag off, file as it stands (b5f7282 lever, link target, first run):
+     red  20261218-090928-47043-bite-friends-link-off.log  exit=1
+          "Error: timed out waiting for the sign-in wall at http://localhost:49951/#/songs"
+  2. Sign-out: node reports/signin-flip-links/bite-friends-link.mjs off|on signout
+     expected red "FAIL signing out returns to the sign-in wall and takes Friends away again: timed out waiting for
+     the sign-in wall after Sign out"; expected green control.
+  3. Friend link: node reports/signin-flip-links/bite-friends-link.mjs off|on link
+     expected red "FAIL a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds the
+     friend once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened";
+     expected green control.
+  Briefed check: npm run check:friends, flag on, at this head.
+  Measured results for 2, 3 and the briefed check are appended below after the runs.

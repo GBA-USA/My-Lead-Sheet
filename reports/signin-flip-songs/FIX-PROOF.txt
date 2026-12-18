@@ -87,3 +87,10 @@ P2 EVIDENCE rows cite logs that do not exist (.cook-report.md, scratch check-set
            on rows 122, 126, 127, 128; cites-a-log gate on rows 125-128) (20261218-174946-19342-fate-gate-at-cb77aed.log)
   fixed:   rows 125-128 cite judge4's settle log and this pass's q logs; row 122 no longer names the writer .out
            -> see "fix2 proof runs" below
+  fix2 proof runs, at 4d9245d (scripts identical to the evidence commit):
+    check:settle x2      exit=1 both, 56 ok, one failed check "are found (41)" vs seen >= 42 (REPIN-NEEDED, expected)
+                         (20261218-175157-19453-fix2-settle.log, 20261218-175724-19507-fix2-settle.log)
+    check:song-paste     exit=0, 86 ok (20261218-175735-19538-fix2-song-paste.log)
+    build + signin-wall + 10 owned checks: all exit=0, 0 FAIL (20261218-175957 to 20261218-181438 fix2-*.log)
+    diff names           VERIFY.md, package.json, reports, scripts only (20261218-175156-19428-fix2-diff-names.log)
+  fate-check on the evidence commit: see the fix2-fate-evidence log named in the final report

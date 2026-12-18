@@ -1,0 +1,33 @@
+diff --git a/scripts/check-guest-reminders.ts b/scripts/check-guest-reminders.ts
+index d4efc34..7a1ac08 100644
+--- a/scripts/check-guest-reminders.ts
++++ b/scripts/check-guest-reminders.ts
+@@ -761,7 +761,7 @@ try {
+ 
+   /** Where "ends in 1 hour." (or "1 day.") and the words before the gig sit against the bar's text box. */
+   const barWords = () =>
+-    site.evaluate<{ box: { left: number; right: number; top: number; bottom: number }; found: { words: string; rects: { left: number; right: number; top: number; bottom: number }[] }[]; barHeight: number; under: string } | null>(`(() => {
++    site.evaluate<{ box: { left: number; right: number; top: number; bottom: number }; found: { words: string; rects: { left: number; right: number; top: number; bottom: number }[] }[]; barHeight: number; lineHeight: number; under: string } | null>(`(() => {
+       const bar = document.querySelector(".guest-reminder-bar");
+       const txt = bar?.querySelector(".guest-reminder-text");
+       if (!txt) return null;
+@@ -779,7 +779,7 @@ try {
+           break;
+         }
+       }
+-      return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, found, barHeight: bar.getBoundingClientRect().height, under: bar.previousElementSibling?.className ?? "" };
++      return { box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom }, found, barHeight: bar.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(txt).lineHeight) || 20, under: bar.previousElementSibling?.className ?? "" };
+     })()`);
+ 
+   // ---------------------------------------------------------------------------
+@@ -808,6 +808,10 @@ try {
+             const seen = await barWords();
+             const where = `${screen} ${width}px "${gigName.slice(0, 12)}…" ${when}`;
+             assert.ok(seen, `${where}: bar text`);
++            if (width === 360) {
++              const textHeight = seen.box.bottom - seen.box.top;
++              assert.ok(textHeight <= seen.lineHeight * 1.2, `${where}: the line is one line at 360 px (text ${textHeight}px, line ${seen.lineHeight}px)`);
++            }
+             assert.deepEqual(seen.found.map((f) => f.words), ["Your guest pass for", when], `${where}: both pieces of the words are in the bar`);
+             for (const piece of seen.found) {
+               assert.ok(piece.rects.length > 0, `${where}: "${piece.words}" is laid out`);

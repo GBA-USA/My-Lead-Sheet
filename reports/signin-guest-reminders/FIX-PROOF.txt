@@ -1,3 +1,8 @@
+CHECK=none
+CLASS=layout-width
+WHY=The DECIDED words need 222 px but the bar's text box at 360 px is 164 px wide (measured), so a one-line rule can only land after Terry picks shorter words (QUESTIONS.md Q2); its red assert waits in reports/signin-guest-reminders/one-line-360.patch.
+
+------------------------------------------------------------------------------------------------------------------
 signin-guest-reminders: fix proof (Claude Code Opus takeover, Dec 18 2026)
 
 Logs: C:/Users/guard/cooks/runs/My-Lead-Sheet_signin-guest-reminders_20261218-023354/tool-logs/

@@ -5,7 +5,7 @@ REJECTED: phone push, `Notification`, `PushManager`, a service worker change or 
 Ruled out: what happens to the pass when the account is made (cook signin-guest-keep); `public/sw.js`; the Worker; `src/App.tsx` (the guest home and the gig view already mount; if a prop is missing, stop and say which).
 DONE MEANS: each evidence row passes; REPORT.md starts with this HANDOFF and ends with the EVIDENCE table.
 SOURCE: docs/PLAN-signin-guest.md section 4.5; Terry decisions 4 and 8, Dec 15 2026.
-NEEDS TERRY: none.
+NEEDS TERRY: QUESTIONS.md "signin-guest-reminders" question 2. The DECIDED words and "one line at 360 px" cannot both hold (measured, see "Fix round 1"). Pick shorter bar words, or OK the two-line strip.
 
 # signin-guest-reminders: REPORT
 
@@ -60,6 +60,40 @@ it edited the record inside the live app. The edit now runs on a same-origin pag
 
 Files: `src/guest-phone.ts`, `src/guest-home.tsx`, `src/gig-view.tsx`, `src/account.css`,
 `scripts/check-guest-reminders.ts`, and the QUESTIONS.md entry (add-only). No package.json or App.tsx change.
+
+## Fix round 1 (PR #278 laptop check at 1f3c88e, Dec 18 2026)
+
+- [ ] P2-1 CLASS=layout-width "one line at 360 px" not met. **WHY NOT: it is a product call, not code.** Stopped
+  as the fix-round brief says. No product or check change is committed.
+
+Reproduction (red first). `reports/signin-guest-reminders/one-line-360.patch` adds the brief's rule to the "time
+shown" case: at 360 px the bar's text box is one line tall (at most 1.2 line heights). It is not committed, because it
+stays red until Terry picks the words, and a red check on the branch is a partial fix. Edge on Windows, unshimmed.
+Logs are in `C:/Users/order/cooks/runs/My-Lead-Sheet_mlsb-ux-signin-guest-reminders-fix_20261218-054844/tool-logs/`.
+
+| Run | Tree | Result |
+|---|---|---|
+| `red-head-one-line` (`20261218-055126-19750`) | 1f3c88e + the patch | FAIL `gig view 360px ... the line is one line at 360 px (text 33.78125px, line 16.9px)`: two lines |
+| `proto-one-line-nogig` (`20261218-055145-19785`) | the patch + bar forced to one `nowrap` line + gig name `max-width: 0` (throwaway CSS, restored) | the one-line rule passes, then FAIL `"ends in 1 hour." is cut off`: the words end at x 230, the text box at x 172 |
+| `head-time-shown-rerun` (`20261218-055228-19831`) | 1f3c88e as is | `ok time shown` |
+
+Why the words cannot fit (measured in the prototype run). At 360 px the bar's text box is 164 px wide (x 8 to 172)
+beside the 44 px Create account and 44 px ✕. With the gig name at zero width, "Your guest pass for " plus "ends in 1
+hour." alone needs 222 px (x 8 to 230), 58 px more than the box. The rest of the DECIDED sentence ("Create an account
+to keep using <app> after that.") and any gig name come on top of that. Closing a 58 px gap means changing what the bar
+says (or the button's label, or a text size under 13 px). That is the open QUESTIONS.md question 2. The reviewer's
+fix path says the same: "This needs a decision, not new logic."
+
+Ready to land once Terry answers:
+- **Shorter bar words.** Change `REMINDER_MESSAGES` bar words in `src/guest-phone.ts`, set the bar text to one `nowrap`
+  line in `src/account.css`, and apply `one-line-360.patch`. "time shown" then also needs its pieces renamed to the
+  new words. The full sentence stays on the guest home notice.
+- **Two lines OK'd.** Close question 2 with Terry's yes and change the brief line. The check already asserts two lines
+  at most.
+
+Side note: the first "time shown" run on the untouched rules (`20261218-055034-19717`) failed `"Your guest pass for" is
+cut off` by 1 px at the top of the text box on Edge. The one rerun passed (`head-time-shown-rerun`), and Deep verify
+on Linux passed at this sha, so it is a one-off, not a finding (CLAUDE.md rule 5).
 
 ## Scope against the brief
 

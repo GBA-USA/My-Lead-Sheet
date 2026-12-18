@@ -1,31 +1,41 @@
 signin-flip-songs, in-cook self-check fix pass 1. Branch cook/signin-flip-songs. Judged head: 384e396.
 Each finding: the case that reproduces it, its result at 384e396, its result now. Logs are q logs in
 C:\Users\guard\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-songs-self-fix1_20261218-083736\tool-logs.
+fate-old = 20261218-091750-16286-fate-old2.log (fate-check at 384e396, exit=1, 28 FAIL)
+fate-new = 20261218-091753-16309-fate-new2.log (fate-check on this branch, exit=0, all ok)
+bite     = 20261218-085057-16034-bite.log (full bite run; its one MISS was the old tap-guard row, replaced below)
 
 P0-1 setlist-builder B45/B46 path filter
-  repro:   bite row p0-1-old-head-misses (mutant: a drop calls api("/api/backup"); 384e396's check)  want ok   -> PENDING
-  fixed:   bite row p0-1-fixed-catches   (same mutant; this check)                                 want FAIL -> PENDING
-  gate:    fate-check "B45/B46: no filter drops /api/backup or /api/bands", "the network asserts keep the base's words"
+  repro:   bite row p0-1-old-head-misses (mutant: a drop calls api("/api/backup"); 384e396's check)  want ok   -> met: B45 ok (bite:57)
+  fixed:   bite row p0-1-fixed-catches   (same mutant; this check)                                 want FAIL -> met: B45 and B46 FAIL (bite:118)
+  gate:    fate-old lines 1-2 FAIL ("no filter drops /api/backup or /api/bands", "keep the base's words"); fate-new ok
 
 P0-2 setlist-builder dead Move them branch, unlogged boot sign-up
-  repro:   fate-check at 384e396: "setlist-builder: no Move them branch that can no longer run" FAIL,
-           "every case moved behind a sign-up is in REPORT" FAIL                                    -> PENDING
-  fixed:   fate-check on this commit, both ok; bite row builder-reorder-not-saved                  -> PENDING
+  repro:   fate-old line 3 "no Move them branch that can no longer run" FAIL,
+           line 30 "every case moved behind a sign-up is in REPORT" FAIL
+  fixed:   fate-new both ok; bite row builder-reorder-not-saved met: B3 and B45 FAIL (bite:178)
 
 P0-3 library-consistency 3b moved, unlogged
-  repro:   fate-check at 384e396: "every case moved behind a sign-up is in REPORT" FAIL (no REPORT) -> PENDING
-  fixed:   REPORT rule-flip and fate rows; bite row library-3b-no-query-words                      -> PENDING
+  repro:   fate-old line 30 FAIL (no REPORT), lines 28-29 (case and count rows) FAIL
+  fixed:   REPORT rule-flip and fate rows, fate-new ok; bite row library-3b-no-query-words met (bite:321)
 
 P0-4 list-rows R1 signed in, unlogged
-  repro/fixed: as P0-3; bite row list-rows-no-artist                                                -> PENDING
+  repro:   fate-old line 23 (count row) and 30 FAIL; fixed: fate-new ok; bite row list-rows-no-artist met: "R1 My Songs row" FAIL (bite:276)
 
 P0-5 hold-tip account-switch steps changed, unlogged
-  repro/fixed: as P0-3; bite row hold-tip-never-shows                                               -> PENDING
+  repro:   fate-old line 21 and 30 FAIL; fixed: fate-new ok; bite row hold-tip-never-shows met (bite:256)
 
 P0-6 my-songs-per-account signed-out assert deleted
-  repro:   fate-check at 384e396: "my-songs-per-account: the signed-out-after-a-sign-in assert is kept" FAIL -> PENDING
-  fixed:   fate-check ok; bite row wall-off-my-songs-per-account turns "hold tip across an account switch" red -> PENDING
+  repro:   fate-old line 4 "the signed-out-after-a-sign-in assert is kept" FAIL
+           (the first gate matched the :303 assert of another case and passed at 384e396; pinned to the restored words in 7d16e00)
+  fixed:   fate-new ok; bite row wall-off-my-songs-per-account met: "walled new phone" and "hold tip across an account switch" FAIL (bite:356)
 
 P2 REPORT missing / evidence unproven
-  repro:   fate-check at 384e396: "REPORT.md exists" FAIL                                           -> PENDING
-  fixed:   fate-check on this commit all ok; ten checks x3; bite.mjs all rows met                   -> PENDING
+  repro:   fate-old lines 5-7 "REPORT.md exists / starts with the HANDOFF / ends with the EVIDENCE table" FAIL, line 31 retired-check pairing FAIL
+  fixed:   fate-new all ok. Bites: every row met (bite.log rows plus 20261218-091407-16165-bite-tapguard2.log:
+           tap-guard-delete-under-add, tap-guard-double-save). Ten checks x3 and the baseline: see REPORT EVIDENCE.
+
+P3 nits
+  hold-setlists :229 duplicate: deleted, fate row "retired", covered by the existing signed-in case; fate-new count row 23 -> 22 ok.
+  library-consistency one more case: fate row for the kept storage-level case and the new screen wall case; count row 21 -> 22 ok.
+  tap-guard Case 2 vs Case 4: kept and logged; Case 2 bites on its own mutation (tap-guard-delete-under-add).

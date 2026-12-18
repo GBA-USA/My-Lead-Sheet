@@ -101,8 +101,8 @@ Log paths are under C:/Users/guard/cooks/runs/My-Lead-Sheet_mlsb-ux-signin-flip-
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| fate-check fails at the judged head | `node reports/signin-flip-songs/fate-check.mjs 384e396` | PASS (exit=1, 27 FAIL lines at 384e396, as wanted) | tool-logs/20261218-085040-15982-fate-old.log |
-| every signed-out case has a written fate | `node reports/signin-flip-songs/fate-check.mjs` on this commit | UNPROVEN (pending) | pending |
+| fate-check fails at the judged head | `node reports/signin-flip-songs/fate-check.mjs 384e396` | PASS (exit=1, 28 FAIL lines at 384e396, as wanted, P0-6's gate among them) | tool-logs/20261218-091750-16286-fate-old2.log |
+| every signed-out case has a written fate | `node reports/signin-flip-songs/fate-check.mjs` on this commit | PASS (exit=0, "fate-check: all ok") | tool-logs/20261218-091753-16309-fate-new2.log |
 | P0-1: B45/B46 catch a drop that calls /api/backup | bite rows `p0-1-old-head-misses` (ok at 384e396) and `p0-1-fixed-catches` (FAIL now) | PASS (old head: B45 ok under the mutant, bug reproduced, 146 s; fixed check: B45 and B46 FAIL, 145 s) | tool-logs/20261218-085057-16034-bite.log |
 | converted cases bite | `node reports/signin-flip-songs/bite.mjs`, every other row | PASS: 9 rows met in the full run (builder-reorder-not-saved, hold-my-songs-saved-link-menu, hold-setlists-saved-link-menu, hold-tip-never-shows, list-rows-no-artist, library-3b-no-query-words, wall-off-my-songs-per-account, wall-off-new-song-draft, wall-off-library-consistency); its one MISS was the old tap-guard row, replaced by `tap-guard-delete-under-add` and `tap-guard-double-save`, both met in their own run (exit=0, "bite: all 2 rows met") | tool-logs/20261218-085057-16034-bite.log, tool-logs/20261218-091407-16165-bite-tapguard2.log |
 | ten checks green in required mode | `q -l <check> -- npm run check:<name>` x3 each | UNPROVEN (pending) | pending |

@@ -99,7 +99,15 @@ All logs are in `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261
 
 In each run the converted case itself printed `ok`, counted across the three logs per check. "sign out mid-read" 3/3. "a gig link lands lineup members…" 3/3. "K12 on the phone…" 3/3. "K24" 3/3. "signed out, the Bands tab and band route…" 3/3. "signed out, the Plan gig route…" 3/3. "a signed-out visitor who opens a setlist link…" 3/3. "the top menu has Songs…" 3/3. The gig-plan-record "stays" case "Reload with the launch check cut off…" 3/3. e2e-walks "walk 1 start twin: offline…", "walk 1 start" and "walk 5 band twin" each 6/6, at both Fold 7 sizes (344x882 and 884x1104, the sizes the old cases ran at): 22 ok and 0 FAIL in every run. check-bands prints "check:bands passed" in all three.
 
-FINAL_PLACEHOLDER
+### Final reruns at be5f252 (after the shim lint fix and the band-dead-ends formatting)
+
+| Command | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| `npm run build` | `exit=0` `20261218-030108-2905-build-final.log` | — | — |
+| `npm run check:signin-wall` (final shim) | `exit=0`, 21 of 21 cases ok, `20261218-025759-2754-check-signin-wall-1.log` | — | — |
+| `npm run check:band-dead-ends` | `exit=0` `20261218-025758-2733-check-band-dead-ends-1.log` | `exit=0` `20261218-025901-2816-check-band-dead-ends-2.log` | `exit=0` `20261218-030006-2849-check-band-dead-ends-3.log` |
+
+The other nine checks' files have the same bytes at be5f252 as at e96f5de, where their three runs each were made (`git diff --stat e96f5de be5f252 -- scripts/` lists only check-band-dead-ends.ts).
 
 ## Converted cases bite (off-switch runs)
 
@@ -136,3 +144,14 @@ package.json has no `lint` script (`npm run lint` prints "Missing script"). The 
 ## EDGE-CASES row (ready to paste; this jailed cook cannot write cooks/EDGE-CASES.md)
 
 See `reports/signin-flip-bands/EDGE-CASES-row.md`.
+
+## EVIDENCE
+
+| Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
+|---|---|---|---|
+| ten checks green in required mode | `q -l check-<name>-<n> -- npm run check:<name>` x3 each: 30 of 30 `exit=0` (band-dead-ends x3 again at be5f252, all `exit=0`); every converted case prints `ok` in every run | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\*-check-<name>-{1,2,3}.log` (each listed in "Runs") |
+| every signed-out case has a written fate | "Rule flips: fate per listed case": 22 rows covering every listed site, old and new titles, the check:signin-wall case for each retired one (`new phone`, `screens`, `variants`), plus case and assert counts before/after per file | PASS | this file |
+| converted cases bite | off-switch runs: 8 of 8 checks `exit=1`, each with its converted case red by name; walk 5 twin also red at its own first wall assert in a targeted run on a shared-state off Worker | PASS | `…\tool-logs\*-bite-*.log`, `20261218-025347-2493-bite5b-e2e-walks.log` |
+| still-true asserts untouched | each "stays" line is present byte-identical at head (`grep -cxF` = 1 for all 8); `git diff … -U0` shows no change on gig-plan-record :693 or the gig-plan lineup lines; the dropped nudge assert is false in required mode (probe) | PASS | `20261218-025239-2425-probe-nudge-bands.log` |
+| product untouched | `git diff --name-only origin/mls-int-20261113...HEAD` lists only the ten owned `scripts/check-*.ts` files and `reports/signin-flip-bands/*`; `npm run build` `exit=0` | PASS | `20261218-030108-2905-build-final.log` |
+| check:signin-wall green | `exit=0`, 21 of 21 cases ok (Windows junction preload for case `off`, check code untouched) | PASS | `20261218-025759-2754-check-signin-wall-1.log` |

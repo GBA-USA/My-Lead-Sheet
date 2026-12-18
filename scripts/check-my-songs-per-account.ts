@@ -579,6 +579,11 @@ async function screenCases() {
       await page.click("Sign out");
       await page.until(`!localStorage.getItem(${js(KEYS.backup)})`, "signing out");
       await waitForWall("the sign-in wall after A signs out");
+      await site.evaluate(`location.hash = "#/songs"`);
+      await reloadWall();
+      assert.deepEqual(await songTitles(), [], "signed out after a sign-in, My Songs lists nothing behind the sign-in wall");
+      const signedOut = await site.evaluate<string>(`document.body.innerText`);
+      for (const title of ["Porch Light", "Al's Tune"]) assert.ok(!signedOut.includes(title), `signed out after a sign-in, ${title} is nowhere on the sign-in wall`);
       await page.signUp("Bea Drums Two");
       await backedUp();
       await reload();

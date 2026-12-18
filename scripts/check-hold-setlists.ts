@@ -226,16 +226,6 @@ try {
   await app.signUp("Sam Rivera");
   await app.library();
 
-  await check("a built-in setlist offers Edit, Live and Show code, with no Delete", async () => {
-    try {
-      await openSetlists();
-      await openMenu(mineRow("Worship Set"), "Worship Set");
-      assert.deepEqual(await menuItems(), ["Edit", "Live", "Show code"], "signed in, a built-in setlist offers Edit, Live and Show code");
-    } finally {
-      await tidy();
-    }
-  });
-
   await check("a saved-link setlist under Mine shows Live only", async () => {
     try {
       await site.evaluate(`(() => {

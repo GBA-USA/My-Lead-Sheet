@@ -1564,21 +1564,8 @@ try {
     }
   });
 
-  const ensureSignedIn = async () => {
-    const signedIn = await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`);
-    if (!signedIn) {
-      await app.signUp("Sam Builder");
-      // Rule flip (signin-move-songs): this check's songs were made before the account, so Phone A taps Move them on the account screen.
-      const sheet = `document.querySelector(".account-sheet[data-step]")`;
-      await app.openMenu();
-      await app.pick("Account");
-      await app.until(`${sheet}?.dataset.step === "account"`, "the account screen");
-      await app.click("Move them", sheet);
-      await app.until(`![...${sheet}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
-      await app.click("✕", `${sheet}?.querySelector(".account-top")`);
-      await app.closeMenu();
-      await phone360();
-    }
+  /** Sam Builder signed up at boot, before any song was seeded, so the account screen asks to move nothing; this waits for the first backup. */
+  const firstBackup = async () => {
     await app.until(
       `(() => { const st = JSON.parse(localStorage.getItem("leadSheetsBackupV2") || "null"); return !!st && st.at !== null; })()`,
       "initial Phone A backup",
@@ -1589,7 +1576,7 @@ try {
   // ---------------------------------------------------------------------------------------------- B9 Show code moved
   await check("B9 Show code moved", async () => {
     // Sign in and verify Show code moved inside builder
-    await ensureSignedIn();
+    await firstBackup();
     await goSetlists();
     await shoot("setlists-no-show-code");
 
@@ -1647,7 +1634,7 @@ try {
     const MARK = { id: "copy-priv-909", canSendOn: false, from: { name: "Dana" } };
     const NAME_BOX = '.setlist-builder input[aria-label="Setlist name"]';
     const showCode = () => s.evaluate<boolean>(`!!document.querySelector(".setlist-builder .setlist-code-show")`);
-    await ensureSignedIn();
+    await firstBackup();
     await s.evaluate(`(() => {
       const lib = JSON.parse(localStorage.getItem("leadSheetsLibraryV2") || "{}");
       lib.setlists = [...(lib.setlists || []).filter((each) => each.id !== 909), { id: 909, name: ${js(NAME)}, songIds: [801, 802, 803], copy: ${js(MARK)} }];
@@ -1705,7 +1692,7 @@ try {
   });
 
   // Set up Phone B on the same account via password for B12, B16, B17
-  await ensureSignedIn();
+  await firstBackup();
   const me = await s.evaluate<{ userId: string; handle: string }>(`fetch("/api/me").then((r) => r.json()).then((r) => r.account)`);
   const salt = newSalt();
   const key = await passwordKey("violet tram 42 lantern", salt);
@@ -2327,12 +2314,34 @@ try {
     return copy;
   };
   const isLifted = () => s.evaluate<boolean>(`!!document.querySelector('.setlist-builder [data-dragging="true"]')`);
-  /** Empties the page's list of network fetches; `fetchesSince` then counts the ones made after. */
-  const watchFetches = () => s.evaluate(`performance.clearResourceTimings(); performance.setResourceTimingBufferSize(1000); true`);
-  const fetchesSince = () => s.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name)`);
-  /** Signed in, `useShareFollow` (src/share-sync.ts) runs `/api/backup` and `/api/bands` 800 ms after a library save; a drag itself makes no other request. */
-  const nonSyncFetchesSince = async () =>
-    (await fetchesSince()).filter((url) => !/^\/api\/(backup|bands)$/.test(new URL(url).pathname));
+  /** Empties the page's list of network fetches and its list of drops; `reorderFetches` then reads the ones made after. */
+  const watchFetches = () =>
+    s.evaluate(`(() => {
+      performance.clearResourceTimings();
+      performance.setResourceTimingBufferSize(1000);
+      window.__dropsAt = [];
+      if (!window.__dropWatch) {
+        window.__dropWatch = true;
+        addEventListener("pointerup", () => window.__dropsAt.push(performance.now()), true);
+      }
+      return true;
+    })()`);
+  /**
+   * Every fetch since `watchFetches` that the reorder made. Signed in, the account's backup (`useShareFollow` in
+   * src/share-sync.ts: `/api/backup`, then `/api/bands`) starts FOLLOW_AFTER_SAVE_MS = 800 ms after a save, so only
+   * those two, started at least 800 ms after the last drop before them, are not the reorder. Anything else is.
+   */
+  const reorderFetches = () =>
+    s.evaluate<string[]>(`(() => {
+      const drops = window.__dropsAt ?? [];
+      return performance.getEntriesByType("resource")
+        .filter((entry) => {
+          const backup = /^\\/api\\/(backup|bands)$/.test(new URL(entry.name).pathname);
+          const lastDrop = Math.max(-Infinity, ...drops.filter((at) => at <= entry.startTime));
+          return !backup || entry.startTime - lastDrop < 800;
+        })
+        .map((entry) => entry.name);
+    })()`);
   const watchPointers = () =>
     s.evaluate(`(() => {
       window.__pointerKinds = [];
@@ -2461,7 +2470,7 @@ try {
   };
 
   await check("B45 a mouse drag moves the song and keeps it", async () => {
-    await ensureSignedIn();
+    await firstBackup();
     assert.equal(await s.evaluate<boolean>(`!!localStorage.getItem("leadSheetsBackupV2")`), true, "this case runs signed in");
     const before = await readStoredLibrary();
     const taken = before.setlists.filter((set) => REORDER_SETS.some((made) => made.id === set.id)).map((set) => set.id);
@@ -2508,7 +2517,7 @@ try {
 
       const kinds = await pointerKinds();
       assert.ok(kinds.length >= 3 && kinds.every((kind) => kind === "mouse"), `every press here was a mouse (${js(kinds)})`);
-      assert.deepEqual(await nonSyncFetchesSince(), [], "the reorder asked the network for nothing beyond signed-in backup/bands sync; it used this phone's store");
+      assert.deepEqual(await reorderFetches(), [], "the reorder asked the network for nothing; it used this phone's store");
       await closeBuilder();
       await reloadSetlists();
       assert.deepEqual(await setlistScreenTitles("Mouse Set"), titlesOf(order), "the mouse order holds after a reload");
@@ -2540,7 +2549,7 @@ try {
       assert.deepEqual((await storedSetlist(972))?.songRefs, refsOf(order), `${width} px: the held drag is stored`);
       const kinds = await pointerKinds();
       assert.ok(kinds.length >= 1 && kinds.every((kind) => kind === "touch"), `${width} px: the press was a finger (${js(kinds)})`);
-      assert.deepEqual(await nonSyncFetchesSince(), [], `${width} px: the reorder asked the network for nothing beyond signed-in backup/bands sync`);
+      assert.deepEqual(await reorderFetches(), [], `${width} px: the reorder asked the network for nothing`);
       await closeBuilder();
       await reloadSetlists();
       assert.deepEqual(await setlistScreenTitles("Thumb Set"), titlesOf(order), `${width} px: the finger order holds after a reload`);

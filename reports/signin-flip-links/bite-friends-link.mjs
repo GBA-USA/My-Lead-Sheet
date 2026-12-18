@@ -1,7 +1,7 @@
 // Bite proofs for check:friends' wall cases, one case at a time.
 // check:friends throws at its first failed assert, so with the Worker's ACCOUNT_REQUIRED removed a plain run
 // stops at the first wall point (the new-phone wall wait, :154) and never reaches the later wall cases. This
-// builds a throwaway copy that cuts the wall-only lines before the target case and wraps the target case so a
+// builds a throwaway copy that swaps or cuts the wall-only lines before the target case and wraps the target case so a
 // throw prints "FAIL <case title>: <assert>". Every edit is anchored and must match exactly once.
 // Mode "off" removes ACCOUNT_REQUIRED (expected red at the target case's own wall assert); mode "on" keeps it
 // (control: the same cut copy is green, so the red comes from the flag, not from the cuts).
@@ -42,8 +42,14 @@ const flags = copy.split(flag).length - 1;
 if (flags !== 2) throw new Error(`expected 2 startApi flags, found ${flags}`);
 if (mode === "off") copy = copy.split(flag).join("");
 
+// The new-phone wall wait (:154) is the first wall point; a flag-off run stops there. It is swapped, not cut, for a wait
+// that holds in both modes: the wall at step "start" or the app's gear. A new phone holds on Checking… with neither
+// (src/App.tsx `walled`), so this still waits out the launch before signUp picks its path.
 const newPhoneWall = '"the sign-in wall");';
-copy = cut(copy, newPhoneWall, newPhoneWall);
+const wallAt = lineStart(copy, once(copy, newPhoneWall));
+copy = copy.slice(0, wallAt)
+  + '    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" || !!document.querySelector(".shell-header [aria-label=Settings]")`, "the launch to settle");\n'
+  + copy.slice(lineEnd(copy, wallAt));
 for (const [from, to] of chosen.cuts) copy = cut(copy, from, to);
 
 const caseFrom = lineStart(copy, once(copy, chosen.first));

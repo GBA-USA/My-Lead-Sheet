@@ -2314,32 +2314,47 @@ try {
     return copy;
   };
   const isLifted = () => s.evaluate<boolean>(`!!document.querySelector('.setlist-builder [data-dragging="true"]')`);
-  /** Empties the page's list of network fetches and its list of drops; `reorderFetches` then reads the ones made after. */
+  /**
+   * Empties the page's list of network fetches and its list of saving drops; `reorderFetches` then reads the ones
+   * made after. A drop saves inside the builder's own window `pointerup`/`touchend` listener, so a capture listener
+   * reads the stored library before it and again once the event is done: a changed text marks a saving drop.
+   */
   const watchFetches = () =>
     s.evaluate(`(() => {
       performance.clearResourceTimings();
       performance.setResourceTimingBufferSize(1000);
-      window.__dropsAt = [];
-      if (!window.__dropWatch) {
-        window.__dropWatch = true;
-        addEventListener("pointerup", () => window.__dropsAt.push(performance.now()), true);
+      window.__savesAt = [];
+      if (!window.__saveWatch) {
+        window.__saveWatch = true;
+        const onDrop = () => {
+          const at = performance.now();
+          const before = localStorage.getItem("leadSheetsLibraryV2");
+          setTimeout(() => {
+            if (localStorage.getItem("leadSheetsLibraryV2") !== before) window.__savesAt.push(at);
+          }, 0);
+        };
+        addEventListener("pointerup", onDrop, true);
+        addEventListener("touchend", onDrop, true);
       }
       return true;
     })()`);
   /**
-   * Every fetch since `watchFetches` that the reorder made. Signed in, the account's backup (`useShareFollow` in
-   * src/share-sync.ts: `/api/backup`, then `/api/bands`) starts FOLLOW_AFTER_SAVE_MS = 800 ms after a save, so only
-   * those two, started at least 800 ms after the last drop before them, are not the reorder. Anything else is.
+   * Every fetch since `watchFetches` that the reorder made. Signed in, a save starts the account's follow
+   * (`useShareFollow` in src/share-sync.ts): FOLLOW_AFTER_SAVE_MS = 800 ms after the last save, `/api/backup`, then,
+   * once it answers, `/api/bands`. Only that chain is not the reorder: a backup started 800 ms or more after the last
+   * saving drop before it, and a bands call started after such a backup answered with no saving drop in between.
    */
   const reorderFetches = () =>
     s.evaluate<string[]>(`(() => {
-      const drops = window.__dropsAt ?? [];
-      return performance.getEntriesByType("resource")
-        .filter((entry) => {
-          const backup = /^\\/api\\/(backup|bands)$/.test(new URL(entry.name).pathname);
-          const lastDrop = Math.max(-Infinity, ...drops.filter((at) => at <= entry.startTime));
-          return !backup || entry.startTime - lastDrop < 800;
-        })
+      const saves = window.__savesAt ?? [];
+      const lastSave = (at) => Math.max(-Infinity, ...saves.filter((save) => save <= at));
+      const entries = performance.getEntriesByType("resource");
+      const path = (entry) => new URL(entry.name).pathname;
+      const follows = entries.filter((entry) => path(entry) === "/api/backup" && entry.startTime - lastSave(entry.startTime) >= 800);
+      const followed = (entry) =>
+        follows.some((backup) => backup.responseEnd > 0 && backup.responseEnd <= entry.startTime && lastSave(entry.startTime) < backup.responseEnd);
+      return entries
+        .filter((entry) => !follows.includes(entry) && !(path(entry) === "/api/bands" && followed(entry)))
         .map((entry) => entry.name);
     })()`);
   const watchPointers = () =>

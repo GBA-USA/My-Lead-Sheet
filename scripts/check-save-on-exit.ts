@@ -111,7 +111,10 @@ const KITE_TITLE = titleOf(KITE);
 const LONG_TITLE = titleOf(LONG);
 
 const VERSIONS = (id: number) => `leadSheetsScrollVersions.${id}`;
-const DRAFT = (id: number, account?: string) => `leadSheetsSongDraft.${id}${account ? `.${account}` : ""}`;
+// Re-pin (signin-flip-account): a fresh phone is signed in, so its drafts carry its account; `phoneAccount` is that account
+// while a freshPhone() case runs and undefined (the signed-out key) in the cases that sign in a named player.
+let phoneAccount: string | undefined;
+const DRAFT = (id: number, account = phoneAccount) => `leadSheetsSongDraft.${id}${account ? `.${account}` : ""}`;
 const ASK = "Save this as your version?";
 const REFUSAL = "Couldn't save. Free some space and try again.";
 const marks = (...at: [number, number][]) => at.map(([time, progress]) => ({ at: time, progress }));
@@ -122,7 +125,7 @@ const APP_LINES_AT_START = 483;
 let apiBase = "";
 const site = await openSite(root, "check-save-on-exit", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
 
@@ -182,11 +185,28 @@ async function load(hash: string) {
   await evaluate(`document.fonts.ready.then(() => true)`);
   await settle(400);
 }
-async function freshPhone(hash = "#/songs", setup = "") {
+/** A phone with the library and `setup` in storage and whatever cookie it holds, then `hash` loaded; its drafts start on the signed-out key. */
+async function seedPhone(hash = "#/songs", setup = "") {
+  phoneAccount = undefined;
   await site.send("Page.navigate", { url: `${origin}/#/songs` });
   await until(`document.readyState === "complete"`, "the page");
   await evaluate(`localStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); localStorage.setItem("leadSheetsLibraryV2", ${js(js(LIBRARY))}); ${setup}; 0`);
   await load(hash);
+}
+type Player = Awaited<ReturnType<typeof passwordPlayer>>;
+const SIGNED_IN = "leadSheetsSignedIn";
+let freshPlayer: Player | undefined;
+/**
+ * Re-pin (signin-flip-account): with accounts required a phone with no account is walled, so a fresh phone is signed in
+ * to one throwaway password account, with the library seeded, then `hash` loaded once the account has answered.
+ */
+async function freshPhone(hash = "#/songs", setup = "") {
+  freshPlayer ??= await passwordPlayer(base, origin, "Fresh Phone", "freshphone");
+  await useCookie(freshPlayer);
+  await seedPhone(hash, `localStorage.setItem(${js(SIGNED_IN)}, "1"); ${setup}`);
+  phoneAccount = freshPlayer.userId;
+  await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${js(freshPlayer.userId)}`, "the account to answer", 12000);
+  await settle(300);
 }
 async function go(hash: string, ready = "true") {
   await evaluate(`location.hash = ${js(hash)}`);
@@ -233,8 +253,6 @@ async function openChooser() {
   await until(`${DIALOG}?.querySelector("h2")?.textContent === "Learn this song"`, "the Learn chooser");
 }
 
-type Player = Awaited<ReturnType<typeof passwordPlayer>>;
-const SIGNED_IN = "leadSheetsSignedIn";
 async function useCookie(player: Player) {
   await site.send("Network.clearBrowserCookies");
   const [cookieName, cookieValue] = player.cookie.split(/=(.*)/s);
@@ -242,7 +260,7 @@ async function useCookie(player: Player) {
 }
 async function signedInPhone(player: Player, hash = "#/songs") {
   await useCookie(player);
-  await freshPhone(hash, `localStorage.setItem(${js(SIGNED_IN)}, "1")`);
+  await seedPhone(hash, `localStorage.setItem(${js(SIGNED_IN)}, "1")`);
   await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${js(player.userId)}`, "the account to answer", 12000);
   await settle(300);
 }
@@ -253,13 +271,11 @@ async function lose401() {
   await until(`localStorage.getItem("leadSheetsSessionEnded") !== null && localStorage.getItem(${js(SIGNED_IN)}) !== null`, "the session to end with the mark kept", 12000);
   await settle(400);
 }
-/** Sign out from Settings, Account, then back to the screen under Settings. */
-async function signOutHere() {
+/** Re-pin (signin-flip-account): Sign out from Settings, Account; with accounts required the phone lands on the sign-in screen with no ✕ and nothing of the app behind it. */
+async function signOutToWall() {
   await tap("Settings", HEADER);
   await until(`!!document.querySelector(".settings")`, "Settings");
   await tap("Account", `document.querySelector(".settings")`);
-  // Re-pin (signin-move-songs fix round 1): LIBRARY was seeded with no account, so the first look at the account step after
-  // signing in is the Move-songs ask; tap Not now (the songs stay on the phone) so the account screen and Sign out show.
   const sheet = `document.querySelector(".account-sheet")`;
   await until(
     `(() => { const no = ${buttonIn(sheet, "Not now")}; if (no) { if (!no.disabled) no.click(); return false; } return !!${buttonIn("document", "Sign out")}; })()`,
@@ -267,32 +283,7 @@ async function signOutHere() {
   );
   await tap("Sign out");
   await until(`localStorage.getItem(${js(SIGNED_IN)}) === null`, "the phone to sign out", 12000);
-  await evaluate(`document.querySelector(".account-sheet .account-close")?.click(); 0`);
-  await until(`!document.querySelector(".account-sheet")`, "the Account sheet to close");
-  await evaluate(`history.back(); 0`);
-  await until(`!document.querySelector(".settings")`, "Settings to close");
-  await settle(300);
-}
-/** Sign in from Settings by @name and password, in the app with no reload, then back to the screen under Settings. */
-async function signInHere(player: Player) {
-  const sheet = `document.querySelector(".account-sheet")`;
-  await tap("Settings", HEADER);
-  await until(`!!document.querySelector(".settings")`, "Settings");
-  await tap("Sign in", `document.querySelector(".settings [role=group][aria-label=Account]")`);
-  await until(`${sheet}?.dataset.step === "start"`, "the sign-in sheet");
-  await tap("Sign in with a password", sheet);
-  await until(`${sheet}?.dataset.step === "password"`, "the password screen");
-  for (const [label, text] of [["Your @name", player.handle], ["Password", "violet tram 42 lantern"]]) {
-    await evaluate(`[...${sheet}.querySelectorAll("label")].find((l) => l.textContent.trim() === ${js(label)}).control.focus(); 0`);
-    await site.send("Input.insertText", { text });
-  }
-  await tap("Sign in", sheet);
-  await until(`${sheet}?.dataset.step === "account"`, "the signed-in account screen", 40000);
-  await until(`localStorage.getItem(${js(SIGNED_IN)}) === ${js(player.userId)}`, "the account to answer", 12000);
-  await evaluate(`${sheet}.querySelector(".account-close")?.click(); 0`);
-  await until(`!${sheet}`, "the Account sheet to close");
-  await evaluate(`history.back(); 0`);
-  await until(`!document.querySelector(".settings")`, "Settings to close");
+  await until(`${sheet}?.dataset.step === "start" && !${sheet}.querySelector(".account-close") && !document.querySelector(".shell-header")`, "the sign-in screen with no ✕ and no app behind it", 12000);
   await settle(300);
 }
 /** A new session for an account that signed out, by its password, as signing in again on the phone makes one. */
@@ -591,17 +582,16 @@ try {
     expect((await dialogs()) === 0 && (await keysLike(DRAFT(TRAIN))).length === 0, "Don't save after a refusal did not close the question and drop the change");
   });
 
-  await test("X12 shared phone: account A's change stays A's through a sign-out, the signed-out player and account B, and asks again when A is back", async () => {
+  await test("X12 shared phone: account A's change stays A's through a sign-out, the sign-in screen and account B, and asks again when A is back", async () => {
     await signedInPhone(sam);
     await openSong(TRAIN);
     const was = await keyName();
     await keyUp();
     const moved = await keyName();
-    await signOutHere();
-    expect((await question()) === null && (await evaluate<string>("location.hash")) === `#/song/${TRAIN}`, `signing out on the song page asked, or left the song for ${await evaluate<string>("location.hash")}`);
-    expect((await keyName()) === was, `signed out the song shows ${await keyName()}, not ${was}`);
-    await back();
-    expect((await dialogs()) === 0, "signed out, leaving the song asked");
+    // Re-pin (signin-flip-account): the signed-out player step is retired; after Sign out the phone is on the sign-in
+    // screen with A's change still in storage under A's key.
+    await signOutToWall();
+    expect((await stored(DRAFT(TRAIN, sam.userId))) !== null, "after Sign out account A's change is gone from the phone");
     await switchTo(mike);
     await openSong(TRAIN);
     expect((await keyName()) === was, `account B sees ${await keyName()}, not ${was}`);
@@ -778,7 +768,7 @@ try {
     await useCookie(sam);
     await noSignal(true);
     try {
-      await freshPhone("#/songs", `localStorage.setItem(${js(SIGNED_IN)}, "1")`);
+      await seedPhone("#/songs", `localStorage.setItem(${js(SIGNED_IN)}, "1")`);
       await openSong(TRAIN);
       await keyUp();
       expect((await stored(DRAFT(TRAIN))) === null, `the change went to the signed-out key: ${await stored(DRAFT(TRAIN))}`);
@@ -796,7 +786,7 @@ try {
   /** Asked while /api/me has not answered, then it answers: as the account (sam) or 401 (signed out). */
   async function askedBeforeNamed(answers: "account" | "401") {
     await useCookie(await sessionFor(sam));
-    await freshPhone("#/songs", `localStorage.setItem(${js(SIGNED_IN)}, "1"); localStorage.setItem("__holdMe", "1")`);
+    await seedPhone("#/songs", `localStorage.setItem(${js(SIGNED_IN)}, "1"); localStorage.setItem("__holdMe", "1")`);
     await openSong(TRAIN);
     const original = await keyName();
     await keyUp();
@@ -1147,37 +1137,11 @@ try {
     expect((await dialogs()) === 0, `${await dialogs()} dialogs are open after the delete`);
   });
 
-  await test("X21c signed-out drafts key full, then a sign-in: the held change stays the signed-out player's and never reaches the account", async () => {
-    await site.send("Network.clearBrowserCookies");
-    await freshPhone();
-    await evaluate(FULL_FOR_VERSIONS.replace(`String(key).startsWith("leadSheetsScrollVersions")`, `String(key) === ${js(DRAFT(TRAIN))}`));
-    await openSong(TRAIN);
-    const was = await keyName();
-    await keyUp();
-    const moved = await keyName();
-    expect(moved !== was && (await stored(DRAFT(TRAIN))) === null, `the key reads ${moved} from ${was} with the signed-out draft ${js(await stored(DRAFT(TRAIN)))}`);
-    await back();
-    await asked("Back signed out with the signed-out drafts key full");
-    await escape();
-    await signInHere(sam);
-    await openSong(TRAIN);
-    expect((await keyName()) === was, `signed in as ${sam.name} the song shows ${await keyName()}, not ${was}`);
-    await back();
-    expect((await dialogs()) === 0, `signed in as ${sam.name}, leaving the song opened ${await dialogs()} dialogs`);
-    expect((await stored(DRAFT(TRAIN, sam.userId))) === null, `${sam.name}'s draft key holds ${await stored(DRAFT(TRAIN, sam.userId))}`);
-    await signOutHere();
-    await openSong(TRAIN);
-    expect((await keyName()) === moved, `signed out again the song shows ${await keyName()}, not ${moved}`);
-    await back();
-    await asked("Back signed out again");
-    await answer("Save");
-    const saved = await parsed(VERSIONS(TRAIN));
-    expect((await dialogs()) === 0 && saved?.versions?.[0]?.semitones === 1 && saved.selected === 0, `Save stored ${js(saved)} with ${await dialogs()} dialogs open`);
-    expect((await keysLike(DRAFT(TRAIN))).length === 0, `drafts left after Save: ${js(await keysLike(DRAFT(TRAIN)))}`);
-  });
+  // Retired (signin-flip-account): X21c "signed-out drafts key full, then a sign-in" edited a song signed out, and with
+  // accounts required no phone edits signed out; the signed-in drafts key full stays covered by X21 and X21b.
 
   const late = await (async () => {
-    sam.cookie = (await sessionFor(sam)).cookie; // setup: X21c signed Sam out on the server, so Sam signs in again by password
+    sam.cookie = (await sessionFor(sam)).cookie; // setup: X12 signed Sam out on the server, so Sam signs in again by password
     const tess = await passwordPlayer(base, origin, "Tess Late", "tesslate");
     const bandId = (await tess.call("/api/bands/create", { name: "The Late Trains" })).body.bandId as string;
     const code = (await tess.call("/api/codes", { kind: "band", bandId })).body.code as string;

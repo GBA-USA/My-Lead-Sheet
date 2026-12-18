@@ -207,7 +207,7 @@ const SONG = "#/song/901";
 let apiBase = "";
 const site = await openSite(root, "check-settings-panel", () => apiBase, ["--autoplay-policy=no-user-gesture-required"]);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 
 const evaluate = <T>(expression: string) => site.evaluate<T>(expression);
@@ -268,7 +268,15 @@ async function go(next: string, readyWhen: string, what: string) {
   await sleep(150);
 }
 const onSong = (title = "Lantern Road") => `document.querySelector(".sheet .sheet-name")?.textContent === ${js(title)}`;
-/** A fresh, signed-out phone: empty storage, the two made-up songs saved the way the app saves a song, then `next` loaded. */
+/** The sign-in screen with no ✕ and nothing of the app behind it: a phone with no account where one is required. */
+const WALLED = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+/** The one throwaway password account a fresh phone signs in to (signin-flip-account). */
+let freshAccount: { handle: string; key: string; userId: string } | null = null;
+/**
+ * A fresh phone: empty storage, the two made-up songs saved the way the app saves a song, then `next` loaded. Re-pin
+ * (signin-flip-account): accounts are required, so a phone with no account sees only the sign-in screen; the fresh phone
+ * signs in to one throwaway password account (as `pageAs` does) before the app opens.
+ */
 async function fresh(next = "#/songs", setup = "") {
   await site.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   await site.send("Network.setBlockedURLs", { urls: [] });
@@ -279,6 +287,16 @@ async function fresh(next = "#/songs", setup = "") {
   await evaluate(`fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: "{}" }).catch(() => 0)`);
   // Since p4-text-default a phone with no stored size opens at 1.15; these cases start from the old base step, 100%.
   await evaluate(`localStorage.clear(); sessionStorage.clear(); localStorage.setItem("leadSheetsTextScale", "1"); 0`);
+  if (!freshAccount) {
+    const made = await passwordPlayer(base, origin, "Fresh Phone", "freshphone");
+    const salt = (await made.call("/api/auth/password/salt", { handle: made.handle }, SHAPE)).body.salt as string;
+    freshAccount = { handle: made.handle, key: await passwordKey(PASSWORD, salt), userId: made.userId };
+  }
+  const signedIn = await evaluate<number>(
+    `fetch("/api/auth/password/sign-in", { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: ${js(js({ handle: freshAccount.handle, key: freshAccount.key }))} }).then((r) => r.status)`,
+  );
+  assert.equal(signedIn, 200, "the fresh phone signs in");
+  await evaluate(`localStorage.setItem("leadSheetsSignedIn", ${js(freshAccount.userId)}); 0`);
   await site.send("Page.reload");
   await ready();
   await evaluate(`(() => {
@@ -334,7 +352,7 @@ const shot = async (name: string) => {
 };
 
 /** Does the door read as the account indicator, sit upper right, and is it the right-most control in the header's first row. */
-async function doorOnScreen(where: string, form: { initial: string } | "guest") {
+async function doorOnScreen(where: string, form: { initial: string }) {
   await until(`!!${DOOR}?.getClientRects().length`, `the door on ${where}`, 8000);
   const door = await evaluate<{ text: string; drawn: boolean; right: number; top: number; inner: number; rightmost: boolean; height: number; width: number }>(`(() => {
     const el = ${DOOR};
@@ -343,11 +361,11 @@ async function doorOnScreen(where: string, form: { initial: string } | "guest") 
     return { text: el.textContent.trim(), drawn: !!el.querySelector("svg"), right: r.right, top: r.top, inner: innerWidth, rightmost: row.every((b) => b.getBoundingClientRect().right <= r.right + 0.5), height: r.height, width: r.width };
   })()`);
   assert.ok(door.right >= door.inner - 16 && door.top < 72 && door.rightmost, `the door is not the upper-right control on ${where} (${js(door)})`);
-  if (form === "guest") assert.ok(door.drawn && door.text === "Guest", `signed out the door on ${where} shows ${js(door.text)} (drawn icon ${door.drawn}), not the icon and Guest`);
-  else assert.ok(door.text === form.initial && !/Guest/.test(door.text), `signed in the door on ${where} shows ${js(door.text)}, not ${form.initial}`);
+  // Retired (signin-flip-account): the signed-out "Guest" door; with accounts required there is no Settings door without an account.
+  assert.ok(door.text === form.initial && !/Guest/.test(door.text), `signed in the door on ${where} shows ${js(door.text)}, not ${form.initial}`);
   assert.ok(door.height >= 48 && door.width >= 48, `the door is ${Math.round(door.width)}x${Math.round(door.height)} on ${where}`);
 }
-async function doorOpensOver(where: string, form: { initial: string } | "guest") {
+async function doorOpensOver(where: string, form: { initial: string }) {
   await doorOnScreen(where, form);
   const before = await hash();
   await openPanel(where);
@@ -439,22 +457,13 @@ try {
     assert.ok(layered >= 200 && compared >= 300, `the loop made too few cases (${layered} layered, ${compared} compared)`);
   });
 
-  // ------------------------------------------------------------------------------------------ signed out
+  // ------------------------------------------------------------------------------------------ a fresh phone (signed in)
 
   await fresh("#/songs");
 
-  for (const [where, address, readyWhen] of [
-    ["My Songs", "#/songs", `!!document.querySelector(".song-row")`],
-    ["Setlists", "#/setlists", `!!document.querySelector(".song-row, .setlist-row, .scroll a")`],
-    ["Bands", "#/bands", `location.hash === "#/bands"`],
-    ["a song", SONG, onSong()],
-    ["a personal setlist in Live", "#/live/1/0", `!!document.querySelector(".sheet .sheet-name")`],
-  ] as const) {
-    await check(`P1 a door on ${where}`, async () => {
-      await go(address, readyWhen, where);
-      await doorOpensOver(where, "guest");
-    });
-  }
+  // Retired (signin-flip-account): P1 a door on My Songs, Setlists, Bands, a song and a personal setlist in Live, signed out
+  // (the "Guest" door). No phone uses the app signed out once accounts are required; the band-page, band-song and gig-sheet
+  // P1 cases below still check the door, signed in.
 
   await check("P2 it opens over the sheet", async () => {
     await go(SONG, onSong(), "the song");
@@ -472,18 +481,7 @@ try {
     assert.equal(await hash(), SONG, "closing did not return to the song's address");
   });
 
-  await check("P3 nothing lost (signed out)", async () => {
-    await go("#/songs", `!!document.querySelector(".song-row")`, "My Songs");
-    await openPanel("My Songs");
-    await shot("panel-over-list-signed-out");
-    assert.ok(await panelOpen(), "no Settings panel over My Songs");
-    const lost: string[] = [];
-    for (const row of SETTINGS_TABLE.filter((each) => each.signedIn !== true)) {
-      if (!(await evaluate<boolean>(`(() => { const panel = ${PANEL}; if (!panel) return false; return ${row.find}; })()`))) lost.push(`${row.setting} (${row.control})`);
-    }
-    assert.deepEqual(lost, [], `not in the panel: ${lost.join(", ")}`);
-    await closeBy("Escape");
-  });
+  // Retired (signin-flip-account): P3 nothing lost (signed out); P3 nothing lost (signed in) below stays.
 
   await check("P4 the sheet survives", async () => {
     await go(SONG, onSong(), "the song");
@@ -542,7 +540,8 @@ try {
     assert.equal(await evaluate<string | null>(`localStorage.getItem("leadSheetsTextScale")`), "2", "Text size");
     await tap(`${PANEL}?.querySelector("[aria-label='Transpose default down']")`, "Transpose down");
     const personal = await stored<Record<string, { transpose?: number; chordStyle?: string }>>("leadSheetsPersonal");
-    assert.equal(personal?.[""]?.transpose, -1, `Transpose stored ${js(personal)}`);
+    // Re-pin (signin-flip-account): the fresh phone is signed in, so its defaults sit under its account, not "" (signed out).
+    assert.equal(personal?.[freshAccount!.userId]?.transpose, -1, `Transpose stored ${js(personal)}`);
     const keys = await evaluate<string[]>(`Object.keys(localStorage).sort()`);
     await load("#/settings");
     await until(`__p5.settled()`, "the panel after a reload");
@@ -609,7 +608,8 @@ try {
     assert.deepEqual(await evaluate<string[]>(`__p5.radios("Chords")`), ["Chords", "Nashville"], "Chords parts");
     for (const [option, value] of [["Nashville", "nashville"], ["Chords", "notes"]] as const) {
       await tap(`__p5.radio("Chords", ${js(option)})`, `Chords ${option}`);
-      assert.equal((await stored<Record<string, { chordStyle?: string }>>("leadSheetsPersonal"))?.[""]?.chordStyle, value, `Chords ${option} stored for this account`);
+      // Re-pin (signin-flip-account): stored under the fresh phone's account, not "" (signed out).
+      assert.equal((await stored<Record<string, { chordStyle?: string }>>("leadSheetsPersonal"))?.[freshAccount!.userId]?.chordStyle, value, `Chords ${option} stored for this account`);
     }
     const pillShape = `(el) => el && [el.tagName, el.className.split(" ").filter((c) => c === "segmented-pill").join(), el.getAttribute("role"), el.children.length && [...el.children].every((c) => c.tagName === "BUTTON" && c.getAttribute("role") === "radio" && c.hasAttribute("tabindex"))].join("|")`;
     const inPanel = await evaluate<string[]>(`(() => { const shape = ${pillShape}; return ["Dot sync", "Chords"].map((name) => shape(${PANEL}.querySelector('[role=radiogroup][aria-label="' + name + '"]'))); })()`);
@@ -687,16 +687,7 @@ try {
     await closeBy("Escape");
     await viewport(360);
   };
-  await check("P11 sizes (signed out)", async () => {
-    await fresh("#/songs");
-    for (const width of [360, 390]) await sizes(width, "signed out");
-    await tablet("signed out");
-  });
-
-  await check("P16 the song header title is whole or not shown (signed out)", async () => {
-    await fresh("#/songs");
-    await songTitle("signed out");
-  });
+  // Retired (signin-flip-account): P11 sizes (signed out) and P16 the song header title (signed out); their signed-in twins stay.
 
   await check("P12 no signal", async () => {
     await fresh("#/songs");
@@ -891,15 +882,12 @@ try {
       await until(`(window.__meLate ?? "").startsWith("answered")`, "the held account reply", 8000);
       assert.notEqual(await evaluate<string>(`window.__meLate`), "answered 0", "the sheet sent no GET /api/me before Sign out, so nothing was late");
       await sleep(500);
+      // Re-pin (signin-flip-account): after Sign out the sign-in screen is a new sheet, which opens on "loading" first.
+      await until(`${SHEET}?.dataset.step !== "loading"`, "the sign-in screen to finish opening", 8000);
       assert.equal(await evaluate<string>(`${SHEET}?.dataset.step ?? "(no sheet)"`), "start", `after the late reply: ${await sheetState()}`);
       assert.equal(await evaluate<number>(`fetch("/api/me").then((r) => r.status)`), 401, "the server still has Ana signed in");
-      await closeAccountSheet();
-      assert.equal(
-        await evaluate<string>(`__p5.buttons(${PANEL}?.querySelector("[role=group][aria-label=Account]")).join()`),
-        "Sign in",
-        "the panel shows Ana signed in after she signed out",
-      );
-      await closeBy("Escape");
+      // Re-pin (signin-flip-account): no panel to read once signed out; the phone is on the sign-in screen, not Ana's panel.
+      assert.ok(await evaluate<boolean>(WALLED), `after the late reply the phone is on the sign-in screen with no ✕, not Ana's panel (${await sheetState()})`);
     } finally {
       await closeAccountSheet();
     }
@@ -946,7 +934,7 @@ try {
     }
   });
 
-  await check("P24 a stale 401 from the sheet's opening account call does not sign out a player who signed in on the same sheet", async () => {
+  await check("P24 a stale 401 from the sheet's opening account call does not sign out a player who signed in after Sign out", async () => {
     try {
       await fresh("#/songs");
       await pageAs(ana);
@@ -963,7 +951,9 @@ try {
         window.__answerMe = () => { window.fetch = real; const go = unanswered; unanswered = []; go.forEach((each) => each()); return go.length; };
         window.fetch = function (input, init) {
           const path = new URL(typeof input === "string" ? input : input.url, location.href).pathname;
-          if (path !== "/api/me" || ((init && init.method) || "GET") !== "GET") return real.apply(this, arguments);
+          // Re-pin (signin-flip-account): only the sheet's opening call is held; after Sign out the sign-in screen is a new
+          // sheet, whose own GET /api/me goes through so it can offer Sign in.
+          if (path !== "/api/me" || ((init && init.method) || "GET") !== "GET" || window.__heldMe >= 1) return real.apply(this, arguments);
           window.__heldMe += 1;
           const self = this, args = arguments;
           return new Promise((sent) => unsent.push(sent)).then(() => real.apply(self, args)).then((r) => {
@@ -989,8 +979,8 @@ try {
         fill(${SHEET}.querySelector("input[type=password]"), ${js(PASSWORD)});
       })()`);
       await until(`(() => { const out = __p5.button(${SHEET}, "Sign in"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign in", 8000);
-      await passMoveAsk("Bo");
-      await until(`${SHEET}?.dataset.step === "account" && /Bo Hart/.test(${SHEET}?.textContent ?? "")`, "Bo on the sheet's account step", 30000);
+      // Re-pin (signin-flip-account): signed in from the sign-in screen, the sheet closes and the app opens for Bo.
+      await until(`localStorage.getItem("leadSheetsSignedIn") === ${js(bo.userId)} && !!document.querySelector(".shell-header")`, "Bo signed in, the app open", 30000);
       assert.notEqual(await evaluate<number>(`window.__answerMe()`), 0, "the stale 401 was still unanswered");
       await sleep(2500);
       const state = await evaluate<string>(`"sheet step=" + (${SHEET}?.dataset.step ?? "(no sheet)") + ", sheet says Bo=" + /Bo Hart/.test(${SHEET}?.textContent ?? "") + ", mark=" + localStorage.getItem("leadSheetsSignedIn")`);
@@ -1031,14 +1021,12 @@ try {
       await until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "signed out", 8000).catch(async (error: Error) => {
         throw new Error(`${error.message} (${await sheetState()}): REAL-RACE Sign out was clicked while enabled, and the sheet did not stay signed out`);
       });
-      await evaluate(`__p5.button(document.querySelector(".account-sheet"), "Close")?.click() ?? __p5.button(document.querySelector(".account-sheet"), "✕")?.click()`);
-      await until(`!document.querySelector(".account-sheet") && !!${PANEL}`, "back on the panel after signing out", 5000);
-      await until(`__p5.buttons(${PANEL}.querySelector("[role=group][aria-label=Account]")).join() === "Sign in"`, "the signed-out Account rows", 8000);
-      assert.equal(await evaluate<string>(`__p5.checkedRadio("Chords")`), "Chords", "signed out the panel shows Ana's Chords");
-      assert.match(await transpose(), /^0$/, "signed out the panel shows Ana's Transpose");
-      assert.deepEqual(await phoneWide(), anaPhone, "signing out changed a setting kept for the phone");
-      await closeBy("Escape");
-      await doorOnScreen("My Songs, signed out after Ana", "guest");
+      // Re-pin (signin-flip-account): the signed-out middle is gone. After Sign out the phone is on the sign-in screen, with
+      // no ✕ to close it and nothing of the app (no panel, no door) behind it; Ana's theme stays on the phone.
+      await until(WALLED, "the sign-in screen after Sign out", 8000);
+      assert.equal(await evaluate<boolean>(`!!document.querySelector(".account-sheet .account-close")`), false, "after Sign out the sign-in screen has no ✕");
+      assert.equal(await evaluate<boolean>(`!!document.querySelector(".shell-header") || !!${PANEL}`), false, "after Sign out nothing of the app shows behind the sign-in screen");
+      assert.equal(await evaluate<string | null>(`localStorage.getItem("leadSheetsTheme")`), anaPhone.theme, "signing out changed the theme kept for the phone");
       await pageAs(bo);
       await openPanel("My Songs, Bo signed in");
       await until(`/Signed in as Bo Hart/.test(${PANEL}?.textContent ?? "")`, "Bo in the Account group", 8000);
@@ -1215,7 +1203,8 @@ try {
     await leeSite.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE });
     await leeSite.send("Emulation.setDeviceMetricsOverride", { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
     await leeSite.send("Page.navigate", { url: `${origin}/#/songs` });
-    await untilLee(`document.readyState === "complete" && !!document.querySelector(".shell-header")`, "the app");
+    // Re-pin (signin-flip-account): Lee's phone is new, so it opens on the sign-in screen until he signs in.
+    await untilLee(`document.readyState === "complete" && ${WALLED}`, "the sign-in screen on Lee's new phone");
     const status = await onLee<number>(
       `fetch("/api/auth/password/sign-in", { method: "POST", headers: { "content-type": "application/json", "X-Song-Shape": "chordpro" }, body: ${js(js({ handle: lee.handle, key: lee.key }))} }).then((r) => r.status)`,
     );

@@ -243,7 +243,7 @@ async function screenChecks() {
   let apiBase = "";
   const site = await openSite(root, "check-password", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER: PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER: PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   const js = JSON.stringify;
   const until = async (expression: string, what: string, ms = 10000) => {
@@ -269,15 +269,33 @@ async function screenChecks() {
     assert.ok(await click("Sign out"), "Sign out");
     await atStep("start");
   };
+  /** The sign-in sheet with no ✕ and nothing of the app behind it: a phone with no account where one is required. */
+  const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+  /** Re-pin (signin-flip-account): accounts are required, so a phone with no account opens on the sign-in sheet itself (the wall). */
   const openSignIn = async () => {
     // From about:blank, so the page loads afresh (a hash-only change would keep the page and its finished requests).
     await site.send("Page.navigate", { url: "about:blank" });
     await until(`location.href === "about:blank"`, "a blank page");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
-    await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
-    await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Sign in")`, "Settings");
-    await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Sign in").click()`);
+    await until(WALL, "the sign-in screen", 15000);
+  };
+  /** The account screen: signed in from the sign-in screen with no account, the sheet closes and the app opens, so open it from Settings. */
+  const toAccount = async () => {
+    await until(`document.querySelector(".account-sheet")?.dataset.step === "account" || (!document.querySelector(".account-sheet[data-step]") && !!document.querySelector(".shell-header [aria-label=Settings]"))`, "the account screen, or the app", 20000);
+    if ((await step()) !== "account") {
+      await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
+      await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Account")`, "Settings");
+      await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Account").click()`);
+      await atStep("account");
+      // A sheet opened just now asks /api/auth/config again; let its rows settle (unchanged for a second) before they are read.
+      let last = "";
+      for (let same = 0, end = Date.now() + 8000; same < 10 && Date.now() < end; await sleep(100)) {
+        const now = await sheetText();
+        same = now === last ? same + 1 : 0;
+        last = now;
+      }
+    }
+    await atStep("account");
   };
   /** Holds every /api/auth/config request in the page until `__releaseConfig()`, as a slow link or a cold Worker would. */
   const holdConfig = async () =>
@@ -318,9 +336,10 @@ async function screenChecks() {
       assert.ok((await sheetText()).includes("Sign in with a password"), "a late /api/auth/config: the start screen offers a password");
 
       // /api/auth/config never answers (a stalled link, a cold Worker): the sheet still reaches its start screen, so a
-      // signed-out visitor can make an account or close it, and Sign in with a password joins it when the answer comes.
+      // visitor with no account can make one (the sign-in screen has no ✕ to close), and Sign in with a password joins it when the answer comes.
       await openSignIn();
       await atStep("start");
+      assert.ok(await site.evaluate<boolean>(WALL), "a stalled /api/auth/config: the sign-in screen has no ✕ and nothing of the app behind it");
       assert.ok(await click("New here? Create an account"), "a stalled /api/auth/config: the start screen still offers New here? Create an account");
       await atStep("create");
       assert.ok(await click("I already have an account"), "and back with I already have an account");
@@ -333,10 +352,7 @@ async function screenChecks() {
     }
 
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await until(`!!document.querySelector(".shell-header [aria-label=Settings]")`, "the library", 15000);
-    await site.evaluate(`document.querySelector(".shell-header [aria-label=Settings]").click()`);
-    await until(`[...document.querySelectorAll(".settings button")].some((b) => b.textContent.trim() === "Sign in")`, "Settings");
-    await site.evaluate(`[...document.querySelectorAll(".settings button")].find((b) => b.textContent.trim() === "Sign in").click()`);
+    await until(WALL, "the sign-in screen", 15000);
     await atStep("start");
     assert.ok((await sheetText()).includes("Sign in with a password"), "the sign-in screen offers a password");
 
@@ -352,7 +368,7 @@ async function screenChecks() {
     assert.equal(await step(), "make-password", "and no account is made");
     await type("Password", "violet tram 42 lantern");
     assert.ok(await click("Make account"));
-    await atStep("account");
+    await toAccount();
     assert.ok(!/backup code/i.test(await sheetText()), "a password account ends on its account, with no backup codes");
     let text = await sheetText();
     assert.ok(text.includes("@patchrome") && text.includes("Password") && text.includes("Change password"), `Ways to sign in lists the password and Change password (${text})`);
@@ -363,7 +379,7 @@ async function screenChecks() {
     await type("Your @name", "@patchrome");
     await type("Password", "violet tram 42 lantern");
     assert.ok(await click("Sign in"));
-    await atStep("account");
+    await toAccount();
 
     assert.ok(await click("Change password"));
     await atStep("set-password");
@@ -381,7 +397,7 @@ async function screenChecks() {
     assert.match(await alert(), /don't match/, "the old password is refused after Change password");
     await type("Password", "changed in chrome 77");
     assert.ok(await click("Sign in"));
-    await atStep("account");
+    await toAccount();
 
     await signOut();
     assert.ok(await click("Sign in with a password"));

@@ -41,7 +41,8 @@ const site = await openSite(root, "check-ux-preview-entry", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const browserVars = { APP_ORIGIN: origin, RP_ID: "localhost" };
 const browserOn = await startApi({ ...browserVars, PREVIEW_OPEN_ACCESS: "1" });
-const browserOff = await startApi(browserVars);
+// signin-flip-account: the Preview-off Worker requires an account, so a new phone there gets the sign-in screen.
+const browserOff = await startApi({ ...browserVars, ACCOUNT_REQUIRED: "1" });
 
 try {
   const app = await appPage(site);
@@ -66,14 +67,17 @@ try {
     );
   const me = async () => (await inPage("/api/me")).body.account as { userId: string; handle: string; displayName: string } | undefined;
 
-  /** A browser that has never opened the app: no cookie, nothing stored, on My Songs, pointed at `worker`. */
-  const fresh = async (worker: { base: string }) => {
+  /** The sign-in screen with no ✕ and nothing of the app behind it. */
+  const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step=start]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+  /** A browser that has never opened the app: no cookie, nothing stored, on My Songs (or the sign-in screen, `walled`), pointed at `worker`. */
+  const fresh = async (worker: { base: string }, walled = false) => {
     apiBase = worker.base;
     await site.send("Page.navigate", { url: "about:blank" });
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    if (walled) await app.until(WALL, "the sign-in screen on a new phone", 15000);
+    else await app.library();
   };
   const tapBands = async () => {
     await site.evaluate(`document.getElementById("tab-bands").click()`);
@@ -129,19 +133,18 @@ try {
       }
     }
 
-    await fresh(browserOff);
+    // Re-pin (signin-flip-account): with accounts required and Preview off, a new phone is on the sign-in screen (the wall),
+    // not the signed-out Bands tab with its "Sign in to see your bands." line; it never asks to enter.
+    await fresh(browserOff, true);
     await app.until(`performance.getEntriesByType("resource").some((e) => new URL(e.name).pathname === "/api/me")`, "the launch's one session probe", 8000);
-    assert.deepEqual(await apiCalls(), ["/api/me"], "flag off: a signed-out launch calls only the one GET /api/me");
-    await tapBands();
-    await app.until(`document.querySelector(".bands-tab-note")?.textContent === "Sign in to see your bands." && ${button("Sign in")}`, "the signed-out Bands tab with its Sign in button", 8000);
     await settle(500);
-    assert.ok(!(await apiCalls()).includes(ENTER), "flag off: the Bands tab never asks to enter");
+    const launchCalls = await apiCalls();
+    assert.ok(launchCalls.every((path) => path === "/api/me" || path === "/api/auth/config"), `flag off: a new phone's launch calls only /api/me and the sign-in screen's /api/auth/config (${js(launchCalls)})`);
+    assert.ok(await site.evaluate<boolean>(WALL), "flag off: the sign-in screen, with no ✕ and nothing of the app behind it");
+    assert.ok((await app.texts(".account-sheet button")).includes("New here? Create an account"), "flag off: the usual sign-in choices");
+    assert.ok(!(await apiCalls()).includes(ENTER), "flag off: the sign-in screen never asks to enter");
     assert.equal(await me(), undefined, "flag off: the browser stays signed out");
-    await shotBoth("bands-signed-out-flag-off");
-    await app.click("Sign in");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the usual sign-in sheet", 8000);
-    assert.ok((await app.texts(".account-sheet button")).includes("New here? Create an account"), "flag off: Sign in opens the usual sheet");
-    await app.click("✕");
+    await shotBoth("wall-flag-off");
     await noErrors();
   });
 

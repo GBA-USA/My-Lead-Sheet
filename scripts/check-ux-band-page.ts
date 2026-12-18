@@ -172,6 +172,7 @@ try {
     for (const hash of [`#/band/${lowTides.bandId}`, "#/bands"]) {
       await site.evaluate(`location.hash = ${js(hash)}`);
       await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, `the sign-in wall on ${hash}`);
+      assert.equal(await site.evaluate<string>("location.hash"), hash, `the wall keeps the link's address ${hash}`);
       assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `no close button on ${hash}`);
       assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-tab, .band-page")`), false, `nothing of the app shows behind the wall on ${hash}`);
       assert.equal((await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("The Low Tides"), false, `nothing of the band shows on ${hash}`);

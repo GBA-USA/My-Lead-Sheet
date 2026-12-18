@@ -175,8 +175,10 @@ try {
   await app.until(`!!document.querySelector(".account-sheet[data-step]") || !!document.querySelector(".shell-header")`, "the sign-in screen or app", 15000);
 
   await check("signed out, the Plan gig route shows the sign-in wall with no close button and nothing of the band", async () => {
-    await site.evaluate(`location.hash = ${js(`#/band/${blue.bandId}/plan/${gigId()}?setlist=${fridaySet}`)}`);
+    const planRoute = `#/band/${blue.bandId}/plan/${gigId()}?setlist=${fridaySet}`;
+    await site.evaluate(`location.hash = ${js(planRoute)}`);
     await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on the plan route");
+    assert.equal(await site.evaluate<string>("location.hash"), planRoute, "the wall keeps the plan link's address");
     assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "no close button on the sign-in wall");
     assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-tab, .band-page")`), false, "nothing of the app shows behind the sign-in wall");
     const words = await site.evaluate<string>(`document.body.innerText ?? ""`);

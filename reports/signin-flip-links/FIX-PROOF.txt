@@ -17,4 +17,18 @@ P2 paperwork (reports/signin-flip-links/REPORT.md:110), one row per wall point i
      friend once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened";
      expected green control.
   Briefed check: npm run check:friends, flag on, at this head.
-  Measured results for 2, 3 and the briefed check are appended below after the runs.
+
+Measured (lever at 75e59c7; scripts/ unchanged since 10f431d):
+  2. red  20261218-091235-47181-bite-friends-signout-off.log  exit=1
+          "FAIL signing out returns to the sign-in wall and takes Friends away again: timed out waiting for the
+          sign-in wall after Sign out at http://localhost:64798/#/settings/songs"
+     green 20261218-091304-47205-bite-friends-signout-on.log  exit=0  (control, all 15 ok)
+  3. red  20261218-091216-47155-bite-friends-link-off3.log  exit=1
+          "FAIL a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds the friend
+          once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened"
+          (the 14 cases before it ok; the "stays" line "Sign in to add your friend." passed first)
+     green 20261218-091156-47133-bite-friends-link-on2.log  exit=0  (control, the friend-link case ok)
+  Briefed: 20261218-091321-47226-check-friends.log  exit=0, 15 ok, "check:friends passed"
+  Discarded: 20261218-091108-47105-bite-friends-link-on.log exit=1 "timed out waiting for the gear". That lever cut
+  the :154 wait outright, so signUp ran before the wall was up. Fixed in 75e59c7 by swapping it for a
+  launch-settled wait. 20261218-091049-47081-bite-friends-link-off2.log is the same red as off3, from that lever.

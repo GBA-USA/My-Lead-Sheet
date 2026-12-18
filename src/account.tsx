@@ -20,7 +20,7 @@ import {
   type AuthConfig,
   type SignedIn,
 } from "./sign-in-methods";
-import { forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY } from "./storage";
+import { dropPhoneAsk, forgetAccountHere, LIBRARY_KEY, OLD_LIBRARY_KEY, onStorageChange, phoneAskFor, storageGeneration, waitingOnPhone } from "./storage";
 import "./account.css";
 
 type Step =
@@ -343,6 +343,23 @@ const MESSAGES: Record<string, string> = {
   "reauth-needed": "For your safety, sign out, sign back in, then try again.",
 };
 
+/** The words of the ask and the row for songs made on this phone with no account (docs/cooks/signin-move-songs.md). */
+const MOVE_WORDS = {
+  title: "Songs on this phone",
+  ask: (what: string) => `Move ${what} from this phone into your account?`,
+  stay: "Not now leaves them on this phone. Nothing is deleted.",
+  row: (what: string) => `${what} from before your account`,
+  move: "Move them",
+  notNow: "Not now",
+  refused: "This phone couldn't save the move. Your songs are still here. Try again.",
+};
+
+const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+/** "3 songs and 1 setlist": the real counts, a count of zero not named. */
+const waitingWords = ({ songs, setlists }: { songs: number; setlists: number }) =>
+  [songs ? counted(songs, "song") : "", setlists ? counted(setlists, "setlist") : ""].filter(Boolean).join(" and ");
+
 /** On Change password and Delete account a `wrong-password` refusal is about the current password, so it gets its own words. */
 const aboutCurrent = (error: unknown) => (error instanceof ApiError && error.reason === "wrong-password" ? new ApiError("wrong-current", error.status, error.waitMs) : error);
 
@@ -506,10 +523,39 @@ export function AccountSheet({
     };
   }, [onAccount, onEnded, returned]);
 
-  useEscape(onClose);
+  // Songs made on this phone with no account wait until a player taps Move them; the sheet reads them again on every storage change.
+  useSyncExternalStore(onStorageChange, storageGeneration, storageGeneration);
+  const [, answered] = useState(0);
+  const waiting = account ? waitingOnPhone() : { songs: 0, setlists: 0 };
+  const waitingWhat = waitingWords(waiting);
+  // Asked once, on the account step, after the sign-in that found them; closing the sheet on the ask is Not now.
+  const asking = !!account && step.name === "account" && waitingWhat !== "" && phoneAskFor() === account.userId;
+  const notNow = () => {
+    dropPhoneAsk();
+    setError("");
+    answered((count) => count + 1);
+  };
+  const close = () => {
+    if (asking) dropPhoneAsk();
+    onClose();
+  };
+  const moveSongs = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const backup = await import("./backup");
+      if (!backup.movePhoneSongs()) return setError(MOVE_WORDS.refused);
+      answered((count) => count + 1);
+      backup.syncBackup().catch(() => {});
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEscape(close);
 
   useEffect(() => {
-    if (invite && account && step.name === "account") onClose();
+    if (invite && account && step.name === "account") close();
   }, [invite, account, step.name]);
 
   const go = (next: Step) => {
@@ -799,6 +845,22 @@ export function AccountSheet({
 
     account: () => {
       if (!account) return screens.loading();
+      if (asking)
+        return {
+          title: MOVE_WORDS.title,
+          body: (
+            <>
+              <p className="account-note">{MOVE_WORDS.ask(waitingWhat)}</p>
+              <p className="account-note">{MOVE_WORDS.stay}</p>
+              <button type="button" className="account-primary" disabled={busy} onClick={moveSongs}>
+                {MOVE_WORDS.move}
+              </button>
+              <button type="button" className="account-secondary" disabled={busy} onClick={notNow}>
+                {MOVE_WORDS.notNow}
+              </button>
+            </>
+          ),
+        };
       const onlyOne = account.ways.length <= 1;
       return {
         title: account.displayName,
@@ -808,6 +870,14 @@ export function AccountSheet({
             <p className="account-note" role="status">
               {backupLine(backup)}
             </p>
+            {waitingWhat ? (
+              <div className="account-row">
+                <p className="account-note">{MOVE_WORDS.row(waitingWhat)}</p>
+                <button type="button" className="account-secondary" disabled={busy} onClick={moveSongs}>
+                  {MOVE_WORDS.move}
+                </button>
+              </div>
+            ) : null}
             <h3 className="account-section">Ways to sign in</h3>
             <ul className="account-ways">
               {account.ways.map((way) => {
@@ -906,12 +976,12 @@ export function AccountSheet({
   const { title, body } = screens[step.name]();
 
   return (
-    <div className="account-backdrop" onClick={onClose}>
+    <div className="account-backdrop" onClick={close}>
       <section className="account-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} data-step={step.name} onClick={(event) => event.stopPropagation()}>
         <header className="account-top">
           <h2 id={titleId}>{title}</h2>
           {locked ? null : (
-            <button type="button" className="account-close" aria-label="Close" onClick={onClose}>
+            <button type="button" className="account-close" aria-label="Close" onClick={close}>
               ✕
             </button>
           )}

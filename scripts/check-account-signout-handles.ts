@@ -73,9 +73,11 @@ let apiBase = "";
 const site = await openSite(root, "check-account-signout-handles", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const vars = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
+// signin-flip-account: the Preview-off Workers require an account; the Preview-on Worker stays as it is (Preview is out of
+// this cook's scope, docs/PLAN-signin-guest.md section 9 Q5), so its no-way-back cases keep their Bands-tab entry.
 const open = await startApi({ ...vars, PREVIEW_OPEN_ACCESS: "1" });
-const closed = await startApi(vars);
-const bare = await startApi({ PASSWORD_PEPPER });
+const closed = await startApi({ ...vars, ACCOUNT_REQUIRED: "1" });
+const bare = await startApi({ PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 
 try {
   const app = await appPage(site);
@@ -88,7 +90,9 @@ try {
       }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-step"] });`,
   });
 
-  const steps = () => site.evaluate<string[]>("window.__steps");
+  // Re-pin (signin-flip-account): after Sign out the sign-in screen is a new sheet, which opens on "loading" before "start";
+  // that is the sheet opening, not an ask, so the steps a tap went through leave it out.
+  const steps = () => site.evaluate<string[]>(`window.__steps.filter((step) => step !== "loading")`);
   const atStep = (name: string, ms = 8000) => app.until(`${SHEET}?.dataset.step === ${js(name)}`, `the ${name} screen`, ms);
   const sheetText = () => site.evaluate<string>(`${SHEET}?.innerText ?? ""`);
   const sheetButtons = () => app.texts(".account-sheet button");
@@ -106,7 +110,13 @@ try {
     );
   const me = async () => (await inPage("/api/me")).body.account;
 
-  /** A browser that has never opened the app: no cookie, nothing stored, on My Songs, pointed at `worker`. */
+  /** The sign-in screen with no ✕ and nothing of the app behind it: a phone with no account where one is required. */
+  const WALL = `(() => { const sheet = document.querySelector(".account-sheet[data-step]"); return !!sheet && !sheet.querySelector(".account-close") && !document.querySelector(".shell-header"); })()`;
+  const walled = () => site.evaluate<boolean>(WALL);
+  /**
+   * A browser that has never opened the app: no cookie, nothing stored, on My Songs, pointed at `worker`. Re-pin
+   * (signin-flip-account): on a Worker that requires an account that is the sign-in screen, not My Songs.
+   */
   const fresh = async (worker: { base: string }) => {
     apiBase = worker.base;
     await site.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -114,18 +124,34 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    if (worker === open) await app.library();
+    else await app.until(WALL, "the sign-in screen on a new phone", 15000);
   };
+  /** Settings, then Sign in or Account; on the sign-in screen with no account the start screen is already open. */
   const openAccount = async (step: "start" | "account") => {
+    if (step === "start" && (await walled())) return atStep("start");
     await app.openMenu();
     await app.pick(step === "start" ? "Sign in" : "Account");
     await atStep(step);
   };
+  /** Closes the sheet and Settings; on the sign-in screen with no account there is nothing to close, and no ✕ to tap. */
   const closeSheet = async () => {
+    if (await walled()) {
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-close")`), false, "the sign-in screen has no ✕");
+      return;
+    }
     await site.evaluate(
       `${SHEET} && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`,
     );
     await app.closeMenu();
+  };
+  /**
+   * The account screen after a sign-in or a new account. Re-pin (signin-flip-account): signed in from the sign-in screen
+   * with no account, the sheet closes and the app opens, so the account screen is opened from Settings.
+   */
+  const toAccount = async () => {
+    await app.until(`${SHEET}?.dataset.step === "account" || (!document.querySelector(".account-sheet[data-step]") && !!document.querySelector(".shell-header"))`, "the account screen, or the app after a sign-in from the sign-in screen", 20000);
+    if ((await site.evaluate<string | null>(`${SHEET}?.dataset.step ?? null`)) !== "account") await openAccount("account");
   };
   const signInWithPassword = async (handle: string) => {
     await app.click("Sign in with a password");
@@ -133,7 +159,7 @@ try {
     await app.type("Your @name", handle);
     await app.type("Password", PASSWORD);
     await app.click("Sign in");
-    await atStep("account", 20000);
+    await toAccount();
   };
 
   await check("one tap: a password account signs out, and signs out everywhere, with one tap, no ask", async () => {
@@ -181,7 +207,7 @@ try {
     assert.equal(await fieldValue("Username (your public @name)"), "quinnhart", "the @name box suggests quinnhart from the name");
     await app.type("Password", PASSWORD);
     await app.click("Make account");
-    await atStep("account", 20000);
+    await toAccount();
     assert.equal((await me())?.handle, "quinnhart", "the browser is @quinnhart");
     await app.click("Sign out");
     await atStep("start", 5000);
@@ -205,7 +231,7 @@ try {
     await atStep("make-password");
     await app.type("Password", PASSWORD);
     await app.click("Make account");
-    await atStep("account", 20000);
+    await toAccount();
     assert.equal((await me())?.handle, "tessvane", "the browser is @tessvane");
     await app.click("Delete account");
     await atStep("delete");
@@ -283,7 +309,7 @@ try {
     );
     await app.type(handleBox, "adminfan");
     await app.click("Make account");
-    await atStep("account", 20000);
+    await toAccount();
     assert.equal((await me())?.handle, "adminfan", "the second pick makes @adminfan");
     await closeSheet();
     assert.equal(suggested, "admin2", `the @name box moved past the reserved admin, as Face ID and Google do (${js(suggested)})`);

@@ -19,7 +19,7 @@ Briefed checks on the fix:
   q: [check-ux-gig-view] exit=0        20261218-024604-12730-check-ux-gig-view.log
   q: [check-stage] exit=0              20261218-024750-12801-check-stage.log
 
-Bite: 9 mutations, each turns its case red (bite/bite-*.log; table in REPORT.md).
+Bite: 9 mutations, each turns its case red. Clean rerun on the committed tree: q: [bite-full-clean] exit=0, "all bit", "tree clean" (20261218-031812-13326-bite-full-clean.log; table in REPORT.md).
 
 check:guest (neighbour cases): the three named cases pass on HEAD. One other case fails identically on the
 base product code (20261218-025517-13039-check-guest-BASE.log): pre-existing, not this cook's.

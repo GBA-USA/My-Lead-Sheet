@@ -1,0 +1,107 @@
+
+> lead-sheets@0.1.0 check:band-chart-room
+> node --experimental-strip-types scripts/check-band-chart-room.ts
+
+       pre-#106 StageBar at 156b186: 360x740 81 px, 390x844 81 px, 412x915 81 px, 430x932 81 px
+ok   the 156b186 StageBar was measured at every width ([81,81,81,81])
+ok   at 360x740 (DPR 2), Scroll off: the chart shows the 8-section song (8 sections)
+ok   at 360x740 (DPR 2), Scroll off: the visible chart (header bottom 94 → bar top 659) is at least 70% of the 740 px screen (76.4%)
+ok   at 360x740 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 360x740 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [])
+ok   at 360x740 (DPR 2), Scroll off: the text pair is on screen
+ok   at 360x740 (DPR 2), Scroll off: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 360x740 (DPR 2), Scroll off: the text pair is in the left third (centre 72 of 360)
+ok   at 360x740 (DPR 2), Scroll off: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":595,"width":120,"height":56,"right":132,"bottom":651} in {"x":0,"y":94,"width":360,"height":565,"right":360,"bottom":659}, paper {"x":10,"right":350})
+ok   at 360x740 (DPR 2), Scroll off: with the sheet still there is no speed pair
+ok   at 360x740 (DPR 2), Scroll on: the bar has the Scroll pill
+ok   at 360x740 (DPR 2), Scroll on: the chart shows the 8-section song (8 sections)
+ok   at 360x740 (DPR 2), Scroll on: the visible chart (header bottom 94 → bar top 659) is at least 70% of the 740 px screen (76.4%)
+ok   at 360x740 (DPR 2), Scroll on: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 360x740 (DPR 2), Scroll on: no section chips, click row or tools row in the DOM (found [])
+ok   at 360x740 (DPR 2), Scroll on: the text pair is on screen
+ok   at 360x740 (DPR 2), Scroll on: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 360x740 (DPR 2), Scroll on: the text pair is in the left third (centre 72 of 360)
+ok   at 360x740 (DPR 2), Scroll on: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":595,"width":120,"height":56,"right":132,"bottom":651} in {"x":0,"y":94,"width":360,"height":565,"right":360,"bottom":659}, paper {"x":10,"right":350})
+ok   at 360x740 (DPR 2), Scroll on: the speed pair is on screen
+ok   at 360x740 (DPR 2), Scroll on: the speed pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 360x740 (DPR 2), Scroll on: the speed pair is in the right third (centre 288 of 360)
+ok   at 360x740 (DPR 2), Scroll on: the speed pair floats over the chart, inside the sheet's box ({"x":228,"y":595,"width":120,"height":56,"right":348,"bottom":651} in {"x":0,"y":94,"width":360,"height":565,"right":360,"bottom":659}, paper {"x":10,"right":350})
+ok   at 390x844 (DPR 3), Scroll off: the chart shows the 8-section song (8 sections)
+ok   at 390x844 (DPR 3), Scroll off: the visible chart (header bottom 94 → bar top 763) is at least 70% of the 844 px screen (79.3%)
+ok   at 390x844 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 390x844 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [])
+ok   at 390x844 (DPR 3), Scroll off: the text pair is on screen
+ok   at 390x844 (DPR 3), Scroll off: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 390x844 (DPR 3), Scroll off: the text pair is in the left third (centre 72 of 390)
+ok   at 390x844 (DPR 3), Scroll off: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":699,"width":120,"height":56,"right":132,"bottom":755} in {"x":0,"y":94,"width":390,"height":669,"right":390,"bottom":763}, paper {"x":10,"right":380})
+ok   at 390x844 (DPR 3), Scroll off: with the sheet still there is no speed pair
+ok   at 390x844 (DPR 3), Scroll on: the bar has the Scroll pill
+ok   at 390x844 (DPR 3), Scroll on: the chart shows the 8-section song (8 sections)
+ok   at 390x844 (DPR 3), Scroll on: the visible chart (header bottom 94 → bar top 763) is at least 70% of the 844 px screen (79.3%)
+ok   at 390x844 (DPR 3), Scroll on: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 390x844 (DPR 3), Scroll on: no section chips, click row or tools row in the DOM (found [])
+ok   at 390x844 (DPR 3), Scroll on: the text pair is on screen
+ok   at 390x844 (DPR 3), Scroll on: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 390x844 (DPR 3), Scroll on: the text pair is in the left third (centre 72 of 390)
+ok   at 390x844 (DPR 3), Scroll on: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":699,"width":120,"height":56,"right":132,"bottom":755} in {"x":0,"y":94,"width":390,"height":669,"right":390,"bottom":763}, paper {"x":10,"right":380})
+ok   at 390x844 (DPR 3), Scroll on: the speed pair is on screen
+ok   at 390x844 (DPR 3), Scroll on: the speed pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 390x844 (DPR 3), Scroll on: the speed pair is in the right third (centre 318 of 390)
+ok   at 390x844 (DPR 3), Scroll on: the speed pair floats over the chart, inside the sheet's box ({"x":258,"y":699,"width":120,"height":56,"right":378,"bottom":755} in {"x":0,"y":94,"width":390,"height":669,"right":390,"bottom":763}, paper {"x":10,"right":380})
+ok   at 412x915 (DPR 3), Scroll off: the chart shows the 8-section song (8 sections)
+ok   at 412x915 (DPR 3), Scroll off: the visible chart (header bottom 94 → bar top 834) is at least 70% of the 915 px screen (80.9%)
+ok   at 412x915 (DPR 3), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 412x915 (DPR 3), Scroll off: no section chips, click row or tools row in the DOM (found [])
+ok   at 412x915 (DPR 3), Scroll off: the text pair is on screen
+ok   at 412x915 (DPR 3), Scroll off: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 412x915 (DPR 3), Scroll off: the text pair is in the left third (centre 72 of 412)
+ok   at 412x915 (DPR 3), Scroll off: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":770,"width":120,"height":56,"right":132,"bottom":826} in {"x":0,"y":94,"width":412,"height":740,"right":412,"bottom":834}, paper {"x":10,"right":402})
+ok   at 412x915 (DPR 3), Scroll off: with the sheet still there is no speed pair
+ok   at 412x915 (DPR 3), Scroll on: the bar has the Scroll pill
+ok   at 412x915 (DPR 3), Scroll on: the chart shows the 8-section song (8 sections)
+ok   at 412x915 (DPR 3), Scroll on: the visible chart (header bottom 94 → bar top 834) is at least 70% of the 915 px screen (80.9%)
+ok   at 412x915 (DPR 3), Scroll on: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 412x915 (DPR 3), Scroll on: no section chips, click row or tools row in the DOM (found [])
+ok   at 412x915 (DPR 3), Scroll on: the text pair is on screen
+ok   at 412x915 (DPR 3), Scroll on: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 412x915 (DPR 3), Scroll on: the text pair is in the left third (centre 72 of 412)
+ok   at 412x915 (DPR 3), Scroll on: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":770,"width":120,"height":56,"right":132,"bottom":826} in {"x":0,"y":94,"width":412,"height":740,"right":412,"bottom":834}, paper {"x":10,"right":402})
+ok   at 412x915 (DPR 3), Scroll on: the speed pair is on screen
+ok   at 412x915 (DPR 3), Scroll on: the speed pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 412x915 (DPR 3), Scroll on: the speed pair is in the right third (centre 340 of 412)
+ok   at 412x915 (DPR 3), Scroll on: the speed pair floats over the chart, inside the sheet's box ({"x":280,"y":770,"width":120,"height":56,"right":400,"bottom":826} in {"x":0,"y":94,"width":412,"height":740,"right":412,"bottom":834}, paper {"x":10,"right":402})
+ok   at 430x932 (DPR 2), Scroll off: the chart shows the 8-section song (8 sections)
+ok   at 430x932 (DPR 2), Scroll off: the visible chart (header bottom 94 → bar top 851) is at least 70% of the 932 px screen (81.2%)
+ok   at 430x932 (DPR 2), Scroll off: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 430x932 (DPR 2), Scroll off: no section chips, click row or tools row in the DOM (found [])
+ok   at 430x932 (DPR 2), Scroll off: the text pair is on screen
+ok   at 430x932 (DPR 2), Scroll off: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 430x932 (DPR 2), Scroll off: the text pair is in the left third (centre 72 of 430)
+ok   at 430x932 (DPR 2), Scroll off: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":787,"width":120,"height":56,"right":132,"bottom":843} in {"x":0,"y":94,"width":430,"height":757,"right":430,"bottom":851}, paper {"x":10,"right":420})
+ok   at 430x932 (DPR 2), Scroll off: with the sheet still there is no speed pair
+ok   at 430x932 (DPR 2), Scroll on: the bar has the Scroll pill
+ok   at 430x932 (DPR 2), Scroll on: the chart shows the 8-section song (8 sections)
+ok   at 430x932 (DPR 2), Scroll on: the visible chart (header bottom 94 → bar top 851) is at least 70% of the 932 px screen (81.2%)
+ok   at 430x932 (DPR 2), Scroll on: the bar is at most 1.25 times the pre-#106 StageBar (81 px against 81 px at 156b186, 1.00x)
+ok   at 430x932 (DPR 2), Scroll on: no section chips, click row or tools row in the DOM (found [])
+ok   at 430x932 (DPR 2), Scroll on: the text pair is on screen
+ok   at 430x932 (DPR 2), Scroll on: the text pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 430x932 (DPR 2), Scroll on: the text pair is in the left third (centre 72 of 430)
+ok   at 430x932 (DPR 2), Scroll on: the text pair floats over the chart, inside the sheet's box ({"x":12,"y":787,"width":120,"height":56,"right":132,"bottom":843} in {"x":0,"y":94,"width":430,"height":757,"right":430,"bottom":851}, paper {"x":10,"right":420})
+ok   at 430x932 (DPR 2), Scroll on: the speed pair is on screen
+ok   at 430x932 (DPR 2), Scroll on: the speed pair's bottom is 0 to 16 px above the bar's top (8 px)
+ok   at 430x932 (DPR 2), Scroll on: the speed pair is in the right third (centre 358 of 430)
+ok   at 430x932 (DPR 2), Scroll on: the speed pair floats over the chart, inside the sheet's box ({"x":298,"y":787,"width":120,"height":56,"right":418,"bottom":843} in {"x":0,"y":94,"width":430,"height":757,"right":430,"bottom":851}, paper {"x":10,"right":420})
+       at 360x740 (DPR 2), Scroll off: viewport h 740, header bottom 94, bar top 659, bar h 81 (base 81), chart 76.4%, text pair [12,595,132,651] gap 8, speed pair null gap null
+       at 360x740 (DPR 2), Scroll on: viewport h 740, header bottom 94, bar top 659, bar h 81 (base 81), chart 76.4%, text pair [12,595,132,651] gap 8, speed pair [228,595,348,651] gap 8
+       at 390x844 (DPR 3), Scroll off: viewport h 844, header bottom 94, bar top 763, bar h 81 (base 81), chart 79.3%, text pair [12,699,132,755] gap 8, speed pair null gap null
+       at 390x844 (DPR 3), Scroll on: viewport h 844, header bottom 94, bar top 763, bar h 81 (base 81), chart 79.3%, text pair [12,699,132,755] gap 8, speed pair [258,699,378,755] gap 8
+       at 412x915 (DPR 3), Scroll off: viewport h 915, header bottom 94, bar top 834, bar h 81 (base 81), chart 80.9%, text pair [12,770,132,826] gap 8, speed pair null gap null
+       at 412x915 (DPR 3), Scroll on: viewport h 915, header bottom 94, bar top 834, bar h 81 (base 81), chart 80.9%, text pair [12,770,132,826] gap 8, speed pair [280,770,400,826] gap 8
+       at 430x932 (DPR 2), Scroll off: viewport h 932, header bottom 94, bar top 851, bar h 81 (base 81), chart 81.2%, text pair [12,787,132,843] gap 8, speed pair null gap null
+       at 430x932 (DPR 2), Scroll on: viewport h 932, header bottom 94, bar top 851, bar h 81 (base 81), chart 81.2%, text pair [12,787,132,843] gap 8, speed pair [298,787,418,843] gap 8
+ok   the leader's bar has Next ([data-stage-bar] [aria-label="Next song"])
+ok   a tap on Next moves the band: Sam's phone goes from song 1 to song 2 (s_room → s_next)
+ok   the leader's bar has Prev ([data-stage-bar] [aria-label="Previous song"])
+ok   a tap on Prev moves the band back: Sam's phone is on song 1 again (s_room)
+check:band-chart-room passed

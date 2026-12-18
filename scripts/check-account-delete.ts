@@ -101,7 +101,12 @@ async function deleteProof() {
     const added = await phone.call("/api/me/password", { salt, key: await passwordKey("violet tram 42 lantern", salt) });
     assert.equal(added.status, 200, `password added (${JSON.stringify(added.body)})`);
 
-    const ws = new WebSocket(phone.socketUrl("solo-room"), { headers: { origin: TEST_ORIGIN, cookie: phone.cookie } } as unknown as string[]);
+    // A room with no band or DM meta is no-room (abuse-hardening), so the socket opens in the one bare room left: a live
+    // Test with a bandmate room. A band would close it as not-a-member when the delete leaves the band, before sign-out.
+    const sync = await phone.call("/api/codes", { kind: "sync-check" });
+    assert.equal(sync.status, 200, `a sync-check code is made (${JSON.stringify(sync.body)})`);
+    const soloRoom = (await phone.call("/api/codes/sync-check", { code: sync.body.code })).body.room as string;
+    const ws = new WebSocket(phone.socketUrl(soloRoom), { headers: { origin: TEST_ORIGIN, cookie: phone.cookie } } as unknown as string[]);
     sockets.push(ws);
     const opened = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), 5000);

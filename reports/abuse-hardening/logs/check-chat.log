@@ -1,0 +1,30 @@
+
+> lead-sheets@0.1.0 check:chat
+> tsc -p worker && node --experimental-strip-types scripts/check-chat.ts
+
+ok   the chat model: unread, order, mute, merge and the queue
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   a band thread is listed from the moment you are in the band
+ok   the same msgId twice stores one message, and unread counts it once
+ok   a posted message reaches open sockets and read moves the count
+ok   mute is per person and per thread
+ok   a removed member is refused at once
+ok   one DM thread per pair of friends
+ok   DMs are for friends and bandmates only
+ok   a block closes the DM both ways
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   Messages opens from Settings
+ok   a thread sends and receives live
+ok   messages written offline go out once, in order, when signal returns
+ok   mute, unread badge and the New messages line
+ok   Message from a band's Members list opens the DM
+ok   Message from Friends opens the DM
+ok   another account on the same phone never sends what Sam wrote offline
+ok   a removed member's open thread closes at once
+check:chat passed

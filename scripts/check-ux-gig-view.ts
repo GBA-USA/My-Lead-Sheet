@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { SongContent } from "../src/band-library-model.ts";
+import { packKey } from "../src/data-kinds.ts";
 import type { GigPack, GigPlan } from "../src/gig-pack.ts";
 import { Phone, startApi } from "./api-session.ts";
 import { appPage, PASSWORD_PEPPER, passwordPlayer, settle, WIDTH } from "./app-page.ts";
@@ -155,7 +156,7 @@ try {
     site.evaluate(`(async () => {
       const db = await new Promise((done, fail) => { const r = indexedDB.open("mls-phone"); r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
       try {
-        await new Promise((done, fail) => { const t = db.transaction("gigPacks", "readwrite"); t.objectStore("gigPacks").put(${js(pack)}, ${js(pack.gig.gigId)}); t.oncomplete = () => done(null); t.onerror = () => fail(t.error); });
+        await new Promise((done, fail) => { const t = db.transaction("gigPacks", "readwrite"); t.objectStore("gigPacks").put(${js(pack)}, ${js(packKey(pack.gig.bandId, pack.gig.gigId))}); t.oncomplete = () => done(null); t.onerror = () => fail(t.error); });
       } finally { db.close(); }
     })()`);
   const editPack = async (id: string, change: (pack: GigPack) => void) => {

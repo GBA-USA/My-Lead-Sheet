@@ -162,9 +162,13 @@ async function apiChecks() {
       await phone.createAccount("Socket Owner");
       const other = new Phone(base, phone.authenticator);
       await other.signIn();
-      const mine = await openSocket(phone, "sec-room");
-      const theirs = await openSocket(other, "sec-room");
-      const elsewhere = await openSocket(phone, "sec-room-2");
+  // A room with no band or DM meta is no-room (abuse-hardening), so the sockets open in two bands this account makes.
+  const bandOf = async (name: string) => (await phone.call("/api/bands/create", { name })).body.bandId as string;
+  const secRoom = await bandOf("Sec Room");
+  const secRoom2 = await bandOf("Sec Room 2");
+      const mine = await openSocket(phone, secRoom);
+      const theirs = await openSocket(other, secRoom);
+      const elsewhere = await openSocket(phone, secRoom2);
       sockets.push(mine.ws, theirs.ws, elsewhere.ws);
       assert.ok(mine.opened && theirs.opened && elsewhere.opened, "both sessions open room sockets");
       const copy = holding(base, valueOf(phone));

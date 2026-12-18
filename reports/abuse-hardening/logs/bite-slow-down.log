@@ -1,0 +1,26 @@
+# mutation
+diff --git a/worker/directory-inbox.ts b/worker/directory-inbox.ts
+index 3e1c71b..353a7ff 100644
+--- a/worker/directory-inbox.ts
++++ b/worker/directory-inbox.ts
+@@ -258,7 +258,6 @@ export const CHAT_ROUTES: Record<string, Route> = {
+     const card = cardIn(c.body, roomId);
+     const me = caller(c);
+     await allowCaller(c, me, roomId);
+-    keepPace(c.sql, me.id, `chat:${roomId}`, CHAT_PACE, c.now);
+     const posted = await fromRoom(c.env.ROOM.getByName(roomId).chatPost({ userId: me.id, name: me.name }, c.body.msgId, text, c.now, card));
+     deliver(c, roomId, posted);
+     return { body: { message: posted.message } };
+
+# exit 1
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   made-up room: a socket or chat call to a room nobody made is no-room 404; band, DM, own and live sync rooms open
+FAIL slow down: the 31st chat message a minute and the 21st friend request an hour are slow-down 429 with waitMs: the 31st message in a minute is slow-down ({"message":{"seq":31,"msgId":"pace000031","fromId":"01MA3WXVG2CN1PDBY6CS33BYC4","fromName":"Terry Bass","text":"message 31","at":1797574816014,"kind":"text","ref":null,"mentions":[]}})
+ok   invisible: zero-width and bidi characters leave chat, setlist names and song titles; an empty message is bad-request
+ok   same gig id: two bands with one gig id each keep their own pack; an old gig-id-only pack is moved once
+ok   chart owner: the band song page shows a cached chart only to the account whose band data the phone holds
+check:abuse-hardening: 1 failed
+

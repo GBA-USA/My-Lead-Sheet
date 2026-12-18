@@ -5,14 +5,15 @@ import { GIG_SEND_MAX_CHARS, asGigSend, type GigCopy, type GigRefused, type GigS
 import { NOT_ON_LINEUP_CLOSE, type GigPeers, type Hello, type JoinGig, type OnLineup } from "../src/links/link";
 import type { Person } from "./directory-http";
 import type { Env } from "./index";
-import { handleBackup, myLibraryPerAccount } from "./room-backup";
+import { handleBackup, myLibraryPerAccount, selfRoomId } from "./room-backup";
+import { SYNC_ROOM } from "./codes";
 import { chatRoom, createChatTables, type Card, type Posted } from "./room-chat";
 import { exportBand, importBandFile } from "./room-export";
 import { bandLibrary, createLibraryTables, selfCopies, type SentSetlist, type SetlistFields, type SetlistSend, type SetlistShare, type SongChange, type SongShare } from "./room-library";
 import { createGigTables, gigRoom, type GigFields } from "./room-gig";
 import { createGuestTables, guestAuthor, guestDayMs, guestRoom, liveGuestGigs, type PassFields } from "./room-guest";
 import { gigRelay } from "./room-relay";
-import { bandRoom, createMemberTables, readsChat, shutOut } from "./room-members";
+import { bandRoom, createMemberTables, hasMeta, readsChat, shutOut } from "./room-members";
 import { createNoteTables, noteRoom, type NoteFields } from "./room-notes";
 import { Refused } from "./refused";
 import type { RouteChoice } from "../src/routes";
@@ -110,6 +111,7 @@ export class Room extends DurableObject<Env> {
     const userId = request.headers.get(USER_HEADER);
     const version = Number(request.headers.get(SESSION_HEADER));
     if (!userId || !(version >= this.floor(userId))) return Response.json({ error: "signed-out" }, { status: 401 });
+    if (!hasMeta(this.ctx.storage.sql) && !(await this.bareRoomOpens(request, userId))) return Response.json({ error: "no-room" }, { status: 404 });
     if (shutOut(this.ctx.storage.sql, userId, request.headers.get("Upgrade") === "websocket")) return Response.json({ error: "not-a-member" }, { status: 403 });
     if (new URL(request.url).pathname === BACKUP_PATH) return handleBackup(request, this.ctx.storage, this.ctx.id.name, userId, myLibraryPerAccount(this.env.MY_SONGS_PER_ACCOUNT));
     if (request.method === "POST") return importBandFile(request, this.ctx.storage, this.band, userId, this.env.APP_ORIGIN);
@@ -123,6 +125,17 @@ export class Room extends DurableObject<Env> {
     server.serializeAttachment({ version, sid: request.headers.get(SID_HEADER) ?? undefined });
     send(server, { kind: "hello", you, peers, lineups: [...this.lineups(userId).keys()] });
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /**
+   * A room with no band or DM meta opens only as the caller's own room (`self:<userId>`, which handleBackup checks again)
+   * or as the `sync-<codeId>` room of a sync-check code that is still live. Every other bare room is `no-room`.
+   */
+  private async bareRoomOpens(request: Request, userId: string): Promise<boolean> {
+    const name = this.ctx.id.name ?? "";
+    if (new URL(request.url).pathname === BACKUP_PATH || name === selfRoomId(userId)) return true;
+    const sync = SYNC_ROOM.exec(name);
+    return !!sync && (await this.env.DIRECTORY.getByName("directory").syncRoomLive(sync[1]));
   }
 
   /** Sign out everywhere: close this user's sockets from older sessions, and refuse any that arrive late. */

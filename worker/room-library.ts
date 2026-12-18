@@ -6,7 +6,7 @@ import type { ChartLine, ChartSection } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
 import { liveCode } from "./codes";
 import { caller, signedIn, wantsChordPro, type Context, type Route, type User } from "./directory-http";
-import { fromRoom, Refused, roomRefused as refused } from "./refused";
+import { dropHidden, fromRoom, Refused, roomRefused as refused } from "./refused";
 import { selfRoomId } from "./room-backup";
 import { everAGuest, firstName, guestBandIdsOf } from "./room-guest";
 import { bandIdIn, bandIdsOf, inRoom, roomOf, shutOut, type RoomStore } from "./room-members";
@@ -657,11 +657,13 @@ export function songIn(value: unknown): SongContent {
     const normalized = normalizeChordPro(song.chordpro);
     if (normalized.length > MAX_SONG_CHARS) throw new Refused("bad-request");
     const parsed = chordProToSong(normalized);
+    if (typeof parsed.title === "string") parsed.title = dropHidden(parsed.title);
     if (!isText(parsed.title, 200) || songText(parsed).length > MAX_SONG_CHARS) throw new Refused("bad-request");
     return parsed;
   }
-  if (!isText(song.title, 200) || typeof song.artist !== "string" || !Array.isArray(song.body)) throw new Refused("bad-request");
-  const parsed = songFromObject(song, song.body.map(sectionIn));
+  const title = typeof song.title === "string" ? dropHidden(song.title) : song.title;
+  if (!isText(title, 200) || typeof song.artist !== "string" || !Array.isArray(song.body)) throw new Refused("bad-request");
+  const parsed = songFromObject({ ...song, title }, song.body.map(sectionIn));
   if (songText(parsed).length > MAX_SONG_CHARS && JSON.stringify(song).length > MAX_SONG_CHARS) throw new Refused("bad-request");
   return parsed;
 }
@@ -677,7 +679,8 @@ const baseIn = (value: unknown) => {
 };
 
 export function setlistIn(body: Record<string, unknown>): SetlistFields {
-  const { name, songIds, tags } = body;
+  const { songIds, tags } = body;
+  const name = typeof body.name === "string" ? dropHidden(body.name) : body.name;
   if (!isText(name, 60)) throw new Refused("bad-name");
   if (!Array.isArray(songIds) || songIds.length > MAX_SETLIST_SONGS || !Array.isArray(tags) || tags.length > 8 || !tags.every((tag) => isText(tag, 24))) throw new Refused("bad-request");
   return { name: (name as string).trim(), songIds: songIds.map(idIn), tags: tags.map((tag: string) => tag.trim()) };
@@ -752,7 +755,8 @@ const MAX_CODE_SONGS = 40;
  */
 export async function mySetlistTarget(c: Context, user: User) {
   const choice = choiceIn(c.body);
-  const { name, songs, setlistCopyId } = c.body;
+  const { songs, setlistCopyId } = c.body;
+  const name = typeof c.body.name === "string" ? dropHidden(c.body.name) : c.body.name;
   if (!isText(name, 60)) throw new Refused("bad-name");
   if (!Array.isArray(songs) || songs.length < 1 || songs.length > MAX_CODE_SONGS) throw new Refused("bad-request");
   const self = selfRoom(c, user.user_id);

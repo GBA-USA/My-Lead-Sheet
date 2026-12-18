@@ -197,6 +197,20 @@ async function freshMinute(roomMs = 20_000) {
   return minuteBucket(Date.now());
 }
 
+/** A live Test with a bandmate room for `phone`: the one bare room left, which relays between any two of its sockets. */
+async function syncRoomOf(phone: Phone): Promise<string> {
+  const code = await phone.call("/api/codes", { kind: "sync-check" });
+  assert.equal(code.status, 200, `a sync-check code is made (${JSON.stringify(code.body)})`);
+  return (await phone.call("/api/codes/sync-check", { code: code.body.code })).body.room as string;
+}
+
+/** A band `phone` makes: a room with no band or DM meta is no-room (abuse-hardening), so every socket here opens in one. */
+async function bandOf(phone: Phone, name: string): Promise<string> {
+  const made = await phone.call("/api/bands/create", { name });
+  assert.equal(made.status, 200, `${name} is made (${JSON.stringify(made.body)})`);
+  return made.body.bandId as string;
+}
+
 async function limits() {
   pureCaps();
   const started = await freshMinute();
@@ -205,11 +219,12 @@ async function limits() {
   try {
     const player = new Phone(base);
     assert.equal((await player.createAccount("Cap")).status, 200);
-    const first = await join(base, player.cookie, "band-a");
-    const second = await join(base, player.cookie, "band-a");
+    const capBand = await syncRoomOf(player);
+    const first = await join(base, player.cookie, capBand);
+    const second = await join(base, player.cookie, capBand);
     sockets.push(first.box.ws, second.box.ws);
-    await fill(base, player.cookie, "band-a", ACCOUNT_CONNECTS - 2);
-    const over = await askUpgrade(base, player.cookie, "band-a");
+    await fill(base, player.cookie, capBand, ACCOUNT_CONNECTS - 2);
+    const over = await askUpgrade(base, player.cookie, capBand);
     assert.equal(over.status, 429, "the connect past the account cap is 429");
     assert.equal(over.body.error, "busy");
     assert.ok(over.retryAfter >= 1, "a busy connect tells the phone when to retry");
@@ -231,7 +246,7 @@ async function limits() {
     for (let i = 0; i < 9; i++) {
       const phone = new Phone(base);
       assert.equal((await phone.createAccount(`Cap ${i}`)).status, 200);
-      await fill(base, phone.cookie, "band-a", ACCOUNT_CONNECTS);
+      await fill(base, phone.cookie, await bandOf(phone, `Cap band ${i}`), ACCOUNT_CONNECTS);
       for (let sync = 0; sync < ACCOUNT_BACKUPS; sync++) {
         const reply = await postBackup(base, phone.cookie, { since: 0, changes: [] });
         assert.equal(reply.status, 200, "a later account's backup is admitted until the global cap");
@@ -240,7 +255,7 @@ async function limits() {
     assert.equal(minuteBucket(Date.now()), started, "the global cap was measured inside one minute");
     const globalConnect = new Phone(base);
     assert.equal((await globalConnect.createAccount("Global connect")).status, 200);
-    const connectBusy = await askUpgrade(base, globalConnect.cookie, "band-a");
+    const connectBusy = await askUpgrade(base, globalConnect.cookie, await bandOf(globalConnect, "Global band"));
     assert.equal(connectBusy.status, 429, "a new account is refused once the global connect cap is full");
     assert.equal(connectBusy.body.error, "busy");
     const globalBackup = new Phone(base);
@@ -260,18 +275,20 @@ async function pause() {
   const dir = mkdtempSync(pathJoin(tmpdir(), "mls-usage-"));
   const first = await startApi({ ADMIN_TOKEN: TOKEN }, dir);
   const player = new Phone(first.base);
+  let pauseBand!: string;
   const sockets: WebSocket[] = [];
   try {
     assert.equal((await player.createAccount("Pause")).status, 200);
-    const a = await join(first.base, player.cookie, "band-a");
-    const b = await join(first.base, player.cookie, "band-a");
+    pauseBand = await syncRoomOf(player);
+    const a = await join(first.base, player.cookie, pauseBand);
+    const b = await join(first.base, player.cookie, pauseBand);
     sockets.push(a.box.ws, b.box.ws);
     const saved = await postBackup(first.base, player.cookie, SAVED);
     assert.equal(saved.status, 200, "a row is stored before the pause");
     const paused = await admin(first.base, TOKEN, "POST", { paused: true });
     assert.equal(paused.status, 200);
     assert.equal(paused.body?.paused, true);
-    const socket = await askUpgrade(first.base, player.cookie, "band-a");
+    const socket = await askUpgrade(first.base, player.cookie, pauseBand);
     assert.equal(socket.status, 503, "a paused room refuses a new socket");
     assert.equal(socket.body.error, "busy");
     const sync = await postBackup(first.base, player.cookie, { since: 0, changes: [] });
@@ -293,7 +310,7 @@ async function pause() {
 
   const held = await startApi({ ADMIN_TOKEN: TOKEN, RELAY_PAUSED: "1" }, dir);
   try {
-    const socket = await askUpgrade(held.base, player.cookie, "band-a");
+    const socket = await askUpgrade(held.base, player.cookie, pauseBand);
     assert.equal(socket.status, 503, "RELAY_PAUSED=1 refuses a new socket");
     const sync = await postBackup(held.base, player.cookie, { since: 0, changes: [] });
     assert.equal(sync.status, 503, "RELAY_PAUSED=1 refuses a backup sync");
@@ -326,14 +343,15 @@ async function counter() {
     assert.equal((await admin(base, "nope", "GET")).status, 404, "a wrong token is 404");
     const player = new Phone(base);
     assert.equal((await player.createAccount("Count")).status, 200);
-    const joined = await join(base, player.cookie, "band-a");
+    const countBand = await bandOf(player, "Count band");
+    const joined = await join(base, player.cookie, countBand);
     const message = JSON.stringify({ kind: "nope" });
     joined.box.send(JSON.parse(message));
     assert.deepEqual(await joined.box.next("bad message"), { kind: "error", error: "bad-message" });
     const sync = await postBackup(base, player.cookie, { since: 0, changes: [] });
     assert.equal(sync.status, 200);
     assert.equal((await admin(base, TOKEN, "POST", { paused: true })).body?.paused, true);
-    const refused = await askUpgrade(base, player.cookie, "band-a");
+    const refused = await askUpgrade(base, player.cookie, countBand);
     assert.equal(refused.status, 503);
     joined.box.ws.close();
     const usage = await admin(base, TOKEN, "GET");
@@ -441,10 +459,11 @@ async function busyScreen() {
   try {
     const player = new Phone(base);
     assert.equal((await player.createAccount("Busy screen")).status, 200);
+    const busyBand = await bandOf(player, "Busy band");
     assert.equal((await admin(base, TOKEN, "POST", { paused: true })).body?.paused, true);
     const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;font:24px/1.3 system-ui,sans-serif"><p id="line" style="padding:24px"></p><script type="module">
       import { roomLine, refusedWords } from "/room-line.js";
-      const line = roomLine("ws://" + location.host + "/api/rooms/band-a");
+      const line = roomLine("ws://" + location.host + "/api/rooms/${busyBand}");
       line.listen((message) => { if (message.kind === "room-refused") document.getElementById("line").textContent = refusedWords(Number(message.code)); });
     </script></body></html>`;
     proxy = await startProxy(base, html, bundleRoomLine());

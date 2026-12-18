@@ -367,6 +367,11 @@ export class Room extends DurableObject<Env> {
     return this.ctx.storage.transactionSync(() => guestRoom.claim(this.band, userId, passId, now, keyHash, guestDayMs(this.env.GUEST_DAY_MS)));
   }
 
+  /** Hands the guest's live passes here to the account they just made, in one write. */
+  guestKeep(guestId: string, accountId: string, now: number) {
+    return this.ctx.storage.transactionSync(() => guestRoom.keep(this.band, guestId, accountId, now));
+  }
+
   songNotes(userId: string, songId: string) {
     return noteRoom.list(this.band, userId, songId);
   }

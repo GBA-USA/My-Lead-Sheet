@@ -1,0 +1,15 @@
+CHECK=check:friends
+CLASS=paperwork
+WHY=Paperwork only. check:friends' second wall case (friend link, scripts/check-friends.ts:252-264) was never shown red because the flag-off run stopped at the first wall case. reports/signin-flip-links/bite-friends-link.mjs now runs that case on its own: flag off, the sign-out wall block cut, and the case wrapped to print FAIL by name. A flag-on control of the same copy proves the cut is harmless. No check or product file changes, so holds=False at the failed head is expected. The proof is the red/green pair below.
+
+FIX-PROOF: signin-flip-links, self-check fix pass 1 (2026-12-18), branch cook/signin-flip-links
+Failed head 10f431d. Logs: C:\Users\order\cooks\runs\My-Lead-Sheet_mlsb-ux-signin-flip-links-self-fix1_20261218-090700\tool-logs\
+
+P2 paperwork (reports/signin-flip-links/REPORT.md:110)
+  Case: node reports/signin-flip-links/bite-friends-link.mjs off
+    Expected red: "FAIL a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds
+    the friend once after sign-up: a signed-out visitor cannot close the sign-in screen a friend link opened".
+  Control: node reports/signin-flip-links/bite-friends-link.mjs on
+    Expected green: "ok   a signed-out visitor on a friend link ..." then "check:friends passed".
+  Briefed check: npm run check:friends, green at this head (flag on).
+  Measured results: appended below after the runs.

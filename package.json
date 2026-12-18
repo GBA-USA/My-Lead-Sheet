@@ -5,6 +5,7 @@
     "type":  "module",
     "scripts":  {
                     "build":  "tsc --noEmit \u0026\u0026 vite build",
+                    "check:abuse-hardening":  "tsc -p worker && node --experimental-strip-types scripts/check-abuse-hardening.ts",
                     "check:account":  "node --experimental-strip-types scripts/check-account.ts",
                     "check:account-library":  "tsc -p worker \u0026\u0026 node --experimental-strip-types scripts/check-account-library.ts",
                     "check:account-signout-handles":  "tsc -p worker && node --experimental-strip-types scripts/check-account-signout-handles.ts",

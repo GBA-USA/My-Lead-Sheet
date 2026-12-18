@@ -1,0 +1,13 @@
+build first exit=0
+check:backup first exit=1
+check:account-library first exit=1
+check:my-songs-per-account first exit=1
+check:library-consistency first exit=1
+check:setlist-builder first exit=1
+check:headless-edit first exit=0
+check:delete-account-wipe first exit=1
+check:storage first exit=0
+check:privacy first exit=0
+check:signin-wall first exit=0
+check:session-end first exit=0
+check:one-copy first exit=0

@@ -1,0 +1,57 @@
+
+> lead-sheets@0.1.0 check:share-follow
+> tsc -p worker && node --experimental-strip-types scripts/check-share-follow.ts
+
+(node:21272) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   a shared setlist reaches the band, and the same input twice sends nothing
+ok   the bandmate sees a reorder, an added song, an edited chart and a rename (planner)
+ok   a deleted setlist and a deleted song leave the band (planner)
+ok   a lost reply and retry make one row
+ok   an offline edit follows after reconnect, no duplicate band song (EC-04)
+ok   a stale base hears changed and the next round converges
+ok   an account switch mid-run stops before the next write
+ok   old shapes: a band row with no localId, a legacy song object, no aliases, and a row another account left are never touched
+ok   a setlist with a song from another band says why and sends nothing
+ok   two share taps make one band setlist
+ok   a write that never answers ends the share as offline, the next share never writes over it (setlist or chordless song), and the band keeps one copy once it lands
+     520 seeds: 148 with a dropped call, 85 blocked, 329 deletes, 167 folded charts, 287 orders matched
+ok   500 seeds: second plan is empty
+ok   a refused write is sent once a run, not once a round
+ok   a deleted setlist's id never goes to a new setlist
+ok   a library an older build saved still loads, and the next setlist id is past its highest
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   a second phone signs in with Setlists open and its follow leaves the band's rows as they were (EC-129)
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   on a shared phone, the owner signs in while the last account's backup is still on its way, and the band keeps its rows
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   signed out, the builder has no Share with a band
+ok   signed in with no band, Share with a band says how to get one
+ok   builder shares a setlist with a band
+ok   bandmate sees the owner's new order
+ok   an offline edit in the builder follows after reconnect, no duplicate band song (EC-04)
+ok   opening Setlists runs the follow and puts back a band copy changed elsewhere
+ok   offline, the share view says it can't reach the server, and the bands come back online
+ok   a setlist with a song from another band says why in the builder
+ok   share screens fit at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, with 44 px named controls
+ok   touch and mouse taps open the share view
+ok   deleted setlist leaves the band
+ok   a song shared from Bands > Songs says Mine changes reach it, and a Mine edit does
+ok   a setlist made offline after deleting a shared one never reaches the band (id reuse)
+ok   no page errors
+all share-follow checks passed
+check:share-follow onbase exit=0

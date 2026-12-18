@@ -1,0 +1,39 @@
+
+> lead-sheets@0.1.0 check:chordpro-phone
+> tsc -p worker && node --experimental-strip-types scripts/check-chordpro-phone.ts
+
+(node:12910) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+ok   P1: library and backup state under old keys copy byte-for-byte to V2 keys and old keys stay unchanged
+ok   P3: edited built-in song is stored as text and removing the edit brings the built-in song back
+ok   P4: taking in old-tab saves skips taken items, keeps added ids, moves edited songs with settings and setlists and leadSheetsLeftBy
+ok   P5: bundled 61f18be runs loadLibrary, save, and backup after new build opens; V2 keys unchanged, 0 removals, new build takes in old save
+FAIL P6: two phones on one account, one holding old shape and one new, sync both ways with no second copy and no unedited upload: Phone B reads pulled old-shape song
+ok   P8: account switch with mixed shapes sets aside and restores exact bytes, hides from next account, deletes old keys, and 61f18be sends no backup
+P12 timing: 500 songs first load 16.68 ms (500 parses), second load 10.69 ms (0 parses)
+ok   P12: opening a library of 500 made-up songs parses each text once and a second loadLibrary parses none
+ok   P17: full phone with room for one library moves keys in place (61f18be sends nothing); write-locked phone leaves old keys untouched
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   P2: saving one song writes { id, copy?, chordpro } without changing other songs; editor, paste and bulk import all store text
+ok   P7: every api() call carries X-Song-Shape: chordpro, including backup calls
+ok   P9: gig pack and kept band song stored in old shape or as text both open offline on the sheet
+ok   P10: song card of either shape opens and adds to My Songs, and a pre-update queued old-shape send delivers once
+ok   P11: share to a band, send to a friend, and mint a copy code each send { chordpro }
+ok   P13: a song saved as text draws every chord over the exact same syllable as before the save
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   P14: band library shows, searches lyrics, opens on sheet, and names in setlist and gig plan for both text and old-JSON rows
+ok   P15: guest sees every song title for both text and old-JSON band songs and never 'A song the band took out'
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   P16: scanner adds setlist copy code (text and old-JSON rows) stored as text with copy marks, and sees duplicate prompt when already held
+ok   P18: CRLF, lone CR, and leading BOM from reply, phone store, and card doors read as the exact same song as plain LF
+1 failed
+check:chordpro-phone flip exit=1

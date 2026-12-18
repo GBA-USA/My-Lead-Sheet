@@ -1,0 +1,18 @@
+
+> lead-sheets@0.1.0 check:session-end
+> node --experimental-strip-types scripts/check-session-end.ts
+
+ok   backup 401
+ok   same account
+ok   offline relaunch
+ok   other account
+ok   every 401
+ok   gig waits
+ok   signal drops
+ok   sign out unchanged
+ok   online quiet
+ok   screens
+ok   bare host
+
+11 of 11 cases ok
+check:session-end first exit=0

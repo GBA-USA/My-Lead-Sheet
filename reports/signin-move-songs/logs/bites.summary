@@ -1,0 +1,56 @@
+M1-skip-phone-marking exit=1 FAIL=12
+   red: asked first
+   red: move them
+   red: not now
+   red: a song edited after Not now is the account's and backs up; the other 2 still wait
+   red: account has songs
+   red: second account
+   red: delete account after Not now
+   red: refused write
+   red: seeded loop
+   red: ask on screen
+   red: refused write on screen
+   red: screens
+M2-move-keeps-phone-marks exit=1 FAIL=8
+   red: move them
+   red: not now
+   red: second account
+   red: same account back
+   red: refused write
+   red: seeded loop
+   red: ask on screen
+   red: refused write on screen
+M3-sync-carries-phone-held exit=1 FAIL=9
+   red: asked first
+   red: move them
+   red: not now
+   red: a song edited after Not now is the account's and backs up; the other 2 still wait
+   red: account has songs
+   red: second account
+   red: refused write
+   red: seeded loop
+   red: ask on screen
+M4-phone-mark-ignores-edits exit=1 FAIL=1
+   red: a song edited after Not now is the account's and backs up; the other 2 still wait
+M5-ask-with-nothing-waiting exit=1 FAIL=3
+   red: no own songs (only built-ins, some with song settings)
+   red: second account
+   red: seeded loop
+M6-move-onto-account-ids exit=1 FAIL=2
+   red: account has songs
+   red: seeded loop
+M7-signout-takes-phone-marks exit=1 FAIL=1
+   red: second account
+M8-delete-takes-phone-songs exit=1 FAIL=1
+   red: delete account after Not now
+M9-mark-on-same-account-back exit=1 FAIL=1
+   red: same account back
+M10-refused-write-says-moved exit=1 FAIL=2
+   red: refused write
+   red: refused write on screen
+M11-buttons-under-44 exit=1 FAIL=1
+   red: screens
+M12-ask-never-shown exit=1 FAIL=3
+   red: ask on screen
+   red: refused write on screen
+   red: screens

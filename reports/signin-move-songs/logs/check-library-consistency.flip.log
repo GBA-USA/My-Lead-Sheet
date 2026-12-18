@@ -1,0 +1,42 @@
+
+> lead-sheets@0.1.0 check:library-consistency
+> tsc -p worker && node --experimental-strip-types scripts/check-library-consistency.ts
+
+ok   condition 1, path (b): a stored own song whose key is H shows on no load and is gone from storage after the first
+ok   condition 1, path (c): 35 own songs in a stored library with no seed prints show on no load and are gone after the first
+ok   condition 1, control: the same 50 songs stored the way this build stores them show on every one of three loads
+ok   condition 3, pure: the picker's search finds nothing for After in the catalog, and an empty query lists every song
+ok   the switch is on in the test and production configs (Terry, Dec 13 2026): both declare MY_SONGS_PER_ACCOUNT as 1
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   switch off: account A's first backup holds the two songs A made on this browser
+ok   switch off, condition 4: My Songs is the same on three loads and in a second tab while A is signed in
+ok   switch off, condition 2: B's backup holds no leadSheetsSong row A made, and none of A's song settings
+ok   switch off: B's own song with the same id as A's shows on A's browser, with none of A's song data
+ok   switch off: B's own phone pulls none of A's songs after B used A's browser
+ok   switch off: the phone library still shows A's other song to B on the shared browser
+ok   switch off: back on A's browser, A has both songs and A's song data, and A's backup gained no copy and none of B's
+ok   switch off: B's backup is unchanged after A came back
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   switch on: account A's first backup holds the two songs A made on this browser
+ok   switch on, condition 4: My Songs is the same on three loads and in a second tab while A is signed in
+ok   switch on, condition 2: B's backup holds no leadSheetsSong row A made, and none of A's song settings
+ok   switch on: B's own song with the same id as A's shows on A's browser, with none of A's song data
+ok   switch on: B's own phone pulls none of A's songs after B used A's browser
+ok   switch on, condition 2: B sees only B's own songs on A's browser, on three loads and in a second tab
+ok   switch on: signed out, the shared browser shows the catalog and neither account's songs
+ok   switch on: back on A's browser, A has both songs and A's song data, and A's backup gained no copy and none of B's
+ok   switch on: B's backup is unchanged after A came back
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   condition 3b: My Songs search shows Nothing matches "After" with the query, and the line fits at every width
+FAIL the browser cases could not run: timed out waiting for the end of Create account at http://localhost:36099/#/settings/songs
+check:library-consistency failed (1)
+check:library-consistency flip exit=1

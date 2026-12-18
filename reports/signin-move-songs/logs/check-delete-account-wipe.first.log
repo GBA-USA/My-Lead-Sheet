@@ -1,0 +1,17 @@
+
+> lead-sheets@0.1.0 check:delete-account-wipe
+> tsc -p worker && node --experimental-strip-types scripts/check-delete-account-wipe.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   wipes A
+ok   keeps B
+ok   delete fails
+ok   sign-out
+ok   lost reply
+ok   lost sync
+FAIL seeded loop: 500 random phones, the wipe removes exactly Ana's: seed 2: leadSheetsSetlist.3 (Ana's) is still on the phone (rerun: SEED=2)
+check:delete-account-wipe: 1 failed
+check:delete-account-wipe first exit=1

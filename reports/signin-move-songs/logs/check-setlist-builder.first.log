@@ -1,0 +1,65 @@
+
+> lead-sheets@0.1.0 check:setlist-builder
+> tsc -p worker && node --experimental-strip-types scripts/check-setlist-builder.ts
+
+ok   B19 the model, 500 histories
+ok   B39 every sheet that loads on first open goes through lazySheet
+ok   B40 every export of the builder model is used
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   B1 new setlist
+ok   B2 open and close
+ok   B3 hold and drag
+ok   B42 reduced motion: rows do not slide
+ok   B4 a swipe is not a drag
+ok   B5 keyboard and cancel
+ok   B6 add from My Songs
+ok   B7 same title, two songs
+ok   B8 take a song off
+ok   B10 rename
+ok   B20 closing mid-rename keeps the stored name
+ok   B21 closing the picker adds nothing
+ok   B22 a song missing from the library
+ok   B26 a long drag scrolls the list
+ok   B27 a press inside let go on the backdrop keeps the builder open
+ok   B11 delete
+ok   B15 one song twice
+ok   B14 fits, and a full phone
+ok   B31 every refused write shows the words and what is stored
+info B18 counts: openClose=0 dropMove=1 dropSame=0 renameTyping=0 renameBlur=1
+ok   B18 one write per drop
+ok   B9 Show code moved
+ok   B23 Show code keeps focus out of the screen behind
+ok   B32 a friend's private copy keeps its copy mark when reordered and renamed
+FAIL B12 a delete stays deleted: songs stay on Phone B
+FAIL B16 delete, then a new one: Phone B shows the new songs
+ok   B17 a built-in setlist changed
+ok   B25 a song that arrives while ticked is added once
+ok   B28 a sync in the middle of a drag moves nothing
+ok   B29 a list filled by a sync can be dragged
+ok   B30 a rename from another phone keeps a name being typed
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   B13 signed out, and a shared phone
+ok   B24 no setlists yet
+ok   B43 Enter in the name box saves the rename
+ok   B44 picker empty states
+ok   B45 a mouse drag moves the song and keeps it
+ok   B46 a held finger drags the song at 360 and 390 px and keeps it
+ok   B47 a short tap or click moves nothing
+ok   B48 arrow keys on the handle move the song both ways and keep it
+ok   B49 setlist running total stays visible and honest
+ok   B33 the builder loads apart from the main script, and a load that fails says so
+ok   B34 with no signal, the builder still opens
+ok   B35 the couldn't-load sheet fits at 360 px, light and dark
+ok   B37 a builder load that stalls says so, and Close leaves
+ok   B38 the couldn't-load sheet closes with the builder's own mark
+ok   B36 a deploy under an open page reloads onto it, so the builder opens
+ok   B41 leaving the tab while the builder waits on a deploy calls the reload off
+ok   B50 the Worker turned no backup sync or room socket away as busy
+2 failed
+check:setlist-builder first exit=1

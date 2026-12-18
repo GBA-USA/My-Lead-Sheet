@@ -1,0 +1,49 @@
+
+> lead-sheets@0.1.0 check:one-copy
+> node --experimental-strip-types scripts/check-one-copy.ts
+
+ok   base64url encoding on the phone lives only in src/password.ts (found in: src/password.ts)
+ok   Escape closes a sheet lives only in src/hooks.ts (found in: src/hooks.ts)
+ok   reading one cookie from a Cookie header lives only in worker/session.ts (found in: worker/session.ts)
+ok   the request body size cap lives only in worker/refused.ts (found in: worker/refused.ts)
+ok   what counts as the same @name lives only in src/handle.ts (found in: src/handle.ts)
+ok   the @name made from a display name lives only in src/handle.ts (found in: src/handle.ts)
+ok   the app's name lives only in src/data-kinds.ts (found in: src/data-kinds.ts)
+ok   the room view: messages, composer and mute, on its screen and on the band page lives only in src/room.tsx (found in: src/room.tsx)
+ok   the room socket, chat's and the gig's own line (a 4404 lineup close ends the gig line, not chat) lives only in src/chat.tsx and src/links/server-link.ts (found in: src/chat.tsx, src/links/server-link.ts)
+ok   the stage bar: Prev, Scroll, Next at 64 px lives only in src/stage-bar.tsx (found in: src/stage-bar.tsx)
+ok   LeadSheet is the only sheet renderer lives only in src/sheet.tsx (found in: src/sheet.tsx)
+ok   ROUTE_WORDS, the words for each kind of live link lives only in src/routes.ts (found in: src/routes.ts)
+ok   unzip, the one zip reader, for a .zip and a .docx lives only in src/import-read.ts (found in: src/import-read.ts)
+ok   decodeText, which picks the encoding of a text file lives only in src/song-import-model.ts (found in: src/song-import-model.ts)
+ok   L1.9 the song listener, so analysis runs off the main thread, lives only in src/learn-worker.ts (found in: src/learn-worker.ts)
+ok   general web search URL for chords and lyrics lives only in src/song-search-model.ts (found in: src/song-search-model.ts)
+ok   general web search URL for lyrics lives only in src/song-search-model.ts (found in: src/song-search-model.ts)
+ok   general web search URL for chords lives only in src/song-search-model.ts (found in: src/song-search-model.ts)
+ok   web search link for chords and lyrics lives only in src/song-search.tsx (found in: src/song-search.tsx)
+ok   smart paste reader lives only in src/song-paste.ts (found in: src/song-paste.ts)
+ok   Learn this song chooser definition lives only in src/learn-chooser.tsx (found in: src/learn-chooser.tsx)
+ok   Learn this song chooser mount lives only in src/scroll-sheet.tsx (found in: src/scroll-sheet.tsx)
+ok   reading a stored song on the phone lives only in src/storage.ts (found in: src/storage.ts)
+ok   writing a stored song on the phone lives only in src/storage.ts (found in: src/storage.ts)
+ok   reading a song at the phone's door lives only in src/band-library-model.ts (found in: src/band-library-model.ts)
+ok   shaping a song the phone sends lives only in src/band-library.tsx (found in: src/band-library.tsx)
+ok   back icon lives only in src/controls.tsx (found in: src/controls.tsx)
+ok   freezing a parsed song so no screen edits the shared parse lives only in src/band-library-model.ts (found in: src/band-library-model.ts)
+ok   src/App.tsx is at most 500 lines (has 456)
+ok   route parsing and the library lists live outside src/App.tsx
+ok   worker/directory-account.ts is at most 600 lines (has 569)
+ok   the Directory request plumbing lives outside the account routes
+ok   codes and friends routes take signedIn from directory-http, not from the account routes
+ok   N9: src/music.ts, src/sheet.tsx, src/types.ts and src/styles.css name none of the removed bass-table items
+ok   W14: worker/ holds one storedSong reader (worker/room-library.ts) and no other worker file calls JSON.parse on a song column (readers: worker/room-library.ts; song JSON.parse: none)
+ok   no src/ .ts and .tsx files share a stem
+ok   no src/ file suppresses TS5097
+ok   every src/ and worker/ file is reachable from an app entry point
+ok   every package.json script file target exists
+ok   every static ../ import in scripts/*.ts|mjs resolves to an existing file
+ok   spike/ experiment was removed and must not return
+WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-account-delete.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+WATCH a scripts/check-<name>.ts with no check:<name> in package.json, so verify and CI never run it: scripts/check-usage-limits.ts:1. Fix: register it as check:<name> in package.json, or move its cases into a registered check and delete it (EC-79)
+all passed
+check:one-copy first exit=0

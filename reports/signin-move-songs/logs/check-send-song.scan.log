@@ -1,0 +1,22 @@
+
+> lead-sheets@0.1.0 check:send-song
+> tsc -p worker && node --experimental-strip-types scripts/check-send-song.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   the send can't finish until Private or Public is picked
+ok   only ticked versions arrive, and unticked versions and other songs never appear in the message
+ok   a Private copy has no Send, Share or Show code, and the server refuses a resend
+ok   Save link makes a copy marked From Terry that stays after Terry edits the original
+ok   an update offers Keep mine, Take Terry's or Keep both, and Keep both leaves two songs
+skip deleting the original leaves the friend's copy: My Songs has no delete for own songs yet, see QUESTIONS.md in the cook pack
+ok   a Public copy sent on asks Private or Public again and a Private resend makes every later copy unshareable
+ok   the same msgId twice stores one song message
+ok   a signed-out phone, a stranger and a non-friend get no song message
+ok   a built-in song both friends already have is still Terry's own to send
+ok   a copy's lineage holds on the DM chain: another player's copy, a Public copy carrying a Private chart, and a Private copy of a built-in are refused, while the player's own built-in still sends
+ok   no page errors
+check:send-song passed
+check:send-song scan exit=0

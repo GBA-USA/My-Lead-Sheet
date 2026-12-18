@@ -842,6 +842,17 @@ try {
       const out = __p5.button(sheet, "Sign out");
       return "account sheet data-step=" + (sheet.dataset.step ?? "(none)") + ", Sign out " + (out ? (out.disabled ? "disabled" : "enabled") : "not shown");
     })()`).catch((error: Error) => `sheet state unreadable: ${error.message.split("\n")[0]}`);
+  /**
+   * Re-pin (signin-move-songs fix round 1): `fresh` seeds SONGS with no account, so the first sign-in asks about them on the
+   * account step in place of the account screen. Waits for that step and taps Not now (the songs stay on the phone), until
+   * the account screen with Sign out shows.
+   */
+  const passMoveAsk = (what: string) =>
+    until(
+      `(() => { const sheet = ${SHEET}; if (sheet?.dataset.step !== "account") return false; const no = __p5.button(sheet, "Not now"); if (no) { if (!no.disabled) no.click(); return false; } return !!__p5.button(sheet, "Sign out"); })()`,
+      `${what}: past the Move-songs ask`,
+      15000,
+    );
   /** Closes an account sheet left open, so a P9 failure stays in P9 and does not cover the Settings door for P3 and P11. */
   const closeAccountSheet = async () => {
     if (!(await evaluate<boolean>(`!!${SHEET}`).catch(() => false))) return;
@@ -963,6 +974,7 @@ try {
       })()`);
       await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
       await until(`!!${SHEET} && window.__heldMe >= 1`, "the account sheet and its unsent GET /api/me");
+      await passMoveAsk("Ana");
       await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out", 15000);
       await until(`${SHEET}?.dataset.step === "start"`, "signed out", 8000);
       assert.notEqual(await evaluate<number>(`window.__sendMe()`), 0, "the sheet's GET /api/me was held");
@@ -977,6 +989,7 @@ try {
         fill(${SHEET}.querySelector("input[type=password]"), ${js(PASSWORD)});
       })()`);
       await until(`(() => { const out = __p5.button(${SHEET}, "Sign in"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign in", 8000);
+      await passMoveAsk("Bo");
       await until(`${SHEET}?.dataset.step === "account" && /Bo Hart/.test(${SHEET}?.textContent ?? "")`, "Bo on the sheet's account step", 30000);
       assert.notEqual(await evaluate<number>(`window.__answerMe()`), 0, "the stale 401 was still unanswered");
       await sleep(2500);
@@ -1009,6 +1022,7 @@ try {
       assert.match(await transpose(), /^[−-]1$/, "Ana's Transpose");
       await tap(`__p5.button(${PANEL}.querySelector("[role=group][aria-label=Account]"), "Account")`, "Account");
       await until(`!!document.querySelector(".account-sheet")`, "the account sheet");
+      await passMoveAsk("Ana");
       // Sign out is disabled while the sheet is busy (src/account.tsx), and a click on a disabled button does nothing.
       // So click it only once it shows and is enabled, both checked in the same turn as the click.
       await until(`(() => { const out = __p5.button(${SHEET}, "Sign out"); if (!out || out.disabled) return false; out.click(); return true; })()`, "Sign out to be enabled", 15000).catch(async (error: Error) => {

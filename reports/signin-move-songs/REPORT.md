@@ -132,3 +132,26 @@ Summaries: logs/also.first.summary (before the flips), logs/also.flip.summary, l
 | a returning session is not asked | check:move-songs "same account back" | PASS | reports/signin-move-songs/logs/check-move-songs.green1.log |
 | the step fits, 44 px, light and dark | check:move-songs "screens" | PASS | reports/signin-move-songs/logs/check-move-songs.green1.log |
 | no other check turns red | also-run list and the scan | FAIL: 4 REPIN-NEEDED above | reports/signin-move-songs/logs/ |
+
+## Fix Round 1 (PR #275, Deep verify run 50201675679)
+
+Built on 48f2a19 with its 4 commits kept as ancestors (no rebase). Only the 9 edits CoS listed; no assertion removed or loosened.
+
+**Comment fix (1):** src/backup.ts:502 `markPhone` comment now says "plan decision 5" instead of naming the owner (check:portable). No logic change.
+
+**Approved re-pins (8), test setup only, each logged with a `Re-pin (signin-move-songs fix round 1)` comment:**
+
+| Check | Site | Setup added |
+|---|---|---|
+| check:my-songs-per-account | after `signUp("Al Bass Two")` (hold tip case) | open Account, tap Move them, close |
+| check:chordpro-phone | P6, after `phoneA.backupOn("acct-p6")` | `phoneA.movePhoneSongs()` |
+| check:new-song | case 4, after the first `app.backupOn(userId)` | `app.movePhoneSongs()` |
+| check:share-follow | `App` type gets `movePhoneSongs`; after phone A `app.backupOn(userId)` | `app.movePhoneSongs()` |
+| check:library-consistency | after `signUp("Al Bass")` | open Account, tap Move them, close |
+| check:lyric-edit | `signInPassword` gains `movePhoneSongs = false`; phone A in L12 and L13 passes true | tap Move them on the account step before ✕ |
+| check:settings-panel | new `passMoveAsk`, before P24's Sign out, P24's "Bo on the sheet's account step" and P9's Sign out | tap Not now on the ask |
+| check:save-on-exit | `signOutHere` | tap Not now on the ask before looking for Sign out |
+
+Untouched: scripts/check-sync-rating.ts, worker/, wrangler.jsonc, src/storage.ts, src/account.tsx, src/data-kinds.ts, package.json, scripts/check-move-songs.ts.
+
+**Exit codes (proxy variables unset, one at a time; logs/*.fix1.log):** build 0, check:portable 0, check:move-songs 0 (16/16), check:chordpro-phone 0, check:new-song 0, check:share-follow 0, check:my-songs-per-account 0, check:lyric-edit 0 (L1-L24, G1-G3), check:settings-panel 0, check:save-on-exit 0, check:library-consistency 1: the sandbox-only "timed out waiting for the end of Create account" (workers.cloudflare.com unreachable here), the same as on 109bb1c, so the re-pinned lines are not reached locally; CI runs it.

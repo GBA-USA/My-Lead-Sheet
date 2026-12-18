@@ -368,6 +368,14 @@ async function onScreen() {
 
     await reload();
     await page.signUp("Al Bass");
+    // Re-pin (signin-move-songs fix round 1): Night Owl and Owl From Kim were made before the account, so A taps Move them on the account screen.
+    await page.openMenu();
+    await page.pick("Account");
+    await page.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "account"`, "the account screen");
+    await page.click("Move them", `document.querySelector(".account-sheet[data-step]")`);
+    await page.until(`![...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+    await page.click("✕", `document.querySelector(".account-sheet[data-step] .account-top")`);
+    await page.closeMenu();
     await backedUp();
 
     await check("switch on, condition 4: My Songs shows the same songs on three reloads and in a second tab while A is signed in", async () => {

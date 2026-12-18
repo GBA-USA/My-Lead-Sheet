@@ -499,7 +499,7 @@ export function backupOn(account: string) {
 /**
  * On a phone with no backup state, the own songs and setlists with no leadSheetsLeftBy entry were made with no account: they
  * and their per-song settings are marked as left by `phone`, so the account signing in neither backs them up nor, per
- * account, lists them until the player taps Move them (Terry decision 5, Dec 15 2026). Phone-level settings (text scale,
+ * account, lists them until the player taps Move them (plan decision 5, Dec 15 2026). Phone-level settings (text scale,
  * keep awake) and built-in songs nobody edited are not marked.
  */
 function markPhone() {

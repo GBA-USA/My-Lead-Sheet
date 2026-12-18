@@ -920,7 +920,7 @@ const phoneOnAt = (base: string) => (device: ApiPhone, store: MemoryStorage, age
 };
 
 await check("an old-shape phone reuses a deleted setlist id once, and phone B takes it and backs up over it", async () => {
-  type App = Storage & { backupOn(account: string): void; syncBackup(): Promise<{ ok: boolean }> };
+  type App = Storage & { backupOn(account: string): void; movePhoneSongs(): boolean; syncBackup(): Promise<{ ok: boolean }> };
   const app = await bundle<App>(`export * from "./src/backup.ts"; export * from "./src/storage.ts";`, "browser");
   const tree = mkdtempSync(join(tmpdir(), "share-follow-old-build-"));
   let old: Storage;
@@ -948,6 +948,8 @@ await check("an old-shape phone reuses a deleted setlist id once, and phone B ta
     const userId = (await phoneA.createAccount("Sam Rivera")).body.account.userId as string;
     onA();
     app.backupOn(userId);
+    // Re-pin (signin-move-songs fix round 1): Newest Old Set was made before the account, so phone A taps Move them before it backs up.
+    assert.ok(app.movePhoneSongs(), "phone A taps Move them for the setlist made before the account");
     assert.ok((await app.syncBackup()).ok, "phone A backs up Newest Old Set");
 
     const phoneB = new ApiPhone(base, phoneA.authenticator);

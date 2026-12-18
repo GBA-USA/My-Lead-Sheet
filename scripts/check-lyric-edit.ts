@@ -524,7 +524,7 @@ async function visibleLowerLyricPoint(site: Site): Promise<{ x: number; y: numbe
   return point;
 }
 
-async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPage>>, handle: string, password = "violet tram 42 lantern") {
+async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPage>>, handle: string, password = "violet tram 42 lantern", movePhoneSongs = false) {
   await page.openMenu();
   await page.pick("Sign in");
   await page.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "sign-in start");
@@ -534,6 +534,11 @@ async function signInPassword(site: Site, page: Awaited<ReturnType<typeof appPag
   await page.type("Password", password);
   await page.click("Sign in", `document.querySelector(".account-sheet")`);
   await page.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "signed in account");
+  if (movePhoneSongs) {
+    // Re-pin (signin-move-songs fix round 1): songs seeded before the account wait for Move them; tap it so they back up.
+    await page.click("Move them", `document.querySelector(".account-sheet")`);
+    await page.until(`![...document.querySelectorAll(".account-sheet button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+  }
   await page.click("✕");
   await page.closeMenu();
 }
@@ -2121,7 +2126,7 @@ try {
   await test("L12 two phones, real Worker", async () => {
     // Phone A signs in with seeded song 901 and syncs
     await seedAndOpen(siteA, pageA, "#/songs");
-    await signInPassword(siteA, pageA, syncUser.handle);
+    await signInPassword(siteA, pageA, syncUser.handle, undefined, true);
     await triggerSync(siteA);
     const serverSongBefore = await serverRow(`${core.SONG_ROW}.${MAIN_ID}`);
     expect(serverSongBefore !== null, "song 901 did not back up to server before edit");
@@ -2210,7 +2215,7 @@ try {
 
     // Phone A seeds song 901 and syncs initial state; Phone B syncs that initial state
     await seedAndOpen(siteA, pageA, "#/songs");
-    await signInPassword(siteA, pageA, mergeUser.handle);
+    await signInPassword(siteA, pageA, mergeUser.handle, undefined, true);
     await triggerSync(siteA);
 
     await siteB.send("Network.clearBrowserCookies");

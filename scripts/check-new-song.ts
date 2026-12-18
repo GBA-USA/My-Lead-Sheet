@@ -389,6 +389,8 @@ await check("4. an own song survives reload and backs up and restores with the a
     const userId = made.body.account.userId as string;
     phone.use();
     app.backupOn(userId);
+    // Re-pin (signin-move-songs fix round 1): the song was made before the account, so the phone taps Move them before it backs up.
+    assert.ok(app.movePhoneSongs(), "the phone taps Move them for the song made before the account");
     const up = await phone.sync();
     assert.ok(up.ok && up.at !== null, "the phone backs up");
 

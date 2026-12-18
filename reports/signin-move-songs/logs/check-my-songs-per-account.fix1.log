@@ -1,0 +1,17 @@
+
+> lead-sheets@0.1.0 check:my-songs-per-account
+> tsc -p worker && node --experimental-strip-types scripts/check-my-songs-per-account.ts
+
+     worker/wrangler.jsonc env.test MY_SONGS_PER_ACCOUNT = "1"
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   account switch: A saves a song and a setlist and signs out; B signs in on the same phone and sees none of them; A signs in again and both are back, same bytes
+ok   songs before the switch: kept for the first account that signs in, hidden from the second, and still in storage after both sign out
+ok   offline save: signed in and offline, an added song shows and is stored; back online it syncs once, with no duplicate
+ok   backup fails: when the backup call answers 500 or times out, every song stays on the phone and shows
+ok   guest unchanged: a phone that never signed in lists the same samples as today, keeps its old songs, opens no sign-in sheet, and shows Sign in to add songs as merged
+ok   hold tip across an account switch: after A signs out and B signs in, B's My Songs shows the samples, exactly one Hold for more tip above its rows and none of A's songs; a no-match search shows no tip
+ok   the screens raised no errors
+check:my-songs-per-account passed: a second account on a shared phone sees none of the first's songs or setlists, old songs are kept, offline and failed backups keep every song, guest mode is unchanged, and the Hold for more tip survives the switch

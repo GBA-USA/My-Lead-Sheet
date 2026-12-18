@@ -536,6 +536,14 @@ async function screenCases() {
     "hold tip across an account switch: after A signs out and B signs in, B's My Songs shows the samples, exactly one Hold for more tip above its rows and none of A's songs; a no-match search shows no tip",
     async () => {
       await page.signUp("Al Bass Two");
+      // Re-pin (signin-move-songs fix round 1): the phone's songs were made before the account, so A taps Move them on the account screen.
+      await page.openMenu();
+      await page.pick("Account");
+      await page.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "account"`, "the account screen");
+      await page.click("Move them", `document.querySelector(".account-sheet[data-step]")`);
+      await page.until(`![...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "Move them")`, "the songs made before the account to move");
+      await page.click("✕", `document.querySelector(".account-sheet[data-step] .account-top")`);
+      await page.closeMenu();
       await backedUp();
       await site.evaluate(`(() => {
       const kept = JSON.parse(localStorage.getItem(${js(KEYS.library)}));

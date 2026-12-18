@@ -1,0 +1,47 @@
+
+> lead-sheets@0.1.0 check:settings-panel
+> tsc -p worker && node --experimental-strip-types scripts/check-settings-panel.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   G1 src/App.tsx has no more lines than on the base (488)
+ok   R1 600 made-up addresses: none throws, the Settings layer reads as the screen under it, and every address without it parses as before
+ok   P1 a door on My Songs
+ok   P1 a door on Setlists
+ok   P1 a door on Bands
+ok   P1 a door on a song
+ok   P1 a door on a personal setlist in Live
+ok   P2 it opens over the sheet
+ok   P3 nothing lost (signed out)
+ok   P4 the sheet survives
+ok   P5 same stored value
+ok   P6 a real switch, and focus
+ok   P7 the pill
+ok   P10 a full phone
+ok   P11 sizes (signed out)
+ok   P16 the song header title is whole or not shown (signed out)
+ok   P12 no signal
+ok   P21 a signed-in phone that has not heard its account shows the signed-in circle with the person mark (CoS ruling 3)
+ok   P13 four ways out, and motion
+ok   P14 plain words
+ok   P15 the old address
+ok   P22 a late account reply that lands after Sign out does not put the account back on the sheet
+ok   P23 a 401 that answers the sheet's opening account call after a tap still signs the panel out
+P24 info: sheet step=account, sheet says Bo=true, mark=01MA3ESDGXRYS93GDHE0TKYFVS, bo=01MA3ESDGXRYS93GDHE0TKYFVS
+ok   P24 a stale 401 from the sheet's opening account call does not sign out a player who signed in on the same sheet
+ok   P9 shared phone
+ok   P3 nothing lost (signed in)
+ok   P11 sizes (signed in)
+ok   P16 the song header title is whole or not shown (signed in)
+ok   P1 a door on a band page
+ok   P17 Escape closes the panel over Plan gig
+ok   P18 Escape closes only the panel, a half-typed band note stays
+ok   P1 a door on a band song
+ok   P1 a door on the gig sheet
+ok   P8 the band moves under it
+ok   no page errors
+ok   P19 when Learn this song's code cannot load, it says why, Escape and Close return to the song, and the next tap opens the sheet
+ok   P20 when Learn this song's code is slow to arrive, it says it is opening, Escape and Close return to the song, and the next tap opens the sheet
+check:settings-panel passed

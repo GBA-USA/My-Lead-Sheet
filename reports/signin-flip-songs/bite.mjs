@@ -87,13 +87,23 @@ const ROWS = [
     want: "FAIL",
   },
   {
-    // First tried src/setlist-picker.tsx `adding` (the song menu's Add to setlist): not the builder's path, the case stayed ok.
+    // Case 2's taps are 60-250 ms apart, so the ref guard below never sees them; what keeps the 2nd tap on Add off a
+    // danger button is "Delete setlist" sitting right while Add sits left. Moving it left puts it under the tap.
+    name: "tap-guard-delete-under-add",
+    file: "src/setlist-builder.css",
+    find: ".setlist-builder-footer-end {\n  display: flex;\n  justify-content: flex-end;",
+    replace: ".setlist-builder-footer-end {\n  display: flex;\n  justify-content: flex-start;",
+    command: "npm run check:setlist-tap-guard",
+    case: "double and triple tap (signed in, no bands, all widths, light and dark)",
+    want: "FAIL",
+  },
+  {
     name: "tap-guard-double-save",
     file: "src/setlist-builder.tsx",
     find: "    if (creatingRef.current) return;",
     replace: "    if (creatingRef.current && false) return;",
     command: "npm run check:setlist-tap-guard",
-    case: "double and triple tap (signed in, no bands, all widths, light and dark)",
+    case: "double and triple tap: synchronous double Save creates one setlist",
     want: "FAIL",
   },
   // ---- "wall" conversions: the off-switch (the Worker's ACCOUNT_REQUIRED, or the stub's answer) turns each red.

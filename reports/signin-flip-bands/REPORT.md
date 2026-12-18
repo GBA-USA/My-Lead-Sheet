@@ -10,7 +10,7 @@ Decisions locked (planning grill): Terry decision 1 (Dec 15 2026): a phone with 
 Context budget: 250K, reason: 10 check files, several over 500 lines, each run three times.
 Changes: none in the product. Ten checks run against a Worker that requires accounts; their signed-out cases are converted or retired.
 
-**One decision needed (not this cook's to make):** stock `npm run check:signin-wall` cannot exit 0 on this Windows laptop. Case `off` at `scripts/check-signin-wall.ts:474` makes a directory symlink, and this account has no symlink privilege, so it fails with EPERM. Untouched base `0c4af10` fails the same way. Either the signin-wall owner adds a `"junction"` type at `check-signin-wall.ts:474`, which Node ignores off Windows, or the runner treats that check as known-red on Windows. Every other gate in this brief passes (see "Second escalated retry" and EVIDENCE).
+**Resolved on base:** the one blocker the earlier retries hit, stock `check:signin-wall` red on Windows (EPERM at `scripts/check-signin-wall.ts:474`), was fixed on origin/mls-int-20261113 by `f56404f` (`"junction"` type) and merged here as `0cb441e`. This cook did not edit that file. The run-time preload `win-junction-shim.mjs` is deleted, and the third retry below runs every check stock at the merged head.
 
 ## Who did what
 
@@ -23,7 +23,7 @@ Changes: none in the product. Ten checks run against a Worker that requires acco
 - Every owned check passes `ACCOUNT_REQUIRED: "1"` to its own `startApi` call: check-bands (2 calls), check-band-dead-ends (`closed`), check-gig-plan, check-gig-plan-record (3 calls), check-gig-check-in, check-phone-layout, check-ux-band-page, check-ux-plan-gig-route, check-e2e-walks and check-setlist-code (2 calls). The one Worker left as it was is check-band-dead-ends `open` (`PREVIEW_OPEN_ACCESS: "1"`, :85), which the brief puts out of bounds ("Its Preview lines ... are not yours to change").
 - Setup steps that walked a signed-out app to reach Sign in now start at the wall and call `app.signUp` (check-gig-plan, check-phone-layout x2, check-setlist-code `finishSignUp`, check-band-dead-ends `freshPlayer`, check-gig-plan-record's no-keystroke sign-up, check-e2e-walks `signIn` / `backToSongs`, check-gig-check-in `pageAs(null)` and `switchInApp`). These are setup only; no assert in them changed meaning.
 - This retry added one assert to each of two cases: `check-ux-band-page` asserts "the wall keeps the link's address <hash>" and `check-ux-plan-gig-route` asserts "the wall keeps the plan link's address". The brief's wall definition includes "the link kept". Those two cases open routes, not codes, and the earlier attempt only showed the wall itself.
-- `reports/signin-flip-bands/win-junction-shim.mjs`: a run-time preload for this Windows laptop only (see "check:signin-wall on Windows"). It is not imported by any check and changes no check.
+- (Removed in the third retry) `reports/signin-flip-bands/win-junction-shim.mjs`, a run-time preload used only until base `f56404f` fixed check:signin-wall:474. It was never imported by any check.
 
 ## Rule flips: fate per listed case
 
@@ -75,9 +75,9 @@ Lines are at the start head `1f062f4` (= merge-base with origin/mls-int-20261113
 
 At the start head (base archive): band-dead-ends 326; e2e-walks 43, 503, 514; gig-plan-record 693; setlist-code 30, 248; ux-band-page 174; ux-plan-gig-route 179. At head, only `check:gig-plan-record visitor 1: 691` is left: row 7's "stays" assert, moved up two lines. No pin was added or removed in any other check.
 
-## check:signin-wall on Windows
+## check:signin-wall on Windows (history; fixed on base by `f56404f`)
 
-`check:signin-wall` case `off` runs `symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"))` with no type (`scripts/check-signin-wall.ts:474`). On Windows, Node makes that a directory symlink, which needs Developer Mode or admin, so the earlier attempt saw `EPERM` and 20 of 21. On Linux (CI Deep verify) it runs as written. For this laptop I run it with a preload, `reports/signin-flip-bands/win-junction-shim.mjs`. On win32 only, it turns a typeless directory `symlinkSync` into a junction, which resolves the same way and needs no privilege. The check's own code and asserts are untouched. Stock run on this laptop, no preload, at 5ac905e: `exit=1`, "20 of 21 cases ok, 1 FAIL". The FAIL is `off: … EPERM: operation not permitted, symlink '…\node_modules' -> '…'` (log `20261218-030220-2957-signin-wall-stock-no-shim.log`). Developer Mode is off (`AllowDevelopmentWithoutDevLicense` unset) and the account lacks `SeCreateSymbolicLinkPrivilege` (`whoami /priv`), so no run of the stock check can pass `off` here. `scripts/check-signin-wall.ts` is not in this branch's diff. Shown, not inferred: the stock check on an untouched base worktree (`origin/mls-int-20261113` at `0c4af10`, scratch under %TEMP%) gives the same `exit=1`, "20 of 21 cases ok, 1 FAIL", `off: … EPERM: operation not permitted, symlink` (log `20261218-030528-3070-base-0c4af10-signin-wall-stock.log`). The red is this laptop's symlink privilege, the same with or without this branch. It is not a flip and not one of this cook's sites. The flag is added on top of the launcher's own `NODE_OPTIONS`:
+Before `f56404f`, `check:signin-wall` case `off` runs `symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules"))` with no type (`scripts/check-signin-wall.ts:474`). On Windows, Node makes that a directory symlink, which needs Developer Mode or admin, so the earlier attempt saw `EPERM` and 20 of 21. On Linux (CI Deep verify) it runs as written. For this laptop I run it with a preload, `reports/signin-flip-bands/win-junction-shim.mjs`. On win32 only, it turns a typeless directory `symlinkSync` into a junction, which resolves the same way and needs no privilege. The check's own code and asserts are untouched. Stock run on this laptop, no preload, at 5ac905e: `exit=1`, "20 of 21 cases ok, 1 FAIL". The FAIL is `off: … EPERM: operation not permitted, symlink '…\node_modules' -> '…'` (log `20261218-030220-2957-signin-wall-stock-no-shim.log`). Developer Mode is off (`AllowDevelopmentWithoutDevLicense` unset) and the account lacks `SeCreateSymbolicLinkPrivilege` (`whoami /priv`), so no run of the stock check can pass `off` here. `scripts/check-signin-wall.ts` is not in this branch's diff. Shown, not inferred: the stock check on an untouched base worktree (`origin/mls-int-20261113` at `0c4af10`, scratch under %TEMP%) gives the same `exit=1`, "20 of 21 cases ok, 1 FAIL", `off: … EPERM: operation not permitted, symlink` (log `20261218-030528-3070-base-0c4af10-signin-wall-stock.log`). The red is this laptop's symlink privilege, the same with or without this branch. It is not a flip and not one of this cook's sites. The flag is added on top of the launcher's own `NODE_OPTIONS`:
 `NODE_OPTIONS="$NODE_OPTIONS --import file:///C:/Users/order/cooks/wt-mls-signin-flip-bands/reports/signin-flip-bands/win-junction-shim.mjs" q -l check-signin-wall -- npm run check:signin-wall`
 
 ## Runs (this retry, head e96f5de; every exit code is the `q:` line's own)
@@ -151,8 +151,9 @@ package.json has no `lint` script (`npm run lint` prints "Missing script"). The 
 
 See `reports/signin-flip-bands/EDGE-CASES-row.md`, row **EC-250**. A copy is in `C:\Users\order\cooks\reports\signin-flip-bands\EDGE-CASES-row.md`. EC-249 was first claimed here, but abuse-hardening (`0666cf5`, now on origin/mls-int-20261113) already holds it. The PATH JAIL lets this cook write only its worktree, temp and `cooks\reports`, so the paste into `cooks/EDGE-CASES.md` is left for the CoS.
 
-## REPIN-NEEDED (outside this cook's files)
+## REPIN-NEEDED (outside this cook's files): resolved by base `f56404f`
 
+Kept for the record. The owner's fix landed on origin/mls-int-20261113 as `f56404f` and was merged here (`0cb441e`), so nothing is open. The original line was:
 `REPIN-NEEDED check:signin-wall:474 symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules")) has no type, so on Windows without Developer Mode or admin case "off" dies EPERM (stock: 20 of 21 on this branch and on untouched base 0c4af10); environment, not a sign-in flip; a "junction" type on win32 would make it run on laptops; owner: the signin-wall cook.` The brief forbids editing that file here. The only way this cook got it to exit 0 is the run-time preload described above.
 
 ## Second escalated retry (Claude Opus 5.5, run s2, Dec 18 2026)
@@ -192,6 +193,14 @@ Also checked in s2:
 - The first retry's 3x logs: 0 `FAIL` lines in all 30 `*-check-<name>-{1,2,3}.log` files, and the last line of each is its final `ok`. The only `scripts/` commit after the 3x head `e96f5de` is `be5f252`, which reformatted band-dead-ends lines; that check was rerun x3, with 0 FAIL.
 - The bite logs name each converted case `FAIL` (for example: "signed out, the Bands tab and band route show the sign-in wall…", "a signed-out visitor who opens a setlist link sees the sign-in wall…", "walk 5 band twin…").
 - EC-250 appears only in this cook's `EDGE-CASES-row.md`, in neither `cooks/EDGE-CASES.md` nor any other pending row file, so it is still free.
+
+## Third escalated retry (Claude Opus 5.5, run s3, Dec 18 2026)
+
+- The runner stopped s2 on "the agy Neon writer failed twice". The real blocker was stock check:signin-wall red on Windows (see above). Base `f56404f` fixed it, and `0cb441e` merged it in together with abuse-hardening (`0c4af10..f56404f`, which also changes src/ and worker/). So every check is rerun stock at the merged head, x3 for the ten, with no preload.
+- `/pstack:poteto-mode`: the Skill tool refused it again (`disable-model-invocation`).
+- This retry changed only `reports/signin-flip-bands/` (the shim deleted, this REPORT). No `scripts/` line changed after `4684bc2`.
+
+s3 run table: see "s3 runs" below.
 
 ## QUESTIONS
 

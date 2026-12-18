@@ -37,6 +37,31 @@ Finding -> case:
   P3 stale registerSignInOpener                      -> registry deleted; "cold stage" and "on stage"
   P3 PRE-EXISTING check:guest:990                    -> not touched (REPIN-NEEDED, REPORT.md)
 
-Red on the old head's product files (src at db4e918, built): PENDING
-Green on the fix: PENDING
-Briefed checks on the fix: PENDING
+Red on the old head's product files (src at db4e918: guest-phone.ts, guest-home.tsx, gig-view.tsx, account.css; built):
+  q: [red-old] exit=1  20261218-040439-14403-red-old.log
+    FAIL time shown        "ends in 1 hour." cut off at 360 px
+    FAIL cold stage        stuck at #/settings/gig/... with Settings' Sign in renamed
+    FAIL under header      order header,strip,bar,scroll
+    FAIL one of two ends   no "This pass has ended."
+    FAIL seven days names  timeout (the case's race, see below)
+  q: [red-old-7days-offapp] exit=1  20261218-042059-15002-red-old-7days-offapp.log
+    FAIL seven days names: names the band whose pass ended last ("Your 7 days with Earlier Band are up.");
+    an old record with no band name says "the band" ("Your 7 days with  are up.")
+
+Green on the fix (HEAD src, built):
+  q: [reminders-full-green] exit=1  20261218-041006-14697-reminders-full-green.log
+    13 of 14 ok: time shown, cold stage, under header, one of two ends, on stage and the rest.
+    FAIL seven days names: a test race, not the product. The case edited the record inside the live app, which
+    could see the edited pass end and drop it before the reopen. It raced on old and new code alike.
+    Fixed in the case only (e4d3736): the edit runs on /favicon.svg, a same-origin page that is not the app.
+  q: [green-7days-offapp1] exit=0  20261218-041949-14904-green-7days-offapp1.log
+  q: [green-7days-offapp2] exit=0  20261218-042015-14939-green-7days-offapp2.log
+  Full check:guest-reminders after e4d3736: label reminders-full-green2, result in REPORT.md EVIDENCE.
+
+Briefed checks on the fix (src unchanged since):
+  q: [check-chords] exit=0            20261218-041146-14725-check-chords.log
+  q: [check-ux-gig-view] exit=0       20261218-041214-14753-check-ux-gig-view.log
+  q: [check-stage] exit=0             20261218-041358-14781-check-stage.log
+  q: [check-guest-no-account] exit=0  20261218-041558-14809-check-guest-no-account.log
+
+The Stop hook flagged red-head/red-old runs (exit 1). Those are the deliberate red proofs on old code.

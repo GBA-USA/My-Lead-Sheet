@@ -93,4 +93,4 @@ P2 EVIDENCE rows cite logs that do not exist (.cook-report.md, scratch check-set
     check:song-paste     exit=0, 86 ok (20261218-175735-19538-fix2-song-paste.log)
     build + signin-wall + 10 owned checks: all exit=0, 0 FAIL (20261218-175957 to 20261218-181438 fix2-*.log)
     diff names           VERIFY.md, package.json, reports, scripts only (20261218-175156-19428-fix2-diff-names.log)
-  fate-check on the evidence commit: see the fix2-fate-evidence log named in the final report
+  fate-check on the evidence commit d3b2403: exit=0, "fate-check: all ok" (20261218-181805-20084-fix2-fate-evidence.log)

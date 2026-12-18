@@ -88,3 +88,16 @@ Not run: the full `npm run verify`; CI is the gate.
 | safe to repeat and to retry | check:guest-keep "twice" and "lost answer" | PASS | reports/signin-guest-keep/logs/green-run-1.log |
 | the route is closed to a guest cookie alone | check:guest-identity "sweep" (allowed count still 8) | PASS | reports/signin-guest-keep/logs/also-guest-identity.log |
 | no other check turns red | also-run list | FAIL: check:guest-no-account:356 REPIN-NEEDED | reports/signin-guest-keep/logs/also-guest-no-account.log |
+
+## Fix Round 1 (approved re-pin, EC-248)
+
+Base: `198e803e4585fc452b43266e9e1a495b5d1bcedd` (the 3 earlier commits kept as ancestors; no rebase, no force-push). Only `scripts/check-guest-no-account.ts` (case "shared phone") and this report changed. No product file touched; nothing deployed.
+
+Re-pin (comment `Re-pin (signin-guest-keep fix round 1)` in the case), to match the Q2 decision:
+1. While Ann is signed in: `leadSheetsGuest` is gone, the gig address opens as Ann, `Get ready` is tapped and "Elks Opener" shows (the live pass moved to her new account). The old "sees none of the guest's charts" asserts are dropped.
+2. After Ann signs out: no `.guest-home`, `leadSheetsGuest` stays `null`, and the signed-out library shows (Settings offers only Sign in). Replaces the old wait for the guest home.
+3. Ann signs back in with Face ID: the gig still opens under her account and no guest key comes back.
+
+Bite: with the one `keepGuestPasses()` call in `useGuestPhone` replaced by a no-op, the re-pinned case fails ("timed out waiting for the guest key gone once the account is on the phone"); restored, it passes.
+
+Exit codes (proxy variables unset, Chrome via a scratch `--no-sandbox` wrapper as before): build 0, check:guest-no-account 0 (twice), check:guest-keep 0, check:guest-identity 0, check:guest-week 0, check:guest 0, check:portable 0.

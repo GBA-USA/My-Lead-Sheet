@@ -101,7 +101,11 @@ async function deleteProof() {
     const added = await phone.call("/api/me/password", { salt, key: await passwordKey("violet tram 42 lantern", salt) });
     assert.equal(added.status, 200, `password added (${JSON.stringify(added.body)})`);
 
-    const ws = new WebSocket(phone.socketUrl("solo-room"), { headers: { origin: TEST_ORIGIN, cookie: phone.cookie } } as unknown as string[]);
+    // A room with no band or DM meta is no-room (abuse-hardening), so the socket opens in a band Sam makes.
+    const solo = await phone.call("/api/bands/create", { name: "Solo room" });
+    assert.equal(solo.status, 200, `a band is made (${JSON.stringify(solo.body)})`);
+    const soloRoom = solo.body.bandId as string;
+    const ws = new WebSocket(phone.socketUrl(soloRoom), { headers: { origin: TEST_ORIGIN, cookie: phone.cookie } } as unknown as string[]);
     sockets.push(ws);
     const opened = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => resolve(false), 5000);

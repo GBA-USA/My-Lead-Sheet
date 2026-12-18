@@ -43,6 +43,14 @@ const sockets: WebSocket[] = [];
 try {
   const player = new Phone(base);
   assert.equal((await player.createAccount("Room Tester")).status, 200, "a test account signs in");
+  // A room with no band or DM meta is no-room (abuse-hardening), so the relay runs in two bands this account makes.
+  const bandOf = async (name: string) => {
+    const made = await player.call("/api/bands/create", { name });
+    assert.equal(made.status, 200, `the test account makes ${name}`);
+    return made.body.bandId as string;
+  };
+  const bandA = await bandOf("Band A");
+  const bandB = await bandOf("Band B");
   const http = (path: string) => fetch(new URL(path, base), { headers: { cookie: player.cookie } });
   const join = async (room: string) => {
     const peer = new Peer(new URL(`/api/rooms/${room}`, base).href.replace(/^http/, "ws"), { cookie: player.cookie, origin: TEST_ORIGIN });
@@ -99,16 +107,16 @@ try {
   assert.equal((await http("/api/nope")).status, 404, "an unknown api path is 404");
   assert.equal((await http("/api/rooms/bad%20id")).status, 404, "a room id outside [A-Za-z0-9_-] is 404");
 
-  const empty = await http("/api/rooms/band-a");
+  const empty = await http(`/api/rooms/${bandA}`);
   assert.equal(empty.status, 200, "a Room answers");
-  assert.deepEqual(await empty.json(), { room: "band-a", peers: 0 });
+  assert.deepEqual(await empty.json(), { room: bandA, peers: 0 });
 
-  const a = await join("band-a");
+  const a = await join(bandA);
   assert.deepEqual(a.peers, [], "the first socket sees nobody");
-  const b = await join("band-a");
+  const b = await join(bandA);
   assert.deepEqual(b.peers, [a.id], "the second socket sees the first");
   assert.notEqual(a.id, b.id);
-  assert.deepEqual(await (await http("/api/rooms/band-a")).json(), { room: "band-a", peers: 2 });
+  assert.deepEqual(await (await http(`/api/rooms/${bandA}`)).json(), { room: bandA, peers: 2 });
 
   const offer = { sdp: "v=0 offer", fingerprint: "AB:CD" };
   b.peer.send({ kind: "intro", to: a.id, body: offer });
@@ -139,7 +147,7 @@ try {
     assert.ok(before <= rx && rx <= tx && tx <= after, `room stamps rx ${rx} <= tx ${tx} inside the round trip`);
   }
 
-  const other = await join("band-b");
+  const other = await join(bandB);
   assert.deepEqual(other.peers, [], "rooms do not share sockets");
   other.peer.send({ kind: "intro", to: a.id, body: {} });
   assert.deepEqual(await other.peer.next("cross-room error"), { kind: "error", error: "no-peer", to: a.id }, "a socket cannot reach a peer in another room");
@@ -153,7 +161,7 @@ try {
   const deadline = Date.now() + 5000;
   let peersAfterClose = 2;
   while (Date.now() < deadline && peersAfterClose !== 1) {
-    peersAfterClose = ((await (await http("/api/rooms/band-a")).json()) as { peers: number }).peers;
+    peersAfterClose = ((await (await http(`/api/rooms/${bandA}`)).json()) as { peers: number }).peers;
   }
   assert.equal(peersAfterClose, 1, "a closed socket leaves the room");
   a.peer.send({ kind: "intro", to: b.id, body: {} });

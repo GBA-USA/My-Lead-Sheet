@@ -4,9 +4,9 @@ import type { SetlistCard } from "../src/setlist-code-model";
 import type { ShareChoice } from "../src/share-rule";
 import type { SongData } from "../src/types";
 import { randomBytes, toBase64Url } from "./bytes";
-import { pairOf } from "./directory-friends";
+import { CHAT_PACE, keepPace, pairOf } from "./directory-friends";
 import { caller, signedIn, userById, wantsChordPro, who, type Caller, type Context, type Route, type User } from "./directory-http";
-import { fromRoom, Refused } from "./refused";
+import { dropHidden, fromRoom, Refused } from "./refused";
 import type { Card, Posted } from "./room-chat";
 import { liveCode } from "./codes";
 import { choiceIn, guardContent, printOf, receivedCopy, record, selfRoom, setlistCopyFor, songForCaller, songIn } from "./room-library";
@@ -180,6 +180,7 @@ async function allowDm(c: Context, me: User, other: User) {
 async function allowRoom(c: Context, me: User, roomId: string) {
   if (!roomId.startsWith("dm_")) return;
   const pair = c.sql.exec<{ pair_key: string }>(`SELECT pair_key FROM dm_index WHERE room_id = ?`, roomId).toArray()[0]?.pair_key.split(":");
+  if (!pair) throw new Refused("no-room", 404);
   const otherId = pair?.find((id) => id !== me.user_id);
   if (!pair?.includes(me.user_id) || otherId === undefined) throw new Refused("not-a-member", 403);
   const other = userById(c.sql, otherId);
@@ -252,11 +253,12 @@ export const CHAT_ROUTES: Record<string, Route> = {
 
   async "POST /api/chat/send"(c) {
     const roomId = roomIdIn(c.body);
-    const text = typeof c.body.text === "string" ? c.body.text.trim() : "";
+    const text = typeof c.body.text === "string" ? dropHidden(c.body.text).trim() : "";
     if (typeof c.body.msgId !== "string" || !MSG_ID.test(c.body.msgId) || text.length < 1 || text.length > MAX_MESSAGE_CHARS) throw new Refused("bad-request");
     const card = cardIn(c.body, roomId);
     const me = caller(c);
     await allowCaller(c, me, roomId);
+    keepPace(c.sql, me.id, `chat:${roomId}`, CHAT_PACE, c.now);
     const posted = await fromRoom(c.env.ROOM.getByName(roomId).chatPost({ userId: me.id, name: me.name }, c.body.msgId, text, c.now, card));
     deliver(c, roomId, posted);
     return { body: { message: posted.message } };
@@ -268,6 +270,7 @@ export const CHAT_ROUTES: Record<string, Route> = {
     const other = otherIn(c, me);
     await allowDm(c, me, other);
     const roomId = await dmRoomFor(c, me, other);
+    keepPace(c.sql, me.user_id, `chat:${roomId}`, CHAT_PACE, c.now);
     const print = await printOf(send.song);
     const from = await guardContent(c, me.user_id, print, send.choice, send.copyId, null);
     const copyFor = (shareId: string) => receivedCopy(shareId, other.user_id, me.user_id, from, send.choice);

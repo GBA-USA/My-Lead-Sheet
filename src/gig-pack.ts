@@ -1,6 +1,6 @@
 import { songFromSent, type SongContent, type WireSong } from "./band-library-model";
 import type { GigPlan } from "./gig-plan-model";
-import { claimPhone, dropGigPacks, getFromPhone, putOnPhone } from "./phone-db";
+import { claimPhone, dropGigPacks, getFromPhone, packKey, putOnPhone } from "./phone-db";
 import type { ScrollVersion } from "./scroll-timing";
 import { ApiError, api } from "./sign-in-methods";
 
@@ -71,12 +71,18 @@ const ASK_PASS_MS = 4000;
 export const dropEndedPacks = (now = Date.now()) => dropGigPacks((pack) => packEnded(pack, now));
 
 /**
- * The pack stored on this phone under `gigId` when it is `bandId`'s, else undefined. Two bands can hold gigs under one
- * gig id and the store is keyed by gig id alone, so a pack of another band, or a row that names no band, is no pack here.
+ * The pack stored on this phone for `bandId`'s gig `gigId`, else undefined. Two bands can hold gigs under one gig id, so
+ * a pack is kept under `packKey`, band id plus gig id. A pack an older build kept under the gig id alone is read once,
+ * when it is `bandId`'s, and written under the new key; that old row is not deleted. A row of another band, or one that
+ * names no band, is no pack here.
  */
 async function bandPack(bandId: string, gigId: string): Promise<StoredGigPack | undefined> {
-  const stored = await getFromPhone("gigPacks", gigId);
-  return stored?.gig?.bandId === bandId ? stored : undefined;
+  const stored = await getFromPhone("gigPacks", packKey(bandId, gigId));
+  if (stored) return stored.gig?.bandId === bandId ? stored : undefined;
+  const old = await getFromPhone("gigPacks", gigId);
+  if (old?.gig?.bandId !== bandId) return undefined;
+  await putOnPhone("gigPacks", packKey(bandId, gigId), old);
+  return old;
 }
 
 /**
@@ -123,7 +129,7 @@ export function packToKeep(held: StoredGigPack | undefined, fresh: StoredGigPack
 }
 
 /**
- * Downloads the pack and keeps on this phone what `packToKeep` says, under the gig's id, by the gig's order the pack
+ * Downloads the pack and keeps on this phone what `packToKeep` says, under `packKey`, by the gig's order the pack
  * carries. A held pack of another band under the same id counts as none, so the fresh pack replaces it whole.
  */
 export async function downloadPack(userId: string, bandId: string, gigId: string): Promise<GigPack> {
@@ -131,7 +137,7 @@ export async function downloadPack(userId: string, bandId: string, gigId: string
   await claimPhone(userId);
   const held = await bandPack(bandId, gigId);
   const kept = packToKeep(held, fresh, fresh.songIds ?? null);
-  if (kept !== held) await putOnPhone("gigPacks", gigId, kept);
+  if (kept !== held) await putOnPhone("gigPacks", packKey(bandId, gigId), kept);
   return packFromStored(kept);
 }
 

@@ -344,6 +344,8 @@ window.__h = { downloadPack, packToShow, packsOnPhone, allOnPhone, claimPhone, g
       await evaluate(`window.__h.putOnPhone("gigPacks", ${js(old)}, ${js(packOf(BAND_A, old, songC, 9))})`);
       assert.equal(await evaluate<string | null>(`window.__h.packToShow(${js(BAND_A)}, ${js(old)}).then((pack) => pack && pack.songs[0].song.title)`), songA.title, "the old key is read once: the moved pack wins after");
       assert.equal(await evaluate<string | null>(`window.__h.packToShow(${js(BAND_B)}, ${js(old)}).then((pack) => pack && pack.songs[0].song.title)`), null, "band A's old pack is no pack for band B");
+      const every = await evaluate<string[]>(`window.__h.allOnPhone("gigPacks").then((rows) => rows.filter((pack) => pack.gig.gigId === ${js(old)}).map((pack) => pack.songs[0].song.title))`);
+      assert.deepEqual(every, [songA.title], "a reader of every pack sees the moved pack once, never the old row beside it");
     });
 
     await check("chart owner: the band song page shows a cached chart only to the account whose band data the phone holds", async () => {

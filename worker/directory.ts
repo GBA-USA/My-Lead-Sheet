@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { codeLanding, CODE_ROUTES, createCodeTables, LANDING_PATH } from "./codes";
+import { codeLanding, CODE_ROUTES, createCodeTables, LANDING_PATH, syncCodeLive } from "./codes";
 import { ACCOUNT_ROUTES, authorizeRoom, closeRooms, createAccountTables } from "./directory-account";
 import { currentGuest, handleDirectoryRequest } from "./directory-http";
 import { createFriendTables, FRIEND_ROUTES } from "./directory-friends";
@@ -41,6 +41,11 @@ export class Directory extends DurableObject<Env> {
 
   authorizeRoom(userId: string, version: number, roomId: string, sid = ""): boolean {
     return authorizeRoom(this.ctx.storage.sql, userId, version, roomId, sid);
+  }
+
+  /** Whether a Test with a bandmate room may open: its sync-check code is live. */
+  syncRoomLive(codeId: string): boolean {
+    return syncCodeLive(this.ctx.storage.sql, codeId, Date.now());
   }
 
   /** A guest phone may open a band room's socket only while its `guests` row is current and it holds a pass for a gig of that band. The Room then checks the pass itself. */

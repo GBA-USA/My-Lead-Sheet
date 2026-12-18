@@ -113,6 +113,13 @@ export async function liveCode(sql: SqlStorage, env: Env, payload: unknown, now:
   return row;
 }
 
+/** The room name a live sync-check code opens (Test with a bandmate): `sync-` and the code's id. */
+export const SYNC_ROOM = /^sync-([A-Za-z0-9_-]{16})$/;
+
+/** Whether `codeId` is a sync-check code that is neither stopped nor ended, so its `sync-` room may open. */
+export const syncCodeLive = (sql: SqlStorage, codeId: string, now: number) =>
+  sql.exec(`SELECT 1 FROM codes WHERE code_id = ? AND kind = 'sync-check' AND stopped_at IS NULL AND expires_at > ?`, codeId, now).toArray().length > 0;
+
 export const CODE_ROUTES: Record<string, Route> = {
   "POST /api/codes": Object.assign(async (c: Context): Promise<Reply> => {
     const kind = c.body.kind;

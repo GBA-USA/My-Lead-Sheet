@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { appPage, settle } from "./app-page.ts";
 import { openSite, type Site } from "./chrome.ts";
-import { HOLD_TIP_KEY } from "../src/data-kinds.ts";
+import { HOLD_TIP_KEY, packKey } from "../src/data-kinds.ts";
 
 /**
  * check:session-end — a session that ends under the player (any 401) keeps every song, draft and band copy on the
@@ -361,7 +361,7 @@ async function run(s: Site) {
         await new Promise((done, fail) => {
           const t = db.transaction(["bandSongs", "gigPacks"], "readwrite");
           t.objectStore("bandSongs").put(${js(BAND_SONG)}, ${js(`${BAND.bandId}/${BAND_SONG.songId}`)});
-          t.objectStore("gigPacks").put(${js(GIG)}, ${js(GIG.gig.gigId)});
+          t.objectStore("gigPacks").put(${js(GIG)}, ${js(packKey(BAND.bandId, GIG.gig.gigId))});
           t.oncomplete = () => done(null);
           t.onerror = () => fail(t.error);
         });

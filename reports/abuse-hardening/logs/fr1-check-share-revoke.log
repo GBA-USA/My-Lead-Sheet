@@ -1,0 +1,24 @@
+
+> lead-sheets@0.1.0 check:share-revoke
+> tsc -p worker && node --experimental-strip-types scripts/check-share-revoke.ts
+
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   admin edit and admin unshare get 403
+ok   unshared setlist is gone for the band
+ok   a second unshare is ok, and SQL text or a long id changes nothing
+ok   an unshare takes the chart's hidden duplicates too
+ok   a pack downloaded with no order keeps a held chart of the gig's order
+ok   a gig planned by a hidden duplicate's id keeps its chart and pack rev through the unshare
+ok   a settle with no signal, a 5xx or a signed-out session keeps the held pack
+ok   500 seeds: held chart stays until the gig ends
+[wrangler:warn] Unable to fetch the `Request.cf` object! Falling back to a default placeholder...
+Error: getaddrinfo ENOTFOUND workers.cloudflare.com
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+ok   member key changes no other copy
+ok   once the gig ends the band page drops the unshared chart from the phone
+ok   taken off the lineup, the phone's pack leaves once the gig ends
+check:share-revoke passed

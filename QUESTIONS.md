@@ -1,4 +1,4 @@
-# abuse-hardening: 2026-12-18 (Claude Duet): fix (1) "made-up room" collides with a live feature and needs an unowned file (OPEN, cook stopped)
+# abuse-hardening: 2026-12-18 (Claude Duet): fix (1) "made-up room" collides with a live feature and needs an unowned file (ANSWERED by CoS on Switchboard Dec 18; CLOSED, cook done)
 
 Base 008c17c1fff1d787eea8bb6c6e8c6ea1d75ada3e. Brief docs/cooks/abuse-hardening.md at 3dd1d8a (read from cos/briefs-signin-batch-20261216; the file is not on mls-int-20261113 at 008c17c).
 Stopped before any code or check commit, per the brief's Rules. Nothing deployed. Fixes (2)-(5) are not started.

@@ -11,7 +11,7 @@ NEEDS TERRY: none.
 
 (Brief: docs/cooks/abuse-hardening.md, read from origin/cos/briefs-signin-batch-20261216. It is **not** in the tree of origin/mls-int-20261113 at 008c17c: `git ls-tree -r 008c17c` has no `docs/cooks/abuse-hardening.md`.)
 
-STATUS: **DONE.** Base origin/mls-int-20261113 at 008c17c1fff1d787eea8bb6c6e8c6ea1d75ada3e, on top of 3f8bfdd (the QUESTIONS.md stop). CoS answered QUESTIONS.md items 1-3 on Switchboard (Dec 18 2026). Branch: claude/sharp-carson-0xd350 (CoS to push it on as cook/abuse-hardening). Nothing deployed; worker/wrangler.jsonc untouched; ACCOUNT_REQUIRED not set.
+STATUS: **DONE, Fix Round 1 done** (see "Fix Round 1" below). Base origin/mls-int-20261113 at 008c17c1fff1d787eea8bb6c6e8c6ea1d75ada3e, on top of 3f8bfdd (the QUESTIONS.md stop). CoS answered QUESTIONS.md items 1-3 on Switchboard (Dec 18 2026). Branch: claude/sharp-carson-0xd350 (CoS to push it on as cook/abuse-hardening); Fix Round 1 on claude/sharp-carson-jju6fj, on top of 0666cf5. Nothing deployed; worker/wrangler.jsonc untouched; ACCOUNT_REQUIRED not set.
 
 ## What changed
 
@@ -106,6 +106,24 @@ All are signed-in calls to rooms that are now `no-room`, plus the gig pack key. 
   - :208 flipped: "band A's gig shows no pack" becomes "band A's gig still shows band A's pack beside band B's"; :219 flipped: "band B's gig shows none of them" becomes "band B's gig keeps band B's pack". The old asserts pinned one pack per gig id, which fix (4) removes on purpose.
   - :372-373 (gig page case): `heldFor(shared)` picked whichever pack under that gig id came first, which is now either band's; it now finds band A's by band and gig id.
 - check:security-headers :245 not affected, as CoS said.
+- **Fix Round 1** (CoS, Switchboard Dec 18, after Deep verify run 50240663707 on draft PR #277; all forced by locked fix (4), the `bandId/gigId` pack key):
+  - scripts/check-share-revoke.ts (5 cases red on CI): every `getFromPhone("gigPacks", gigId)` read (:323, :339, :364, :369, :378, :387, :406, :422, :428) and the page-side `packOnPhone`/`packShows` helpers (:601-:610, used at :638, :643, :649, :679, :692, :696) now read under `packKey(bandId, gigId)` from src/data-kinds.ts. Every assert is unchanged.
+  - scripts/check-session-end.ts :364 ("gig waits: on stage" counted 2 packs, expected 1): `seedBand` seeded the pack under the old gig-id key; the app read it once and wrote it under `bandId/gigId`, keeping the old row by design. The seed now puts the pack under `packKey(BAND.bandId, GIG.gig.gigId)`, which is how the app keeps it now ("band data as the app keeps it"). The `packs: 1` asserts stay. Product code unchanged; old packs still not deleted.
+  - scripts/check-ux-gig-view.ts :159 (**not a runner flake**; CoS said edit only on an actual cause from this PR): red twice locally on 0666cf5 with the same 11000 ms miss as CI, green on 008c17c. Cause: `putPack` (used by `editPack`) wrote the edited pack under the gig id, but since fix (4) `bandPack` reads `bandId/gigId` first, so the case's `scrollWithLeader`/`bandTiming` edits never reached the stage and the 14-second own version played instead of the 6-second band timing. `putPack` now writes under `packKey(pack.gig.bandId, pack.gig.gigId)`. No assert or time limit changed.
+  - Not changed: check:chordpro-phone and check:shared-setlists also seed packs under the bare gig id; both exit 0 (they go through the old-key read-once path).
+
+## Fix Round 1 results (one at a time, proxy variables unset, head before this commit + the three re-pins)
+
+| Check | Exit | Log |
+|---|---|---|
+| check:share-revoke | 0 (11 ok) | reports/abuse-hardening/logs/fr1-check-share-revoke.log |
+| check:session-end | 0 (11 ok, "gig waits" ok) | reports/abuse-hardening/logs/fr1-check-session-end.log |
+| check:gig-pack-band | 0 | reports/abuse-hardening/logs/fr1-check-gig-pack-band.log |
+| check:abuse-hardening | 0 (5/5) | reports/abuse-hardening/logs/fr1-check-abuse-hardening.log |
+| check:ux-gig-view before re-pin | 1, 1 (same scroll case) | logs/fr1-check-ux-gig-view-red-run1.log, -red-run2.log; on 008c17c: 0, logs/fr1-check-ux-gig-view-on-008c17c.log |
+| check:ux-gig-view after re-pin | 0, 0 (18 ok) | logs/fr1-check-ux-gig-view-run1.log, -run2.log |
+| check:chordpro-phone, check:shared-setlists | 0, 0 | logs/fr1-check-chordpro-phone.log, logs/fr1-check-shared-setlists.log |
+| build, check:portable | 0, 0 | |
 
 ## Open issues
 
@@ -116,7 +134,7 @@ All are signed-in calls to rooms that are now `no-room`, plus the gig pack key. 
 
 ## Commits on 008c17c
 
-3f8bfdd QUESTIONS.md stop; 3d23e6f check first (red); a170e28 the five fixes; 7fe5707 socket re-pins; b886a54 packKey home, paces described, relay re-pins in sync rooms, gig-pack-band re-pin; 17d3780 paces wording; 909acae gig-pack-band reads and flips; 2e90c96 account-delete sync room; 346b197 lint; then this report.
+3f8bfdd QUESTIONS.md stop; 3d23e6f check first (red); a170e28 the five fixes; 7fe5707 socket re-pins; b886a54 packKey home, paces described, relay re-pins in sync rooms, gig-pack-band re-pin; 17d3780 paces wording; 909acae gig-pack-band reads and flips; 2e90c96 account-delete sync room; 346b197 lint; then this report (0666cf5); Fix Round 1 re-pins and report.
 
 ## EVIDENCE
 

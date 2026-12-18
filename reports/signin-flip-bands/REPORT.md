@@ -188,6 +188,15 @@ s2 proof runs (one run each, serially; logs in `C:\Users\order\cooks\runs\My-Lea
 | `npm run check:signin-wall` (stock) | 1: 20 of 21, only `off`: `EPERM: operation not permitted, symlink` | `20261218-033753-4126-s2-check-signin-wall-stock.log` |
 | `npm run check:signin-wall` (junction preload) | 0: 21 of 21 | `20261218-033958-4161-s2-check-signin-wall-preload.log` |
 
+Also checked in s2:
+- The first retry's 3x logs: 0 `FAIL` lines in all 30 `*-check-<name>-{1,2,3}.log` files, and the last line of each is its final `ok`. The only `scripts/` commit after the 3x head `e96f5de` is `be5f252`, which reformatted band-dead-ends lines; that check was rerun x3, with 0 FAIL.
+- The bite logs name each converted case `FAIL` (for example: "signed out, the Bands tab and band route show the sign-in wall…", "a signed-out visitor who opens a setlist link sees the sign-in wall…", "walk 5 band twin…").
+- EC-250 appears only in this cook's `EDGE-CASES-row.md`, in neither `cooks/EDGE-CASES.md` nor any other pending row file, so it is still free.
+
+## QUESTIONS
+
+- Nudge after a walled sign-up (fate row 3). The merged helpers accept either ending: `scripts/app-page.ts:106` ("closes itself … or taps Not now") and `scripts/check-signin-wall.ts:262` ("the sheet closes itself, or Not now and the invite close it"). The code at `src/App.tsx:157,268` unmounts the wall once sign-up sets the owner, so a walled new account with a pending link never sees the add-a-password nudge. Is that intended? For the signin-wall owner. It does not change any fate here.
+
 ## Brief pass conditions, item by item
 
 | Brief text | Holds? | Proof in this report |
@@ -217,10 +226,10 @@ s2 proof runs (one run each, serially; logs in `C:\Users\order\cooks\runs\My-Lea
 
 | Objective | Proof | PASS/FAIL/UNPROVEN | Log path |
 |---|---|---|---|
-| ten checks green in required mode | `q -l check-<name>-<n> -- npm run check:<name>` x3 each: 30 of 30 `exit=0` (band-dead-ends x3 again at be5f252, all `exit=0`); every converted case prints `ok` in every run | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\*-check-<name>-{1,2,3}.log` (each listed in "Runs") |
+| ten checks green in required mode | `q -l check-<name>-<n> -- npm run check:<name>` x3 each: 30 of 30 `exit=0`, plus an s2 pass at 0699157 with 10 of 10 `exit=0` (s2 run table) (band-dead-ends x3 again at be5f252, all `exit=0`); every converted case prints `ok` in every run | PASS | `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands_20261218-022610\tool-logs\*-check-<name>-{1,2,3}.log` (each listed in "Runs") |
 | every signed-out case has a written fate | "Rule flips: fate per listed case": 22 rows covering every listed site, old and new titles, the check:signin-wall case for each retired one (`new phone`, `screens`, `variants`), plus case and assert counts before/after per file | PASS | this file |
 | converted cases bite | off-switch runs: 8 of 8 checks `exit=1`, each with its converted case red by name; walk 5 twin also red at its own first wall assert in a targeted run on a shared-state off Worker | PASS | `…\tool-logs\*-bite-*.log`, `20261218-025347-2493-bite5b-e2e-walks.log` |
 | still-true asserts untouched | each "stays" line is present byte-identical at head (`grep -cxF` = 1 for all 8); `git diff … -U0` shows no change on gig-plan-record :693 or the gig-plan lineup lines; the dropped nudge assert is false in required mode (probe) | PASS | `20261218-025239-2425-probe-nudge-bands.log` |
 | product untouched | `git diff --name-only origin/mls-int-20261113...HEAD` lists only the ten owned `scripts/check-*.ts` files and `reports/signin-flip-bands/*`; `npm run build` `exit=0` | PASS | `20261218-030108-2905-build-final.log` |
-| check:signin-wall green | With the Windows junction preload: `exit=0`, 21 of 21 cases ok (check code untouched). Stock, no preload: `exit=1`, 20 of 21; only `off` fails, on EPERM symlink. The untouched base `0c4af10` fails the same way, so the cause is this laptop's missing symlink privilege, not this branch. Linux CI runs it stock | PASS with preload; stock UNPROVEN on this laptop (environment) | `20261218-025759-2754-check-signin-wall-1.log`, `20261218-030220-2957-signin-wall-stock-no-shim.log`, `20261218-030528-3070-base-0c4af10-signin-wall-stock.log` |
+| check:signin-wall green | With the Windows junction preload: `exit=0`, 21 of 21 cases ok (check code untouched). Stock, no preload: `exit=1`, 20 of 21; only `off` fails, on EPERM symlink. The untouched base `0c4af10` fails the same way, so the cause is this laptop's missing symlink privilege, not this branch. Linux CI runs it stock | FAIL stock on this laptop (environment, same on base `0c4af10`; REPIN-NEEDED check:signin-wall:474); PASS with preload; Linux stock UNPROVEN here | s2: `20261218-033753-4126-s2-check-signin-wall-stock.log` (exit 1), `20261218-033958-4161-s2-check-signin-wall-preload.log` (exit 0); earlier: `20261218-025759-2754-check-signin-wall-1.log`, `20261218-030220-2957-signin-wall-stock-no-shim.log`, `20261218-030528-3070-base-0c4af10-signin-wall-stock.log` |
 | merge seam on the moved base | ten checks + signin-wall on `0c4af10` with this branch's checks laid over it: 11 of 11 `exit=0` | PASS | `20261218-03*-merged-check-*-1.log` |

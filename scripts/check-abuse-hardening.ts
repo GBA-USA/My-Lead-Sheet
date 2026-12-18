@@ -51,8 +51,6 @@ const content = (song: SongContent & { id: number }, title = song.title): SongCo
 };
 const titleOf = (song: { title?: string; chordpro?: string } | undefined) => song?.title ?? /\{(?:title|t):\s*([^}]*?)\s*\}/.exec(song?.chordpro ?? "")?.[1];
 
-type Player = Awaited<ReturnType<typeof passwordPlayer>>;
-
 /** A socket upgrade to `/api/rooms/<room>` as the phone sends it: 101 when the room lets it in, else the refusal's status and word. */
 function upgrade(base: string, room: string, cookie: string): Promise<{ status: number; error?: string }> {
   return new Promise((resolve, reject) => {

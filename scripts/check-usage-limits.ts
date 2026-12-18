@@ -275,7 +275,7 @@ async function pause() {
   const dir = mkdtempSync(pathJoin(tmpdir(), "mls-usage-"));
   const first = await startApi({ ADMIN_TOKEN: TOKEN }, dir);
   const player = new Phone(first.base);
-  let pauseBand = "";
+  let pauseBand!: string;
   const sockets: WebSocket[] = [];
   try {
     assert.equal((await player.createAccount("Pause")).status, 200);

@@ -83,7 +83,7 @@ const site = await openSite(root, "check-band-dead-ends", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
 const vars = { APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER };
 const open = await startApi({ ...vars, PREVIEW_OPEN_ACCESS: "1" });
-const closed = await startApi(vars);
+const closed = await startApi({ ...vars, ACCOUNT_REQUIRED: "1" });
 
 try {
   const app = await appPage(site);
@@ -118,7 +118,11 @@ try {
     await site.send("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
     await site.send("Network.clearBrowserCookies");
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
+    await app.until(
+      `!!document.querySelector(".shell-header [aria-label=Settings]") || document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`,
+      "the library or sign-in screen",
+      15000,
+    );
     await app.signUp(name);
     const made = await inPage("/api/bands/create", { name: bandName });
     assert.equal(made.status, 200, `${name} makes ${bandName} (${js(made.body)})`);
@@ -317,15 +321,21 @@ try {
       const closedBand = await freshPlayer(closed, "Eli Park", "Dead Ends");
       await signOutMidRead(closedBand, "no preview");
       assert.equal(await me(), undefined, "no preview: the phone is signed out");
-      await site.evaluate(
-        `document.querySelector(".account-sheet") && [...document.querySelectorAll(".account-sheet button")].find((b) => b.textContent.trim() === "✕")?.click(); true`,
-      );
-      await app.closeMenu();
       await site.evaluate(`location.hash = ${js(`#/band/${closedBand}`)}`);
       await app.until(
-        `document.querySelector(".bands-tab-note")?.textContent === "Sign in to see your bands."`,
-        "no preview: the band link asks to sign in, never trapped",
+        `document.querySelector(".account-sheet[data-step]")?.dataset.step === "start" && !document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header, .band-page")`,
+        "no preview: the band link shows the sign-in wall with no close button and no app behind it",
         10000,
+      );
+      assert.ok(
+        !(await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("Dead Ends"),
+        "no preview: nothing of the band shows behind the wall",
+      );
+      assert.ok(
+        await site.evaluate<boolean>(
+          `[...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "New here? Create an account")`,
+        ),
+        "no preview: the wall offers Create an account, never trapped",
       );
       apiBase = open.base;
     },

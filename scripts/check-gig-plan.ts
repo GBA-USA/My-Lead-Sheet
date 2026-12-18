@@ -106,7 +106,7 @@ function packOf(reply: Reply, what: string): GigPack {
 let apiBase = "";
 const site = await openSite(root, "check-gig-plan", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
   const app = await appPage(site);
@@ -203,11 +203,12 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
+  await app.until(`!!document.querySelector(".account-sheet[data-step]") || !!document.querySelector(".shell-header")`, "the sign-in screen or app", 15000);
+  await app.signUp("Sam Rivera");
   await app.library();
   const firstId = await site.evaluate<string>(`document.querySelector('a[href^="#/song/"]').getAttribute("href").match(/\\d+/)[0]`);
   await site.evaluate(`localStorage.setItem("leadSheetsScrollVersions.${firstId}", ${js(js({ versions: [PRIVATE_VERSION], selected: 0 }))})`);
   await reset();
-  await app.signUp("Sam Rivera");
   const sam = await me();
   assert.ok(sam, "Sam is signed in on the phone");
   assert.equal((await appCalls("/api/bands/join", { code: invite })).status, 200, "Sam joins the band");
@@ -410,20 +411,11 @@ try {
     await app.click("Sign out");
     await app.until(`!document.querySelector(".account-sheet") || document.querySelector(".account-sheet")?.dataset.step === "start"`, "Sam signed out");
     await site.send("Page.navigate", { url: link });
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen first for a signed-out visitor");
-    await app.click("✕");
-    await app.until(`!document.querySelector(".account-sheet")`, "the sign-in screen closing");
-    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`)), "a signed-out visitor can close the sign-in screen the gig link opened");
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "and is back in the app, still signed out");
-    await app.closeMenu();
-    await site.send("Page.navigate", { url: link });
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen again");
-    await app.click("New here? Create an account");
-    await app.type("Your name (what bandmates see)", "Pat Lee");
-    await app.click("Sign in with Face ID or fingerprint");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "nudge"`, "the add-a-password nudge");
-    await app.click("Not now");
-    await app.click("✕");
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen first for a signed-out visitor");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "a signed-out visitor cannot close the sign-in screen the gig link opened");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .band-page, [data-gig]")`)), "nothing of the app or gig shows behind the sign-in screen");
+    assert.ok(!(await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("Friday at the Elks"), "nothing of the gig shows before sign-in");
+    await app.signUp("Pat Lee");
     await app.until(`document.body.textContent.includes("This gig is for tonight's lineup")`, "the words for someone not on the lineup", 15000);
     assert.ok(!(await site.evaluate<boolean>(`!!${card(g1)}`)), "and no gig card for Pat");
     await app.shot(shots && `${shots}/gig-link-not-lineup.png`);

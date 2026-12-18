@@ -141,7 +141,7 @@ async function boxCases() {
   let apiBase = "";
   const site = await openSite(root, "check-gig-plan-record", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   try {
     const app = await appPage(site);
@@ -246,20 +246,18 @@ async function boxCases() {
     await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
     if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
     await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-    await app.library();
-    /** app.signUp, with the name set like setField instead of typed, so the page never gets a real keystroke. */
-    await app.openMenu();
-    await app.pick("Sign in");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the start screen");
+    /** app.signUp from the sign-in wall, with the name set like setField instead of typed, so the page never gets a real keystroke. */
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the start screen", 15000);
     await app.click("New here? Create an account");
     await site.evaluate(`(() => { const field = [...document.querySelectorAll("[role=dialog] label")].find((l) => l.textContent.trim() === "Your name (what bandmates see)").control; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, "Sam Rivera"); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
     await settle();
     await app.click("Sign in with Face ID or fingerprint");
-    await app.until(`["nudge", "account"].includes(document.querySelector(".account-sheet")?.dataset.step)`, "the end of Create account");
-    if ((await site.evaluate<string>(`document.querySelector(".account-sheet").dataset.step`)) === "nudge") await app.click("Not now");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
-    await app.click("✕");
-    await app.closeMenu();
+    await app.until(`(() => { const step = document.querySelector(".account-sheet[data-step]")?.dataset.step; return step === undefined || ["nudge", "account"].includes(step); })()`, "the end of Create account");
+    if ((await site.evaluate<string | null>(`document.querySelector(".account-sheet[data-step]")?.dataset.step ?? null`)) === "nudge") await app.click("Not now");
+    await app.until(`(() => { const step = document.querySelector(".account-sheet[data-step]")?.dataset.step; return step === undefined || step === "account"; })()`, "the account screen or wall gone");
+    if ((await site.evaluate<string | null>(`document.querySelector(".account-sheet[data-step]")?.dataset.step ?? null`)) === "account") await app.click("✕");
+    await app.until(`!document.querySelector(".account-sheet[data-step]")`, "the sign-in sheet to close");
+    await app.library();
     const sam = await me();
     assert.ok(sam, "Sam is signed in on the phone");
     assert.equal((await appCalls("/api/bands/join", { code: blue.code })).status, 200, "Sam joins the band");
@@ -789,7 +787,7 @@ async function beforeColumns() {
   try {
     let bandId = "";
     let oldGig = "";
-    const first = await startApi({ PASSWORD_PEPPER }, state);
+    const first = await startApi({ PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" }, state);
     try {
       const terry = await passwordPlayer(first.base, TEST_ORIGIN, "Terry Bass", "terrybass");
       const mike = await passwordPlayer(first.base, TEST_ORIGIN, "Mike Keys", "mikekeys");
@@ -814,7 +812,7 @@ async function beforeColumns() {
         db.close();
       }
     }
-    const second = await startApi({ PASSWORD_PEPPER }, state);
+    const second = await startApi({ PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" }, state);
     try {
       const [terry, mike] = players.map((player) => onBase(player, second.base));
       await check("gigs created before the new columns still list, open, start and end", async () => {

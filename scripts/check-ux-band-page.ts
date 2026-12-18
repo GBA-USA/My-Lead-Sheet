@@ -78,7 +78,7 @@ async function band(admin: Player, name: string, members: Player[]) {
 let apiBase = "";
 const site = await openSite(root, "check-ux-band-page", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
   const app = await appPage(site);
@@ -166,20 +166,23 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-  await app.library();
+  await app.until(`!!document.querySelector(".account-sheet[data-step]") || !!document.querySelector(".shell-header")`, "the sign-in screen or app", 15000);
 
-  await check("signed out, the Bands tab shows Sign in and nothing is trapped", async () => {
-    for (const hash of ["#/bands", `#/band/${lowTides.bandId}`]) {
+  await check("signed out, the Bands tab and band route show the sign-in wall with no close button and nothing of the band", async () => {
+    for (const hash of [`#/band/${lowTides.bandId}`, "#/bands"]) {
       await site.evaluate(`location.hash = ${js(hash)}`);
-      await app.until(`(document.querySelector(".bands-tab")?.textContent ?? "").includes("Sign in to see your bands.")`, `the sign-in words on ${hash}`);
-      await app.click("Sign in", `document.querySelector(".bands-tab")`);
-      await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in sheet");
-      await app.click("✕");
-      await app.until(`!document.querySelector(".account-sheet")`, "the sign-in sheet closing");
-      assert.equal(await site.evaluate<boolean>(`!!document.querySelector("[role=dialog]")`), false, `nothing holds the screen after closing sign-in on ${hash}`);
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, `the sign-in wall on ${hash}`);
+      assert.equal(await site.evaluate<string>("location.hash"), hash, `the wall keeps the link's address ${hash}`);
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `no close button on ${hash}`);
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .bands-tab, .band-page")`), false, `nothing of the app shows behind the wall on ${hash}`);
+      assert.equal((await site.evaluate<string>(`document.body.innerText ?? ""`)).includes("The Low Tides"), false, `nothing of the band shows on ${hash}`);
+      assert.equal(
+        await site.evaluate<boolean>(`[...document.querySelectorAll(".account-sheet[data-step] button")].some((b) => b.textContent.trim() === "New here? Create an account")`),
+        true,
+        `Create an account is available on ${hash}`,
+      );
     }
     await site.evaluate(`location.hash = "#/songs"`);
-    await app.until(`!!document.querySelector(".song-list")`, "My Songs after leaving the band link");
   });
 
   await app.signUp("Sam Rivera");

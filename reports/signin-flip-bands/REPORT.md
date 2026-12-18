@@ -10,6 +10,8 @@ Decisions locked (planning grill): Terry decision 1 (Dec 15 2026): a phone with 
 Context budget: 250K, reason: 10 check files, several over 500 lines, each run three times.
 Changes: none in the product. Ten checks run against a Worker that requires accounts; their signed-out cases are converted or retired.
 
+**One decision needed (not this cook's to make):** stock `npm run check:signin-wall` cannot exit 0 on this Windows laptop. Case `off` at `scripts/check-signin-wall.ts:474` makes a directory symlink, and this account has no symlink privilege, so it fails with EPERM. Untouched base `0c4af10` fails the same way. Either the signin-wall owner adds a `"junction"` type at `check-signin-wall.ts:474`, which Node ignores off Windows, or the runner treats that check as known-red on Windows. Every other gate in this brief passes (see "Second escalated retry" and EVIDENCE).
+
 ## Who did what
 
 - `d48020f` "tests first": the Neon writer (gemini-4-neon-high) converted the ten checks. It stopped on the runner's UNCOMMITTED gate: its REPORT.md was staged, never committed, and its proof logs (`scratch/logs/...`) were not kept anywhere in the worktree.
@@ -152,6 +154,22 @@ See `reports/signin-flip-bands/EDGE-CASES-row.md`, row **EC-250**. A copy is in 
 ## REPIN-NEEDED (outside this cook's files)
 
 `REPIN-NEEDED check:signin-wall:474 symlinkSync(join(root, "node_modules"), join(baseRoot, "node_modules")) has no type, so on Windows without Developer Mode or admin case "off" dies EPERM (stock: 20 of 21 on this branch and on untouched base 0c4af10); environment, not a sign-in flip; a "junction" type on win32 would make it run on laptops; owner: the signin-wall cook.` The brief forbids editing that file here. The only way this cook got it to exit 0 is the run-time preload described above.
+
+## Second escalated retry (Claude Opus 5.5, run s2, Dec 18 2026)
+
+The runner stopped the first retry with "G1-goal-impossible": its salvage step runs stock `npm run check:signin-wall`, which is red here for the environment reason above. I re-checked for a fix inside this cook's bounds:
+- `check-signin-wall.ts` is not an owned file, and the brief says REPIN-NEEDED and stop. Editing it would trade goal item 1 for items 4 and 5.
+- Developer Mode and `SeCreateSymbolicLinkPrivilege` are machine settings outside the path jail.
+- `cooks\context\INDEX.md` and `topics\known-traps.md` have no Windows known-red rule for this case. The signin-wall cook's own green `off` run (`git:0c4af10:reports/signin-wall/logs/green-1.log` line 21) was on the Linux box.
+
+So the REPIN-NEEDED stands and no check outside the ten was edited. This retry changed only this REPORT.
+
+Checked again in s2:
+- Stays asserts: `git diff 1f062f4..HEAD -- scripts/ | grep -E '^[+-]'` matched none of "nothing of the band shows to a signed-out visitor", "the link joined no one while signed out" or "the app does not show Sam signed out" (count 0). Each is present at head (check-e2e-walks.ts:497, :499; check-gig-plan-record.ts:691).
+- Dropped nudge assert (fate row 3): this is the wall's design, not a bug in this cook's cases. `src/App.tsx:157` computes `walled` as `owner === null && required && …`, and `:268` mounts the sheet only while `accountOpen || forced || walled`. Once sign-up sets the owner, the wall sheet unmounts and the link runs, so `afterCreate`'s `nudge` step (`src/account.tsx:409`) is never shown on the wall. `docs/PLAN-signin-guest.md` defines the wall in 4.1 and does not mention the add-a-password nudge after sign-up. Question for the signin-wall owner: should a walled new account still see the nudge? It is not one of this brief's wall-misbehaviour cases (closable, band behind it, link lost), so this cook does not stop on it.
+- `npm run lint`: package.json has no `lint` script (only `lint:report`), so goal item 2 is n/a; the run below shows "Missing script".
+
+s2 proof runs (one run each, serially; logs in `C:\Users\order\cooks\runs\My-Lead-Sheet_signin-flip-bands-s2_20261218-032326\tool-logs\`). The 3-run proof is the first retry's 30 of 30 logs, which still exist in `…_20261218-022610\tool-logs\`. The exit codes and log names are in the transcript of this run.
 
 ## Brief pass conditions, item by item
 

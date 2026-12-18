@@ -75,7 +75,7 @@ gate(
 // Finding 2: the sign-up moved to boot, so a branch that signs up and taps Move them later can never run.
 gate("setlist-builder: no Move them branch that can no longer run", !/Move them/.test(builder), "a Move them branch is still in the file");
 // Finding 6: the account-switch case keeps an assert on what a signed-out phone shows after a sign-in.
-gate("my-songs-per-account: the signed-out-after-a-sign-in assert is kept", perAccount.includes('"signed out after a sign-in, My Songs lists'));
+gate("my-songs-per-account: the signed-out-after-a-sign-in assert is kept", perAccount.includes('"signed out after a sign-in, My Songs lists nothing behind the sign-in wall"'), "the account-switch case has no assert on what a signed-out phone shows (the :303 assert is another case)");
 
 // Findings 2-7: REPORT exists, starts with HANDOFF, ends with the EVIDENCE table.
 gate("REPORT.md exists", report.length > 0, `${REPORT} not found${ref ? ` at ${ref}` : ""}`);

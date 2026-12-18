@@ -98,6 +98,15 @@ const ROWS = [
     want: "FAIL",
   },
   {
+    name: "tap-guard-add-not-saved",
+    file: "src/setlist-builder.tsx",
+    find: "    if (!saveOwnSetlist(setlist.id, setlist.name, nextRefs)) {\n      setError(MESSAGES.saveFailed);\n      addingRef.current = false;",
+    replace: "    if (false) {\n      setError(MESSAGES.saveFailed);\n      addingRef.current = false;",
+    command: "npm run check:setlist-tap-guard",
+    case: "happy: Save makes one setlist and Add adds picked songs once",
+    want: "FAIL",
+  },
+  {
     name: "tap-guard-double-save",
     file: "src/setlist-builder.tsx",
     find: "    if (creatingRef.current) return;",

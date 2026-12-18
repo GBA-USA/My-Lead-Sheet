@@ -56,7 +56,7 @@ Green on the fix (HEAD src, built):
     Fixed in the case only (e4d3736): the edit runs on /favicon.svg, a same-origin page that is not the app.
   q: [green-7days-offapp1] exit=0  20261218-041949-14904-green-7days-offapp1.log
   q: [green-7days-offapp2] exit=0  20261218-042015-14939-green-7days-offapp2.log
-  Full check:guest-reminders after e4d3736: label reminders-full-green2, result in REPORT.md EVIDENCE.
+  q: [reminders-full-green2] exit=0  20261218-042231-15090-reminders-full-green2.log  (all 14 ok, after e4d3736)
 
 Briefed checks on the fix (src unchanged since):
   q: [check-chords] exit=0            20261218-041146-14725-check-chords.log

@@ -369,8 +369,8 @@ const offline = () => {
         "band A's first song is Now",
       );
       for (const title of B_TITLES) assert.ok(!after.includes(title), `still no band B song after Get ready (saw ${title})`);
-      const held = await heldFor(shared);
-      assert.equal(held?.gig.bandId, a.bandId, "the phone now holds band A's pack under the gig id");
+      const held = (await packsHeld()).find((pack) => pack.gig?.gigId === shared && pack.gig?.bandId === a.bandId);
+      assert.equal(held?.gig.bandId, a.bandId, "the phone now holds band A's pack for the gig id, beside band B's (abuse-hardening keys packs by band and gig)");
       assert.deepEqual(titlesOf(held), A_TITLES, "with band A's songs only");
       assert.deepEqual(await app.errors(), [], "no page errors");
     });

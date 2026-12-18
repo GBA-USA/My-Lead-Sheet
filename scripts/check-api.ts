@@ -43,14 +43,15 @@ const sockets: WebSocket[] = [];
 try {
   const player = new Phone(base);
   assert.equal((await player.createAccount("Room Tester")).status, 200, "a test account signs in");
-  // A room with no band or DM meta is no-room (abuse-hardening), so the relay runs in two bands this account makes.
-  const bandOf = async (name: string) => {
-    const made = await player.call("/api/bands/create", { name });
-    assert.equal(made.status, 200, `the test account makes ${name}`);
-    return made.body.bandId as string;
+  // A room with no band or DM meta is no-room (abuse-hardening). A band room relays only on a gig's lineup, so the
+  // relay runs in the one bare room left: a live Test with a bandmate room, one per sync-check code.
+  const syncRoom = async () => {
+    const code = await player.call("/api/codes", { kind: "sync-check" });
+    assert.equal(code.status, 200, `the test account makes a sync-check code (${JSON.stringify(code.body)})`);
+    return (await player.call("/api/codes/sync-check", { code: code.body.code })).body.room as string;
   };
-  const bandA = await bandOf("Band A");
-  const bandB = await bandOf("Band B");
+  const bandA = await syncRoom();
+  const bandB = await syncRoom();
   const http = (path: string) => fetch(new URL(path, base), { headers: { cookie: player.cookie } });
   const join = async (room: string) => {
     const peer = new Peer(new URL(`/api/rooms/${room}`, base).href.replace(/^http/, "ws"), { cookie: player.cookie, origin: TEST_ORIGIN });

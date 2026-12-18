@@ -1,4 +1,5 @@
 import { bandSongRef, type BandSetlist, type SongContent, type WireBandSong, type WireSong } from "./band-library-model";
+import { packKey } from "./data-kinds";
 import type { StoredGigPack } from "./gig-pack";
 import type { ShareChoice } from "./share-rule";
 import type { HistoryStore, SyncRecord } from "./sync-history";
@@ -33,9 +34,6 @@ export type PhoneStores = {
 };
 
 export type PhoneStore = keyof PhoneStores;
-
-/** A gig pack's key in `gigPacks`: band id plus gig id, since two bands can hold gigs under one gig id. */
-export const packKey = (bandId: string, gigId: string) => `${bandId}/${gigId}`;
 
 /** Band data: cleared when another account takes the phone. */
 export const PHONE_STORES: readonly Exclude<PhoneStore, "syncHistory">[] = ["bandSongs", "gigPacks", "sharedSetlists"];

@@ -197,6 +197,13 @@ async function freshMinute(roomMs = 20_000) {
   return minuteBucket(Date.now());
 }
 
+/** A live Test with a bandmate room for `phone`: the one bare room left, which relays between any two of its sockets. */
+async function syncRoomOf(phone: Phone): Promise<string> {
+  const code = await phone.call("/api/codes", { kind: "sync-check" });
+  assert.equal(code.status, 200, `a sync-check code is made (${JSON.stringify(code.body)})`);
+  return (await phone.call("/api/codes/sync-check", { code: code.body.code })).body.room as string;
+}
+
 /** A band `phone` makes: a room with no band or DM meta is no-room (abuse-hardening), so every socket here opens in one. */
 async function bandOf(phone: Phone, name: string): Promise<string> {
   const made = await phone.call("/api/bands/create", { name });
@@ -212,7 +219,7 @@ async function limits() {
   try {
     const player = new Phone(base);
     assert.equal((await player.createAccount("Cap")).status, 200);
-    const capBand = await bandOf(player, "Cap band");
+    const capBand = await syncRoomOf(player);
     const first = await join(base, player.cookie, capBand);
     const second = await join(base, player.cookie, capBand);
     sockets.push(first.box.ws, second.box.ws);
@@ -272,7 +279,7 @@ async function pause() {
   const sockets: WebSocket[] = [];
   try {
     assert.equal((await player.createAccount("Pause")).status, 200);
-    pauseBand = await bandOf(player, "Pause band");
+    pauseBand = await syncRoomOf(player);
     const a = await join(first.base, player.cookie, pauseBand);
     const b = await join(first.base, player.cookie, pauseBand);
     sockets.push(a.box.ws, b.box.ws);

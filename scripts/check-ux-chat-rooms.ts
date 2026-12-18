@@ -9,7 +9,7 @@ import { openSite } from "./chrome.ts";
 /**
  * U4b, chat rooms (UX-PLAN U4b, SCREEN-MAP 6). One case per pass condition, named by it. The cases fix this contract.
  *
- * `#/messages` is a screen `.messages`. Signed out it says "Sign in to see your messages." with a Sign in button. Signed
+ * `#/messages` is a screen `.messages`. Signed out it shows the sign-in wall with no close button and nothing of Messages behind it. Signed
  * in it lists one `button.chat-row` per room, newest first, each with `.chat-row-initial`, `.chat-row-title`,
  * `.chat-row-preview`, `.chat-row-time`, a `.chat-badge` unread count and a `.chat-muted` "Muted". With more than eight
  * rooms a search box labelled "Search messages" sits above the list. A row opens `#/messages/<roomId>`, a screen
@@ -60,7 +60,7 @@ async function band(admin: Player, name: string) {
 let apiBase = "";
 const site = await openSite(root, "check-ux-chat-rooms", () => apiBase);
 const origin = site.origin.replace("127.0.0.1", "localhost");
-const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
 apiBase = base;
 try {
   const app = await appPage(site);
@@ -159,29 +159,23 @@ try {
   await site.evaluate("Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise((done) => setTimeout(done, 20000, false))])");
   if (!(await site.evaluate<boolean>("!!navigator.serviceWorker.controller"))) await site.send("Page.reload");
   await app.until("!!navigator.serviceWorker?.controller", "the service worker to take control of the page", 60000);
-  await app.library();
+  await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall");
 
-  await check("signed out, `#/messages` shows Sign in and nothing is trapped", async () => {
+  await check("signed out, `#/messages` shows the sign-in wall with no close button and nothing of Messages", async () => {
     for (const hash of ["#/messages", `#/messages/${lowTides.bandId}`]) {
       await site.evaluate(`location.hash = ${js(hash)}`);
-      await app.until(`(${LIST}?.textContent ?? "").includes("Sign in to see your messages.")`, `the sign-in words on ${hash}`);
+      await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, `the sign-in wall on ${hash}`);
+      assert.equal(await site.evaluate<string>("location.hash"), hash, `the wall keeps ${hash}`);
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, `no close button on the sign-in wall on ${hash}`);
+      assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .messages")`), false, `nothing of the app or Messages shows behind the wall on ${hash}`);
       assert.equal(await site.evaluate<boolean>(`!!document.querySelector(".room")`), false, `no room shows signed out on ${hash}`);
-      await app.click("Sign in", LIST);
-      await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in sheet");
-      await app.click("✕");
-      await app.until(`!document.querySelector(".account-sheet")`, "the sign-in sheet closing");
-      assert.equal(await site.evaluate<boolean>(`!!document.querySelector("[role=dialog]")`), false, `nothing holds the screen after closing sign-in on ${hash}`);
-      assert.equal(await site.evaluate<string>("location.hash"), hash, `closing sign-in stays on ${hash}`);
+      assert.ok((await app.texts(".account-sheet[data-step] button")).includes("New here? Create an account"), `Create an account is available on ${hash}`);
     }
-    await back();
-    await app.until(`location.hash === "#/messages"`, "Back from a room to Messages");
-    await back();
-    await app.until(`location.hash.startsWith("#/settings") && !!document.querySelector(".settings")`, "Back from Messages to Settings");
-    await site.evaluate(`location.hash = "#/songs"`);
-    await app.until(`!!document.querySelector(".song-list")`, "My Songs after leaving Messages");
   });
 
   await app.signUp("Sam Rivera");
+  await site.evaluate(`location.hash = "#/songs"`);
+  await app.library();
   const sam = await site.evaluate<{ userId: string; handle: string }>(`fetch("/api/me").then((r) => r.json()).then((reply) => reply.account)`);
   assert.equal((await appCalls("/api/bands/join", { code: lowTides.code })).status, 200, "Sam joins The Low Tides");
   const trio = (await appCalls("/api/bands/create", { name: "Sam's Trio" })).body.bandId as string;

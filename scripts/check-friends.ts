@@ -30,7 +30,7 @@ async function listsOf(who: Player) {
 const code = async (who: Player, kind: "friend-now" | "friend-link") => (await who.call("/api/codes", { kind })).body.code as string;
 
 async function apiChecks() {
-  const { worker, base } = await startApi({ CODE_MINUTE_MS: String(MINUTE_MS) });
+  const { worker, base } = await startApi({ CODE_MINUTE_MS: String(MINUTE_MS), ACCOUNT_REQUIRED: "1" });
   try {
     const terry = await player(base, "Terry Bass");
     const mike = await player(base, "Mike Keys");
@@ -123,7 +123,7 @@ async function appChecks() {
   let apiBase = "";
   const site = await openSite(root, "check-friends", () => apiBase);
   const origin = site.origin.replace("127.0.0.1", "localhost");
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   try {
     const app = await appPage(site);
@@ -151,13 +151,7 @@ async function appChecks() {
     const namesOf = async (who: Phone, which: "friends" | "requests") => names((await who.call("/api/friends")).body[which]);
 
     await site.send("Page.navigate", { url: `${origin}/#/songs` });
-    await app.library();
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "signed out, Settings holds only Sign in");
-    await app.shot(shots && `${shots}/menu-signed-out.png`);
-    await app.closeMenu();
-    const early = await site.evaluate<string[]>(`performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.includes("/api/"))`);
-    assert.deepEqual(early.map((name) => new URL(name).pathname), ["/api/me"], "signed-out use calls only the one GET /api/me");
-    pass("signed out, there is no Friends item and the app is unchanged");
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall");
 
     await app.signUp("Sam Rivera");
     assert.deepEqual(await app.openMenu(), ["Account", "Friends", "Messages"], "signed in, Friends sits next to Account");
@@ -245,26 +239,29 @@ async function appChecks() {
     await app.pick("Account");
     await app.until(`document.querySelector(".account-sheet")?.dataset.step === "account"`, "the account screen");
     await app.click("Sign out");
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen");
-    await app.click("✕");
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "after Sign out the Friends item is gone");
-    await app.closeMenu();
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen");
+    await app.until(`!document.querySelector(".account-sheet[data-step] .account-close") && !document.querySelector(".shell-header")`, "the sign-in wall after Sign out");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "after Sign out the sign-in screen has no close button");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .friends-sheet")`)), "after Sign out nothing of the app or Friends shows");
     await site.send("Page.reload");
-    await app.library();
-    await settle(500);
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "and stays gone after a reload");
-    pass("signing out takes Friends away again");
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall after a reload");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "after a reload the sign-in screen still has no close button");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .friends-sheet")`)), "and Friends stays gone after a reload");
+    pass("signing out returns to the sign-in wall and takes Friends away again");
 
     await site.send("Page.navigate", { url: (await mike.call("/api/codes", { kind: "friend-link" })).body.link });
-    await app.until(`document.querySelector(".account-sheet")?.dataset.step === "start"`, "the sign-in screen a friend link opens");
+    await app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in screen a friend link opens");
     assert.equal(await app.text(".account-sheet .account-top + *"), "Sign in to add your friend.", "the sign-in screen says signing in adds the friend");
-    await app.click("✕");
-    await settle(1500);
-    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet")`)), "a signed-out visitor can close the sign-in screen a friend link opened");
-    assert.equal(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsPendingInvite")`), null, "and closing it leaves no invite waiting");
-    assert.deepEqual(await app.openMenu(), ["Sign in"], "and is back in the app, still signed out");
-    await app.closeMenu();
-    pass("a signed-out visitor on a friend link is asked to sign in once, and closing drops the invite");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`)), "a signed-out visitor cannot close the sign-in screen a friend link opened");
+    assert.ok(!(await site.evaluate<boolean>(`!!document.querySelector(".shell-header, .friends-sheet")`)), "nothing of the app or Friends shows behind the sign-in screen");
+    assert.ok(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsPendingInvite")`), "the friend link waits on the phone until sign-in");
+    assert.deepEqual(await namesOf(mike, "friends"), ["Sam Rivera"], "the friend link added no one before sign-in");
+    await app.signUp("Pat Lee");
+    await noticed("You and Mike Keys are friends\\.");
+    assert.equal(await site.evaluate<string | null>(`localStorage.getItem("leadSheetsPendingInvite")`), null, "using the friend link leaves no invite waiting");
+    assert.deepEqual(await listed("friends"), ["Mike Keys@mikekeys"], "Mike is on Pat's list after sign-up");
+    assert.deepEqual(await namesOf(mike, "friends"), ["Pat Lee", "Sam Rivera"], "and the friend link added Pat once on Mike's side");
+    pass("a signed-out visitor on a friend link sees the sign-in wall with the invite line and adds the friend once after sign-up");
 
     assert.deepEqual(await app.errors(), [], "no page errors");
   } finally {

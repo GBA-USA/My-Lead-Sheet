@@ -465,7 +465,7 @@ try {
   if (siteA instanceof Error) throw new Error(`Chrome would not start (set CHROME): ${siteA.message.split("\n")[0]}`);
   sites.push(siteA);
   origin = siteA.origin;
-  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER });
+  const { worker, base } = await startApi({ APP_ORIGIN: origin, RP_ID: "localhost", PASSWORD_PEPPER, ACCOUNT_REQUIRED: "1" });
   apiBase = base;
   closers.push(() => worker.dispose());
   const proxy = await originProxy(base, origin);
@@ -588,6 +588,9 @@ try {
     }
   };
   const rated = (row: Row) => RATED.includes(row.word);
+
+  await signIn(phoneA, lee);
+  await signIn(phoneB, fran);
 
   await check("2b. Settings > Connection shows a rating on all four rows where today there is none", async () => {
     await goSettings(phoneA);
@@ -790,18 +793,25 @@ try {
     await phone.app.click("Open link", bandmateDialog);
   };
 
-  await check("4e. a signed-out phone is told to sign in and can close the sheet and carry on", async () => {
-    await goSettings(phoneB);
-    await openConnection(phoneB);
-    await phoneB.app.click("Test with a bandmate");
-    await phoneB.app.until(`!!${bandmateDialog}`, "the bandmate sheet");
-    is.match(await phoneB.site.evaluate<string>(`${bandmateDialog}.textContent`), /Sign in to test with a bandmate/);
-    await closeBandmate(phoneB);
-    is.ok(await phoneB.site.evaluate<boolean>(`!${bandmateDialog} && !!document.querySelector("[role=dialog] .gig-plan-route")`), "the Connection sheet is still there");
-    is.ok(await phoneB.site.evaluate<boolean>(`[...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Test now" && !b.disabled)`), "Test now still works");
+  await check("4e. a signed-out phone sees the sign-in wall and cannot carry on without signing in", async () => {
+    const syncLink = (await lee.call("/api/codes", { kind: "sync-check" })).body.link as string;
+    await phoneB.site.send("Page.navigate", { url: "about:blank" });
+    await phoneB.site.send("Storage.clearDataForOrigin", { origin: phoneB.site.origin, storageTypes: "all" });
+    await phoneB.site.send("Network.clearBrowserCookies");
+    await phoneB.site.send("Page.navigate", { url: `${phoneB.site.origin}/#/settings` });
+    await phoneB.app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall on Settings", 15_000);
+    is.equal(await phoneB.site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "the sign-in wall has no close button");
+    is.equal(await phoneB.site.evaluate<boolean>(`!!document.querySelector(".shell-header, .settings, .gig-plan-route")`), false, "cannot reach Settings or Connection without signing in");
+    is.ok((await phoneB.app.texts(".account-sheet[data-step] button")).includes("New here? Create an account"), "Create an account is available on the wall");
+    await phoneB.site.send("Page.navigate", { url: syncLink.replace(origin, phoneB.site.origin) });
+    await phoneB.app.until(`document.querySelector(".account-sheet[data-step]")?.dataset.step === "start"`, "the sign-in wall for a sync-check link", 15_000);
+    is.equal(await phoneB.app.text(".account-sheet .account-top + *"), "Sign in to test your connection with your bandmate.", "the wall says what signing in will do for a sync-check link");
+    is.equal(await phoneB.site.evaluate<boolean>(`!!document.querySelector(".account-sheet[data-step] .account-close")`), false, "a sync-check link wall has no close button");
+    is.equal(await phoneB.site.evaluate<boolean>(`!!${bandmateDialog}`), false, "no bandmate sheet behind the wall");
+    is.ok(await phoneB.site.evaluate<string | null>(`localStorage.getItem("leadSheetsPendingInvite")`), "the sync-check invite waits on the phone");
+    await phoneB.site.evaluate(`localStorage.removeItem("leadSheetsPendingInvite")`);
   });
 
-  await signIn(phoneA, lee);
   await signIn(phoneB, fran);
 
   await check("4f. a bandmate who never answers times out with Your bandmate's phone didn't answer", async () => {
